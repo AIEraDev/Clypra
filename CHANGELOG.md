@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-11-28
+
+### Fixed
+
+- **Blank video on export for image/text/raster timelines** — Dedicated export
+  `NativePreviewSession` instances now share the `GpuContext`'s
+  `RgbaLayerTextureCache` and `mask_registration_history` via
+  `Arc<parking_lot::Mutex<...>>`. Previously, `NativeRasterBridge` uploaded
+  image, text, sticker, background, and smart-overlay textures to the
+  interactive preview session while export rendered on a separate session with
+  an empty texture cache, substituting transparent placeholders for every
+  raster layer.
+- **Upside-down / rotated images in native preview** — `decode_image_rgba_bytes`
+  and `get_image_metadata` now read EXIF orientation via `ImageDecoder` and
+  apply `DynamicImage::apply_orientation` (swapping width/height for 90°/270°
+  orientations), matching browser thumbnail orientation.
+- **Context menu overflowing past viewport bottom** — `ContextMenu` now portals
+  to `document.body`, measures unscaled `scrollHeight`/`offsetHeight` (immune to
+  `zoom-in-95` entry transform), and always caps `maxHeight` to the remaining
+  viewport height with `overflow-y-auto` and `overscroll-contain`.
+
 ## [1.7.3] - 2026-11-28
 
 ### Changed
