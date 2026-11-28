@@ -104,6 +104,8 @@ mod tests {
             queue: renderer.queue,
             nv12_supported,
             dxgi_adapter_index: None,
+            rgba_layers: Default::default(),
+            mask_registration_history: Default::default(),
         });
         let mut session = NativePreviewSession::new(gpu);
         let source_width = 64u32;
@@ -234,6 +236,8 @@ mod tests {
             queue: renderer.queue,
             nv12_supported,
             dxgi_adapter_index: None,
+            rgba_layers: Default::default(),
+            mask_registration_history: Default::default(),
         });
 
         let mut session = NativePreviewSession::new(gpu.clone());
@@ -421,6 +425,8 @@ mod tests {
             queue: renderer.queue,
             nv12_supported: false,
             dxgi_adapter_index: None,
+            rgba_layers: Default::default(),
+            mask_registration_history: Default::default(),
         });
 
         let mut session = NativePreviewSession::new(gpu.clone());

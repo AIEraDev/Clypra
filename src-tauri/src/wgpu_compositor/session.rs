@@ -29,9 +29,9 @@ pub struct NativePreviewSession {
     pub(crate) pipeline: wgpu::RenderPipeline,
     pub(crate) rings: HashMap<String, YuvTextureRingBuffer>,
     pub(crate) layer_textures: HashMap<String, Arc<wgpu::Texture>>,
-    pub(crate) rgba_layers: RgbaLayerTextureCache,
+    pub(crate) rgba_layers: Arc<parking_lot::Mutex<RgbaLayerTextureCache>>,
     pub(crate) transparent_mask_placeholder: Arc<wgpu::Texture>,
-    pub(crate) mask_registration_history: HashSet<String>,
+    pub(crate) mask_registration_history: Arc<parking_lot::Mutex<HashSet<String>>>,
     pub text_cache: TextLayerCache,
     pub text_pipeline: TextEffectPipeline,
     pub(crate) matte_prefetchers: HashMap<String, Arc<crate::clymatte::MattePrefetcher>>,
@@ -106,6 +106,9 @@ impl NativePreviewSession {
         let transparent_mask_placeholder = Self::create_transparent_mask_placeholder(&gpu);
         _span.finish_ok();
 
+        let rgba_layers = Arc::clone(&gpu.rgba_layers);
+        let mask_registration_history = Arc::clone(&gpu.mask_registration_history);
+
         Self {
             gpu,
             dxgi_state,
@@ -114,9 +117,9 @@ impl NativePreviewSession {
             pipeline,
             rings: HashMap::new(),
             layer_textures: HashMap::new(),
-            rgba_layers: RgbaLayerTextureCache::new(),
+            rgba_layers,
             transparent_mask_placeholder,
-            mask_registration_history: HashSet::new(),
+            mask_registration_history,
             text_cache,
             text_pipeline,
             matte_prefetchers: HashMap::new(),
@@ -675,7 +678,7 @@ impl NativePreviewSession {
         rgba: Option<&[u8]>,
     ) -> Result<Arc<wgpu::Texture>, String> {
         if !asset_id.trim().is_empty() {
-            if let Some(texture) = self.rgba_layers.get(asset_id, width, height) {
+            if let Some(texture) = self.rgba_layers.lock().get(asset_id, width, height) {
                 return Ok(texture);
             }
         }
@@ -685,8 +688,11 @@ impl NativePreviewSession {
         let texture = self.create_rgba_layer_texture(width, height, rgba)?;
         if !asset_id.trim().is_empty() {
             self.rgba_layers
+                .lock()
                 .insert(asset_id.to_string(), Arc::clone(&texture), width, height);
-            self.mask_registration_history.insert(asset_id.to_string());
+            self.mask_registration_history
+                .lock()
+                .insert(asset_id.to_string());
         }
         Ok(texture)
     }
@@ -695,7 +701,7 @@ impl NativePreviewSession {
         if asset_id.trim().is_empty() {
             return false;
         }
-        self.rgba_layers.get(asset_id, width, height).is_some()
+        self.rgba_layers.lock().get(asset_id, width, height).is_some()
     }
 
     fn create_transparent_mask_placeholder(gpu: &GpuContext) -> Arc<wgpu::Texture> {
@@ -739,7 +745,7 @@ impl NativePreviewSession {
     /// call that lets the render loop tell "evicted" apart from "never sent"
     /// before it ever calls get_or_upload_rgba_layer_to_texture.
     pub fn is_rgba_layer_resident(&self, asset_id: &str) -> bool {
-        self.rgba_layers.contains_key(asset_id)
+        self.rgba_layers.lock().contains_key(asset_id)
     }
 
     /// Retrieve an existing resident RGBA texture along with its native dimensions if cached.
@@ -747,20 +753,20 @@ impl NativePreviewSession {
         if asset_id.trim().is_empty() {
             return None;
         }
-        self.rgba_layers.get_any(asset_id)
+        self.rgba_layers.lock().get_any(asset_id)
     }
 
     pub fn was_mask_ever_registered(&self, asset_id: &str) -> bool {
-        self.mask_registration_history.contains(asset_id)
+        self.mask_registration_history.lock().contains(asset_id)
     }
 
     pub fn forget_mask_registration(&mut self, asset_id: &str) {
-        self.mask_registration_history.remove(asset_id);
+        self.mask_registration_history.lock().remove(asset_id);
     }
 
     pub fn remove_rgba_layer(&mut self, asset_id: &str) {
-        self.rgba_layers.remove(asset_id);
-        self.mask_registration_history.remove(asset_id);
+        self.rgba_layers.lock().remove(asset_id);
+        self.mask_registration_history.lock().remove(asset_id);
     }
 
     pub fn transparent_mask_placeholder(&self) -> Arc<wgpu::Texture> {

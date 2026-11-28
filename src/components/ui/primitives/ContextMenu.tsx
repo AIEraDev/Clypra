@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 
 export interface ContextMenuItem {
@@ -46,7 +47,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   // Dynamic viewport collision and flip placement
   useLayoutEffect(() => {
     if (!menuRef.current) return;
-    const rect = menuRef.current.getBoundingClientRect();
+    const el = menuRef.current;
+    const rect = el.getBoundingClientRect();
+    // Use unscaled layout/content dimensions so CSS entry transforms (e.g. zoom-in-95)
+    // cannot under-report menu size and omit the overflow constraint.
+    const menuHeight = Math.max(rect.height, el.scrollHeight, el.offsetHeight);
+    const menuWidth = Math.max(rect.width, el.offsetWidth);
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const padding = 12;
@@ -63,10 +69,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     // Else choose the side with more space and constrain with scrollbar
     let maxHeight: number | undefined = undefined;
 
-    if (rect.height <= spaceBelow) {
+    if (menuHeight <= spaceBelow) {
       top = position.y;
-    } else if (rect.height <= spaceAbove) {
-      top = position.y - rect.height;
+    } else if (menuHeight <= spaceAbove) {
+      top = position.y - menuHeight;
     } else {
       if (spaceAbove >= spaceBelow) {
         maxHeight = Math.max(120, spaceAbove);
@@ -81,23 +87,31 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     const spaceRight = viewportWidth - position.x - padding;
     const spaceLeft = position.x - padding;
 
-    if (rect.width <= spaceRight) {
+    if (menuWidth <= spaceRight) {
       left = position.x;
-    } else if (rect.width <= spaceLeft) {
-      left = position.x - rect.width;
+    } else if (menuWidth <= spaceLeft) {
+      left = position.x - menuWidth;
     } else {
-      left = Math.max(padding, Math.min(position.x, viewportWidth - rect.width - padding));
+      left = Math.max(padding, Math.min(position.x, viewportWidth - menuWidth - padding));
     }
 
     // Hard bounds clamping to prevent any pixel bleeding off-screen
-    const effectiveHeight = maxHeight ?? rect.height;
-    left = Math.max(padding, Math.min(left, Math.max(padding, viewportWidth - rect.width - padding)));
+    const effectiveHeight = maxHeight ?? menuHeight;
+    left = Math.max(padding, Math.min(left, Math.max(padding, viewportWidth - menuWidth - padding)));
     top = Math.max(padding, Math.min(top, Math.max(padding, viewportHeight - effectiveHeight - padding)));
+
+    // Always cap maxHeight to the remaining viewport height below `top` so tall
+    // menus (like ClipContextMenu) always become scrollable instead of clipping.
+    const remainingViewportHeight = Math.max(120, viewportHeight - top - padding);
+    const clampedMaxHeight =
+      maxHeight !== undefined
+        ? Math.min(maxHeight, remainingViewportHeight)
+        : remainingViewportHeight;
 
     setMenuStyle({
       left,
       top,
-      maxHeight,
+      maxHeight: clampedMaxHeight,
       visibility: "visible",
     });
   }, [position, items, groups]);
@@ -180,12 +194,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       ? [{ items }]
       : [];
 
-  return (
+  const menuElement = (
     <div
       ref={menuRef}
       role="menu"
       data-testid="context-menu"
-      className="fixed z-[1000] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded-xl shadow-2xl min-w-52 max-w-72 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto scrollbar-thin"
+      className="fixed z-[1000] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded-xl shadow-2xl min-w-52 max-w-72 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto overscroll-contain scrollbar-thin"
       style={{
         left: `${menuStyle.left}px`,
         top: `${menuStyle.top}px`,
@@ -207,4 +221,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       ))}
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(menuElement, document.body)
+    : menuElement;
 };

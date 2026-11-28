@@ -113,4 +113,46 @@ describe("ContextMenu Positioning and Collision Detection", () => {
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     }
   });
+
+  it("caps maxHeight to remaining viewport height even when scaled rect fits (e.g. zoom-in-95)", () => {
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1280);
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    // Simulate zoom-in-95 making getBoundingClientRect slightly smaller than spaceAbove (776px)
+    // while actual scrollHeight (830px) exceeds the viewport.
+    Element.prototype.getBoundingClientRect = vi.fn().mockReturnValue({
+      width: 240,
+      height: 760,
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 760,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    const scrollHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockReturnValue(830);
+
+    try {
+      render(
+        <ContextMenu
+          items={[{ label: "Cut", onClick: vi.fn() }]}
+          position={{ x: 200, y: 788 }}
+          onClose={vi.fn()}
+        />,
+      );
+
+      const menu = screen.getByRole("menu");
+      expect(menu.style.maxHeight).not.toBe("");
+      const top = parseInt(menu.style.top, 10);
+      const maxHeight = parseInt(menu.style.maxHeight, 10);
+      expect(top + maxHeight).toBeLessThanOrEqual(800 - 12);
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+      scrollHeightSpy.mockRestore();
+    }
+  });
 });

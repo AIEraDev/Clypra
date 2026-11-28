@@ -481,6 +481,10 @@ pub struct GpuContext {
     pub queue: Queue,
     pub nv12_supported: bool,
     pub dxgi_adapter_index: Option<u32>,
+    pub(crate) rgba_layers:
+        std::sync::Arc<parking_lot::Mutex<super::rgba_layer_cache::RgbaLayerTextureCache>>,
+    pub(crate) mask_registration_history:
+        std::sync::Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
 }
 
 impl GpuContext {
@@ -685,6 +689,12 @@ impl GpuContext {
             queue,
             nv12_supported,
             dxgi_adapter_index,
+            rgba_layers: std::sync::Arc::new(parking_lot::Mutex::new(
+                super::rgba_layer_cache::RgbaLayerTextureCache::new(),
+            )),
+            mask_registration_history: std::sync::Arc::new(parking_lot::Mutex::new(
+                std::collections::HashSet::new(),
+            )),
         })
     }
 }

@@ -490,6 +490,8 @@ mod tests {
             queue: renderer.queue,
             nv12_supported,
             dxgi_adapter_index: None,
+            rgba_layers: Default::default(),
+            mask_registration_history: Default::default(),
         });
 
         // 1. Create simulated interactive preview session
@@ -547,5 +549,60 @@ mod tests {
         );
         drop(export_lock_attempt);
         drop(interactive_lock_guard);
+    }
+
+    #[tokio::test]
+    async fn test_export_session_shares_registered_rgba_raster_assets() {
+        let renderer = match crate::wgpu_compositor::NativeWgpuRenderer::new().await {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("Skipping test (no GPU adapter): {e}");
+                return;
+            }
+        };
+        let nv12_supported = renderer
+            .device
+            .features()
+            .contains(wgpu::Features::TEXTURE_FORMAT_NV12);
+        let capabilities =
+            crate::wgpu_compositor::PreviewCapabilities::probe(&renderer.adapter, &renderer.device);
+        let gpu = Arc::new(crate::wgpu_compositor::GpuContext {
+            instance: renderer.instance.clone(),
+            adapter: renderer.adapter,
+            info: renderer.gpu_info,
+            capabilities,
+            device: renderer.device,
+            queue: renderer.queue,
+            nv12_supported,
+            dxgi_adapter_index: None,
+            rgba_layers: Default::default(),
+            mask_registration_history: Default::default(),
+        });
+
+        let mut interactive_session = crate::wgpu_compositor::NativePreviewSession::new(gpu.clone());
+        let mut export_session = crate::wgpu_compositor::NativePreviewSession::new(gpu.clone());
+
+        // Simulate register_native_image_asset / register_native_raster_asset uploading into
+        // the interactive preview session, then export referencing the asset with rgba: None.
+        let opaque_white_2x2 = vec![255u8; 2 * 2 * 4];
+        interactive_session
+            .get_or_upload_rgba_layer_to_texture("img:test-photo:2x2", 2, 2, Some(&opaque_white_2x2))
+            .expect("upload to interactive session should succeed");
+
+        assert!(
+            export_session.is_rgba_layer_resident("img:test-photo:2x2"),
+            "Dedicated export session must see RGBA raster assets registered on the same GpuContext"
+        );
+        let resolved = export_session.get_or_upload_rgba_layer_to_texture(
+            "img:test-photo:2x2",
+            2,
+            2,
+            None,
+        );
+        assert!(
+            resolved.is_ok(),
+            "Dedicated export session must resolve resident RGBA raster assets without re-uploading bytes: {:?}",
+            resolved.err()
+        );
     }
 }

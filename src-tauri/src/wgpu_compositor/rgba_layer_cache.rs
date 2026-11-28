@@ -14,6 +14,7 @@ struct RgbaLayerTextureCacheEntry {
 /// Bounded GPU cache for browser-rendered assets such as Clypra Studio text.
 /// Geometry and opacity remain per-frame compositor uniforms; only immutable
 /// pixel data is retained here.
+#[derive(Default)]
 pub(crate) struct RgbaLayerTextureCache {
     entries: HashMap<String, RgbaLayerTextureCacheEntry>,
     order: VecDeque<String>,
