@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-11-28
+
+### Changed
+
+- **Reduced snapping strength & centralized SSOT constants** — Created
+  `src/lib/snap/snapConstants.ts` as the Single Source of Truth for all snap
+  thresholds across the preview canvas, timeline, playhead, sliders, and
+  panels, and tightened snap radii so dragging feels lighter and more precise:
+  - Canvas & timeline pixel snap threshold: `8px` → `5px` (`SNAP_THRESHOLD_PX`)
+  - Canvas scale numerator: `14` → `8` (`SNAP_SCALE_NUMERATOR`)
+  - Timeline, trim, and worker time threshold: `0.1s` → `0.06s` (`SNAP_THRESHOLD_SECONDS`), compute worker fallback `0.15s` → `0.08s`
+  - Playhead magnetic snap-in / escape hysteresis: `10px / 22px` → `6px / 14px`
+  - Rotation snap tolerances: cardinal `9°` → `5°`, diagonal `6°` → `4°`, controller `10°` → `6°`
+  - Slider auto-center snap band: `6%` → `3%` (`SNAP_SLIDER_CENTER_RATIO`)
+
 ## [1.7.2] - 2026-11-28
 
 ### Fixed
