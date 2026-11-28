@@ -269,35 +269,64 @@ export function rasterizeNativeEditorOverlay(
 
     const centerX = clipX + clipW / 2;
     const centerY = clipY + clipH / 2;
-
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    if (rotation !== 0) {
-      ctx.rotate((rotation * Math.PI) / 180);
-    }
-
+    const lineWidth = Math.max(1, 1.25 * invScale);
+    const halfLine = lineWidth / 2;
     const halfW = clipW / 2;
     const halfH = clipH / 2;
 
     // Selection Bounding Box: 1px crisp white border with subtle shadow
     ctx.save();
+    ctx.translate(centerX, centerY);
+    if (rotation !== 0) {
+      ctx.rotate((rotation * Math.PI) / 180);
+    }
     ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
     ctx.shadowBlur = Math.max(2, 4 * invScale);
     ctx.shadowOffsetY = Math.max(1, 2 * invScale);
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = Math.max(1, 1.25 * invScale);
-    ctx.strokeRect(-halfW, -halfH, clipW, clipH);
+    ctx.lineWidth = lineWidth;
+    if (rotation === 0) {
+      const boxLeft = Math.max(halfLine, clipX) - centerX;
+      const boxTop = Math.max(halfLine, clipY) - centerY;
+      const boxRight = Math.min(canvasWidth - halfLine, clipX + clipW) - centerX;
+      const boxBottom =
+        Math.min(canvasHeight - halfLine, clipY + clipH) - centerY;
+      ctx.strokeRect(
+        boxLeft,
+        boxTop,
+        Math.max(1, boxRight - boxLeft),
+        Math.max(1, boxBottom - boxTop),
+      );
+    } else {
+      ctx.strokeRect(-halfW, -halfH, clipW, clipH);
+    }
     ctx.restore();
 
-    // 4 Corner Handles: 10px screen diameter, white dot, subtle dark stroke, shadow
+    // 4 Corner Handles: 10px screen diameter, white dot, subtle dark stroke, shadow.
+    // Clamp canvas-space centers so handles on canvas edges are not clipped in half.
     const cornerRadius = 5 * invScale;
+    const cornerMargin = cornerRadius + Math.max(1, 1 * invScale);
+    const rad = (rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
     const corners = [
       [-halfW, -halfH],
       [halfW, -halfH],
       [-halfW, halfH],
       [halfW, halfH],
     ];
-    for (const [cx, cy] of corners) {
+    for (const [lx, ly] of corners) {
+      const rawX = centerX + lx * cos - ly * sin;
+      const rawY = centerY + lx * sin + ly * cos;
+      const cx = Math.max(
+        cornerMargin,
+        Math.min(canvasWidth - cornerMargin, rawX),
+      );
+      const cy = Math.max(
+        cornerMargin,
+        Math.min(canvasHeight - cornerMargin, rawY),
+      );
+
       ctx.save();
       ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
       ctx.shadowBlur = Math.max(2, 4 * invScale);
@@ -314,8 +343,6 @@ export function rasterizeNativeEditorOverlay(
       ctx.lineWidth = Math.max(1, 1 * invScale);
       ctx.stroke();
     }
-
-    ctx.restore();
   }
 
   const imageData = ctx.getImageData(0, 0, canvasWidth, canvasHeight);

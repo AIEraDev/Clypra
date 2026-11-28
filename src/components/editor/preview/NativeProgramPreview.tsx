@@ -6105,6 +6105,7 @@ export const NativeProgramPreview: React.FC = () => {
                   displayHeight={displayHeight}
                   currentTime={clock.time}
                   visible={clock.state !== "playing" && !isAnyModalOpen}
+                  disabled={isPanning || spacePressed}
                 />
 
                 <SafeOverlay
