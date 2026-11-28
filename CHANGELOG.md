@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-11-28
+
+### Fixed
+
+- **Direct-preview clip selection** — Clicking any visible clip (text, image,
+  sticker, text-template, video) in the preview now selects it and begins a
+  move drag without requiring a prior click on the timeline track. Previously
+  only already-selected video/image clips were interactive from the preview.
+- **Preview drag for text clips** — Text clips can now be dragged and
+  corner-resized directly from the preview; the commit path propagates
+  `fontSize`, `baseWidth`/`baseHeight`, and `assembleTextCommitTransform`
+  correctly on pointer-up.
+- **Foreground clip selection priority** — Clicking in the preview on a point
+  where multiple clips overlap now selects the topmost foreground clip
+  (compositor z-order), not the previously selected background clip.
+- **Duplicate handle rings** — Transparent DOM hit-target buttons on the
+  `NativeInteractionOverlay` no longer render hollow white circles on top of
+  the native GPU handle balls; border is now transparent.
+- **Handle balls clipped at canvas edges** — Native GPU selection-box borders
+  and corner handle balls that touched the canvas boundary are now fully
+  visible; the rasterization step clamps both the border stroke and handle
+  centres inside the layer bounds by the handle radius.
+- **Pan / space-drag passthrough** — The preview overlay correctly yields
+  pointer events to viewport panning when Space is held or middle-mouse is
+  used.
+
 ### Telemetry disclosure and consent
 
 - Telemetry uploads now begin after a first-run disclosure, with equal
