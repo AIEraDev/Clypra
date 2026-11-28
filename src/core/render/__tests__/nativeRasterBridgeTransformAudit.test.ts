@@ -402,6 +402,25 @@ describe("NativeRasterBridge — Fix 2 transform field audit", () => {
     expect(mocks.rasterizeText).toHaveBeenCalledTimes(1);
     expect(bridge.getTextSnapshot("audit-layer")).toMatchObject({ x: 405, y: 307 });
 
+    // During a live corner-resize drag, baseWidth/baseHeight remain frozen at the
+    // authored pre-drag size while width/height scale around the center. The
+    // expanded point-text raster must scale proportionally instead of staying 1:1.
+    const [resized] = await bridge.rasterize(
+      makeScene({
+        x: 388.5,
+        y: 216.25,
+        width: 377,
+        height: 32.5,
+        baseWidth: 754,
+        baseHeight: 65,
+      }),
+      { frameKey: 0, nonBlockingText: false, phase: "interactive-preview" },
+    );
+    expect(resized.displayWidth).toBeCloseTo(490, 2);
+    expect(resized.displayHeight).toBeCloseTo(45, 2);
+    expect(resized.x).toBeCloseTo(388.5 + -15 * 0.5, 2);
+    expect(resized.y).toBeCloseTo(216.25 + -8 * 0.5, 2);
+
     bridge.dispose();
   });
 

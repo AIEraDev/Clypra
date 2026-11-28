@@ -669,11 +669,17 @@ export function assembleBaseWidthForCommit(
  *
  * Pure function extracted from handleMouseUp's text resize commit logic.
  * Ensures the committed TransformClipCommand synchronizes baseWidth/baseHeight
- * with the new authoredSize, updates width/height to equal authoredSize, and
- * preserves the center position of the text clip.
+ * with the new authoredSize, updates width/height, and preserves the center
+ * position of the text clip.
  *
- * This guarantees width / baseWidth === 1.0 (crisp vector rasterization at the new
- * font size without GPU texture stretching) and prevents hasTextClipContentTransformDrift
+ * The committed width is always the user's dragged width (finalGeometry.width).
+ * The committed height is the natural-fit height of the text wrapped at that
+ * width. This keeps the selection box coincident with the raster and prevents
+ * the "empty space below text" misalignment visible after a corner-resize drag.
+ *
+ * Setting baseWidth = width and baseHeight = height guarantees
+ * width / baseWidth === 1.0 (crisp vector rasterization at the new font size
+ * without GPU texture stretching) and prevents hasTextClipContentTransformDrift
  * from triggering unexpected drift mutations.
  */
 export function assembleTextCommitTransform(
@@ -683,25 +689,35 @@ export function assembleTextCommitTransform(
   oldTransform: Record<string, any>,
   newTransform: Record<string, any>,
 ): void {
+  // Wrap the text within the user's dragged width so the layout height
+  // is computed correctly for the new box, rather than the natural
+  // single-line fit width that ignores the user's intent.
   const authoredSize = calculateTextClipAuthoredSize(
     selectedTextClip,
     canvasWidth,
-    { fontSize: newTransform.fontSize },
+    { fontSize: newTransform.fontSize, maxWidth: finalGeometry.width },
   );
-  oldTransform.baseWidth = selectedTextClip.baseWidth ?? oldTransform.width;
-  oldTransform.baseHeight =
-    selectedTextClip.baseHeight ?? oldTransform.height;
-  newTransform.baseWidth = authoredSize.width;
-  newTransform.baseHeight = authoredSize.height;
 
+  oldTransform.baseWidth = selectedTextClip.baseWidth ?? oldTransform.width;
+  oldTransform.baseHeight = selectedTextClip.baseHeight ?? oldTransform.height;
+
+  // Committed width = exactly the user's dragged width.
+  // Committed height = natural-fit height at that width (may differ from drag height).
+  const committedWidth = finalGeometry.width;
+  const committedHeight = authoredSize.height;
+
+  newTransform.baseWidth = committedWidth;
+  newTransform.baseHeight = committedHeight;
+
+  // Keep the clip centered on the drag center point.
   const centerX =
     (newTransform.x ?? finalGeometry.x) +
     (newTransform.width ?? finalGeometry.width) / 2;
   const centerY =
     (newTransform.y ?? finalGeometry.y) +
     (newTransform.height ?? finalGeometry.height) / 2;
-  newTransform.width = authoredSize.width;
-  newTransform.height = authoredSize.height;
-  newTransform.x = Math.round(centerX - authoredSize.width / 2);
-  newTransform.y = Math.round(centerY - authoredSize.height / 2);
+  newTransform.width = committedWidth;
+  newTransform.height = committedHeight;
+  newTransform.x = Math.round(centerX - committedWidth / 2);
+  newTransform.y = Math.round(centerY - committedHeight / 2);
 }

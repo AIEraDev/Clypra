@@ -839,24 +839,24 @@ export class NativeRasterBridge {
             isTemplate && !bleed?.bleedX && !bleed?.bleedY;
           const baseW = isContentBoundedTemplate
             ? (layer as { baseWidth?: number }).baseWidth || texW
-            : (bleed?.baseWidth ??
-              (layer as { baseWidth?: number }).baseWidth ??
-              layer.width);
+            : isExpandedPlainText
+              ? (bleed?.baseWidth ??
+                (layer as { baseWidth?: number }).baseWidth ??
+                layer.width)
+              : (bleed?.baseWidth ??
+                (layer as { baseWidth?: number }).baseWidth ??
+                layer.width);
           const baseH = isContentBoundedTemplate
             ? (layer as { baseHeight?: number }).baseHeight || texH
-            : (bleed?.baseHeight ??
-              (layer as { baseHeight?: number }).baseHeight ??
-              layer.height);
-          const scaleX = isExpandedPlainText
-            ? 1
-            : baseW > 0
-              ? layer.width / baseW
-              : 1;
-          const scaleY = isExpandedPlainText
-            ? 1
-            : baseH > 0
-              ? layer.height / baseH
-              : 1;
+            : isExpandedPlainText
+              ? (bleed?.baseHeight ??
+                (layer as { baseHeight?: number }).baseHeight ??
+                layer.height)
+              : (bleed?.baseHeight ??
+                (layer as { baseHeight?: number }).baseHeight ??
+                layer.height);
+          const scaleX = baseW > 0 ? layer.width / baseW : 1;
+          const scaleY = baseH > 0 ? layer.height / baseH : 1;
           const displayWidth = isContentBoundedTemplate
             ? layer.width
             : texW * scaleX;
@@ -923,6 +923,10 @@ export class NativeRasterBridge {
 
     const pendingAssets = layers.map(async (layer) => {
       const key = buildNativeTextRasterKey(layer);
+      const hadCachedKey = this.textSnapshotKeysByLayerId.get(layer.layerId) === key;
+      const existingBleed = hadCachedKey
+        ? this.textSnapshotBleedByLayerId.get(layer.layerId)
+        : undefined;
       const asset = await this.getTextRaster(layer, key, phase);
       // Pixels are immutable; placement is not. Entry/leave motion and
       // opacity must be expressed as native compositor uniforms instead of
@@ -941,17 +945,29 @@ export class NativeRasterBridge {
         isTemplate && !asset.bleedX && !asset.bleedY;
       const baseW = isContentBoundedTemplate
         ? (layer as { baseWidth?: number }).baseWidth || texW
-        : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
+        : isExpandedPlainText
+          ? (existingBleed?.baseWidth ?? layer.width)
+          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
       const baseH = isContentBoundedTemplate
         ? (layer as { baseHeight?: number }).baseHeight || texH
-        : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
+        : isExpandedPlainText
+          ? (existingBleed?.baseHeight ?? layer.height)
+          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
       const scaleX = isExpandedPlainText
-        ? 1
+        ? existingBleed
+          ? baseW > 0
+            ? layer.width / baseW
+            : 1
+          : 1
         : baseW > 0
           ? layer.width / baseW
           : 1;
       const scaleY = isExpandedPlainText
-        ? 1
+        ? existingBleed
+          ? baseH > 0
+            ? layer.height / baseH
+            : 1
+          : 1
         : baseH > 0
           ? layer.height / baseH
           : 1;
@@ -1033,9 +1049,12 @@ export class NativeRasterBridge {
         bleedY: asset.bleedY ?? 0,
         positionMode: asset.positionMode ?? "centered",
         expandedPointText: asset.expandedPointText,
-        baseWidth: (layer as { baseWidth?: number }).baseWidth ?? layer.width,
-        baseHeight:
-          (layer as { baseHeight?: number }).baseHeight ?? layer.height,
+        baseWidth: isExpandedPlainText
+          ? (existingBleed?.baseWidth ?? layer.width)
+          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width),
+        baseHeight: isExpandedPlainText
+          ? (existingBleed?.baseHeight ?? layer.height)
+          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height),
       });
       return positioned;
     });
@@ -1316,11 +1335,14 @@ export class NativeRasterBridge {
       bleedY: asset.bleedY ?? 0,
       positionMode: asset.positionMode ?? "centered",
       expandedPointText: asset.expandedPointText,
-      baseWidth:
-        (input.layer as { baseWidth?: number }).baseWidth ?? input.layer.width,
-      baseHeight:
-        (input.layer as { baseHeight?: number }).baseHeight ??
-        input.layer.height,
+      baseWidth: isExpandedPlainText
+        ? input.layer.width
+        : ((input.layer as { baseWidth?: number }).baseWidth ??
+          input.layer.width),
+      baseHeight: isExpandedPlainText
+        ? input.layer.height
+        : ((input.layer as { baseHeight?: number }).baseHeight ??
+          input.layer.height),
     });
   }
 
