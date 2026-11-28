@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-11-28
+
+### Fixed
+
+- **Text resize live-drag scaling** — During a corner-resize drag on a text
+  clip, the native raster now scales proportionally to the dragged dimensions
+  (`scaleX = layer.width / baseWidth`) instead of remaining at 1:1 and letting
+  the GPU stretch the texture. All three code paths in `nativeRasterBridge`
+  (snapshot fast-path, blocking fresh-raster path, and `prepareTextAsset`) are
+  corrected; `baseWidth`/`baseHeight` are frozen on the first raster and reused
+  on cache hits so the scale ratio is always accurate during the drag.
+- **Text resize mouseup box misalignment** — After releasing a corner-resize
+  drag on a text clip, the selection box no longer shows empty space below or
+  beside the text. `assembleTextCommitTransform` now passes
+  `maxWidth: finalGeometry.width` to `calculateTextClipAuthoredSize`, so the
+  committed `width` equals the user's dragged width and `height` is the
+  natural-fit wrap height at that width. Previously the function ignored the
+  drag geometry and committed the unconstrained single-line natural-fit size,
+  which could be many times wider/taller than the user intended.
+- **Suffixed project file deletion and rename** — Projects whose filenames
+  include a suffix (e.g. `project-id-25fps.json`) are now correctly resolved
+  during Delete and Rename operations. The Rust `delete_project` command now
+  scans the directory for all JSON files, reads their internal `id` field, and
+  deletes every file that matches — instead of only looking for
+  `<id>.json` and silently failing.
+
 ## [1.7.1] - 2026-11-28
 
 ### Fixed
