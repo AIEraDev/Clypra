@@ -344,6 +344,53 @@ pub fn get_recent_projects(app: tauri::AppHandle) -> Result<Vec<RecentProjectEnt
 
 const MAX_PROJECT_NAME_LENGTH: usize = 64;
 
+#[derive(serde::Deserialize)]
+struct ProjectIdHeader {
+    id: String,
+}
+
+fn find_project_files_by_id(projects_dir: &Path, safe_id: &str) -> Result<Vec<PathBuf>, String> {
+    let mut matches = Vec::new();
+    let canonical = projects_dir.join(format!("{}.json", safe_id));
+    if canonical.exists() {
+        matches.push(canonical.clone());
+    }
+
+    let entries = fs::read_dir(projects_dir)
+        .map_err(|e| format!("Failed to read projects directory: {}", e))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == canonical {
+            continue;
+        }
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(header) = serde_json::from_str::<ProjectIdHeader>(&content) {
+                if header.id == safe_id {
+                    matches.push(path);
+                }
+            }
+        }
+    }
+
+    Ok(matches)
+}
+
+fn delete_project_in_dir(projects_dir: &Path, safe_id: &str) -> Result<(), String> {
+    let matches = find_project_files_by_id(projects_dir, safe_id)?;
+    if matches.is_empty() {
+        return Err(format!("Project file not found: {}", safe_id));
+    }
+    for path in matches {
+        fs::remove_file(&path).map_err(|e| format!("Failed to delete project: {}", e))?;
+        let backup = path.with_extension("json.bak");
+        let _ = fs::remove_file(backup);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn rename_project(
     app: tauri::AppHandle,
@@ -362,7 +409,11 @@ pub fn rename_project(
         ));
     }
     let projects_dir = get_projects_dir(&app)?;
-    let primary = projects_dir.join(format!("{}.json", safe_id));
+    let matches = find_project_files_by_id(&projects_dir, &safe_id)?;
+    let primary = matches
+        .first()
+        .cloned()
+        .unwrap_or_else(|| projects_dir.join(format!("{}.json", safe_id)));
     let content =
         fs::read_to_string(&primary).map_err(|e| format!("Failed to read project: {}", e))?;
     let mut project: Project =
@@ -374,20 +425,22 @@ pub fn rename_project(
         .as_millis() as u64;
     let updated = serde_json::to_string(&project)
         .map_err(|e| format!("Failed to serialize project: {}", e))?;
-    save_project(app, updated).map(|_| ())
+    save_project(app, updated)?;
+    let canonical = projects_dir.join(format!("{}.json", safe_id));
+    for path in matches {
+        if path != canonical {
+            let _ = fs::remove_file(&path);
+            let _ = fs::remove_file(path.with_extension("json.bak"));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn delete_project(app: tauri::AppHandle, project_id: String) -> Result<(), String> {
     let safe_id = super::security::validate_project_id(&project_id)?;
     let projects_dir = get_projects_dir(&app)?;
-    let primary = projects_dir.join(format!("{}.json", safe_id));
-    if !primary.exists() {
-        return Err(format!("Project file not found: {}", safe_id));
-    }
-    fs::remove_file(&primary).map_err(|e| format!("Failed to delete project: {}", e))?;
-    let _ = fs::remove_file(projects_dir.join(format!("{}.json.bak", safe_id)));
-    Ok(())
+    delete_project_in_dir(&projects_dir, &safe_id)
 }
 
 #[cfg(test)]
@@ -481,6 +534,32 @@ mod tests {
 
         assert_eq!(deduped.len(), 1);
         assert_eq!(deduped[0].path, canonical_path.to_string_lossy());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn delete_project_in_dir_removes_suffixed_project_and_backup_files() {
+        let dir = test_dir("delete-suffixed");
+        let suffixed = dir.join("project-1-25fps.json");
+        let backup = dir.join("project-1-25fps.json.bak");
+        let other = dir.join("project-2.json");
+        fs::write(
+            &suffixed,
+            "{\"id\":\"project-1\",\"name\":\"Silver Dawn\",\"created_at\":1,\"modified_at\":1}",
+        )
+        .unwrap();
+        fs::write(&backup, "{}").unwrap();
+        fs::write(
+            &other,
+            "{\"id\":\"project-2\",\"name\":\"Other\",\"created_at\":1,\"modified_at\":1}",
+        )
+        .unwrap();
+
+        delete_project_in_dir(&dir, "project-1").unwrap();
+
+        assert!(!suffixed.exists());
+        assert!(!backup.exists());
+        assert!(other.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }
