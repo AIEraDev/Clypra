@@ -222,7 +222,7 @@ function handleSnapQuery(msg: SnapQueryMessage): void {
     snapRadiusSeconds,
     playheadTime,
   } = msg;
-  const radius = snapRadiusSeconds ?? 0.15;
+  const radius = snapRadiusSeconds ?? 0.08; // SNAP_WORKER_RADIUS_SECONDS — keep inline to avoid ESM boundary in worker
 
   if (!snapEnabled) {
     const res: SnapResult = {

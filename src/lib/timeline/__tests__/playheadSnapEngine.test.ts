@@ -236,13 +236,18 @@ describe("Playhead Magnetic Snapping Engine (playheadSnapEngine)", () => {
     it("maintains magnetic lock due to escape hysteresis (sticky resistance)", () => {
       const currentTarget = snapTargets[1]; // Clip A at 5.0s
       const anchorPx = 500;
+      // Midpoint between snap-in and escape thresholds: strictly > SNAP_IN and < ESCAPE
+      const lockedDeltaPx = Math.floor(
+        (PLAYHEAD_SNAP_DEFAULTS.SNAP_IN_THRESHOLD_PX +
+          PLAYHEAD_SNAP_DEFAULTS.ESCAPE_THRESHOLD_PX) /
+          2,
+      );
+      const escapedDeltaPx = PLAYHEAD_SNAP_DEFAULTS.ESCAPE_THRESHOLD_PX + 2;
 
-      // Pointer moves 15px away (from 500 to 515px)
-      // 15px > 10px snap-in threshold, BUT < 22px escape threshold!
-      // Must REMAIN locked!
+      // Pointer moves between snap-in and escape thresholds: must REMAIN locked!
       const lockedResult = evaluatePlayheadSnap({
-        candidateTime: 5.15,
-        pointerPx: 515,
+        candidateTime: 5.0 + lockedDeltaPx / pps,
+        pointerPx: anchorPx + lockedDeltaPx,
         currentSnappedTarget: currentTarget,
         anchorPointerPx: anchorPx,
         snapTargets,
@@ -254,11 +259,11 @@ describe("Playhead Magnetic Snapping Engine (playheadSnapEngine)", () => {
       expect(lockedResult.time).toBe(5.0);
       expect(lockedResult.activeTarget?.id).toBe("clip-a");
 
-      // Pointer moves 25px away (from 500 to 525px)
-      // 25px >= 22px escape threshold -> breaks free!
+      // Pointer moves >= escape threshold -> breaks free!
+      const escapedTime = 5.0 + escapedDeltaPx / pps;
       const escapedResult = evaluatePlayheadSnap({
-        candidateTime: 5.25,
-        pointerPx: 525,
+        candidateTime: escapedTime,
+        pointerPx: anchorPx + escapedDeltaPx,
         currentSnappedTarget: currentTarget,
         anchorPointerPx: anchorPx,
         snapTargets,
@@ -267,7 +272,7 @@ describe("Playhead Magnetic Snapping Engine (playheadSnapEngine)", () => {
       });
 
       expect(escapedResult.snapped).toBe(false);
-      expect(escapedResult.time).toBe(5.25);
+      expect(escapedResult.time).toBe(escapedTime);
       expect(escapedResult.activeTarget).toBeNull();
     });
 

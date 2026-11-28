@@ -7,6 +7,7 @@
 
 import { WorkerBus, getSharedDomainWorkerBus } from "./workerBus";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
+import { SNAP_THRESHOLD_SECONDS as SNAP_WORKER_DEFAULT } from "@/lib/snap/snapConstants";
 import type {
   TimelineSnapWorkerRequest,
   TimelineSnapWorkerResponse,
@@ -61,7 +62,7 @@ export class TimelineSnapWorkerClient {
   ): Promise<SnapResult> {
     const {
       snapEnabled = true,
-      snapRadiusSeconds = 0.1,
+      snapRadiusSeconds = SNAP_WORKER_DEFAULT,
       playheadTime = 0,
     } = options;
 

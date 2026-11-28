@@ -11,6 +11,11 @@
  */
 
 import type { Clip, TransformHandle, TransformConstraints } from "@/types";
+import {
+  SNAP_ROTATION_CARDINAL_DEG,
+  SNAP_ROTATION_DIAGONAL_DEG,
+  SNAP_ROTATION_THRESHOLD_DEG,
+} from "@/lib/snap/snapConstants";
 
 const MIN_CLIP_SIZE_ABSOLUTE = 64; // Absolute floor (px)
 const MIN_CLIP_SIZE_RATIO_OF_SHORT_EDGE = 0.12; // 12% of sequence short edge
@@ -381,10 +386,10 @@ function handleRotation(
   degrees = ((degrees % 360) + 540) % 360 - 180;
 
   // Magnetic rotation snapping:
-  // Cardinal angles (0°, ±90°, ±180°) have strong snap threshold (9°);
-  // Diagonal angles (±45°, ±135°) have distinct snap threshold (6°).
-  const cardinalSnapThreshold = 9; // degrees
-  const diagonalSnapThreshold = 6; // degrees
+  // Cardinal angles (0°, ±90°, ±180°) have strong snap threshold (SNAP_ROTATION_CARDINAL_DEG);
+  // Diagonal angles (±45°, ±135°) have distinct snap threshold (SNAP_ROTATION_DIAGONAL_DEG).
+  const cardinalSnapThreshold = SNAP_ROTATION_CARDINAL_DEG;
+  const diagonalSnapThreshold = SNAP_ROTATION_DIAGONAL_DEG;
   const cardinalAngles = [0, 90, 180, -90, -180];
   const diagonalAngles = [45, 135, -45, -135];
 
@@ -494,6 +499,6 @@ export function getDefaultConstraints(canvasWidth: number, canvasHeight: number,
     canvasWidth,
     canvasHeight,
     snapToGrid: false,
-    snapThreshold: 10,
+    snapThreshold: SNAP_ROTATION_THRESHOLD_DEG,
   };
 }

@@ -6,6 +6,7 @@
  */
 
 import type { Clip } from "@/types";
+import { SNAP_THRESHOLD_PX, SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
 
 export type SnapTarget =
   | { type: "timeline-start" }
@@ -38,7 +39,7 @@ export function findSnap(input: FindSnapInput): SnapResult {
     trackClips,
     draggedClipIds,
     snapEnabled,
-    snapThresholdPx = 8,
+    snapThresholdPx = SNAP_THRESHOLD_PX,
     pixelsPerSecond,
     snapThresholdSeconds: explicitSeconds,
     playheadTime,
@@ -53,7 +54,7 @@ export function findSnap(input: FindSnapInput): SnapResult {
       ? explicitSeconds
       : typeof pixelsPerSecond === "number" && !isNaN(pixelsPerSecond) && pixelsPerSecond > 0
         ? snapThresholdPx / pixelsPerSecond
-        : 0.1;
+        : SNAP_THRESHOLD_SECONDS;
 
   const draggedSet = new Set(draggedClipIds);
   const rest = trackClips.filter((c) => !draggedSet.has(c.id));
@@ -252,7 +253,7 @@ export function findKeyframeSnap(
     candidateTime,
     clips,
     snapEnabled,
-    snapThresholdPx = 8,
+    snapThresholdPx = SNAP_THRESHOLD_PX,
     pixelsPerSecond,
     snapThresholdSeconds: explicitSeconds,
   } = input;
@@ -273,7 +274,7 @@ export function findKeyframeSnap(
           !isNaN(pixelsPerSecond) &&
           pixelsPerSecond > 0
         ? snapThresholdPx / pixelsPerSecond
-        : 0.1;
+        : SNAP_THRESHOLD_SECONDS;
 
   const keyframes = collectTimelineKeyframes(clips);
   let bestMatch: KeyframeSnapCandidate | null = null;

@@ -22,6 +22,7 @@ import {
   usePlaybackClock,
   useTransportControls,
 } from "@/hooks/usePlaybackClock";
+import { SNAP_THRESHOLD_SECONDS, SNAP_THRESHOLD_PX } from "@/lib/snap/snapConstants";
 
 // Three-layer architecture imports
 import {
@@ -55,7 +56,6 @@ import { EditingActions } from "@/core/interactions/EditingActions";
 
 const DRAG_RENDER_EPSILON_PX = 0.25;
 const EDGE_HIT_WIDTH_PX = 8; // Screen-space edge detection (stable at any zoom)
-const SNAP_THRESHOLD_SECONDS = 0.1; // Time-based snap threshold
 const BETWEEN_TRACKS_THRESHOLD_PX = 8; // Pixels threshold to detect between-track gaps
 
 function resolveTrackAtClientY(
@@ -775,7 +775,7 @@ export function useTimelineDrag(
       trackClips: allClipsForSnapping, // Use all clips instead of just target track clips
       draggedClipIds: ds.draggedClipIds,
       snapEnabled,
-      snapThresholdPx: 8,
+      snapThresholdPx: SNAP_THRESHOLD_PX,
       pixelsPerSecond: pps,
       playheadTime: currentTime, // Snap to playhead position
     });

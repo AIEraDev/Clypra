@@ -26,6 +26,11 @@ import type {
 import { ticksToSeconds } from "@/types/captions";
 import type { TimelineSnapGuide, SnapGuideType } from "@/store/timelineStore";
 import { collectTimelineKeyframes } from "./snapTargets";
+import {
+  SNAP_PLAYHEAD_IN_PX,
+  SNAP_PLAYHEAD_ESCAPE_PX,
+  SNAP_COINCIDENT_EPSILON_SEC,
+} from "@/lib/snap/snapConstants";
 
 export type PlayheadSnapCategory =
   | "sequence-boundary"
@@ -77,9 +82,9 @@ export interface PlayheadSnapEvaluationResult {
 }
 
 export const PLAYHEAD_SNAP_DEFAULTS = {
-  SNAP_IN_THRESHOLD_PX: 10,
-  ESCAPE_THRESHOLD_PX: 22,
-  COINCIDENT_EPSILON_SEC: 0.001,
+  SNAP_IN_THRESHOLD_PX: SNAP_PLAYHEAD_IN_PX,
+  ESCAPE_THRESHOLD_PX: SNAP_PLAYHEAD_ESCAPE_PX,
+  COINCIDENT_EPSILON_SEC: SNAP_COINCIDENT_EPSILON_SEC,
 } as const;
 
 /**

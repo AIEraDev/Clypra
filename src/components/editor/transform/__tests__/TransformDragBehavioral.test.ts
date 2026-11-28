@@ -18,6 +18,10 @@ import {
   assembleTextCommitTransform,
 } from "@/lib/transform/transformUtils";
 import { calculateTransform, getDefaultConstraints } from "../calculator";
+import {
+  SNAP_ROTATION_CARDINAL_DEG,
+  SNAP_ROTATION_DIAGONAL_DEG,
+} from "@/lib/snap/snapConstants";
 import { createTextClip } from "@/lib/text/textClip";
 import type { Clip, TransformState } from "@/types";
 
@@ -318,40 +322,52 @@ describe("Strong rotation & aspect ratio snapping pressure", () => {
   const constraints = getDefaultConstraints(1920, 1080, false);
   const pivot = { x: 500, y: 350 };
 
-  it("snaps strongly to 0° when within cardinal threshold (±9°)", () => {
-    // 7° rotation from upright
-    const rad7 = (7 * Math.PI) / 180;
+  it("snaps to 0° when within cardinal threshold", () => {
+    const withinCardinalDeg = Math.max(1, SNAP_ROTATION_CARDINAL_DEG - 1);
+    const rad = (withinCardinalDeg * Math.PI) / 180;
     const currentMouse = {
-      x: pivot.x + 100 * Math.sin(rad7),
-      y: pivot.y - 100 * Math.cos(rad7),
+      x: pivot.x + 100 * Math.sin(rad),
+      y: pivot.y - 100 * Math.cos(rad),
     };
     const startAngle = -Math.PI / 2; // directly above center (0° rotation)
     const result = calculateTransform(clip, "rotate", { x: pivot.x, y: pivot.y - 100 }, currentMouse, constraints, startAngle, pivot);
     expect(result.rotation).toBe(0);
   });
 
-  it("snaps strongly to 90° when within cardinal threshold (±9°)", () => {
-    // 86° rotation (within 9° of 90°)
-    const rad86 = (86 * Math.PI) / 180;
+  it("snaps to 90° when within cardinal threshold", () => {
+    const deg = 90 - Math.max(1, SNAP_ROTATION_CARDINAL_DEG - 1);
+    const rad = (deg * Math.PI) / 180;
     const currentMouse = {
-      x: pivot.x + 100 * Math.sin(rad86),
-      y: pivot.y - 100 * Math.cos(rad86),
+      x: pivot.x + 100 * Math.sin(rad),
+      y: pivot.y - 100 * Math.cos(rad),
     };
     const startAngle = -Math.PI / 2;
     const result = calculateTransform(clip, "rotate", { x: pivot.x, y: pivot.y - 100 }, currentMouse, constraints, startAngle, pivot);
     expect(result.rotation).toBe(90);
   });
 
-  it("snaps to 45° diagonal when within diagonal threshold (±6°)", () => {
-    // 48° rotation (within 6° of 45°)
-    const rad48 = (48 * Math.PI) / 180;
+  it("snaps to 45° diagonal when within diagonal threshold", () => {
+    const deg = 45 + Math.max(1, SNAP_ROTATION_DIAGONAL_DEG - 1);
+    const rad = (deg * Math.PI) / 180;
     const currentMouse = {
-      x: pivot.x + 100 * Math.sin(rad48),
-      y: pivot.y - 100 * Math.cos(rad48),
+      x: pivot.x + 100 * Math.sin(rad),
+      y: pivot.y - 100 * Math.cos(rad),
     };
     const startAngle = -Math.PI / 2;
     const result = calculateTransform(clip, "rotate", { x: pivot.x, y: pivot.y - 100 }, currentMouse, constraints, startAngle, pivot);
     expect(result.rotation).toBe(45);
+  });
+
+  it("does not snap when just outside cardinal threshold", () => {
+    const outsideCardinalDeg = SNAP_ROTATION_CARDINAL_DEG + 2;
+    const rad = (outsideCardinalDeg * Math.PI) / 180;
+    const currentMouse = {
+      x: pivot.x + 100 * Math.sin(rad),
+      y: pivot.y - 100 * Math.cos(rad),
+    };
+    const startAngle = -Math.PI / 2;
+    const result = calculateTransform(clip, "rotate", { x: pivot.x, y: pivot.y - 100 }, currentMouse, constraints, startAngle, pivot);
+    expect(Math.round(result.rotation!)).toBe(outsideCardinalDeg);
   });
 
   it("does not snap when beyond the snap threshold (smooth drag preserved)", () => {

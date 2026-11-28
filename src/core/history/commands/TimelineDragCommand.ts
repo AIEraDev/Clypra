@@ -9,6 +9,7 @@ import { calculateDepartureClosurePositions, type OriginalClipPlacement } from "
 import { findSnap } from "@/lib/timeline/snapTargets";
 import type { DropTarget } from "@/lib/timeline/dropTarget";
 import type { PlacementPreview } from "@/lib/timeline/placementPreview";
+import { SNAP_THRESHOLD_PX } from "@/lib/snap/snapConstants";
 
 export interface TimelineDragSnapshot {
   draggingClipId: string | null;
@@ -173,7 +174,7 @@ export function buildTimelineDragResult(input: BuildTimelineDragResultInput): Ti
       trackClips: state.clips,
       draggedClipIds: drag.draggedClipIds,
       snapEnabled,
-      snapThresholdPx: 8,
+      snapThresholdPx: SNAP_THRESHOLD_PX,
       pixelsPerSecond: pps,
       playheadTime: currentTime,
     });

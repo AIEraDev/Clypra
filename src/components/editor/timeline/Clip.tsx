@@ -24,6 +24,7 @@ import {
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
+import { SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
 
 const isExternalOrDataUrl = (value: string) =>
   value.startsWith("data:") ||
@@ -39,7 +40,6 @@ const resolveMediaSrc = (path: string) => {
 const DRAG_THRESHOLD_PX = 6;
 const MAX_STILL_CLIP_DURATION_SEC = 60 * 60; // 1 hour guardrail for stills
 const MIN_TRIM_DURATION_SEC = 1;
-const SNAP_THRESHOLD_SECONDS = 0.1; // Snap when within 100ms
 
 interface ClipProps {
   clip: ClipType;

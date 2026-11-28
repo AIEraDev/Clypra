@@ -16,6 +16,8 @@
  * is automatically injected unless the caller opts out via `autoCenter: false`.
  */
 
+import { SNAP_SLIDER_CENTER_RATIO } from "@/lib/snap/snapConstants";
+
 export interface SliderSnapTarget {
   /** Value (in the same units as min/max) to snap to. */
   value: number;
@@ -53,7 +55,7 @@ export interface ApplySliderSnapOptions {
  * For a [-100, 100] slider this is ±12 units.
  * For a [-1.0, 1.0] slider this is ±0.12 units.
  */
-const AUTO_CENTER_THRESHOLD_RATIO = 0.06;
+const AUTO_CENTER_THRESHOLD_RATIO = SNAP_SLIDER_CENTER_RATIO;
 
 /**
  * Apply snap logic to a raw slider value and return the (possibly snapped)

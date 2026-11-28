@@ -1,4 +1,5 @@
 import { useRef, useCallback, useState, useEffect } from "react";
+import { SNAP_PANEL_THRESHOLD_PX } from "@/lib/snap/snapConstants";
 
 interface UsePanelResizeOptions {
   /** Initial size in px */
@@ -48,7 +49,7 @@ export function usePanelResize({
   max,
   defaultSize = initial,
   snapPoints = [initial],
-  snapThreshold = 5,
+  snapThreshold = SNAP_PANEL_THRESHOLD_PX,
   direction,
   invert = false,
   onResize,

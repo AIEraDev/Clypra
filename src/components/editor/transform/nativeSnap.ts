@@ -1,5 +1,6 @@
 import type { Clip } from "@/types";
 import type { ActiveSnapGuides, DragGeometry } from "@/core/interactions/TransformController";
+import { SNAP_THRESHOLD_PX, SNAP_SCALE_NUMERATOR } from "@/lib/snap/snapConstants";
 
 export interface NativeSnapResult {
   geometry: DragGeometry;
@@ -19,7 +20,7 @@ export function applyNativeTransformSnapping(input: {
   if (input.handle !== "move" || input.geometry.rotation !== 0) {
     return { geometry: input.geometry, guides: null };
   }
-  const threshold = Math.max(8, 14 / Math.max(0.05, input.scale));
+  const threshold = Math.max(SNAP_THRESHOLD_PX, SNAP_SCALE_NUMERATOR / Math.max(0.05, input.scale));
   const xCandidates = [0, input.canvasWidth / 2, input.canvasWidth];
   const yCandidates = [0, input.canvasHeight / 2, input.canvasHeight];
   for (const clip of input.activeClips) {
