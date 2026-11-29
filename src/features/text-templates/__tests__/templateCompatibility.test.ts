@@ -19,6 +19,7 @@ describe("template renderer compatibility", () => {
     const result = checkTemplateRendererCompatibility(artifact("1.6.0"), "1.5.0");
     expect(result.compatible).toBe(false);
     expect(result.message).toContain("1.6.0");
+    expect(checkTemplateRendererCompatibility(artifact("1.10.0"), "1.6.0").compatible).toBe(false);
   });
 
   it("accepts older and equal renderer revisions", () => {
