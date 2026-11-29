@@ -46,10 +46,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 clypra-native-core = { path = "../crates/clypra-native-core" }
-tauri = { version = "2.11", features = ["protocol-asset", "macos-private-api", "unstable"] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
+tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api", "unstable"] }
+tauri-plugin-opener = "2.5"
+tauri-plugin-dialog = "2.7"
+tauri-plugin-fs = "2.5"
 tauri-plugin-persisted-scope = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -130,8 +130,8 @@ sha2 = "0.10"
 # Desktop-only Tauri plugins and camera capture
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-shell = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
+tauri-plugin-updater = "2.10"
+tauri-plugin-process = "2.3"
 crabcamera = { version = "0.9.2", features = ["tauri", "recording"] }
 
 # On-device AI inference via ONNX Runtime (MediaPipe face tracking, auto-reframe)
