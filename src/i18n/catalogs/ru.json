@@ -770,5 +770,8 @@
   "settings.feedback.success.title": "Спасибо за ваш отзыв!",
   "settings.feedback.success.description": "Ваше сообщение получено и поможет сделать Clypra лучше.",
   "settings.feedback.success.referenceId": "ID обращения",
-  "settings.feedback.success.sendAnother": "Отправить ещё отзыв"
+  "settings.feedback.success.sendAnother": "Отправить ещё отзыв",
+  "media.contextMenu.openFileLocation": "Открыть расположение файла",
+  "media.contextMenu.relinkMedia": "Пересвязать медиа...",
+  "media.contextMenu.renameTitle": "Переименовать медиа"
 }

@@ -1223,3 +1223,33 @@ fn test_catchup_target_frame_no_overflow_at_zero() {
     let result = super::catchup_target_frame_for_lag(0, 0);
     assert_eq!(result, 2, "Zero/zero: expected 0+2=2, got {result}");
 }
+
+#[test]
+fn test_apply_source_rotation_to_spec_geometry() {
+    // 0°: unchanged
+    assert_eq!(
+        super::apply_source_rotation_to_spec_geometry(100.0, 50.0, 1920.0, 1080.0, 15.0, 0),
+        (100.0, 50.0, 1920.0, 1080.0, 15.0)
+    );
+
+    // 180°: keeps dimensions & origin, adds 180°
+    assert_eq!(
+        super::apply_source_rotation_to_spec_geometry(100.0, 50.0, 1920.0, 1080.0, 10.0, 180),
+        (100.0, 50.0, 1920.0, 1080.0, 190.0)
+    );
+
+    // 90°: swaps display width/height around the same center and adds 90°
+    let (x, y, w, h, rot) =
+        super::apply_source_rotation_to_spec_geometry(420.0, 0.0, 1080.0, 1920.0, 0.0, 90);
+    assert_eq!((w, h, rot), (1920.0, 1080.0, 90.0));
+    // Center must remain (420 + 540, 0 + 960) = (960, 960)
+    assert_eq!(x + w * 0.5, 960.0);
+    assert_eq!(y + h * 0.5, 960.0);
+
+    // 270°: swaps display width/height around the same center and adds 270°
+    let (x2, y2, w2, h2, rot2) =
+        super::apply_source_rotation_to_spec_geometry(420.0, 0.0, 1080.0, 1920.0, 5.0, 270);
+    assert_eq!((w2, h2, rot2), (1920.0, 1080.0, 275.0));
+    assert_eq!(x2 + w2 * 0.5, 960.0);
+    assert_eq!(y2 + h2 * 0.5, 960.0);
+}

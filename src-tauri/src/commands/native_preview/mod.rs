@@ -1430,6 +1430,37 @@ pub(crate) async fn render_frame_request_rgba(
     render_frame_request_rgba_with_session(app, &state, request).await
 }
 
+/// Adjusts a video layer's compositor quad geometry and rotation to account for
+/// container displaymatrix rotation (e.g. 90°, 180°, 270° from phone cameras).
+/// `width`/`height` are post-rotation display dimensions; for 90°/270° we swap
+/// them back to raw orientation around the same center so `multi_track_composer`
+/// rotates the raw texture into the upright display box.
+pub(crate) fn apply_source_rotation_to_spec_geometry(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    layer_rotation: f32,
+    source_rotation_deg: u32,
+) -> (f32, f32, f32, f32, f32) {
+    let normalized = source_rotation_deg % 360;
+    if normalized == 90 || normalized == 270 {
+        let cx = x + width * 0.5;
+        let cy = y + height * 0.5;
+        (
+            cx - height * 0.5,
+            cy - width * 0.5,
+            height,
+            width,
+            layer_rotation + normalized as f32,
+        )
+    } else if normalized == 180 {
+        (x, y, width, height, layer_rotation + 180.0)
+    } else {
+        (x, y, width, height, layer_rotation)
+    }
+}
+
 pub(crate) async fn render_frame_request_rgba_with_session(
     app: &tauri::AppHandle,
     session_lock: &Arc<tokio::sync::Mutex<NativePreviewSession>>,
@@ -2302,13 +2333,25 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         .map(|(layer, view)| (layer.asset_id.as_str(), view))
         .collect();
     for (layer, view) in request.layers.iter().zip(views.iter()) {
+        let source_rotation_deg = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
+            Ok(d) => d.lock().await.rotation(),
+            Err(_) => 0,
+        };
+        let (spec_x, spec_y, spec_w, spec_h, spec_rot) = apply_source_rotation_to_spec_geometry(
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            layer.rotation,
+            source_rotation_deg,
+        );
         specs.push(NativeLayerSpec {
             view,
-            x: layer.x,
-            y: layer.y,
-            width: layer.width,
-            height: layer.height,
-            rotation: layer.rotation,
+            x: spec_x,
+            y: spec_y,
+            width: spec_w,
+            height: spec_h,
+            rotation: spec_rot,
             opacity: layer.opacity,
             z_index: layer.z_index,
             blend_mode: &layer.blend_mode,
@@ -4622,6 +4665,14 @@ pub(crate) async fn present_native_frame_internal(
     let (capability_policy_value, capability_probe_us_value) = session.capability_probe();
     let capability_policy_str = capability_policy_value.map(|p| p.as_str().to_string());
     let gpu = Arc::clone(&session.gpu);
+    let mut source_rotations = Vec::with_capacity(legacy_request.layers.len());
+    for layer in &legacy_request.layers {
+        let rot = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
+            Ok(d) => d.lock().await.rotation(),
+            Err(_) => 0,
+        };
+        source_rotations.push(rot);
+    }
     let mut surface = surface_state.lock().unwrap_or_else(|poisoned| {
         let mut state = poisoned.into_inner();
         state.handle_poison_recovery("present_native_frame_internal:present");
@@ -5190,14 +5241,23 @@ pub(crate) async fn present_native_frame_internal(
         })
         .map(|(layer, view)| (layer.asset_id.as_str(), view))
         .collect();
-    for (layer, view) in legacy_request.layers.iter().zip(views.iter()) {
+    for (idx, (layer, view)) in legacy_request.layers.iter().zip(views.iter()).enumerate() {
+        let source_rotation_deg = source_rotations.get(idx).copied().unwrap_or(0);
+        let (spec_x, spec_y, spec_w, spec_h, spec_rot) = apply_source_rotation_to_spec_geometry(
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            layer.rotation,
+            source_rotation_deg,
+        );
         specs.push(NativeLayerSpec {
             view,
-            x: layer.x,
-            y: layer.y,
-            width: layer.width,
-            height: layer.height,
-            rotation: layer.rotation,
+            x: spec_x,
+            y: spec_y,
+            width: spec_w,
+            height: spec_h,
+            rotation: spec_rot,
             opacity: layer.opacity,
             z_index: layer.z_index,
             blend_mode: &layer.blend_mode,

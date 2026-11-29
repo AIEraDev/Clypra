@@ -1,6 +1,17 @@
 import React, { useState, useCallback, useMemo } from "react";
-import { CloudUpload, AlertTriangle, Smartphone } from "lucide-react";
+import {
+  CloudUpload,
+  AlertTriangle,
+  Smartphone,
+  Pencil,
+  Trash2,
+  FolderOpen,
+  Link2,
+  Plus,
+  MinusCircle,
+} from "lucide-react";
 import { platform } from "@/core/platform";
+import { useI18n } from "@/i18n";
 
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -20,7 +31,9 @@ import { generateId } from "@/lib/utils/id";
 import { MediaCard } from "@/components/ui/MediaCard";
 
 export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
-  const { mediaAssets, removeMediaAsset, addMediaAsset } = useProjectStore();
+  const { t } = useI18n();
+  const { mediaAssets, removeMediaAsset, addMediaAsset, updateMediaAsset } =
+    useProjectStore();
   const { importMedia, isLoading } = useMediaImport();
   // previewMediaId is used for visual selection state only.
   // Preview rendering is now timeline-driven, not media-selection driven.
@@ -30,6 +43,10 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
     x: number;
     y: number;
     mediaId: string;
+  } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{
+    mediaId: string;
+    name: string;
   } | null>(null);
 
   // Track which media assets are used in the timeline
@@ -278,78 +295,169 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
         )}
       </div>
 
-      {contextMenu && (
-        <ContextMenu
-          items={[
-            {
-              label: "Relink Media...",
-              onClick: () => {
-                const targetMediaId = contextMenu.mediaId;
-                setContextMenu(null);
-                void useProjectStore
-                  .getState()
-                  .promptRelinkMedia(targetMediaId);
-              },
-            },
-            usedMediaIds.has(contextMenu.mediaId)
-              ? {
-                  label: "Remove from Timeline",
-                  onClick: () => {
-                    const {
-                      normalizeTrack,
-                      removeEmptyNonMainTracks,
-                      withBatch,
-                    } = useTimelineStore.getState();
-                    const { execute, beginTransaction, commitTransaction } =
-                      useHistoryStore.getState();
-                    const affectedTracks = new Set<string>();
+      {contextMenu && (() => {
+        const targetAsset = mediaAssets.find((a) => a.id === contextMenu.mediaId);
+        const canRevealInDir =
+          platform.isTauri() && Boolean(targetAsset?.path) && !targetAsset?.isMissing;
 
-                    // Find all clips using this media asset
-                    const clipsToRemove = clips.filter(
-                      (c) => c.mediaId === contextMenu.mediaId,
-                    );
-
-                    // Use transaction to group all deletes into a single undo/redo unit
-                    beginTransaction("Remove from Timeline");
-
-                    // Remove all clips using this asset
-                    const { rippleEditEnabled } = useTimelineStore.getState();
-                    clipsToRemove.forEach((clip) => {
-                      affectedTracks.add(clip.trackId);
-                      // Use ripple delete if ripple mode is enabled, otherwise regular delete
-                      if (rippleEditEnabled) {
-                        execute(new RippleDeleteCommand(clip.id));
-                      } else {
-                        execute(new DeleteClipCommand(clip.id));
-                      }
-                    });
-
-                    commitTransaction();
-
-                    // Remove empty tracks after deletion (not part of undo/redo)
-                    withBatch(() => {
-                      removeEmptyNonMainTracks(Array.from(affectedTracks));
-                    });
-                  },
-                }
-              : {
-                  label: "Add to Track",
-                  onClick: () => {
-                    const asset = mediaAssets.find(
-                      (a) => a.id === contextMenu.mediaId,
-                    );
-                    if (asset) onAddToTimeline?.(asset, "media");
-                  },
+        return (
+          <ContextMenu
+            items={[
+              {
+                id: "media.rename",
+                label: t("common.actions.rename"),
+                icon: Pencil,
+                onClick: () => {
+                  if (!targetAsset) return;
+                  setRenameTarget({
+                    mediaId: targetAsset.id,
+                    name: targetAsset.name,
+                  });
                 },
-            {
-              label: "Delete",
-              onClick: () => removeMediaAsset(contextMenu.mediaId),
-              danger: true,
-            },
-          ]}
-          position={{ x: contextMenu.x, y: contextMenu.y }}
-          onClose={() => setContextMenu(null)}
-        />
+              },
+              usedMediaIds.has(contextMenu.mediaId)
+                ? {
+                    id: "media.removeFromTimeline",
+                    label: t("timeline.clips.removeFromTimeline"),
+                    icon: MinusCircle,
+                    onClick: () => {
+                      const {
+                        removeEmptyNonMainTracks,
+                        withBatch,
+                      } = useTimelineStore.getState();
+                      const { execute, beginTransaction, commitTransaction } =
+                        useHistoryStore.getState();
+                      const affectedTracks = new Set<string>();
+
+                      // Find all clips using this media asset
+                      const clipsToRemove = clips.filter(
+                        (c) => c.mediaId === contextMenu.mediaId,
+                      );
+
+                      // Use transaction to group all deletes into a single undo/redo unit
+                      beginTransaction("Remove from Timeline");
+
+                      // Remove all clips using this asset
+                      const { rippleEditEnabled } = useTimelineStore.getState();
+                      clipsToRemove.forEach((clip) => {
+                        affectedTracks.add(clip.trackId);
+                        // Use ripple delete if ripple mode is enabled, otherwise regular delete
+                        if (rippleEditEnabled) {
+                          execute(new RippleDeleteCommand(clip.id));
+                        } else {
+                          execute(new DeleteClipCommand(clip.id));
+                        }
+                      });
+
+                      commitTransaction();
+
+                      // Remove empty tracks after deletion (not part of undo/redo)
+                      withBatch(() => {
+                        removeEmptyNonMainTracks(Array.from(affectedTracks));
+                      });
+                    },
+                  }
+                : {
+                    id: "media.addToTrack",
+                    label: t("timeline.clips.addToTrack"),
+                    icon: Plus,
+                    onClick: () => {
+                      if (targetAsset) onAddToTimeline?.(targetAsset, "media");
+                    },
+                  },
+              {
+                id: "media.openFileLocation",
+                label: t("media.contextMenu.openFileLocation"),
+                icon: FolderOpen,
+                divider: true,
+                disabled: !canRevealInDir,
+                onClick: () => {
+                  if (!targetAsset?.path) return;
+                  void import("@tauri-apps/plugin-opener")
+                    .then(({ revealItemInDir }) => revealItemInDir(targetAsset.path))
+                    .catch((err) => {
+                      console.warn("[MediaTab] Failed to reveal media file:", err);
+                    });
+                },
+              },
+              {
+                id: "media.relink",
+                label: t("media.contextMenu.relinkMedia"),
+                icon: Link2,
+                onClick: () => {
+                  const targetMediaId = contextMenu.mediaId;
+                  setContextMenu(null);
+                  void useProjectStore
+                    .getState()
+                    .promptRelinkMedia(targetMediaId);
+                },
+              },
+              {
+                id: "media.delete",
+                label: t("common.actions.delete"),
+                icon: Trash2,
+                divider: true,
+                onClick: () => removeMediaAsset(contextMenu.mediaId),
+                danger: true,
+              },
+            ]}
+            position={{ x: contextMenu.x, y: contextMenu.y }}
+            onClose={() => setContextMenu(null)}
+          />
+        );
+      })()}
+
+      {renameTarget && (
+        <div
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 backdrop-blur-xs"
+          onClick={() => setRenameTarget(null)}
+        >
+          <form
+            className="w-80 rounded-xl border border-border-default bg-surface-floating p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = renameTarget.name.trim();
+              if (trimmed) {
+                updateMediaAsset(renameTarget.mediaId, { name: trimmed });
+              }
+              setRenameTarget(null);
+            }}
+          >
+            <h3 className="mb-3 text-sm font-semibold text-text-primary">
+              {t("media.contextMenu.renameTitle")}
+            </h3>
+            <input
+              type="text"
+              autoFocus
+              value={renameTarget.name}
+              onChange={(e) =>
+                setRenameTarget((prev) =>
+                  prev ? { ...prev, name: e.target.value } : null,
+                )
+              }
+              className="mb-4 w-full rounded-lg border border-border-default bg-surface-base px-3 py-1.5 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setRenameTarget(null)}
+              >
+                {t("common.actions.cancel")}
+              </Button>
+              <Button
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={!renameTarget.name.trim()}
+              >
+                {t("common.actions.save")}
+              </Button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

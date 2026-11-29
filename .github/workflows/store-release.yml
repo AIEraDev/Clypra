@@ -97,6 +97,8 @@ jobs:
 
       # ── Build Clypra Store Profile ─────────────────────────────────────────
       - name: Build Clypra (Store Configuration, Unbundled)
+        env:
+          VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}
         run: npm run tauri build -- --no-bundle -c src-tauri/tauri.microsoftstore.conf.json
 
       # ── Package MSIX Bundle ────────────────────────────────────────────────

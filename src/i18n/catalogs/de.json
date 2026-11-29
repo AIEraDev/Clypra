@@ -766,5 +766,8 @@
   "settings.feedback.success.title": "Vielen Dank für Ihr Feedback!",
   "settings.feedback.success.description": "Ihr Feedback ist eingegangen und hilft uns, Clypra zu verbessern.",
   "settings.feedback.success.referenceId": "Referenz-ID",
-  "settings.feedback.success.sendAnother": "Weiteres Feedback senden"
+  "settings.feedback.success.sendAnother": "Weiteres Feedback senden",
+  "media.contextMenu.openFileLocation": "Dateispeicherort öffnen",
+  "media.contextMenu.relinkMedia": "Medien neu verknüpfen...",
+  "media.contextMenu.renameTitle": "Medium umbenennen"
 }

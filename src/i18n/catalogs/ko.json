@@ -766,5 +766,8 @@
   "settings.feedback.success.title": "피드백을 보내주셔서 감사합니다!",
   "settings.feedback.success.description": "소중한 의견이 접수되었으며 Clypra 개선에 활용하겠습니다.",
   "settings.feedback.success.referenceId": "참조 ID",
-  "settings.feedback.success.sendAnother": "추가 피드백 보내기"
+  "settings.feedback.success.sendAnother": "추가 피드백 보내기",
+  "media.contextMenu.openFileLocation": "파일 위치 열기",
+  "media.contextMenu.relinkMedia": "미디어 다시 연결...",
+  "media.contextMenu.renameTitle": "미디어 이름 바꾸기"
 }
