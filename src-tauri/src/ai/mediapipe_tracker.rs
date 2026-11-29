@@ -13,12 +13,15 @@
 //! - Linux:   CPU
 
 use ndarray::Array4;
+use ort::environment::Environment;
 use ort::ep::CPU;
 use ort::session::{builder::SessionBuilder, Session};
 use ort::value::TensorRef;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
+
+static ORT_ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
 
 /// Normalised axis-aligned bounding box in [0, 1] coordinate space.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -123,12 +126,27 @@ fn build_session(model_path: &str) -> Result<Session, String> {
     // DirectML on Windows) can be enabled by adding the corresponding ort features
     // to Cargo.toml: `ort = { features = ["coreml"] }` etc.
     // ort will automatically fall through to CPU if the EP is unavailable at runtime.
-    SessionBuilder::new()
+    let environment = ort_environment()?;
+
+    SessionBuilder::new(environment)
         .map_err(|e| e.to_string())?
         .with_execution_providers([CPU::default().build()])
         .map_err(|e| e.to_string())?
         .commit_from_file(model_path)
         .map_err(|e| format!("Failed to load model '{model_path}': {e}"))
+}
+
+fn ort_environment() -> Result<&'static Environment, String> {
+    ORT_ENVIRONMENT
+        .get_or_init(|| {
+            ort::init()
+                .with_name("clypra")
+                .with_telemetry(false)
+                .build()
+                .map_err(|e| format!("Failed to initialize ONNX Runtime: {e}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 fn run_single_frame(
@@ -197,4 +215,20 @@ fn parse_detections(
         height: bh.clamp(0.0, 1.0),
         confidence: best_score,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_session, ort_environment};
+
+    #[test]
+    fn ort_environment_is_shared_and_session_builder_reaches_model_validation() {
+        let first = ort_environment().expect("ONNX Runtime environment should initialize");
+        let second = ort_environment().expect("ONNX Runtime environment should be reusable");
+        assert!(std::ptr::eq(first, second));
+
+        let error = build_session("/clypra/missing-mediapipe-model.onnx")
+            .expect_err("a missing model must be rejected after session setup");
+        assert!(error.starts_with("Failed to load model '/clypra/missing-mediapipe-model.onnx':"));
+    }
 }

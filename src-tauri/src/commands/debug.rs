@@ -11,6 +11,7 @@
 //!     payload: { experimentId: "scrub-v1", runId: "run-01", cacheCleared: true, backgroundDecodeDisabled: true }
 //!   })
 
+#[cfg(any(feature = "perf-driver", debug_assertions))]
 use tauri::Manager;
 
 #[cfg(feature = "perf-driver")]
@@ -110,7 +111,9 @@ pub fn set_native_scrub_experiment_context(
     #[cfg(not(debug_assertions))]
     {
         let _ = (app, payload);
-        return Err("set_native_scrub_experiment_context is only available in debug builds".to_string());
+        return Err(
+            "set_native_scrub_experiment_context is only available in debug builds".to_string(),
+        );
     }
     #[cfg(debug_assertions)]
     {
@@ -146,9 +149,9 @@ pub async fn capture_preview_frame_bytes(
             ColorPolicy, FrameRequest, FrameTime, ProjectSnapshot, QualityTier, DEFAULT_TIME_SCALE,
             NATIVE_CORE_CONTRACT_VERSION,
         };
-    let t = time.unwrap_or(0.0);
-    let frame_index = (t * 30.0).round() as u64;
-    let ticks = (t * DEFAULT_TIME_SCALE as f64).round() as i64;
+        let t = time.unwrap_or(0.0);
+        let frame_index = (t * 30.0).round() as u64;
+        let ticks = (t * DEFAULT_TIME_SCALE as f64).round() as i64;
         FrameRequest {
             contract_version: NATIVE_CORE_CONTRACT_VERSION,
             request_id: format!("debug-capture-{}", frame_index),
@@ -405,16 +408,23 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
             axum::routing::post({
                 let app = app_handle_perf_driver;
                 move |headers: axum::http::HeaderMap,
-                      axum::Json(payload): axum::Json<crate::commands::perf_driver::PerfScenario>| {
+                      axum::Json(payload): axum::Json<
+                    crate::commands::perf_driver::PerfScenario,
+                >| {
                     let app = app.clone();
                     let expected_token = perf_driver_token.clone();
                     async move {
                         if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
-                            return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized")
+                                .into_response();
                         }
                         match crate::commands::perf_driver::run_perf_scenario(app, payload).await {
-                            Ok(result) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
-                            Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
+                            Ok(result) => {
+                                (axum::http::StatusCode::OK, axum::Json(result)).into_response()
+                            }
+                            Err(error) => {
+                                (axum::http::StatusCode::BAD_REQUEST, error).into_response()
+                            }
                         }
                     }
                 }
@@ -472,8 +482,10 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                         let app = app.clone();
                         let expected_token = expected_token.clone();
                         async move {
-                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
-                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref())
+                            {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized")
+                                    .into_response();
                             }
                             (axum::http::StatusCode::OK, "ready").into_response()
                         }
@@ -485,16 +497,26 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                 axum::routing::post({
                     let app = app_handle;
                     move |headers: axum::http::HeaderMap,
-                          axum::Json(payload): axum::Json<crate::commands::perf_driver::PerfScenario>| {
+                          axum::Json(payload): axum::Json<
+                        crate::commands::perf_driver::PerfScenario,
+                    >| {
                         let app = app.clone();
                         let expected_token = expected_token.clone();
                         async move {
-                            if !perf_driver_request_authorized(&headers, expected_token.as_deref()) {
-                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                            if !perf_driver_request_authorized(&headers, expected_token.as_deref())
+                            {
+                                return (axum::http::StatusCode::UNAUTHORIZED, "unauthorized")
+                                    .into_response();
                             }
-                            match crate::commands::perf_driver::run_perf_scenario(app, payload).await {
-                                Ok(result) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
-                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
+                            match crate::commands::perf_driver::run_perf_scenario(app, payload)
+                                .await
+                            {
+                                Ok(result) => {
+                                    (axum::http::StatusCode::OK, axum::Json(result)).into_response()
+                                }
+                                Err(error) => {
+                                    (axum::http::StatusCode::BAD_REQUEST, error).into_response()
+                                }
                             }
                         }
                     }
@@ -506,5 +528,3 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
         }
     });
 }
-
-

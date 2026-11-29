@@ -298,11 +298,17 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
       # ── Release ────────────────────────────────────────────────────────────
+      - name: Verify release API key configuration
+        env:
+          VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}
+        run: npm run verify:release-api-key
+
       - name: Build & Publish Release
         uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}
+          CLYPRA_REQUIRE_API_KEY: "1"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # macOS code signing + notarization

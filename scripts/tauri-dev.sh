@@ -22,6 +22,7 @@ BUNDLE_ID="com.clypra.editor"
 
 # ── 1. Build ──────────────────────────────────────────────────────────────────
 "$SCRIPT_DIR/setup-ffmpeg.sh"
+npm --prefix "$PROJECT_ROOT" run repair:native-builds
 echo "🔨 Building Tauri (debug)..."
 cd "$TAURI_DIR"
 cargo build

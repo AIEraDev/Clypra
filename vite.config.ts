@@ -4,6 +4,15 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import fs from "fs";
 
+if (
+  process.env.CLYPRA_REQUIRE_API_KEY === "1" &&
+  !process.env.VITE_CLYPRA_API_KEY?.trim()
+) {
+  throw new Error(
+    "VITE_CLYPRA_API_KEY is required for release builds but was not provided.",
+  );
+}
+
 const host = process.env.TAURI_DEV_HOST;
 
 // In local development, resolve packages from the sibling clypra-packages

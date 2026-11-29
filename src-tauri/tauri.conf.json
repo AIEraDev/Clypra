@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Clypra",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "identifier": "com.deenminder.clypra",
   "build": {
-    "beforeDevCommand": "npm run ensure:sidecars && npm run dev",
+    "beforeDevCommand": "npm run repair:native-builds && npm run ensure:sidecars && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run ensure:sidecars && npm run build",
+    "beforeBuildCommand": "npm run repair:native-builds && npm run ensure:sidecars && npm run build",
     "frontendDist": "../dist"
   },
   "app": {

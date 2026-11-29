@@ -96,9 +96,15 @@ jobs:
         run: npm run verify:msix
 
       # ── Build Clypra Store Profile ─────────────────────────────────────────
+      - name: Verify release API key configuration
+        env:
+          VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}
+        run: npm run verify:release-api-key
+
       - name: Build Clypra (Store Configuration, Unbundled)
         env:
           VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}
+          CLYPRA_REQUIRE_API_KEY: "1"
         run: npm run tauri build -- --no-bundle -c src-tauri/tauri.microsoftstore.conf.json
 
       # ── Package MSIX Bundle ────────────────────────────────────────────────

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-11-29
+
+### Fixed
+
+- Repaired interrupted Whisper native build artifacts so Tauri development and
+  release builds can recover automatically.
+- Updated ONNX Runtime session initialization for the resolved `ort` API.
+- Required and validated `VITE_CLYPRA_API_KEY` in release and Microsoft Store
+  builds so authenticated API calls are available in the shipped frontend.
+
 ## [1.7.5] - 2026-11-29
 
 ### Fixed

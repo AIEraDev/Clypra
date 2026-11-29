@@ -20,8 +20,7 @@ fn is_false(value: &bool) -> bool {
 
 static ACTIVE_PHASE_ID: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
     std::sync::OnceLock::new();
-static TRANSPORT_PLAYING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static TRANSPORT_PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[cfg_attr(not(feature = "perf-driver"), allow(dead_code))]
 // 3 500 ms gives HEVC 10-bit 1440p with a 10-second GOP enough time to:
 //   • open a VideoToolbox session (up to ~200 ms on a cold Metal device)
@@ -129,15 +128,7 @@ fn emit_phase_marker_for_phase(
     phase_kind: &str,
     event: &'static str,
 ) {
-    emit_phase_marker_with_attempts(
-        app,
-        action,
-        action_index,
-        phase_id,
-        phase_kind,
-        event,
-        None,
-    );
+    emit_phase_marker_with_attempts(app, action, action_index, phase_id, phase_kind, event, None);
 }
 
 #[cfg(feature = "perf-driver")]
@@ -269,10 +260,9 @@ fn validate_action(action: &PerfScenarioAction) -> Result<(), String> {
 #[cfg(feature = "perf-driver")]
 async fn wait_for_audio_clock_start(app: &AppHandle) -> Result<(i64, u32), String> {
     let deadline = Instant::now() + Duration::from_secs(15);
-    let mut attempts = 1u32;
     while Instant::now() < deadline {
-        let is_playing = if let Some(audio) =
-            app.try_state::<std::sync::Arc<std::sync::Mutex<crate::native_audio::NativeAudioClock>>>()
+        let is_playing = if let Some(audio) = app
+            .try_state::<std::sync::Arc<std::sync::Mutex<crate::native_audio::NativeAudioClock>>>()
         {
             if let Ok(clock) = audio.lock() {
                 let status = clock.status();
@@ -284,7 +274,8 @@ async fn wait_for_audio_clock_start(app: &AppHandle) -> Result<(i64, u32), Strin
             false
         };
         if is_playing {
-            if let Ok(clock) = crate::commands::native_playback::audio_clock_time(app, true, false) {
+            if let Ok(clock) = crate::commands::native_playback::audio_clock_time(app, true, false)
+            {
                 if clock.ticks >= 0 {
                     // Audio clock confirmed playing.  Return attempts=1 regardless of how
                     // many polling iterations we took: extra polls on cold start are expected
@@ -295,12 +286,13 @@ async fn wait_for_audio_clock_start(app: &AppHandle) -> Result<(i64, u32), Strin
                 }
             }
         }
-        let is_runtime_playing = if let Some(runtime_state) =
-            app.try_state::<std::sync::Arc<std::sync::Mutex<crate::commands::native_playback::NativePlaybackRuntime>>>()
-        {
+        let is_runtime_playing = if let Some(runtime_state) = app.try_state::<std::sync::Arc<
+            std::sync::Mutex<crate::commands::native_playback::NativePlaybackRuntime>,
+        >>() {
             if let Ok(mut runtime) = runtime_state.lock() {
                 if let Ok(state) = runtime.state() {
-                    state.clock_status != crate::native_core::contracts::PlaybackClockStatus::Stopped
+                    state.clock_status
+                        != crate::native_core::contracts::PlaybackClockStatus::Stopped
                 } else {
                     false
                 }
@@ -321,7 +313,6 @@ async fn wait_for_audio_clock_start(app: &AppHandle) -> Result<(i64, u32), Strin
             // Also report attempts=1 — this is the normal path for non-audio projects.
             return Ok((0, 1));
         }
-        attempts += 1;
         let _ = app.emit(
             "clypra://perf-driver-transport",
             serde_json::json!({ "action": "play" }),
@@ -428,10 +419,18 @@ pub async fn run_perf_scenario(
                         let duration_ms = action.duration_ms.unwrap_or(1);
                         if startup_phase {
                             let startup_start = tokio::time::Instant::now();
-                            while startup_start.elapsed() < Duration::from_millis(STARTUP_PHASE_DURATION_MS) {
+                            while startup_start.elapsed()
+                                < Duration::from_millis(STARTUP_PHASE_DURATION_MS)
+                            {
                                 let is_presented = app
-                                    .try_state::<Arc<Mutex<crate::commands::native_playback::NativePlaybackRuntime>>>()
-                                    .and_then(|rt| rt.lock().ok().map(|r| r.is_first_frame_presented()))
+                                    .try_state::<Arc<
+                                        Mutex<
+                                            crate::commands::native_playback::NativePlaybackRuntime,
+                                        >,
+                                    >>()
+                                    .and_then(|rt| {
+                                        rt.lock().ok().map(|r| r.is_first_frame_presented())
+                                    })
                                     .unwrap_or(false);
                                 if is_presented {
                                     break;
@@ -440,7 +439,10 @@ pub async fn run_perf_scenario(
                             }
                             let elapsed = startup_start.elapsed();
                             if elapsed < Duration::from_millis(STARTUP_PHASE_DURATION_MS) {
-                                tokio::time::sleep(Duration::from_millis(STARTUP_PHASE_DURATION_MS) - elapsed).await;
+                                tokio::time::sleep(
+                                    Duration::from_millis(STARTUP_PHASE_DURATION_MS) - elapsed,
+                                )
+                                .await;
                             }
                             emit_phase_marker_for_phase(
                                 &app,
@@ -459,18 +461,17 @@ pub async fn run_perf_scenario(
                                 "start",
                                 Some(attempts),
                             );
-                            tokio::time::sleep(
-                                Duration::from_millis(duration_ms.saturating_sub(STARTUP_PHASE_DURATION_MS)),
-                            )
+                            tokio::time::sleep(Duration::from_millis(
+                                duration_ms.saturating_sub(STARTUP_PHASE_DURATION_MS),
+                            ))
                             .await;
                         } else {
                             tokio::time::sleep(Duration::from_millis(duration_ms)).await;
                         }
-                        let end_ticks = crate::commands::native_playback::audio_clock_time(
-                            &app, true, false,
-                        )
-                        .map_err(|_| "native-audio-position-unavailable".to_string())?
-                        .ticks;
+                        let end_ticks =
+                            crate::commands::native_playback::audio_clock_time(&app, true, false)
+                                .map_err(|_| "native-audio-position-unavailable".to_string())?
+                                .ticks;
                         transport_end_ticks = Some(end_ticks);
                         let expected_ticks = i64::try_from(duration_ms)
                             .unwrap_or(i64::MAX / 1_000)
@@ -537,18 +538,18 @@ pub async fn run_perf_scenario(
         }
         if scenario.close_after_run {
             // Quiesce in-flight preview decode operations before requesting close
-            let _ = tokio::time::timeout(
-                Duration::from_millis(500),
-                async {
-                    while crate::engine::ENGINE_TELEMETRY.in_flight_decode_count() > 0 {
-                        tokio::time::sleep(Duration::from_millis(10)).await;
-                    }
-                },
-            )
+            let _ = tokio::time::timeout(Duration::from_millis(500), async {
+                while crate::engine::ENGINE_TELEMETRY.in_flight_decode_count() > 0 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
             .await;
             // Reuse the normal application close lifecycle so the frontend
             // flushes telemetry and writes the session footer before exit.
-            let _ = app.emit("clypra://close-requested", serde_json::json!({ "force": true }));
+            let _ = app.emit(
+                "clypra://close-requested",
+                serde_json::json!({ "force": true }),
+            );
         }
 
         Ok(PerfScenarioResult {
