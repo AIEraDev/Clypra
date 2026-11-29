@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-11-29
+
+### Fixed
+
+- **Rotated phone videos render right-side up** — `native_preview/mod.rs` now
+  reads `decoder.rotation()` (0°/90°/180°/270° from the DisplayMatrix track
+  metadata) and applies the corresponding rotation and dimension swap to
+  `NativeLayerSpec` geometry in both the RGBA export/readback path and the
+  native surface presentation path, so portrait videos filmed on mobile devices
+  are displayed and exported correctly without manual rotation.
+
+### Changed
+
+- **Media context menu expanded** — `MediaTab.tsx` adds a localized **Rename**
+  modal, **Open File Location** (`revealItemInDir`), context-appropriate icons,
+  and visual dividers to the imported media item context menu. All new strings
+  are canonical semantic keys with 100% parity across all 9 supported i18n
+  catalogs (de, en, es, fr, ja, ko, ru, zh-CN, zh-TW).
+
+### CI
+
+- **`VITE_CLYPRA_API_KEY` passed into Tauri build** — `release.yml` and
+  `store-release.yml` now inject `VITE_CLYPRA_API_KEY` from GitHub Secrets into
+  the Tauri build environment so release builds can authenticate asset API
+  requests at build time.
+
 ## [1.7.4] - 2026-11-28
 
 ### Fixed
@@ -178,7 +204,6 @@ This release is intended to collect disclosed production telemetry from real use
 
 - **Zero-Allocation GPU Readback Staging Ring (`multi_track_composer.rs`)** — Replaced per-frame staging buffer allocations with a persistent double-buffered staging ring, reducing GPU memory churn and frame latency during preview readbacks.
 - **QoS Bottleneck Diagnostics (`controller.rs`, `metrics.rs`, `types.rs`)** — Added telemetry and degradation policies for Readback, IPC Wait, Presentation, and AV Drift deadline pressure tiers.
-
 
 ## [1.6.2] - 2026-11-12
 
