@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Repaired interrupted Whisper native build artifacts so Tauri development and
   release builds can recover automatically.
 - Updated ONNX Runtime session initialization for the resolved `ort` API.
+- Aligned Windows WebView2 COM dependencies with Tauri's `windows-core 0.62`
+  stack so the Windows release target compiles successfully.
 - Required and validated `VITE_CLYPRA_API_KEY` in release and Microsoft Store
   builds so authenticated API calls are available in the shipped frontend.
 

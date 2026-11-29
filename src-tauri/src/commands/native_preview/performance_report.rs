@@ -140,7 +140,7 @@ pub fn get_native_push_transport_capabilities(
                 // BrowserVersionString now requires an output parameter
                 let mut version_string = windows_core::PWSTR::null();
                 if environment
-                    .BrowserVersionString(&mut version_string)
+                    .BrowserVersionString(&mut version_string as *mut _)
                     .is_ok()
                 {
                     if let Ok(mut value) = runtime_version_out.lock() {

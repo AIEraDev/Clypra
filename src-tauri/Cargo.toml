@@ -160,8 +160,10 @@ foreign-types = "0.5.0"
 [target.'cfg(target_os = "windows")'.dependencies]
 # ONNX Runtime: Use load-dynamic to avoid CI binary download issues with copy-dylibs
 ort = { version = "2.0.0-rc.13", default-features = false, features = ["load-dynamic", "std", "ndarray", "tracing", "api-27"] }
-webview2-com = "0.38.2"
-windows-core = "0.61.2"
+# Match the versions used by Tauri 2.12.x so `with_webview` COM interfaces
+# share the same windows-core ABI and `Interface::cast` implementation.
+webview2-com = "0.39"
+windows-core = "0.62"
 # D3D11/DXGI COM interop for Phase 2 zero-copy texture sharing (D3D11VA → wgpu DX12).
 # Only the features actually used are listed to keep compile time minimal.
 windows = { version = "0.58", features = [
