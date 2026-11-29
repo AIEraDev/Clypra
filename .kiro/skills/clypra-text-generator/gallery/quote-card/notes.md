@@ -1,0 +1,1 @@
+The deep panel creates a stable reading field and the centered quote gives it editorial calm; white on navy targets at least 4.5:1 contrast. Keep quotes below two lines and expose quote text plus panel opacity 80–100%.
