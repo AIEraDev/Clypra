@@ -27,6 +27,9 @@ mod wgpu_compositor {
     pub mod lut_texture {
         include!("../../../src-tauri/src/wgpu_compositor/lut_texture.rs");
     }
+    pub mod rgba_layer_cache {
+        include!("../../../src-tauri/src/wgpu_compositor/rgba_layer_cache.rs");
+    }
     pub mod adapter_selector {
         include!("../../../src-tauri/src/wgpu_compositor/adapter_selector.rs");
     }
