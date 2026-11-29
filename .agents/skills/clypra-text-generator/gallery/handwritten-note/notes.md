@@ -1,0 +1,1 @@
+An italic warm note with a restrained shadow feels personal while staying readable; the warm face on dark footage targets at least 4.5:1 contrast. Use one short line and expose font size 56–104 plus shadow opacity 20–70%.

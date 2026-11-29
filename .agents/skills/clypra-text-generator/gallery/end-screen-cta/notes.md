@@ -1,0 +1,1 @@
+A quiet indigo field and one warm CTA button create a clear action hierarchy; white on indigo and navy on yellow target at least 4.5:1. Keep the button in a 5% safe area and expose label plus button colour, under 24 characters.
