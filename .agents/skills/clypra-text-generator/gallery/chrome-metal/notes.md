@@ -1,0 +1,1 @@
+High-contrast silver stops and a narrow navy outline suggest polished metal without an image asset; the navy edge targets at least 4.5:1 on the face. Expose stroke width 1–6 and gradient angle 0–360°.
