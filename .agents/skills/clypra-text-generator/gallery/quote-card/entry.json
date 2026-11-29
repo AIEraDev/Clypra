@@ -1,0 +1,67 @@
+{
+  "kind": "template",
+  "id": "quote-card",
+  "label": "Quote Card",
+  "category": "quotes",
+  "description": "Gallery example: Quote Card.",
+  "tags": [
+    "quote",
+    "editorial",
+    "minimal"
+  ],
+  "duration": 4,
+  "fps": 30,
+  "nodes": [
+    {
+      "id": "panel",
+      "type": "shape",
+      "shapeType": "rectangle",
+      "x": 180,
+      "y": 190,
+      "width": 1560,
+      "height": 700,
+      "visible": true,
+      "style": {
+        "fillColor": "#0F172A",
+        "fillOpacity": 94
+      }
+    },
+    {
+      "id": "quote",
+      "type": "text",
+      "x": 300,
+      "y": 360,
+      "width": 1320,
+      "height": 220,
+      "visible": true,
+      "text": "Make room for wonder.",
+      "role": "primary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 72,
+        "fontWeight": 600,
+        "textColor": "#F8FAFC",
+        "textAlign": "center",
+        "lineHeight": 1.2,
+        "overflow": "shrink"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "quoteText",
+      "label": "Quote",
+      "type": "text",
+      "defaultValue": "Make room for wonder.",
+      "constraints": { "maxLength": 96 },
+      "target": { "nodeId": "quote", "propertyPath": "text" }
+    },
+    {
+      "id": "panelColor",
+      "label": "Panel colour",
+      "type": "color",
+      "defaultValue": "#0F172A",
+      "target": { "nodeId": "panel", "propertyPath": "style.fillColor" }
+    }
+  ]
+}

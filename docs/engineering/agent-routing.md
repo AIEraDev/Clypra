@@ -55,6 +55,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | :--- | :--- | :--- |
 | **Bug hunt, bug bash, reliability audit, defect discovery, adversarial review, find bugs** | `clypra-bug-hunter` | `bugfix-regression`, `behavior-coverage` |
 | **Crash, freeze, bug, regression, unexpected error, broken, drift, mismatch** | `bugfix-regression` | `behavior-coverage`, `clypra-media-regression-testing` |
+| **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `clypra-text-generator` | `behavior-coverage`, `clypra-security-engineering` |
 | **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `behavior-coverage` |
 | **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `behavior-coverage`, `tauri-cross-platform-engineering` |
 | **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `behavior-coverage`, `performance-reliability-engineering`, `senior-engineer-decision-making` |
@@ -169,6 +170,16 @@ For every new feature, layer type, or subsystem upgrade, the agent must automati
 3. **Cross-Subsystem Interference & Root-Cause Explanation**: Verify zero audio thread starvation (CPAL/rtrb), zero playhead drift from `PlaybackClock.ts`, zero unintended native surface fallbacks, and identify the physical root cause of any performance bottlenecks.
 4. **Production Telemetry Hooks**: Register per-frame timings, cache statistics, and fallback triggers with `telemetryCollector` and NDJSON logs.
 5. **Deep Mathematical Oracles**: Implement golden-frame pixel diffs ($\text{PSNR} \ge 60\text{ dB}$, $\text{MSE} \le 0.0001$), audio RMS signal tests, and command undo/redo fuzzers to make manual testing optional.
+
+### 3.11 Dedicated Text Effect & Template Generation Skill Registration
+
+| Field | Value |
+| :--- | :--- |
+| Skill | `clypra-text-generator` |
+| Path | `.agents/skills/clypra-text-generator/SKILL.md` |
+| Activates for | Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
+| Related skills | `behavior-coverage`, `clypra-security-engineering`, `feature-implementation` |
+| Required evidence | Generator validation passes with `strictControlTargets`, three preview frames (start, middle, end) rendered and inspected, nothing uploaded or published, `published: false`, and `revision`/`previews`/hashes left for the API to assign |
 
 ---
 

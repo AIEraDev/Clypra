@@ -1,0 +1,1 @@
+A coral-to-gold-to-sky gradient gives a friendly sunrise palette; choose a dark background so the light stops target at least 4.5:1 contrast. Expose angle 0–360° and the three stop colours as a curated set.

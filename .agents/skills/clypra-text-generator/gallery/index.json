@@ -1,0 +1,160 @@
+{
+  "entries": [
+    {
+      "id": "neon-sign",
+      "kind": "effect",
+      "category": "neon",
+      "tags": [
+        "glow",
+        "night",
+        "sign"
+      ],
+      "bestFor": "short uppercase titles on dark footage",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "extrusion-depth",
+      "kind": "effect",
+      "category": "3d",
+      "tags": [
+        "3d",
+        "depth",
+        "bold"
+      ],
+      "bestFor": "bold short titles needing dimensional depth",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "chrome-metal",
+      "kind": "effect",
+      "category": "metallic",
+      "tags": [
+        "chrome",
+        "metal",
+        "reflective"
+      ],
+      "bestFor": "reflective product or technology titles",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "outline-pop",
+      "kind": "effect",
+      "category": "outline",
+      "tags": [
+        "outline",
+        "bold",
+        "social"
+      ],
+      "bestFor": "compact social headlines needing strong separation",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "soft-shadow-caption",
+      "kind": "effect",
+      "category": "cinematic",
+      "tags": [
+        "caption",
+        "shadow",
+        "readable"
+      ],
+      "bestFor": "readable captions over natural footage",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "glitch-stack",
+      "kind": "effect",
+      "category": "glitch",
+      "tags": [
+        "glitch",
+        "duplicate-stack",
+        "rgb"
+      ],
+      "bestFor": "short energetic titles with a digital edge",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "gradient-dawn",
+      "kind": "effect",
+      "category": "gradient",
+      "tags": [
+        "gradient",
+        "sunrise",
+        "soft"
+      ],
+      "bestFor": "friendly soft titles and announcements",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "handwritten-note",
+      "kind": "effect",
+      "category": "handwritten",
+      "tags": [
+        "handwritten",
+        "casual",
+        "note"
+      ],
+      "bestFor": "short personal notes and encouragement",
+      "avoid": "long text, low-contrast backgrounds",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "lower-third-clean",
+      "kind": "template",
+      "category": "lower-third",
+      "tags": [
+        "lower-third",
+        "clean",
+        "name"
+      ],
+      "bestFor": "names and roles over busy footage",
+      "avoid": "long copy, edge-to-edge text",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "kinetic-title",
+      "kind": "template",
+      "category": "kinetic-type",
+      "tags": [
+        "kinetic",
+        "title",
+        "fade"
+      ],
+      "bestFor": "short centered title cards",
+      "avoid": "long copy, edge-to-edge text",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "quote-card",
+      "kind": "template",
+      "category": "quotes",
+      "tags": [
+        "quote",
+        "editorial",
+        "minimal"
+      ],
+      "bestFor": "short editorial quotes",
+      "avoid": "long copy, edge-to-edge text",
+      "validatedWith": "1.6.0"
+    },
+    {
+      "id": "end-screen-cta",
+      "kind": "template",
+      "category": "cta",
+      "tags": [
+        "cta",
+        "end-screen",
+        "button"
+      ],
+      "bestFor": "one-line calls to action",
+      "avoid": "long copy, edge-to-edge text",
+      "validatedWith": "1.6.0"
+    }
+  ]
+}
