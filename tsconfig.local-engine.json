@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@clypra-studio/engine": ["../clypra-packages/packages/clypra-engine/src/index.ts"],
+      "@clypra-studio/engine/*": ["../clypra-packages/packages/clypra-engine/src/*"]
+    }
+  }
+}

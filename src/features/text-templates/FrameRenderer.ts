@@ -1,6 +1,7 @@
 import { renderTextTemplateToCanvas, resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { TextTemplate, TemplateCustomization, RenderedFrameSequence } from "./types";
 import { resolveTemplateControlValues } from "@/lib/text/templateControls";
+import { assertTemplateRendererCompatible } from "./templateCompatibility";
 
 /**
  * Renders a complete Canvas template frame-by-frame to a sequence of PNG Blobs.
@@ -13,6 +14,7 @@ export async function renderToFrameSequence(
 ): Promise<RenderedFrameSequence> {
   const artifact = resolveTextTemplateArtifact(template);
   if (!artifact) throw new Error("Template does not contain a renderable text-template artifact");
+  assertTemplateRendererCompatible(artifact);
 
   const canvas = document.createElement("canvas");
   canvas.width = artifact.document.canvas.width;

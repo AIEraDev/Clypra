@@ -6,6 +6,7 @@ import { renderTextTemplateToCanvas, resolveTextTemplateArtifact } from '@clypra
 import { getApiBaseUrl } from '@/lib/api';
 import { getFontLoader } from '@/core/fonts/FontLoader';
 import { resolveCanonicalFamily } from '@/core/fonts/fontRegistry';
+import { checkTemplateRendererCompatibility } from './templateCompatibility';
 
 export interface TemplatePreviewPlayerHandle {
   play:        () => void;
@@ -66,6 +67,7 @@ export const TemplatePreviewPlayer = forwardRef<TemplatePreviewPlayerHandle, Tem
   }, ref) => {
     const template = templateData || lottieData;
     const artifact = useMemo(() => resolveTextTemplateArtifact(template), [template]);
+    const rendererCompatibility = useMemo(() => checkTemplateRendererCompatibility(artifact), [artifact]);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -79,15 +81,23 @@ export const TemplatePreviewPlayer = forwardRef<TemplatePreviewPlayerHandle, Tem
     const onReadyRef = useRef(onReady);
     const onCompleteRef = useRef(onComplete);
     const onFrameChangeRef = useRef(onFrameChange);
+    const onErrorRef = useRef(onError);
 
     useEffect(() => {
       onReadyRef.current = onReady;
       onCompleteRef.current = onComplete;
       onFrameChangeRef.current = onFrameChange;
+      onErrorRef.current = onError;
     });
 
     // Canvas does not inherit loaded CSS fonts automatically. Load all
     // authored template fonts before its first text measurement/draw.
+    useEffect(() => {
+      if (!rendererCompatibility.compatible) {
+        onErrorRef.current?.(rendererCompatibility.message || 'This template requires a newer renderer.');
+      }
+    }, [rendererCompatibility]);
+
     useEffect(() => {
       let cancelled = false;
       const textNodes = extractAllTemplateTextNodes(artifact?.document.nodes ?? []);
@@ -154,7 +164,7 @@ export const TemplatePreviewPlayer = forwardRef<TemplatePreviewPlayerHandle, Tem
       });
 
       return () => { cancelled = true; };
-    }, [artifact, template]);
+    }, [artifact, template, rendererCompatibility.compatible]);
 
     const resolvedMode = mode !== "auto"
       ? mode
@@ -356,6 +366,7 @@ function computeTemplateContentBounds(
     // ==========================================
     useEffect(() => {
       if (resolvedMode !== "canvas" || !template || !canvasRef.current) return;
+      if (!rendererCompatibility.compatible) return;
       if (!fontsReady) return;
       const canvas = canvasRef.current;
       const ctx = canvas.getContext("2d");
@@ -427,7 +438,7 @@ function computeTemplateContentBounds(
       const totalFrames = Math.round((artifact?.timing.duration || template.duration || 4) * fps);
       const currentFrame = Math.round(currentTime * fps);
       onFrameChangeRef.current?.(currentFrame, totalFrames);
-    }, [resolvedMode, template, currentTime, fitToContent, fontsReady]);
+    }, [resolvedMode, template, currentTime, fitToContent, fontsReady, rendererCompatibility.compatible]);
 
     const tick = (timestamp: number) => {
       if (previousTimeRef.current !== null && template) {
