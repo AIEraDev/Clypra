@@ -929,12 +929,23 @@ mod tests {
         (substitutions, deletions, insertions, wer)
     }
 
+    fn passes_quality_gate(row_count: usize, expected_row_count: usize, failures: &[String]) -> bool {
+        row_count >= expected_row_count && expected_row_count > 0 && failures.is_empty()
+    }
+
     #[test]
     fn test_word_error_rate_ignores_case_and_punctuation() {
         let reference = vec!["Hello,".to_string(), "world!".to_string()];
         let hypothesis = vec!["hello".to_string(), "word".to_string(), "world".to_string()];
 
         assert_eq!(word_error_rate(&reference, &hypothesis), (0, 0, 1, 0.5));
+    }
+
+    #[test]
+    fn empty_fixture_results_fail_the_quality_gate() {
+        assert!(!passes_quality_gate(0, 1, &[]));
+        assert!(!passes_quality_gate(1, 1, &["fixture failed".to_string()]));
+        assert!(passes_quality_gate(1, 1, &[]));
     }
 
     #[test]
@@ -1279,8 +1290,7 @@ mod tests {
             .join("fixtures/captions/dtw-ground-truth/labels.json");
 
         if !ground_truth_json_path.exists() {
-            println!("Ground truth labels.json not found at {:?}; skipping benchmark.", ground_truth_json_path);
-            return;
+            panic!("Ground truth labels.json not found at {:?}", ground_truth_json_path);
         }
 
         let ground_truth_str = std::fs::read_to_string(&ground_truth_json_path).expect("read labels.json");
@@ -1307,6 +1317,10 @@ mod tests {
         println!("==========================================================================================");
 
         let mut report_rows = Vec::new();
+        let expected_row_count = ground_truth
+            .as_object()
+            .map(|clips| clips.len() * models.len())
+            .unwrap_or(0);
         let thresholds = CaptionBenchmarkThresholds {
             max_dtw_wer_percent: std::env::var("CLYPRA_CAPTION_MAX_WER_PERCENT")
                 .ok()
@@ -1622,7 +1636,14 @@ mod tests {
         }
         println!("==========================================================================================\n");
 
-        let quality_gate_passed = !report_rows.is_empty() && quality_gate_failures.is_empty();
+        if report_rows.len() < expected_row_count {
+            quality_gate_failures.push(format!(
+                "Evaluated {}/{} expected model/fixture rows",
+                report_rows.len(),
+                expected_row_count
+            ));
+        }
+        let quality_gate_passed = passes_quality_gate(report_rows.len(), expected_row_count, &quality_gate_failures);
         println!(
             "QUALITY GATE: {} (DTW WER <= {:.1}%, median onset error <= {:.1} ms)",
             if quality_gate_passed { "PASS" } else { "FAIL" },
@@ -1632,7 +1653,7 @@ mod tests {
         for failure in &quality_gate_failures {
             println!("  - {}", failure);
         }
-        let quality_gate_failed = !report_rows.is_empty() && !quality_gate_passed;
+        let quality_gate_failed = !quality_gate_passed;
 
         if let Ok(report_path) = std::env::var("CLYPRA_CAPTION_BENCHMARK_JSON") {
             let report = CaptionBenchmarkReport {
