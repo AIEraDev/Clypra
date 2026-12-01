@@ -1,0 +1,1195 @@
+import { useState, useCallback, useEffect } from "react";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useProjectStore } from "@/store/projectStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { useTransportControls } from "@/hooks/usePlaybackClock";
+import { useCaptionStore } from "@/store/captionStore";
+import { useCaptionCatalogStore } from "@/store/captionCatalogStore";
+import { useUIStore } from "@/store/uiStore";
+import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
+import { parseSubtitlesAsync } from "@/features/subtitles/parser";
+import {
+  segmentWordTimestamps,
+  type CaptionPacingPreset,
+  type InputWordTimestamp,
+} from "@/features/subtitles/segmentation";
+import {
+  type CaptionTrack,
+  type CaptionCue,
+  CAPTION_MODEL_VERSION,
+  DEFAULT_CAPTION_STYLE,
+  secondsToTicks,
+  ticksToSeconds,
+} from "@/types/captions";
+import {
+  AddCaptionTrackCommand,
+  AddCaptionCueCommand,
+  RemoveCaptionCueCommand,
+  UpdateCaptionCueCommand,
+  BatchUpdateCaptionCuesCommand,
+} from "@/core/history/commands/CaptionCommands";
+import { AddClipCommand, UpdateClipCommand } from "@/core/history/commands";
+import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
+import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
+import { useTemplateStore } from "@/features/text-templates/templateStore";
+import type { TemplateDefinition } from "@/features/text-templates/types";
+import { toast } from "@/lib/toast";
+import {
+  generateSrt,
+  generateVtt,
+  generateSrtFromClips,
+  generateVttFromClips,
+} from "@/lib/captions/exportSidecar";
+import { createTextClip } from "@/lib/text/textClip";
+import type { TextClip } from "@/types";
+import type { Transcript, TranscriptWord } from "@/types/captions";
+import { useTranscriptStore } from "@/store/transcriptStore";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { platform } from "@/core/platform";
+import type { TypographyState } from "./types";
+import { BUNDLED_FONT_FAMILIES } from "@/core/fonts/bundledFontAssets";
+
+// ─── Defaults ────────────────────────────────────────────────────────────────
+
+const DEFAULT_TYPOGRAPHY: TypographyState = {
+  fontFamily: "Outfit Variable",
+  fontSize: 34,
+  fontWeight: 700,
+  uppercase: false,
+  fillColor: "#FFFFFF",
+  hasStroke: true,
+  strokeColor: "#000000",
+  strokeWidth: 3,
+  hasShadow: true,
+  shadowColor: "rgba(0,0,0,0.85)",
+  shadowBlur: 4,
+  shadowOffsetY: 2,
+  hasBackground: false,
+  backgroundColor: "rgba(0,0,0,0.7)",
+  backgroundPadding: 8,
+  backgroundRadius: 6,
+  verticalPosition: "bottom",
+  align: "center",
+};
+
+export const FONT_OPTIONS = [...BUNDLED_FONT_FAMILIES];
+
+// ─── Hook ─────────────────────────────────────────────────────────────────────
+
+export function useCaptionsTab() {
+  // ── Store subscriptions ────────────────────────────────────────────────────
+  const {
+    captionTracks,
+    activeCaptionTrackId,
+    clips,
+    tracks,
+    setActiveCaptionTrackId,
+    ensureTrackForType,
+  } = useTimelineStore();
+  const { project } = useProjectStore();
+  const { execute } = useHistoryStore();
+  const { seek } = useTransportControls();
+  const { captionSettings, updateModelDownloadState } = useCaptionStore();
+  const { toggleSettingsModal, openSettingsModal, selectedClipIds } =
+    useUIStore();
+  const {
+    entries: captionTemplates,
+    status: captionCatalogStatus,
+    error: captionCatalogError,
+    load: loadCaptionCatalog,
+    selectStyle,
+  } = useCaptionCatalogStore();
+
+  // ── Derived / computed values ──────────────────────────────────────────────
+  const mediaAssets = project?.mediaAssets || [];
+  const canvasWidth = project?.canvasWidth || 1920;
+  const canvasHeight = project?.canvasHeight || 1080;
+
+  const activeTrack =
+    captionTracks.find((t) => t.id === activeCaptionTrackId) ||
+    captionTracks[0] ||
+    null;
+
+  const cues = activeTrack?.cues || [];
+
+  const timelineCaptionTrack = tracks.find(
+    (t) =>
+      t.name === "Captions" ||
+      (t.type === "text" && t.name.toLowerCase().includes("caption")),
+  );
+
+  const timelineCaptionClips = (
+    timelineCaptionTrack
+      ? clips.filter(
+          (c) =>
+            c.trackId === timelineCaptionTrack.id &&
+            (c.kind === "text" || (c as any).textRole === "caption"),
+        )
+      : clips.filter((c) => (c as any).textRole === "caption")
+  ) as TextClip[];
+
+  const selectedMediaClips = clips.filter(
+    (clip) =>
+      selectedClipIds.includes(clip.id) &&
+      (clip.kind === "video" ||
+        clip.kind === "audio" ||
+        (clip as any).mediaId) &&
+      clip.duration > 0,
+  );
+
+  const selectedModel = captionSettings.activeModel || "tiny";
+  const isModelDownloaded =
+    captionSettings.models[selectedModel]?.status === "downloaded";
+
+  const isLoadingTemplates = captionCatalogStatus === "loading";
+
+  // ── Cross-cutting style state ──────────────────────────────────────────────
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
+    null,
+  );
+  const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
+
+  // ── Typography state ───────────────────────────────────────────────────────
+  const [typography, setTypography] =
+    useState<TypographyState>(DEFAULT_TYPOGRAPHY);
+
+  // Convenience setter that merges a partial patch into the typography state
+  const patchTypography = useCallback((patch: Partial<TypographyState>) => {
+    setTypography((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // ── Error / status state ───────────────────────────────────────────────────
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // NOTE: Whisper job-ID tracking and unmount cancellation live in
+  // CaptionGeneratePanel (the panel owns that state and the cleanup effect is
+  // co-located with it). The hook no longer tracks activeJobId.
+
+  // ── Whisper model download progress listener ───────────────────────────────
+  useEffect(() => {
+    const unlisten = listen<{
+      size: string;
+      downloadedBytes: number;
+      totalBytes: number;
+      speedBytesPerSec: number;
+    }>("whisper_model_progress", (event) => {
+      if (event.payload.size === selectedModel) {
+        updateModelDownloadState(selectedModel as any, {
+          progressBytes: event.payload.downloadedBytes,
+          totalBytes: event.payload.totalBytes,
+          speedBytesPerSec: event.payload.speedBytesPerSec,
+          status: "downloading",
+        });
+      }
+    });
+    return () => {
+      void unlisten.then((dispose) => dispose()).catch(() => {});
+    };
+  }, [selectedModel, updateModelDownloadState]);
+
+  // ── Caption catalog loading ────────────────────────────────────────────────
+  const loadCaptionTemplates = useCallback(
+    async (forceRefresh = false) => {
+      await loadCaptionCatalog(forceRefresh);
+    },
+    [loadCaptionCatalog],
+  );
+
+  // Fetch immediately on mount
+  useEffect(() => {
+    void loadCaptionTemplates();
+  }, [loadCaptionTemplates]);
+
+  // Synchronize selected template ID with loaded cloud templates
+  useEffect(() => {
+    if (captionTemplates.length > 0) {
+      if (
+        !selectedTemplateId ||
+        !captionTemplates.some((t) => t.id === selectedTemplateId)
+      ) {
+        setSelectedTemplateId(captionTemplates[0].id);
+        selectStyle(captionTemplates[0].id);
+      }
+    } else {
+      setSelectedTemplateId(null);
+    }
+  }, [captionTemplates, selectedTemplateId, selectStyle]);
+
+  // ── Track helpers ──────────────────────────────────────────────────────────
+
+  const getOrCreateActiveTrack = (): CaptionTrack => {
+    if (activeTrack) return activeTrack;
+
+    const newTrack: CaptionTrack = {
+      id: `caption-track-${Date.now()}`,
+      captionModelVersion: CAPTION_MODEL_VERSION,
+      name: "Captions",
+      visible: true,
+      locked: false,
+      defaultStyle: { ...DEFAULT_CAPTION_STYLE },
+      cues: [],
+    };
+
+    execute(new AddCaptionTrackCommand(newTrack, captionTracks));
+    setActiveCaptionTrackId(newTrack.id);
+    return newTrack;
+  };
+
+  const getOrCreateTimelineCaptionTrackId = (): string => {
+    if (timelineCaptionTrack) return timelineCaptionTrack.id;
+    const trackId = ensureTrackForType("text");
+    useTimelineStore.setState((state) => ({
+      tracks: state.tracks.map((t) =>
+        t.id === trackId ? { ...t, name: "Captions" } : t,
+      ),
+    }));
+    return trackId;
+  };
+
+  // ── Style broadcast helpers ────────────────────────────────────────────────
+
+  const broadcastStyleUpdate = (
+    patch: Partial<TextClip>,
+    label = "Update Caption Style",
+  ) => {
+    const targetTrackId = getOrCreateTimelineCaptionTrackId();
+    const selectedCaptionIds = selectedClipIds.filter((id) =>
+      timelineCaptionClips.some((clip) => clip.id === id),
+    );
+    if (selectedCaptionIds.length === 0) {
+      toast.info("Select a caption clip to apply the style");
+      return;
+    }
+    execute(
+      new ApplyCaptionTrackStyleCommand(
+        targetTrackId,
+        patch,
+        label,
+        selectedCaptionIds,
+      ),
+    );
+  };
+
+  // Build a TextClip patch from the current typography state and an optional override.
+  const applyPlainTextCustomization = (override?: Partial<TextClip>) => {
+    const t = typography;
+    const patch: Partial<TextClip> = {
+      fontFamily: t.fontFamily,
+      fontSize: t.fontSize,
+      fontWeight: t.fontWeight,
+      textTransform: t.uppercase ? "uppercase" : "none",
+      color: t.fillColor,
+      align: t.align,
+      valign: t.verticalPosition === "center" ? "middle" : t.verticalPosition,
+      stroke: t.hasStroke
+        ? { color: t.strokeColor, width: t.strokeWidth }
+        : undefined,
+      shadow: t.hasShadow
+        ? {
+            color: t.shadowColor,
+            blur: t.shadowBlur,
+            offsetX: 0,
+            offsetY: t.shadowOffsetY,
+          }
+        : undefined,
+      background: t.hasBackground
+        ? {
+            color: t.backgroundColor,
+            padding: t.backgroundPadding,
+            borderRadius: t.backgroundRadius,
+          }
+        : undefined,
+      styleId: undefined, // Clear effect if reverting to plain text
+      styleRevisionId: undefined,
+      styleContentHash: undefined,
+      styleSnapshot: undefined,
+      styleDefinition: undefined,
+      templateId: undefined,
+      templateDefinition: undefined,
+      templateSnapshot: undefined,
+      captionPreset: undefined,
+      ...override,
+    };
+
+    broadcastStyleUpdate(patch, "Customize Caption Typography");
+  };
+
+  // Sync the typography state panel to match a template's patch — called after
+  // handleApplyCaptionTemplate builds the patch so Section C stays in sync.
+  const syncTypographyFromPatch = (patch: Partial<TextClip>) => {
+    const updates: Partial<TypographyState> = {};
+    if (patch.fontFamily) updates.fontFamily = patch.fontFamily;
+    if (patch.fontSize) updates.fontSize = patch.fontSize;
+    if (patch.fontWeight !== undefined) updates.fontWeight = patch.fontWeight;
+    if (patch.color) updates.fillColor = patch.color;
+    if (patch.textTransform)
+      updates.uppercase = patch.textTransform === "uppercase";
+    if (patch.align) updates.align = patch.align as TypographyState["align"];
+    if (patch.valign)
+      updates.verticalPosition =
+        patch.valign === "middle"
+          ? "center"
+          : (patch.valign as TypographyState["verticalPosition"]);
+    if (patch.stroke) {
+      updates.hasStroke = true;
+      updates.strokeColor = patch.stroke.color;
+      updates.strokeWidth = patch.stroke.width;
+    } else if (patch.stroke === undefined && "stroke" in patch) {
+      updates.hasStroke = false;
+    }
+    if (patch.shadow) {
+      updates.hasShadow = true;
+      updates.shadowColor = patch.shadow.color;
+      updates.shadowBlur = patch.shadow.blur;
+      updates.shadowOffsetY = patch.shadow.offsetY ?? 2;
+    } else if (patch.shadow === undefined && "shadow" in patch) {
+      updates.hasShadow = false;
+    }
+    if (patch.background) {
+      updates.hasBackground = true;
+      updates.backgroundColor = patch.background.color;
+      updates.backgroundPadding = patch.background.padding ?? 10;
+      updates.backgroundRadius = patch.background.borderRadius ?? 8;
+    } else if (patch.background === undefined && "background" in patch) {
+      updates.hasBackground = false;
+    }
+    if (Object.keys(updates).length > 0) patchTypography(updates);
+  };
+
+  // ── Template application ───────────────────────────────────────────────────
+
+  const handleApplyCaptionTemplate = async (template: TemplateDefinition) => {
+    setSelectedTemplateId(template.id);
+    selectStyle(template.id);
+    setIsApplyingTemplate(true);
+    try {
+      // 1. Fetch full template payload if needed and available from API
+      let fullPayload = template.templateData || template.lottieData;
+      const revisionId =
+        (template as any).revisionId ?? (template as any).revision?.revisionId;
+      if (!fullPayload && (template as any).isCloud) {
+        try {
+          if ((template as any).isTextEffect) {
+            fullPayload = await TextEffectsApi.getFullEffect(
+              "caption",
+              template.id,
+              { revisionId },
+            );
+          } else {
+            fullPayload = await TextEffectsApi.getTemplateData(
+              "caption",
+              template.id,
+              { revisionId },
+            );
+          }
+        } catch (e) {
+          console.warn("[useCaptionsTab] Using local template payload:", e);
+        }
+      }
+
+      const fullTemplate: TemplateDefinition = {
+        ...template,
+        templateData: fullPayload || template,
+        lottieData: fullPayload || template,
+      };
+
+      if ((template as any).isTextEffect && fullPayload) {
+        useEffectsStore.setState((state) => ({
+          definitions: { ...state.definitions, [template.id]: fullPayload },
+        }));
+      }
+
+      // 2. Register into useTemplateStore cache so renderers & bounds calculators resolve it instantly
+      useTemplateStore.setState((state) => {
+        const exists = state.templates.some((t) => t.id === template.id);
+        const updatedTemplates = exists
+          ? state.templates.map((t) =>
+              t.id === template.id ? fullTemplate : t,
+            )
+          : [...state.templates, fullTemplate];
+        return { templates: updatedTemplates };
+      });
+
+      // 3. Build comprehensive style patch covering typography, stroke, shadow, background & template
+      const isEffect = !!(template as any).isTextEffect || !!fullPayload?.scene;
+      const patch: Partial<TextClip> = {
+        ...(template.patch || {}),
+        templateId: isEffect ? undefined : template.id,
+        templateDefinition: isEffect ? undefined : fullTemplate,
+        templateSnapshot: isEffect ? undefined : fullPayload || fullTemplate,
+        styleId: isEffect ? template.id : undefined,
+        styleRevisionId: isEffect ? revisionId : undefined,
+        styleContentHash: isEffect
+          ? ((template as any).contentHash ?? fullPayload?.contentHash)
+          : undefined,
+        styleSnapshot: isEffect
+          ? (fullPayload?.scene ?? (template as any).styleSnapshot)
+          : undefined,
+        styleDefinition: isEffect
+          ? (fullPayload ?? (template as any).styleDefinition)
+          : undefined,
+      };
+
+      // Sync plain-text controls to match this template for seamless round-trip editing
+      syncTypographyFromPatch(patch);
+
+      const targetTrackId = getOrCreateTimelineCaptionTrackId();
+      const selectedCaptionIds = selectedClipIds.filter((id) =>
+        timelineCaptionClips.some((clip) => clip.id === id),
+      );
+      if (selectedCaptionIds.length === 0) {
+        toast.info("Select a caption clip to apply the style");
+        return;
+      }
+      execute(
+        new ApplyCaptionTrackStyleCommand(
+          targetTrackId,
+          patch,
+          `Apply Caption Template: ${template.name || template.label || template.id}`,
+          selectedCaptionIds,
+        ),
+      );
+      toast.success(
+        `Applied template: ${template.name || template.label || "Caption Template"}`,
+      );
+    } catch (err: any) {
+      console.error("[useCaptionsTab] Failed to apply caption template:", err);
+      toast.error(err.message || "Failed to load template payload");
+    } finally {
+      setIsApplyingTemplate(false);
+    }
+  };
+
+  // ── Plain-text customization ───────────────────────────────────────────────
+
+  const handleTypographyChange = (patch: Partial<TypographyState>) => {
+    // Merge into local state first, then broadcast the resulting TextClip patch.
+    const next = { ...typography, ...patch };
+    setTypography(next);
+
+    // Build the TextClip patch from the merged state directly (not from stale closure).
+    const clipPatch: Partial<TextClip> = {
+      fontFamily: next.fontFamily,
+      fontSize: next.fontSize,
+      fontWeight: next.fontWeight,
+      textTransform: next.uppercase ? "uppercase" : "none",
+      color: next.fillColor,
+      align: next.align,
+      valign:
+        next.verticalPosition === "center" ? "middle" : next.verticalPosition,
+      stroke: next.hasStroke
+        ? { color: next.strokeColor, width: next.strokeWidth }
+        : undefined,
+      shadow: next.hasShadow
+        ? {
+            color: next.shadowColor,
+            blur: next.shadowBlur,
+            offsetX: 0,
+            offsetY: next.shadowOffsetY,
+          }
+        : undefined,
+      background: next.hasBackground
+        ? {
+            color: next.backgroundColor,
+            padding: next.backgroundPadding,
+            borderRadius: next.backgroundRadius,
+          }
+        : undefined,
+      styleId: undefined,
+      styleRevisionId: undefined,
+      styleContentHash: undefined,
+      styleSnapshot: undefined,
+      styleDefinition: undefined,
+      templateId: undefined,
+      templateDefinition: undefined,
+      templateSnapshot: undefined,
+      captionPreset: undefined,
+    };
+
+    broadcastStyleUpdate(clipPatch, "Customize Caption Typography");
+  };
+
+  const handleResetToDefault = () => {
+    setSelectedTemplateId(null);
+    setTypography(DEFAULT_TYPOGRAPHY);
+
+    applyPlainTextCustomization({
+      fontFamily: "Outfit Variable",
+      fontSize: 34,
+      fontWeight: 700,
+      textTransform: "none",
+      color: "#FFFFFF",
+      stroke: { color: "#000000", width: 3 },
+      shadow: { color: "rgba(0,0,0,0.85)", blur: 4, offsetX: 0, offsetY: 2 },
+      background: undefined,
+      styleId: undefined,
+      styleRevisionId: undefined,
+      styleContentHash: undefined,
+      styleSnapshot: undefined,
+      styleDefinition: undefined,
+      templateId: undefined,
+      templateDefinition: undefined,
+      templateSnapshot: undefined,
+      valign: "bottom",
+      align: "center",
+    });
+  };
+
+  // ── Import ─────────────────────────────────────────────────────────────────
+
+  const importSubtitleText = async (
+    text: string,
+    format: "srt" | "vtt",
+    historyLabel: string,
+  ) => {
+    setErrorMsg(null);
+    try {
+      if (
+        !selectedTemplateId ||
+        !captionTemplates.some((template) => template.id === selectedTemplateId)
+      ) {
+        throw new Error(
+          "Choose a published caption style before importing captions.",
+        );
+      }
+      if (selectedMediaClips.length === 0) {
+        throw new Error(
+          "Select one or more video or audio clips before importing captions.",
+        );
+      }
+      const blocks = await parseSubtitlesAsync(text, format);
+
+      if (blocks.length === 0) {
+        throw new Error(
+          "No subtitle blocks found. Please ensure the file is valid SRT or WebVTT.",
+        );
+      }
+
+      const captionTrack = getOrCreateActiveTrack();
+      const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+
+      const newCues: CaptionCue[] = blocks.map((block, idx) => ({
+        id: `cue-${Date.now()}-${idx}`,
+        startTicks: secondsToTicks(block.startTime),
+        endTicks: secondsToTicks(block.endTime),
+        text: block.text,
+        styleVersion: 1,
+      }));
+
+      const activeTemplate =
+        captionTemplates.find((t) => t.id === selectedTemplateId) ||
+        captionTemplates[0];
+      const isEffect = !!(activeTemplate as any)?.isTextEffect;
+      const t = typography;
+
+      // Create native timeline TextClips
+      const importTargetClip = selectedMediaClips[0];
+      const newClips: TextClip[] = blocks.map((block) => {
+        const clip = createTextClip({
+          trackId: timelineTrackId,
+          startTime: block.startTime,
+          duration: Math.max(0.1, block.endTime - block.startTime),
+          text: block.text,
+          canvasWidth,
+          canvasHeight,
+          fontFamily: t.fontFamily,
+          fontSize: t.fontSize,
+          fontWeight: t.fontWeight,
+          color: t.fillColor,
+          position: t.verticalPosition,
+          textRole: "caption",
+          templateId: isEffect ? undefined : activeTemplate?.id,
+          templateDefinition: isEffect ? undefined : (activeTemplate as any),
+          styleId: isEffect ? activeTemplate?.id : undefined,
+          styleRevisionId: isEffect
+            ? (activeTemplate as any)?.revisionId
+            : undefined,
+          styleContentHash: isEffect
+            ? (activeTemplate as any)?.contentHash
+            : undefined,
+          styleSnapshot: isEffect
+            ? (activeTemplate as any)?.styleSnapshot ||
+              (activeTemplate as any)?.templateData?.scene
+            : undefined,
+          styleDefinition: isEffect
+            ? (activeTemplate as any)?.styleDefinition ||
+              (activeTemplate as any)?.templateData
+            : undefined,
+          captionPreset: isEffect
+            ? (activeTemplate as any)?.patch?.captionPreset
+            : undefined,
+          stroke: t.hasStroke
+            ? { color: t.strokeColor, width: t.strokeWidth }
+            : undefined,
+          background: t.hasBackground
+            ? {
+                color: t.backgroundColor,
+                padding: t.backgroundPadding,
+                borderRadius: t.backgroundRadius,
+              }
+            : undefined,
+        });
+        if (importTargetClip) clip.linkedClipId = importTargetClip.id;
+        return clip;
+      });
+
+      const history = useHistoryStore.getState();
+      history.beginTransaction(historyLabel);
+      try {
+        history.execute(
+          new BatchUpdateCaptionCuesCommand(
+            captionTrack,
+            newCues,
+            historyLabel,
+          ),
+        );
+        newClips.forEach((clip) => {
+          history.execute(new AddClipCommand(clip));
+        });
+        history.commitTransaction();
+      } catch (importErr) {
+        history.rollbackTransaction();
+        throw importErr;
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to parse captions.");
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const format = file.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt";
+      await importSubtitleText(text, format, "Import Subtitles");
+    } finally {
+      // Reset the input value via the event target so the same file can be
+      // re-imported if needed. The toolbar component owns the ref; resetting
+      // via e.currentTarget is equivalent and avoids threading the ref here.
+      e.currentTarget.value = "";
+    }
+  };
+
+  // ── Export ─────────────────────────────────────────────────────────────────
+
+  const handleExport = (format: "srt" | "vtt") => {
+    const clipsToExport =
+      timelineCaptionClips.length > 0 ? timelineCaptionClips : null;
+    let content = "";
+
+    if (clipsToExport && clipsToExport.length > 0) {
+      content =
+        format === "vtt"
+          ? generateVttFromClips(clipsToExport)
+          : generateSrtFromClips(clipsToExport);
+    } else if (activeTrack && cues.length > 0) {
+      content =
+        format === "vtt" ? generateVtt(activeTrack) : generateSrt(activeTrack);
+    } else {
+      return;
+    }
+
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `captions_${Date.now()}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // ── Manual cue add ─────────────────────────────────────────────────────────
+
+  const handleAddManualCaption = () => {
+    const playheadTime = (window as any)._lastPlayheadTime || 0;
+    const duration = 2.0;
+    const track = getOrCreateActiveTrack();
+    const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+    const t = typography;
+
+    const newCue: CaptionCue = {
+      id: `cue-${Date.now()}`,
+      startTicks: secondsToTicks(playheadTime),
+      endTicks: secondsToTicks(playheadTime + duration),
+      text: "New Caption Text",
+      styleVersion: 1,
+    };
+
+    const activeTemplate =
+      captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId) ||
+      captionTemplates[0];
+    const isEffect = !!(activeTemplate as any)?.isTextEffect;
+
+    const textClip = createTextClip({
+      trackId: timelineTrackId,
+      startTime: playheadTime,
+      duration,
+      text: "New Caption Text",
+      canvasWidth,
+      canvasHeight,
+      fontFamily: t.fontFamily,
+      fontSize: t.fontSize,
+      fontWeight: t.fontWeight,
+      color: t.fillColor,
+      position: t.verticalPosition,
+      textRole: "caption",
+      templateId: isEffect ? undefined : activeTemplate?.id,
+      templateDefinition: isEffect ? undefined : (activeTemplate as any),
+      styleId: isEffect ? activeTemplate?.id : undefined,
+      styleRevisionId: isEffect
+        ? (activeTemplate as any)?.revisionId
+        : undefined,
+      styleContentHash: isEffect
+        ? (activeTemplate as any)?.contentHash
+        : undefined,
+      styleSnapshot: isEffect
+        ? (activeTemplate as any)?.styleSnapshot ||
+          (activeTemplate as any)?.templateData?.scene
+        : undefined,
+      styleDefinition: isEffect
+        ? (activeTemplate as any)?.styleDefinition ||
+          (activeTemplate as any)?.templateData
+        : undefined,
+      stroke: t.hasStroke
+        ? { color: t.strokeColor, width: t.strokeWidth }
+        : undefined,
+      shadow: t.hasShadow
+        ? {
+            color: t.shadowColor,
+            blur: t.shadowBlur,
+            offsetX: 0,
+            offsetY: t.shadowOffsetY,
+          }
+        : undefined,
+      background: t.hasBackground
+        ? {
+            color: t.backgroundColor,
+            padding: t.backgroundPadding,
+            borderRadius: t.backgroundRadius,
+          }
+        : undefined,
+    });
+
+    const history = useHistoryStore.getState();
+    history.beginTransaction("Add Caption");
+    try {
+      history.execute(new AddCaptionCueCommand(track, newCue));
+      history.execute(new AddClipCommand(textClip));
+      history.commitTransaction();
+    } catch (cueErr) {
+      history.rollbackTransaction();
+      throw cueErr;
+    }
+  };
+
+  // ── Auto-generate ──────────────────────────────────────────────────────────
+
+  /**
+   * Runs the full Whisper transcription + segmentation pipeline.
+   *
+   * The generate panel owns its own visual state (isGenerating, progress,
+   * activeJobId). We accept optional setter callbacks so the panel can drive
+   * those states from inside this async function when it passes them down.
+   * Callers that don't need fine-grained progress control may pass no-op stubs.
+   */
+  const handleAutoGenerate = async (
+    progressSetter: (v: string | null) => void,
+    activeJobIdSetter: (v: string | null) => void,
+    pacingPreset: CaptionPacingPreset,
+  ) => {
+    const model = captionSettings.activeModel || "tiny";
+    const language = captionSettings.language || "auto";
+    const t = typography;
+
+    if (
+      !selectedTemplateId ||
+      !captionTemplates.some((template) => template.id === selectedTemplateId)
+    ) {
+      setErrorMsg(
+        "Choose a published caption style before generating captions.",
+      );
+      return;
+    }
+
+    if (selectedMediaClips.length === 0) {
+      setErrorMsg(
+        "Select one or more video or audio clips before generating captions.",
+      );
+      return;
+    }
+
+    const modelState = captionSettings.models[model];
+    if (modelState?.status !== "downloaded") {
+      setErrorMsg(
+        `Whisper model "${model}" is not downloaded yet. Please download it from Settings → Captions.`,
+      );
+      openSettingsModal("captions");
+      return;
+    }
+
+    if (platform.isCapacitor()) {
+      setErrorMsg("Local auto-captions are only supported on Clypra Desktop.");
+      return;
+    }
+
+    setErrorMsg(null);
+    progressSetter("Extracting timeline audio & running Whisper…");
+
+    try {
+      const captionTrack = getOrCreateActiveTrack();
+      const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+      const activeTemplate =
+        captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId) ||
+        captionTemplates[0];
+      const isEffect = !!(activeTemplate as any)?.isTextEffect;
+      const generatedCues: CaptionCue[] = [];
+      const generatedTimelineClips: TextClip[] = [];
+
+      for (const mediaClip of selectedMediaClips) {
+        const asset = mediaAssets.find(
+          (a) => a.id === (mediaClip as any).mediaId,
+        );
+        if (!asset || !asset.path) continue;
+
+        const jobId = `caption-job-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`;
+        activeJobIdSetter(jobId);
+
+        // Build a short, readable display name:
+        // strip extension → strip trailing bracket IDs like [1120622...] → trim to 22 chars
+        const rawName = asset.name || "media";
+        const noExt = rawName.replace(/\.[^.]+$/, "");
+        const cleaned = noExt.replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+        const displayName =
+          cleaned.length > 22 ? `${cleaned.slice(0, 22)}…` : cleaned;
+
+        let unlistenProgress: (() => void) | null = null;
+        try {
+          unlistenProgress = await listen<{
+            jobId: string;
+            progress: number;
+          }>("caption_transcription_progress", (event) => {
+            if (event.payload.jobId === jobId) {
+              progressSetter(
+                `Transcribing "${displayName}" (${event.payload.progress}%)…`,
+              );
+            }
+          });
+        } catch {
+          // Tauri event listener unavailable in tests/mocks
+        }
+
+        try {
+          progressSetter(`Transcribing "${displayName}"…`);
+          const rawSegments = await invoke<any[]>("generate_auto_captions", {
+            videoPath: asset.path,
+            modelSize: model,
+            language: language === "auto" ? null : language,
+            jobId,
+          });
+
+          if (!rawSegments || rawSegments.length === 0) continue;
+
+          // Flatten token-level word timestamps
+          const allWords: InputWordTimestamp[] = [];
+          rawSegments.forEach((seg) => {
+            if (seg.words && seg.words.length > 0) {
+              seg.words.forEach((w: any) => {
+                allWords.push({
+                  word: w.word,
+                  startMs: w.startMs ?? w.start_ms ?? 0,
+                  endMs: w.endMs ?? w.end_ms ?? 0,
+                  probability: w.probability,
+                });
+              });
+            } else {
+              allWords.push({
+                word: seg.text,
+                startMs: seg.startMs ?? seg.start_ms ?? 0,
+                endMs: seg.endMs ?? seg.end_ms ?? 0,
+              });
+            }
+          });
+
+          // Build canonical Transcript and store in transcriptStore
+          const transcriptId = `transcript-${asset.id}`;
+          const transcriptWords: TranscriptWord[] = allWords.map((w, idx) => ({
+            id: `word-${asset.id}-${idx}`,
+            text: w.word,
+            startMs: w.startMs,
+            endMs: w.endMs,
+            gapToNextMs: (w as any).gapToNextMs ?? 0,
+            probability: w.probability,
+          }));
+
+          const transcript: Transcript = {
+            id: transcriptId,
+            sourceMediaId: asset.id,
+            mediaId: asset.id,
+            language: language || "auto",
+            text: allWords.map((w) => w.word).join(" "),
+            words: transcriptWords,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          useTranscriptStore.getState().setTranscript(transcript);
+
+          // Run Smart NLE Segmentation with selected pacing preset
+          progressSetter("Applying smart subtitle segmentation…");
+          const segmentedCues = segmentWordTimestamps(allWords, {
+            preset: pacingPreset,
+          });
+
+          const clipStartSec = mediaClip.startTime;
+          const clipTrimInSec = (mediaClip as any).trimIn || 0;
+          const clipDurationSec = mediaClip.duration;
+
+          segmentedCues.forEach((sc, idx) => {
+            const cueStartSec = sc.startMs / 1000;
+            const cueEndSec = sc.endMs / 1000;
+            const relativeStartSec = cueStartSec - clipTrimInSec;
+
+            if (relativeStartSec >= 0 && relativeStartSec < clipDurationSec) {
+              const finalStartSec = clipStartSec + relativeStartSec;
+              const finalDurationSec = Math.min(
+                cueEndSec - cueStartSec,
+                clipDurationSec - relativeStartSec,
+              );
+              const finalEndSec = finalStartSec + finalDurationSec;
+
+              const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
+
+              generatedCues.push({
+                id: cueId,
+                startTicks: secondsToTicks(finalStartSec),
+                endTicks: secondsToTicks(finalEndSec),
+                text: sc.text,
+                styleVersion: 1,
+              });
+
+              // Create native TextClip with word timestamps, transcriptId, and linkedClipId
+              const textClip = createTextClip({
+                trackId: timelineTrackId,
+                startTime: finalStartSec,
+                duration: finalDurationSec,
+                text: sc.text,
+                canvasWidth,
+                canvasHeight,
+                fontFamily: t.fontFamily,
+                fontSize: t.fontSize,
+                fontWeight: t.fontWeight,
+                textTransform: t.uppercase ? "uppercase" : "none",
+                color: t.fillColor,
+                position: t.verticalPosition,
+                textRole: "caption",
+                templateId: isEffect ? undefined : activeTemplate?.id,
+                templateDefinition: isEffect
+                  ? undefined
+                  : (activeTemplate as any),
+                styleId: isEffect ? activeTemplate?.id : undefined,
+                styleRevisionId: isEffect
+                  ? (activeTemplate as any)?.revisionId
+                  : undefined,
+                styleContentHash: isEffect
+                  ? (activeTemplate as any)?.contentHash
+                  : undefined,
+                styleSnapshot: isEffect
+                  ? (activeTemplate as any)?.styleSnapshot ||
+                    (activeTemplate as any)?.templateData?.scene
+                  : undefined,
+                styleDefinition: isEffect
+                  ? (activeTemplate as any)?.styleDefinition ||
+                    (activeTemplate as any)?.templateData
+                  : undefined,
+                captionPreset: isEffect
+                  ? (activeTemplate as any)?.patch?.captionPreset
+                  : undefined,
+                words: sc.words.map((w) => ({
+                  word: w.word,
+                  start: w.start,
+                  end: w.end,
+                  probability: w.probability,
+                })),
+                stroke: t.hasStroke
+                  ? { color: t.strokeColor, width: t.strokeWidth }
+                  : undefined,
+                shadow: t.hasShadow
+                  ? {
+                      color: t.shadowColor,
+                      blur: t.shadowBlur,
+                      offsetX: 0,
+                      offsetY: t.shadowOffsetY,
+                    }
+                  : undefined,
+                background: t.hasBackground
+                  ? {
+                      color: t.backgroundColor,
+                      padding: t.backgroundPadding,
+                      borderRadius: t.backgroundRadius,
+                    }
+                  : undefined,
+              });
+
+              textClip.transcriptId = transcriptId;
+              textClip.linkedClipId = mediaClip.id;
+
+              generatedTimelineClips.push(textClip);
+            }
+          });
+        } catch (clipErr: any) {
+          if (clipErr?.type === "Cancelled") {
+            toast.info("Transcription cancelled");
+            break;
+          }
+          const clipErrMsg =
+            typeof clipErr === "string"
+              ? clipErr
+              : clipErr?.message || clipErr?.type || JSON.stringify(clipErr);
+          toast.error(`Caption generation failed: ${clipErrMsg}`);
+          console.error(
+            `[useCaptionsTab] Transcription error for clip ${mediaClip.id}:`,
+            clipErr,
+          );
+        } finally {
+          if (unlistenProgress) unlistenProgress();
+          activeJobIdSetter(null);
+        }
+      }
+
+      if (generatedCues.length > 0) {
+        const history = useHistoryStore.getState();
+        history.beginTransaction("Auto-Generate Captions");
+        try {
+          history.execute(
+            new BatchUpdateCaptionCuesCommand(
+              captionTrack,
+              generatedCues,
+              "Auto-Generate Captions",
+            ),
+          );
+          generatedTimelineClips.forEach((clip) => {
+            history.execute(new AddClipCommand(clip));
+          });
+          history.commitTransaction();
+        } catch (genErr) {
+          history.rollbackTransaction();
+          throw genErr;
+        }
+        setErrorMsg(null);
+      } else {
+        setErrorMsg(
+          "No captions were detected in the audio. Please check your timeline speech content.",
+        );
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to generate captions.");
+    } finally {
+      progressSetter(null);
+    }
+  };
+
+  // ── Model download ─────────────────────────────────────────────────────────
+
+  const handleDownloadModel = async () => {
+    updateModelDownloadState(selectedModel as any, {
+      status: "downloading",
+      errorMessage: undefined,
+    });
+    try {
+      await invoke("download_whisper_model", { size: selectedModel });
+      updateModelDownloadState(selectedModel as any, { status: "downloaded" });
+    } catch (error) {
+      updateModelDownloadState(selectedModel as any, {
+        status: "error",
+        errorMessage: String(error),
+      });
+      setErrorMsg(
+        `Could not download the ${selectedModel} model: ${String(error)}`,
+      );
+    }
+  };
+
+  // ── Cue mutations ──────────────────────────────────────────────────────────
+
+  const handleCueTextChange = (cue: CaptionCue, text: string) => {
+    if (!activeTrack) return;
+
+    // Also sync matching timeline clip if found
+    const matchingClip = timelineCaptionClips.find(
+      (c) => Math.abs(c.startTime - ticksToSeconds(cue.startTicks)) < 0.1,
+    );
+
+    if (matchingClip) {
+      const history = useHistoryStore.getState();
+      history.beginTransaction("Update Caption Cue");
+      try {
+        history.execute(
+          new UpdateCaptionCueCommand(activeTrack, { ...cue, text }),
+        );
+        history.execute(
+          new UpdateClipCommand(matchingClip.id, matchingClip, {
+            text,
+          } as any),
+        );
+        history.commitTransaction();
+      } catch (err) {
+        history.rollbackTransaction();
+        throw err;
+      }
+    } else {
+      execute(new UpdateCaptionCueCommand(activeTrack, { ...cue, text }));
+    }
+  };
+
+  const handleCueDelete = (cueId: string) => {
+    if (!activeTrack) return;
+    execute(new RemoveCaptionCueCommand(activeTrack, cueId));
+  };
+
+  // ── Return ─────────────────────────────────────────────────────────────────
+
+  return {
+    // Derived values
+    activeTrack,
+    cues,
+    timelineCaptionClips,
+    selectedMediaClips,
+    canvasWidth,
+    canvasHeight,
+    // Model state
+    selectedModel,
+    isModelDownloaded,
+    captionSettings,
+    // Catalog state
+    captionTemplates,
+    captionCatalogStatus,
+    captionCatalogError,
+    isLoadingTemplates,
+    isApplyingTemplate,
+    // Cross-cutting style state
+    selectedTemplateId,
+    // Typography state
+    typography,
+    // Error state
+    errorMsg,
+    // Callbacks
+    seek,
+    toggleSettingsModal: () => openSettingsModal("captions"),
+    loadCaptionTemplates,
+    handleApplyCaptionTemplate,
+    handleTypographyChange,
+    handleResetToDefault,
+    handleFileChange,
+    handleExport,
+    handleAddManualCaption,
+    handleAutoGenerate,
+    handleDownloadModel,
+    handleCueTextChange,
+    handleCueDelete,
+  } as const;
+}

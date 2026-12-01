@@ -89,7 +89,7 @@ export class TextTemplatePersistentCache {
     category: string,
     id: string,
     revisionId?: string,
-    options?: { maxAgeMs?: number },
+    options?: { maxAgeMs?: number; allowStale?: boolean },
   ): Promise<TemplateCacheData | null> {
     const cacheKey = this.key(category, id, revisionId);
     const maxAge = options?.maxAgeMs ?? (category === "__catalog__" ? 30 * 60 * 1000 : undefined);
@@ -104,7 +104,7 @@ export class TextTemplatePersistentCache {
     try {
       const entry = await this.readPersistent(cacheKey);
       if (!entry || entry.cacheVersion !== CACHE_VERSION) return null;
-      if (maxAge && now - entry.timestamp > maxAge) {
+      if (maxAge && now - entry.timestamp > maxAge && !options?.allowStale) {
         this.memory.delete(cacheKey);
         this.memoryTimestamps.delete(cacheKey);
         return null;

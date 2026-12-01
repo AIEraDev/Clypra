@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Smile,
-  Wand2,
-  MessageSquare,
-  Filter,
-  Shuffle,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MediaTab } from "./tabs/MediaTab";
 import { AudioTab } from "./tabs/AudioTab";
 import { TextTab } from "./tabs/TextTab";
@@ -22,8 +14,13 @@ import { EffectsPanel } from "@/features/video-effects/components/EffectsPanel";
 import {
   AssetsTabIcon,
   AudioTabIcon,
+  CaptionsTabIcon,
   ClipsTabIcon,
+  EffectsTabIcon,
+  FiltersTabIcon,
+  StickersTabIcon,
   TextTabIcon,
+  TransitionsTabIcon,
 } from "@/components/ui/icons";
 import { FeaturePlaceholder } from "@/components/ui/FeaturePlaceholder";
 import { SIDEBAR_PLACEHOLDERS } from "./placeholders";
@@ -31,29 +28,55 @@ import { useI18n } from "@/i18n";
 
 function getSidebarTabs() {
   return [
-    { id: "media" as const, icon: AssetsTabIcon, labelKey: "sidebar.tabs.media" },
-    { id: "audio" as const, icon: AudioTabIcon, labelKey: "sidebar.tabs.audio" },
+    {
+      id: "media" as const,
+      icon: AssetsTabIcon,
+      labelKey: "sidebar.tabs.media",
+    },
+    {
+      id: "audio" as const,
+      icon: AudioTabIcon,
+      labelKey: "sidebar.tabs.audio",
+    },
     { id: "text" as const, icon: TextTabIcon, labelKey: "sidebar.tabs.text" },
     // Overlays tab hidden for now
     // { id: "smart-overlays" as const, icon: Sparkles, labelKey: "sidebar.tabs.overlays" },
-    { id: "stickers" as const, icon: Smile, labelKey: "sidebar.tabs.stickers" },
+    {
+      id: "stickers" as const,
+      icon: StickersTabIcon,
+      labelKey: "sidebar.tabs.stickers",
+    },
     // Clips tab: gated behind VITE_CLYPRA_CLIPS_TAB_ENABLED=1.
     // Do NOT enable in production until the content catalog has been cleared:
     // every item needs a signed release and a CC0-1.0 / Contributor license.
     // Set VITE_CLYPRA_CLIPS_TAB_ENABLED=1 in .env to test locally.
     ...(import.meta.env.VITE_CLYPRA_CLIPS_TAB_ENABLED === "1"
-      ? [{ id: "clips" as const, icon: ClipsTabIcon, labelKey: "sidebar.tabs.clips" }]
+      ? [
+          {
+            id: "clips" as const,
+            icon: ClipsTabIcon,
+            labelKey: "sidebar.tabs.clips",
+          },
+        ]
       : []),
-    { id: "effects" as const, icon: Wand2, labelKey: "sidebar.tabs.effects" },
-    { id: "filters" as const, icon: Filter, labelKey: "sidebar.tabs.filters" },
+    {
+      id: "effects" as const,
+      icon: EffectsTabIcon,
+      labelKey: "sidebar.tabs.effects",
+    },
+    {
+      id: "filters" as const,
+      icon: FiltersTabIcon,
+      labelKey: "sidebar.tabs.filters",
+    },
     {
       id: "transitions" as const,
-      icon: Shuffle,
+      icon: TransitionsTabIcon,
       labelKey: "sidebar.tabs.transitions",
     },
     {
       id: "captions" as const,
-      icon: MessageSquare,
+      icon: CaptionsTabIcon,
       labelKey: "sidebar.tabs.captions",
     },
   ] as const;
@@ -123,13 +146,9 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex items-center flex-col gap-0.5 px-2.5 py-1.5 text-[0.625rem] font-medium transition-colors whitespace-nowrap cursor-pointer border-b-2 ${
-                        isActive
-                          ? "text-accent-primary border-accent-primary bg-accent-primary/10"
-                          : "text-text-muted border-transparent hover:text-text-primary hover:bg-surface-hover"
-                      }`}
+                      className={`flex items-center flex-col px-2 py-1 text-[0.625rem] font-medium transition-colors whitespace-nowrap cursor-pointer ${isActive ? "text-accent-primary bg-accent-primary/10" : "text-text-muted"}`}
                     >
-                      <Icon size="1em" />
+                      <Icon size="1.8em" />
                       {t(tab.labelKey)}
                     </button>
                   );
@@ -155,7 +174,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
 
       {/* Tab Content or Collapsed Rail */}
       {collapsed ? (
-        <div className="flex flex-col items-center gap-1.5 py-2 overflow-y-auto flex-1 scrollbar-none">
+        <div className="flex flex-col items-center gap-1.5 py-1.5 overflow-y-auto flex-1 scrollbar-none">
           {getSidebarTabs().map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -168,13 +187,13 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                 }}
                 title={t(tab.labelKey)}
                 aria-label={t(tab.labelKey)}
-                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors cursor-pointer ${
                   isActive
                     ? "text-accent-primary bg-accent-primary/15"
                     : "text-text-muted hover:text-accent-primary hover:bg-surface-hover"
                 }`}
               >
-                <Icon size="0.9375em" />
+                <Icon size="1.2em" />
               </button>
             );
           })}

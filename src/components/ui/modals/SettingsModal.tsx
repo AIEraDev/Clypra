@@ -98,7 +98,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const { t } = useI18n();
-  const settingsInitialTab = useUIStore((s) => s.settingsInitialTab);
   const [activeTab, setActiveTab] = useState<SettingsTabId>("appearance");
 
   const visibleTabs = TABS.filter((tab) => {
@@ -106,16 +105,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return true;
   });
 
+  // Subscribe directly to the store so tab switching fires outside React's
+  // render-cycle batching — avoids the timing race where isOpen and
+  // settingsInitialTab update in the same batch but the effect sees stale values.
   useEffect(() => {
-    if (
-      isOpen &&
-      settingsInitialTab &&
-      (settingsInitialTab === "feedback" ||
-        visibleTabs.some((t) => t.id === settingsInitialTab))
-    ) {
-      setActiveTab(settingsInitialTab as SettingsTabId);
-    }
-  }, [isOpen, settingsInitialTab]);
+    return useUIStore.subscribe((state, prev) => {
+      const tab = state.settingsInitialTab;
+      if (tab && tab !== prev.settingsInitialTab) {
+        if (
+          tab === "feedback" ||
+          TABS.some((t) => t.id === tab)
+        ) {
+          setActiveTab(tab as SettingsTabId);
+        }
+      }
+    });
+  }, []);
 
   return (
     <Modal
@@ -165,7 +170,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <MessageSquarePlus
                 className={`w-4 h-4 shrink-0 ${
-                  activeTab === "feedback" ? "text-accent-primary" : "text-text-muted"
+                  activeTab === "feedback"
+                    ? "text-accent-primary"
+                    : "text-text-muted"
                 }`}
               />
               <span className="truncate">

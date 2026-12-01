@@ -78,16 +78,13 @@ describe("Sidebar FeaturePlaceholders Integration", () => {
     expect(screen.getByText("Smooth cuts between clips.")).toBeDefined();
   });
 
-  it("renders captions placeholder when Captions tab is clicked", () => {
+  it("renders the implemented captions tab when Captions tab is clicked", () => {
     render(<Sidebar initialTab="media" />);
     const captionsTabButton = screen.getByRole("button", { name: /captions/i });
     fireEvent.click(captionsTabButton);
 
-    expect(screen.getByText("Captions are planned")).toBeDefined();
-    expect(
-      screen.getByText("Generate and style subtitles for your video."),
-    ).toBeDefined();
-    expect(screen.queryByTestId("real-captions-tab")).toBeNull();
+    expect(screen.getByTestId("real-captions-tab")).toBeDefined();
+    expect(screen.queryByText("Captions are planned")).toBeNull();
   });
 
   it("keeps functional tabs active (Media, Audio, Text)", () => {

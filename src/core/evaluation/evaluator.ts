@@ -589,7 +589,7 @@ export function evaluateTimelineScene(
 
         const localTimeMs = Math.round(Math.max(0, evalTime - clip.startTime) * 1000);
         activeWordIndex = CaptionEngine.resolveActiveWordIndex(captionCue, localTimeMs);
-        captionPreset = getCaptionPreset(textClip.presetId);
+        captionPreset = getCaptionPreset(textClip.captionPreset ?? textClip.presetId);
       }
 
       // ── Per-glyph motion animation progress ────────────────────────────────

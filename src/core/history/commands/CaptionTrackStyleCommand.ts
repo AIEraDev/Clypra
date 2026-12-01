@@ -34,6 +34,7 @@ export class ApplyCaptionTrackStyleCommand implements Command {
     private readonly trackId: string,
     private readonly stylePatch: Partial<TextClip>,
     readonly commandLabel = "Apply Caption Style to Track",
+    private readonly targetClipIds?: readonly string[],
     snapshots?: { before: Clip[]; after: Clip[] },
   ) {
     this.id = generateCommandId();
@@ -44,8 +45,14 @@ export class ApplyCaptionTrackStyleCommand implements Command {
   }
 
   apply(state: TimelineState): TimelineState {
+    const targetIds = this.targetClipIds ? new Set(this.targetClipIds) : null;
     const trackCaptions = state.clips.filter(
-      (c) => c.trackId === this.trackId && ((c as any).textRole === "caption" || c.kind === "text" || (c as any).clipKind === "text-template"),
+      (c) =>
+        c.trackId === this.trackId &&
+        (!targetIds || targetIds.has(c.id)) &&
+        ((c as any).textRole === "caption" ||
+          c.kind === "text" ||
+          (c as any).clipKind === "text-template"),
     );
 
     if (trackCaptions.length === 0) {
