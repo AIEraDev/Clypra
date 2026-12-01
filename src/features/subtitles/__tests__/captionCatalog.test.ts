@@ -23,7 +23,16 @@ describe("caption catalog schema", () => {
   it("keeps bundled fallbacks available when the catalog is empty or malformed", () => {
     expect(validateCaptionCatalog([])).toEqual([]);
     expect(validateCaptionCatalog([{ id: "legacy-local-style", name: "Legacy Local Style" }])).toEqual([]);
-    expect(BUILTIN_CAPTION_STYLES).toHaveLength(4);
+    expect(BUILTIN_CAPTION_STYLES).toHaveLength(7);
+    expect(BUILTIN_CAPTION_STYLES.map((entry) => entry.id)).toEqual([
+      "classic-yellow",
+      "dark-pill",
+      "outline-white",
+      "neon-pop",
+      "minimal-clean",
+      "fire-orange",
+      "frosted-glass",
+    ]);
     expect(mergeCaptionCatalog([])).toEqual(BUILTIN_CAPTION_STYLES);
   });
 });

@@ -13,7 +13,8 @@ export interface CaptionCatalogEntry extends TemplateDefinition {
 export type CaptionCatalogStatus = "idle" | "loading" | "ready" | "stale" | "offline" | "error";
 
 export const BUILTIN_CAPTION_STYLES: CaptionCatalogEntry[] = CAPTION_STYLE_PRESETS.map((preset) => ({
-  id: `builtin-${preset.id}`,
+  // Keep the historical IDs so existing caption clips select their stored style.
+  id: preset.id,
   schemaVersion: 1,
   category: "caption",
   name: preset.name,
@@ -30,14 +31,14 @@ export const BUILTIN_CAPTION_STYLES: CaptionCatalogEntry[] = CAPTION_STYLE_PRESE
     bgColor: preset.backgroundColor,
     strokeColor: preset.strokeColor,
     strokeWidth: preset.strokeWidth,
-    fontWeight: preset.bold ? 700 : 400,
+    fontWeight: preset.fontWeight,
     fontFamily: preset.fontFamily,
     hasPill: Boolean(preset.backgroundColor),
   },
   patch: {
     fontFamily: preset.fontFamily,
     fontSize: preset.fontSize,
-    fontWeight: preset.bold ? 700 : 400,
+    fontWeight: preset.fontWeight,
     color: preset.fillColor,
     textRole: "caption",
     stroke: preset.strokeColor
