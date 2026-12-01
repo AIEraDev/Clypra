@@ -28,7 +28,11 @@ import {
   UpdateCaptionCueCommand,
   BatchUpdateCaptionCuesCommand,
 } from "@/core/history/commands/CaptionCommands";
-import { AddClipCommand, UpdateClipCommand } from "@/core/history/commands";
+import {
+  AddClipCommand,
+  AddTrackCommand,
+  UpdateClipCommand,
+} from "@/core/history/commands";
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useTemplateStore } from "@/features/text-templates/templateStore";
@@ -41,7 +45,7 @@ import {
   generateVttFromClips,
 } from "@/lib/captions/exportSidecar";
 import { createTextClip } from "@/lib/text/textClip";
-import type { TextClip } from "@/types";
+import type { TextClip, Track } from "@/types";
 import type { Transcript, TranscriptWord } from "@/types/captions";
 import { useTranscriptStore } from "@/store/transcriptStore";
 import { invoke } from "@tauri-apps/api/core";
@@ -840,14 +844,27 @@ export function useCaptionsTab() {
     progressSetter("Extracting timeline audio & running Whisper…");
 
     try {
-      const captionTrack = getOrCreateActiveTrack();
-      const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+      const pendingCaptionTrack: CaptionTrack =
+        activeTrack ?? {
+          id: `caption-track-${Date.now()}`,
+          captionModelVersion: CAPTION_MODEL_VERSION,
+          name: "Captions",
+          visible: true,
+          locked: false,
+          defaultStyle: { ...DEFAULT_CAPTION_STYLE },
+          cues: [],
+        };
+      const captionTrack = activeTrack ?? pendingCaptionTrack;
+      const timelineTrackId =
+        timelineCaptionTrack?.id ?? `caption-timeline-${Date.now()}`;
       const activeTemplate =
         captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId) ||
         captionTemplates[0];
       const isEffect = !!(activeTemplate as any)?.isTextEffect;
       const generatedCues: CaptionCue[] = [];
       const generatedTimelineClips: TextClip[] = [];
+      let transcribedWordCount = 0;
+      let cuesOutsideSelectedRange = 0;
 
       for (const mediaClip of selectedMediaClips) {
         const asset = mediaAssets.find(
@@ -915,6 +932,7 @@ export function useCaptionsTab() {
               });
             }
           });
+          transcribedWordCount += allWords.length;
 
           // Build canonical Transcript and store in transcriptStore
           const transcriptId = `transcript-${asset.id}`;
@@ -953,13 +971,16 @@ export function useCaptionsTab() {
             const cueStartSec = sc.startMs / 1000;
             const cueEndSec = sc.endMs / 1000;
             const relativeStartSec = cueStartSec - clipTrimInSec;
+            const relativeEndSec = cueEndSec - clipTrimInSec;
+            const overlapStartSec = Math.max(0, relativeStartSec);
+            const overlapEndSec = Math.min(clipDurationSec, relativeEndSec);
 
-            if (relativeStartSec >= 0 && relativeStartSec < clipDurationSec) {
-              const finalStartSec = clipStartSec + relativeStartSec;
-              const finalDurationSec = Math.min(
-                cueEndSec - cueStartSec,
-                clipDurationSec - relativeStartSec,
-              );
+            // Whisper timestamps are source-relative. A cue can straddle the
+            // media clip's trim boundary, so clamp the overlap instead of
+            // dropping it and falsely reporting that no speech was detected.
+            if (overlapEndSec > overlapStartSec) {
+              const finalStartSec = clipStartSec + overlapStartSec;
+              const finalDurationSec = overlapEndSec - overlapStartSec;
               const finalEndSec = finalStartSec + finalDurationSec;
 
               const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
@@ -1039,6 +1060,8 @@ export function useCaptionsTab() {
               textClip.linkedClipId = mediaClip.id;
 
               generatedTimelineClips.push(textClip);
+            } else {
+              cuesOutsideSelectedRange += 1;
             }
           });
         } catch (clipErr: any) {
@@ -1065,6 +1088,23 @@ export function useCaptionsTab() {
         const history = useHistoryStore.getState();
         history.beginTransaction("Auto-Generate Captions");
         try {
+          if (!activeTrack) {
+            history.execute(
+              new AddCaptionTrackCommand(pendingCaptionTrack, captionTracks),
+            );
+          }
+          if (!timelineCaptionTrack) {
+            const captionTimelineTrack: Track = {
+              id: timelineTrackId,
+              type: "text",
+              name: "Captions",
+              muted: false,
+              locked: false,
+              visible: true,
+              height: 30,
+            };
+            history.execute(new AddTrackCommand(captionTimelineTrack));
+          }
           history.execute(
             new BatchUpdateCaptionCuesCommand(
               captionTrack,
@@ -1083,7 +1123,11 @@ export function useCaptionsTab() {
         setErrorMsg(null);
       } else {
         setErrorMsg(
-          "No captions were detected in the audio. Please check your timeline speech content.",
+          transcribedWordCount > 0 && cuesOutsideSelectedRange > 0
+            ? "Speech was detected, but it falls outside the selected clip's trimmed range. Check the clip trim or select the full clip."
+            : transcribedWordCount > 0
+              ? "Speech was detected, but no caption cue fit the selected clip. Check the clip timing and pacing settings."
+              : "No speech was detected in the selected media audio. Check that the source has an audible speech track.",
         );
       }
     } catch (err: any) {
