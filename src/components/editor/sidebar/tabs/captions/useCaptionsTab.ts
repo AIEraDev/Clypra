@@ -30,6 +30,7 @@ import {
 } from "@/core/history/commands/CaptionCommands";
 import {
   AddClipCommand,
+  BatchAddClipsCommand,
   AddTrackCommand,
   UpdateClipCommand,
 } from "@/core/history/commands";
@@ -257,7 +258,6 @@ export function useCaptionsTab() {
     patch: Partial<TextClip>,
     label = "Update Caption Style",
   ) => {
-    const targetTrackId = getOrCreateTimelineCaptionTrackId();
     const selectedCaptionIds = selectedClipIds.filter((id) =>
       timelineCaptionClips.some((clip) => clip.id === id),
     );
@@ -265,6 +265,7 @@ export function useCaptionsTab() {
       toast.info("Select a caption clip to apply the style");
       return;
     }
+    const targetTrackId = getOrCreateTimelineCaptionTrackId();
     execute(
       new ApplyCaptionTrackStyleCommand(
         targetTrackId,
@@ -648,9 +649,7 @@ export function useCaptionsTab() {
             historyLabel,
           ),
         );
-        newClips.forEach((clip) => {
-          history.execute(new AddClipCommand(clip));
-        });
+        history.execute(new BatchAddClipsCommand(newClips));
         history.commitTransaction();
       } catch (importErr) {
         history.rollbackTransaction();
@@ -1112,9 +1111,7 @@ export function useCaptionsTab() {
               "Auto-Generate Captions",
             ),
           );
-          generatedTimelineClips.forEach((clip) => {
-            history.execute(new AddClipCommand(clip));
-          });
+          history.execute(new BatchAddClipsCommand(generatedTimelineClips));
           history.commitTransaction();
         } catch (genErr) {
           history.rollbackTransaction();

@@ -848,6 +848,7 @@ export const Timeline: React.FC = () => {
           onClick={seekFromPointer}
           onContextMenu={handleTimelineContextMenu}
           id="timeline-tracks-container"
+          data-testid="timeline-tracks-container"
           className={`h-full overflow-auto scrollbar-thin relative transition-colors ${isDraggingOver ? "bg-editor-drop/10 ring-2 ring-editor-drop/50 ring-inset" : ""}`}
           style={{
             display: "grid",
@@ -860,7 +861,8 @@ export const Timeline: React.FC = () => {
                 : `${TIMELINE_RULER_HEIGHT}px minmax(0, 1fr)`
               : "minmax(0, 1fr)",
             alignContent: hasClips ? "start" : "stretch",
-            scrollbarWidth: "none",
+            // Keep a visible thumb for off-screen timeline content.
+            scrollbarGutter: "stable",
             rowGap: 0,
           }}
         >

@@ -6013,7 +6013,7 @@ export const NativeProgramPreview: React.FC = () => {
       data-preview-space="program"
       className="flex-1 bg-surface-workspace flex flex-col min-h-0 border-l border-t border-border-default/60"
     >
-      <div className="flex-1 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
+      <div className="flex-1 flex items-center justify-center overflow-visible bg-surface-workspace relative">
         {import.meta.env.DEV && nativeSurfaceError && (
           <div className="absolute top-3 left-3 z-40 px-2.5 py-1 rounded bg-danger/20 border border-danger/40 text-[11px] text-danger font-medium pointer-events-none">
             Preview surface unavailable: {nativeSurfaceError}
