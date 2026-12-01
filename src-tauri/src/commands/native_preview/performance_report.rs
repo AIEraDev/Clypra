@@ -117,6 +117,7 @@ pub fn get_native_push_transport_capabilities(
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             ICoreWebView2Environment12, ICoreWebView2_17,
         };
+        use windows::Win32::System::Com::CoTaskMemFree;
         use windows_core::Interface;
 
         let shared_buffer = Arc::new(Mutex::new(false));
@@ -148,7 +149,7 @@ pub fn get_native_push_transport_capabilities(
                         *value = Some(version);
                         // Free the allocated string memory
                         if !version_string.is_null() {
-                            windows_core::imp::CoTaskMemFree(version_string.0 as *const _);
+                            CoTaskMemFree(Some(version_string.0 as *const _));
                         }
                     }
                 }
