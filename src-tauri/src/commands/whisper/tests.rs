@@ -106,3 +106,18 @@ fn test_resolve_model_file_path_rejects_corrupted_candidates() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_model_cleanup_includes_corrupt_and_partial_files_without_path_escape() {
+    let temp_dir = std::env::temp_dir().join("clypra_test_whisper_cleanup");
+    let candidates = model_files_for_cleanup(&temp_dir, "tiny");
+
+    assert!(candidates.iter().any(|path| path.ends_with("ggml-tiny.bin")));
+    assert!(candidates.iter().any(|path| path.ends_with("ggml-tiny.bin.part")));
+    assert!(candidates.iter().any(|path| path.ends_with("ggml-tiny.pt")));
+    assert!(candidates
+        .iter()
+        .all(|path| path.starts_with(temp_dir.join("models").join("whisper"))));
+    assert!(model_files_for_cleanup(&temp_dir, "../outside").is_empty());
+    assert!(model_files_for_cleanup(&temp_dir, "..\\outside").is_empty());
+}
