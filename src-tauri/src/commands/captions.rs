@@ -706,6 +706,12 @@ pub async fn generate_auto_captions(
     let app_handle = app.clone();
 
     let segments = tokio::task::spawn_blocking(move || -> Result<Vec<SubtitleSegment>, CaptionError> {
+        // whisper.cpp otherwise writes its verbose model/token diagnostics to
+        // stderr. The Rust error returned from `full` remains available to the
+        // caller, while this keeps normal caption generation from flooding the
+        // dev terminal and competing with the editor for I/O.
+        whisper_rs::install_logging_hooks();
+
         let mut context_params = WhisperContextParameters::default();
         if let Some(preset) = dtw_model_preset_for_key(&model_key) {
             log::debug!(

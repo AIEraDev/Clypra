@@ -98,7 +98,6 @@ ffmpeg-sys-next = { version = "9.1", features = ["static"] }
 
 # Image encoding for native decoder frame output
 image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg"] }
-whisper-rs = "0.16.0"
 regex = "1"
 
 # Native camera capture — AVFoundation (macOS), DirectShow/MediaFoundation (Windows), V4L2 (Linux)
@@ -126,6 +125,15 @@ regex = "1"
 #       → Compositor → Timeline → Encoder (VideoToolbox H.264/HEVC)
 ndarray = "0.17"
 sha2 = "0.10"
+
+# Use the macOS Metal backend for local Whisper inference. Keep the portable
+# CPU build for other targets; enabling this feature globally makes non-Apple
+# builds try to configure Apple's backend.
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16.0", features = ["metal"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+whisper-rs = "0.16.0"
 
 # Desktop-only Tauri plugins and camera capture
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

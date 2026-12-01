@@ -1189,10 +1189,12 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     });
 
     if (textRole === "caption") {
-      // Caption clips always use a fixed full-width container (95% of canvas)
-      // so the renderer wraps at a predictable boundary and never breaks mid-word.
-      // Centering gives equal 2.5% gutters on each side.
-      const captionWidth = Math.round(canvasWidth * 0.95);
+      // Keep the authored caption layout capped at the safe width in
+      // calculateTextClipSize, but expose the measured width to the
+      // transform overlay. A fixed 95% box makes every short caption look
+      // like a full-canvas selection even though its panel is fit-content.
+      // Long captions still use the 95% cap and retain the existing wrapping.
+      const captionWidth = sizing.width;
       const captionX = Math.round((canvasWidth - captionWidth) / 2);
       const captionY = calculateTextPosition(
         position,
