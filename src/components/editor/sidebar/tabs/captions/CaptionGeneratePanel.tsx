@@ -37,7 +37,8 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
     finishGeneration,
     cancelActiveJob,
   } = useCaptionGenerationStore();
-  const isGenerating = generationStatus === "running" || generationStatus === "cancelling";
+  const isGenerating =
+    generationStatus === "running" || generationStatus === "cancelling";
   const [isDownloadingModel, setIsDownloadingModel] = React.useState(false);
   const handleCancelGeneration = useCallback(async () => {
     // The panel owns the current job ID (the hook's handleAutoGenerate drives
@@ -160,7 +161,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
             !hasSelectedTemplate ||
             !hasSelectedMediaClips
           }
-          className="w-full h-9 flex items-center justify-center gap-2 rounded-md text-xs font-bold transition-all border border-accent-primary bg-accent-primary/20 disabled:cursor-not-allowed"
+          className="w-full h-9 flex items-center justify-center gap-2 rounded-md text-xs font-bold transition-all border border-accent-primary bg-accent-primary/20 disabled:cursor-not-allowed cursor-pointer"
         >
           {isGenerating && <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />}
           {isGenerating
