@@ -62,6 +62,16 @@ describe("selectionCoordinator", () => {
       expect(isProtectedInteractiveElement(panel)).toBe(true);
     });
 
+    it("protects selection-preserving editor surfaces and their children", () => {
+      const sidebar = document.createElement("div");
+      sidebar.setAttribute("data-preserve-selection", "true");
+      const emptySurface = document.createElement("div");
+      sidebar.appendChild(emptySurface);
+
+      expect(isProtectedInteractiveElement(emptySurface)).toBe(true);
+      expect(isProtectedInteractiveElement(sidebar)).toBe(true);
+    });
+
     it("protects interactive form controls", () => {
       expect(
         isProtectedInteractiveElement(document.createElement("button")),
