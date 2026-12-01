@@ -4,7 +4,8 @@ import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
 import { convertRawConfigToDefinition } from "../lib/definitionConversion";
 import type { TextTemplateArtifact } from "@clypra-studio/engine";
 import { textTemplatePersistentCache } from "@/features/text-templates/cache/persistentCache";
-import { textEffectToCaptionTemplate } from "@/features/subtitles/captionStyles";
+import { resolveCaptionPreview, textEffectToCaptionTemplate } from "@/features/subtitles/captionStyles";
+import { validateCaptionCatalog, type CaptionCatalogEntry } from "@/features/subtitles/captionCatalog";
 
 export interface TextEffectSummary {
   id: string;
@@ -243,7 +244,10 @@ export const TextEffectsApi = {
    * Leverages both Text Effects Studio (/text-effects/caption) and
    * Template Studio (/text-templates/caption).
    */
-  async getCaptionTemplates(options: { forceRefresh?: boolean } = {}): Promise<TemplateDefinition[]> {
+  async getCaptionTemplates(options: { forceRefresh?: boolean } = {}): Promise<{
+    entries: CaptionCatalogEntry[];
+    source: "network" | "cache";
+  }> {
     if (options.forceRefresh) {
       for (const key of this._effectsCache.keys()) {
         if (key.startsWith("caption:")) this._effectsCache.delete(key);
@@ -251,8 +255,14 @@ export const TextEffectsApi = {
     } else {
       const cached = await textTemplatePersistentCache.get("__catalog__", "caption", undefined, {
         maxAgeMs: 30 * 60 * 1000,
+        allowStale: true,
       });
-      if (Array.isArray(cached) && cached.length > 0) return cached as TemplateDefinition[];
+      const cachedEntries = validateCaptionCatalog(cached);
+      if (cachedEntries.length > 0) {
+        // Return stale data immediately. The caller can refresh explicitly, while
+        // the cache remains available offline instead of flashing an empty UI.
+        return { entries: cachedEntries, source: "cache" };
+      }
     }
 
     const [effectsResult, templatesResult] = await Promise.allSettled([
@@ -282,21 +292,24 @@ export const TextEffectsApi = {
           return hydrated;
         } catch (err) {
           console.warn("[TextEffectsApi] Failed to fetch caption text effects:", err);
-          return [];
+          throw err;
         }
       })(),
       // 2. Fetch canonical text templates published under "caption"
       (async () => {
         try {
           return await this.getTemplatesByCategory("caption", options);
-        } catch {
-          return [];
+        } catch (err) {
+          throw err;
         }
       })(),
     ]);
 
     const effectsTemplates = effectsResult.status === "fulfilled" ? effectsResult.value : [];
     const canonicalTemplates = templatesResult.status === "fulfilled" ? templatesResult.value : [];
+    if (effectsResult.status === "rejected" && templatesResult.status === "rejected") {
+      throw new Error("Caption catalog is unavailable offline and has no cached copy");
+    }
 
     // Deduplicate by ID
     const mergedMap = new Map<string, TemplateDefinition>();
@@ -308,10 +321,20 @@ export const TextEffectsApi = {
     }
 
     const result = Array.from(mergedMap.values());
-    if (result.length > 0) {
-      await textTemplatePersistentCache.set("__catalog__", "caption", result);
+    const versionedResult = result.map((template) => ({
+      ...template,
+      schemaVersion: (template as any).schemaVersion ?? 1,
+      previewText: (template as any).previewText ?? template.name ?? template.label ?? template.id,
+      stylePreview: (template as any).stylePreview ?? resolveCaptionPreview(template),
+    }));
+    const entries = validateCaptionCatalog(versionedResult);
+    if (entries.length === 0 && result.length > 0) {
+      throw new Error("Caption catalog contains no valid versioned entries");
     }
-    return result;
+    if (entries.length > 0) {
+      await textTemplatePersistentCache.set("__catalog__", "caption", entries);
+    }
+    return { entries, source: "network" };
   },
 
   // 5. LAZY-LOAD heavy canvas templates on-timeline placement with RAM caching

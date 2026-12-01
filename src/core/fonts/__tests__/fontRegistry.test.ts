@@ -29,6 +29,7 @@ import {
   SYSTEM_FONT_NAME_SET,
   BUNDLED_FONT_ALIAS_SET,
 } from "../fontRegistry";
+import { BUNDLED_FONT_ASSETS } from "../bundledFontAssets";
 
 // ─── resolveCanonicalFamily ───────────────────────────────────────────────────
 
@@ -338,6 +339,18 @@ describe("registry completeness", () => {
 
   it("has exactly 21 bundled fonts (matching BUNDLED_FONTS in nativeFontRegistry)", () => {
     expect(getBundledFontRecords()).toHaveLength(21);
+  });
+
+  it("has an asset entry for every bundled family alias", () => {
+    const assetAliases = new Set(
+      BUNDLED_FONT_ASSETS.flatMap((asset) => asset.aliases.map((alias) => alias.toLowerCase())),
+    );
+
+    for (const record of getBundledFontRecords()) {
+      for (const alias of record.aliases) {
+        expect(assetAliases.has(alias.toLowerCase())).toBe(true);
+      }
+    }
   });
 
   it("every record has a unique id", () => {

@@ -80,7 +80,7 @@ export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
           </button>
         </div>
 
-        <div className="w-[2px] h-full bg-accent" />
+        <div className="w-0.5 h-full bg-accent" />
 
         {/* Category Pills - Scrollable */}
         <div

@@ -148,6 +148,38 @@ pub fn resolve_model_file_path(
     })
 }
 
+/// Returns all concrete files associated with a model name, including invalid
+/// and partial files. Deletion must not depend on successful validation;
+/// otherwise a corrupt download can remain permanently undeletable.
+pub(crate) fn model_files_for_cleanup(
+    app_data_dir: &std::path::Path,
+    model_size_or_name: &str,
+) -> Vec<std::path::PathBuf> {
+    let clean_name = model_size_or_name
+        .strip_prefix("ggml-")
+        .unwrap_or(model_size_or_name)
+        .strip_suffix(".bin")
+        .unwrap_or(model_size_or_name)
+        .strip_suffix(".pt")
+        .unwrap_or(model_size_or_name);
+
+    // The command accepts model names from the UI. Reject path-like input so
+    // cleanup can never escape the app's Whisper model directory.
+    if clean_name.is_empty() || clean_name.contains('/') || clean_name.contains('\\') {
+        return Vec::new();
+    }
+
+    let models_dir = app_data_dir.join("models").join("whisper");
+    vec![
+        models_dir.join(format!("ggml-{clean_name}.bin")),
+        models_dir.join(format!("{clean_name}.bin")),
+        models_dir.join(format!("ggml-{clean_name}.pt")),
+        models_dir.join(format!("{clean_name}.pt")),
+        models_dir.join(format!("ggml-{clean_name}.bin.part")),
+        models_dir.join(format!("{clean_name}.bin.part")),
+    ]
+}
+
 /// Delete a downloaded Whisper model from app data directory
 #[tauri::command]
 pub async fn delete_whisper_model(app: tauri::AppHandle, size: String) -> Result<(), String> {
@@ -156,12 +188,26 @@ pub async fn delete_whisper_model(app: tauri::AppHandle, size: String) -> Result
         .app_data_dir()
         .map_err(|e| format!("Failed to get app data dir: {}", e))?;
 
-    if let Some(model_path) = resolve_model_file_path(&app_data_dir, &size) {
-        tokio::fs::remove_file(&model_path)
-            .await
-            .map_err(|e| format!("Failed to delete model file: {}", e))?;
-        log::debug!("🦀 [delete_whisper_model] Deleted model: {:?}", model_path);
-    } else {
+    let candidates = model_files_for_cleanup(&app_data_dir, &size);
+    if candidates.is_empty() {
+        return Err(format!("Invalid Whisper model name: {size}"));
+    }
+
+    let mut removed_any = false;
+    for model_path in candidates {
+        match tokio::fs::remove_file(&model_path).await {
+            Ok(()) => {
+                removed_any = true;
+                log::debug!("🦀 [delete_whisper_model] Deleted model file: {:?}", model_path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!("Failed to delete model file: {error}"));
+            }
+        }
+    }
+
+    if !removed_any {
         log::debug!("🦀 [delete_whisper_model] Model not found for: {}", size);
     }
 

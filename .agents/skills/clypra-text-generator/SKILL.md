@@ -24,7 +24,7 @@ Use this when the user asks for a new text effect or text template for the Clypr
 1. Decide the kind: an effect is a styled look for one piece of text, a template is a layout of several nodes with user-editable controls.
 2. Write the input JSON (rules below).
 3. Validate. Read every diagnostic. Fix errors in the input and re-run. Stop after three rounds and report what still fails.
-4. Render the preview frames and look at the PNGs yourself. Check contrast, clipping at the canvas edge, blank frames and font fallback. Fix and re-run if anything is wrong.
+4. Render the preview frames and look at the PNGs yourself. The generator registers the editor's approved preview fonts and fails with `PREVIEW_FONT_NOT_REGISTERED` rather than silently falling back. Check contrast, clipping at the canvas edge, blank frames and typography. Fix and re-run if anything is wrong.
 5. Write the bundle, then report: the files, the category, the defaults you chose, any warnings, and that the user uploads through Studio. Do not publish.
 
 ## Compatibility baseline
@@ -51,7 +51,9 @@ Every gallery entry must pass strict generator validation in CI. Do not include 
 Shape: `{kind: "effect", id, name, category, description, tags, published: false, config}`.
 
 - `id` matches `^[a-z0-9-]+$`. `category` is one of: essentials, neon, 3d, glitch, gradient, outline, cinematic, retro, minimal, grunge, metallic, handwritten. `caption` is admin-only, so avoid it.
-- Start `config` from the engine's `defaultConfig` and override only what the look needs. Fields include `text`, `fontFamily`, `fontWeight` (integer 100-900), `fontStyle`, `letterSpacing`, `lineHeight`, `canvasWidth`, `canvasHeight`, `fillType`, `fillColor`, `fillGradientAngle`, `fillGradientStops`, `stroke*`, `shadow*`, `bevel*`, `glowLayers`, `panel*`, `stack*`.
+- `config` may be partial: the generator resolves it over the engine's `defaultConfig`. Use the full Studio surface deliberately rather than relying on solid fill alone. Fields include `text`, `fontFamily`, `fontWeight` (integer 100-900), `fontStyle`, `fontSize`, `letterSpacing`, `lineHeight`, `canvasWidth`, `canvasHeight`, `textPosX`, `textPosY`, `wrapText`, `autoFitText`, `fillType`, `fillColor`, `fillGradientAngle`, `fillGradientStops`, `patternType`, `perCharFillEnabled`, `charFillColors`, `stroke*`, `shadow*`, `bevel*`, up to three `glowLayers`, `panel*`, and `stack*`.
+- When `fillType` is `pattern`, choose `patternType` from the Studio textures: `chalk`, `noise`, `grunge`, `carbon`, `stripes`, `film`, `brushed`, `marble`, `halftone`, or `paper`. Treat the pattern as a material choice: pair it with a deliberate accent colour, stroke or panel so the text remains readable.
+- For professional variety, vary at least two independent groups when the brief allows it: fill/gradient or pattern, stroke treatment, glow stack, shadow, extrusion/bevel, duplicate stack, or bounding panel. Keep each enabled contributor intentional and check the rendered result for muddy overlaps and clipping.
 - Do not hand-write `scene` or layers. The generator builds them with the engine converters. Layer IDs and order are fixed: panel, glow-1..N, shadow, extrusion, duplicate-stack, stroke, fill, mask, compositor.
 - Leave room for stroke, glow, shadow and extrusion inside the canvas. Text must not touch the edge.
 - Colors are hex, rgb(), hsl(), a CSS named color or var(--name). Never use retired Ink Brush fields.

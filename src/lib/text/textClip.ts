@@ -82,6 +82,9 @@ export interface CreateTextClipOptions {
     probability?: number;
   }>;
 
+  /** Resolved cloud caption preset for word-level rendering. */
+  captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
+
   // Additional style parameters for custom presets/effects/templates
   styleId?: string;
   templateId?: string;
@@ -1093,6 +1096,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     effectDefinition: explicitEffectDefinition,
     styleDefinition,
     templateDefinition,
+    captionPreset,
   } = options;
 
   const resolvedEffectDefinition = resolveTextEffectDefinition(
@@ -1275,6 +1279,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     paddingY: 16,
     textRole,
     words, // Include word-level timestamps for karaoke-style highlighting
+    captionPreset,
     styleId,
     styleVersion: resolvedStyleVersion,
     styleRevisionId: resolvedStyleRevisionId,

@@ -109,4 +109,22 @@ describe("ApplyCaptionTrackStyleCommand", () => {
     expect(c1.styleId).toBe("neon-crimson");
     expect(c2.styleId).toBe("neon-crimson");
   });
+
+  it("can target only selected caption clips when Apply to All is disabled", () => {
+    const initialState = {
+      clips: [clip1, clip2],
+      epoch: 1,
+    };
+
+    const cmd = new ApplyCaptionTrackStyleCommand(
+      "track-captions",
+      { fontSize: 48 },
+      "Apply Caption Style to Selection",
+      ["caption-2"],
+    );
+    const nextState = cmd.apply(initialState);
+
+    expect((nextState.clips[0] as TextClip).fontSize).toBe(32);
+    expect((nextState.clips[1] as TextClip).fontSize).toBe(48);
+  });
 });
