@@ -30,8 +30,6 @@
       "@clypra-studio/types/*": ["../clypra-packages/packages/types/src/*"],
       "@clypra-studio/shaders": ["../clypra-packages/packages/shaders/src/index.ts"],
       "@clypra-studio/shaders/*": ["../clypra-packages/packages/shaders/src/*"],
-      "@clypra-studio/engine": ["../clypra-packages/packages/clypra-engine/src/index.ts"],
-      "@clypra-studio/engine/*": ["../clypra-packages/packages/clypra-engine/src/*"]
     },
 
     /* Test type declarations */

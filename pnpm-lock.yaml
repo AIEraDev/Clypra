@@ -18,8 +18,8 @@ importers:
         specifier: ^8.0.1
         version: 8.0.1(@capacitor/core@8.5.0)
       '@clypra-studio/engine':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@clypra-studio/types':
         specifier: ^0.6.2
         version: 0.6.2
@@ -423,8 +423,8 @@ packages:
   '@capacitor/synapse@1.0.4':
     resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
 
-  '@clypra-studio/engine@2.0.0':
-    resolution: {integrity: sha512-iR5VnuphZ1t7hII3HQJ61lE6dYmiTWP6U9u7IhY/wQ7k9qq9rtgGHnxx+gE96bXsLigqjufElqOPeLfE6baU+Q==}
+  '@clypra-studio/engine@2.2.0':
+    resolution: {integrity: sha512-iA+aCv5/wzu3g81UCudN6Pz3qAk++dvAVXMFaV2FCszOV9LvyjYVI3R3cm8hyi+ojS6YdwLyglI8kNoir/3Sqg==}
 
   '@clypra-studio/shaders@0.2.1':
     resolution: {integrity: sha512-MZ67HGdAnVhL2bvUh7AC6pbpkp1I3DxfHj2lT9XUeQG0/QcxGJieoDfLJdQX8UcBFwPsoqbClTKlty4vd61IZg==}
@@ -4270,7 +4270,7 @@ snapshots:
 
   '@capacitor/synapse@1.0.4': {}
 
-  '@clypra-studio/engine@2.0.0':
+  '@clypra-studio/engine@2.2.0':
     dependencies:
       '@clypra-studio/shaders': 0.2.1
       '@clypra-studio/types': 0.6.2

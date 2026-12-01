@@ -15,16 +15,15 @@ if (
 
 const host = process.env.TAURI_DEV_HOST;
 
-// In local development, resolve packages from the sibling clypra-packages
-// workspace source for hot-reload. In CI / production builds (where the
-// sibling repo doesn't exist), fall through to node_modules which holds
-// the published npm versions (@clypra/ui-color-picker@0.2.1, etc.).
+// Published packages are the default for every build. Opt into sibling source
+// explicitly with CLYPRA_LOCAL_ENGINE=1 when developing against a local engine
+// checkout; release and CI builds must never silently consume sibling source.
 const packagesCandidate = path.resolve(__dirname, "../clypra-packages/packages");
 const legacyCandidate = path.resolve(__dirname, "../clypra-studio/packages");
 const workspacePackagesDir = fs.existsSync(packagesCandidate)
   ? packagesCandidate
   : legacyCandidate;
-const hasWorkspace = fs.existsSync(workspacePackagesDir);
+const hasWorkspace = process.env.CLYPRA_LOCAL_ENGINE === "1" && fs.existsSync(workspacePackagesDir);
 
 const workspaceAlias = hasWorkspace
   ? {

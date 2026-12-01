@@ -238,6 +238,9 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm ci
 
+      - name: Verify published engine resolution
+        run: npm run verify:engine-resolution
+
       # ── Static FFmpeg Sidecars ─────────────────────────────────────────────
       # Ensures authentic, standalone GPL FFmpeg and FFprobe binaries with
       # hardware acceleration and software codecs (x264, x265, prores, vp9)
