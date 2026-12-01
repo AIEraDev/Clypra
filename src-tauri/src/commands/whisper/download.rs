@@ -8,6 +8,18 @@ use tokio_util::sync::CancellationToken;
 
 use super::model::is_valid_whisper_model_file;
 
+fn format_storage_error(operation: &str, error: &std::io::Error) -> String {
+    let message = error.to_string();
+    let lower = message.to_ascii_lowercase();
+    if error.kind() == std::io::ErrorKind::StorageFull
+        || lower.contains("no space")
+        || lower.contains("disk full")
+    {
+        return format!("Not enough disk space to {operation}. Free space and try again.");
+    }
+    format!("Failed to {operation}: {message}")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DownloadProgressPayload {
     pub size: String,
@@ -146,7 +158,7 @@ async fn perform_download(
     let mut stream = response.bytes_stream();
     let mut file = tokio::fs::File::create(&part_path)
         .await
-        .map_err(|e| format!("Failed to create temporary download file: {}", e))?;
+        .map_err(|e| format_storage_error("create the temporary model file", &e))?;
 
     let mut downloaded = 0u64;
     let mut last_update = std::time::Instant::now();
@@ -169,7 +181,7 @@ async fn perform_download(
                         // Write chunk to file
                         file.write_all(&chunk)
                             .await
-                            .map_err(|e| format!("Failed to write to file: {}", e))?;
+                            .map_err(|e| format_storage_error("write the model file", &e))?;
 
                         downloaded += chunk.len() as u64;
 
@@ -218,7 +230,7 @@ async fn perform_download(
     // Flush file and drop handle before validation and renaming
     file.flush()
         .await
-        .map_err(|e| format!("Failed to flush file: {}", e))?;
+        .map_err(|e| format_storage_error("finish writing the model file", &e))?;
     drop(file);
 
     // Validate completed file format and size
@@ -286,4 +298,18 @@ pub async fn cancel_whisper_download(app: tauri::AppHandle, size: String) -> Res
 /// Initialize download tasks state
 pub fn init_download_state() -> DownloadTasks {
     Arc::new(Mutex::new(HashMap::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_storage_error;
+
+    #[test]
+    fn storage_full_errors_are_user_actionable() {
+        let error = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        assert_eq!(
+            format_storage_error("write the model file", &error),
+            "Not enough disk space to write the model file. Free space and try again."
+        );
+    }
 }

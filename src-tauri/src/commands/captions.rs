@@ -806,6 +806,148 @@ pub async fn generate_auto_captions(
 mod tests {
     use super::*;
 
+    #[derive(serde::Serialize)]
+    struct BenchmarkStats {
+        mean_ms: f64,
+        median_ms: f64,
+        p95_ms: f64,
+        evaluated_words: usize,
+        total_words: usize,
+    }
+
+    #[derive(serde::Serialize)]
+    struct BenchmarkWer {
+        percent: f64,
+        substitutions: usize,
+        deletions: usize,
+        insertions: usize,
+    }
+
+    #[derive(serde::Serialize)]
+    struct CaptionBenchmarkThresholds {
+        max_dtw_wer_percent: f64,
+        max_dtw_median_onset_error_ms: f64,
+    }
+
+    #[derive(serde::Serialize)]
+    struct CaptionBenchmarkRow {
+        model: String,
+        clip: String,
+        speaker: String,
+        duration_seconds: f64,
+        plain_median_ms: f64,
+        dtw_median_ms: f64,
+        dtw_overhead_percent: f64,
+        dtw_fallbacks: usize,
+        predicted_plain_words: usize,
+        predicted_dtw_words: usize,
+        plain_onset_error: BenchmarkStats,
+        dtw_onset_error: BenchmarkStats,
+        plain_wer: BenchmarkWer,
+        dtw_wer: BenchmarkWer,
+        quality_gate_passed: bool,
+        quality_gate_failures: Vec<String>,
+    }
+
+    #[derive(serde::Serialize)]
+    struct CaptionBenchmarkReport {
+        schema_version: u32,
+        fixture_set: &'static str,
+        thresholds: CaptionBenchmarkThresholds,
+        quality_gate_passed: bool,
+        quality_gate_failures: Vec<String>,
+        rows: Vec<CaptionBenchmarkRow>,
+    }
+
+    fn normalize_metric_word(text: &str) -> String {
+        text.chars()
+            .filter(|character| character.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    }
+
+    fn word_error_rate(reference: &[String], hypothesis: &[String]) -> (usize, usize, usize, f64) {
+        let reference: Vec<String> = reference
+            .iter()
+            .map(|word| normalize_metric_word(word))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let hypothesis: Vec<String> = hypothesis
+            .iter()
+            .map(|word| normalize_metric_word(word))
+            .filter(|word| !word.is_empty())
+            .collect();
+
+        let rows = reference.len() + 1;
+        let columns = hypothesis.len() + 1;
+        let mut costs = vec![vec![0usize; columns]; rows];
+        let mut operations = vec![vec![(0usize, 0usize, 0usize); columns]; rows];
+
+        for row in 1..rows {
+            costs[row][0] = row;
+            operations[row][0].1 = row;
+        }
+        for column in 1..columns {
+            costs[0][column] = column;
+            operations[0][column].2 = column;
+        }
+
+        for row in 1..rows {
+            for column in 1..columns {
+                let substitution_cost = usize::from(reference[row - 1] != hypothesis[column - 1]);
+                let substitution = costs[row - 1][column - 1] + substitution_cost;
+                let deletion = costs[row - 1][column] + 1;
+                let insertion = costs[row][column - 1] + 1;
+
+                let (cost, operation) = if substitution <= deletion && substitution <= insertion {
+                    let mut operation = operations[row - 1][column - 1];
+                    if substitution_cost == 1 {
+                        operation.0 += 1;
+                    }
+                    (substitution, operation)
+                } else if deletion <= insertion {
+                    let mut operation = operations[row - 1][column];
+                    operation.1 += 1;
+                    (deletion, operation)
+                } else {
+                    let mut operation = operations[row][column - 1];
+                    operation.2 += 1;
+                    (insertion, operation)
+                };
+
+                costs[row][column] = cost;
+                operations[row][column] = operation;
+            }
+        }
+
+        let (substitutions, deletions, insertions) = operations[reference.len()][hypothesis.len()];
+        let wer = if reference.is_empty() {
+            if hypothesis.is_empty() { 0.0 } else { 1.0 }
+        } else {
+            (substitutions + deletions + insertions) as f64 / reference.len() as f64
+        };
+        (substitutions, deletions, insertions, wer)
+    }
+
+    fn passes_quality_gate(row_count: usize, expected_row_count: usize, failures: &[String]) -> bool {
+        row_count >= expected_row_count && expected_row_count > 0 && failures.is_empty()
+    }
+
+    #[test]
+    fn test_word_error_rate_ignores_case_and_punctuation() {
+        let reference = vec!["Hello,".to_string(), "world!".to_string()];
+        let hypothesis = vec!["hello".to_string(), "word".to_string(), "world".to_string()];
+
+        assert_eq!(word_error_rate(&reference, &hypothesis), (0, 0, 1, 0.5));
+    }
+
+    #[test]
+    fn empty_fixture_results_fail_the_quality_gate() {
+        assert!(!passes_quality_gate(0, 1, &[]));
+        assert!(!passes_quality_gate(1, 1, &["fixture failed".to_string()]));
+        assert!(passes_quality_gate(1, 1, &[]));
+    }
+
     #[test]
     fn test_tick_unit_agreement_with_native_audio() {
         assert_eq!(TICKS_PER_SECOND, crate::native_audio::TICKS_PER_SECOND);
@@ -1148,8 +1290,7 @@ mod tests {
             .join("fixtures/captions/dtw-ground-truth/labels.json");
 
         if !ground_truth_json_path.exists() {
-            println!("Ground truth labels.json not found at {:?}; skipping benchmark.", ground_truth_json_path);
-            return;
+            panic!("Ground truth labels.json not found at {:?}", ground_truth_json_path);
         }
 
         let ground_truth_str = std::fs::read_to_string(&ground_truth_json_path).expect("read labels.json");
@@ -1174,6 +1315,23 @@ mod tests {
         println!("\n==========================================================================================");
         println!("       DTW VS PLAIN GROUND-TRUTH EMPIRICAL BENCHMARK (TINY & BASE)");
         println!("==========================================================================================");
+
+        let mut report_rows = Vec::new();
+        let expected_row_count = ground_truth
+            .as_object()
+            .map(|clips| clips.len() * models.len())
+            .unwrap_or(0);
+        let thresholds = CaptionBenchmarkThresholds {
+            max_dtw_wer_percent: std::env::var("CLYPRA_CAPTION_MAX_WER_PERCENT")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(10.0),
+            max_dtw_median_onset_error_ms: std::env::var("CLYPRA_CAPTION_MAX_MEDIAN_ONSET_MS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(350.0),
+        };
+        let mut quality_gate_failures = Vec::new();
 
         for (model_name, dtw_preset) in models {
             let model_candidates = [
@@ -1369,6 +1527,87 @@ mod tests {
                 let (p_mean, p_median, p_p95) = calc_stats(plain_errors.clone());
                 let (d_mean, d_median, d_p95) = calc_stats(dtw_errors.clone());
 
+                let reference_words: Vec<String> = labels_arr
+                    .iter()
+                    .filter_map(|item| item["word"].as_str().map(ToOwned::to_owned))
+                    .collect();
+                let plain_words: Vec<String> = last_plain_words.iter().map(|word| word.word.clone()).collect();
+                let dtw_words: Vec<String> = last_dtw_words.iter().map(|word| word.word.clone()).collect();
+                let (plain_substitutions, plain_deletions, plain_insertions, plain_wer) =
+                    word_error_rate(&reference_words, &plain_words);
+                let (dtw_substitutions, dtw_deletions, dtw_insertions, dtw_wer) =
+                    word_error_rate(&reference_words, &dtw_words);
+
+                let mut row_quality_gate_failures = Vec::new();
+                if dtw_wer * 100.0 > thresholds.max_dtw_wer_percent {
+                    row_quality_gate_failures.push(format!(
+                        "DTW WER {:.1}% exceeds {:.1}%",
+                        dtw_wer * 100.0,
+                        thresholds.max_dtw_wer_percent
+                    ));
+                }
+                if d_median > thresholds.max_dtw_median_onset_error_ms {
+                    row_quality_gate_failures.push(format!(
+                        "DTW median onset error {:.1} ms exceeds {:.1} ms",
+                        d_median,
+                        thresholds.max_dtw_median_onset_error_ms
+                    ));
+                }
+                if dtw_errors.len() != labels_arr.len() {
+                    row_quality_gate_failures.push(format!(
+                        "DTW evaluated {}/{} reference words",
+                        dtw_errors.len(),
+                        labels_arr.len()
+                    ));
+                }
+                let row_quality_gate_passed = row_quality_gate_failures.is_empty();
+                if !row_quality_gate_passed {
+                    quality_gate_failures.extend(row_quality_gate_failures.iter().map(|failure| {
+                        format!("{} / {}: {}", model_name, clip_key, failure)
+                    }));
+                }
+
+                report_rows.push(CaptionBenchmarkRow {
+                    model: model_name.to_string(),
+                    clip: clip_key.to_string(),
+                    speaker: speaker.to_string(),
+                    duration_seconds: audio_duration_sec,
+                    plain_median_ms,
+                    dtw_median_ms,
+                    dtw_overhead_percent: ((dtw_median_ms - plain_median_ms) / plain_median_ms) * 100.0,
+                    dtw_fallbacks,
+                    predicted_plain_words: plain_words.len(),
+                    predicted_dtw_words: dtw_words.len(),
+                    plain_onset_error: BenchmarkStats {
+                        mean_ms: p_mean,
+                        median_ms: p_median,
+                        p95_ms: p_p95,
+                        evaluated_words: plain_errors.len(),
+                        total_words: labels_arr.len(),
+                    },
+                    dtw_onset_error: BenchmarkStats {
+                        mean_ms: d_mean,
+                        median_ms: d_median,
+                        p95_ms: d_p95,
+                        evaluated_words: dtw_errors.len(),
+                        total_words: labels_arr.len(),
+                    },
+                    plain_wer: BenchmarkWer {
+                        percent: plain_wer * 100.0,
+                        substitutions: plain_substitutions,
+                        deletions: plain_deletions,
+                        insertions: plain_insertions,
+                    },
+                    dtw_wer: BenchmarkWer {
+                        percent: dtw_wer * 100.0,
+                        substitutions: dtw_substitutions,
+                        deletions: dtw_deletions,
+                        insertions: dtw_insertions,
+                    },
+                    quality_gate_passed: row_quality_gate_passed,
+                    quality_gate_failures: row_quality_gate_failures,
+                });
+
                 println!("------------------------------------------------------------------------------------------");
                 println!("Clip: {:<12} | Duration: {:.2}s | Speaker: {}", clip_key, audio_duration_sec, speaker);
                 println!("  Timing (N=5 median wall-time):");
@@ -1380,6 +1619,13 @@ mod tests {
                     p_mean, p_median, p_p95, plain_errors.len(), labels_arr.len());
                 println!("    DTW   -> Mean: {:>6.2} ms | Median: {:>6.2} ms | P95: {:>6.2} ms (evaluated {}/{} words)",
                     d_mean, d_median, d_p95, dtw_errors.len(), labels_arr.len());
+                println!("  Word Error Rate vs Ground Truth:");
+                println!("    Plain -> {:.1}% (S/D/I: {}/{}/{})", plain_wer * 100.0, plain_substitutions, plain_deletions, plain_insertions);
+                println!("    DTW   -> {:.1}% (S/D/I: {}/{}/{})", dtw_wer * 100.0, dtw_substitutions, dtw_deletions, dtw_insertions);
+                println!("  Quality Gate: {}", if row_quality_gate_passed { "PASS" } else { "FAIL" });
+                for failure in &report_rows.last().unwrap().quality_gate_failures {
+                    println!("    - {}", failure);
+                }
                 let onset_delta = p_mean - d_mean;
                 if onset_delta > 0.0 {
                     println!("    RESULT: DTW is {:>6.2} ms MORE accurate on average ({:.1}% error reduction)", onset_delta, (onset_delta / p_mean) * 100.0);
@@ -1389,5 +1635,43 @@ mod tests {
             }
         }
         println!("==========================================================================================\n");
+
+        if report_rows.len() < expected_row_count {
+            quality_gate_failures.push(format!(
+                "Evaluated {}/{} expected model/fixture rows",
+                report_rows.len(),
+                expected_row_count
+            ));
+        }
+        let quality_gate_passed = passes_quality_gate(report_rows.len(), expected_row_count, &quality_gate_failures);
+        println!(
+            "QUALITY GATE: {} (DTW WER <= {:.1}%, median onset error <= {:.1} ms)",
+            if quality_gate_passed { "PASS" } else { "FAIL" },
+            thresholds.max_dtw_wer_percent,
+            thresholds.max_dtw_median_onset_error_ms
+        );
+        for failure in &quality_gate_failures {
+            println!("  - {}", failure);
+        }
+        let quality_gate_failed = !quality_gate_passed;
+
+        if let Ok(report_path) = std::env::var("CLYPRA_CAPTION_BENCHMARK_JSON") {
+            let report = CaptionBenchmarkReport {
+                schema_version: 2,
+                fixture_set: "dtw-ground-truth",
+                thresholds,
+                quality_gate_passed,
+                quality_gate_failures,
+                rows: report_rows,
+            };
+            let report_json = serde_json::to_vec_pretty(&report).expect("serialize benchmark report");
+            std::fs::write(&report_path, report_json)
+                .unwrap_or_else(|error| panic!("write benchmark report {:?}: {error}", report_path));
+            println!("JSON report written to {}", report_path);
+        }
+
+        if quality_gate_failed {
+            panic!("caption quality gate failed; see benchmark output for details");
+        }
     }
 }
