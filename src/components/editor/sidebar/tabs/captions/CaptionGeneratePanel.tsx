@@ -1,9 +1,9 @@
-import React, { useRef, useState, useCallback, useEffect } from "react";
+import React, { useCallback } from "react";
 import { AlertCircle, Settings, Sparkles } from "lucide-react";
 import { SpinnerIcon } from "@/components/ui/icons";
 import { ClypraProgressBar } from "@/components/ui/primitives";
-import { invoke } from "@tauri-apps/api/core";
 import { toast } from "@/lib/toast";
+import { useCaptionGenerationStore } from "@/store/captionGenerationStore";
 import type { CaptionPacingPreset } from "@/features/subtitles/segmentation";
 import type { CaptionGeneratePanelProps } from "./types";
 /**
@@ -28,58 +28,30 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
   onPacingChange,
   onOpenSettings,
 }) => {
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generationProgress, setGenerationProgress] = useState<string | null>(
-    null,
-  );
-  const [isDownloadingModel, setIsDownloadingModel] = useState(false);
-  // The active job ID is stored in a ref so the unmount cleanup effect can
-  // read the latest value without being part of its dependency array.
-  const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const activeJobIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    activeJobIdRef.current = activeJobId;
-  }, [activeJobId]);
-  // Cancel any in-flight Whisper job when this panel unmounts.
-  useEffect(() => {
-    return () => {
-      const jobId = activeJobIdRef.current;
-      if (jobId) {
-        void invoke("cancel_caption_transcription", { jobId }).catch(
-          (error) => {
-            console.warn(
-              "[CaptionGeneratePanel] Failed to cancel caption job on unmount:",
-              error,
-            );
-          },
-        );
-      }
-    };
-  }, []);
+  const {
+    status: generationStatus,
+    generationProgress,
+    beginGeneration,
+    setGenerationProgress,
+    setActiveJobId,
+    finishGeneration,
+    cancelActiveJob,
+  } = useCaptionGenerationStore();
+  const isGenerating = generationStatus === "running" || generationStatus === "cancelling";
+  const [isDownloadingModel, setIsDownloadingModel] = React.useState(false);
   const handleCancelGeneration = useCallback(async () => {
     // The panel owns the current job ID (the hook's handleAutoGenerate drives
     // it via the activeJobIdSetter passed into onGenerate). Cancel the
     // in-flight job, then reset our visual state.
-    if (activeJobId) {
-      try {
-        await invoke("cancel_caption_transcription", { jobId: activeJobId });
-      } catch (e) {
-        console.warn("[CaptionGeneratePanel] Cancel caption failed:", e);
-      }
-    }
-    setIsGenerating(false);
-    setGenerationProgress(null);
-    setActiveJobId(null);
+    await cancelActiveJob();
     toast.info("Transcription cancelled");
-  }, [activeJobId]);
+  }, [cancelActiveJob]);
   const handleGenerate = async () => {
-    setIsGenerating(true);
-    setGenerationProgress("Extracting timeline audio & running Whisper…");
+    beginGeneration("Extracting timeline audio & running Whisper…");
     try {
       await onGenerate(setGenerationProgress, setActiveJobId);
     } finally {
-      setIsGenerating(false);
-      setGenerationProgress(null);
+      finishGeneration();
     }
   };
   const handleDownload = async () => {

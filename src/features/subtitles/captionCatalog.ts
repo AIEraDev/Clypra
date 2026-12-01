@@ -1,7 +1,9 @@
 import type { TemplateDefinition } from "@/features/text-templates/types";
 import { resolveCaptionPreview } from "@/features/subtitles/captionStyles";
+import { CAPTION_STYLE_PRESETS } from "./captionPresets";
+import type { TextClip } from "@/types";
 
-/** Versioned, API-owned caption catalog entry. No bundled caption styles are valid here. */
+/** Versioned caption catalog entry. Remote styles augment the safe local fallback. */
 export interface CaptionCatalogEntry extends TemplateDefinition {
   schemaVersion: number;
   previewText: string;
@@ -9,6 +11,49 @@ export interface CaptionCatalogEntry extends TemplateDefinition {
 }
 
 export type CaptionCatalogStatus = "idle" | "loading" | "ready" | "stale" | "offline" | "error";
+
+export const BUILTIN_CAPTION_STYLES: CaptionCatalogEntry[] = CAPTION_STYLE_PRESETS.map((preset) => ({
+  id: `builtin-${preset.id}`,
+  schemaVersion: 1,
+  category: "caption",
+  name: preset.name,
+  label: preset.name,
+  displayName: preset.name,
+  description: preset.description,
+  previewText: "Aa",
+  canvasWidth: 1920,
+  canvasHeight: 1080,
+  duration: 4,
+  isCloud: false,
+  stylePreview: {
+    textColor: preset.fillColor,
+    bgColor: preset.backgroundColor,
+    strokeColor: preset.strokeColor,
+    strokeWidth: preset.strokeWidth,
+    fontWeight: preset.bold ? 700 : 400,
+    fontFamily: preset.fontFamily,
+    hasPill: Boolean(preset.backgroundColor),
+  },
+  patch: {
+    fontFamily: preset.fontFamily,
+    fontSize: preset.fontSize,
+    fontWeight: preset.bold ? 700 : 400,
+    color: preset.fillColor,
+    textRole: "caption",
+    stroke: preset.strokeColor
+      ? { color: preset.strokeColor, width: preset.strokeWidth ?? 0 }
+      : undefined,
+    background: preset.backgroundColor
+      ? { color: preset.backgroundColor, padding: 8, borderRadius: 6 }
+      : undefined,
+  } satisfies Partial<TextClip>,
+}));
+
+export function mergeCaptionCatalog(remoteEntries: CaptionCatalogEntry[]): CaptionCatalogEntry[] {
+  const byId = new Map(BUILTIN_CAPTION_STYLES.map((entry) => [entry.id, entry]));
+  for (const entry of remoteEntries) byId.set(entry.id, entry);
+  return [...byId.values()];
+}
 
 export function isCaptionCatalogEntry(value: unknown): value is CaptionCatalogEntry {
   if (!value || typeof value !== "object") return false;
@@ -26,7 +71,12 @@ export function isCaptionCatalogEntry(value: unknown): value is CaptionCatalogEn
 /** Reject malformed remote entries instead of inventing a local preview fallback. */
 export function validateCaptionCatalog(entries: unknown): CaptionCatalogEntry[] {
   if (!Array.isArray(entries)) return [];
-  return entries.filter(isCaptionCatalogEntry);
+  const valid = entries.filter(isCaptionCatalogEntry);
+  if (valid.length !== entries.length) {
+    const invalidCount = entries.length - valid.length;
+    console.warn(`[CaptionCatalog] ignored ${invalidCount} invalid catalog entr${invalidCount === 1 ? "y" : "ies"}`);
+  }
+  return valid;
 }
 
 export function captionPreview(entry: CaptionCatalogEntry) {

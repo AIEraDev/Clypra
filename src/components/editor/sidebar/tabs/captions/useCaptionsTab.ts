@@ -48,6 +48,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { platform } from "@/core/platform";
 import type { TypographyState } from "./types";
+import { BUNDLED_FONT_FAMILIES } from "@/core/fonts/bundledFontAssets";
 
 // ─── Defaults ────────────────────────────────────────────────────────────────
 
@@ -72,14 +73,7 @@ const DEFAULT_TYPOGRAPHY: TypographyState = {
   align: "center",
 };
 
-export const FONT_OPTIONS = [
-  "Inter Variable",
-  "Outfit Variable",
-  "Montserrat",
-  "Roboto",
-  "Impact",
-  "Arial",
-];
+export const FONT_OPTIONS = [...BUNDLED_FONT_FAMILIES];
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
@@ -148,8 +142,6 @@ export function useCaptionsTab() {
   const isModelDownloaded =
     captionSettings.models[selectedModel]?.status === "downloaded";
 
-  // There is intentionally no local/bundled fallback. An empty API catalog is an
-  // honest empty state, not an invitation to render a built-in preset.
   const isLoadingTemplates = captionCatalogStatus === "loading";
 
   // ── Cross-cutting style state ──────────────────────────────────────────────

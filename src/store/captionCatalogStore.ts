@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
-import type { CaptionCatalogEntry, CaptionCatalogStatus } from "@/features/subtitles/captionCatalog";
+import {
+  BUILTIN_CAPTION_STYLES,
+  mergeCaptionCatalog,
+  type CaptionCatalogEntry,
+  type CaptionCatalogStatus,
+} from "@/features/subtitles/captionCatalog";
 
 interface CaptionCatalogState {
   entries: CaptionCatalogEntry[];
@@ -13,8 +18,8 @@ interface CaptionCatalogState {
 }
 
 export const useCaptionCatalogStore = create<CaptionCatalogState>((set) => ({
-  entries: [],
-  selectedStyleId: null,
+  entries: BUILTIN_CAPTION_STYLES,
+  selectedStyleId: BUILTIN_CAPTION_STYLES[0]?.id ?? null,
   status: "idle",
   error: null,
   source: null,
@@ -23,7 +28,7 @@ export const useCaptionCatalogStore = create<CaptionCatalogState>((set) => ({
     set({ status: "loading", error: null });
     try {
       const result = await TextEffectsApi.getCaptionTemplates({ forceRefresh });
-      const entries = result.entries;
+      const entries = mergeCaptionCatalog(result.entries);
       set((state) => ({
         entries,
         status: result.source === "cache" ? "stale" : "ready",
@@ -37,16 +42,18 @@ export const useCaptionCatalogStore = create<CaptionCatalogState>((set) => ({
         // Stale-while-revalidate: keep the offline copy visible while a fresh
         // network result updates it in the background.
         void TextEffectsApi.getCaptionTemplates({ forceRefresh: true })
-          .then((fresh) => set({ entries: fresh.entries, status: "ready", source: "network", error: null }))
+          .then((fresh) => set({ entries: mergeCaptionCatalog(fresh.entries), status: "ready", source: "network", error: null }))
           .catch(() => {
             // The cached copy remains usable while offline.
           });
       }
     } catch (error) {
       set({
+        entries: BUILTIN_CAPTION_STYLES,
         status: typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "error",
         source: null,
         error: error instanceof Error ? error.message : "Caption catalog unavailable",
+        selectedStyleId: BUILTIN_CAPTION_STYLES[0]?.id ?? null,
       });
     }
   },

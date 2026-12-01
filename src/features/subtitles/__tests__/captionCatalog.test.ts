@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCaptionCatalogEntry, validateCaptionCatalog } from "../captionCatalog";
+import { BUILTIN_CAPTION_STYLES, isCaptionCatalogEntry, mergeCaptionCatalog, validateCaptionCatalog } from "../captionCatalog";
 
 const valid = {
   id: "clean-caption",
@@ -20,8 +20,10 @@ describe("caption catalog schema", () => {
     expect(validateCaptionCatalog([valid, { id: "bad", category: "caption" }])).toHaveLength(1);
   });
 
-  it("never creates a local fallback when the catalog is empty or malformed", () => {
+  it("keeps bundled fallbacks available when the catalog is empty or malformed", () => {
     expect(validateCaptionCatalog([])).toEqual([]);
     expect(validateCaptionCatalog([{ id: "legacy-local-style", name: "Legacy Local Style" }])).toEqual([]);
+    expect(BUILTIN_CAPTION_STYLES).toHaveLength(4);
+    expect(mergeCaptionCatalog([])).toEqual(BUILTIN_CAPTION_STYLES);
   });
 });

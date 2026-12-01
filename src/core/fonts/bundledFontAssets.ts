@@ -56,3 +56,9 @@ export const BUNDLED_FONT_ASSETS: readonly BundledFontAsset[] = [
   { url: pressStartUrl, aliases: ["Press Start 2P"] },
   { url: pacificoUrl, aliases: ["Pacifico"] },
 ];
+
+/** Family names safe for caption and text controls, derived from the shared
+ * asset map used by every renderer. */
+export const BUNDLED_FONT_FAMILIES: readonly string[] = [
+  ...new Set(BUNDLED_FONT_ASSETS.flatMap(({ aliases }) => aliases)),
+];
