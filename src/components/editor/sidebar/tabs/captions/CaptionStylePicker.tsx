@@ -61,8 +61,8 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>
             {catalogStatus === "offline"
-              ? "You are offline and no cached caption styles are available."
-              : `${catalogError}. Connect to the catalog and refresh.`}
+              ? "You are offline. Built-in caption styles remain available; published styles will appear after refresh."
+              : `${catalogError}. Built-in styles remain available while you reconnect and refresh.`}
           </span>
         </div>
       )}
