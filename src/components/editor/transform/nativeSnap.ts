@@ -17,7 +17,7 @@ export function applyNativeTransformSnapping(input: {
   scale: number;
   handle: string;
 }): NativeSnapResult {
-  if (input.handle !== "move" || input.geometry.rotation !== 0) {
+  if (input.geometry.rotation !== 0 || input.handle === "rotate") {
     return { geometry: input.geometry, guides: null };
   }
   const threshold = Math.max(SNAP_THRESHOLD_PX, SNAP_SCALE_NUMERATOR / Math.max(0.05, input.scale));
@@ -28,9 +28,67 @@ export function applyNativeTransformSnapping(input: {
     xCandidates.push(clip.x, clip.x + clip.width / 2, clip.x + clip.width);
     yCandidates.push(clip.y, clip.y + clip.height / 2, clip.y + clip.height);
   }
-  const x = snapAxis(input.geometry.x, input.geometry.width, xCandidates, threshold);
-  const y = snapAxis(input.geometry.y, input.geometry.height, yCandidates, threshold);
-  const geometry = { ...input.geometry, x: x.value, y: y.value };
+  if (input.handle === "move") {
+    const x = snapAxis(input.geometry.x, input.geometry.width, xCandidates, threshold);
+    const y = snapAxis(input.geometry.y, input.geometry.height, yCandidates, threshold);
+    const geometry = { ...input.geometry, x: x.value, y: y.value };
+    if (!x.snapped && !y.snapped) return { geometry, guides: null };
+    return {
+      geometry,
+      guides: {
+        snappedX: x.snapped,
+        snappedY: y.snapped,
+        snappedLeft: x.edge === "start",
+        snappedRight: x.edge === "end",
+        snappedTop: y.edge === "start",
+        snappedBottom: y.edge === "end",
+        snapGuideX: x.guide,
+        snapGuideY: y.guide,
+      },
+    };
+  }
+
+  const minDimension = Math.max(
+    64,
+    Math.round(Math.min(input.canvasWidth, input.canvasHeight) * 0.12),
+  );
+  const horizontalEdge = input.handle.includes("w")
+    ? "start"
+    : input.handle.includes("e")
+      ? "end"
+      : null;
+  const verticalEdge = input.handle.includes("n")
+    ? "start"
+    : input.handle.includes("s")
+      ? "end"
+      : null;
+  const x = horizontalEdge
+    ? snapResizeAxis(
+        input.geometry.x,
+        input.geometry.width,
+        xCandidates,
+        threshold,
+        horizontalEdge,
+        minDimension,
+      )
+    : { position: input.geometry.x, size: input.geometry.width, snapped: false, guide: null, edge: undefined };
+  const y = verticalEdge
+    ? snapResizeAxis(
+        input.geometry.y,
+        input.geometry.height,
+        yCandidates,
+        threshold,
+        verticalEdge,
+        minDimension,
+      )
+    : { position: input.geometry.y, size: input.geometry.height, snapped: false, guide: null, edge: undefined };
+  const geometry = {
+    ...input.geometry,
+    x: x.position,
+    y: y.position,
+    width: x.size,
+    height: y.size,
+  };
   if (!x.snapped && !y.snapped) return { geometry, guides: null };
   return {
     geometry,
@@ -45,6 +103,39 @@ export function applyNativeTransformSnapping(input: {
       snapGuideY: y.guide,
     },
   };
+}
+
+function snapResizeAxis(
+  position: number,
+  size: number,
+  targets: readonly number[],
+  threshold: number,
+  edge: "start" | "end",
+  minSize: number,
+) {
+  const movingEdge = edge === "start" ? position : position + size;
+  let best: { distance: number; position: number; size: number; guide: number } | null = null;
+
+  for (const target of targets) {
+    const distance = Math.abs(movingEdge - target);
+    if (distance > threshold) continue;
+    const nextPosition = edge === "start" ? target : position;
+    const nextSize = edge === "start" ? position + size - target : target - position;
+    if (nextSize < minSize) continue;
+    if (!best || distance < best.distance) {
+      best = { distance, position: nextPosition, size: nextSize, guide: target };
+    }
+  }
+
+  return best
+    ? {
+        position: best.position,
+        size: best.size,
+        snapped: true,
+        guide: best.guide,
+        edge,
+      }
+    : { position, size, snapped: false, guide: null, edge: undefined };
 }
 
 function snapAxis(position: number, size: number, targets: readonly number[], threshold: number) {

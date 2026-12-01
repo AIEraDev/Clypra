@@ -6045,7 +6045,7 @@ export const NativeProgramPreview: React.FC = () => {
           ref={previewContainerCallback}
           onPointerDownCapture={handlePreviewPointerDownCapture}
           className={cn(
-            "w-full h-full flex items-center justify-center relative z-10 overflow-hidden",
+            "w-full h-full flex items-center justify-center relative z-10 overflow-visible",
             isPanning && "cursor-grabbing",
             spacePressed && !isPanning && "cursor-grab",
           )}
