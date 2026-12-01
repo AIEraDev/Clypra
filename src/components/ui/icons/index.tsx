@@ -929,8 +929,8 @@ export const ZoomOutIcon: React.FC<IconProps> = ({
 
 // ─── Custom Clypra Toolbar Icons ─────────────────────────────────────────────
 // Sourced from public/icons/toolbar/. All icons are 24×24 viewBox.
-// Paths marked data-accent in the source get stroke="var(--color-accent-primary)".
-// Filled accent shapes also receive fill="var(--color-accent-primary)".
+// Paths marked data-accent in the source get stroke="currentColor".
+// Filled accent shapes also receive fill="currentColor".
 
 /**
  * Undo Icon — curved arrow with accent arrowhead.
@@ -953,7 +953,7 @@ export const ToolbarUndoIcon: React.FC<IconProps> = ({
     {...props}
   >
     {/* arrowhead — accent */}
-    <path d="M8 5 4 9l4 4" stroke="var(--color-accent-primary)" />
+    <path d="M8 5 4 9l4 4" stroke="currentColor" />
     <path d="M4 9h9a5 5 0 0 1 0 10H9" stroke="currentColor" />
   </svg>
 );
@@ -979,13 +979,13 @@ export const ToolbarRedoIcon: React.FC<IconProps> = ({
     {...props}
   >
     {/* arrowhead — accent */}
-    <path d="M16 5l4 4-4 4" stroke="var(--color-accent-primary)" />
+    <path d="M16 5l4 4-4 4" stroke="currentColor" />
     <path d="M20 9h-9a5 5 0 0 0 0 10h4" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Delete Left (trim start to playhead) Icon — playhead blade, kept clip right, accent X on removed side.
+ * Delete Left (trim start to playhead) Icon — X on removed left side, playhead blade, kept clip rect on right.
  */
 export const ToolbarDeleteLeftIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1004,17 +1004,17 @@ export const ToolbarDeleteLeftIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
+    {/* removed side X — single color; no accent tinting */}
+    <path d="M3 9l5 5M8 9l-5 5" stroke="currentColor" />
     {/* playhead */}
-    <path d="M14 3v18" stroke="currentColor" />
-    {/* kept clip — right of playhead */}
-    <path d="M14 8h5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5" stroke="currentColor" />
-    {/* removed side X — accent */}
-    <path d="M4 9l6 6M10 9l-6 6" stroke="var(--color-accent-primary)" />
+    <path d="M12 3v18" stroke="currentColor" />
+    {/* kept clip */}
+    <rect x="16" y="8" width="5" height="8" rx="1.5" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Delete Right (trim end to playhead) Icon — playhead blade, kept clip left, accent X on removed side.
+ * Delete Right (trim end to playhead) Icon — kept clip rect on left, playhead blade, X on removed right side.
  */
 export const ToolbarDeleteRightIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1033,12 +1033,12 @@ export const ToolbarDeleteRightIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
+    {/* kept clip */}
+    <rect x="3" y="8" width="5" height="8" rx="1.5" stroke="currentColor" />
     {/* playhead */}
-    <path d="M10 3v18" stroke="currentColor" />
-    {/* kept clip — left of playhead */}
-    <path d="M10 8H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h5" stroke="currentColor" />
-    {/* removed side X — accent */}
-    <path d="M14 9l6 6M20 9l-6 6" stroke="var(--color-accent-primary)" />
+    <path d="M12 3v18" stroke="currentColor" />
+    {/* removed side X — single color; no accent tinting */}
+    <path d="M16 9l5 5M21 9l-5 5" stroke="currentColor" />
   </svg>
 );
 
@@ -1065,7 +1065,7 @@ export const ToolbarSplitIcon: React.FC<IconProps> = ({
     <path d="M8 7H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h3" stroke="currentColor" />
     <path d="M16 7h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3" stroke="currentColor" />
     {/* blade — accent */}
-    <path d="M12 3v18" stroke="var(--color-accent-primary)" />
+    <path d="M12 3v18" stroke="currentColor" />
   </svg>
 );
 
@@ -1095,7 +1095,7 @@ export const ToolbarDeleteIcon: React.FC<IconProps> = ({
       stroke="currentColor"
     />
     {/* internal lines — accent */}
-    <path d="M10 10v6M14 10v6" stroke="var(--color-accent-primary)" />
+    <path d="M10 10v6M14 10v6" stroke="currentColor" />
   </svg>
 );
 
@@ -1125,19 +1125,12 @@ export const ToolbarDuplicateIcon: React.FC<IconProps> = ({
       stroke="currentColor"
     />
     {/* copy — accent */}
-    <rect
-      x="8"
-      y="8"
-      width="13"
-      height="13"
-      rx="2"
-      stroke="var(--color-accent-primary)"
-    />
+    <rect x="8" y="8" width="13" height="13" rx="2" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Close Gap Icon — two clip edges with accent inward arrows.
+ * Close Gap Icon — two clip edges with inward-pointing chevrons.
  */
 export const ToolbarCloseGapIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1156,13 +1149,11 @@ export const ToolbarCloseGapIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
+    {/* clip edges */}
     <path d="M3 8v8" stroke="currentColor" />
     <path d="M21 8v8" stroke="currentColor" />
-    {/* pull-together arrows — accent */}
-    <path
-      d="M6 12h4M8 9.5l2.5 2.5L8 14.5M18 12h-4M16 9.5L13.5 12l2.5 2.5"
-      stroke="var(--color-accent-primary)"
-    />
+    {/* pull together chevrons — single color; no accent tinting */}
+    <path d="M7 9l3 3-3 3M17 9l-3 3 3 3" stroke="currentColor" />
   </svg>
 );
 
@@ -1189,7 +1180,7 @@ export const ToolbarZoomInIcon: React.FC<IconProps> = ({
     <circle cx="10" cy="10" r="6" stroke="currentColor" />
     <path d="M14.5 14.5L20 20" stroke="currentColor" />
     {/* plus — accent */}
-    <path d="M10 7v6M7 10h6" stroke="var(--color-accent-primary)" />
+    <path d="M10 7v6M7 10h6" stroke="currentColor" />
   </svg>
 );
 
@@ -1216,7 +1207,7 @@ export const ToolbarZoomOutIcon: React.FC<IconProps> = ({
     <circle cx="10" cy="10" r="6" stroke="currentColor" />
     <path d="M14.5 14.5L20 20" stroke="currentColor" />
     {/* minus — accent */}
-    <path d="M7 10h6" stroke="var(--color-accent-primary)" />
+    <path d="M7 10h6" stroke="currentColor" />
   </svg>
 );
 
@@ -1243,7 +1234,7 @@ export const ToolbarRippleOnIcon: React.FC<IconProps> = ({
     <rect x="3" y="3" width="6" height="5" rx="1.5" stroke="currentColor" />
     <rect x="13" y="3" width="8" height="5" rx="1.5" stroke="currentColor" />
     {/* shift arrow — accent */}
-    <path d="M3 16h15M14 12l4 4-4 4" stroke="var(--color-accent-primary)" />
+    <path d="M3 16h15M14 12l4 4-4 4" stroke="currentColor" />
   </svg>
 );
 
@@ -1271,7 +1262,7 @@ export const ToolbarRippleOffIcon: React.FC<IconProps> = ({
     <rect x="13" y="3" width="8" height="5" rx="1.5" stroke="currentColor" />
     <path d="M3 16h15M14 12l4 4-4 4" stroke="currentColor" />
     {/* strikethrough — accent */}
-    <path d="M4 20L20 4" stroke="var(--color-accent-primary)" />
+    <path d="M4 20L20 4" stroke="currentColor" />
   </svg>
 );
 
@@ -1300,7 +1291,7 @@ export const ToolbarSnapOnIcon: React.FC<IconProps> = ({
       stroke="currentColor"
     />
     {/* pole bands — accent */}
-    <path d="M3 8h6M15 8h6" stroke="var(--color-accent-primary)" />
+    <path d="M3 8h6M15 8h6" stroke="currentColor" />
   </svg>
 );
 
@@ -1329,7 +1320,7 @@ export const ToolbarSnapOffIcon: React.FC<IconProps> = ({
       stroke="currentColor"
     />
     {/* strikethrough — accent */}
-    <path d="M4 4l16 16" stroke="var(--color-accent-primary)" />
+    <path d="M4 4l16 16" stroke="currentColor" />
   </svg>
 );
 
@@ -1357,20 +1348,12 @@ export const ToolbarRecordVoiceoverIcon: React.FC<IconProps> = ({
     <path d="M3 11a7 7 0 0 0 14 0" stroke="currentColor" />
     <path d="M10 18v3" stroke="currentColor" />
     {/* recording dot — accent, filled */}
-    <circle
-      cx="18"
-      cy="6"
-      r="2"
-      stroke="var(--color-accent-primary)"
-      fill="var(--color-accent-primary)"
-    />
+    <circle cx="18" cy="6" r="2" stroke="currentColor" fill="currentColor" />
   </svg>
 );
 
 // ─── Custom Clypra Icons ──────────────────────────────────────────────────────
-// Sourced from public/icons/. Paths with data-accent in the SVG source are
-// rendered with stroke="var(--color-accent-primary)" so they always show the
-// theme accent regardless of the parent's currentColor state.
+// Sourced from public/icons/. All paths use currentColor — no accent tinting on tab icons.
 
 /**
  * Assets Tab Icon — dual stacked video frames with an accent play mark.
@@ -1400,11 +1383,11 @@ export const AssetsTabIcon: React.FC<IconProps> = ({
       d="M7 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"
       stroke="currentColor"
     />
-    {/* play mark — accent slot */}
+    {/* play mark — single color; no accent tinting */}
     <path
       d="M9 10.5v5l4-2.5z"
-      stroke="var(--color-accent-primary)"
-      fill="var(--color-accent-primary)"
+      stroke="currentColor"
+      fill="currentColor"
       strokeWidth="1.5"
     />
   </svg>
@@ -1433,8 +1416,8 @@ export const AudioTabIcon: React.FC<IconProps> = ({
   >
     <path d="M4 9v6" stroke="currentColor" />
     <path d="M8 5v14" stroke="currentColor" />
-    {/* tallest bar — accent slot */}
-    <path d="M12 4v16" stroke="var(--color-accent-primary)" />
+    {/* tallest bar — single color; no accent tinting */}
+    <path d="M12 4v16" stroke="currentColor" />
     <path d="M16 7v10" stroke="currentColor" />
     <path d="M20 10v4" stroke="currentColor" />
   </svg>
@@ -1463,8 +1446,8 @@ export const TextTabIcon: React.FC<IconProps> = ({
   >
     {/* top crossbar with dropped ends */}
     <path d="M5 7V5h14v2" stroke="currentColor" />
-    {/* stem — accent slot */}
-    <path d="M12 5v14" stroke="var(--color-accent-primary)" />
+    {/* stem — single color; no accent tinting */}
+    <path d="M12 5v14" stroke="currentColor" />
     {/* foot */}
     <path d="M9 19h6" stroke="currentColor" />
   </svg>
@@ -1528,10 +1511,185 @@ export const ClipsTabIcon: React.FC<IconProps> = ({
     <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" />
     {/* eyes */}
     <path d="M9 8h.01M15 8h.01" stroke="currentColor" />
-    {/* laughing mouth (accent slot) */}
+    {/* laughing mouth — single color; no accent tinting */}
+    <path d="M8.5 12.5h7a3.5 3.5 0 0 1-7 0z" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Captions Tab Icon — video frame with subtitle text lines (accent lines).
+ */
+export const CaptionsTabIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* video frame */}
+    <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" />
+    {/* subtitle lines — single color; no accent tinting */}
+    <path d="M7 12h10M9 16h6" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Transitions Tab Icon — two opposing play triangles (from→to clip).
+ */
+export const TransitionsTabIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* from clip — single color; no accent tinting */}
+    <path d="M3 6l9 6-9 6z" stroke="currentColor" />
+    {/* to clip — single color; no accent tinting */}
+    <path d="M21 6l-9 6 9 6z" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Filters Tab Icon — two overlapping colour discs.
+ */
+export const FiltersTabIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* two overlapping colour discs — single color; no accent tinting */}
+    <circle cx="9" cy="12" r="6" stroke="currentColor" />
+    <circle cx="15" cy="12" r="6" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Effects Tab Icon — sparkle with small side sparkles.
+ */
+export const EffectsTabIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* sparkle */}
     <path
-      d="M8.5 12.5h7a3.5 3.5 0 0 1-7 0z"
-      stroke="var(--color-accent-primary)"
+      d="M9 6l1.5 4.5L15 12l-4.5 1.5L9 18l-1.5-4.5L3 12l4.5-1.5z"
+      stroke="currentColor"
+    />
+    {/* small sparkles — single color; no accent tinting */}
+    <path d="M18 3v4M16 5h4M18 15v4M16 17h4" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Stickers Tab Icon — sticker sheet with a peeled corner and a smiley face.
+ */
+export const StickersTabIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* sticker with a peeled corner */}
+    <path
+      d="M21 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"
+      stroke="currentColor"
+    />
+    {/* peeled flap — single color; no accent tinting */}
+    <path d="M12 21v-6a3 3 0 0 1 3-3h6z" stroke="currentColor" />
+    {/* face */}
+    <path d="M7 8h.01M11 8h.01" stroke="currentColor" />
+    <path d="M7 12a2.5 2.5 0 0 0 4 0" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Spinner Icon — radial sun-ray lines that animate with CSS spin.
+ * Use with `className="animate-spin"` for a loading state.
+ */
+export const SpinnerIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M0 0h24v24H0z" fill="none" />
+    <path
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.5"
+      d="M1.78 12h3.96m12.4 0h4.08M12 22.3v-3.81M11.95 5.6V1.75M17 6.95l2.72-2.72M4.2 19.76l2.72-2.73M6.9 6.95L4.2 4.23m15.52 15.53l-2.73-2.73"
     />
   </svg>
 );

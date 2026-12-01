@@ -796,6 +796,8 @@ export interface TextClip extends Clip {
   transcriptId?: string;
   /** Active caption preset identifier */
   presetId?: string;
+  /** Resolved cloud caption preset used by the word-timed caption rasterizer. */
+  captionPreset?: import("@clypra-studio/engine").CaptionPresetDefinition;
   /** Optional per-clip overrides for preset styling */
   presetOverrides?: Partial<import("./captions").CaptionPresetDefinition>;
   /** Word-level timestamps for karaoke-style caption highlighting (optional) */
