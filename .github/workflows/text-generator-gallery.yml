@@ -1,0 +1,41 @@
+name: Text generator gallery
+
+on:
+  pull_request:
+    paths:
+      - ".agents/skills/clypra-text-generator/**"
+      - ".github/workflows/text-generator-gallery.yml"
+  workflow_dispatch:
+
+jobs:
+  validate-gallery:
+    runs-on: ubuntu-latest
+    env:
+      CLYPRA_GALLERY_ROOT: ${{ github.workspace }}/clypra/.agents/skills/clypra-text-generator/gallery
+    steps:
+      - name: Check out editor
+        uses: actions/checkout@v4
+        with:
+          path: clypra
+      - name: Check out generator packages
+        uses: actions/checkout@v4
+        with:
+          repository: AIEraDev/clypra-packages
+          path: clypra-packages
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install generator dependencies
+        working-directory: clypra-packages
+        run: pnpm install --frozen-lockfile --filter @clypra-studio/generator...
+      - name: Build generator
+        working-directory: clypra-packages
+        run: pnpm --filter @clypra-studio/generator build
+      - name: Validate every gallery entry
+        working-directory: clypra-packages
+        run: pnpm --filter @clypra-studio/generator test

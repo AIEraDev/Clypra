@@ -1,0 +1,57 @@
+{
+  "kind": "template",
+  "id": "kinetic-title",
+  "label": "Kinetic Title",
+  "category": "kinetic-type",
+  "description": "Gallery example: Kinetic Title.",
+  "tags": [
+    "kinetic",
+    "title",
+    "fade"
+  ],
+  "duration": 4,
+  "fps": 30,
+  "nodes": [
+    {
+      "id": "title",
+      "type": "text",
+      "x": 160,
+      "y": 390,
+      "width": 1600,
+      "height": 220,
+      "visible": true,
+      "text": "Move With Purpose",
+      "role": "primary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 104,
+        "fontWeight": 700,
+        "textColor": "#FFFFFF",
+        "textAlign": "center",
+        "lineHeight": 1.05,
+        "overflow": "shrink"
+      },
+      "animation": {
+        "in": "slide-up",
+        "out": "fade"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "titleText",
+      "label": "Title",
+      "type": "text",
+      "defaultValue": "Move With Purpose",
+      "constraints": { "maxLength": 48 },
+      "target": { "nodeId": "title", "propertyPath": "text" }
+    },
+    {
+      "id": "titleColor",
+      "label": "Title colour",
+      "type": "color",
+      "defaultValue": "#FFFFFF",
+      "target": { "nodeId": "title", "propertyPath": "style.textColor" }
+    }
+  ]
+}
