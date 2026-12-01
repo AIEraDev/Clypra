@@ -41,6 +41,26 @@ export function hasVisibleGuides(
 }
 
 /**
+ * Resolve a transform-handle center in canvas space without clamping it to
+ * the canvas. The native surface clips its half, while the DOM overlay
+ * completes the visible handle outside the native surface.
+ */
+export function computeNativeOverlayCornerCenter(
+  centerX: number,
+  centerY: number,
+  localX: number,
+  localY: number,
+  rotationRadians: number,
+): [number, number] {
+  const cos = Math.cos(rotationRadians);
+  const sin = Math.sin(rotationRadians);
+  return [
+    centerX + localX * cos - localY * sin,
+    centerY + localX * sin + localY * cos,
+  ];
+}
+
+/**
  * Rasterizes interactive editor overlays (selection boxes, transform handles,
  * rotation controls, safe margins, and horizontal/vertical alignment guides)
  * as a native GPU raster layer.
@@ -286,11 +306,14 @@ export function rasterizeNativeEditorOverlay(
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = lineWidth;
     if (rotation === 0) {
-      const boxLeft = Math.max(halfLine, clipX) - centerX;
-      const boxTop = Math.max(halfLine, clipY) - centerY;
-      const boxRight = Math.min(canvasWidth - halfLine, clipX + clipW) - centerX;
-      const boxBottom =
-        Math.min(canvasHeight - halfLine, clipY + clipH) - centerY;
+      // Keep the geometry at the real clip edge. The native surface clips
+      // the inner half when the selection touches the canvas boundary; the
+      // matching DOM overlay supplies the outer half in the surrounding
+      // WebView margin.
+      const boxLeft = clipX - centerX;
+      const boxTop = clipY - centerY;
+      const boxRight = clipX + clipW - centerX;
+      const boxBottom = clipY + clipH - centerY;
       ctx.strokeRect(
         boxLeft,
         boxTop,
@@ -303,12 +326,11 @@ export function rasterizeNativeEditorOverlay(
     ctx.restore();
 
     // 4 Corner Handles: 10px screen diameter, white dot, subtle dark stroke, shadow.
-    // Clamp canvas-space centers so handles on canvas edges are not clipped in half.
+    // Do not clamp canvas-space centers. The native surface intentionally
+    // clips the inner half at the canvas edge while the DOM interaction layer
+    // renders the matching outer half outside the native surface.
     const cornerRadius = 5 * invScale;
-    const cornerMargin = cornerRadius + Math.max(1, 1 * invScale);
     const rad = (rotation * Math.PI) / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
     const corners = [
       [-halfW, -halfH],
       [halfW, -halfH],
@@ -316,15 +338,12 @@ export function rasterizeNativeEditorOverlay(
       [halfW, halfH],
     ];
     for (const [lx, ly] of corners) {
-      const rawX = centerX + lx * cos - ly * sin;
-      const rawY = centerY + lx * sin + ly * cos;
-      const cx = Math.max(
-        cornerMargin,
-        Math.min(canvasWidth - cornerMargin, rawX),
-      );
-      const cy = Math.max(
-        cornerMargin,
-        Math.min(canvasHeight - cornerMargin, rawY),
+      const [cx, cy] = computeNativeOverlayCornerCenter(
+        centerX,
+        centerY,
+        lx,
+        ly,
+        rad,
       );
 
       ctx.save();
