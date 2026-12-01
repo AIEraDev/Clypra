@@ -8,55 +8,21 @@ export interface CaptionStylePreset {
   backgroundColor?: string;
   fontFamily: string;
   fontSize: number;
+  fontWeight: number;
   bold: boolean;
 }
 
+/** The curated local styles that predate the remote caption catalog. */
 export const CAPTION_STYLE_PRESETS: CaptionStylePreset[] = [
-  {
-    id: "yellow-bold",
-    name: "Classic Yellow Bold",
-    description: "Vibrant yellow text with dark outline for maximum readability on social media.",
-    fillColor: "#FFE600",
-    strokeColor: "#000000",
-    strokeWidth: 4,
-    fontFamily: "Outfit Variable",
-    fontSize: 34,
-    bold: true,
-  },
-  {
-    id: "black-box",
-    name: "High-Contrast Box",
-    description: "Clean white text with semi-transparent dark background box.",
-    fillColor: "#FFFFFF",
-    backgroundColor: "rgba(0,0,0,0.8)",
-    fontFamily: "Inter Variable",
-    fontSize: 32,
-    bold: true,
-  },
-  {
-    id: "neon-glow",
-    name: "Neon Cyber Glow",
-    description: "Electric cyan text with vibrant glowing outline for modern aesthetics.",
-    fillColor: "#00FFFF",
-    strokeColor: "#0055ff",
-    strokeWidth: 3,
-    fontFamily: "Outfit Variable",
-    fontSize: 34,
-    bold: true,
-  },
-  {
-    id: "minimal-clean",
-    name: "Minimalist White",
-    description: "Subtle white typography with soft drop shadow.",
-    fillColor: "#FFFFFF",
-    strokeColor: "rgba(0,0,0,0.4)",
-    strokeWidth: 2,
-    fontFamily: "Inter Variable",
-    fontSize: 30,
-    bold: false,
-  },
+  { id: "classic-yellow", name: "Classic Yellow", description: "High-contrast yellow text with bold black outline.", fillColor: "#FFE600", strokeColor: "#000000", strokeWidth: 4, fontFamily: "Outfit Variable", fontSize: 38, fontWeight: 800, bold: true },
+  { id: "dark-pill", name: "Dark Pill", description: "White text inside a semi-transparent dark rounded pill.", fillColor: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.75)", fontFamily: "Inter Variable", fontSize: 34, fontWeight: 700, bold: true },
+  { id: "outline-white", name: "Outline White", description: "Broadcast-standard white text with a clean dark outline.", fillColor: "#FFFFFF", strokeColor: "#1a1a1a", strokeWidth: 3, fontFamily: "Inter Variable", fontSize: 32, fontWeight: 600, bold: true },
+  { id: "neon-pop", name: "Neon Pop", description: "Electric cyan with a vivid blue glow for high-energy content.", fillColor: "#00FFFF", strokeColor: "#0044EE", strokeWidth: 3, fontFamily: "Outfit Variable", fontSize: 38, fontWeight: 800, bold: true },
+  { id: "minimal-clean", name: "Minimal Clean", description: "Understated white text with a soft shadow.", fillColor: "#FFFFFF", strokeColor: "rgba(0,0,0,0.3)", strokeWidth: 1.5, fontFamily: "Inter Variable", fontSize: 30, fontWeight: 400, bold: false },
+  { id: "fire-orange", name: "Fire Orange", description: "Bold warm orange with a dark outline for action content.", fillColor: "#FF6B1A", strokeColor: "#1A0800", strokeWidth: 4, fontFamily: "Outfit Variable", fontSize: 40, fontWeight: 900, bold: true },
+  { id: "frosted-glass", name: "Frosted Glass", description: "A modern translucent glass pill for lifestyle and brand content.", fillColor: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.12)", strokeColor: "rgba(255,255,255,0.3)", strokeWidth: 1, fontFamily: "Inter Variable", fontSize: 32, fontWeight: 600, bold: true },
 ];
 
 export function getCaptionPresetById(id: string): CaptionStylePreset | undefined {
-  return CAPTION_STYLE_PRESETS.find((p) => p.id === id);
+  return CAPTION_STYLE_PRESETS.find((preset) => preset.id === id);
 }
