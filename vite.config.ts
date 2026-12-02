@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import fs from "fs";
+import { devlogVitePlugin } from "./scripts/devlog/devlogVitePlugin";
 
 if (
   process.env.CLYPRA_REQUIRE_API_KEY === "1" &&
@@ -63,15 +64,21 @@ const packageJson = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "./package.json"), "utf8"),
 );
 
-export default defineConfig(async () => ({
+export default defineConfig(async ({ command }) => {
+  const devlogEnabled =
+    command === "serve" || process.env.CLYPRA_DEVLOG_BUILD === "1";
+
+  return {
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(packageJson.version),
+    __DEVLOG__: JSON.stringify(devlogEnabled),
   },
 
-  plugins: [react(), tailwindcss()],
+  plugins: [devlogVitePlugin(__dirname), react(), tailwindcss()],
 
   worker: {
     format: "es",
+    plugins: () => [devlogVitePlugin(__dirname)],
   },
 
   resolve: {
@@ -160,4 +167,5 @@ export default defineConfig(async () => ({
     // so CI doesn't fail a clean test run.
     dangerouslyIgnoreUnhandledErrors: true,
   },
-}));
+  };
+});

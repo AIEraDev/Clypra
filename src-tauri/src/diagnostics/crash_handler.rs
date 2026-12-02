@@ -55,6 +55,9 @@ pub fn install_panic_hook(app_data_dir: PathBuf) {
             "Unknown panic payload".to_string()
         };
 
+        #[cfg(any(debug_assertions, feature = "devlog"))]
+        crate::diagnostics::dev_log::flush_on_panic(&panic_message);
+
         let panic_location = if let Some(loc) = panic_info.location() {
             format!("{}:{}:{}", loc.file(), loc.line(), loc.column())
         } else {
