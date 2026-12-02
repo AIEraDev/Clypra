@@ -27,6 +27,16 @@ export interface TextEffectSummary {
 
 const BASE = getApiBaseUrl();
 
+function templateCacheKey(category: string, id: string, revisionId?: string): string {
+  const apiNamespace = getApiBaseUrl().replace(/\/+$/, "");
+  return `${apiNamespace}:${category}:${id}:${revisionId || "latest"}`;
+}
+
+function effectCacheKey(category: string, id: string, revisionId?: string): string {
+  const apiNamespace = getApiBaseUrl().replace(/\/+$/, "");
+  return `${apiNamespace}:effect:${category}:${id}:${revisionId || "latest"}`;
+}
+
 export {
   TEXT_EFFECT_CATEGORY_IDS,
   type TextEffectCategoryId,
@@ -110,7 +120,7 @@ export const TextEffectsApi = {
       // unpinned latest entry when the manifest advertises a new revision;
       // revision-specific entries remain valid and immutable.
       for (const item of data as TextEffectSummary[]) {
-        const cacheKey = `${category}:${item.id}:latest`;
+        const cacheKey = effectCacheKey(category, item.id);
         const cached = this._effectsCache.get(cacheKey) as any;
         const cachedRevisionId = cached?.revisionId ?? cached?.revision?.revisionId;
         const manifestRevisionId = item.revisionId ?? item.revision?.revisionId;
@@ -135,7 +145,7 @@ export const TextEffectsApi = {
     id: string,
     options: { forceRefresh?: boolean; revisionId?: string } = {},
   ): Promise<TextEffectDefinition> {
-    const cacheKey = `${category}:${id}:${options.revisionId || "latest"}`;
+    const cacheKey = effectCacheKey(category, id, options.revisionId);
     let data: TextEffectDefinition;
 
     if (!options.forceRefresh && this._effectsCache.has(cacheKey)) {
@@ -228,7 +238,7 @@ export const TextEffectsApi = {
       await textTemplatePersistentCache.set("__catalog__", category, data);
     }
     for (const item of data as any[]) {
-      const cacheKey = `${category}:${item.id}:latest`;
+      const cacheKey = templateCacheKey(category, item.id);
       const cached = this._templateCache.get(cacheKey);
       const cachedRevisionId = cached?.revisionId ?? cached?.revision?.revisionId;
       const manifestRevisionId = item.revisionId ?? item.revision?.revisionId;
@@ -339,7 +349,7 @@ export const TextEffectsApi = {
 
   // 5. LAZY-LOAD heavy canvas templates on-timeline placement with RAM caching
   async getTemplateData(category: string, id: string, options: { forceRefresh?: boolean; revisionId?: string } = {}): Promise<any> {
-    const cacheKey = `${category}:${id}:${options.revisionId || "latest"}`;
+    const cacheKey = templateCacheKey(category, id, options.revisionId);
     if (!options.forceRefresh) {
       const persistent = await textTemplatePersistentCache.get(category, id, options.revisionId);
       if (persistent && !Array.isArray(persistent)) {
@@ -374,7 +384,7 @@ export const TextEffectsApi = {
 
   /** Load the canonical artifact by exact revision for immutable timeline instances. */
   async getTemplateArtifact(category: string, id: string, revisionId?: string): Promise<TextTemplateArtifact> {
-    const cacheKey = `${category}:${id}:${revisionId || "latest"}`;
+    const cacheKey = templateCacheKey(category, id, revisionId);
     const persistent = await textTemplatePersistentCache.get(category, id, revisionId);
     if (persistent && !Array.isArray(persistent) && (persistent as any).kind === "text-template") {
       this._templateCache.set(cacheKey, persistent);

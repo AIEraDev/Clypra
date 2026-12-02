@@ -5,6 +5,7 @@ import { TextEffectsApi, TEXT_EFFECT_CATEGORIES } from "../api/textEffectsApi";
 import { builtInPresets } from "@clypra-studio/engine";
 import { getTextEffectCache } from "../cache/persistentCache";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
+import { resolveCatalogMedia } from "@/lib/api/catalogMedia";
 import {
   convertConfigToDefinition,
   convertRawConfigToDefinition,
@@ -115,7 +116,9 @@ export const useEffectsStore = create<EffectsState>((set, get) => ({
       }
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as EffectIndexItem[];
+      const data = ((await res.json()) as EffectIndexItem[]).map((item) =>
+        resolveCatalogMedia(item as unknown as Record<string, unknown>) as unknown as EffectIndexItem,
+      );
 
       set((state) => ({
         index: { ...state.index, [catKey]: data },

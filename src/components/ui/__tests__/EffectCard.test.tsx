@@ -68,6 +68,16 @@ describe("EffectCard Component", () => {
     expect(canvas).toBeInTheDocument();
   });
 
+  it("falls back to the canvas when a catalog thumbnail cannot be loaded", () => {
+    render(<EffectCard {...defaultProps} />);
+
+    const image = screen.getByRole("img");
+    fireEvent.error(image);
+
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(document.querySelector("canvas")).toBeInTheDocument();
+  });
+
   it("calls onPreview when the card is clicked", () => {
     render(<EffectCard {...defaultProps} />);
     

@@ -40,6 +40,29 @@ clypra-generator bundle <input.json> --kind effect|template --out <dir> [--font-
 
 Use a font catalog when one is available. A supplied catalog makes unknown fonts errors (`FONT_NOT_IN_CATALOG`) and gives a nearest-match suggestion; without one, the report says `Font catalog: not checked`. `bundle` validates before creating files, writes the JSON envelope, thumbnail, three preview frames and `report.md`, and never uploads or publishes.
 
+## Handoff to local review and production
+
+The generator remains upload-free. After the bundle has been reviewed, use the
+manifest-driven workflow in `clypra-studio/docs/catalog-workflow.md`:
+
+```text
+generator validate/bundle
+  -> clypra-studio catalog:validate
+  -> catalog:lock (external bundle hashes)
+  -> catalog:stage:local -- --apply --lock-file <external>/catalog-lock.json
+  -> catalog:verify -- --target local
+  -> review in the local editor
+  -> catalog:stage:production -- --apply --confirm-host <host> --lock-file <external>/catalog-lock.json
+  -> catalog:verify -- --target production
+  -> deliberate catalog:publish:production -- --apply --confirm-host <host> --lock-file <external>/catalog-lock.json
+```
+
+Catalog bundles and lock files stay outside Git. Local staging reads the API
+key from `clypra-api/.dev.vars` without printing it. Production requires
+`CLYPRA_ADMIN_TOKEN` from a secret manager and explicit host confirmation. The
+same reviewed bundle root, manifests and lock file must be used for both
+targets. An app release is not required to promote a compatible catalog item.
+
 ## Gallery
 
 The reusable examples live in `.agents/skills/clypra-text-generator/gallery/`. Pick one to three entries closest to the requested category and tags, read their `entry.json` and `notes.md`, and adapt them. Gallery entries are examples, not catalog records: never copy their IDs, and always change the text, palette and name. Say which entries inspired the result.

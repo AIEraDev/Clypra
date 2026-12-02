@@ -25,6 +25,7 @@ export const EffectCard: React.FC<EffectCardProps> = ({
   onPreview,
 }) => {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const canvasRef = useCallback((node: HTMLCanvasElement | null) => {
     setCanvas(node);
   }, []);
@@ -43,8 +44,12 @@ export const EffectCard: React.FC<EffectCardProps> = ({
       : `https://raw.githubusercontent.com/AIEraDev/clypra-api/main/data/thumbnails/${effect.id}.png`);
 
   useEffect(() => {
+    setThumbnailFailed(false);
+  }, [thumbnailUrl]);
+
+  useEffect(() => {
     // Only run canvas render if we don't have a static thumbnail url to draw
-    if (canvas && !thumbnailUrl) {
+    if (canvas && (!thumbnailUrl || thumbnailFailed)) {
       canvas.width = 250;
       canvas.height = 120;
       renderTextEffect(canvas, effect.text || "CLYPRA", effect, 34);
@@ -55,7 +60,7 @@ export const EffectCard: React.FC<EffectCardProps> = ({
         });
       }
     }
-  }, [canvas, effect, thumbnailUrl]);
+  }, [canvas, effect, thumbnailUrl, thumbnailFailed]);
 
   return (
     <div
@@ -86,14 +91,14 @@ export const EffectCard: React.FC<EffectCardProps> = ({
 
       {/* Preview Content: Image Thumbnail or Canvas Fallback */}
       <div className="flex-1 flex items-center justify-center w-full select-none relative overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05]">
-        {thumbnailUrl ? (
+        {thumbnailUrl && !thumbnailFailed ? (
           <img
             src={thumbnailUrl}
             alt={effect.name}
             className="max-w-full max-h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] select-none pointer-events-none"
             onError={(e) => {
-              // Fallback: hide image and let canvas render if error arises
               e.currentTarget.style.display = "none";
+              setThumbnailFailed(true);
             }}
           />
         ) : (

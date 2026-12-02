@@ -14,6 +14,7 @@ import { TemplateCard } from "@/components/ui/TemplateCard";
 import { TemplateDefinition, TEMPLATE_CATEGORIES } from "../types";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { getApiBaseUrl } from "@/lib/api";
 
 // Pretty-print a category slug
 const formatCategoryLabel = (cat: string) =>
@@ -124,6 +125,10 @@ const categoryCache = new Map<string, TemplateDefinition[]>();
 const categoryCacheTimestamps = new Map<string, number>();
 const TEMPLATE_CATEGORY_TTL_MS = 30 * 60 * 1000; // 30 mins
 
+function getCategoryCacheKey(category: string): string {
+  return `${getApiBaseUrl().replace(/\/+$/, "")}:${category}`;
+}
+
 export function clearTemplateGridCache(): void {
   categoryCache.clear();
   categoryCacheTimestamps.clear();
@@ -147,8 +152,9 @@ export function TemplateGrid({
     useFavoritesStore();
 
   const fetchCategory = useCallback(async (category: string, force = false) => {
-    const cached = categoryCache.get(category);
-    const cachedAt = categoryCacheTimestamps.get(category);
+    const cacheKey = getCategoryCacheKey(category);
+    const cached = categoryCache.get(cacheKey);
+    const cachedAt = categoryCacheTimestamps.get(cacheKey);
     const isStale =
       !cachedAt || Date.now() - cachedAt > TEMPLATE_CATEGORY_TTL_MS;
 
@@ -173,8 +179,8 @@ export function TemplateGrid({
         forceRefresh: force,
       });
       if (controller.signal.aborted) return;
-      categoryCache.set(category, data as TemplateDefinition[]);
-      categoryCacheTimestamps.set(category, Date.now());
+      categoryCache.set(cacheKey, data as TemplateDefinition[]);
+      categoryCacheTimestamps.set(cacheKey, Date.now());
       setItems(data as TemplateDefinition[]);
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -283,7 +289,8 @@ export function TemplateGrid({
             <p className="text-xs text-text-muted text-center">{error}</p>
             <button
               onClick={() => {
-                categoryCache.delete(activeCategory);
+                categoryCache.delete(getCategoryCacheKey(activeCategory));
+                categoryCacheTimestamps.delete(getCategoryCacheKey(activeCategory));
                 fetchCategory(activeCategory, true);
               }}
               className="flex items-center gap-1 text-xs text-accent underline cursor-pointer hover:text-accent-soft"
