@@ -62,7 +62,7 @@ export function transformDevLogSource(
   id: string,
   rootDir: string,
 ): { code: string; map: null } | null {
-  if (!code.includes("dlog")) return null;
+  if (!code.includes("dlog") && !code.includes("dspan")) return null;
   if (!/\.(ts|tsx|js|jsx|mts|mjs)$/.test(id)) return null;
   if (id.includes("node_modules") || id.endsWith("/src/lib/devLog.ts")) return null;
 
@@ -76,6 +76,7 @@ export function transformDevLogSource(
   );
 
   const dlogBindings = new Set<string>();
+  const dspanBindings = new Set<string>();
   for (const stmt of sourceFile.statements) {
     if (!ts.isImportDeclaration(stmt)) continue;
     if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue;
@@ -88,12 +89,14 @@ export function transformDevLogSource(
         const imported = el.propertyName ? el.propertyName.text : el.name.text;
         if (imported === "dlog" || imported === "default") {
           dlogBindings.add(el.name.text);
+        } else if (imported === "dspan") {
+          dspanBindings.add(el.name.text);
         }
       }
     }
   }
 
-  if (dlogBindings.size === 0) return null;
+  if (dlogBindings.size === 0 && dspanBindings.size === 0) return null;
 
   const edits: SpliceEdit[] = [];
   const relFile = path.relative(rootDir, id).replace(/\\/g, "/");
@@ -149,18 +152,19 @@ export function transformDevLogSource(
 
       if (
         bindingName &&
-        dlogBindings.has(bindingName) &&
-        !nextShadowed.has(bindingName)
+        !nextShadowed.has(bindingName) &&
+        (dlogBindings.has(bindingName) || (dspanBindings.has(bindingName) && levelName === "info"))
       ) {
+        const isSpan = dspanBindings.has(bindingName);
         const args = node.arguments;
         if (args.length < 2) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-          throw new Error(`[devlog] dlog() requires at least (category, message) at ${relFile}:${line + 1}`);
+          throw new Error(`[devlog] ${bindingName}() requires at least (category, message) at ${relFile}:${line + 1}`);
         }
         const catArg = args[0];
         if (!ts.isStringLiteral(catArg) && !ts.isNoSubstitutionTemplateLiteral(catArg)) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(catArg.getStart(sourceFile));
-          throw new Error(`[devlog] dlog() category must be a string literal at ${relFile}:${line + 1}`);
+          throw new Error(`[devlog] ${bindingName}() category must be a string literal at ${relFile}:${line + 1}`);
         }
         const catName = catArg.text as DevLogCategoryName;
         if (!(catName in DEVLOG_CATEGORIES)) {
@@ -179,7 +183,9 @@ export function transformDevLogSource(
         const flowText = args.length >= 4 ? args[3].getText(sourceFile) : "0";
         const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
 
-        const replacement = `((__DEVLOG__ && globalThis.__devlogEnabled?.(${catId}, ${lvlId})) && ${bindingName}.__write(${catId}, ${lvlId}, ${msgText}, ${fieldsText}, ${flowText}, ${JSON.stringify(relFile)}, ${line + 1}))`;
+        const replacement = isSpan
+          ? `((__DEVLOG__ && globalThis.__devlogEnabled?.(${catId}, ${lvlId})) ? ${bindingName}.__start(${catId}, ${lvlId}, ${msgText}, ${fieldsText}, ${flowText}, ${JSON.stringify(relFile)}, ${line + 1}) : ${bindingName}.__noop)`
+          : `((__DEVLOG__ && globalThis.__devlogEnabled?.(${catId}, ${lvlId})) && ${bindingName}.__write(${catId}, ${lvlId}, ${msgText}, ${fieldsText}, ${flowText}, ${JSON.stringify(relFile)}, ${line + 1}))`;
         edits.push({
           start: node.getStart(sourceFile),
           end: node.getEnd(),

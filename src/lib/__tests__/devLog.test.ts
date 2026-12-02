@@ -117,4 +117,18 @@ describe("devLog Phase 1a", () => {
       /Side-effectful/,
     );
   });
+
+  it("transforms dspan() into a zero-allocation conditional expression", () => {
+    const rootDir = "/repo";
+    const src = [
+      'import { dspan } from "@/lib/devLog";',
+      'const s = dspan("preview", "preview.frame.total", { frame: 1 }, 99);',
+    ].join("\n");
+    const res = transformDevLogSource(src, "/repo/src/p.ts", rootDir);
+    expect(res).not.toBeNull();
+    expect(res!.code).not.toContain("s.__start");
+    expect(res!.code).toContain(
+      '((__DEVLOG__ && globalThis.__devlogEnabled?.(1, 3)) ? dspan.__start(1, 3, "preview.frame.total", { frame: 1 }, 99, "src/p.ts", 2) : dspan.__noop)',
+    );
+  });
 });

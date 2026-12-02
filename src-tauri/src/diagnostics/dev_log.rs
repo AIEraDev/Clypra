@@ -828,7 +828,107 @@ pub async fn devlog_get_session_info() -> Result<Option<DevLogSessionInfo>, Stri
     }))
 }
 
-// ── Macros ────────────────────────────────────────────────────────────────────
+// ── Macros & RAII Span Guard ──────────────────────────────────────────────────
+
+pub enum DevLogSpan {
+    Disabled,
+    Active {
+        cat: u8,
+        lvl: u8,
+        flow: u64,
+        start_ns: u64,
+        site: &'static DevLogSite,
+    },
+}
+
+impl Drop for DevLogSpan {
+    #[inline]
+    fn drop(&mut self) {
+        if let DevLogSpan::Active {
+            cat,
+            lvl,
+            flow,
+            start_ns,
+            site,
+        } = *self
+        {
+            let end_ns = now_ns();
+            let dur_ns = end_ns.saturating_sub(start_ns);
+            push_static(DevLogRec {
+                t: end_ns,
+                thr: current_thread_num(),
+                cat,
+                lvl,
+                flow,
+                site,
+                n: 2,
+                vals: [Val::U(dur_ns), Val::S("span"), Val::None, Val::None],
+            });
+        }
+    }
+}
+
+#[macro_export]
+macro_rules! dlog_flow {
+    ($cat:expr, $lvl:expr, $flow:expr, $msg:expr $(, $k:ident = $v:expr )* $(,)?) => {{
+        #[cfg(any(debug_assertions, feature = "devlog"))]
+        {
+            if $crate::diagnostics::dev_log::is_enabled($cat, $lvl) {
+                static SITE: $crate::diagnostics::dev_log::DevLogSite =
+                    $crate::diagnostics::dev_log::DevLogSite {
+                        msg: $msg,
+                        file: file!(),
+                        line: line!(),
+                        field_names: $crate::__dlog_field_names!($($k),*),
+                    };
+                let (n, vals) = $crate::__dlog_field_vals!($($v),*);
+                $crate::diagnostics::dev_log::push_static(
+                    $crate::diagnostics::dev_log::DevLogRec {
+                        t: $crate::diagnostics::dev_log::now_ns(),
+                        thr: $crate::diagnostics::dev_log::current_thread_num(),
+                        cat: $cat as u8,
+                        lvl: $lvl as u8,
+                        flow: $flow,
+                        site: &SITE,
+                        n,
+                        vals,
+                    },
+                );
+            }
+        }
+    }};
+}
+
+#[macro_export]
+macro_rules! dspan {
+    ($cat:expr, $lvl:expr, $flow:expr, $msg:expr) => {{
+        #[cfg(any(debug_assertions, feature = "devlog"))]
+        {
+            if $crate::diagnostics::dev_log::is_enabled($cat, $lvl) {
+                static SITE: $crate::diagnostics::dev_log::DevLogSite =
+                    $crate::diagnostics::dev_log::DevLogSite {
+                        msg: $msg,
+                        file: file!(),
+                        line: line!(),
+                        field_names: ["durNs", "kind", "", ""],
+                    };
+                $crate::diagnostics::dev_log::DevLogSpan::Active {
+                    cat: $cat as u8,
+                    lvl: $lvl as u8,
+                    flow: $flow,
+                    start_ns: $crate::diagnostics::dev_log::now_ns(),
+                    site: &SITE,
+                }
+            } else {
+                $crate::diagnostics::dev_log::DevLogSpan::Disabled
+            }
+        }
+        #[cfg(not(any(debug_assertions, feature = "devlog")))]
+        {
+            ()
+        }
+    }};
+}
 
 #[macro_export]
 macro_rules! dlog {
@@ -1245,6 +1345,29 @@ mod tests {
             max,
             after.saturating_sub(before)
         );
+
+        CATEGORY_LEVELS[DevLogCategory::Preview as usize].store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn dspan_records_duration_and_flow_id_on_drop() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        ensure_test_runtime();
+        CATEGORY_LEVELS[DevLogCategory::Preview as usize]
+            .store(DevLogLevel::Info as u8, Ordering::Relaxed);
+
+        {
+            let _s = dspan!(DevLogCategory::Preview, DevLogLevel::Info, 4242, "test.span");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        flush_on_exit();
+
+        let rt = RUNTIME.get().unwrap();
+        let contents = fs::read_to_string(&rt.events_path).unwrap();
+        assert!(contents.contains("\"msg\":\"test.span\""));
+        assert!(contents.contains("\"flow\":4242"));
+        assert!(contents.contains("\"kind\":\"span\""));
+        assert!(contents.contains("\"durNs\":"));
 
         CATEGORY_LEVELS[DevLogCategory::Preview as usize].store(0, Ordering::Relaxed);
     }

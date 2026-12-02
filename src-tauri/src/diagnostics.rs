@@ -1,8 +1,31 @@
 pub mod crash_handler;
 #[cfg(any(debug_assertions, feature = "devlog"))]
 pub mod dev_log;
-#[cfg(any(debug_assertions, feature = "devlog"))]
 pub mod dev_log_categories;
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog_flow {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog_dyn {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dspan {
+    ($($tt:tt)*) => { () };
+}
 
 pub use crash_handler::NativeCrashReport;
 

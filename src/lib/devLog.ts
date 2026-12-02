@@ -46,6 +46,7 @@ interface DevLogSingleton {
   offsetNs: number;
   rttNs: number;
   seq: number;
+  flowSeq: number;
   dropped: number;
   queue: PendingJsEvent[];
   flushTimer: ReturnType<typeof setTimeout> | null;
@@ -68,6 +69,7 @@ function getSingleton(): DevLogSingleton {
       offsetNs: 0,
       rttNs: 0,
       seq: 1,
+      flowSeq: 1,
       dropped: 0,
       queue: [],
       flushTimer: null,
@@ -593,6 +595,102 @@ export function computeWorkerOffsetNs(
   const deltaMs = workerTimeOriginMs - mainTimeOriginMs;
   return mainOffsetNs + Math.round(deltaMs * 1e6);
 }
+
+export interface DevLogSpanHandle {
+  end: (extraFields?: Record<string, unknown>) => void;
+}
+
+const NOOP_SPAN: DevLogSpanHandle = {
+  end: () => {},
+};
+
+export function nextFlowId(): number {
+  if (typeof __DEVLOG__ === "undefined" || !__DEVLOG__) return 0;
+  const s = getSingleton();
+  if (s.disabledByRuntime) return 0;
+  const id = s.flowSeq++;
+  if (s.flowSeq > 0x7fff_ffff) s.flowSeq = 1;
+  return id;
+}
+
+function startSpanImpl(
+  catId: number,
+  lvlId: number,
+  name: string,
+  fields: Record<string, unknown> | undefined,
+  flow: number,
+  file: string,
+  line: number,
+): DevLogSpanHandle {
+  const s = getSingleton();
+  if (s.disabledByRuntime) return NOOP_SPAN;
+  const startMs = performance.now();
+  let ended = false;
+  return {
+    end: (extraFields?: Record<string, unknown>) => {
+      if (ended) return;
+      ended = true;
+      const endMs = performance.now();
+      const durNs = Math.max(0, Math.round((endMs - startMs) * 1e6));
+      const mergedFields = {
+        ...(fields ?? {}),
+        ...(extraFields ?? {}),
+        durNs,
+        kind: "span",
+      };
+      enqueueRaw({
+        rawPerfMs: endMs,
+        catId,
+        lvlId,
+        msg: name,
+        fields: mergedFields,
+        flow,
+        file,
+        line,
+        seq: s.seq++,
+        src: "js",
+        thr: 0,
+      });
+    },
+  };
+}
+
+type DSpanFn = ((
+  category: DevLogCategoryName,
+  name: string,
+  fields?: Record<string, unknown>,
+  flow?: number,
+) => DevLogSpanHandle) & {
+  __start: (
+    catId: number,
+    lvlId: number,
+    name: string,
+    fields: Record<string, unknown> | undefined,
+    flow: number,
+    file: string,
+    line: number,
+  ) => DevLogSpanHandle;
+  __noop: DevLogSpanHandle;
+};
+
+export const dspan: DSpanFn = Object.assign(
+  (
+    category: DevLogCategoryName,
+    name: string,
+    fields?: Record<string, unknown>,
+    flow = 0,
+  ): DevLogSpanHandle => {
+    const catId = DEVLOG_CATEGORIES[category];
+    if (!globalThis.__devlogEnabled?.(catId, DEVLOG_LEVELS.info)) {
+      return NOOP_SPAN;
+    }
+    return startSpanImpl(catId, DEVLOG_LEVELS.info, name, fields, flow, "", 0);
+  },
+  {
+    __start: startSpanImpl,
+    __noop: NOOP_SPAN,
+  },
+);
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {

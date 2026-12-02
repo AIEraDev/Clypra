@@ -132,6 +132,7 @@ import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
+import { dspan, nextFlowId } from "@/lib/devLog";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
@@ -2523,8 +2524,17 @@ export const NativeProgramPreview: React.FC = () => {
               "preview",
             );
           }
+          const flowId = nextFlowId();
+          const frameSpan = dspan(
+            "preview",
+            "preview.frame.total",
+            { frame: request.frameTime.frameIndex },
+            flowId,
+          );
           try {
-            const res = await renderNativeFrame(request);
+            const res = await renderNativeFrame(
+              flowId > 0 ? { ...request, devlogFlow: flowId } : request,
+            );
             if (
               !hasRecordedFirstFrameReceived &&
               (window as any).__clypraProjectOpenRequestedWallMs
@@ -2543,6 +2553,7 @@ export const NativeProgramPreview: React.FC = () => {
             }
             return res;
           } finally {
+            frameSpan.end();
             frontendSpan?.markIpcFinished();
             adaptiveReadbackPolicy.recordReadback(
               performance.now() - readbackStartedAt,

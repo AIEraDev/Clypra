@@ -1073,6 +1073,8 @@ export interface NativeFrameRequest {
   requestedAtMs?: number;
   isScrubbing?: boolean;
   allowKeyframeApprox?: boolean;
+  /** Optional dev-only correlation ID for devlog request-to-paint spans. */
+  devlogFlow?: number;
 }
 
 export type NativeFrameRequestInput = Omit<
