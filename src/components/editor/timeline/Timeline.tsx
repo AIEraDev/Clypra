@@ -970,21 +970,31 @@ export const Timeline: React.FC = () => {
                   // Retrieve clips for this track (O(1) lookup via pre-grouped map)
                   const allTrackClips = clipsByTrack.get(track.id) ?? [];
 
-                  // Viewport windowing: bypass windowing during active drag on this track
-                  // or if any selected clip is on this track (so DOM selection/reveal works).
-                  const bypassWindowing = shouldBypassWindowing(
+                  // Viewport windowing: always filter to the visible window, then
+                  // force-include only the specific dragged/selected clips on this track
+                  // so off-screen clips stay culled even when one clip is selected.
+                  const windowedClips = filterClipsInWindow(
                     allTrackClips,
-                    activeDraggedClipIds,
-                    selectedClipIds,
+                    viewportWindow.windowStart,
+                    viewportWindow.windowEnd,
                   );
-
-                  const trackClips = bypassWindowing
-                    ? allTrackClips
-                    : filterClipsInWindow(
-                        allTrackClips,
-                        viewportWindow.windowStart,
-                        viewportWindow.windowEnd,
-                      );
+                  let trackClips = windowedClips;
+                  if (
+                    activeDraggedClipIds.length > 0 ||
+                    selectedClipIds.length > 0
+                  ) {
+                    const windowedIds = new Set(windowedClips.map((c) => c.id));
+                    const pinnedIds = new Set([
+                      ...activeDraggedClipIds,
+                      ...selectedClipIds,
+                    ]);
+                    const extraPinned = allTrackClips.filter(
+                      (c) => pinnedIds.has(c.id) && !windowedIds.has(c.id),
+                    );
+                    if (extraPinned.length > 0) {
+                      trackClips = [...windowedClips, ...extraPinned];
+                    }
+                  }
 
                   // Memoize dragState prop to prevent inline object creation
                   // Inline object literals break React.memo even when values are unchanged

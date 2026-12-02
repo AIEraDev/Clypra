@@ -123,6 +123,7 @@
     "@fontsource/poppins": "^5.2.7",
     "@fontsource/press-start-2p": "^5.2.7",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@tanstack/react-virtual": "^3.14.31",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-fs": "^2.7.1",
