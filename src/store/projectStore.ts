@@ -26,6 +26,7 @@
 import { create } from "zustand";
 import { platform } from "@/core/platform";
 import { toNativePath } from "@/lib/platform/pathConversion";
+import { useCaptionGenerationStore } from "./captionGenerationStore";
 import type {
   Project,
   CreatorThumbnail,
@@ -1809,6 +1810,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     withProjectTransition(async () => {
       currentLoadId++; // Cancel any active load
       get().clearProjectInitialization();
+
+      // Cancel and reset any in-flight caption transcription so it cannot
+      // finish or leak into a subsequently opened project.
+      const captionGen = useCaptionGenerationStore.getState();
+      if (captionGen.activeJobId || captionGen.status !== "idle") {
+        void captionGen.cancelActiveJob().catch(() => {});
+        captionGen.finishGeneration();
+      }
 
       // Hide the process-global child surface before disposing the session. This
       // is awaited through the same queue used by preview React effects, so an

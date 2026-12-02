@@ -973,7 +973,7 @@ const ClipInner: React.FC<ClipProps> = ({
       onPointerCancel={handlePointerCancel}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
-      className={`absolute h-full ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : "cursor-default"} ${isDragging || isResizing || isBeingShifted ? "transition-none" : "transition-[left] duration-150 ease-out"} focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
+      className={`absolute h-full ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : "cursor-default"} transition-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
       style={{
         left: `${displayLeft}px`,
         width: `${width}px`,

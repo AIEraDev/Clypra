@@ -92,7 +92,7 @@ export function useCaptionsTab() {
     setActiveCaptionTrackId,
     ensureTrackForType,
   } = useTimelineStore();
-  const { project } = useProjectStore();
+  const { project, mediaAssets: storeMediaAssets } = useProjectStore();
   const { execute } = useHistoryStore();
   const { seek } = useTransportControls();
   const { captionSettings, updateModelDownloadState } = useCaptionStore();
@@ -107,7 +107,10 @@ export function useCaptionsTab() {
   } = useCaptionCatalogStore();
 
   // ── Derived / computed values ──────────────────────────────────────────────
-  const mediaAssets = project?.mediaAssets || [];
+  const mediaAssets =
+    storeMediaAssets.length > 0
+      ? storeMediaAssets
+      : project?.mediaAssets || [];
   const canvasWidth = project?.canvasWidth || 1920;
   const canvasHeight = project?.canvasHeight || 1080;
 
@@ -166,6 +169,11 @@ export function useCaptionsTab() {
 
   // ── Error / status state ───────────────────────────────────────────────────
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Clear stale generation errors when the timeline clip selection changes
+  useEffect(() => {
+    setErrorMsg(null);
+  }, [selectedClipIds]);
 
   // NOTE: Whisper job-ID tracking and unmount cancellation live in
   // CaptionGeneratePanel (the panel owns that state and the cleanup effect is
@@ -262,7 +270,6 @@ export function useCaptionsTab() {
       timelineCaptionClips.some((clip) => clip.id === id),
     );
     if (selectedCaptionIds.length === 0) {
-      toast.info("Select a caption clip to apply the style");
       return;
     }
     const targetTrackId = getOrCreateTimelineCaptionTrackId();
@@ -439,25 +446,25 @@ export function useCaptionsTab() {
       // Sync plain-text controls to match this template for seamless round-trip editing
       syncTypographyFromPatch(patch);
 
-      const targetTrackId = getOrCreateTimelineCaptionTrackId();
+      // Re-apply the new style to any caption clips that are already selected.
+      // When no caption clips exist yet the style is still remembered for generation.
       const selectedCaptionIds = selectedClipIds.filter((id) =>
         timelineCaptionClips.some((clip) => clip.id === id),
       );
-      if (selectedCaptionIds.length === 0) {
-        toast.info("Select a caption clip to apply the style");
-        return;
+      if (selectedCaptionIds.length > 0) {
+        const targetTrackId = getOrCreateTimelineCaptionTrackId();
+        execute(
+          new ApplyCaptionTrackStyleCommand(
+            targetTrackId,
+            patch,
+            `Apply Caption Template: ${template.name || template.label || template.id}`,
+            selectedCaptionIds,
+          ),
+        );
+        toast.success(
+          `Applied template: ${template.name || template.label || "Caption Template"}`,
+        );
       }
-      execute(
-        new ApplyCaptionTrackStyleCommand(
-          targetTrackId,
-          patch,
-          `Apply Caption Template: ${template.name || template.label || template.id}`,
-          selectedCaptionIds,
-        ),
-      );
-      toast.success(
-        `Applied template: ${template.name || template.label || "Caption Template"}`,
-      );
     } catch (err: any) {
       console.error("[useCaptionsTab] Failed to apply caption template:", err);
       toast.error(err.message || "Failed to load template payload");
@@ -843,6 +850,10 @@ export function useCaptionsTab() {
     progressSetter("Extracting timeline audio & running Whisper…");
 
     try {
+      const generationProjectId = project?.id ?? null;
+      const isSameProject = () =>
+        useProjectStore.getState().project?.id === generationProjectId;
+
       const pendingCaptionTrack: CaptionTrack =
         activeTrack ?? {
           id: `caption-track-${Date.now()}`,
@@ -864,12 +875,18 @@ export function useCaptionsTab() {
       const generatedTimelineClips: TextClip[] = [];
       let transcribedWordCount = 0;
       let cuesOutsideSelectedRange = 0;
+      let skippedUnreadyAssets = 0;
+      let wasCancelled = false;
+      let lastClipError: string | null = null;
 
       for (const mediaClip of selectedMediaClips) {
         const asset = mediaAssets.find(
           (a) => a.id === (mediaClip as any).mediaId,
         );
-        if (!asset || !asset.path) continue;
+        if (!asset || !asset.path) {
+          skippedUnreadyAssets += 1;
+          continue;
+        }
 
         const jobId = `caption-job-${Date.now()}-${Math.random()
           .toString(36)
@@ -908,6 +925,11 @@ export function useCaptionsTab() {
             language: language === "auto" ? null : language,
             jobId,
           });
+
+          if (!isSameProject()) {
+            wasCancelled = true;
+            break;
+          }
 
           if (!rawSegments || rawSegments.length === 0) continue;
 
@@ -1065,6 +1087,7 @@ export function useCaptionsTab() {
           });
         } catch (clipErr: any) {
           if (clipErr?.type === "Cancelled") {
+            wasCancelled = true;
             toast.info("Transcription cancelled");
             break;
           }
@@ -1072,6 +1095,7 @@ export function useCaptionsTab() {
             typeof clipErr === "string"
               ? clipErr
               : clipErr?.message || clipErr?.type || JSON.stringify(clipErr);
+          lastClipError = clipErrMsg;
           toast.error(`Caption generation failed: ${clipErrMsg}`);
           console.error(
             `[useCaptionsTab] Transcription error for clip ${mediaClip.id}:`,
@@ -1081,6 +1105,10 @@ export function useCaptionsTab() {
           if (unlistenProgress) unlistenProgress();
           activeJobIdSetter(null);
         }
+      }
+
+      if (!isSameProject()) {
+        return;
       }
 
       if (generatedCues.length > 0) {
@@ -1118,6 +1146,14 @@ export function useCaptionsTab() {
           throw genErr;
         }
         setErrorMsg(null);
+      } else if (wasCancelled) {
+        setErrorMsg(null);
+      } else if (lastClipError) {
+        setErrorMsg(`Caption generation failed: ${lastClipError}`);
+      } else if (skippedUnreadyAssets > 0 && transcribedWordCount === 0) {
+        setErrorMsg(
+          "Selected media is still loading or missing a local file path. Please wait a moment and try again.",
+        );
       } else {
         setErrorMsg(
           transcribedWordCount > 0 && cuesOutsideSelectedRange > 0
