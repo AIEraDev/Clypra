@@ -929,5 +929,19 @@ describe("Production Telemetry Collector in Clypra Desktop", () => {
         telemetryCollector.setLastKnownVideoProfile(null);
       }
     });
+
+    it("starts zero background polling timers under fake timers", () => {
+      vi.useFakeTimers();
+      try {
+        telemetryCollector.recordRenderSpan(
+          { decodeUs: 1000, composeUs: 1000, totalTimeUs: 2500 },
+          0,
+          1,
+        );
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

@@ -258,28 +258,6 @@ export function resetSyncMetricsForTests(): void {
   nextSeekHandle = 1;
 }
 
-let flushLoopStarted = false;
-
-export function startSyncMetricsFlushLoop(intervalMs = 5000): void {
-  if (flushLoopStarted || typeof window === "undefined") return;
-  flushLoopStarted = true;
-  window.setInterval(() => {
-    // Use snapshot() (read-only) so this dev console logger does not compete
-    // with perfLogService's takeAndReset() calls that drain the same stats
-    // into the NDJSON session file.
-    const uiDrift = uiPlayheadDrift.snapshot();
-    const paintJitter = playheadPaintJitter.snapshot();
-    const seekLatency = seekUserLatency.snapshot();
-    if (uiDrift.n === 0 && paintJitter.n === 0 && seekLatency.n === 0) return;
-    if (import.meta.env.DEV || isSyncMetricsTraceEnabled()) {
-      console.info("[av-sync][metrics]", {
-        source: "react",
-        ui_drift_avg_ms: Number(uiDrift.avg.toFixed(2)),
-        max_drift_ms: Number(uiDrift.maxAbs.toFixed(2)),
-        paint_jitter_max_ms: Number(paintJitter.maxAbs.toFixed(2)),
-        seek_latency_avg_ms: Number(seekLatency.avg.toFixed(2)),
-        samples: uiDrift.n,
-      });
-    }
-  }, intervalMs);
+export function startSyncMetricsFlushLoop(_intervalMs = 5000): void {
+  // Background polling loop retired in Phase 0; use getSyncMetricsSnapshot() on demand.
 }

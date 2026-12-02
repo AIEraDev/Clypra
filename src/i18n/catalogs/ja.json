@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "別のフィードバックを送信",
   "media.contextMenu.openFileLocation": "ファイルの場所を開く",
   "media.contextMenu.relinkMedia": "メディアを再リンク...",
-  "media.contextMenu.renameTitle": "メディア名を変更"
+  "media.contextMenu.renameTitle": "メディア名を変更",
+  "settings.diagnostics.generateReport": "診断レポートを生成"
 }

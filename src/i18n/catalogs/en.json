@@ -259,7 +259,7 @@
   "properties.tabs.transform": "Transform",
   "audio.clip_exceeds_memory_limit": "Audio clip is too long for playback. Split the clip on the timeline into shorter sections to enable playback.",
   "audio.clip_decode_failed": "Failed to decode audio clip: {{error}}",
-  "settings.diagnostics.telemetryDescription": "Clypra collects anonymous performance telemetry (frame timing, GPU hardware class, decode latency) to improve stability across platforms. No personal data, filenames, or media contents are ever transmitted.",
+  "settings.diagnostics.telemetryDescription": "Clypra can snapshot anonymous performance diagnostics (frame timing, GPU hardware class, decode latency) on demand when you generate a report or submit feedback. No personal data, filenames, or media contents are ever included.",
   "settings.diagnostics.shareAnonymousDiagnostics": "Share anonymous performance diagnostics",
   "settings.diagnostics.consentWithInstallIdNotice": "When enabled, a randomized anonymous install ID is stored locally to deduplicate telemetry without tracking your identity.",
   "settings.diagnostics.sessionIdLabel": "Session ID",
@@ -274,7 +274,7 @@
   "settings.diagnostics.sessionIdUnavailable": "Unavailable until a desktop session is open",
   "settings.diagnostics.deletionRequest": "To request deletion, include this Session ID in a GitHub issue titled Telemetry deletion request.",
   "telemetry.consent.title": "Help improve Clypra",
-  "telemetry.consent.body": "Clypra sends anonymous performance and error reports to help us find and fix bugs. No project names, file paths, or media are sent.",
+  "telemetry.consent.body": "Clypra can attach an anonymous performance and error snapshot when you submit feedback or generate a diagnostic report. No project names, file paths, or media are sent.",
   "telemetry.consent.whatIsSent": "What is sent",
   "telemetry.consent.whatIsSentDetails": "Session ID, app version, performance measurements, bounded error details, and hardware and driver information.",
   "telemetry.consent.keepSharing": "Keep sharing",
@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "Send More Feedback",
   "media.contextMenu.openFileLocation": "Open File Location",
   "media.contextMenu.relinkMedia": "Relink Media...",
-  "media.contextMenu.renameTitle": "Rename Media"
+  "media.contextMenu.renameTitle": "Rename Media",
+  "settings.diagnostics.generateReport": "Generate diagnostic report"
 }

@@ -1879,7 +1879,6 @@ class CompositionWindowAccumulator {
 
 class TelemetryCollector {
   private queue: TelemetryEvent[] = [];
-  private flushTimer: ReturnType<typeof setInterval> | null = null;
   private flushInFlight: Promise<boolean> | null = null;
   private cachedHardware: TelemetryHardwareContext | null = null;
   private isEnabled: boolean = true;
@@ -4082,14 +4081,7 @@ class TelemetryCollector {
   }
 
   private startFlushTimer(): void {
-    if (this.flushTimer) clearInterval(this.flushTimer);
-    this.flushTimer = setInterval(() => {
-      this.flushRollupIfPending();
-      this.flushTextWindowsIfPending();
-      this.flushStickerWindowsIfPending();
-      this.flushCompositionWindowsIfPending();
-      this.flush();
-    }, FLUSH_INTERVAL_MS);
+    // Background polling timer retired in Phase 0; flush() runs on demand.
   }
 
   /**
@@ -4148,10 +4140,7 @@ class TelemetryCollector {
   }
 
   public dispose(): void {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = null;
-    }
+    // No background timers to clear.
   }
 }
 

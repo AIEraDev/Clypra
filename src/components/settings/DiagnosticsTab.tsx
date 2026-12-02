@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
-import { PerfLogService, perfLogService } from "@/services/perfLogService";
+import { PerfLogService, perfLogService, type DiagnosticReport } from "@/services/perfLogService";
 import { SettingRow } from "./SettingRow";
 import { ToggleSwitch } from "./ToggleSwitch";
 
@@ -9,6 +9,18 @@ export const DiagnosticsTab: React.FC = () => {
   const { t } = useI18n();
   const [enabled, setEnabled] = useState(() => PerfLogService.isTelemetryUploadEnabledStatic());
   const [busy, setBusy] = useState(false);
+  const [reportJson, setReportJson] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  const handleGenerateReport = async () => {
+    setGenerating(true);
+    try {
+      const report: DiagnosticReport = await perfLogService.generateDiagnosticReport();
+      setReportJson(JSON.stringify(report, null, 2));
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const handleChange = async (nextEnabled: boolean) => {
     setBusy(true);
@@ -76,6 +88,21 @@ export const DiagnosticsTab: React.FC = () => {
         <p className="mt-3 text-[11px] leading-5 text-text-muted">
           {t("settings.diagnostics.deletionRequest")}
         </p>
+        <div className="mt-4">
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => void handleGenerateReport()}
+            className="rounded-md bg-accent-primary/15 px-3 py-1.5 text-xs font-medium text-accent-primary hover:bg-accent-primary/25 disabled:opacity-50"
+          >
+            {generating ? "..." : t("settings.diagnostics.generateReport")}
+          </button>
+          {reportJson && (
+            <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-surface-base p-2.5 font-mono text-[11px] text-text-muted">
+              {reportJson}
+            </pre>
+          )}
+        </div>
       </section>
     </div>
   );

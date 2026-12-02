@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "再傳送一則回饋",
   "media.contextMenu.openFileLocation": "開啟檔案位置",
   "media.contextMenu.relinkMedia": "重新連結媒體...",
-  "media.contextMenu.renameTitle": "重新命名媒體"
+  "media.contextMenu.renameTitle": "重新命名媒體",
+  "settings.diagnostics.generateReport": "產生診斷報告"
 }
