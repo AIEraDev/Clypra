@@ -15,6 +15,12 @@ custom-protocol = ["tauri/custom-protocol"]
 # Development-only deterministic native preview scenario driver. Release
 # artifacts intentionally omit this feature.
 perf-driver = []
+# Development-only lock-free tracing logger. Release builds omit this feature.
+devlog = []
+
+[profile.profiling]
+inherits = "release"
+debug = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "levels": [
+    { "id": 0, "name": "off" },
+    { "id": 1, "name": "error" },
+    { "id": 2, "name": "warn" },
+    { "id": 3, "name": "info" },
+    { "id": 4, "name": "debug" },
+    { "id": 5, "name": "trace" }
+  ],
+  "categories": [
+    { "id": 0, "name": "general", "rustVariant": "General", "defaultLevel": "info" },
+    { "id": 1, "name": "preview", "rustVariant": "Preview", "defaultLevel": "info" },
+    { "id": 2, "name": "decode", "rustVariant": "Decode", "defaultLevel": "info" },
+    { "id": 3, "name": "audio", "rustVariant": "Audio", "defaultLevel": "info" },
+    { "id": 4, "name": "timeline", "rustVariant": "Timeline", "defaultLevel": "info" },
+    { "id": 5, "name": "text", "rustVariant": "Text", "defaultLevel": "info" },
+    { "id": 6, "name": "ipc", "rustVariant": "Ipc", "defaultLevel": "info" },
+    { "id": 7, "name": "export", "rustVariant": "Export", "defaultLevel": "info" },
+    { "id": 8, "name": "process", "rustVariant": "Process", "defaultLevel": "info" },
+    { "id": 9, "name": "console", "rustVariant": "Console", "defaultLevel": "info" },
+    { "id": 10, "name": "devlog", "rustVariant": "Devlog", "defaultLevel": "info" }
+  ]
+}
