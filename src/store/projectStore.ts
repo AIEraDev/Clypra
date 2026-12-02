@@ -1009,9 +1009,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
         lastPersistedSnapshot = null;
         lastPersistedProjectId = project.id;
-        const normalizedAssets = (effectivePayload?.mediaAssets ?? []).map(
-          normalizeMediaAsset,
-        );
+        const rawAssets: MediaAsset[] =
+          effectivePayload?.mediaAssets ??
+          (effectivePayload as { media_assets?: MediaAsset[] } | undefined)
+            ?.media_assets ??
+          [];
+        const normalizedAssets = rawAssets.map(normalizeMediaAsset);
         set({
           project,
           mediaAssets: normalizedAssets,
@@ -1181,7 +1184,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         markSubSpan("s2_hydrate_phase4_runtime_session", tSession);
 
         // ═══════════════════════════════════════════════════════════════════════════════
-        // PHASE 5: Prewarm Video Decoders (required before opening)
+        // PHASE 5: Prewarm Video Decoders (best effort, off the open barrier)
         // ═══════════════════════════════════════════════════════════════════════════════
         const tDecoders = performance.now();
         get().updateProjectInitialization(
@@ -1206,9 +1209,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
                 }
               }
             }
-            // This is part of the open barrier so first play cannot compete
-            // with native decoder initialization.
-            await prewarmDecoders([...new Set([...videoPaths, ...streamKeys])]);
+            // Decoder prewarm is deliberately not part of the open barrier.
+            // On large projects the native actor can spend seconds creating a
+            // stream decoder for every clip before the editor becomes usable.
+            // The media pool continues warming the active/look-ahead clips,
+            // while this best-effort pass fills the persistent decoder pool.
+            void prewarmDecoders([...new Set([...videoPaths, ...streamKeys])]);
           }
         } catch (err) {
           // The platform helper already degrades safely; keep opening if the
@@ -1829,14 +1835,23 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
       });
 
-      // Cancel the debounce, then always flush the latest in-memory state. This
-      // is intentionally independent of the auto-save preference and timer.
+      // Cancel the debounce. A clean project has already been persisted; doing
+      // a full serialization on every close made large projects feel stuck
+      // even when the user had not changed anything.
       if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
       }
 
-      if (get().project) {
+      const stateBeforeClose = get();
+      const needsSave = Boolean(
+        stateBeforeClose.project &&
+        (stateBeforeClose.isDirty ||
+          crashRecoveryTimer !== null ||
+          accumulatedOpfsPatches.length > 0),
+      );
+
+      if (needsSave) {
         try {
           await get().saveCurrentProject();
           get().showToast("Project saved");
