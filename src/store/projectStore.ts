@@ -1844,12 +1844,48 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       }
 
       const stateBeforeClose = get();
-      const needsSave = Boolean(
+      let needsSave = Boolean(
         stateBeforeClose.project &&
         (stateBeforeClose.isDirty ||
           crashRecoveryTimer !== null ||
           accumulatedOpfsPatches.length > 0),
       );
+
+      // Refresh the canonical poster thumbnail from the live program preview
+      // first frame BEFORE disposing the native runtime or persisting.
+      if (stateBeforeClose.project && (needsSave || !stateBeforeClose.project.thumbnail)) {
+        try {
+          const { useTimelineStore } = await import("./timelineStore");
+          const tl = useTimelineStore.getState();
+          const hasVisualClip = tl.clips.some((c) => {
+            const kind = c.kind || (c as { type?: string }).type;
+            return kind === "video" || kind === "image" || kind === "sticker" || kind === "text";
+          });
+          if (hasVisualClip) {
+            const { projectThumbnailService } =
+              await import("@/core/thumbnails/ProjectThumbnailService");
+            const thumb = await Promise.race([
+              projectThumbnailService.generateThumbnail(stateBeforeClose.project, {
+                tracks: tl.tracks,
+                clips: tl.clips,
+                transitions: tl.transitions,
+                mediaAssets: stateBeforeClose.mediaAssets,
+                epoch: tl.epoch,
+              }),
+              new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1500)),
+            ]);
+            if (thumb && thumb !== stateBeforeClose.project.thumbnail) {
+              get().setProjectThumbnail(thumb);
+              needsSave = true;
+            }
+          } else if (stateBeforeClose.project.thumbnail) {
+            get().setProjectThumbnail("");
+            needsSave = true;
+          }
+        } catch (thumbErr) {
+          console.warn("[projectStore] Close thumbnail refresh failed:", thumbErr);
+        }
+      }
 
       if (needsSave) {
         try {
