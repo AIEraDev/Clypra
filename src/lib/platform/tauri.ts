@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AudioFadeCurve, DensityLevel, ThumbnailTile } from "../../types";
 import type { ColdStartReport } from "../../services/telemetryCollector";
 import { toNativePath } from "./pathConversion";
+import { dspan } from "@/lib/devLog";
 import type {
   NativeFrameRequest,
   NativeFrameServiceStats,
@@ -412,7 +413,20 @@ export async function renderNativeFrame(
       })),
     },
   };
-  return invoke<ArrayBuffer>("render_native_frame", { request: nativeRequest });
+  const ipcSpan = dspan(
+    "preview",
+    "preview.ipc.render_native_frame",
+    { frame: request.frameTime.frameIndex },
+    request.devlogFlow ?? 0,
+  );
+  try {
+    return await invoke<ArrayBuffer>("render_native_frame", {
+      request: nativeRequest,
+      ...(request.devlogFlow ? { devlogFlow: request.devlogFlow } : {}),
+    });
+  } finally {
+    ipcSpan.end();
+  }
 }
 
 /**

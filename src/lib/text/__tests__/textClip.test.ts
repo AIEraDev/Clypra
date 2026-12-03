@@ -250,5 +250,36 @@ describe("Text Clip Utilities", () => {
       expect(clip.width).toBeGreaterThan(0);
       expect(clip.height).toBeGreaterThan(0);
     });
+
+    it("fits short caption transform bounds while preserving the safe width cap for long captions", () => {
+      const short = createTextClip({
+        trackId: "track-caption-1",
+        startTime: 0,
+        duration: 4,
+        text: "LOOK AT",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        fontFamily: "Inter",
+        fontSize: 48,
+        textRole: "caption",
+        position: "bottom",
+      });
+      const long = createTextClip({
+        trackId: "track-caption-1",
+        startTime: 0,
+        duration: 4,
+        text: "This is an extremely long subtitle string designed to exceed the caption wrap safe area boundaries on a typical preview screen size.",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        fontFamily: "Inter",
+        fontSize: 48,
+        textRole: "caption",
+        position: "bottom",
+      });
+
+      expect(short.width).toBeLessThan(1920 * 0.95);
+      expect(short.x).toBeCloseTo((1920 - short.width) / 2, 0);
+      expect(long.width).toBeLessThanOrEqual(1920 * 0.95);
+    });
   });
 });

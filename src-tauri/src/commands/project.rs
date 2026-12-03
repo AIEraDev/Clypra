@@ -275,71 +275,85 @@ pub fn load_project(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn get_recent_projects(app: tauri::AppHandle) -> Result<Vec<RecentProjectEntry>, String> {
+pub async fn get_recent_projects(app: tauri::AppHandle) -> Result<Vec<RecentProjectEntry>, String> {
     let projects_dir = get_projects_dir(&app)?;
-    let mut projects = Vec::new();
-    // Measure the full cost of reading + deserializing every project JSON so
-    // cold-start telemetry can surface the O(projects × clips) parse cost.
-    let parse_started = Instant::now();
+    tokio::task::spawn_blocking(move || {
+        let mut projects = Vec::new();
+        // Measure the full cost of reading + deserializing every project JSON so
+        // cold-start telemetry can surface the O(projects × clips) parse cost.
+        let parse_started = Instant::now();
 
-    for entry in
-        fs::read_dir(&projects_dir).map_err(|e| format!("Failed to read projects: {}", e))?
-    {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-            continue;
+        for entry in
+            fs::read_dir(&projects_dir).map_err(|e| format!("Failed to read projects: {}", e))?
+        {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(_) => continue,
+            };
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let id = path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("unknown")
+                .to_string();
+            let backup = path.with_extension("json.bak");
+            let path_string = path.to_string_lossy().to_string();
+            let backup_path = backup.to_string_lossy().to_string();
+            let backup_available = backup.exists();
+
+            match fs::read_to_string(&path).and_then(|content| {
+                serde_json::from_str::<Project>(&content)
+                    .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+            }) {
+                Ok(mut project) => {
+                    // LaunchScreen only needs project metadata/thumbnail; clearing heavy
+                    // timeline/asset arrays avoids serializing 100+ MB over IPC on close.
+                    project.tracks.clear();
+                    project.clips.clear();
+                    project.transitions.clear();
+                    project.gaps.clear();
+                    project.markers.clear();
+                    project.media_assets.clear();
+                    projects.push(RecentProjectEntry {
+                        kind: "ready".into(),
+                        id: project.id.clone(),
+                        name: Some(project.name.clone()),
+                        modified_at: Some(project.modified_at),
+                        path: path_string,
+                        backup_path,
+                        backup_available,
+                        project: Some(project),
+                        error: None,
+                    });
+                }
+                Err(error) => projects.push(RecentProjectEntry {
+                    kind: "unreadable".into(),
+                    id,
+                    name: None,
+                    path: path_string,
+                    backup_path,
+                    backup_available,
+                    modified_at: None,
+                    project: None,
+                    error: Some(error.to_string()),
+                }),
+            }
         }
-        let id = path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("unknown")
-            .to_string();
-        let backup = path.with_extension("json.bak");
-        let path_string = path.to_string_lossy().to_string();
-        let backup_path = backup.to_string_lossy().to_string();
-        let backup_available = backup.exists();
 
-        match fs::read_to_string(&path).and_then(|content| {
-            serde_json::from_str::<Project>(&content)
-                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-        }) {
-            Ok(project) => projects.push(RecentProjectEntry {
-                kind: "ready".into(),
-                id: project.id.clone(),
-                name: Some(project.name.clone()),
-                modified_at: Some(project.modified_at),
-                path: path_string,
-                backup_path,
-                backup_available,
-                project: Some(project),
-                error: None,
-            }),
-            Err(error) => projects.push(RecentProjectEntry {
-                kind: "unreadable".into(),
-                id,
-                name: None,
-                path: path_string,
-                backup_path,
-                backup_available,
-                modified_at: None,
-                project: None,
-                error: Some(error.to_string()),
-            }),
-        }
-    }
-
-    let parse_work_us = parse_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
-    crate::cold_start::record_span(
-        "c0_recent_projects_parse",
-        parse_started,
-        parse_work_us,
-        false,
-    );
-    Ok(dedupe_recent_project_entries(projects, &projects_dir))
+        let parse_work_us = parse_started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        crate::cold_start::record_span(
+            "c0_recent_projects_parse",
+            parse_started,
+            parse_work_us,
+            false,
+        );
+        Ok(dedupe_recent_project_entries(projects, &projects_dir))
+    })
+    .await
+    .map_err(|e| format!("Failed to join get_recent_projects task: {e}"))?
 }
 
 const MAX_PROJECT_NAME_LENGTH: usize = 64;

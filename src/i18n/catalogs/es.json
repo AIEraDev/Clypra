@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "Enviar más comentarios",
   "media.contextMenu.openFileLocation": "Abrir ubicación del archivo",
   "media.contextMenu.relinkMedia": "Volver a vincular medios...",
-  "media.contextMenu.renameTitle": "Renombrar medio"
+  "media.contextMenu.renameTitle": "Renombrar medio",
+  "settings.diagnostics.generateReport": "Generar informe de diagnóstico"
 }

@@ -26,6 +26,7 @@
 import { create } from "zustand";
 import { platform } from "@/core/platform";
 import { toNativePath } from "@/lib/platform/pathConversion";
+import { useCaptionGenerationStore } from "./captionGenerationStore";
 import type {
   Project,
   CreatorThumbnail,
@@ -1008,9 +1009,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
         lastPersistedSnapshot = null;
         lastPersistedProjectId = project.id;
-        const normalizedAssets = (effectivePayload?.mediaAssets ?? []).map(
-          normalizeMediaAsset,
-        );
+        const rawAssets: MediaAsset[] =
+          effectivePayload?.mediaAssets ??
+          (effectivePayload as { media_assets?: MediaAsset[] } | undefined)
+            ?.media_assets ??
+          [];
+        const normalizedAssets = rawAssets.map(normalizeMediaAsset);
         set({
           project,
           mediaAssets: normalizedAssets,
@@ -1180,7 +1184,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         markSubSpan("s2_hydrate_phase4_runtime_session", tSession);
 
         // ═══════════════════════════════════════════════════════════════════════════════
-        // PHASE 5: Prewarm Video Decoders (required before opening)
+        // PHASE 5: Prewarm Video Decoders (best effort, off the open barrier)
         // ═══════════════════════════════════════════════════════════════════════════════
         const tDecoders = performance.now();
         get().updateProjectInitialization(
@@ -1205,9 +1209,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
                 }
               }
             }
-            // This is part of the open barrier so first play cannot compete
-            // with native decoder initialization.
-            await prewarmDecoders([...new Set([...videoPaths, ...streamKeys])]);
+            // Decoder prewarm is deliberately not part of the open barrier.
+            // On large projects the native actor can spend seconds creating a
+            // stream decoder for every clip before the editor becomes usable.
+            // The media pool continues warming the active/look-ahead clips,
+            // while this best-effort pass fills the persistent decoder pool.
+            void prewarmDecoders([...new Set([...videoPaths, ...streamKeys])]);
           }
         } catch (err) {
           // The platform helper already degrades safely; keep opening if the
@@ -1810,6 +1817,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       currentLoadId++; // Cancel any active load
       get().clearProjectInitialization();
 
+      // Cancel and reset any in-flight caption transcription so it cannot
+      // finish or leak into a subsequently opened project.
+      const captionGen = useCaptionGenerationStore.getState();
+      if (captionGen.activeJobId || captionGen.status !== "idle") {
+        void captionGen.cancelActiveJob().catch(() => {});
+        captionGen.finishGeneration();
+      }
+
       // Hide the process-global child surface before disposing the session. This
       // is awaited through the same queue used by preview React effects, so an
       // old unmount cannot hide a surface belonging to the next project.
@@ -1820,14 +1835,59 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
       });
 
-      // Cancel the debounce, then always flush the latest in-memory state. This
-      // is intentionally independent of the auto-save preference and timer.
+      // Cancel the debounce. A clean project has already been persisted; doing
+      // a full serialization on every close made large projects feel stuck
+      // even when the user had not changed anything.
       if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
       }
 
-      if (get().project) {
+      const stateBeforeClose = get();
+      let needsSave = Boolean(
+        stateBeforeClose.project &&
+        (stateBeforeClose.isDirty ||
+          crashRecoveryTimer !== null ||
+          accumulatedOpfsPatches.length > 0),
+      );
+
+      // Refresh the canonical poster thumbnail from the live program preview
+      // first frame BEFORE disposing the native runtime or persisting.
+      if (stateBeforeClose.project && (needsSave || !stateBeforeClose.project.thumbnail)) {
+        try {
+          const { useTimelineStore } = await import("./timelineStore");
+          const tl = useTimelineStore.getState();
+          const hasVisualClip = tl.clips.some((c) => {
+            const kind = c.kind || (c as { type?: string }).type;
+            return kind === "video" || kind === "image" || kind === "sticker" || kind === "text";
+          });
+          if (hasVisualClip) {
+            const { projectThumbnailService } =
+              await import("@/core/thumbnails/ProjectThumbnailService");
+            const thumb = await Promise.race([
+              projectThumbnailService.generateThumbnail(stateBeforeClose.project, {
+                tracks: tl.tracks,
+                clips: tl.clips,
+                transitions: tl.transitions,
+                mediaAssets: stateBeforeClose.mediaAssets,
+                epoch: tl.epoch,
+              }),
+              new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1500)),
+            ]);
+            if (thumb && thumb !== stateBeforeClose.project.thumbnail) {
+              get().setProjectThumbnail(thumb);
+              needsSave = true;
+            }
+          } else if (stateBeforeClose.project.thumbnail) {
+            get().setProjectThumbnail("");
+            needsSave = true;
+          }
+        } catch (thumbErr) {
+          console.warn("[projectStore] Close thumbnail refresh failed:", thumbErr);
+        }
+      }
+
+      if (needsSave) {
         try {
           await get().saveCurrentProject();
           get().showToast("Project saved");

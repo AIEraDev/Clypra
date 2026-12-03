@@ -107,7 +107,7 @@ export function useTauriFullscreen(): UseTauriFullscreenReturn {
 
     // Poll every 500ms to detect changes from native controls
     // (macOS green button, Windows F11, etc.)
-    pollInterval = setInterval(pollFullscreenState, 500);
+    pollInterval = window.setInterval(pollFullscreenState, 500);
 
     return () => {
       mounted = false;

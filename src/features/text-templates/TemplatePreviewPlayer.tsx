@@ -77,6 +77,20 @@ export const TemplatePreviewPlayer = forwardRef<TemplatePreviewPlayerHandle, Tem
 
     const requestRef = useRef<number | null>(null);
     const previousTimeRef = useRef<number | null>(null);
+    const currentTimeRef = useRef(0);
+    const speedRef = useRef(speed);
+    const loopRef = useRef(loop);
+    const templateRef = useRef(template);
+    const artifactRef = useRef(artifact);
+
+    // Keep the animation loop stable. Recreating it on every currentTime
+    // update used to cancel and restart requestAnimationFrame once per frame,
+    // which made canvas template previews unnecessarily expensive.
+    currentTimeRef.current = currentTime;
+    speedRef.current = speed;
+    loopRef.current = loop;
+    templateRef.current = template;
+    artifactRef.current = artifact;
 
     const onReadyRef = useRef(onReady);
     const onCompleteRef = useRef(onComplete);
@@ -440,25 +454,29 @@ function computeTemplateContentBounds(
       onFrameChangeRef.current?.(currentFrame, totalFrames);
     }, [resolvedMode, template, currentTime, fitToContent, fontsReady, rendererCompatibility.compatible]);
 
-    const tick = (timestamp: number) => {
-      if (previousTimeRef.current !== null && template) {
+    const tick = React.useCallback((timestamp: number) => {
+      const currentTemplate = templateRef.current;
+      if (previousTimeRef.current !== null && currentTemplate) {
         const elapsed = (timestamp - previousTimeRef.current) / 1000;
-        const nextTime = currentTime + elapsed * speed;
+        const nextTime = currentTimeRef.current + elapsed * speedRef.current;
+        const duration = artifactRef.current?.timing.duration || currentTemplate.duration || 4;
         
-        if (nextTime >= (artifact?.timing.duration || template.duration || 4)) {
-          if (loop) {
+        if (nextTime >= duration) {
+          if (loopRef.current) {
+            currentTimeRef.current = 0;
             setCurrentTime(0);
           } else {
             setIsPlaying(false);
             onCompleteRef.current?.();
           }
         } else {
+          currentTimeRef.current = nextTime;
           setCurrentTime(nextTime);
         }
       }
       previousTimeRef.current = timestamp;
       requestRef.current = requestAnimationFrame(tick);
-    };
+    }, []);
 
     useEffect(() => {
       if (resolvedMode !== "canvas") return;
@@ -474,7 +492,7 @@ function computeTemplateContentBounds(
       return () => {
         if (requestRef.current) cancelAnimationFrame(requestRef.current);
       };
-    }, [resolvedMode, isPlaying, currentTime, speed, template]);
+    }, [resolvedMode, isPlaying, tick]);
 
     useEffect(() => {
       if (resolvedMode === "canvas" && template && initialFrame !== undefined) {
@@ -557,6 +575,9 @@ function computeTemplateContentBounds(
           style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           onLoadedData={() => {
             onReadyRef.current?.();
+          }}
+          onError={() => {
+            onErrorRef.current?.(`Unable to load template preview: ${previewUrl}`);
           }}
           onEnded={() => {
             if (!loop) {

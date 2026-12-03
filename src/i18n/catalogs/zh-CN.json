@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "继续发送反馈",
   "media.contextMenu.openFileLocation": "打开文件所在位置",
   "media.contextMenu.relinkMedia": "重新链接媒体...",
-  "media.contextMenu.renameTitle": "重命名媒体"
+  "media.contextMenu.renameTitle": "重命名媒体",
+  "settings.diagnostics.generateReport": "生成诊断报告"
 }

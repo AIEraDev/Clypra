@@ -1,10 +1,11 @@
 import type { TemplateDefinition } from "../types";
 import type { TextTemplateArtifact } from "@clypra-studio/engine";
+import { getApiBaseUrl } from "@/lib/api";
 
 const DB_NAME = "clypra_text_templates";
-const DB_VERSION = 1;
-const STORE_NAME = "entries-v1";
-const CACHE_VERSION = "v1";
+const DB_VERSION = 2;
+const STORE_NAME = "entries-v2";
+const CACHE_VERSION = "v2";
 const MAX_ENTRIES = 100;
 const MAX_MEMORY_ENTRIES = 40;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
@@ -82,7 +83,11 @@ export class TextTemplatePersistentCache {
   }
 
   private key(category: string, id: string, revisionId?: string): string {
-    return `${category}:${id}:${revisionId || "latest"}`;
+    // The same desktop profile can run against production, a local Wrangler
+    // worker, or a staging worker. Never let a payload from one API appear in
+    // another environment's catalog.
+    const apiNamespace = getApiBaseUrl().replace(/\/+$/, "");
+    return `${apiNamespace}:${category}:${id}:${revisionId || "latest"}`;
   }
 
   async get(

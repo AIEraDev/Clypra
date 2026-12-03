@@ -773,5 +773,6 @@
   "settings.feedback.success.sendAnother": "Отправить ещё отзыв",
   "media.contextMenu.openFileLocation": "Открыть расположение файла",
   "media.contextMenu.relinkMedia": "Пересвязать медиа...",
-  "media.contextMenu.renameTitle": "Переименовать медиа"
+  "media.contextMenu.renameTitle": "Переименовать медиа",
+  "settings.diagnostics.generateReport": "Создать отчёт диагностики"
 }

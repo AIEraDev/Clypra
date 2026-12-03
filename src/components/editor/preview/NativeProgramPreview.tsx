@@ -132,6 +132,7 @@ import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
+import { dspan, nextFlowId } from "@/lib/devLog";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
@@ -2523,8 +2524,17 @@ export const NativeProgramPreview: React.FC = () => {
               "preview",
             );
           }
+          const flowId = nextFlowId();
+          const frameSpan = dspan(
+            "preview",
+            "preview.frame.total",
+            { frame: request.frameTime.frameIndex },
+            flowId,
+          );
           try {
-            const res = await renderNativeFrame(request);
+            const res = await renderNativeFrame(
+              flowId > 0 ? { ...request, devlogFlow: flowId } : request,
+            );
             if (
               !hasRecordedFirstFrameReceived &&
               (window as any).__clypraProjectOpenRequestedWallMs
@@ -2543,6 +2553,7 @@ export const NativeProgramPreview: React.FC = () => {
             }
             return res;
           } finally {
+            frameSpan.end();
             frontendSpan?.markIpcFinished();
             adaptiveReadbackPolicy.recordReadback(
               performance.now() - readbackStartedAt,
@@ -6013,7 +6024,7 @@ export const NativeProgramPreview: React.FC = () => {
       data-preview-space="program"
       className="flex-1 bg-surface-workspace flex flex-col min-h-0 border-l border-t border-border-default/60"
     >
-      <div className="flex-1 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
+      <div className="flex-1 flex items-center justify-center overflow-visible bg-surface-workspace relative">
         {import.meta.env.DEV && nativeSurfaceError && (
           <div className="absolute top-3 left-3 z-40 px-2.5 py-1 rounded bg-danger/20 border border-danger/40 text-[11px] text-danger font-medium pointer-events-none">
             Preview surface unavailable: {nativeSurfaceError}
@@ -6045,7 +6056,7 @@ export const NativeProgramPreview: React.FC = () => {
           ref={previewContainerCallback}
           onPointerDownCapture={handlePreviewPointerDownCapture}
           className={cn(
-            "w-full h-full flex items-center justify-center relative z-10 overflow-hidden",
+            "w-full h-full flex items-center justify-center relative z-10 overflow-visible",
             isPanning && "cursor-grabbing",
             spacePressed && !isPanning && "cursor-grab",
           )}

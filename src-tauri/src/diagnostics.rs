@@ -1,12 +1,33 @@
 pub mod crash_handler;
-pub mod perf_log;
+#[cfg(any(debug_assertions, feature = "devlog"))]
+pub mod dev_log;
+pub mod dev_log_categories;
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog_flow {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dlog_dyn {
+    ($($tt:tt)*) => { () };
+}
+
+#[cfg(not(any(debug_assertions, feature = "devlog")))]
+#[macro_export]
+macro_rules! dspan {
+    ($($tt:tt)*) => { () };
+}
 
 pub use crash_handler::NativeCrashReport;
-pub use perf_log::{
-    append_perf_log_entries, close_perf_log_session, delete_pending_perf_logs, list_perf_log_files,
-    mark_perf_log_uploaded, open_perf_log_session, purge_perf_logs, read_perf_log_file,
-    upload_pending_perf_logs, upload_perf_log_session,
-};
 
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -40,6 +61,12 @@ pub fn app_handle() -> Option<&'static AppHandle> {
 pub fn initialize(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     if let Ok(app_data_dir) = app.path().app_data_dir() {
+        let legacy_perf_logs = app_data_dir.join("perf_logs");
+        if legacy_perf_logs.exists() {
+            let _ = std::fs::remove_dir_all(&legacy_perf_logs);
+        }
+        #[cfg(any(debug_assertions, feature = "devlog"))]
+        dev_log::init(app_data_dir.clone());
         crash_handler::install_panic_hook(app_data_dir);
     }
 }

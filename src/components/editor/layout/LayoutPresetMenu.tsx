@@ -4,6 +4,7 @@ import { LayoutGrid, Check } from "lucide-react";
 import { useSettingsStore, type LayoutPreset } from "@/store/settingsStore";
 import { useUIStore } from "@/store/uiStore";
 import { useClickOutside } from "@/hooks";
+import { useTransportControls } from "@/hooks/usePlaybackClock";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 import {
   forceRepaintNativeProgramPreview,
@@ -31,6 +32,7 @@ export const LayoutPresetMenu: React.FC = () => {
   const setLayoutPreset = useSettingsStore((s) => s.setLayoutPreset);
   const registerOverlay = useUIStore((s) => s.registerOverlay);
   const unregisterOverlay = useUIStore((s) => s.unregisterOverlay);
+  const { pause } = useTransportControls();
 
   // Calculate fixed position from button bounding rect so the dropdown
   // escapes all parent overflow:hidden / stacking contexts.
@@ -52,18 +54,27 @@ export const LayoutPresetMenu: React.FC = () => {
   useEffect(() => {
     if (isOpen) {
       registerOverlay("layout-preset-menu");
+      // A layout change can move or recreate the preview surface while the
+      // native renderer still owns its old bounds. Pause before the dropdown
+      // is painted so the stale surface cannot keep presenting frames or
+      // consume pointer input during the transition.
+      pause();
+      void hideNativeSurfaceWhenIdle().catch(() => undefined);
     } else {
       unregisterOverlay("layout-preset-menu");
       // Menu closed — repaint and wake the RAF loop so the native surface
       // re-engages. wakeNativeProgramPreviewRenderLoop() is a no-op when the
       // loop is already running (active playback), and restarts it when idle.
-      forceRepaintNativeProgramPreview();
-      wakeNativeProgramPreviewRenderLoop();
+      const frame = requestAnimationFrame(() => {
+        forceRepaintNativeProgramPreview();
+        wakeNativeProgramPreviewRenderLoop();
+      });
+      return () => cancelAnimationFrame(frame);
     }
     return () => {
       unregisterOverlay("layout-preset-menu");
     };
-  }, [isOpen, registerOverlay, unregisterOverlay]);
+  }, [isOpen, pause, registerOverlay, unregisterOverlay]);
 
   const presets: PresetOption[] = [
     {

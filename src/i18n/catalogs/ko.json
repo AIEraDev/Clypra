@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "추가 피드백 보내기",
   "media.contextMenu.openFileLocation": "파일 위치 열기",
   "media.contextMenu.relinkMedia": "미디어 다시 연결...",
-  "media.contextMenu.renameTitle": "미디어 이름 바꾸기"
+  "media.contextMenu.renameTitle": "미디어 이름 바꾸기",
+  "settings.diagnostics.generateReport": "진단 보고서 생성"
 }

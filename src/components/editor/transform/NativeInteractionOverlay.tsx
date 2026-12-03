@@ -428,8 +428,8 @@ export const NativeInteractionOverlay: React.FC<
       data-transform-overlay="native-interaction"
       className={
         disabled
-          ? "absolute inset-0 z-[10001] pointer-events-none"
-          : "absolute inset-0 z-[10001] pointer-events-auto"
+          ? "absolute inset-0 z-[10001] pointer-events-none overflow-visible"
+          : "absolute inset-0 z-[10001] pointer-events-auto overflow-visible"
       }
       style={{ width: displayWidth, height: displayHeight }}
       onPointerDown={handleSurfacePointerDown}
@@ -440,7 +440,7 @@ export const NativeInteractionOverlay: React.FC<
       {clip && geometry && (
         <div
           data-transform-handle="move"
-          className="absolute pointer-events-auto cursor-move border border-transparent"
+          className="absolute pointer-events-auto cursor-move border border-white/90 shadow-[0_1px_4px_rgba(0,0,0,0.45)] overflow-visible"
           style={{
             left,
             top,
@@ -455,12 +455,17 @@ export const NativeInteractionOverlay: React.FC<
               type="button"
               aria-label={t("properties.transform.title")}
               data-transform-handle={handle.name}
-              className={`absolute pointer-events-auto h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-transparent bg-transparent ${handle.cursorClass}`}
+              className={`absolute pointer-events-auto z-10 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent ${handle.cursorClass}`}
               style={{ left: handle.x, top: handle.y }}
               onPointerDown={(event) =>
                 begin(event, handle.name, clip, geometry)
               }
-            />
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/25 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+              />
+            </button>
           ))}
         </div>
       )}

@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { perfLogService } from "@/services/perfLogService";
 import { Play, Sparkles, Trash2 } from "lucide-react";
 import { ticksToSeconds } from "@/types/captions";
 import { checkSafeZoneCompliance } from "@/lib/captions/safeZone";
@@ -98,6 +100,9 @@ const CaptionCueCard: React.FC<CaptionCueCardProps> = ({
  * Renders the cue count badge, an empty state, and the full list of
  * CaptionCueCard items.
  */
+const ESTIMATED_CUE_HEIGHT = 116;
+const CUE_OVERSCAN = 5;
+
 export const CaptionCueList: React.FC<CaptionCueListProps> = ({
   cues,
   canvasWidth,
@@ -106,6 +111,35 @@ export const CaptionCueList: React.FC<CaptionCueListProps> = ({
   onCueDelete,
   onSeek,
 }) => {
+  const renderStartMs = performance.now();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const virtualizer = useVirtualizer({
+    count: cues.length,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => ESTIMATED_CUE_HEIGHT,
+    overscan: CUE_OVERSCAN,
+  });
+
+  const virtualItems = virtualizer.getVirtualItems();
+
+  useEffect(() => {
+    const renderDurationMs = performance.now() - renderStartMs;
+    if (cues.length > 0 && (renderDurationMs > 8 || cues.length >= 100)) {
+      perfLogService.enqueue({
+        kind: "frontend-rollup",
+        sessionId: perfLogService.getSessionId() ?? "unknown",
+        timestampEpochMs: Date.now(),
+        payload: {
+          event: "caption_cue_list_render",
+          totalCues: cues.length,
+          mountedCues: virtualItems.length,
+          renderDurationMs: Number(renderDurationMs.toFixed(2)),
+        },
+      });
+    }
+  });
+
   return (
     <div className="flex-1 flex flex-col min-h-0 border-t border-border/50">
       {/* Section header */}
@@ -119,7 +153,10 @@ export const CaptionCueList: React.FC<CaptionCueListProps> = ({
       </div>
 
       {/* Scrollable list */}
-      <div className="flex-1 overflow-y-auto scrollbar-thin px-3 pb-3 space-y-2">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto scrollbar-thin px-3 pb-3"
+      >
         {cues.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-10 px-4 rounded-xl border border-dashed border-border/40 text-center">
             <Sparkles className="w-6 h-6 text-accent/60" />
@@ -131,18 +168,43 @@ export const CaptionCueList: React.FC<CaptionCueListProps> = ({
             </p>
           </div>
         ) : (
-          cues.map((cue, index) => (
-            <CaptionCueCard
-              key={cue.id}
-              cue={cue}
-              index={index}
-              canvasWidth={canvasWidth}
-              canvasHeight={canvasHeight}
-              onTextChange={onCueTextChange}
-              onDelete={onCueDelete}
-              onSeek={onSeek}
-            />
-          ))
+          <div
+            style={{
+              height: virtualizer.getTotalSize(),
+              width: "100%",
+              position: "relative",
+            }}
+          >
+            {virtualItems.map((virtualRow) => {
+              const cue = cues[virtualRow.index];
+              if (!cue) return null;
+              return (
+                <div
+                  key={cue.id}
+                  data-index={virtualRow.index}
+                  ref={virtualizer.measureElement}
+                  className="pb-2"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                >
+                  <CaptionCueCard
+                    cue={cue}
+                    index={virtualRow.index}
+                    canvasWidth={canvasWidth}
+                    canvasHeight={canvasHeight}
+                    onTextChange={onCueTextChange}
+                    onDelete={onCueDelete}
+                    onSeek={onSeek}
+                  />
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

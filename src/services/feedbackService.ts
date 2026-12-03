@@ -54,6 +54,9 @@ export async function submitFeedback(
   const appVersion = await getAppVersion().catch(() => "unknown");
   const includeDiagnostics = input.includeDiagnostics ?? true;
   const sessionId = includeDiagnostics ? perfLogService.getSessionId() : null;
+  const diagnosticReport = includeDiagnostics
+    ? await perfLogService.generateDiagnosticReport().catch(() => undefined)
+    : undefined;
 
   const baseUrl = getApiBaseUrl().replace(/\/+$/, "");
   const endpoint = `${baseUrl}/api/v1/feedback`;
@@ -72,6 +75,7 @@ export async function submitFeedback(
       platform: detectPlatformName(),
       locale: input.locale,
       sessionId: sessionId || undefined,
+      diagnosticReport,
     }),
   });
 

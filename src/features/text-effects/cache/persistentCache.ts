@@ -12,6 +12,7 @@
  */
 
 import type { EffectFullDefinition } from "../types/types";
+import { getApiBaseUrl } from "@/lib/api";
 
 const DB_NAME = "clypra_text_effects";
 const DB_VERSION = 2;
@@ -21,7 +22,7 @@ const STORE_NAME = "definitions-v2";
 // Published definitions can change while an effect id stays the same. Bump
 // this whenever the definition contract changes so older serialized defaults
 // cannot survive an editor upgrade and reintroduce stale visual properties.
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 
 interface CachedEffect {
   cacheKey: string;
@@ -138,7 +139,7 @@ class TextEffectPersistentCache {
   async delete(id: string, options: { revisionId?: string; contentHash?: string } = {}): Promise<void> {
     const exactKey = options.revisionId || options.contentHash ? this.makeCacheKey(id, options) : null;
     for (const key of this.memoryCache.keys()) {
-      if (exactKey ? key === exactKey : key.startsWith(`${id}:`)) this.memoryCache.delete(key);
+      if (exactKey ? key === exactKey : key.endsWith(`:${id}:latest`) || key.includes(`:${id}:`)) this.memoryCache.delete(key);
     }
 
     try {
@@ -263,7 +264,8 @@ class TextEffectPersistentCache {
   // ─── Private Helpers ────────────────────────────────────────────
 
   private makeCacheKey(id: string, identity: { revisionId?: string; contentHash?: string } = {}): string {
-    return `${id}:${identity.revisionId ?? (identity.contentHash ? `hash-${identity.contentHash}` : "latest")}`;
+    const apiNamespace = getApiBaseUrl().replace(/\/+$/, "");
+    return `${apiNamespace}:${id}:${identity.revisionId ?? (identity.contentHash ? `hash-${identity.contentHash}` : "latest")}`;
   }
 
   private async getFromIndexedDB(cacheKey: string): Promise<CachedEffect | null> {
@@ -286,7 +288,10 @@ class TextEffectPersistentCache {
     const request = store.index("id").getAll(IDBKeyRange.only(id));
     return new Promise((resolve, reject) => {
       request.onsuccess = () => {
-        const entries = (request.result as CachedEffect[]).sort((a, b) => b.timestamp - a.timestamp);
+        const namespace = `${getApiBaseUrl().replace(/\/+$/, "")}:`;
+        const entries = (request.result as CachedEffect[])
+          .filter((entry) => entry.cacheKey.startsWith(namespace))
+          .sort((a, b) => b.timestamp - a.timestamp);
         resolve(entries[0] || null);
       };
       request.onerror = () => reject(request.error);

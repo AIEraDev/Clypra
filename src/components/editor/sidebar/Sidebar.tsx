@@ -108,6 +108,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
 
   return (
     <div
+      data-preserve-selection="true"
       className={`min-h-0 bg-surface-panel border border-border-default rounded-md flex flex-col overflow-hidden transition-[width] duration-150 ${
         collapsed || width !== undefined ? "shrink-0" : "flex-1 min-w-0"
       } ${className}`}

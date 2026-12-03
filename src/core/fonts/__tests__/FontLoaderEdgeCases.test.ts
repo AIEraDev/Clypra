@@ -10,7 +10,7 @@ const mockFonts = {
 
 // @ts-ignore
 global.document = {
-  fonts: mockFonts,
+  fonts: mockFonts as unknown as FontFaceSet,
 };
 
 describe("FontLoader Edge Cases & Concurrency Invariants", () => {

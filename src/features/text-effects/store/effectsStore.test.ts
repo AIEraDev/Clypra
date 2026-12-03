@@ -4,6 +4,7 @@ import { useEffectsStore } from "./effectsStore";
 import { TextEffectsApi } from "../api/textEffectsApi";
 import { getTextEffectCache } from "../cache/persistentCache";
 import { builtInPresets } from "@clypra-studio/engine";
+import { getApiBaseUrl } from "@/lib/api";
 
 // Mock the persistent cache
 vi.mock("../cache/persistentCache", () => ({
@@ -103,7 +104,7 @@ describe("useEffectsStore", () => {
     expect(state.indexLoading).toBe(false);
     expect(state.indexError).toBeNull();
     expect(state.index["metallic"]).toEqual(mockIndexItems);
-    expect(fetchMock).toHaveBeenCalledWith("https://clypra-worker-api.abdulkabirmusa.com/text-effects/metallic", expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith(`${getApiBaseUrl()}/text-effects/metallic`, expect.any(Object));
   });
 
   test("loadCategory - failure", async () => {
@@ -339,7 +340,7 @@ describe("useEffectsStore", () => {
 
     expect(def).toMatchObject(mockFullDefinition);
     // When an item is in the loaded index, getDefinitionById is called which fetches from API
-    expect(fetchMock).toHaveBeenCalledWith("https://clypra-worker-api.abdulkabirmusa.com/text-effects/metallic/solaris-ink", expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith(`${getApiBaseUrl()}/text-effects/metallic/solaris-ink`, expect.any(Object));
   });
 
   test("fetchDefinitionOnlyById - falls back to category scanning if not in global index", async () => {

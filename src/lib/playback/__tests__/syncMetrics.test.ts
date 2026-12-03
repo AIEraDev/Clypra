@@ -142,4 +142,15 @@ describe("frontend sync metric collection", () => {
       maxAbs: 16,
     });
   });
+
+  it("starts zero background polling timers when startSyncMetricsFlushLoop is called", async () => {
+    const { startSyncMetricsFlushLoop } = await import("../syncMetrics");
+    vi.useFakeTimers();
+    try {
+      startSyncMetricsFlushLoop(5000);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

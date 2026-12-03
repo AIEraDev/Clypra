@@ -49,6 +49,11 @@ import { primeAppVersion } from "@/lib/app/appVersion";
 // Ensure settings (theme, font, etc) are initialized immediately
 initSettings();
 
+// Initialize dev-only tracing logger (completely tree-shaken in production builds)
+if (typeof __DEVLOG__ !== "undefined" && __DEVLOG__) {
+  void import("@/lib/devLog").then((m) => m.initDevLog());
+}
+
 // Prime the app-version cache as early as possible so all services that read
 // it synchronously (telemetryCollector, perfLogService) see a real value.
 void primeAppVersion();

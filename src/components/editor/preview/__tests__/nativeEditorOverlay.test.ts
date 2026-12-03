@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  computeNativeOverlayCornerCenter,
   rasterizeNativeEditorOverlay,
   NativeEditorOverlayManager,
 } from "../nativeEditorOverlay";
@@ -71,6 +72,12 @@ describe("nativeEditorOverlay", () => {
     expect(result?.assetId).toContain("100:150:640:360:15");
     expect(result?.zIndex).toBe(10000);
     expect(result?.rgba?.length).toBe(1920 * 1080 * 4);
+  });
+
+  it("keeps edge handles centered on the real canvas corner for DOM overflow completion", () => {
+    expect(
+      computeNativeOverlayCornerCenter(50, 50, -50, -50, 0),
+    ).toEqual([0, 0]);
   });
 
   it("excludes selected clips that are not active at currentTime to prevent cross-generation bleed", () => {

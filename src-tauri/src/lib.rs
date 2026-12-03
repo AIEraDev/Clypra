@@ -37,11 +37,6 @@ use commands::*;
 use diagnostics::crash_handler::{
     get_unreported_crashes, mark_crash_reported, purge_crash_reports,
 };
-use diagnostics::{
-    append_perf_log_entries, close_perf_log_session, delete_pending_perf_logs, list_perf_log_files,
-    mark_perf_log_uploaded, open_perf_log_session, purge_perf_logs, read_perf_log_file,
-    upload_pending_perf_logs, upload_perf_log_session,
-};
 use filmstrip_engine::init_filmstrip_engine;
 
 /// Returns the current process resident set size (RSS) in megabytes.
@@ -837,17 +832,6 @@ pub fn run() {
             get_unreported_crashes,
             mark_crash_reported,
             purge_crash_reports,
-            // ── Session performance log (file-based, one upload per session) ─────
-            open_perf_log_session,
-            append_perf_log_entries,
-            close_perf_log_session,
-            upload_perf_log_session,
-            upload_pending_perf_logs,
-            delete_pending_perf_logs,
-            list_perf_log_files,
-            purge_perf_logs,
-            read_perf_log_file,
-            mark_perf_log_uploaded,
             // Phone ↔ laptop file transfer (LocalSend protocol)
             get_transfer_service_status,
             get_discovered_devices,
@@ -907,6 +891,17 @@ pub fn run() {
             crate::commands::debug::set_native_scrub_experiment_context,
             #[cfg(debug_assertions)]
             crate::commands::debug::capture_preview_frame,
+            // ── Dev-only tracing logger (compiled out in release) ──────────
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_clock_handshake,
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_append_batch,
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_get_levels,
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_set_levels,
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_get_session_info,
         ]);
 
     let builder = builder.on_window_event(|window, event| {
@@ -938,6 +933,10 @@ pub fn run() {
                 crate::cold_start::record_span("c0_tauri_ready", run_start, 0, false);
                 crate::cold_start::record_tauri_ready();
             }
+        }
+        #[cfg(any(debug_assertions, feature = "devlog"))]
+        if let tauri::RunEvent::Exit = event {
+            crate::diagnostics::dev_log::flush_on_exit();
         }
     });
 }

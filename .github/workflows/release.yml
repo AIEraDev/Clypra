@@ -301,6 +301,14 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
       # ── Release ────────────────────────────────────────────────────────────
+      - name: Verify devlog is disabled in release builds
+        run: |
+          node scripts/devlog/generate-categories.mjs --check
+          if [ "${CLYPRA_DEVLOG_BUILD:-}" = "1" ]; then
+            echo "CLYPRA_DEVLOG_BUILD must not be enabled in release builds"
+            exit 1
+          fi
+
       - name: Verify release API key configuration
         env:
           VITE_CLYPRA_API_KEY: ${{ secrets.VITE_CLYPRA_API_KEY }}

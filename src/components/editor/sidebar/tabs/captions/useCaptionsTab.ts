@@ -28,7 +28,12 @@ import {
   UpdateCaptionCueCommand,
   BatchUpdateCaptionCuesCommand,
 } from "@/core/history/commands/CaptionCommands";
-import { AddClipCommand, UpdateClipCommand } from "@/core/history/commands";
+import {
+  AddClipCommand,
+  BatchAddClipsCommand,
+  AddTrackCommand,
+  UpdateClipCommand,
+} from "@/core/history/commands";
 import { ApplyCaptionTrackStyleCommand } from "@/core/history/commands/CaptionTrackStyleCommand";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useTemplateStore } from "@/features/text-templates/templateStore";
@@ -41,7 +46,7 @@ import {
   generateVttFromClips,
 } from "@/lib/captions/exportSidecar";
 import { createTextClip } from "@/lib/text/textClip";
-import type { TextClip } from "@/types";
+import type { TextClip, Track } from "@/types";
 import type { Transcript, TranscriptWord } from "@/types/captions";
 import { useTranscriptStore } from "@/store/transcriptStore";
 import { invoke } from "@tauri-apps/api/core";
@@ -87,7 +92,7 @@ export function useCaptionsTab() {
     setActiveCaptionTrackId,
     ensureTrackForType,
   } = useTimelineStore();
-  const { project } = useProjectStore();
+  const { project, mediaAssets: storeMediaAssets } = useProjectStore();
   const { execute } = useHistoryStore();
   const { seek } = useTransportControls();
   const { captionSettings, updateModelDownloadState } = useCaptionStore();
@@ -102,7 +107,10 @@ export function useCaptionsTab() {
   } = useCaptionCatalogStore();
 
   // ── Derived / computed values ──────────────────────────────────────────────
-  const mediaAssets = project?.mediaAssets || [];
+  const mediaAssets =
+    storeMediaAssets.length > 0
+      ? storeMediaAssets
+      : project?.mediaAssets || [];
   const canvasWidth = project?.canvasWidth || 1920;
   const canvasHeight = project?.canvasHeight || 1080;
 
@@ -161,6 +169,11 @@ export function useCaptionsTab() {
 
   // ── Error / status state ───────────────────────────────────────────────────
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Clear stale generation errors when the timeline clip selection changes
+  useEffect(() => {
+    setErrorMsg(null);
+  }, [selectedClipIds]);
 
   // NOTE: Whisper job-ID tracking and unmount cancellation live in
   // CaptionGeneratePanel (the panel owns that state and the cleanup effect is
@@ -253,14 +266,13 @@ export function useCaptionsTab() {
     patch: Partial<TextClip>,
     label = "Update Caption Style",
   ) => {
-    const targetTrackId = getOrCreateTimelineCaptionTrackId();
     const selectedCaptionIds = selectedClipIds.filter((id) =>
       timelineCaptionClips.some((clip) => clip.id === id),
     );
     if (selectedCaptionIds.length === 0) {
-      toast.info("Select a caption clip to apply the style");
       return;
     }
+    const targetTrackId = getOrCreateTimelineCaptionTrackId();
     execute(
       new ApplyCaptionTrackStyleCommand(
         targetTrackId,
@@ -434,25 +446,25 @@ export function useCaptionsTab() {
       // Sync plain-text controls to match this template for seamless round-trip editing
       syncTypographyFromPatch(patch);
 
-      const targetTrackId = getOrCreateTimelineCaptionTrackId();
+      // Re-apply the new style to any caption clips that are already selected.
+      // When no caption clips exist yet the style is still remembered for generation.
       const selectedCaptionIds = selectedClipIds.filter((id) =>
         timelineCaptionClips.some((clip) => clip.id === id),
       );
-      if (selectedCaptionIds.length === 0) {
-        toast.info("Select a caption clip to apply the style");
-        return;
+      if (selectedCaptionIds.length > 0) {
+        const targetTrackId = getOrCreateTimelineCaptionTrackId();
+        execute(
+          new ApplyCaptionTrackStyleCommand(
+            targetTrackId,
+            patch,
+            `Apply Caption Template: ${template.name || template.label || template.id}`,
+            selectedCaptionIds,
+          ),
+        );
+        toast.success(
+          `Applied template: ${template.name || template.label || "Caption Template"}`,
+        );
       }
-      execute(
-        new ApplyCaptionTrackStyleCommand(
-          targetTrackId,
-          patch,
-          `Apply Caption Template: ${template.name || template.label || template.id}`,
-          selectedCaptionIds,
-        ),
-      );
-      toast.success(
-        `Applied template: ${template.name || template.label || "Caption Template"}`,
-      );
     } catch (err: any) {
       console.error("[useCaptionsTab] Failed to apply caption template:", err);
       toast.error(err.message || "Failed to load template payload");
@@ -644,9 +656,7 @@ export function useCaptionsTab() {
             historyLabel,
           ),
         );
-        newClips.forEach((clip) => {
-          history.execute(new AddClipCommand(clip));
-        });
+        history.execute(new BatchAddClipsCommand(newClips));
         history.commitTransaction();
       } catch (importErr) {
         history.rollbackTransaction();
@@ -840,20 +850,43 @@ export function useCaptionsTab() {
     progressSetter("Extracting timeline audio & running Whisper…");
 
     try {
-      const captionTrack = getOrCreateActiveTrack();
-      const timelineTrackId = getOrCreateTimelineCaptionTrackId();
+      const generationProjectId = project?.id ?? null;
+      const isSameProject = () =>
+        useProjectStore.getState().project?.id === generationProjectId;
+
+      const pendingCaptionTrack: CaptionTrack =
+        activeTrack ?? {
+          id: `caption-track-${Date.now()}`,
+          captionModelVersion: CAPTION_MODEL_VERSION,
+          name: "Captions",
+          visible: true,
+          locked: false,
+          defaultStyle: { ...DEFAULT_CAPTION_STYLE },
+          cues: [],
+        };
+      const captionTrack = activeTrack ?? pendingCaptionTrack;
+      const timelineTrackId =
+        timelineCaptionTrack?.id ?? `caption-timeline-${Date.now()}`;
       const activeTemplate =
         captionTemplates.find((tmpl) => tmpl.id === selectedTemplateId) ||
         captionTemplates[0];
       const isEffect = !!(activeTemplate as any)?.isTextEffect;
       const generatedCues: CaptionCue[] = [];
       const generatedTimelineClips: TextClip[] = [];
+      let transcribedWordCount = 0;
+      let cuesOutsideSelectedRange = 0;
+      let skippedUnreadyAssets = 0;
+      let wasCancelled = false;
+      let lastClipError: string | null = null;
 
       for (const mediaClip of selectedMediaClips) {
         const asset = mediaAssets.find(
           (a) => a.id === (mediaClip as any).mediaId,
         );
-        if (!asset || !asset.path) continue;
+        if (!asset || !asset.path) {
+          skippedUnreadyAssets += 1;
+          continue;
+        }
 
         const jobId = `caption-job-${Date.now()}-${Math.random()
           .toString(36)
@@ -893,6 +926,11 @@ export function useCaptionsTab() {
             jobId,
           });
 
+          if (!isSameProject()) {
+            wasCancelled = true;
+            break;
+          }
+
           if (!rawSegments || rawSegments.length === 0) continue;
 
           // Flatten token-level word timestamps
@@ -915,6 +953,7 @@ export function useCaptionsTab() {
               });
             }
           });
+          transcribedWordCount += allWords.length;
 
           // Build canonical Transcript and store in transcriptStore
           const transcriptId = `transcript-${asset.id}`;
@@ -953,13 +992,16 @@ export function useCaptionsTab() {
             const cueStartSec = sc.startMs / 1000;
             const cueEndSec = sc.endMs / 1000;
             const relativeStartSec = cueStartSec - clipTrimInSec;
+            const relativeEndSec = cueEndSec - clipTrimInSec;
+            const overlapStartSec = Math.max(0, relativeStartSec);
+            const overlapEndSec = Math.min(clipDurationSec, relativeEndSec);
 
-            if (relativeStartSec >= 0 && relativeStartSec < clipDurationSec) {
-              const finalStartSec = clipStartSec + relativeStartSec;
-              const finalDurationSec = Math.min(
-                cueEndSec - cueStartSec,
-                clipDurationSec - relativeStartSec,
-              );
+            // Whisper timestamps are source-relative. A cue can straddle the
+            // media clip's trim boundary, so clamp the overlap instead of
+            // dropping it and falsely reporting that no speech was detected.
+            if (overlapEndSec > overlapStartSec) {
+              const finalStartSec = clipStartSec + overlapStartSec;
+              const finalDurationSec = overlapEndSec - overlapStartSec;
               const finalEndSec = finalStartSec + finalDurationSec;
 
               const cueId = `caption-${Date.now()}-${mediaClip.id}-${idx}`;
@@ -1039,10 +1081,13 @@ export function useCaptionsTab() {
               textClip.linkedClipId = mediaClip.id;
 
               generatedTimelineClips.push(textClip);
+            } else {
+              cuesOutsideSelectedRange += 1;
             }
           });
         } catch (clipErr: any) {
           if (clipErr?.type === "Cancelled") {
+            wasCancelled = true;
             toast.info("Transcription cancelled");
             break;
           }
@@ -1050,6 +1095,7 @@ export function useCaptionsTab() {
             typeof clipErr === "string"
               ? clipErr
               : clipErr?.message || clipErr?.type || JSON.stringify(clipErr);
+          lastClipError = clipErrMsg;
           toast.error(`Caption generation failed: ${clipErrMsg}`);
           console.error(
             `[useCaptionsTab] Transcription error for clip ${mediaClip.id}:`,
@@ -1061,10 +1107,31 @@ export function useCaptionsTab() {
         }
       }
 
+      if (!isSameProject()) {
+        return;
+      }
+
       if (generatedCues.length > 0) {
         const history = useHistoryStore.getState();
         history.beginTransaction("Auto-Generate Captions");
         try {
+          if (!activeTrack) {
+            history.execute(
+              new AddCaptionTrackCommand(pendingCaptionTrack, captionTracks),
+            );
+          }
+          if (!timelineCaptionTrack) {
+            const captionTimelineTrack: Track = {
+              id: timelineTrackId,
+              type: "text",
+              name: "Captions",
+              muted: false,
+              locked: false,
+              visible: true,
+              height: 30,
+            };
+            history.execute(new AddTrackCommand(captionTimelineTrack));
+          }
           history.execute(
             new BatchUpdateCaptionCuesCommand(
               captionTrack,
@@ -1072,18 +1139,28 @@ export function useCaptionsTab() {
               "Auto-Generate Captions",
             ),
           );
-          generatedTimelineClips.forEach((clip) => {
-            history.execute(new AddClipCommand(clip));
-          });
+          history.execute(new BatchAddClipsCommand(generatedTimelineClips));
           history.commitTransaction();
         } catch (genErr) {
           history.rollbackTransaction();
           throw genErr;
         }
         setErrorMsg(null);
+      } else if (wasCancelled) {
+        setErrorMsg(null);
+      } else if (lastClipError) {
+        setErrorMsg(`Caption generation failed: ${lastClipError}`);
+      } else if (skippedUnreadyAssets > 0 && transcribedWordCount === 0) {
+        setErrorMsg(
+          "Selected media is still loading or missing a local file path. Please wait a moment and try again.",
+        );
       } else {
         setErrorMsg(
-          "No captions were detected in the audio. Please check your timeline speech content.",
+          transcribedWordCount > 0 && cuesOutsideSelectedRange > 0
+            ? "Speech was detected, but it falls outside the selected clip's trimmed range. Check the clip trim or select the full clip."
+            : transcribedWordCount > 0
+              ? "Speech was detected, but no caption cue fit the selected clip. Check the clip timing and pacing settings."
+              : "No speech was detected in the selected media audio. Check that the source has an audible speech track.",
         );
       }
     } catch (err: any) {

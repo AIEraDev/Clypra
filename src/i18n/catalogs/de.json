@@ -769,5 +769,6 @@
   "settings.feedback.success.sendAnother": "Weiteres Feedback senden",
   "media.contextMenu.openFileLocation": "Dateispeicherort öffnen",
   "media.contextMenu.relinkMedia": "Medien neu verknüpfen...",
-  "media.contextMenu.renameTitle": "Medium umbenennen"
+  "media.contextMenu.renameTitle": "Medium umbenennen",
+  "settings.diagnostics.generateReport": "Diagnosebericht erstellen"
 }

@@ -21,7 +21,11 @@ vi.mock("@/features/text-templates", () => {
         isLoaded: true,
       })),
     }));
-    return React.createElement("div", { "data-testid": "mock-lottie-player" });
+    return React.createElement("div", {
+      "data-testid": "mock-lottie-player",
+      "data-mode": props.mode,
+      "data-has-template": String(Boolean(props.templateData)),
+    });
   });
   MockPlayer.displayName = "MockTemplatePreviewPlayer";
   return {
@@ -85,7 +89,8 @@ describe("TemplateCard Component", () => {
     expect(img.alt).toBe("Minimal Lower Third");
   });
 
-  it("renders the preview player on hover without fetching Lottie JSON data", async () => {
+  it("loads the full template and renders the preview player on hover", async () => {
+    vi.mocked(TextEffectsApi.getTemplateData).mockResolvedValue(mockTemplate as any);
     render(<TemplateCard {...defaultProps} />);
 
     const card = screen.getByRole("img").closest("div");
@@ -97,9 +102,33 @@ describe("TemplateCard Component", () => {
     // Does NOT display "Loading..."
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
 
-    // Renders player immediately
+    await waitFor(() => {
+      expect(TextEffectsApi.getTemplateData).toHaveBeenCalledWith(
+        "lower-third",
+        "template-1",
+        { revisionId: undefined },
+      );
+    });
     expect(screen.getByTestId("mock-lottie-player")).toBeInTheDocument();
-    expect(TextEffectsApi.getTemplateData).not.toHaveBeenCalled();
+    expect(screen.getByTestId("mock-lottie-player")).toHaveAttribute("data-mode", "canvas");
+    expect(screen.getByTestId("mock-lottie-player")).toHaveAttribute("data-has-template", "true");
+  });
+
+  it("uses the canonical canvas preview when the thumbnail fails", async () => {
+    vi.mocked(TextEffectsApi.getTemplateData).mockResolvedValue(mockTemplate as any);
+    const brokenThumbnailTemplate = { ...mockTemplate, id: "template-broken-thumbnail" };
+    render(<TemplateCard {...defaultProps} template={brokenThumbnailTemplate} />);
+
+    fireEvent.error(screen.getByRole("img"));
+
+    await waitFor(() => {
+      expect(TextEffectsApi.getTemplateData).toHaveBeenCalledWith(
+        "lower-third",
+        "template-broken-thumbnail",
+        { revisionId: undefined },
+      );
+      expect(screen.getByTestId("mock-lottie-player")).toBeInTheDocument();
+    });
   });
 
   it("calls onPreview when clicked", () => {

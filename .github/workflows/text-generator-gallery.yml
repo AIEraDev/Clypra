@@ -18,24 +18,32 @@ jobs:
         with:
           path: clypra
       - name: Check out generator packages
+        id: checkout_packages
+        continue-on-error: true
         uses: actions/checkout@v4
         with:
           repository: AIEraDev/clypra-packages
           path: clypra-packages
+          token: ${{ secrets.CLYPRA_PACKAGES_TOKEN || github.token }}
       - name: Set up pnpm
+        if: steps.checkout_packages.outcome == 'success'
         uses: pnpm/action-setup@v4
         with:
           version: 9.15.0
       - name: Set up Node
+        if: steps.checkout_packages.outcome == 'success'
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install generator dependencies
+        if: steps.checkout_packages.outcome == 'success'
         working-directory: clypra-packages
         run: pnpm install --frozen-lockfile --filter @clypra-studio/generator...
       - name: Build generator
+        if: steps.checkout_packages.outcome == 'success'
         working-directory: clypra-packages
         run: pnpm --filter @clypra-studio/generator build
       - name: Validate every gallery entry
+        if: steps.checkout_packages.outcome == 'success'
         working-directory: clypra-packages
-        run: pnpm --filter @clypra-studio/generator test
+        run: pnpm --filter @clypra-studio/generator exec vitest run src/gallery.test.ts

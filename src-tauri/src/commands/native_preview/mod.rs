@@ -5599,8 +5599,16 @@ pub async fn render_frame_native(
 pub async fn render_native_frame(
     app: tauri::AppHandle,
     request: FrameRequest,
+    devlog_flow: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
     let started = Instant::now();
+    let _ = devlog_flow;
+    let _devlog_span = crate::dspan!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        devlog_flow.unwrap_or(0),
+        "rust.render_native_frame"
+    );
     log::debug!(
         "[preview-diag][rust] render_native_frame called: frame={} mode={:?} quality={:?}",
         request.frame_time.frame_index,
@@ -6176,7 +6184,7 @@ pub async fn get_windows_video_path_telemetry(
     let (latched, _, _) = crate::wgpu_compositor::adapter_selector::get_dxgi_latch_state();
     let is_windows = cfg!(target_os = "windows");
     let synthetic = !is_windows;
-    if !is_windows && !(cfg!(debug_assertions) && latched == Some(true)) {
+    if !(is_windows || cfg!(debug_assertions) && latched == Some(true)) {
         return Ok(None);
     }
 

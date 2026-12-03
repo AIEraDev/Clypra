@@ -6,6 +6,7 @@
 
 export { MoveClipCommand } from "./MoveClipCommand";
 export { DeleteClipCommand, AddClipCommand } from "./DeleteClipCommand";
+export { BatchAddClipsCommand } from "./BatchClipCommands";
 export { RippleDeleteCommand } from "./RippleDeleteCommand";
 export { RippleDeleteRangeCommand } from "./RippleDeleteRangeCommand";
 export { TrimClipCommand } from "./TrimClipCommand";

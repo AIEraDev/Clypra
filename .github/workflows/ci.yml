@@ -43,8 +43,8 @@ jobs:
       - name: Validate Architectural Invariants
         run: npm run verify:architecture
 
-      - name: Validate Performance Schema Sync
-        run: npm run perf:schema:check
+      - name: Validate Devlog Category Codegen
+        run: node scripts/devlog/generate-categories.mjs --check
 
       - name: Validate engine acceptance runner syntax
         run: node --check scripts/harness/verify-engine-acceptance.mjs

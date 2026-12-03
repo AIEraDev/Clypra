@@ -20,10 +20,10 @@ describe("native transform snapping", () => {
     expect(result.guides).toMatchObject({ snappedX: true, snappedY: true, snapGuideX: 500, snapGuideY: 300 });
   });
 
-  it("snaps to another clip edge without affecting resize handles", () => {
+  it("snaps a resize edge to another clip edge", () => {
     const result = applyNativeTransformSnapping({
-      geometry: { x: 198, y: 100, width: 80, height: 80, rotation: 0 },
-      clip: clip("selected", 198, 100, 80, 80),
+      geometry: { x: 198, y: 100, width: 94, height: 80, rotation: 0 },
+      clip: clip("selected", 198, 100, 94, 80),
       activeClips: [clip("other", 300, 100, 100, 100)],
       canvasWidth: 1000,
       canvasHeight: 600,
@@ -31,6 +31,22 @@ describe("native transform snapping", () => {
       handle: "se",
     });
     expect(result.geometry.x).toBe(198);
-    expect(result.guides).toBeNull();
+    expect(result.geometry.width).toBe(102);
+    expect(result.guides).toMatchObject({ snappedX: true, snapGuideX: 300 });
+  });
+
+  it("snaps west resize to the canvas edge without collapsing the clip", () => {
+    const result = applyNativeTransformSnapping({
+      geometry: { x: 4, y: 100, width: 200, height: 100, rotation: 0 },
+      clip: clip("selected", 4, 100, 200, 100),
+      activeClips: [],
+      canvasWidth: 1000,
+      canvasHeight: 600,
+      scale: 1,
+      handle: "sw",
+    });
+    expect(result.geometry.x).toBe(0);
+    expect(result.geometry.width).toBe(204);
+    expect(result.guides).toMatchObject({ snappedX: true, snapGuideX: 0 });
   });
 });

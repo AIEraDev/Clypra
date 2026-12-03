@@ -3,7 +3,9 @@ use parking_lot::Mutex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use tauri::{Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 use whisper_rs::{
@@ -221,20 +223,75 @@ pub struct CaptionProgressPayload {
     pub progress: i32,
 }
 
-/// Active transcription cancellation tokens mapped by jobId
-pub static ACTIVE_CAPTION_JOBS: Lazy<Mutex<HashMap<String, CancellationToken>>> =
+/// Cancellation state shared by the async command and Whisper's native abort callback.
+///
+/// The async path keeps a `CancellationToken` for job lifecycle checks. Whisper's native
+/// callback must avoid locking that token from C code, so it reads the lock-free flag.
+#[derive(Clone)]
+pub struct CaptionCancellation {
+    token: CancellationToken,
+    abort_flag: Arc<AtomicBool>,
+}
+
+impl CaptionCancellation {
+    fn new() -> Self {
+        Self {
+            token: CancellationToken::new(),
+            abort_flag: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    fn cancel(&self) {
+        self.abort_flag.store(true, Ordering::Release);
+        self.token.cancel();
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.token.is_cancelled()
+    }
+}
+
+/// Active transcription cancellation state mapped by jobId.
+pub static ACTIVE_CAPTION_JOBS: Lazy<Mutex<HashMap<String, CaptionCancellation>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// Cancels an active caption transcription job if running
 #[tauri::command]
 pub fn cancel_caption_transcription(job_id: String) -> bool {
     let mut jobs = ACTIVE_CAPTION_JOBS.lock();
-    if let Some(token) = jobs.remove(&job_id) {
-        token.cancel();
+    if let Some(cancellation) = jobs.remove(&job_id) {
+        cancellation.cancel();
         log::debug!("🦀 [cancel_caption_transcription] Cancelled job: {job_id}");
         true
     } else {
         false
+    }
+}
+
+/// Native callback used by whisper.cpp while an encode/decode operation is running.
+///
+/// Do not use `FullParams::set_abort_callback_safe` here. whisper-rs 0.16 passes the
+/// boxed safe callback through a mismatched trampoline type, which can corrupt the
+/// callback's captured state on macOS. An atomic flag gives the C callback a stable,
+/// lock-free value to read instead.
+unsafe extern "C" fn whisper_abort_callback(user_data: *mut c_void) -> bool {
+    if user_data.is_null() {
+        return false;
+    }
+
+    (&*(user_data as *const AtomicBool)).load(Ordering::Acquire)
+}
+
+struct WhisperAbortCallbackGuard(*const AtomicBool);
+
+impl Drop for WhisperAbortCallbackGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the pointer came from Arc::into_raw and this guard owns its clone.
+            unsafe {
+                drop(Arc::from_raw(self.0));
+            }
+        }
     }
 }
 
@@ -541,11 +598,11 @@ pub async fn generate_auto_captions(
         language
     );
 
-    let cancel_token = CancellationToken::new();
+    let cancellation = CaptionCancellation::new();
     {
         ACTIVE_CAPTION_JOBS
             .lock()
-            .insert(effective_job_id.clone(), cancel_token.clone());
+            .insert(effective_job_id.clone(), cancellation.clone());
     }
 
     struct JobCleanupGuard(String);
@@ -556,7 +613,7 @@ pub async fn generate_auto_captions(
     }
     let _job_guard = JobCleanupGuard(effective_job_id.clone());
 
-    if cancel_token.is_cancelled() {
+    if cancellation.is_cancelled() {
         return Err(CaptionError::Cancelled);
     }
 
@@ -585,7 +642,7 @@ pub async fn generate_auto_captions(
         model_path_str
     );
 
-    if cancel_token.is_cancelled() {
+    if cancellation.is_cancelled() {
         return Err(CaptionError::Cancelled);
     }
 
@@ -611,7 +668,7 @@ pub async fn generate_auto_captions(
     .await
     .map_err(|e| CaptionError::UnsupportedAudio(format!("Failed to decode audio: {e}")))?;
 
-    if cancel_token.is_cancelled() {
+    if cancellation.is_cancelled() {
         return Err(CaptionError::Cancelled);
     }
 
@@ -638,17 +695,23 @@ pub async fn generate_auto_captions(
         audio_vec.len() as f64 / 16000.0
     );
 
-    if cancel_token.is_cancelled() {
+    if cancellation.is_cancelled() {
         return Err(CaptionError::Cancelled);
     }
 
     // 3. Initialize WhisperContext & State on a blocking thread
     let lang_clone = language.clone();
     let job_id_clone = effective_job_id.clone();
-    let cancel_token_inference = cancel_token.clone();
+    let cancellation_inference = cancellation.clone();
     let app_handle = app.clone();
 
     let segments = tokio::task::spawn_blocking(move || -> Result<Vec<SubtitleSegment>, CaptionError> {
+        // whisper.cpp otherwise writes its verbose model/token diagnostics to
+        // stderr. The Rust error returned from `full` remains available to the
+        // caller, while this keeps normal caption generation from flooding the
+        // dev terminal and competing with the editor for I/O.
+        whisper_rs::install_logging_hooks();
+
         let mut context_params = WhisperContextParameters::default();
         if let Some(preset) = dtw_model_preset_for_key(&model_key) {
             log::debug!(
@@ -689,9 +752,17 @@ pub async fn generate_auto_captions(
             params.set_language(None);
         }
 
-        // Set safe abort and progress callbacks
-        let cancel_token_cb = cancel_token_inference.clone();
-        params.set_abort_callback_safe(move || cancel_token_cb.is_cancelled());
+        // Set the native abort and progress callbacks. Do not use
+        // `set_abort_callback_safe` here: whisper-rs 0.16 passes that boxed
+        // callback through a mismatched trampoline type on this path.
+        let abort_flag_ptr = Arc::into_raw(cancellation_inference.abort_flag.clone());
+        let _abort_callback_guard = WhisperAbortCallbackGuard(abort_flag_ptr);
+        // SAFETY: the guard keeps the Arc-backed flag alive until whisper.cpp
+        // returns from `state.full`; the callback only performs an atomic load.
+        unsafe {
+            params.set_abort_callback(Some(whisper_abort_callback));
+            params.set_abort_callback_user_data(abort_flag_ptr as *mut c_void);
+        }
 
         let app_handle_progress = app_handle.clone();
         let job_id_progress = job_id_clone.clone();
@@ -707,13 +778,13 @@ pub async fn generate_auto_captions(
 
         // 5. Run full inference pipeline
         if let Err(e) = state.full(params, &audio_vec) {
-            if cancel_token_inference.is_cancelled() {
+            if cancellation_inference.is_cancelled() {
                 return Err(CaptionError::Cancelled);
             }
             return Err(CaptionError::InferenceFailed(format!("Whisper inference failed: {e}")));
         }
 
-        if cancel_token_inference.is_cancelled() {
+        if cancellation_inference.is_cancelled() {
             return Err(CaptionError::Cancelled);
         }
 
@@ -1243,15 +1314,16 @@ mod tests {
     #[test]
     fn test_cancel_transcription_token() {
         let job_id = "test-job-cancel-123".to_string();
-        let token = CancellationToken::new();
+        let cancellation = CaptionCancellation::new();
         ACTIVE_CAPTION_JOBS
             .lock()
-            .insert(job_id.clone(), token.clone());
+            .insert(job_id.clone(), cancellation.clone());
 
-        assert!(!token.is_cancelled());
+        assert!(!cancellation.is_cancelled());
         let cancelled = cancel_caption_transcription(job_id.clone());
         assert!(cancelled);
-        assert!(token.is_cancelled());
+        assert!(cancellation.is_cancelled());
+        assert!(cancellation.abort_flag.load(Ordering::Acquire));
 
         let cancelled_again = cancel_caption_transcription(job_id);
         assert!(!cancelled_again);
@@ -1259,25 +1331,45 @@ mod tests {
 
     #[test]
     fn test_cancel_stops_inference_and_returns_cancelled() {
-        // Simulate inference cancellation via CancellationToken
-        let cancel_token = CancellationToken::new();
-        let cancel_token_cb = cancel_token.clone();
+        // Simulate inference cancellation via CaptionCancellation
+        let cancellation = CaptionCancellation::new();
+        let cancellation_cb = cancellation.clone();
 
         // Register in active jobs
         let job_id = "test-abort-active-job".to_string();
-        ACTIVE_CAPTION_JOBS.lock().insert(job_id.clone(), cancel_token.clone());
+        ACTIVE_CAPTION_JOBS
+            .lock()
+            .insert(job_id.clone(), cancellation.clone());
 
         // Cancel mid-flight
         cancel_caption_transcription(job_id);
-        assert!(cancel_token_cb.is_cancelled());
+        assert!(cancellation_cb.is_cancelled());
+        assert!(cancellation_cb.abort_flag.load(Ordering::Acquire));
 
-        let result: Result<Vec<SubtitleSegment>, CaptionError> = if cancel_token_cb.is_cancelled() {
+        let result: Result<Vec<SubtitleSegment>, CaptionError> = if cancellation_cb.is_cancelled() {
             Err(CaptionError::Cancelled)
         } else {
             Ok(vec![])
         };
 
         assert_eq!(result, Err(CaptionError::Cancelled));
+    }
+
+    #[test]
+    fn whisper_abort_callback_reads_only_the_atomic_flag() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let raw = Arc::into_raw(flag.clone());
+
+        // SAFETY: `raw` points to the live AtomicBool owned by `flag`.
+        unsafe {
+            assert!(!whisper_abort_callback(raw as *mut c_void));
+        }
+        flag.store(true, Ordering::Release);
+        // SAFETY: the same Arc remains alive for this second callback invocation.
+        unsafe {
+            assert!(whisper_abort_callback(raw as *mut c_void));
+            drop(Arc::from_raw(raw));
+        }
     }
 
     #[test]

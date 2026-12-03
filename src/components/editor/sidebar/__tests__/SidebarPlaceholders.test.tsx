@@ -2,6 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { Sidebar } from "../Sidebar";
+import { useUIStore } from "@/store/uiStore";
+import { useGlobalSelectionDeselect } from "@/hooks/useGlobalSelectionDeselect";
+
+const SelectionAwareSidebar: React.FC = () => {
+  useGlobalSelectionDeselect();
+  return <Sidebar initialTab="media" />;
+};
 
 // Mock heavier tabs to keep tests focused on placeholder routing
 vi.mock("../tabs/MediaTab", () => ({
@@ -85,6 +92,26 @@ describe("Sidebar FeaturePlaceholders Integration", () => {
 
     expect(screen.getByTestId("real-captions-tab")).toBeDefined();
     expect(screen.queryByText("Captions are planned")).toBeNull();
+  });
+
+  it("preserves the selected clip while navigating the sidebar", () => {
+    useUIStore.setState({
+      selectedClipIds: ["video-1"],
+      selectedGapId: null,
+      selectedTrackId: null,
+      selectedTransitionId: null,
+    });
+
+    render(<SelectionAwareSidebar />);
+    const sidebar = screen
+      .getByRole("button", { name: /captions/i })
+      .closest('[data-preserve-selection="true"]');
+
+    expect(sidebar).not.toBeNull();
+    fireEvent.pointerDown(sidebar!, { button: 0, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("button", { name: /captions/i }));
+
+    expect(useUIStore.getState().selectedClipIds).toEqual(["video-1"]);
   });
 
   it("keeps functional tabs active (Media, Audio, Text)", () => {

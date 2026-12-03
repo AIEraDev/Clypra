@@ -1,6 +1,6 @@
 {
   "name": "clypra",
-  "version": "1.7.6",
+  "version": "1.8.0-rc.0",
   "description": "A modern, open-source video editor built with Tauri, React, and TypeScript",
   "author": "Clypra Contributors",
   "license": "MIT",
@@ -123,6 +123,7 @@
     "@fontsource/poppins": "^5.2.7",
     "@fontsource/press-start-2p": "^5.2.7",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@tanstack/react-virtual": "^3.14.31",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-fs": "^2.7.1",

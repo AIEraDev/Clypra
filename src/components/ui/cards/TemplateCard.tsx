@@ -5,6 +5,8 @@ import {
   TemplatePreviewPlayer,
   type TemplatePreviewPlayerHandle,
 } from "@/features/text-templates";
+import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
+import { resolveCatalogMediaUrl } from "@/lib/api/catalogMedia";
 
 interface TemplateCardProps {
   template: TemplateDefinition;
@@ -31,11 +33,19 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
 }) => {
   const lottieRef = useRef<TemplatePreviewPlayerHandle>(null);
   const [isHovered, setIsHovered] = useState(false);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewTemplate, setPreviewTemplate] = useState<any | null>(null);
 
-  const resolvedThumbnailUrl =
+  const revisionId =
+    (template as any).revisionId ?? (template as any).revision?.revisionId;
+  const previewCacheKey = `${template.category}:${template.id}:${revisionId || "latest"}`;
+
+  const rawThumbnailUrl =
     template.thumbnailUrl ||
     template.thumbnail ||
     `https://raw.githubusercontent.com/AIEraDev/clypra-api/main/data/thumbnails/${template.id}.png`;
+  const resolvedThumbnailUrl = resolveCatalogMediaUrl(rawThumbnailUrl) as string;
 
   const handleMouseEnter = () => {
     setIsHovered(true);
@@ -44,6 +54,50 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
   const handleMouseLeave = () => {
     setIsHovered(false);
   };
+
+  useEffect(() => {
+    setThumbnailFailed(false);
+    setPreviewFailed(false);
+    setPreviewTemplate(null);
+  }, [template.id, template.preview, template.category, revisionId]);
+
+  useEffect(() => {
+    // Cards without a usable thumbnail still get the same canonical canvas
+    // preview as the large inspector. Otherwise a missing image leaves an
+    // apparently empty template card until the user happens to hover it.
+    const shouldLoadPreview = isHovered || thumbnailFailed || !resolvedThumbnailUrl;
+    if (!shouldLoadPreview || previewTemplate || previewFailed) return;
+
+    let cancelled = false;
+    const request = templatePreviewRequests.get(previewCacheKey) ??
+      TextEffectsApi.getTemplateData(template.category, template.id, {
+        revisionId,
+      });
+    templatePreviewRequests.set(previewCacheKey, request);
+
+    request
+      .then((data) => {
+        if (!cancelled) {
+          if (data) setPreviewTemplate(data);
+          else {
+            templatePreviewRequests.delete(previewCacheKey);
+            setPreviewFailed(true);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewFailed(true);
+        if (templatePreviewRequests.get(previewCacheKey) === request) {
+          templatePreviewRequests.delete(previewCacheKey);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHovered, previewCacheKey, previewFailed, previewTemplate, resolvedThumbnailUrl, revisionId, template.category, template.id, thumbnailFailed]);
+
+  const showLivePreview = Boolean(previewTemplate) && !previewFailed && (isHovered || thumbnailFailed || !resolvedThumbnailUrl);
 
   // Play/pause the video preview based on hover state
   useEffect(() => {
@@ -91,41 +145,52 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
         />
       </button>
 
-      {/* Preview area — thumbnail image and live webm video player (lazy-loaded) */}
+      {/* Preview area — static thumbnail with a lazy canonical canvas preview */}
       <div className="flex-1 flex items-center justify-center w-full select-none relative overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05]">
-        {/* WebM Video Player (lazy-loaded while thumbnail is shown) */}
-        <TemplatePreviewPlayer
-          ref={lottieRef}
-          lottieData={template}
-          autoplay={false}
-          loop={loop}
-          mode="video"
-          initialFrame={template.thumbnailFrame || 0}
-          className={`w-full h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] select-none pointer-events-none transition-opacity duration-300 absolute inset-0 m-auto ${
-            isHovered ? "opacity-100 z-10" : "opacity-0 z-0"
-          }`}
-        />
+        {/* Render the same canonical artifact as the large preview, lazily on hover. */}
+        {previewTemplate && (
+          <TemplatePreviewPlayer
+            ref={lottieRef}
+            templateData={previewTemplate}
+            autoplay={isHovered}
+            loop={loop}
+            mode="canvas"
+            fitToContent={true}
+            onError={() => setPreviewFailed(true)}
+            initialFrame={0}
+            className={`w-full h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] select-none pointer-events-none transition-opacity duration-300 absolute inset-0 m-auto ${
+              showLivePreview ? "opacity-100 z-10" : "opacity-0 z-0"
+            }`}
+          />
+        )}
 
         {/* Static Thumbnail */}
-        {resolvedThumbnailUrl ? (
+        {resolvedThumbnailUrl && !thumbnailFailed ? (
           <img
             src={resolvedThumbnailUrl}
             alt={template.name}
             className={`max-w-full max-h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] select-none pointer-events-none transition-opacity duration-300 absolute inset-0 m-auto ${
-              isHovered ? "opacity-0 z-0" : "opacity-100 z-10"
+              showLivePreview ? "opacity-0 z-0" : "opacity-100 z-10"
             }`}
             onError={(e) => {
+              setThumbnailFailed(true);
               e.currentTarget.style.display = "none";
             }}
           />
         ) : (
           <div
             className={`flex flex-col items-center justify-center gap-1 text-text-muted transition-opacity duration-300 absolute inset-0 m-auto ${
-              isHovered ? "opacity-0 z-0" : "opacity-100 z-10"
+              showLivePreview ? "opacity-0 z-0" : "opacity-100 z-10"
             }`}
           >
-            <span className="text-2xl">📝</span>
-            <span className="text-[9px] font-medium">{template.name}</span>
+            <span className="text-2xl">{previewFailed ? "⚠" : previewTemplate ? "📝" : "◌"}</span>
+            <span className="text-[9px] font-medium">
+              {previewFailed
+                ? "Preview unavailable"
+                : previewTemplate
+                  ? template.name
+                  : "Preparing preview…"}
+            </span>
           </div>
         )}
       </div>
@@ -175,3 +240,5 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     </div>
   );
 };
+
+const templatePreviewRequests = new Map<string, Promise<any>>();

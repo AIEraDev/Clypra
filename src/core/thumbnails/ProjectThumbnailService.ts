@@ -96,9 +96,7 @@ class ProjectThumbnailService {
     const scene = evaluateTimelineSceneCached(targetTime, clips, tracks, mediaAssets, project, epoch, transitions);
 
     if (!isTauriRuntime()) {
-      // In non-Tauri / test environments, fallback to first media asset poster or undefined
-      const firstVisual = mediaAssets.find((a) => a.type === "video" || a.type === "image");
-      return firstVisual?.posterFrame || firstVisual?.coverArt || (firstVisual?.type === "image" ? firstVisual.path : undefined);
+      return undefined;
     }
 
     const frameRate = Math.max(1, Math.round(project.frameRate || 30));
@@ -118,9 +116,8 @@ class ProjectThumbnailService {
       (nativeRequest.project.rasterLayers?.length ?? 0) === 0 &&
       (nativeRequest.project.textLayers?.length ?? 0) === 0
     )) {
-      // If no compositable visual layers exist, fallback to asset poster
-      const firstVisual = mediaAssets.find((a) => a.type === "video" || a.type === "image");
-      return firstVisual?.posterFrame || firstVisual?.coverArt || (firstVisual?.type === "image" ? firstVisual.path : undefined);
+      // Strictly reflect timeline clips' live program preview; do not fall back to media assets.
+      return undefined;
     }
 
     const canvasWidth = nativeRequest.project.canvasWidth || project.canvasWidth || 1920;
