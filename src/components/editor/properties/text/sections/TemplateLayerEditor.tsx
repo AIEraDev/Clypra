@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { Type, Square, ChevronDown, ChevronUp } from "lucide-react";
+import { Type, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
-import { ClypraColorPicker } from "@clypra/ui-color-picker";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import {
   FONT_PICKER_OPTIONS,
@@ -167,16 +166,21 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
         const iconClass = "w-3.5 h-3.5 shrink-0";
 
         // Retrieve current values with fallback hierarchy
+        const roleTextFallback =
+          layer.role === "primary" || layer.id === layers[0]?.id
+            ? customization.primaryText
+            : layer.role === "secondary"
+              ? customization.secondaryText
+              : layer.role === "accent"
+                ? customization.accentText
+                : undefined;
+
         const currentText =
           customization.layerTexts?.[layer.id] !== undefined
             ? customization.layerTexts[layer.id]
-            : ((layer.role === "primary" || layer.id === layers[0]?.id
-                ? customization.primaryText
-                : layer.role === "secondary"
-                  ? customization.secondaryText
-                  : layer.role === "accent"
-                    ? customization.accentText
-                    : null) ?? layer.defaultText);
+            : roleTextFallback
+              ? roleTextFallback
+              : layer.defaultText;
 
         const currentFontFamily =
           customization.layerFontFamilies?.[layer.id] !== undefined
@@ -199,136 +203,73 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
         return (
           <div
             key={layer.id}
-            className={cn(
-              "border border-border-default rounded-md overflow-hidden transition-all duration-200",
-              isExpanded
-                ? "bg-surface-elevated"
-                : "bg-surface-elevated/60 hover:bg-surface-elevated/80",
-            )}
+            className="border border-border-default/70 rounded-lg overflow-hidden bg-surface-elevated/40"
           >
             {/* Header */}
-            <div
+            <button
+              type="button"
               onClick={() => toggleExpand(layer.id)}
-              className="flex items-center justify-between p-2.5 cursor-pointer"
+              className="w-full flex items-center justify-between px-2.5 py-2 cursor-pointer hover:bg-surface-hover/50 transition-colors text-left"
             >
-              <div className="flex items-center gap-2">
-                {layer.kind === "text" ? (
-                  <Type className={cn(iconClass, "text-sky-400")} />
-                ) : (
-                  <Square className={cn(iconClass, "text-emerald-400")} />
-                )}
-
-                <div>
-                  <span className="text-xs font-medium text-text-primary capitalize">
-                    {layer.name}
-                  </span>
-                  {layer.role && (
-                    <span className="ml-1.5 px-1 py-0.5 rounded text-[8px] bg-sky-500/10 text-sky-400 font-semibold uppercase">
-                      {layer.role}
-                    </span>
-                  )}
-                </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <Type className={cn(iconClass, "text-accent-primary shrink-0")} />
+                <span className="text-xs font-medium text-text-primary capitalize truncate">
+                  {layer.name}
+                </span>
               </div>
 
               {isExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-text-muted" />
+                <ChevronUp className="w-3.5 h-3.5 text-text-muted shrink-0" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-text-muted" />
+                <ChevronDown className="w-3.5 h-3.5 text-text-muted shrink-0" />
               )}
-            </div>
+            </button>
 
             {/* Content body */}
-            {isExpanded && (
-              <div className="p-3 border-t border-border-default/60 space-y-3 bg-surface-panel/40">
-                {layer.kind === "text" && (
-                  <>
-                    {/* Text Content */}
-                    <div className="space-y-1">
-                      <label className="text-[9px] text-text-secondary block font-medium">
-                        {t("properties.template.textContent")}
-                      </label>
-                      <textarea
-                        value={currentText}
-                        onChange={(e) =>
-                          handleLayerTextChange(
-                            layer.id,
-                            e.target.value,
-                            layer.role,
-                          )
-                        }
-                        rows={2}
-                        className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary resize-none selectable"
-                      />
-                    </div>
+            {isExpanded && layer.kind === "text" && (
+              <div className="px-2.5 py-2.5 border-t border-border-default/60 space-y-2.5 bg-surface-panel/30">
+                {/* Text Content */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-text-secondary block font-medium">
+                    {t("properties.template.textContent")}
+                  </label>
+                  <textarea
+                    value={currentText}
+                    onChange={(e) =>
+                      handleLayerTextChange(
+                        layer.id,
+                        e.target.value,
+                        layer.role,
+                      )
+                    }
+                    rows={2}
+                    className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary resize-none selectable"
+                  />
+                </div>
 
-                    {/* Font Family */}
-                    <div className="space-y-1">
-                      <label className="text-[9px] text-text-secondary block font-medium">
-                        {t("properties.template.fontFamily")}
-                      </label>
-                      <select
-                        value={resolveFontPickerValue(currentFontFamily)}
-                        onChange={(e) =>
-                          handleLayerFontChange(
-                            layer.id,
-                            e.target.value,
-                            layer.role,
-                          )
-                        }
-                        className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary"
-                      >
-                        {FONT_PICKER_OPTIONS.map((font) => (
-                          <option key={font.value} value={font.value}>
-                            {font.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Text Color */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] text-text-secondary font-medium">
-                        {t("properties.template.textColor")}
-                      </span>
-                      <ClypraColorPicker
-                        value={currentColor}
-                        onChange={(c: string) =>
-                          handleLayerColorChange(layer.id, c, layer.role)
-                        }
-                        onChangeComplete={(c: string) =>
-                          handleLayerColorChange(layer.id, c, layer.role)
-                        }
-                        format="hex"
-                        showAlpha={true}
-                        size="sm"
-                        triggerClassName="w-20 h-6.5 bg-surface-input border border-border-default hover:border-border-hover shrink-0"
-                        popoverClassName="right-0 left-auto mt-1 z-[100]"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {layer.kind === "shape" && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-[9px] text-text-secondary font-medium">
-                      Fill Color
-                    </span>
-                    <ClypraColorPicker
-                      value={currentColor}
-                      onChange={(c: string) =>
-                        handleLayerColorChange(layer.id, c)
-                      }
-                      onChangeComplete={(c: string) =>
-                        handleLayerColorChange(layer.id, c)
-                      }
-                      format="hex"
-                      showAlpha={true}
-                      size="sm"
-                      triggerClassName="w-20 h-6.5 bg-surface-input border border-border-default hover:border-border-hover shrink-0"
-                      popoverClassName="right-0 left-auto mt-1 z-[100]"
-                    />
-                  </div>
-                )}
+                {/* Font Family */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-text-secondary block font-medium">
+                    {t("properties.template.fontFamily")}
+                  </label>
+                  <select
+                    value={resolveFontPickerValue(currentFontFamily)}
+                    onChange={(e) =>
+                      handleLayerFontChange(
+                        layer.id,
+                        e.target.value,
+                        layer.role,
+                      )
+                    }
+                    className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary"
+                  >
+                    {FONT_PICKER_OPTIONS.map((font) => (
+                      <option key={font.value} value={font.value}>
+                        {font.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             )}
           </div>

@@ -39,16 +39,22 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
   };
 
   return (
-    <div className="space-y-3 p-3 bg-surface-elevated border border-border-default rounded-xl">
+    <div className="space-y-3 pt-1">
       {templateDef ? (
         <>
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-bold text-amber-500 uppercase tracking-wider block">
-              Active Template: {templateDef.label || templateDef.name}
-            </span>
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-default/60">
+            <div className="min-w-0">
+              <span className="text-[10px] font-semibold text-text-muted uppercase tracking-wider block">
+                Active Template
+              </span>
+              <span className="text-xs font-medium text-text-primary truncate block">
+                {templateDef.label || templateDef.name || textClip.templateId}
+              </span>
+            </div>
             <button
+              type="button"
               onClick={onDetach}
-              className="text-[9px] font-semibold text-red-400 hover:text-red-300 transition-colors cursor-pointer"
+              className="shrink-0 px-2 py-1 rounded text-[10px] font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
             >
               Detach Template
             </button>
@@ -71,20 +77,47 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
 
               const existingControlValues = textClip.templateControlValues || {};
               const nextControlValues: Record<string, unknown> = { ...existingControlValues };
+              const artifactControls: any[] = Array.isArray(resolvedArtifact?.controls)
+                ? resolvedArtifact.controls
+                : [];
 
               if (nextCust.layerTexts) {
                 for (const [nodeId, txt] of Object.entries(nextCust.layerTexts)) {
                   nextControlValues[`text-${nodeId}`] = txt;
+                  for (const ctrl of artifactControls) {
+                    if (
+                      ctrl?.targetNodeId === nodeId &&
+                      (ctrl.type === "text" || ctrl.targetProperty === "text")
+                    ) {
+                      nextControlValues[ctrl.id] = txt;
+                    }
+                  }
                 }
               }
               if (nextCust.layerFontFamilies) {
                 for (const [nodeId, font] of Object.entries(nextCust.layerFontFamilies)) {
                   nextControlValues[`font-${nodeId}`] = font;
+                  for (const ctrl of artifactControls) {
+                    if (
+                      ctrl?.targetNodeId === nodeId &&
+                      (ctrl.type === "font" || ctrl.targetProperty === "style.fontFamily")
+                    ) {
+                      nextControlValues[ctrl.id] = font;
+                    }
+                  }
                 }
               }
               if (nextCust.layerColors) {
                 for (const [nodeId, col] of Object.entries(nextCust.layerColors)) {
                   nextControlValues[`color-${nodeId}`] = col;
+                  for (const ctrl of artifactControls) {
+                    if (
+                      ctrl?.targetNodeId === nodeId &&
+                      (ctrl.type === "color" || ctrl.targetProperty === "style.textColor")
+                    ) {
+                      nextControlValues[ctrl.id] = col;
+                    }
+                  }
                 }
               }
 
