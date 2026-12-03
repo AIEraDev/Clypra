@@ -143,7 +143,7 @@ export const TextEffectsApi = {
   async getFullEffect(
     category: string,
     id: string,
-    options: { forceRefresh?: boolean; revisionId?: string } = {},
+    options: { forceRefresh?: boolean; revisionId?: string; endpointOverride?: string } = {},
   ): Promise<TextEffectDefinition> {
     const cacheKey = effectCacheKey(category, id, options.revisionId);
     let data: TextEffectDefinition;
@@ -152,7 +152,7 @@ export const TextEffectsApi = {
       data = this._effectsCache.get(cacheKey)!;
     } else {
       const endpoint = options.revisionId
-        ? `${BASE}/text-effects/${category}/${id}/revisions/${options.revisionId}`
+        ? `${options.endpointOverride ?? `${BASE}/text-effects/${category}`}/${id}/revisions/${options.revisionId}`
         : `${BASE}/text-effects/${category}/${id}`;
       const res = await fetch(endpoint, {
         cache: options.forceRefresh ? "no-store" : "default",
@@ -251,9 +251,32 @@ export const TextEffectsApi = {
 
   /**
    * Fetch and cache cloud caption templates published via Clypra Studio.
-   * Leverages both Text Effects Studio (/text-effects/caption) and
+   * Leverages the dedicated Captions tab endpoint (/captions) and
    * Template Studio (/text-templates/caption).
    */
+  async getCaptionCatalog(options: { forceRefresh?: boolean } = {}): Promise<TextEffectSummary[]> {
+    const res = await fetch(`${BASE}/captions`, {
+      cache: options.forceRefresh ? "no-store" : "default",
+      headers: getApiHeaders(),
+    });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => res.statusText);
+      throw new Error(`HTTP ${res.status}: ${errorText || res.statusText}`);
+    }
+    return res.json();
+  },
+
+  /** Hydrate a caption revision through the dedicated Captions API namespace. */
+  async getCaptionEffect(
+    id: string,
+    options: { forceRefresh?: boolean; revisionId?: string } = {},
+  ): Promise<TextEffectDefinition> {
+    return this.getFullEffect("caption", id, {
+      ...options,
+      ...(options.revisionId ? { endpointOverride: `${BASE}/captions` } : {}),
+    });
+  },
+
   async getCaptionTemplates(options: { forceRefresh?: boolean } = {}): Promise<{
     entries: CaptionCatalogEntry[];
     source: "network" | "cache";
@@ -279,12 +302,12 @@ export const TextEffectsApi = {
       // 1. Fetch text effects published under "caption"
       (async () => {
         try {
-          const summaries = await this.getEffectsByCategory("caption", options);
+          const summaries = await this.getCaptionCatalog(options);
           if (!summaries || summaries.length === 0) return [];
           const hydrated = await Promise.all(
             summaries.map(async (summary) => {
               try {
-                const full = await this.getFullEffect("caption", summary.id, {
+                const full = await this.getCaptionEffect(summary.id, {
                   forceRefresh: options.forceRefresh,
                   revisionId: summary.revisionId ?? summary.revision?.revisionId,
                 });

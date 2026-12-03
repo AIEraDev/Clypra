@@ -337,7 +337,9 @@ jobs:
           releaseDraft: ${{ contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
-          retryAttempts: 3
+          # Apple timestamp-service failures are transient; retry the complete
+          # Tauri build while preserving mandatory timestamped signing.
+          retryAttempts: 5
 
   sync-updater-manifests:
     name: Sync latest.json and updater.json
