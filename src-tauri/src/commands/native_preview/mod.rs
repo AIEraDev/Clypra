@@ -6184,7 +6184,7 @@ pub async fn get_windows_video_path_telemetry(
     let (latched, _, _) = crate::wgpu_compositor::adapter_selector::get_dxgi_latch_state();
     let is_windows = cfg!(target_os = "windows");
     let synthetic = !is_windows;
-    if !is_windows && !(cfg!(debug_assertions) && latched == Some(true)) {
+    if !(is_windows || cfg!(debug_assertions) && latched == Some(true)) {
         return Ok(None);
     }
 

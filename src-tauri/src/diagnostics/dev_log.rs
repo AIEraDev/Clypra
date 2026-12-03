@@ -96,10 +96,7 @@ pub struct DevLogSessionInfo {
 
 // ── Global State ──────────────────────────────────────────────────────────────
 
-pub static CATEGORY_LEVELS: [AtomicU8; NUM_CATEGORIES] = {
-    const ZERO: AtomicU8 = AtomicU8::new(0);
-    [ZERO; NUM_CATEGORIES]
-};
+pub static CATEGORY_LEVELS: [AtomicU8; NUM_CATEGORIES] = [const { AtomicU8::new(0) }; NUM_CATEGORIES];
 
 static APP_DATA_DIR: OnceCell<PathBuf> = OnceCell::new();
 static RUNTIME: OnceCell<DevLogRuntime> = OnceCell::new();
