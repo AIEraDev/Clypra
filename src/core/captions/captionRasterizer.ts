@@ -54,6 +54,8 @@ export interface ExportCaptionRasterOptions {
   scale?: number;
   /** Vertical centre position as a ratio of canvas height (default: 0.85). */
   positionYRatio?: number;
+  /** Local caption time in milliseconds for deterministic entry/exit animation. */
+  timeMs?: number;
 }
 
 function createExportCanvas(
@@ -89,7 +91,7 @@ export async function rasterizeCaptionForExport(
   preset: CaptionPresetDefinition,
   options: ExportCaptionRasterOptions,
 ): Promise<CaptionRasterResult> {
-  const { canvasWidth, canvasHeight, scale = 1.0, positionYRatio = 0.85 } = options;
+  const { canvasWidth, canvasHeight, scale = 1.0, positionYRatio = 0.85, timeMs } = options;
   const fontFamily = preset.fontFamily;
 
   // ── Font resolution (export must block; no deadline fallback allowed) ──────
@@ -117,6 +119,7 @@ export async function rasterizeCaptionForExport(
     canvasHeight: h,
     scale,
     positionYRatio,
+    timeMs,
   };
 
   const result = renderCaptionToCanvas(ctx, renderOptions);

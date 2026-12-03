@@ -566,6 +566,7 @@ export function evaluateTimelineScene(
       let captionCue: CaptionCue | undefined;
       let activeWordIndex: number | undefined;
       let captionPreset: CaptionPresetDefinition | undefined;
+      let captionTimeMs: number | undefined;
 
       if (textClip.textRole === "caption" || textClip.words?.length || textClip.presetId) {
         const rawWords: CaptionWord[] = (textClip.words ?? []).map((w, idx) => {
@@ -588,6 +589,7 @@ export function evaluateTimelineScene(
         };
 
         const localTimeMs = Math.round(Math.max(0, evalTime - clip.startTime) * 1000);
+        captionTimeMs = localTimeMs;
         activeWordIndex = CaptionEngine.resolveActiveWordIndex(captionCue, localTimeMs);
         captionPreset = getCaptionPreset(textClip.captionPreset ?? textClip.presetId);
       }
@@ -681,6 +683,7 @@ export function evaluateTimelineScene(
         captionCue,
         activeWordIndex,
         captionPreset,
+        captionTimeMs,
         stroke: textClip.stroke,
         shadow: textClip.shadow,
         background: textClip.background,

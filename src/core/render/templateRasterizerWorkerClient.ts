@@ -567,6 +567,7 @@ export class TemplateRasterizerWorkerClient {
               canvasWidth,
               canvasHeight,
               fontFamily: preset.fontFamily,
+              timeMs: layer.captionTimeMs,
               phase,
             } as Omit<WorkerRenderCaptionMessage, "id">,
             `RENDER_CAPTION:${phase}`,

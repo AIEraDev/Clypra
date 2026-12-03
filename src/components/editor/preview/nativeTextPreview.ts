@@ -898,6 +898,7 @@ function buildNativeTextKeyObject(
     customization: getObjectKey(layer.customization),
     captionCueId: layer.captionCue?.id,
     activeWordIndex: layer.activeWordIndex,
+    captionTimeMs: layer.captionTimeMs !== undefined ? Math.round(layer.captionTimeMs / 16.667) * 16.667 : undefined,
     captionPresetId: layer.captionPreset?.id,
     stroke: getObjectKey(layer.stroke),
     shadow: getObjectKey(layer.shadow),
@@ -1537,6 +1538,7 @@ export async function rasterizeTextLayerForNative(
       preset,
       canvasWidth: fullCanvasWidth,
       canvasHeight: fullCanvasHeight,
+      timeMs: layer.captionTimeMs,
     });
     const rasterMs = performance.now() - rasterStartedAt;
 

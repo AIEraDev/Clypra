@@ -129,6 +129,7 @@ export interface WorkerRenderCaptionMessage {
   canvasHeight: number;
   scale?: number;
   positionYRatio?: number;
+  timeMs?: number;
   fontFamily?: string;
   phase?: string;
 }
@@ -546,6 +547,7 @@ async function handleRenderCaption(
     canvasHeight,
     scale = 1.0,
     positionYRatio = 0.85,
+    timeMs,
     fontFamily,
   } = msg;
 
@@ -573,6 +575,7 @@ async function handleRenderCaption(
     canvasHeight: height,
     scale,
     positionYRatio,
+    timeMs,
   });
 
   const bounds = result.bounds;
