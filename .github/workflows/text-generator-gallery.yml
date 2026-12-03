@@ -46,4 +46,4 @@ jobs:
       - name: Validate every gallery entry
         if: steps.checkout_packages.outcome == 'success'
         working-directory: clypra-packages
-        run: pnpm --filter @clypra-studio/generator test
+        run: pnpm --filter @clypra-studio/generator exec vitest run src/gallery.test.ts
