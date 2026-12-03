@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { normalizeUpdaterManifest } from "../../../scripts/normalize-updater-manifest.mjs";
+import {
+  assertRequiredUpdaterPlatforms,
+  normalizeUpdaterManifest,
+} from "../../../scripts/normalize-updater-manifest.mjs";
 
 describe("normalizeUpdaterManifest", () => {
   const manifest = {
@@ -53,5 +56,34 @@ describe("normalizeUpdaterManifest", () => {
     expect(normalized.platforms["darwin-x86_64"].url).toBe(
       "https://github.com/AIEraDev/Clypra/releases/download/v1.6.9/Clypra_x64.app.tar.gz",
     );
+  });
+
+  it("rejects a release manifest without Windows updater entries", () => {
+    const incompleteManifest = {
+      platforms: {
+        "darwin-aarch64": {},
+        "darwin-x86_64": {},
+        "linux-x86_64": {},
+      },
+    };
+
+    expect(() => assertRequiredUpdaterPlatforms(incompleteManifest)).toThrow(
+      "windows-x86_64, windows-x86_64-msi, windows-x86_64-nsis",
+    );
+  });
+
+  it("accepts the required updater platform matrix", () => {
+    const completeManifest = {
+      platforms: {
+        "darwin-aarch64": {},
+        "darwin-x86_64": {},
+        "linux-x86_64": {},
+        "windows-x86_64": {},
+        "windows-x86_64-msi": {},
+        "windows-x86_64-nsis": {},
+      },
+    };
+
+    expect(() => assertRequiredUpdaterPlatforms(completeManifest)).not.toThrow();
   });
 });

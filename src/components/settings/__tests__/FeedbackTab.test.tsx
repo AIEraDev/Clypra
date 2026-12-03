@@ -12,6 +12,7 @@ vi.mock("@/lib/app/appVersion", () => ({
 vi.mock("@/services/perfLogService", () => ({
   perfLogService: {
     getSessionId: vi.fn().mockReturnValue("sess-test-123"),
+    generateDiagnosticReport: vi.fn().mockResolvedValue({}),
   },
 }));
 

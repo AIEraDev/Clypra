@@ -3,6 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+export const REQUIRED_UPDATER_PLATFORMS = [
+  "darwin-aarch64",
+  "darwin-x86_64",
+  "linux-x86_64",
+  "windows-x86_64",
+  "windows-x86_64-msi",
+  "windows-x86_64-nsis",
+];
+
+export function assertRequiredUpdaterPlatforms(manifest) {
+  const platforms = manifest?.platforms ?? {};
+  const missing = REQUIRED_UPDATER_PLATFORMS.filter((platform) => !platforms[platform]);
+  if (missing.length > 0) {
+    throw new Error(`Updater manifest missing required platforms: ${missing.join(", ")}`);
+  }
+}
+
 export function normalizeUpdaterManifest(manifest, releaseAssets, { repository, tag }) {
   const assetsByName = new Map(
     releaseAssets.map((asset) => [typeof asset === "string" ? asset : asset.name, asset]),
@@ -45,6 +62,7 @@ function main() {
     execFileSync("gh", ["release", "view", tag, "--json", "assets", "--repo", repository], { encoding: "utf8" }),
   );
   const manifest = JSON.parse(fs.readFileSync(inputPath, "utf8"));
+  assertRequiredUpdaterPlatforms(manifest);
   const normalized = normalizeUpdaterManifest(
     manifest,
     releaseInfo.assets,

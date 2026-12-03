@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-03
+
+### Fixed
+
+- Fixed Windows release verification for npm packages resolved with Windows path separators.
+- Fixed the release Vitest diagnostics mock so feedback submission and rate-limit behavior are verified correctly.
+- Added an updater-manifest release guard that rejects incomplete required platform entries, including Windows MSI and NSIS assets.
+
 ## [1.7.6] - 2026-11-29
 
 ### Fixed
