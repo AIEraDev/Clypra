@@ -98,7 +98,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<SettingsTabId>("appearance");
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
+    const initial = useUIStore.getState().settingsInitialTab;
+    if (
+      initial &&
+      (initial === "feedback" || TABS.some((tab) => tab.id === initial))
+    ) {
+      return initial as SettingsTabId;
+    }
+    return "appearance";
+  });
 
   const visibleTabs = TABS.filter((tab) => {
     if (platform.isCapacitor() && tab.id === "shortcuts") return false;
