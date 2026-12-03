@@ -302,6 +302,7 @@ jobs:
 
       # ── Release ────────────────────────────────────────────────────────────
       - name: Verify devlog is disabled in release builds
+        shell: bash
         run: |
           node scripts/devlog/generate-categories.mjs --check
           if [ "${CLYPRA_DEVLOG_BUILD:-}" = "1" ]; then
