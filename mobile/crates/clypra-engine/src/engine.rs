@@ -1,22 +1,27 @@
+#[cfg(feature = "ffmpeg")]
 use crate::compositor::{
     BlendMode, BodyEffectUniforms, ChromaKeyUniforms, ColorGradeUniforms, CompositeLayer,
-    CropMargins, GpuContext, LayerTransform, MultiTrackCompositor,
+    CropMargins, LayerTransform, MultiTrackCompositor,
 };
+use crate::compositor::GpuContext;
 use crate::decode::resolve_decode_path;
 use crate::runtime::EngineExecutor;
 use crate::scheduler::{DemandKind, LookaheadScheduler};
 use crate::session::RenderSession;
 use crate::telemetry::TelemetryCollector;
+#[cfg(feature = "ffmpeg")]
+use clypra_engine_api::MediaHandle;
 use clypra_engine_api::{
     EngineApiVersion, EngineCommand, EngineConfig, EngineError,
     EngineErrorCode, EngineEvent, EngineLifecycleState, EngineTelemetrySnapshot, Executor,
-    FramePresentedEvent, FrameRequest, MediaHandle, MediaTime, NativePlaybackFrameDemand,
+    FramePresentedEvent, FrameRequest, MediaTime, NativePlaybackFrameDemand,
     PlatformServices, PlaybackMode, PlaybackStateSnapshot, QualityTier, RawSurfaceHandle,
     RenderPathKind, SessionId, SurfaceHost, TimelineFrame,
 };
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+#[cfg(feature = "ffmpeg")]
 use wgpu::util::DeviceExt;
 
 struct EngineState {
