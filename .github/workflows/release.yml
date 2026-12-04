@@ -262,7 +262,11 @@ jobs:
         run: node scripts/verify-clean-path-export.mjs
 
       - name: Run Vitest Suite
-        run: npx vitest run
+        # The interval-tree scale benchmark is intentionally run by the
+        # performance gate, not the artifact build matrix. Hosted runners have
+        # variable CPU scheduling and a transient p99 there must not suppress a
+        # valid platform installer (as happened on macOS Intel in v1.8.2).
+        run: npx vitest run --exclude src/core/evaluation/__tests__/spatialIndexScale.bench.test.ts
 
       - name: Run Cargo Test Suite
         if: matrix.target == 'x86_64-unknown-linux-gnu'

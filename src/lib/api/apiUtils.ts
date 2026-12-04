@@ -3,7 +3,8 @@
  * Common functions used across all API clients
  */
 
-const API_BASE_URL = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || "https://clypra-worker-api.abdulkabirmusa.com";
+const DEFAULT_API_BASE_URL = "https://clypra-worker-api.abdulkabirmusa.com/api/v1";
+const API_BASE_URL = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_API_BASE_URL;
 const API_KEY = (typeof import.meta !== "undefined" && import.meta.env?.VITE_CLYPRA_API_KEY) || "";
 
 /**

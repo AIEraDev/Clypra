@@ -37,6 +37,8 @@ export interface MediaAnimationCategorySnapshot {
 // ─── Shared preset map (for compiler lookups after manifest download) ─────────
 
 const allPresets = new Map<string, MediaAnimationPreset>();
+const loadedCategories = new Set<MediaAnimationCategory>();
+const categoryRequests: Partial<Record<MediaAnimationCategory, Promise<MediaAnimationPreset[]>>> = {};
 
 // ─── Catalog subscription (keeps useMediaAnimationCatalogSnapshot reactive) ───
 
@@ -206,6 +208,71 @@ function normalizeMediaPreset(
   return preset;
 }
 
+/** Fetches and normalizes one media-animation category with in-flight deduplication. */
+export async function fetchMediaAnimationCategory(
+  category: MediaAnimationCategory,
+  force = false,
+): Promise<MediaAnimationPreset[]> {
+  const inFlight = categoryRequests[category];
+  if (inFlight) return inFlight;
+  if (!force && loadedCategories.has(category)) {
+    return Array.from(allPresets.entries())
+      .filter(([key]) => key.endsWith(`@${category}`))
+      .map(([, preset]) => preset);
+  }
+
+  const run = (async () => {
+    const url = `${getApiBaseUrl()}/media-animations?category=${category}&fields=summary`;
+    const t0 = performance.now();
+    try {
+      const res = await fetch(url, {
+        headers: getApiHeaders(),
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+      const payload = (await res.json()) as unknown;
+      const items: unknown[] = Array.isArray(payload)
+        ? payload
+        : Array.isArray((payload as Record<string, unknown>)?.items)
+          ? ((payload as Record<string, unknown>).items as unknown[])
+          : [];
+      const presets = items
+        .filter((item) => {
+          const raw = item as Record<string, unknown>;
+          return typeof raw.category !== "string" || raw.category === category;
+        })
+        .map((item) => normalizeMediaPreset(item, category))
+        .filter((preset): preset is MediaAnimationPreset => preset !== null);
+
+      presets.forEach((preset) => allPresets.set(`${preset.id}@${category}`, preset));
+      loadedCategories.add(category);
+      notifyCatalogListeners();
+      MediaAnimationTelemetry.recordCatalogFetch({
+        category,
+        durationMs: Math.round(performance.now() - t0),
+        presetCount: presets.length,
+        status: "success",
+        httpStatus: res.status,
+      });
+      return presets;
+    } catch (error) {
+      MediaAnimationTelemetry.recordCatalogFetch({
+        category,
+        durationMs: Math.round(performance.now() - t0),
+        presetCount: 0,
+        status: "error",
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    } finally {
+      categoryRequests[category] = undefined;
+    }
+  })();
+
+  categoryRequests[category] = run;
+  return run;
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -229,79 +296,19 @@ export function useMediaAnimationCategory(
 
     setSnapshot({ presets: [], status: "loading" });
 
-    const url = `${getApiBaseUrl()}/media-animations?category=${category}&fields=summary`;
-
-    const t0 = performance.now();
-
-    const run = async () => {
-      try {
-        const res = await fetch(url, {
-          headers: getApiHeaders(),
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
-        const httpStatus = res.status;
-        const payload = (await res.json()) as unknown;
-
-        if (cancelled) return;
-
-        const items: unknown[] = Array.isArray(payload)
-          ? payload
-          : Array.isArray((payload as Record<string, unknown>)?.items)
-            ? ((payload as Record<string, unknown>).items as unknown[])
-            : [];
-
-        const presets = items
-          // Client-side guard: drop any item whose category doesn't match the
-          // requested one. Protects against an API that returns unfiltered
-          // data (e.g. missing auth header, edge-cache hit, future regression).
-          .filter((item) => {
-            const raw = item as Record<string, unknown>;
-            return (
-              typeof raw.category !== "string" || raw.category === category
-            );
-          })
-          .map((item) => normalizeMediaPreset(item, category))
-          .filter((p): p is MediaAnimationPreset => p !== null);
-
-        // Key by id@category so each category keeps its own copy in the map
-        // and later fetches for other categories don't overwrite this one.
-        presets.forEach((p) => allPresets.set(`${p.id}@${category}`, p));
-        // Notify subscribers so useMediaAnimationCatalogSnapshot re-renders.
-        notifyCatalogListeners();
-
-        if (import.meta.env.DEV) {
-          console.log(
-            `[useMediaAnimationCategory] category="${category}" → ${presets.length} presets`,
-          );
-        }
-        setSnapshot({ presets, status: "ready" });
-        MediaAnimationTelemetry.recordCatalogFetch({
-          category,
-          durationMs: Math.round(performance.now() - t0),
-          presetCount: presets.length,
-          status: "success",
-          httpStatus,
-        });
-      } catch (err) {
+    void fetchMediaAnimationCategory(category)
+      .then((presets) => {
+        if (!cancelled) setSnapshot({ presets, status: "ready" });
+      })
+      .catch((err: unknown) => {
         if (cancelled) return;
         console.error(`[useMediaAnimationCategory] fetch error:`, err);
         setSnapshot({
           presets: [],
           status: "error",
-          error: (err as Error).message,
+          error: err instanceof Error ? err.message : String(err),
         });
-        MediaAnimationTelemetry.recordCatalogFetch({
-          category,
-          durationMs: Math.round(performance.now() - t0),
-          presetCount: 0,
-          status: "error",
-          error: (err as Error).message,
-        });
-      }
-    };
-
-    void run();
+      });
 
     return () => {
       cancelled = true;

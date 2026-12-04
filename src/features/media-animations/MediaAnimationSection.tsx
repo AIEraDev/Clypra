@@ -13,12 +13,14 @@
  */
 
 import React, { useState, useCallback, useEffect } from "react";
-import { Search, Star, X } from "lucide-react";
+import { Search, Star, X, WandSparkles } from "lucide-react";
 import type { Clip } from "@/types";
 import type { ClipMotionConfig } from "@/types/motion";
 import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
 import {
   useMediaAnimationCatalogSnapshot,
+  fetchMediaAnimationCategory,
+  getCatalogSnapshot,
   type MediaAnimationCategory,
   downloadManifest,
   getMediaAnimationPreset,
@@ -29,6 +31,7 @@ import CategoryGrid, { type CategoryFilter } from "./CategoryGrid";
 import { MediaAnimationTelemetry } from "./telemetry/mediaAnimationTelemetry";
 import { mediaAnimationRollup } from "./telemetry/mediaAnimationRollup";
 import { toast } from "@/lib/toast";
+import { selectAutomaticMotion } from "@/core/animation/animationAutomation";
 
 interface MediaAnimationSectionProps {
   selectedClip: Clip;
@@ -117,6 +120,7 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
     );
     return new Set(keys);
   });
+  const [isAutoApplying, setIsAutoApplying] = useState(false);
 
   React.useEffect(() => {
     return mediaAnimationCacheManager.onHydrated(() => {
@@ -316,6 +320,32 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
     [updateMotion, handleDownload],
   );
 
+  const handleAutoAnimate = useCallback(async () => {
+    if (isAutoApplying) return;
+    setIsAutoApplying(true);
+    try {
+      await Promise.all(
+        (["in", "out", "combo"] as MediaAnimationCategory[]).map((category) =>
+          fetchMediaAnimationCategory(category),
+        ),
+      );
+
+      const selection = selectAutomaticMotion(getCatalogSnapshot().presets, {
+        phases: ["in", "out"],
+      });
+      if (Object.keys(selection.motion).length === 0) return;
+
+      updateMotion(selection.motion);
+      await Promise.all(
+        Object.values(selection.presetIds).map((presetId) =>
+          handleDownload(presetId, undefined, selection.motion),
+        ),
+      );
+    } finally {
+      setIsAutoApplying(false);
+    }
+  }, [handleDownload, isAutoApplying, updateMotion]);
+
   return (
     <div className="space-y-1.5 select-none text-white relative p-2">
       {/* ── Tabs ── */}
@@ -356,6 +386,18 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
           );
         })}
       </div>
+
+      <button
+        type="button"
+        onClick={() => void handleAutoAnimate()}
+        disabled={isAutoApplying}
+        title={t("properties.mediaAnimation.autoAnimate")}
+        aria-label={t("properties.mediaAnimation.autoAnimate")}
+        className="w-full flex items-center justify-center gap-1.5 rounded-md border border-accent-primary/40 bg-accent-primary/10 py-1 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:cursor-wait disabled:opacity-60"
+      >
+        <WandSparkles className="h-3.5 w-3.5" />
+        {t("properties.mediaAnimation.autoAnimate")}
+      </button>
 
       {/* ── Search ── */}
       <div className="flex items-center gap-1">

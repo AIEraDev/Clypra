@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MotionPresetSection } from "../shared/MotionPresetSection";
 import type { TextClip } from "@/types";
@@ -54,6 +54,23 @@ const mockPresets: RemoteTextAnimationPreset[] = [
     previewLoopDuration: 1.2,
     tracks: [
       { property: "scale", keyframes: [{ progress: 0, value: 0.5 }, { progress: 1, value: 1 }] },
+    ],
+  },
+  {
+    id: "slide-up-out",
+    name: "Slide Up Out",
+    phase: "out",
+    category: "out",
+    subCategory: "Motion",
+    tags: ["slide", "up"],
+    description: "Slide out with the same family",
+    defaultDuration: 0.5,
+    icon: "ArrowUp",
+    minDuration: 0.1,
+    maxDuration: 2,
+    previewLoopDuration: 1.2,
+    tracks: [
+      { property: "translateY", keyframes: [{ progress: 0, value: 0 }, { progress: 1, value: -50 }] },
     ],
   },
   {
@@ -147,11 +164,24 @@ const useAnimationPhaseMock = vi.fn((phase: string, _enabled?: boolean) => ({
   presets: mockPresets.filter((p) => p.phase === phase),
   status: "ready",
 }));
+const { fetchAnimationPhaseMock } = vi.hoisted(() => ({
+  fetchAnimationPhaseMock: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@/features/text-animations/animationCatalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/text-animations/animationCatalog")>();
   return {
     ...actual,
+    fetchAnimationPhase: fetchAnimationPhaseMock,
+    getTextAnimationCatalogSnapshot: () => ({
+      presets: mockPresets,
+      phases: {
+        in: { presets: mockPresets.filter((p) => p.phase === "in"), status: "ready" },
+        out: { presets: [], status: "ready" },
+        loop: { presets: mockPresets.filter((p) => p.phase === "loop"), status: "ready" },
+      },
+      status: "ready",
+    }),
     useAnimationPhase: (phase: string, enabled?: boolean) =>
       useAnimationPhaseMock(phase, enabled),
     useTextAnimationCatalog: () => ({
@@ -232,6 +262,32 @@ describe("MotionPresetSection CapCut Parity & Kinematics", () => {
     expect(payload.motion.inPreset).toBe("typewriter");
     expect(payload.visualKeyframes).toBeDefined();
     expect(payload.visualKeyframes.opacity).toBeDefined();
+  });
+
+  it("automatically composes a coherent In, Out, and Loop motion set", async () => {
+    const handleUpdateMultiple = vi.fn();
+    render(
+      <MotionPresetSection
+        selectedClip={mockClip}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Auto animate/i }));
+
+    await waitFor(() => {
+      expect(handleUpdateMultiple).toHaveBeenCalled();
+    });
+    const motions = handleUpdateMultiple.mock.calls
+      .map(([payload]) => payload.motion)
+      .filter((motion): motion is Record<string, unknown> => Boolean(motion));
+    const finalMotion = motions[motions.length - 1];
+    expect(finalMotion).toMatchObject({
+      inPreset: "slide-up",
+      outPreset: "slide-up-out",
+      loopPreset: "float",
+    });
+    expect(fetchAnimationPhaseMock).toHaveBeenCalledTimes(3);
   });
 
   it("clears legacy entranceAnimation and exitAnimation when compiling motion presets on a text clip", () => {

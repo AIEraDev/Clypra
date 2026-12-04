@@ -14,15 +14,18 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { Gauge, Activity, Search, X, Star } from "lucide-react";
+import { Gauge, Activity, Search, X, Star, WandSparkles } from "lucide-react";
 import type { Clip } from "@/types";
 import type { ClipMotionConfig, MotionBehaviorCategory } from "@/types/motion";
 import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
 import {
   useTextAnimationCatalog,
+  fetchAnimationPhase,
+  getTextAnimationCatalogSnapshot,
   downloadAnimationPreset,
   getTextAnimationPreset,
 } from "@/features/text-animations/animationCatalog";
+import { selectAutomaticMotion } from "@/core/animation/animationAutomation";
 import { textAnimationCacheManager } from "@/features/text-animations/cache/textAnimationCache";
 import { useI18n } from "@/i18n";
 import PhaseGrid, {
@@ -120,6 +123,7 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
     );
     return new Set(keys);
   });
+  const [isAutoApplying, setIsAutoApplying] = useState(false);
 
   useEffect(() => {
     return textAnimationCacheManager.onHydrated(() => {
@@ -310,6 +314,36 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
     [updateMotion, handleDownload],
   );
 
+  const handleAutoAnimate = useCallback(async () => {
+    if (isAutoApplying) return;
+    setIsAutoApplying(true);
+    try {
+      await Promise.all(
+        (["in", "out", "loop"] as MotionBehaviorCategory[]).map((phase) =>
+          fetchAnimationPhase(phase),
+        ),
+      );
+
+      const selection = selectAutomaticMotion(
+        getTextAnimationCatalogSnapshot().presets,
+      );
+      if (Object.keys(selection.motion).length === 0) return;
+
+      updateMotion(selection.motion);
+
+      await Promise.all(
+        (Object.entries(selection.presetIds) as Array<[
+          MotionBehaviorCategory,
+          string,
+        ]>).map(([phase, presetId]) =>
+          handleDownload(phase, presetId, undefined, selection.motion),
+        ),
+      );
+    } finally {
+      setIsAutoApplying(false);
+    }
+  }, [handleDownload, isAutoApplying, updateMotion]);
+
   return (
     <div className="space-y-1.5 select-none text-text-primary relative p-2">
       {/* ── 1. CapCut Phase Switcher Tabs (In, Out, Loop) ────────────────────── */}
@@ -364,6 +398,18 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
           <span>{t("properties.animation.loop")}</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        onClick={() => void handleAutoAnimate()}
+        disabled={isAutoApplying}
+        title={t("properties.animation.autoAnimate")}
+        aria-label={t("properties.animation.autoAnimate")}
+        className="w-full flex items-center justify-center gap-1.5 rounded-md border border-accent-primary/40 bg-accent-primary/10 py-1 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:cursor-wait disabled:opacity-60"
+      >
+        <WandSparkles className="h-3.5 w-3.5" />
+        {t("properties.animation.autoAnimate")}
+      </button>
 
       {/* ── 2. CapCut Search Bar & Favorites Toggle ─────────────────────────── */}
       <div className="flex items-center gap-1">

@@ -66,4 +66,34 @@ describe("TextEffectsApi caption endpoint", () => {
       expect.anything(),
     );
   });
+
+  test("hydrates a caption without a revision through the dedicated namespace", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: "caption-clean",
+        name: "Caption Clean",
+        category: "caption",
+        fontFamily: "Inter",
+        fontWeight: 600,
+        fontSize: 42,
+        fillColor: "#FFFFFF",
+        fillType: "solid",
+        strokeEnabled: false,
+        panelEnabled: false,
+      }),
+    } as Response);
+
+    await TextEffectsApi.getCaptionEffect("caption-clean", { forceRefresh: true });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${getApiBaseUrl()}/captions/caption-clean`,
+      expect.objectContaining({ cache: "no-store" }),
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${getApiBaseUrl()}/text-effects/caption/caption-clean`,
+      expect.anything(),
+    );
+  });
 });

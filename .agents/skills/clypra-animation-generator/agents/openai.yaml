@@ -1,0 +1,6 @@
+interface:
+  display_name: Clypra Animation Generator
+  short_description: Generate and validate text and media animations
+  default_prompt: >-
+    Use $clypra-animation-generator to generate, validate, preview and audit a
+    Clypra text or media animation preset. Publish only when explicitly asked.

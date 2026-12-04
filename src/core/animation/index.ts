@@ -5,3 +5,4 @@ export * from "./timeAnchor";
 export * from "./motionPresets";
 export * from "./keyframeTrackOps";
 export * from "./glyphAnimator";
+export * from "./animationAutomation";

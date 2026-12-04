@@ -151,9 +151,10 @@ export const TextEffectsApi = {
     if (!options.forceRefresh && this._effectsCache.has(cacheKey)) {
       data = this._effectsCache.get(cacheKey)!;
     } else {
+      const endpointBase = options.endpointOverride ?? `${BASE}/text-effects/${category}`;
       const endpoint = options.revisionId
-        ? `${options.endpointOverride ?? `${BASE}/text-effects/${category}`}/${id}/revisions/${options.revisionId}`
-        : `${BASE}/text-effects/${category}/${id}`;
+        ? `${endpointBase}/${id}/revisions/${options.revisionId}`
+        : `${endpointBase}/${id}`;
       const res = await fetch(endpoint, {
         cache: options.forceRefresh ? "no-store" : "default",
         headers: getApiHeaders(),
@@ -273,7 +274,7 @@ export const TextEffectsApi = {
   ): Promise<TextEffectDefinition> {
     return this.getFullEffect("caption", id, {
       ...options,
-      ...(options.revisionId ? { endpointOverride: `${BASE}/captions` } : {}),
+      endpointOverride: `${BASE}/captions`,
     });
   },
 

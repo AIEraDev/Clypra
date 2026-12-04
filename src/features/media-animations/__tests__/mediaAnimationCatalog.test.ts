@@ -1,14 +1,19 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import {
   useMediaAnimationCatalogSnapshot,
   getCatalogSnapshot,
   notifyCatalogListeners,
+  fetchMediaAnimationCategory,
 } from "../mediaAnimationCatalog";
 
 describe("Media Animation Catalog - useSyncExternalStore snapshot stability", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("returns a stable cached reference on consecutive calls when store has not changed", () => {
@@ -54,5 +59,32 @@ describe("Media Animation Catalog - useSyncExternalStore snapshot stability", ()
     expect(result.current).toBe(getCatalogSnapshot());
 
     unmount();
+  });
+
+  it("deduplicates concurrent category fetches", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          slug: "media-combo-punch",
+          name: "Combo Punch",
+          category: "combo",
+          durationFrames: 15,
+          activeVersion: "v1",
+          tracks: [],
+        },
+      ],
+    } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [first, second] = await Promise.all([
+      fetchMediaAnimationCategory("combo", true),
+      fetchMediaAnimationCategory("combo", true),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(first.map((preset) => preset.id)).toEqual(["media-combo-punch"]);
+    expect(second).toEqual(first);
   });
 });
