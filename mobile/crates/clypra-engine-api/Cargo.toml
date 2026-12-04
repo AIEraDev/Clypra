@@ -1,0 +1,11 @@
+[package]
+name = "clypra-engine-api"
+description = "Host-agnostic contract, typed time, configuration, error, and port traits for the portable Clypra engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
