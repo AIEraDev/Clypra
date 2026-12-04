@@ -1,5 +1,6 @@
 //! Instance-based, host-agnostic portable video preview and playback engine.
 
+pub mod compositor;
 pub mod engine;
 pub mod runtime;
 pub mod scheduler;
