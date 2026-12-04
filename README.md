@@ -18,12 +18,12 @@ A hardware-accelerated video editor built on Rust, Tauri v2, and React 19. Sub-1
 
 ## Overview
 
-Clypra is a **free, open-source video editor** (MIT License) with professional-grade features. Everything is 100% free and open source—no watermarks, no paywalls, no feature limits, and no subscriptions required.
+Clypra is a **free, open-source video editor** (MIT License) with professional-grade features. Everything is 100% free and open source—no watermarks, no paywalls, no feature limits, and no subscriptions required. The current desktop release line is `1.8.4`.
 
 ### Supported Platforms
 
-- **Desktop**: macOS (Apple Silicon & Intel), Windows 10/11, Linux
-- **Mobile**: iOS & Android (via Capacitor)
+- **Desktop**: macOS (Apple Silicon & Intel), Windows 10/11, Linux (x86_64 and ARM64)
+- **Mobile**: Capacitor targets are retained in the repository; the published release workflow is focused on desktop installers.
 
 ---
 
@@ -88,11 +88,11 @@ For performance benchmarks and technical deep-dives, see the
 
 ## Installation
 
-Download pre-built binaries from [Latest Releases](https://github.com/AIEraDev/Clypra/releases/latest).
+Download pre-built binaries from [Latest Releases](https://github.com/AIEraDev/Clypra/releases/latest). Desktop release artifacts are built independently for each supported target.
 
-- **macOS (Homebrew)**: `brew install AIEraDev/tap/clypra` or download `Clypra-universal.dmg`.
-- **Windows**: Download and run `Clypra-x64.msi`.
-- **Linux**: Download `Clypra-x86_64.AppImage` (`chmod +x` and run).
+- **macOS**: Download the Apple Silicon or Intel `.dmg` for your Mac. Homebrew installs are also available when published through the tap: `brew install AIEraDev/tap/clypra`.
+- **Windows**: Download either the x64 `.exe` setup installer or the `.msi` package. The `.exe` is the standard interactive installer for Windows users.
+- **Linux x86_64/ARM64**: Download the matching `.deb`, `.AppImage` (`chmod +x` and run), or `.tar.gz` artifact.
 
 ---
 
@@ -100,9 +100,9 @@ Download pre-built binaries from [Latest Releases](https://github.com/AIEraDev/C
 
 ### Prerequisites
 
-- Node.js 18+ & npm
-- Rust 1.70+ (`rustup`)
-- FFmpeg 6.0+ with development headers
+- Node.js 22 and npm
+- Rust stable via [`rustup`](https://rustup.rs/)
+- Platform build tools required by Tauri and the native FFmpeg sidecars
 
 ### Quick Start
 
@@ -112,13 +112,19 @@ git clone https://github.com/AIEraDev/clypra.git
 cd clypra
 
 # Install dependencies
-npm install
+npm ci
 
 # Setup environment variables
 cp .env.example .env
 
 # Run development mode
 npm run tauri dev
+```
+
+If the native media sidecars are not already available, prepare them before starting the desktop app:
+
+```bash
+npm run setup:sidecars
 ```
 
 ### Repository Structure
@@ -129,11 +135,21 @@ npm run tauri dev
 ### Scripts & Testing
 
 ```bash
-npm test                 # Run frontend tests
-cd src-tauri && cargo test # Run Rust backend tests
-npx tsc --noEmit         # Type check
-npm run format           # Format codebase
+npm run verify:fast          # Fast typecheck, architecture, and preview checks
+npm run verify:changed       # Verification targeted at changed files
+npm run docs:check           # Validate local Markdown links
+npm run i18n:check           # Validate locale key and placeholder parity
+npm run build                # Typecheck and production Vite build
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+The full release quality gate is `npm run verify:gate:full`. Packaged desktop smoke checks are available through `npm run verify:desktop` when a target binary is present.
+
+### Catalogs and animations
+
+The editor consumes versioned catalogs from Clypra API. Text effects, text templates, captions, text animations, and media animations are separate API surfaces; captions use the dedicated `/api/v1/captions` path rather than the text-effect picker.
+
+Author and validate catalog bundles in [`clypra-packages`](https://github.com/AIEraDev/clypra-packages), then use the manifest-driven workflow in [`clypra-studio`](https://github.com/AIEraDev/clypra-studio/blob/main/docs/catalog-workflow.md) to stage, verify, and publish them. Catalog bundles and API credentials stay outside Git.
 
 ---
 

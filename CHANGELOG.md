@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-05
+
+### Fixed
+
+- Stabilized native text bounds, raster presentation geometry, and transform
+  overlays during live dragging and resizing.
+- Kept the native selection outline visible during transform gestures without
+  forcing video-frame redraws.
+- Prevented corner resize axis switching and reduced transform snapping
+  stickiness.
+
 ## [1.8.0] - 2026-12-03
 
 ### Fixed
