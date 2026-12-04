@@ -1,9 +1,7 @@
-#[cfg(feature = "ffmpeg")]
 use crate::compositor::{
     BlendMode, BodyEffectUniforms, ChromaKeyUniforms, ColorGradeUniforms, CompositeLayer,
-    CropMargins, LayerTransform, MultiTrackCompositor,
+    CropMargins, GpuContext, LayerTransform, MultiTrackCompositor, NativeSurfacePresenter,
 };
-use crate::compositor::GpuContext;
 use crate::decode::resolve_decode_path;
 use crate::runtime::EngineExecutor;
 use crate::scheduler::{DemandKind, LookaheadScheduler};
@@ -16,7 +14,7 @@ use clypra_engine_api::{
     EngineErrorCode, EngineEvent, EngineLifecycleState, EngineTelemetrySnapshot, Executor,
     FramePresentedEvent, FrameRequest, MediaTime, NativePlaybackFrameDemand,
     PlatformServices, PlaybackMode, PlaybackStateSnapshot, QualityTier, RawSurfaceHandle,
-    RenderPathKind, SessionId, SurfaceHost, TimelineFrame,
+    RenderPathKind, SessionId, SurfaceHost, SurfaceSize, TimelineFrame,
 };
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,6 +27,7 @@ struct EngineState {
     config: EngineConfig,
     surface: Option<Arc<dyn SurfaceHost>>,
     surface_handle: Option<RawSurfaceHandle>,
+    presenter: Option<NativeSurfacePresenter>,
     session: Option<RenderSession>,
     scheduler: LookaheadScheduler,
     active_render_path: Option<RenderPathKind>,
@@ -48,6 +47,13 @@ struct EngineInner {
 #[derive(Clone)]
 pub struct Engine {
     inner: Arc<EngineInner>,
+}
+
+#[cfg(feature = "ffmpeg")]
+struct DecodedLayerView {
+    view: wgpu::TextureView,
+    opacity: f32,
+    z_index: i32,
 }
 
 impl Engine {
@@ -76,6 +82,7 @@ impl Engine {
                     config,
                     surface,
                     surface_handle: initial_handle,
+                    presenter: None,
                     session: None,
                     scheduler,
                     active_render_path: None,
@@ -140,6 +147,7 @@ impl Engine {
             transition_lifecycle(&mut state.lifecycle, next)?;
             state.surface = Some(host);
             state.surface_handle = Some(raw);
+            state.presenter = None;
             if prev == EngineLifecycleState::SurfaceLost {
                 self.inner.telemetry.record_dirty_recovery();
             }
@@ -156,6 +164,7 @@ impl Engine {
             let prev = state.lifecycle;
             transition_lifecycle(&mut state.lifecycle, EngineLifecycleState::SurfaceLost)?;
             state.surface_handle = None;
+            state.presenter = None;
             state.scheduler.clear();
             if let Some(session) = &mut state.session {
                 session.mode = PlaybackMode::Idle;
@@ -172,6 +181,7 @@ impl Engine {
             ensure_not_destroyed(state.lifecycle)?;
             let prev = state.lifecycle;
             transition_lifecycle(&mut state.lifecycle, EngineLifecycleState::Suspended)?;
+            state.presenter = None;
             state.scheduler.clear();
             if let Some(session) = &mut state.session {
                 session.mode = PlaybackMode::Idle;
@@ -419,8 +429,6 @@ impl Engine {
     /// instance telemetry and emitting `EngineEvent::FramePresented`.
     #[cfg(feature = "ffmpeg")]
     pub fn render_scene_offscreen(&self) -> Result<(u32, u32, Vec<u8>), EngineError> {
-        use crate::decode::{DecodedVideoFrame, PortableVideoDecoder};
-
         let started = std::time::Instant::now();
         let (config, scene, gpu) = {
             let mut state = self.inner.state.lock();
@@ -436,182 +444,14 @@ impl Engine {
                     )
                 })?;
             let config = state.config.clone();
-            let gpu = if let Some(existing) = &state.gpu {
-                Arc::clone(existing)
-            } else {
-                let rt = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .map_err(|e| {
-                        EngineError::new(
-                            EngineErrorCode::GpuInitFailed,
-                            format!("Failed to create GPU init runtime: {e}"),
-                        )
-                    })?;
-                let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-                let created = Arc::new(rt.block_on(GpuContext::select_best_gpu(&instance, &config))?);
-                state.gpu = Some(Arc::clone(&created));
-                created
-            };
+            let gpu = ensure_gpu_locked(&mut state)?;
             (config, scene, gpu)
         };
 
         let out_w = scene.output_width.max(1);
         let out_h = scene.output_height.max(1);
-        let prefer_hw = matches!(
-            config.decode_preference,
-            clypra_engine_api::DecodePreference::Auto | clypra_engine_api::DecodePreference::Metal
-        ) && !config.disable_metal_zero_copy;
-
-        let mut layer_textures: Vec<(wgpu::TextureView, f32, i32)> = Vec::new();
-        let mut actual_render_path = RenderPathKind::CpuUpload;
-
-        for layer in &scene.project.video_layers {
-            self.inner.telemetry.record_decode_attempt();
-            let resolved_path = if let Some(media_src) = &self.inner.services.media_source {
-                let opened = media_src.open(&layer.video_path)?;
-                let path = match &opened.handle {
-                    MediaHandle::FilePath(p) => p.clone(),
-                    _ => layer.video_path.clone(),
-                };
-                media_src.close(opened.id);
-                path
-            } else {
-                layer.video_path.clone()
-            };
-
-            let mut decoder = PortableVideoDecoder::open(&resolved_path, &config, prefer_hw)
-                .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
-            let frame = decoder
-                .decode_at_micros(layer.source_time.media_time()?.as_micros())
-                .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
-
-            match frame {
-                DecodedVideoFrame::CpuRgba {
-                    width,
-                    height,
-                    rgba,
-                    ..
-                } => {
-                    if config.zero_copy_guard {
-                        self.inner.telemetry.record_zero_copy_violation();
-                    }
-                    let tex = gpu.device.create_texture_with_data(
-                        &gpu.queue,
-                        &wgpu::TextureDescriptor {
-                            label: Some("Engine Decoded CPU Layer"),
-                            size: wgpu::Extent3d {
-                                width,
-                                height,
-                                depth_or_array_layers: 1,
-                            },
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            format: wgpu::TextureFormat::Rgba8Unorm,
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                                | wgpu::TextureUsages::COPY_DST,
-                            view_formats: &[],
-                        },
-                        wgpu::util::TextureDataOrder::LayerMajor,
-                        &rgba,
-                    );
-                    layer_textures.push((
-                        tex.create_view(&wgpu::TextureViewDescriptor::default()),
-                        layer.opacity,
-                        layer.z_index,
-                    ));
-                }
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
-                DecodedVideoFrame::MetalShared { frame, .. } => {
-                    use crate::compositor::{
-                        create_nv12_bind_group_layout, create_nv12_render_pipeline,
-                        create_nv12_sampler, metal_import::import_into_wgpu,
-                    };
-                    let width = frame.width;
-                    let height = frame.height;
-                    let imported = import_into_wgpu(&gpu.device, frame).map_err(|reason| {
-                        self.inner.telemetry.record_zero_copy_violation();
-                        EngineError::new(
-                            EngineErrorCode::RenderFailed,
-                            format!("Metal zero-copy import failed: {reason:?}"),
-                        )
-                    })?;
-                    actual_render_path = RenderPathKind::MetalZeroCopy;
-                    let bgl = create_nv12_bind_group_layout(&gpu.device);
-                    let sampler = create_nv12_sampler(&gpu.device);
-                    let pipeline = create_nv12_render_pipeline(
-                        &gpu.device,
-                        &bgl,
-                        wgpu::TextureFormat::Rgba8Unorm,
-                    );
-                    let rgba_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                        label: Some("Metal ZeroCopy Converted RGBA"),
-                        size: wgpu::Extent3d {
-                            width,
-                            height,
-                            depth_or_array_layers: 1,
-                        },
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::Rgba8Unorm,
-                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                            | wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    });
-                    let rgba_view = rgba_tex.create_view(&wgpu::TextureViewDescriptor::default());
-                    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("Metal ZeroCopy NV12 BindGroup"),
-                        layout: &bgl,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(&imported.y_view),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::Sampler(&sampler),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: wgpu::BindingResource::TextureView(&imported.uv_view),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 3,
-                                resource: wgpu::BindingResource::Sampler(&sampler),
-                            },
-                        ],
-                    });
-                    let mut encoder =
-                        gpu.device
-                            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                                label: Some("Metal ZeroCopy NV12 Convert Encoder"),
-                            });
-                    {
-                        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("Metal ZeroCopy NV12 Convert Pass"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view: &rgba_view,
-                                resolve_target: None,
-                                ops: wgpu::Operations {
-                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                                    store: wgpu::StoreOp::Store,
-                                },
-                            })],
-                            depth_stencil_attachment: None,
-                            timestamp_writes: None,
-                            occlusion_query_set: None,
-                        });
-                        rpass.set_pipeline(&pipeline);
-                        rpass.set_bind_group(0, &bind_group, &[]);
-                        rpass.draw(0..6, 0..1);
-                    }
-                    gpu.queue.submit(std::iter::once(encoder.finish()));
-                    layer_textures.push((rgba_view, layer.opacity, layer.z_index));
-                }
-            }
-        }
+        let (layer_textures, actual_render_path) =
+            self.decode_scene_video_layers(&gpu, &config, &scene)?;
 
         let composer = MultiTrackCompositor::new_with_target_format(
             &gpu.device,
@@ -637,13 +477,13 @@ impl Engine {
         let out_view = out_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let composite_layers: Vec<CompositeLayer> = layer_textures
             .iter()
-            .map(|(view, opacity, z_index)| CompositeLayer {
-                texture_view: view,
+            .map(|layer| CompositeLayer {
+                texture_view: &layer.view,
                 transform: LayerTransform::default(),
                 crop: CropMargins::default(),
-                opacity: *opacity,
+                opacity: layer.opacity,
                 blend_mode: BlendMode::Normal,
-                z_index: *z_index,
+                z_index: layer.z_index,
                 color_grade: ColorGradeUniforms::default(),
                 chroma_key: ChromaKeyUniforms::default(),
                 body_effect: BodyEffectUniforms::default(),
@@ -732,6 +572,337 @@ impl Engine {
         Ok((out_w, out_h, rgba))
     }
 
+    pub fn resize_surface(&self, size: SurfaceSize) -> Result<(), EngineError> {
+        let mut state = self.inner.state.lock();
+        ensure_not_destroyed(state.lifecycle)?;
+        if let Some(surface) = &state.surface {
+            surface.resize(size)?;
+        }
+        let gpu = state.gpu.clone();
+        if let (Some(presenter), Some(gpu)) = (&mut state.presenter, gpu.as_ref()) {
+            presenter.resize(gpu, size.width, size.height);
+        }
+        Ok(())
+    }
+
+    /// Presents a frame directly to the attached native surface (`CAMetalLayer`,
+    /// `ANativeWindow`, or `NSView`) without IPC or pixel readback.
+    /// When no scene is loaded, renders a solid diagnostic frame to verify swapchain readiness.
+    pub fn render_to_surface(&self) -> Result<(), EngineError> {
+        let started = std::time::Instant::now();
+        let (config, gpu, scene, default_path) = {
+            let mut state = self.inner.state.lock();
+            ensure_not_destroyed(state.lifecycle)?;
+            let handle = state.surface_handle.ok_or_else(|| {
+                EngineError::new(
+                    EngineErrorCode::SurfaceUnavailable,
+                    "No render surface attached",
+                )
+            })?;
+            let size = state
+                .surface
+                .as_ref()
+                .map(|s| s.size())
+                .unwrap_or_else(|| SurfaceSize::new(1280, 720));
+            let gpu = ensure_gpu_locked(&mut state)?;
+            if state.presenter.is_none() {
+                state.presenter = NativeSurfacePresenter::attach(&gpu, handle, size)?;
+            }
+            if state.presenter.is_none() {
+                return Err(EngineError::new(
+                    EngineErrorCode::SurfaceUnavailable,
+                    "Attached surface is headless and cannot present directly",
+                ));
+            }
+            let config = state.config.clone();
+            let scene = state.session.as_ref().map(|s| s.scene.clone());
+            let path = state.active_render_path.unwrap_or(RenderPathKind::CpuUpload);
+            (config, gpu, scene, path)
+        };
+
+        #[cfg(feature = "ffmpeg")]
+        let (decoded_layers, actual_path) = if let Some(s) = &scene {
+            if s.project.video_layers.is_empty() {
+                (Vec::new(), default_path)
+            } else {
+                self.decode_scene_video_layers(&gpu, &config, s)?
+            }
+        } else {
+            (Vec::new(), default_path)
+        };
+        #[cfg(not(feature = "ffmpeg"))]
+        let (decoded_layers, actual_path): (Vec<(wgpu::TextureView, f32, i32)>, RenderPathKind) = {
+            let _ = &config;
+            (Vec::new(), default_path)
+        };
+
+        let clear = if let Some(s) = &scene {
+            wgpu::Color {
+                r: s.project.clear_color[0] as f64,
+                g: s.project.clear_color[1] as f64,
+                b: s.project.clear_color[2] as f64,
+                a: s.project.clear_color[3] as f64,
+            }
+        } else {
+            wgpu::Color {
+                r: 0.08,
+                g: 0.14,
+                b: 0.24,
+                a: 1.0,
+            }
+        };
+
+        let (request_id, frame_index, pts, generation) = if let Some(s) = &scene {
+            (
+                s.request_id.clone(),
+                s.frame_time.frame_index,
+                s.frame_time.media_time()?,
+                s.generation.unwrap_or(0),
+            )
+        } else {
+            ("surface-probe:0".to_string(), 0, MediaTime::ZERO, 0)
+        };
+
+        let mut state = self.inner.state.lock();
+        let presenter = state.presenter.as_mut().ok_or_else(|| {
+            EngineError::new(
+                EngineErrorCode::SurfaceLost,
+                "Render surface was detached before present",
+            )
+        })?;
+        let (w, h) = presenter.size();
+        let composer = MultiTrackCompositor::new_with_target_format(
+            &gpu.device,
+            &gpu.queue,
+            w,
+            h,
+            presenter.format(),
+        );
+        #[cfg(feature = "ffmpeg")]
+        let composite_layers: Vec<CompositeLayer<'_>> = decoded_layers
+            .iter()
+            .map(|layer| CompositeLayer {
+                texture_view: &layer.view,
+                transform: LayerTransform::default(),
+                crop: CropMargins::default(),
+                opacity: layer.opacity,
+                blend_mode: BlendMode::Normal,
+                z_index: layer.z_index,
+                color_grade: ColorGradeUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                body_effect: BodyEffectUniforms::default(),
+                lut: None,
+                mask_view: None,
+                is_premultiplied: false,
+            })
+            .collect();
+        #[cfg(not(feature = "ffmpeg"))]
+        let composite_layers: Vec<CompositeLayer<'_>> = decoded_layers
+            .iter()
+            .map(|(view, opacity, z_index)| CompositeLayer {
+                texture_view: view,
+                transform: LayerTransform::default(),
+                crop: CropMargins::default(),
+                opacity: *opacity,
+                blend_mode: BlendMode::Normal,
+                z_index: *z_index,
+                color_grade: ColorGradeUniforms::default(),
+                chroma_key: ChromaKeyUniforms::default(),
+                body_effect: BodyEffectUniforms::default(),
+                lut: None,
+                mask_view: None,
+                is_premultiplied: false,
+            })
+            .collect();
+        presenter.present_layers(&gpu, &composer, &composite_layers, clear)?;
+        drop(state);
+
+        self.inner.telemetry.record_frame_presented();
+        self.inner
+            .services
+            .event_sink
+            .emit(EngineEvent::FramePresented(FramePresentedEvent {
+                request_id,
+                frame_index,
+                pts,
+                generation,
+                render_path: actual_path,
+                present_latency_us: started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+            }));
+        Ok(())
+    }
+
+    #[cfg(feature = "ffmpeg")]
+    fn decode_scene_video_layers(
+        &self,
+        gpu: &GpuContext,
+        config: &EngineConfig,
+        scene: &FrameRequest,
+    ) -> Result<(Vec<DecodedLayerView>, RenderPathKind), EngineError> {
+        use crate::decode::{DecodedVideoFrame, PortableVideoDecoder};
+
+        let prefer_hw = matches!(
+            config.decode_preference,
+            clypra_engine_api::DecodePreference::Auto | clypra_engine_api::DecodePreference::Metal
+        ) && !config.disable_metal_zero_copy;
+
+        let mut layer_textures: Vec<DecodedLayerView> = Vec::new();
+        let mut actual_render_path = RenderPathKind::CpuUpload;
+
+        for layer in &scene.project.video_layers {
+            self.inner.telemetry.record_decode_attempt();
+            let resolved_path = if let Some(media_src) = &self.inner.services.media_source {
+                let opened = media_src.open(&layer.video_path)?;
+                let path = match &opened.handle {
+                    MediaHandle::FilePath(p) => p.clone(),
+                    _ => layer.video_path.clone(),
+                };
+                media_src.close(opened.id);
+                path
+            } else {
+                layer.video_path.clone()
+            };
+
+            let mut decoder = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
+                .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+            let frame = decoder
+                .decode_at_micros(layer.source_time.media_time()?.as_micros())
+                .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+
+            match frame {
+                DecodedVideoFrame::CpuRgba {
+                    width,
+                    height,
+                    rgba,
+                    ..
+                } => {
+                    if config.zero_copy_guard {
+                        self.inner.telemetry.record_zero_copy_violation();
+                    }
+                    let tex = gpu.device.create_texture_with_data(
+                        &gpu.queue,
+                        &wgpu::TextureDescriptor {
+                            label: Some("Engine Decoded CPU Layer"),
+                            size: wgpu::Extent3d {
+                                width,
+                                height,
+                                depth_or_array_layers: 1,
+                            },
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8Unorm,
+                            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                | wgpu::TextureUsages::COPY_DST,
+                            view_formats: &[],
+                        },
+                        wgpu::util::TextureDataOrder::LayerMajor,
+                        &rgba,
+                    );
+                    layer_textures.push(DecodedLayerView {
+                        view: tex.create_view(&wgpu::TextureViewDescriptor::default()),
+                        opacity: layer.opacity,
+                        z_index: layer.z_index,
+                    });
+                }
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                DecodedVideoFrame::MetalShared { frame, .. } => {
+                    use crate::compositor::{
+                        create_nv12_bind_group_layout, create_nv12_render_pipeline,
+                        create_nv12_sampler, metal_import::import_into_wgpu,
+                    };
+                    let width = frame.width;
+                    let height = frame.height;
+                    let imported = import_into_wgpu(&gpu.device, frame).map_err(|reason| {
+                        self.inner.telemetry.record_zero_copy_violation();
+                        EngineError::new(
+                            EngineErrorCode::RenderFailed,
+                            format!("Metal zero-copy import failed: {reason:?}"),
+                        )
+                    })?;
+                    actual_render_path = RenderPathKind::MetalZeroCopy;
+                    let bgl = create_nv12_bind_group_layout(&gpu.device);
+                    let sampler = create_nv12_sampler(&gpu.device);
+                    let pipeline = create_nv12_render_pipeline(
+                        &gpu.device,
+                        &bgl,
+                        wgpu::TextureFormat::Rgba8Unorm,
+                    );
+                    let rgba_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Metal ZeroCopy Converted RGBA"),
+                        size: wgpu::Extent3d {
+                            width,
+                            height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                            | wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                    });
+                    let rgba_view = rgba_tex.create_view(&wgpu::TextureViewDescriptor::default());
+                    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("Metal ZeroCopy NV12 BindGroup"),
+                        layout: &bgl,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&imported.y_view),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::Sampler(&sampler),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::TextureView(&imported.uv_view),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::Sampler(&sampler),
+                            },
+                        ],
+                    });
+                    let mut encoder =
+                        gpu.device
+                            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                                label: Some("Metal ZeroCopy NV12 Convert Encoder"),
+                            });
+                    {
+                        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("Metal ZeroCopy NV12 Convert Pass"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &rgba_view,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                        });
+                        rpass.set_pipeline(&pipeline);
+                        rpass.set_bind_group(0, &bind_group, &[]);
+                        rpass.draw(0..6, 0..1);
+                    }
+                    gpu.queue.submit(std::iter::once(encoder.finish()));
+                    layer_textures.push(DecodedLayerView {
+                        view: rgba_view,
+                        opacity: layer.opacity,
+                        z_index: layer.z_index,
+                    });
+                }
+            }
+        }
+
+        Ok((layer_textures, actual_render_path))
+    }
+
     pub fn spawn_background(&self, future: clypra_engine_api::BoxFuture) {
         if let Some(exec) = &self.inner.services.executor {
             exec.spawn(future);
@@ -750,6 +921,7 @@ impl Engine {
             transition_lifecycle(&mut state.lifecycle, EngineLifecycleState::Destroyed)?;
             state.scheduler.clear();
             state.session = None;
+            state.presenter = None;
             state.surface = None;
             state.surface_handle = None;
             (prev, state.lifecycle)
@@ -766,6 +938,25 @@ impl Engine {
                 .emit(EngineEvent::LifecycleChanged { previous, current });
         }
     }
+}
+
+fn ensure_gpu_locked(state: &mut EngineState) -> Result<Arc<GpuContext>, EngineError> {
+    if let Some(existing) = &state.gpu {
+        return Ok(Arc::clone(existing));
+    }
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::GpuInitFailed,
+                format!("Failed to create GPU init runtime: {e}"),
+            )
+        })?;
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let created = Arc::new(rt.block_on(GpuContext::select_best_gpu(&instance, &state.config))?);
+    state.gpu = Some(Arc::clone(&created));
+    Ok(created)
 }
 
 fn ensure_not_destroyed(lifecycle: EngineLifecycleState) -> Result<(), EngineError> {

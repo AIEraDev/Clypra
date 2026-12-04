@@ -1,0 +1,115 @@
+#ifndef CLYPRA_ENGINE_H
+#define CLYPRA_ENGINE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ClypraEngineHandle ClypraEngineHandle;
+
+typedef struct ClypraApiVersion {
+    uint16_t major;
+    uint16_t minor;
+} ClypraApiVersion;
+
+/**
+ * Callback invoked from engine worker or caller threads with serialized JSON
+ * matching `EngineEvent`. Must not block or call back re-entrantly into the
+ * same lock-holding API.
+ */
+typedef void (*ClypraEventCallback)(const char *event_json, void *user_data);
+
+/** Returns the semantic API version of this FFI build for host handshake. */
+ClypraApiVersion clypra_engine_api_version(void);
+
+/**
+ * Creates a new `Engine` instance. Pass NULL for `config_json` to use
+ * `EngineConfig::mobile_default()`. Returns NULL on error and writes a caller-owned
+ * error string to `out_error` (free via `clypra_engine_free_string`).
+ */
+ClypraEngineHandle *clypra_engine_create(
+    const char *config_json,
+    ClypraEventCallback callback,
+    void *user_data,
+    char **out_error
+);
+
+/** Destroys and frees `handle`. Safe to pass NULL. */
+void clypra_engine_destroy(ClypraEngineHandle *handle);
+
+/** Attaches a `CAMetalLayer *` pointer (passUnretained/toOpaque in Swift). Returns 0 on success. */
+int32_t clypra_engine_attach_metal_layer(
+    ClypraEngineHandle *handle,
+    void *layer_ptr,
+    uint32_t width,
+    uint32_t height,
+    char **out_error
+);
+
+/** Attaches an Android `ANativeWindow *` pointer. Returns 0 on success. */
+int32_t clypra_engine_attach_android_window(
+    ClypraEngineHandle *handle,
+    void *window_ptr,
+    uint32_t width,
+    uint32_t height,
+    char **out_error
+);
+
+/** Attaches a headless offscreen surface (for tests/CLI). Returns 0 on success. */
+int32_t clypra_engine_attach_headless(
+    ClypraEngineHandle *handle,
+    uint32_t width,
+    uint32_t height,
+    char **out_error
+);
+
+int32_t clypra_engine_resize_surface(
+    ClypraEngineHandle *handle,
+    uint32_t width,
+    uint32_t height,
+    char **out_error
+);
+
+int32_t clypra_engine_surface_lost(ClypraEngineHandle *handle, char **out_error);
+int32_t clypra_engine_suspend(ClypraEngineHandle *handle, char **out_error);
+int32_t clypra_engine_resume(ClypraEngineHandle *handle, char **out_error);
+
+int32_t clypra_engine_load_scene_json(
+    ClypraEngineHandle *handle,
+    const char *scene_json,
+    char **out_error
+);
+
+int32_t clypra_engine_dispatch_json(
+    ClypraEngineHandle *handle,
+    const char *command_json,
+    char **out_error
+);
+
+/** Renders and presents one frame directly to the attached native swapchain surface. */
+int32_t clypra_engine_render_to_surface(ClypraEngineHandle *handle, char **out_error);
+
+/** Serializes current `EngineTelemetrySnapshot` JSON to `out_json` (free via `clypra_engine_free_string`). */
+int32_t clypra_engine_telemetry_json(
+    ClypraEngineHandle *handle,
+    char **out_json,
+    char **out_error
+);
+
+/** Serializes current `PlaybackStateSnapshot` JSON to `out_json` (free via `clypra_engine_free_string`). */
+int32_t clypra_engine_state_json(
+    ClypraEngineHandle *handle,
+    char **out_json,
+    char **out_error
+);
+
+/** Frees any string allocated by this library (`out_error`, `out_json`). Safe for NULL. */
+void clypra_engine_free_string(char *ptr);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CLYPRA_ENGINE_H */

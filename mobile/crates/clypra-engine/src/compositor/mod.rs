@@ -7,6 +7,7 @@ pub mod lut_texture;
 pub mod metal_import;
 pub mod multi_track_composer;
 pub mod rgba_layer_cache;
+pub mod surface_presenter;
 pub mod texture_pool;
 pub mod yuv_ring_buffer;
 
@@ -19,6 +20,7 @@ pub use multi_track_composer::{
     BlendMode, BodyEffectUniforms, ColorGradeUniforms, CompositeLayer, CropMargins,
     LayerTransform, MultiTrackCompositor, TransitionUniforms,
 };
+pub use surface_presenter::NativeSurfacePresenter;
 pub use texture_pool::{
     create_nv12_bind_group_layout, create_nv12_render_pipeline, create_nv12_sampler,
     render_scrub_frame, Nv12FrameSlot, Nv12TextureRingBuffer,
