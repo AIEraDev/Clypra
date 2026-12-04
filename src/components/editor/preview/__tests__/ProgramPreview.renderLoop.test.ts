@@ -5702,3 +5702,67 @@ describe("Bug 17 — onForegroundWakeup does not interrupt healthy playback (CLY
   });
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Bug 18 — Drag preview pendingCommit must clear on post-commit store update
+//          even when assembleTextCommitTransform alters committed height
+// ─────────────────────────────────────────────────────────────────────────────
+describe("Bug 18 — dragPreviewPendingCommit clears after text resize commit (CLY-BUG-001)", () => {
+  it("clears pendingCommit when baseClips advances after text commit changes height", async () => {
+    const {
+      beginOrUpdateDragPreview,
+      createDragPreviewSessionState,
+      endDragPreview,
+      resolveDragPreviewRenderClips,
+    } = await import("../dragPreviewGeometry");
+
+    const state = createDragPreviewSessionState();
+    const initialClip = {
+      id: "text-1",
+      kind: "text",
+      trackId: "track-1",
+      mediaId: "",
+      startTime: 0,
+      duration: 5,
+      trimIn: 0,
+      trimOut: 5,
+      x: 100,
+      y: 100,
+      width: 600,
+      height: 200,
+      baseWidth: 600,
+      baseHeight: 200,
+      rotation: 0,
+      opacity: 1,
+      text: "Line 1\nLine 2",
+      fontFamily: "Inter Variable",
+      fontSize: 96,
+      color: "#ffffff",
+      fontWeight: "normal",
+      fontStyle: "normal",
+      align: "center",
+      valign: "middle",
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      paddingX: 16,
+      paddingY: 16,
+    } as any;
+    const preCommitClips = [initialClip];
+    const finalGeometry = { x: 250, y: 150, width: 300, height: 100, rotation: 0, fontSize: 48 };
+
+    beginOrUpdateDragPreview(state, "text-1", finalGeometry, 1, 1);
+    endDragPreview(state, 1, finalGeometry, preCommitClips);
+
+    // Pre-commit tick preserves finalGeometry
+    expect(resolveDragPreviewRenderClips(state, preCommitClips).clips[0].height).toBe(100);
+
+    // Committed clip has refit height = 148 (differs from drag height 100 by 48px)
+    const committedClips = [{ ...initialClip, x: 250, y: 126, width: 300, height: 148, baseWidth: 300, baseHeight: 148 }];
+    const result = resolveDragPreviewRenderClips(state, committedClips);
+
+    expect(result.previewRevision).toBe(0);
+    expect(result.clips[0].height).toBe(148);
+    expect(state.clipId).toBeNull();
+    expect(state.pendingCommit).toBe(false);
+  });
+});
+

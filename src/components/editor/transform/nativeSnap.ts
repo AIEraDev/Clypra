@@ -1,6 +1,9 @@
 import type { Clip } from "@/types";
 import type { ActiveSnapGuides, DragGeometry } from "@/core/interactions/TransformController";
-import { SNAP_THRESHOLD_PX, SNAP_SCALE_NUMERATOR } from "@/lib/snap/snapConstants";
+import {
+  SNAP_TRANSFORM_SCALE_NUMERATOR,
+  SNAP_TRANSFORM_THRESHOLD_PX,
+} from "@/lib/snap/snapConstants";
 
 export interface NativeSnapResult {
   geometry: DragGeometry;
@@ -20,7 +23,10 @@ export function applyNativeTransformSnapping(input: {
   if (input.geometry.rotation !== 0 || input.handle === "rotate") {
     return { geometry: input.geometry, guides: null };
   }
-  const threshold = Math.max(SNAP_THRESHOLD_PX, SNAP_SCALE_NUMERATOR / Math.max(0.05, input.scale));
+  const threshold = Math.max(
+    SNAP_TRANSFORM_THRESHOLD_PX,
+    SNAP_TRANSFORM_SCALE_NUMERATOR / Math.max(0.05, input.scale),
+  );
   const xCandidates = [0, input.canvasWidth / 2, input.canvasWidth];
   const yCandidates = [0, input.canvasHeight / 2, input.canvasHeight];
   for (const clip of input.activeClips) {
@@ -48,10 +54,13 @@ export function applyNativeTransformSnapping(input: {
     };
   }
 
-  const minDimension = Math.max(
-    64,
-    Math.round(Math.min(input.canvasWidth, input.canvasHeight) * 0.12),
-  );
+  const minDimension =
+    input.clip.kind === "text"
+      ? 16
+      : Math.max(
+          64,
+          Math.round(Math.min(input.canvasWidth, input.canvasHeight) * 0.12),
+        );
   const horizontalEdge = input.handle.includes("w")
     ? "start"
     : input.handle.includes("e")

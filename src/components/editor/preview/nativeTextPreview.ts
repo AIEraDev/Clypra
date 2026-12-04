@@ -39,6 +39,7 @@ import {
 import { getNativeAnimatedStickerRenderer } from "./nativeStickerPreview";
 import { resolveTextPresentationGeometry } from "@/core/render/textPresentationGeometry";
 import { ExportFontResolutionError } from "@/core/fonts/fontErrors";
+import { dlog } from "@/lib/devLog";
 
 // ─── Module-level worker client singleton ────────────────────────────────────
 //
@@ -877,11 +878,13 @@ function buildNativeTextKeyObject(
         : undefined,
     width: layer.baseWidth ?? layer.width,
     height: layer.baseHeight ?? layer.height,
+    fontId: layer.fontId,
     fontFamily: layer.fontFamily,
     fontSize: layer.fontSize,
     fontWeight: layer.fontWeight,
     fontStyle: layer.fontStyle,
     textDecoration: layer.textDecoration,
+    textTransform: layer.textTransform,
     color: includeColor ? layer.color : undefined,
     textAlign: layer.textAlign,
     verticalAlign: layer.verticalAlign,
@@ -1222,6 +1225,8 @@ export function getCachedLayoutMetrics(
   const cached = textLayoutMetricsCache.get(layoutKey);
   if (cached) return cached;
 
+  const measureStartedAt = performance.now();
+
   const effectDefinition = resolveNativeTextEffectDefinition(layer);
   const normalizedFontSize = normalizeFontSize(layer.fontSize);
   const metrics = getTextRenderMetrics(normalizedFontSize);
@@ -1259,6 +1264,7 @@ export function getCachedLayoutMetrics(
         stroke: layer.stroke,
         shadow: layer.shadow,
         background: layer.background,
+        textTransform: layer.textTransform,
         // Titles are point text; do not let a stale, narrow layer box become
         // an implicit wrap/crop constraint while recovering its raster.
         canvasWidth: Math.max(1920, authoredWidth),
@@ -1301,6 +1307,26 @@ export function getCachedLayoutMetrics(
     rasterHeight,
     effectDefinition,
   };
+
+  const sharedFields = {
+    layerId: layer.layerId,
+    kind: getTextRenderKind(layer),
+    authoredWidth,
+    authoredHeight,
+    baseWidth,
+    baseHeight,
+    overflowX: widthDelta,
+    overflowY: heightDelta,
+    rasterWidth,
+    rasterHeight,
+    measureMs: performance.now() - measureStartedAt,
+    textLength: layer.text.length,
+    lineCount: layer.text.split(/\r?\n/).length,
+  };
+  dlog.debug("text", "layout-metrics", { cache: "miss", ...sharedFields });
+  if (widthDelta > 0 || heightDelta > 0) {
+    dlog.warn("text", "layout-overflow", sharedFields);
+  }
 
   // LRU eviction: remove the oldest entry if at capacity.
   if (textLayoutMetricsCache.size >= MAX_LAYOUT_CACHE_ENTRIES) {

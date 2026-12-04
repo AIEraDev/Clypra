@@ -35,7 +35,12 @@ import { PreviewTransport } from "./PreviewTransport";
 import { PreviewZoomControl } from "./PreviewZoomControl";
 import { useNativeSurfaceController } from "./useNativeSurfaceController";
 import { NativeInteractionOverlay } from "../transform/NativeInteractionOverlay";
-import { applyDragPreviewGeometry } from "./dragPreviewGeometry";
+import {
+  beginOrUpdateDragPreview,
+  createDragPreviewSessionState,
+  endDragPreview,
+  resolveDragPreviewRenderClips,
+} from "./dragPreviewGeometry";
 import {
   setActiveProgramPreviewPresenter,
   getActiveProgramPreviewPresenter,
@@ -132,7 +137,7 @@ import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
-import { dspan, nextFlowId } from "@/lib/devLog";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
@@ -220,6 +225,7 @@ import {
   type NativeRasterLayerSnapshot,
   type NativeSurfacePresentation,
 } from "@/lib/platform/nativeCore";
+import { buildDragPreviewRequest } from "./dragPreviewDemand";
 import {
   hideNativeSurfaceWhenIdle,
   presentOnNativeSurface,
@@ -1477,6 +1483,8 @@ export const NativeProgramPreview: React.FC = () => {
     let lastRenderedTracks = renderStateRef.current.tracks;
     let lastRenderedTransitions = renderStateRef.current.transitions;
     let lastRenderedProject = renderStateRef.current.project;
+    let lastRenderedDisplayWidth = -1;
+    let lastRenderedDisplayHeight = -1;
     let nativeRetryAt = 0;
     let nativeRetryKey = "";
     let nativeFailureKey = "";
@@ -1660,6 +1668,9 @@ export const NativeProgramPreview: React.FC = () => {
     >();
     const nativeFrontendPerfSpans = new Map<string, NativePerfSpan>();
     let nativeDemandSequence = 0;
+    let lastNativeFrameRequest: NativeFrameRequest | null = null;
+    let dragTransformDemandInFlight: Promise<void> | null = null;
+    let pendingDragTransformRequest: NativeFrameRequest | null = null;
     let nativeScrubDemandPacing: NativeScrubDemandPacingState | null = null;
     let nativeScrubDemandLifecycle: NativeScrubDemandLifecycleState | null =
       null;
@@ -1676,6 +1687,63 @@ export const NativeProgramPreview: React.FC = () => {
         ++nativeDemandSequence,
       ),
     });
+
+    const queueNativeDragTransformDemand = (
+      request: NativeFrameRequest,
+    ): void => {
+      pendingDragTransformRequest = request;
+      if (dragTransformDemandInFlight !== null) return;
+
+      const next = pendingDragTransformRequest;
+      pendingDragTransformRequest = null;
+      if (!next) return;
+
+      const flow = nextFlowId();
+      const span = dspan(
+        "preview",
+        "native-transform-demand",
+        {
+          generation: next.generation,
+          frameIndex: next.frameTime.frameIndex,
+          rasterLayerCount: next.project.rasterLayers?.length ?? 0,
+        },
+        flow,
+      );
+      dlog.debug(
+        "preview",
+        "native-transform-demand-dispatch",
+        {
+          generation: next.generation,
+          frameIndex: next.frameTime.frameIndex,
+        },
+        flow,
+      );
+
+      dragTransformDemandInFlight = submitNativePlaybackDemand(
+        createNativePlaybackFrameDemand(next, {
+          cancellationEpoch: next.generation,
+          isScrubbing: false,
+          scrubDirection: "stationary",
+        }),
+      )
+        .then(() => {
+          span.end({ outcome: "acknowledged" });
+        })
+        .catch((error) => {
+          span.end({
+            outcome: "error",
+            errorName: error instanceof Error ? error.name : "unknown",
+          });
+        })
+        .finally(() => {
+          dragTransformDemandInFlight = null;
+          const pending = pendingDragTransformRequest;
+          pendingDragTransformRequest = null;
+          if (pending && isActive) {
+            queueNativeDragTransformDemand(pending);
+          }
+        });
+    };
     let pendingPausedNativeDemand: {
       requestKey: string;
       requestId: string;
@@ -3299,50 +3367,74 @@ export const NativeProgramPreview: React.FC = () => {
     // editor subscriber. The active geometry is merged into a private clip
     // snapshot only at the native scene boundary below.
     const transformController = getTransformController();
-    let dragPreviewClipId: string | null = null;
-    let dragPreviewSessionId = 0;
-    let dragPreviewRevision = 0;
-    let dragPreviewGeometry: DragGeometry | null = null;
-    let dragPreviewPendingCommit = false;
+    const dragPreviewState = createDragPreviewSessionState();
 
     const getRenderClips = (
       baseClips: Clip[],
     ): {
       clips: Clip[];
       previewRevision: number;
-    } => {
-      if (!dragPreviewClipId || !dragPreviewGeometry) {
-        return { clips: baseClips, previewRevision: 0 };
+    } => resolveDragPreviewRenderClips(dragPreviewState, baseClips);
+
+    const submitTransformOnlyDragFrame = (): boolean => {
+      const currentState = renderStateRef.current;
+      const baseStateChanged =
+        currentState.clips !== lastRenderedClips ||
+        currentState.tracks !== lastRenderedTracks ||
+        currentState.transitions !== lastRenderedTransitions ||
+        currentState.project !== lastRenderedProject;
+      if (baseStateChanged) {
+        // A text edit or another timeline mutation may change the raster asset
+        // while the pointer is still down. Let the normal scene/raster path
+        // catch up once, then reset forceFullRender once lastNativeFrameRequest
+        // reflects the updated frame so the gesture returns to the fast path.
+        dragPreviewState.forceFullRender = true;
+      }
+      if (
+        renderStateRef.current.clock.state === "playing" ||
+        dragPreviewState.forceFullRender ||
+        dragPreviewState.pendingCommit ||
+        !dragPreviewState.clipId ||
+        !dragPreviewState.geometry ||
+        !dragPreviewState.startGeometry ||
+        !lastNativeFrameRequest ||
+        nativePlaybackRenderSnapshotKey === "" ||
+        nativePlaybackRenderSnapshotInFlight !== null ||
+        nativePlaybackRenderFailed ||
+        nativePlaybackInFlight !== null ||
+        pendingPausedNativeDemand !== null
+      ) {
+        return false;
       }
 
-      const previewGeometry = dragPreviewGeometry;
-      const previewClipId = dragPreviewClipId;
-      const previewRevision = dragPreviewRevision;
-      const previewClips = baseClips.map((clip) =>
-        clip.id === previewClipId
-          ? applyDragPreviewGeometry(clip, previewGeometry)
-          : clip,
+      const baseRequest = lastNativeFrameRequest;
+      const clipId = dragPreviewState.clipId;
+      const baseline = dragPreviewState.startGeometry;
+      const geometry = dragPreviewState.geometry;
+      if (!baseRequest || !clipId || !baseline || !geometry) return false;
+
+      const dragPreviewScale =
+        currentState.displayWidth && currentState.canvasWidth
+          ? currentState.displayWidth / currentState.canvasWidth
+          : currentState.scale || 1;
+      const request = buildDragPreviewRequest(
+        baseRequest,
+        clipId,
+        baseline,
+        geometry,
+        `${baseRequest.requestId}:drag:${dragPreviewState.sessionId}:${dragPreviewState.revision}`,
+        visibleRequestGeneration,
+        {
+          activeGuides: transformController.getActiveGuides(),
+          guidePixelReady: nativeEditorOverlayManager.isGuidePixelReady(),
+          previewScale: dragPreviewScale,
+        },
       );
+      if (!request) return false;
 
-      // The final command is written synchronously, but React may publish its
-      // new timeline snapshot on the next commit. Retain the final geometry
-      // until the base clip reflects the committed properties.
-      if (dragPreviewPendingCommit) {
-        const currentClip = baseClips.find((c) => c.id === previewClipId);
-        const matchesFinal =
-          currentClip &&
-          Math.abs(currentClip.x - previewGeometry.x) < 1 &&
-          Math.abs(currentClip.y - previewGeometry.y) < 1 &&
-          Math.abs(currentClip.width - previewGeometry.width) < 1 &&
-          Math.abs(currentClip.height - previewGeometry.height) < 1;
-        if (matchesFinal) {
-          dragPreviewPendingCommit = false;
-          dragPreviewClipId = null;
-          dragPreviewGeometry = null;
-        }
-      }
-
-      return { clips: previewClips, previewRevision };
+      queueNativeDragTransformDemand(request);
+      forceRenderNeeded = false;
+      return true;
     };
 
     // Task 3: Track whether the previous RAF was in play state so we can detect the
@@ -3401,6 +3493,12 @@ export const NativeProgramPreview: React.FC = () => {
           // });
         }
         traceFrameIndex = frameIndex;
+        // A paused transform drag only changes compositor geometry. Once the
+        // persistent native graph is ready, bypass scene evaluation, raster
+        // preparation, and full-frame presentation entirely.
+        if (!isPlaying && submitTransformOnlyDragFrame()) {
+          return;
+        }
         const frameStartTime = getFrameStartTime(timeToRender, frameRate);
         const qualificationState = previewQualificationController.getState();
         const nativeRevisionForTarget = `${state.project?.id ?? "unknown-project"}:${state.epoch}`;
@@ -3523,6 +3621,10 @@ export const NativeProgramPreview: React.FC = () => {
         const needsInitialFrame =
           !isPlaying && nativeDisplayedFrameRef.current === null;
 
+        const displayDimensionsChanged =
+          state.displayWidth !== lastRenderedDisplayWidth ||
+          state.displayHeight !== lastRenderedDisplayHeight;
+
         const mightNeedRender =
           isPlaying ||
           timeChanged ||
@@ -3535,19 +3637,23 @@ export const NativeProgramPreview: React.FC = () => {
           tracksChanged ||
           transitionsChanged ||
           projectChanged ||
-          mediaReadyChanged;
+          mediaReadyChanged ||
+          displayDimensionsChanged;
 
         if (!mightNeedRender) return;
 
         const { clips: renderClips, previewRevision } = getRenderClips(
           state.clips,
         );
-        const dragPreviewRevisionAtStart = dragPreviewRevision;
+        const dragPreviewRevisionAtStart = dragPreviewState.revision;
+        const dragPreviewGeometryAtStart = dragPreviewState.geometry
+          ? { ...dragPreviewState.geometry }
+          : null;
         const renderSceneVersions =
           previewRevision > 0
             ? {
                 ...state.sceneVersions,
-                clipVersion: `${state.sceneVersions.clipVersion}:drag:${dragPreviewSessionId}:${previewRevision}`,
+                clipVersion: `${state.sceneVersions.clipVersion}:drag:${dragPreviewState.sessionId}:${previewRevision}`,
               }
             : state.sceneVersions;
 
@@ -3649,10 +3755,10 @@ export const NativeProgramPreview: React.FC = () => {
         // after their awaited native response below.
         const playbackTargetStillCurrent = () => {
           const current = renderStateRef.current;
-          const isDragging = Boolean(dragPreviewClipId);
+          const isDragging = Boolean(dragPreviewState.clipId);
           if (
             !isDragging &&
-            dragPreviewRevision !== dragPreviewRevisionAtStart
+            dragPreviewState.revision !== dragPreviewRevisionAtStart
           ) {
             return false;
           }
@@ -3729,6 +3835,9 @@ export const NativeProgramPreview: React.FC = () => {
           (selectedClips.length > 0 ||
             pausedOverlayStateRef.current.safeOverlayVisible ||
             activeGuides !== null);
+        if (overlayNeeded) {
+          void nativeEditorOverlayManager.ensureGuidePixelRegistered();
+        }
         const projectCanvasWidth = state.canvasWidth || 1920;
         const projectCanvasHeight = state.canvasHeight || 1080;
         const previewScale =
@@ -3803,6 +3912,24 @@ export const NativeProgramPreview: React.FC = () => {
             ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
           },
         );
+        if (nativeRequest && !dragPreviewState.clipId) {
+          lastNativeFrameRequest = nativeRequest;
+        } else if (
+          nativeRequest &&
+          dragPreviewState.forceFullRender &&
+          dragPreviewGeometryAtStart &&
+          dragPreviewState.revision === dragPreviewRevisionAtStart
+        ) {
+          lastNativeFrameRequest = nativeRequest;
+          dragPreviewState.startGeometry = {
+            x: dragPreviewGeometryAtStart.x,
+            y: dragPreviewGeometryAtStart.y,
+            width: dragPreviewGeometryAtStart.width,
+            height: dragPreviewGeometryAtStart.height,
+            rotation: dragPreviewGeometryAtStart.rotation ?? 0,
+          };
+          dragPreviewState.forceFullRender = false;
+        }
         const t1Eval = performance.now();
         if (
           !hasRecordedTimelineEvaluate &&
@@ -4235,21 +4362,16 @@ export const NativeProgramPreview: React.FC = () => {
         if (!isPlaying) {
           nativePlaybackRenderFailed = false;
         }
-        // Task 4: Eager render-session establishment on the first paused frame
-        // with video. Without this, configureNativePlaybackRender is only called
-        // inside the `requestKey !== lastNativePlaybackRequestKey` gate below,
-        // which is skipped when the user hasn't yet scrubbed. Establishing the
-        // session eagerly here ensures queueNativeFrame calls from
-        // primeNativeLookahead and prefetchUpcomingNativeVideo have a valid
-        // decode worker ready before the first play demand arrives.
+        // Establish the persistent native graph on the first paused native
+        // frame, including text/image-only projects. Transform drags can then
+        // use compact compositor demands without rebuilding the scene.
         if (
           !isPlaying &&
           nativeSurfaceUsable &&
           !qualificationForcesWebView &&
           nativePlaybackRenderSnapshotKey === "" &&
           nativePlaybackRenderSnapshotInFlight === null &&
-          nativeRequest !== null &&
-          nativeRequest.project.videoLayers.length > 0
+          nativeRequest !== null
         ) {
           void emitNativeDiagnostic({
             marker: "eager-render-snapshot-called",
@@ -4348,7 +4470,7 @@ export const NativeProgramPreview: React.FC = () => {
           requireExactFrame: boolean = !isPlaying,
         ) => {
           const current = renderStateRef.current;
-          const isDragging = Boolean(dragPreviewClipId);
+          const isDragging = Boolean(dragPreviewState.clipId);
           const generationMatches =
             visibleRequestGeneration === targetGeneration ||
             (!isPlaying && nativeDisplayedFrameRef.current === null);
@@ -4363,7 +4485,7 @@ export const NativeProgramPreview: React.FC = () => {
             current.epoch === state.epoch &&
             current.clock.state === playbackState &&
             (isDragging ||
-              dragPreviewRevision === dragPreviewRevisionAtStart) &&
+              dragPreviewState.revision === dragPreviewRevisionAtStart) &&
             (!requireExactFrame || currentFrameIndex === frameIndex);
           return matches;
         };
@@ -4520,6 +4642,8 @@ export const NativeProgramPreview: React.FC = () => {
                   lastRenderedTracks = state.tracks;
                   lastRenderedTransitions = state.transitions;
                   lastRenderedProject = state.project;
+                  lastRenderedDisplayWidth = state.displayWidth;
+                  lastRenderedDisplayHeight = state.displayHeight;
                   lastRenderedFrameIndex = frameIndex;
                   lastRenderedEpoch = state.epoch;
                   lastRenderedTransportRevision = transportRevision;
@@ -4710,6 +4834,8 @@ export const NativeProgramPreview: React.FC = () => {
                 lastRenderedTracks = state.tracks;
                 lastRenderedTransitions = state.transitions;
                 lastRenderedProject = state.project;
+                lastRenderedDisplayWidth = state.displayWidth;
+                lastRenderedDisplayHeight = state.displayHeight;
                 lastRenderedFrameIndex = frameIndex;
                 lastRenderedEpoch = state.epoch;
                 lastRenderedTransportRevision = transportRevision;
@@ -5279,6 +5405,8 @@ export const NativeProgramPreview: React.FC = () => {
           lastRenderedTracks = state.tracks;
           lastRenderedTransitions = state.transitions;
           lastRenderedProject = state.project;
+          lastRenderedDisplayWidth = state.displayWidth;
+          lastRenderedDisplayHeight = state.displayHeight;
           lastRenderedFrameIndex = frameIndex;
           lastRenderedEpoch = state.epoch;
           lastRenderedTransportRevision = transportRevision;
@@ -5781,21 +5909,26 @@ export const NativeProgramPreview: React.FC = () => {
         const active = transformController.getActiveTransform();
         if (!active) return;
 
-        dragPreviewClipId = active.clipId;
-        dragPreviewSessionId = sessionId;
-        dragPreviewRevision = revision;
-        dragPreviewGeometry = geometry;
-        dragPreviewPendingCommit = false;
+        void nativeEditorOverlayManager.ensureGuidePixelRegistered();
+        beginOrUpdateDragPreview(
+          dragPreviewState,
+          active.clipId,
+          geometry,
+          sessionId,
+          revision,
+        );
         forceRenderNeeded = true;
         scheduleNextFrame();
       },
     );
     const unsubscribeTransformEnd = transformController.onDragEnd(
       (sessionId, finalGeometry) => {
-        dragPreviewSessionId = sessionId;
-        dragPreviewRevision += 1;
-        dragPreviewGeometry = finalGeometry;
-        dragPreviewPendingCommit = true;
+        endDragPreview(
+          dragPreviewState,
+          sessionId,
+          finalGeometry,
+          renderStateRef.current.clips,
+        );
         forceRenderNeeded = true;
         scheduleNextFrame();
       },
@@ -5993,6 +6126,8 @@ export const NativeProgramPreview: React.FC = () => {
     epoch,
     dimensions.width,
     dimensions.height,
+    displayWidth,
+    displayHeight,
     previewQuality,
     nativeSurfaceError,
     project?.canvasBackground,

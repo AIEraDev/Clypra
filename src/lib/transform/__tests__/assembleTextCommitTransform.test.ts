@@ -148,4 +148,32 @@ describe("assembleTextCommitTransform", () => {
     expect(oldTransform.baseWidth).toBe(280);
     expect(oldTransform.baseHeight).toBe(90);
   });
+
+  it("CLY-BUG-002: does not fabricate phantom wrapping height when shrinking multi-line point text", async () => {
+    const { calculateTextClipAuthoredSize } = await import("@/lib/text/textClip");
+    const clip = makeTextClip({
+      text: "ABDULKABIR MUSA\nSECOND LINE TEXT",
+      fontSize: 96,
+      width: 1180,
+      height: 370,
+      baseWidth: 1180,
+      baseHeight: 370,
+    });
+    // Deep zoom-out / shrink to 0.25x -> fontSize 24, width 295
+    const finalGeometry = { x: 400, y: 300, width: 295, height: 92.5, rotation: 0 };
+    const oldTransform: Record<string, any> = {
+      x: clip.x, y: clip.y, width: clip.width, height: clip.height, rotation: 0, fontSize: 96,
+    };
+    const newTransform: Record<string, any> = {
+      x: finalGeometry.x, y: finalGeometry.y,
+      width: finalGeometry.width, height: finalGeometry.height,
+      rotation: 0, fontSize: 24,
+    };
+
+    assembleTextCommitTransform(clip, CANVAS_WIDTH, finalGeometry, oldTransform, newTransform);
+
+    const unwrapped = calculateTextClipAuthoredSize(clip, CANVAS_WIDTH, { fontSize: 24 });
+    // Unconstrained point text never wraps in textRasterizer, so committed height must match unwrapped height.
+    expect(newTransform.height).toBeCloseTo(unwrapped.height, 2);
+  });
 });

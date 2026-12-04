@@ -275,6 +275,35 @@ describe("computeClipVersion", () => {
     expect(computeClipVersion(changedStyle)).not.toBe(computeClipVersion(changedTextBackground));
   });
 
+  it("invalidates evaluation for text layout fields outside the basic style set", () => {
+    const base = [{
+      id: "text-1",
+      kind: "text",
+      trackId: "t1",
+      startTime: 0,
+      duration: 10,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      text: "Hello",
+      fontFamily: "Inter",
+      fontSize: 48,
+    }];
+
+    const variants = [
+      { ...base[0], fontId: "inter-variable" },
+      { ...base[0], textDecoration: "underline" },
+      { ...base[0], textTransform: "uppercase" },
+      { ...base[0], textRole: "caption", maxWidth: 320 },
+      { ...base[0], parameterOverrides: { strokeWidth: 8 } },
+    ];
+
+    for (const variant of variants) {
+      expect(computeClipVersion(base)).not.toBe(computeClipVersion([variant]));
+    }
+  });
+
   it("generates different hash when transition settings change", () => {
     const clips = [{ id: "c1", trackId: "t1", startTime: 0, duration: 10 }];
     const fade = [{ id: "tr1", type: "fade", fromItemId: "c1", toItemId: "c2", alignment: "center", easing: "linear", placement: { trackId: "t1", startTime: 4.5, duration: 1 }, effects: { version: 0 } }];

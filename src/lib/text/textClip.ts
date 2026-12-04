@@ -17,6 +17,7 @@ import { resolveTextBackgroundGeometry } from "./backgroundGeometry";
 import { useTemplateStore } from "../../features/text-templates/templateStore";
 import { deriveFontId } from "../../core/fonts/fontRegistry";
 import { resolveTemplateControlValues } from "./templateControls";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
 // The Studio panel primitive reserves this fixed inset around the glyph run.
 // Keep it in the authored layout contract rather than allowing the raster to
@@ -120,6 +121,8 @@ export interface CreateTextClipOptions {
 
   /** Template definition/data for accurate content-bounds calculation */
   templateDefinition?: TextTemplate;
+  /** Explicit control values shared with the template rasterizer. */
+  templateControlValues?: Record<string, unknown>;
 }
 
 export interface TextEffectBounds {
@@ -588,7 +591,7 @@ export function measureTextEffectContentBounds(options: {
   // Content padding belongs to the authored editable box. The native raster
   // owns any additional safety inset as transient visual bleed; persisting
   // that raster padding here makes point text boxes jump and grow on edits.
-  let contentPaddingX = Math.max(options.fontSize * 0.4, 48);
+  let contentPaddingX = Math.max(8, options.fontSize * 0.48);
   let contentPaddingY = Math.max(4, options.fontSize * 0.08);
 
   if (isPanelEffect) {
@@ -847,9 +850,11 @@ function templateControlValues(
   artifact: ReturnType<typeof resolveTextTemplateArtifact>,
   text: string,
   customization?: any,
+  explicitControlValues?: Record<string, unknown>,
 ): Record<string, unknown> {
   return resolveTemplateControlValues(artifact, {
     customization,
+    templateControlValues: explicitControlValues,
     fallbackText: text,
   });
 }
@@ -883,6 +888,7 @@ export function measureTextTemplateContentSize(options: {
   templateDefinition?: TextTemplate;
   text?: string;
   customization?: any;
+  templateControlValues?: Record<string, unknown>;
 }): TextTemplateContentSize | null {
   const template = resolveTextTemplateDefinition(
     options.templateId,
@@ -944,6 +950,7 @@ export function measureTextTemplateContentSize(options: {
           artifact,
           options.text ?? "Text",
           options.customization,
+          options.templateControlValues,
         ),
       },
     });
@@ -999,6 +1006,7 @@ export function calculateTextTemplateClipSize(options: {
   templateDefinition?: TextTemplate;
   text?: string;
   customization?: any;
+  templateControlValues?: Record<string, unknown>;
 }): { width: number; height: number; content: TextTemplateContentSize | null } {
   const content = measureTextTemplateContentSize(options);
 
@@ -1090,6 +1098,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     styleSnapshot,
     templateId,
     customization,
+    templateControlValues,
     stroke,
     shadow,
     background,
@@ -1120,6 +1129,7 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
       templateDefinition,
       text,
       customization,
+      templateControlValues,
     });
     width = templateSizing.width;
     height = templateSizing.height;
@@ -1289,7 +1299,9 @@ export function createTextClip(options: CreateTextClipOptions): TextClip {
     styleSnapshot: resolvedStyleSnapshot,
     styleDefinition: resolvedEffectDefinition,
     templateId,
+    templateDefinition,
     customization,
+    templateControlValues,
     stroke,
     shadow,
     background,
@@ -1461,14 +1473,57 @@ function calculateTextClipContentTransform(
   const scaleX = clip.width / priorBaseWidth;
   const scaleY = clip.height / priorBaseHeight;
 
-  // Templates maintain their current dimensions - don't recalculate automatically
-  // However, allow manual transforms (drag/resize) to update position/size
+  // Template transforms are user-scaled authored geometry. When the template
+  // artifact is available, refit content edits against the same measured
+  // bounds used at creation, while preserving that authored scale and center.
+  // Legacy clips without a resolvable artifact keep their existing geometry.
   if (merged.templateId) {
     const hasManualTransform =
       updates.x !== undefined ||
       updates.y !== undefined ||
       updates.width !== undefined ||
       updates.height !== undefined;
+
+    const templateDefinition =
+      merged.templateDefinition ?? merged.templateSnapshot;
+    const sizing = calculateTextTemplateClipSize({
+      canvasWidth,
+      canvasHeight,
+      templateId: merged.templateId,
+      templateDefinition: templateDefinition as TextTemplate | undefined,
+      text: merged.text,
+      customization: merged.customization,
+      templateControlValues: merged.templateControlValues,
+    });
+    const hasMeasuredTemplateBounds =
+      sizing.content?.source === "template" &&
+      sizing.width > 0 &&
+      sizing.height > 0;
+
+    if (!hasManualTransform && hasMeasuredTemplateBounds) {
+      const oldCenterX = clip.x + clip.width / 2;
+      const oldCenterY = clip.y + clip.height / 2;
+      const priorBaseWidth = Math.max(1, clip.baseWidth ?? clip.width);
+      const priorBaseHeight = Math.max(1, clip.baseHeight ?? clip.height);
+      const scaleX = clip.width / priorBaseWidth;
+      const scaleY = clip.height / priorBaseHeight;
+      const width = sizing.width * scaleX;
+      const height = sizing.height * scaleY;
+
+      return {
+        merged,
+        sizing,
+        transform: {
+          x: oldCenterX - width / 2,
+          y: oldCenterY - height / 2,
+          width,
+          height,
+          baseWidth: sizing.width,
+          baseHeight: sizing.height,
+          sourceAspectRatio: sizing.width / Math.max(1, sizing.height),
+        },
+      };
+    }
 
     return {
       merged,
@@ -1536,20 +1591,41 @@ export function recalculateTextClipBounds(
   };
 }
 
+// These properties participate in the authored layout contract. Keep this
+// list aligned with calculateTextClipAuthoredSize and the text fields exposed
+// by the evaluator; otherwise a property edit can change rendered pixels while
+// leaving the persisted selection geometry stale.
 const TEXT_STYLE_KEYS: (keyof TextClip)[] = [
   "text",
+  "fontId",
   "fontSize",
   "fontFamily",
   "fontWeight",
   "fontStyle",
+  "textDecoration",
+  "textTransform",
+  "textRole",
+  "maxWidth",
   "styleId",
+  "styleVersion",
+  "styleRevisionId",
+  "styleContentHash",
+  "styleSnapshot",
+  "styleDefinition",
   "templateId",
+  "templateDefinition",
+  "templateSnapshot",
+  "templateControlValues",
   "customization",
+  "parameterOverrides",
   "stroke",
   "shadow",
   "background",
   "letterSpacing",
   "lineHeight",
+  "captionPreset",
+  "presetId",
+  "presetOverrides",
 ];
 const MANUAL_BOUNDS_KEYS: (keyof TextClip)[] = ["x", "y", "width", "height"];
 
@@ -1557,8 +1633,24 @@ export function shouldRecalculateTextClipBounds(
   clip: TextClip,
   updates: Partial<TextClip>,
 ): boolean {
-  // Templates never recalculate bounds
-  if (clip.templateId) return false;
+  const merged = { ...clip, ...updates };
+
+  // Use the resulting clip rather than the old clip so removing a template
+  // immediately returns to the fit-content text contract. A template only
+  // participates when its artifact is resolvable; this preserves legacy
+  // clips whose catalog entry is unavailable during project hydration.
+  if (merged.templateId) {
+    const templateDefinition =
+      merged.templateDefinition ?? merged.templateSnapshot;
+    if (
+      !resolveTextTemplateDefinition(
+        merged.templateId,
+        templateDefinition as TextTemplate | undefined,
+      )
+    ) {
+      return false;
+    }
+  }
 
   const hasManualBounds = MANUAL_BOUNDS_KEYS.some((key) => key in updates);
   const hasStyleChange = TEXT_STYLE_KEYS.some((key) => key in updates);
@@ -1578,14 +1670,68 @@ export function resolveTextClipStyleUpdate(
     _skipTextBoundsRecalculation?: boolean;
   };
   delete cleanUpdates._skipTextBoundsRecalculation;
-  if (previewOnly || !shouldRecalculateTextClipBounds(clip, cleanUpdates))
+  const updateKeys = Object.keys(cleanUpdates).sort();
+  const sharedFields = {
+    clipId: clip.id,
+    isTemplate: Boolean(
+      clip.templateId || clip.templateDefinition || clip.templateSnapshot,
+    ),
+    contentLength:
+      typeof cleanUpdates.text === "string"
+        ? cleanUpdates.text.length
+        : clip.text.length,
+    updateKeys,
+  };
+  if (previewOnly) {
+    dlog.trace("text", "bounds-preview-skip", {
+      ...sharedFields,
+      reason: "live-preview",
+      width: clip.width,
+      height: clip.height,
+    });
     return cleanUpdates;
+  }
+  const shouldRecalculate = shouldRecalculateTextClipBounds(clip, cleanUpdates);
+  if (!shouldRecalculate) {
+    dlog.debug("text", "bounds-no-recalc", {
+      ...sharedFields,
+      reason: "manual-bounds-or-unresolved-style",
+    });
+    return cleanUpdates;
+  }
+  const flow = nextFlowId();
+  const span = dspan(
+    "text",
+    "text.bounds.recalculate",
+    {
+      ...sharedFields,
+      oldWidth: clip.width,
+      oldHeight: clip.height,
+      oldBaseWidth: clip.baseWidth,
+      oldBaseHeight: clip.baseHeight,
+    },
+    flow,
+  );
   const recalculated = recalculateTextClipBounds(
     clip,
     cleanUpdates,
     canvasWidth,
     canvasHeight,
   );
+  span.end({
+    outcome: "recalculated",
+    newWidth: recalculated.width,
+    newHeight: recalculated.height,
+    newBaseWidth: recalculated.baseWidth,
+    newBaseHeight: recalculated.baseHeight,
+    centerPreserved:
+      Math.abs(
+        clip.x + clip.width / 2 - (recalculated.x + recalculated.width / 2),
+      ) < 0.5 &&
+      Math.abs(
+        clip.y + clip.height / 2 - (recalculated.y + recalculated.height / 2),
+      ) < 0.5,
+  });
 
   return {
     ...cleanUpdates, // spread the sanitized copy

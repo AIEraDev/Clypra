@@ -130,6 +130,48 @@ describe("nativeEditorOverlay", () => {
     expect(result?.rgba?.length).toBe(1920 * 1080 * 4);
   });
 
+  it("draws clip-to-clip snap guide at exact snapGuideX instead of drawing center or canvas-left lines", () => {
+    const moveToCalls: Array<[number, number]> = [];
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const spy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(function (this: HTMLCanvasElement, ...args: any[]) {
+        const ctx = origGetContext.apply(this, args as any) as any;
+        if (!ctx) return ctx;
+        const origMoveTo = ctx.moveTo?.bind(ctx);
+        ctx.moveTo = (x: number, y: number) => {
+          moveToCalls.push([x, y]);
+          origMoveTo?.(x, y);
+        };
+        return ctx;
+      });
+
+    try {
+      rasterizeNativeEditorOverlay({
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        selectedClips: [],
+        safeOverlayVisible: false,
+        activeGuides: {
+          snappedX: true,
+          snappedY: false,
+          snappedLeft: true,
+          snappedRight: false,
+          snappedTop: false,
+          snappedBottom: false,
+          snapGuideX: 300,
+          snapGuideY: null,
+        },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(moveToCalls).toContainEqual([300, 0]);
+    expect(moveToCalls).not.toContainEqual([960, 0]);
+    expect(moveToCalls).not.toContainEqual([0, 0]);
+  });
+
   describe("NativeEditorOverlayManager", () => {
     it("registers overlay asset with Rust and caches subsequent frames with same geometry", async () => {
       const mockRegister = vi.fn().mockResolvedValue(undefined);

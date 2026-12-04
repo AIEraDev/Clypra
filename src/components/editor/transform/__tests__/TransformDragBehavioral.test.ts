@@ -17,7 +17,11 @@ import {
   calculateScaledTextTransform,
   assembleTextCommitTransform,
 } from "@/lib/transform/transformUtils";
-import { calculateTransform, getDefaultConstraints } from "../calculator";
+import {
+  calculateTransform,
+  getCornerResizePrimaryAxis,
+  getDefaultConstraints,
+} from "../calculator";
 import {
   SNAP_ROTATION_CARDINAL_DEG,
   SNAP_ROTATION_DIAGONAL_DEG,
@@ -175,6 +179,41 @@ describe("Live move & resize transform calculations", () => {
     );
     expect(resultX.width).toBeCloseTo(800);
     expect(resultX.height).toBeCloseTo(100);
+  });
+
+  it("keeps a corner resize on its first dominant axis when the pointer path crosses over", () => {
+    const lockedConstraints = getDefaultConstraints(1920, 1080, true);
+    const startClip = buildTransformStartClip(baseVideoClip, makeActiveTransform("ne"));
+    const start = { x: 600, y: 100 };
+    const first = { x: 650, y: 110 };
+    const second = { x: 655, y: 180 };
+    const axis = getCornerResizePrimaryAxis(startClip, start, first);
+
+    expect(axis).toBe("x");
+    const firstResult = calculateTransform(
+      startClip,
+      "ne",
+      start,
+      first,
+      lockedConstraints,
+      undefined,
+      undefined,
+      axis,
+    );
+    const secondResult = calculateTransform(
+      startClip,
+      "ne",
+      start,
+      second,
+      lockedConstraints,
+      undefined,
+      undefined,
+      axis,
+    );
+
+    expect(firstResult.width).toBeCloseTo(600);
+    expect(secondResult.width).toBeCloseTo(610);
+    expect(secondResult.height).toBeCloseTo(343.125, 2);
   });
 });
 

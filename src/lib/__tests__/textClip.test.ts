@@ -108,6 +108,18 @@ describe("calculateTextClipSize", () => {
     expect(bounds.contentHeight - bounds.measuredTextHeight).toBeCloseTo(16, 5);
   });
 
+  it("CLY-BUG-002: scales plain-text horizontal padding proportionally at small font sizes", () => {
+    const small = measureTextEffectContentBounds({
+      text: "ABDULKABIR MUSA",
+      fontFamily: "Inter",
+      fontSize: 25,
+      canvasWidth: 1920,
+    });
+
+    // Padding should scale with fontSize rather than forcing a flat 96px floor on shrunk text.
+    expect(small.contentWidth - small.measuredTextWidth).toBeLessThan(40);
+  });
+
   it("uses text effect typography when creating a style clip without explicit overrides", () => {
     const clip = createTextClip({
       trackId: "track-1",

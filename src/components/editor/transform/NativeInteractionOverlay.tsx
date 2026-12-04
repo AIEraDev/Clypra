@@ -1,11 +1,16 @@
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useHistoryStore } from "@/store/historyStore";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { getTransformController } from "@/core/interactions";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
-import { calculateTransform, getDefaultConstraints } from "./calculator";
+import {
+  calculateTransform,
+  getCornerResizePrimaryAxis,
+  getDefaultConstraints,
+  type CornerResizePrimaryAxis,
+} from "./calculator";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import {
   assembleBaseWidthForCommit,
@@ -13,6 +18,7 @@ import {
   calculateScaledTextTransform,
   calculateTextResizeFontSize,
   calculateTextResizeScale,
+  getCompactCornerOutset,
   getHitTestCandidates,
   getUpdatedConformForClipBounds,
   resolveClipVisualBounds,
@@ -22,6 +28,32 @@ import type { Clip, TextClip, TransformHandle } from "@/types";
 import { useI18n } from "@/i18n";
 import { tracePlayback } from "@/core/playback/playbackTrace";
 import { applyNativeTransformSnapping } from "./nativeSnap";
+import { resolveSnapGuidePositions } from "@/components/editor/preview/nativeEditorOverlay";
+
+const MIN_TEXT_CLIP_WIDTH = 24;
+const MIN_TEXT_CLIP_HEIGHT = 16;
+
+function computeCornerHandleStyles(width: number, height: number) {
+  const outset = getCompactCornerOutset(width, height);
+  return {
+    nw: {
+      left: outset.x > 0 ? `${-outset.x}px` : "0%",
+      top: outset.y > 0 ? `${-outset.y}px` : "0%",
+    },
+    ne: {
+      left: outset.x > 0 ? `calc(100% + ${outset.x}px)` : "100%",
+      top: outset.y > 0 ? `${-outset.y}px` : "0%",
+    },
+    sw: {
+      left: outset.x > 0 ? `${-outset.x}px` : "0%",
+      top: outset.y > 0 ? `calc(100% + ${outset.y}px)` : "100%",
+    },
+    se: {
+      left: outset.x > 0 ? `calc(100% + ${outset.x}px)` : "100%",
+      top: outset.y > 0 ? `calc(100% + ${outset.y}px)` : "100%",
+    },
+  } as const;
+}
 
 interface NativeInteractionOverlayProps {
   canvasWidth: number;
@@ -120,9 +152,24 @@ export const NativeInteractionOverlay: React.FC<
     startClip: Clip;
     startTransform: ResolvedClipGeometry;
     start: { x: number; y: number };
+    cornerPrimaryAxis?: CornerResizePrimaryAxis;
     startedAt: number;
   } | null>(null);
   const controller = getTransformController();
+  const moveBoxRef = useRef<HTMLDivElement | null>(null);
+  const verticalGuideRef = useRef<HTMLDivElement | null>(null);
+  const horizontalGuideRef = useRef<HTMLDivElement | null>(null);
+  const handleRefs = useRef<Partial<Record<"nw" | "ne" | "sw" | "se", HTMLButtonElement | null>>>({});
+
+  const effectiveScaleX =
+    displayWidth > 0 && canvasWidth > 0
+      ? displayWidth / canvasWidth
+      : Math.max(0.001, scale * zoom);
+  const effectiveScaleY =
+    displayHeight > 0 && canvasHeight > 0
+      ? displayHeight / canvasHeight
+      : Math.max(0.001, scale * zoom);
+  const effectiveScale = Math.max(0.001, (effectiveScaleX + effectiveScaleY) / 2);
 
   const geometry = useMemo(() => {
     if (
@@ -139,17 +186,122 @@ export const NativeInteractionOverlay: React.FC<
     return resolveClipGeometry(clip, canvasWidth, canvasHeight, currentTime);
   }, [canvasHeight, canvasWidth, clip, currentTime, tracks]);
 
+  const layoutSyncRef = useRef({
+    geometry,
+    effectiveScaleX,
+    effectiveScaleY,
+  });
+  layoutSyncRef.current = {
+    geometry,
+    effectiveScaleX,
+    effectiveScaleY,
+  };
+
+  useEffect(() => {
+    const applyGeometryToDom = (
+      geo: { x: number; y: number; width: number; height: number; rotation: number } | null,
+      sx: number,
+      sy: number,
+    ) => {
+      const box = moveBoxRef.current;
+      if (!box || !geo) return;
+      const left = geo.x * sx;
+      const top = geo.y * sy;
+      const width = geo.width * sx;
+      const height = geo.height * sy;
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+      box.style.width = `${width}px`;
+      box.style.height = `${height}px`;
+      box.style.transform = `rotate(${geo.rotation}deg)`;
+      const cornerStyles = computeCornerHandleStyles(width, height);
+      for (const name of ["nw", "ne", "sw", "se"] as const) {
+        const el = handleRefs.current[name];
+        if (!el) continue;
+        el.style.left = cornerStyles[name].left;
+        el.style.top = cornerStyles[name].top;
+      }
+    };
+
+    const applyGuidesToDom = (
+      guides: ReturnType<typeof controller.getActiveGuides>,
+      sx: number,
+      sy: number,
+    ) => {
+      const { vertical, horizontal } = resolveSnapGuidePositions(
+        guides,
+        canvasWidth,
+        canvasHeight,
+      );
+      const vEl = verticalGuideRef.current;
+      if (vEl) {
+        if (vertical.length > 0) {
+          vEl.style.display = "block";
+          vEl.style.left = `${vertical[0] * sx}px`;
+        } else {
+          vEl.style.display = "none";
+        }
+      }
+      const hEl = horizontalGuideRef.current;
+      if (hEl) {
+        if (horizontal.length > 0) {
+          hEl.style.display = "block";
+          hEl.style.top = `${horizontal[0] * sy}px`;
+        } else {
+          hEl.style.display = "none";
+        }
+      }
+    };
+
+    const unsubGeo = controller.onDragGeometry((dragGeo) => {
+      const active = controller.getActiveTransform();
+      if (!active || active.clipId !== selectedClipId) return;
+      const { effectiveScaleX: sx, effectiveScaleY: sy } = layoutSyncRef.current;
+      applyGeometryToDom(dragGeo, sx, sy);
+      applyGuidesToDom(controller.getActiveGuides(), sx, sy);
+    });
+
+    const unsubEnd = controller.onDragEnd(() => {
+      const { geometry: baseGeo, effectiveScaleX: sx, effectiveScaleY: sy } =
+        layoutSyncRef.current;
+      applyGeometryToDom(baseGeo, sx, sy);
+      applyGuidesToDom(null, sx, sy);
+    });
+
+    return () => {
+      unsubGeo();
+      unsubEnd();
+    };
+  }, [canvasHeight, canvasWidth, controller, selectedClipId]);
+
+  const activeTransform = controller.getActiveTransform();
+  const activeDragGeometry =
+    activeTransform?.clipId === selectedClipId
+      ? controller.getCurrentDragGeometry()
+      : null;
+  const liveGeometry =
+    geometry && activeDragGeometry
+      ? {
+          ...geometry,
+          x: activeDragGeometry.x,
+          y: activeDragGeometry.y,
+          width: activeDragGeometry.width,
+          height: activeDragGeometry.height,
+          rotation: activeDragGeometry.rotation,
+        }
+      : geometry;
+
   const toCanvasPoint = useCallback(
     (event: React.PointerEvent) => {
       const target =
         overlayRef.current?.getBoundingClientRect() ??
         (event.currentTarget as HTMLElement).getBoundingClientRect();
       return {
-        x: (event.clientX - target.left) / Math.max(0.001, scale * zoom),
-        y: (event.clientY - target.top) / Math.max(0.001, scale * zoom),
+        x: (event.clientX - target.left) / effectiveScaleX,
+        y: (event.clientY - target.top) / effectiveScaleY,
       };
     },
-    [scale, zoom],
+    [effectiveScaleX, effectiveScaleY],
   );
 
   const begin = useCallback(
@@ -260,16 +412,41 @@ export const NativeInteractionOverlay: React.FC<
       const session = sessionRef.current;
       if (!session || session.pointerId !== event.pointerId) return;
       event.preventDefault();
+      const currentPoint = toCanvasPoint(event);
+      if (
+        !session.cornerPrimaryAxis &&
+        isNativeResizeHandle(session.handle) &&
+        session.handle !== "rotate"
+      ) {
+        const dx = currentPoint.x - session.start.x;
+        const dy = currentPoint.y - session.start.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) >= 2) {
+          session.cornerPrimaryAxis = getCornerResizePrimaryAxis(
+            session.startClip,
+            session.start,
+            currentPoint,
+          );
+        }
+      }
       const next = calculateTransform(
         session.startClip,
         session.handle,
         session.start,
-        toCanvasPoint(event),
+        currentPoint,
         getDefaultConstraints(
           canvasWidth,
           canvasHeight,
           session.clip.aspectRatioLocked ?? true,
+          session.clip.kind === "text"
+            ? {
+                minWidth: MIN_TEXT_CLIP_WIDTH,
+                minHeight: MIN_TEXT_CLIP_HEIGHT,
+              }
+            : undefined,
         ),
+        undefined,
+        undefined,
+        session.cornerPrimaryAxis,
       );
       let resolvedNext: Partial<Clip> = next;
       let nextFontSize: number | undefined;
@@ -281,6 +458,7 @@ export const NativeInteractionOverlay: React.FC<
           session.handle,
           session.startTransform,
           next,
+          session.cornerPrimaryAxis,
         );
         resolvedNext = calculateScaledTextTransform(
           session.handle,
@@ -293,6 +471,7 @@ export const NativeInteractionOverlay: React.FC<
           session.handle,
           session.startTransform,
           next,
+          session.cornerPrimaryAxis,
         );
       }
       const nextGeometry = {
@@ -309,7 +488,7 @@ export const NativeInteractionOverlay: React.FC<
         activeClips,
         canvasWidth,
         canvasHeight,
-        scale,
+        scale: effectiveScale,
         handle: session.handle,
       });
       controller.setActiveGuides(snapped.guides);
@@ -321,7 +500,14 @@ export const NativeInteractionOverlay: React.FC<
         snapped.guides ?? undefined,
       );
     },
-    [activeClips, canvasHeight, canvasWidth, controller, scale, toCanvasPoint],
+    [
+      activeClips,
+      canvasHeight,
+      canvasWidth,
+      controller,
+      effectiveScale,
+      toCanvasPoint,
+    ],
   );
 
   const end = useCallback(
@@ -405,21 +591,21 @@ export const NativeInteractionOverlay: React.FC<
   );
 
   if (!visible) return null;
-  const factor = scale * zoom;
-  const left = geometry ? geometry.x * factor : 0;
-  const top = geometry ? geometry.y * factor : 0;
-  const width = geometry ? geometry.width * factor : 0;
-  const height = geometry ? geometry.height * factor : 0;
+  const left = liveGeometry ? liveGeometry.x * effectiveScaleX : 0;
+  const top = liveGeometry ? liveGeometry.y * effectiveScaleY : 0;
+  const width = liveGeometry ? liveGeometry.width * effectiveScaleX : 0;
+  const height = liveGeometry ? liveGeometry.height * effectiveScaleY : 0;
+  const cornerStyles = computeCornerHandleStyles(width, height);
   const handles: Array<{
-    name: TransformHandle;
+    name: "nw" | "ne" | "sw" | "se";
     x: string;
     y: string;
     cursorClass: string;
   }> = [
-    { name: "nw", x: "0%", y: "0%", cursorClass: "cursor-nwse-resize" },
-    { name: "ne", x: "100%", y: "0%", cursorClass: "cursor-nesw-resize" },
-    { name: "sw", x: "0%", y: "100%", cursorClass: "cursor-nesw-resize" },
-    { name: "se", x: "100%", y: "100%", cursorClass: "cursor-nwse-resize" },
+    { name: "nw", x: cornerStyles.nw.left, y: cornerStyles.nw.top, cursorClass: "cursor-nwse-resize" },
+    { name: "ne", x: cornerStyles.ne.left, y: cornerStyles.ne.top, cursorClass: "cursor-nesw-resize" },
+    { name: "sw", x: cornerStyles.sw.left, y: cornerStyles.sw.top, cursorClass: "cursor-nesw-resize" },
+    { name: "se", x: cornerStyles.se.left, y: cornerStyles.se.top, cursorClass: "cursor-nwse-resize" },
   ];
 
   return (
@@ -437,8 +623,23 @@ export const NativeInteractionOverlay: React.FC<
       onPointerUp={end}
       onPointerCancel={end}
     >
-      {clip && geometry && (
+      <div
+        ref={verticalGuideRef}
+        data-snap-guide="vertical"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 bottom-0 z-[10002] w-[1px] -translate-x-1/2 bg-white shadow-[0_0_4px_rgba(255,255,255,0.85)]"
+        style={{ display: "none", left: "0px" }}
+      />
+      <div
+        ref={horizontalGuideRef}
+        data-snap-guide="horizontal"
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 right-0 z-[10002] h-[1px] -translate-y-1/2 bg-white shadow-[0_0_4px_rgba(255,255,255,0.85)]"
+        style={{ display: "none", top: "0px" }}
+      />
+      {clip && liveGeometry && (
         <div
+          ref={moveBoxRef}
           data-transform-handle="move"
           className="absolute pointer-events-auto cursor-move border border-white/90 shadow-[0_1px_4px_rgba(0,0,0,0.45)] overflow-visible"
           style={{
@@ -446,19 +647,22 @@ export const NativeInteractionOverlay: React.FC<
             top,
             width,
             height,
-            transform: `rotate(${geometry.rotation}deg)`,
+            transform: `rotate(${liveGeometry.rotation}deg)`,
           }}
         >
           {handles.map((handle) => (
             <button
               key={handle.name}
+              ref={(el) => {
+                handleRefs.current[handle.name] = el;
+              }}
               type="button"
               aria-label={t("properties.transform.title")}
               data-transform-handle={handle.name}
               className={`absolute pointer-events-auto z-10 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent ${handle.cursorClass}`}
               style={{ left: handle.x, top: handle.y }}
               onPointerDown={(event) =>
-                begin(event, handle.name, clip, geometry)
+                begin(event, handle.name, clip, geometry ?? liveGeometry)
               }
             >
               <span

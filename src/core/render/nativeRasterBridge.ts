@@ -46,6 +46,7 @@ import {
 import { TemplateRasterizerWorkerClient } from "@/core/render/templateRasterizerWorkerClient";
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { resolveTextPresentationGeometry } from "@/core/render/textPresentationGeometry";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
 type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   /**
@@ -817,6 +818,16 @@ export class NativeRasterBridge {
         }
 
         if (!hasCurrentSnapshot) {
+          dlog.debug("text", "native-raster-prepare-enqueue", {
+            layerId: layer.layerId,
+            kind: textKind(layer),
+            phase,
+            generation: this.textPreparationGeneration,
+            hadPreviousSnapshot: Boolean(previous),
+            contentLength: layer.text.length,
+            width: layer.width,
+            height: layer.height,
+          });
           this.textPreparationScheduler.enqueue(key, {
             layer,
             key,
@@ -826,6 +837,16 @@ export class NativeRasterBridge {
         }
 
         if (previous) {
+          if (!hasCurrentSnapshot) {
+            dlog.trace("text", "native-raster-snapshot-reuse", {
+              layerId: layer.layerId,
+              kind: textKind(layer),
+              phase,
+              contentLength: layer.text.length,
+              snapshotWidth: previous.width,
+              snapshotHeight: previous.height,
+            });
+          }
           const bleed = this.textSnapshotBleedByLayerId.get(layer.layerId);
           const texW = previous.width;
           const texH = previous.height;
@@ -945,32 +966,12 @@ export class NativeRasterBridge {
         isTemplate && !asset.bleedX && !asset.bleedY;
       const baseW = isContentBoundedTemplate
         ? (layer as { baseWidth?: number }).baseWidth || texW
-        : isExpandedPlainText
-          ? (existingBleed?.baseWidth ?? layer.width)
-          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
+        : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
       const baseH = isContentBoundedTemplate
         ? (layer as { baseHeight?: number }).baseHeight || texH
-        : isExpandedPlainText
-          ? (existingBleed?.baseHeight ?? layer.height)
-          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
-      const scaleX = isExpandedPlainText
-        ? existingBleed
-          ? baseW > 0
-            ? layer.width / baseW
-            : 1
-          : 1
-        : baseW > 0
-          ? layer.width / baseW
-          : 1;
-      const scaleY = isExpandedPlainText
-        ? existingBleed
-          ? baseH > 0
-            ? layer.height / baseH
-            : 1
-          : 1
-        : baseH > 0
-          ? layer.height / baseH
-          : 1;
+        : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
+      const scaleX = baseW > 0 ? layer.width / baseW : 1;
+      const scaleY = baseH > 0 ? layer.height / baseH : 1;
       const displayWidth = isContentBoundedTemplate
         ? layer.width
         : texW * scaleX;
@@ -1049,12 +1050,9 @@ export class NativeRasterBridge {
         bleedY: asset.bleedY ?? 0,
         positionMode: asset.positionMode ?? "centered",
         expandedPointText: asset.expandedPointText,
-        baseWidth: isExpandedPlainText
-          ? (existingBleed?.baseWidth ?? layer.width)
-          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width),
-        baseHeight: isExpandedPlainText
-          ? (existingBleed?.baseHeight ?? layer.height)
-          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height),
+        baseWidth: (layer as { baseWidth?: number }).baseWidth ?? layer.width,
+        baseHeight:
+          (layer as { baseHeight?: number }).baseHeight ?? layer.height,
       });
       return positioned;
     });
@@ -1085,6 +1083,14 @@ export class NativeRasterBridge {
   ): Promise<NativeTextRasterAsset> {
     let raster = this.textCache.get(key);
     if (!raster) {
+      dlog.debug("text", "native-raster-cache-miss", {
+        layerId: layer.layerId,
+        kind: textKind(layer),
+        phase,
+        contentLength: layer.text.length,
+        width: layer.width,
+        height: layer.height,
+      });
       raster = this._buildTextRaster(layer, key, phase);
       this.textCache.set(key, raster);
       evictOldest(this.textCache, MAX_TEXT_CACHE_ENTRIES);
@@ -1112,6 +1118,12 @@ export class NativeRasterBridge {
             }
           }
         }
+      });
+    } else {
+      dlog.trace("text", "native-raster-cache-hit", {
+        layerId: layer.layerId,
+        kind: textKind(layer),
+        phase,
       });
     }
     return raster;
@@ -1228,16 +1240,56 @@ export class NativeRasterBridge {
   }
 
   private async prepareTextAsset(input: TextPreparationInput): Promise<void> {
+    const flow = nextFlowId();
+    const span = dspan(
+      "text",
+      "native-raster.prepare",
+      {
+        layerId: input.layer.layerId,
+        kind: textKind(input.layer),
+        phase: input.phase,
+        generation: input.generation,
+        contentLength: input.layer.text.length,
+        width: input.layer.width,
+        height: input.layer.height,
+      },
+      flow,
+    );
     if (
       input.layer.animationOperation === "animation" ||
       input.layer.time !== undefined
     ) {
       recordAnimationAchievedFrame(input.layer.layerId);
     }
-    const asset = await this.getTextRaster(input.layer, input.key, input.phase);
-    if (input.generation !== this.textPreparationGeneration) return;
-    await this.register(asset);
-    if (input.generation !== this.textPreparationGeneration) return;
+    let asset: NativeTextRasterAsset;
+    try {
+      asset = await this.getTextRaster(input.layer, input.key, input.phase);
+    } catch (error) {
+      span.end({
+        outcome: "error",
+        stage: "raster",
+        errorName: error instanceof Error ? error.name : "unknown",
+      });
+      throw error;
+    }
+    if (input.generation !== this.textPreparationGeneration) {
+      span.end({ outcome: "superseded-before-register" });
+      return;
+    }
+    try {
+      await this.register(asset);
+    } catch (error) {
+      span.end({
+        outcome: "error",
+        stage: "register",
+        errorName: error instanceof Error ? error.name : "unknown",
+      });
+      throw error;
+    }
+    if (input.generation !== this.textPreparationGeneration) {
+      span.end({ outcome: "superseded-after-register" });
+      return;
+    }
     const isTemplate =
       input.layer.clipKind === "text-template" ||
       Boolean(input.layer.templateId);
@@ -1255,16 +1307,8 @@ export class NativeRasterBridge {
       ? (input.layer as { baseHeight?: number }).baseHeight || asset.height
       : ((input.layer as { baseHeight?: number }).baseHeight ??
         input.layer.height);
-    const scaleX = isExpandedPlainText
-      ? 1
-      : baseW > 0
-        ? input.layer.width / baseW
-        : 1;
-    const scaleY = isExpandedPlainText
-      ? 1
-      : baseH > 0
-        ? input.layer.height / baseH
-        : 1;
+    const scaleX = baseW > 0 ? input.layer.width / baseW : 1;
+    const scaleY = baseH > 0 ? input.layer.height / baseH : 1;
     const displayWidth = isContentBoundedTemplate
       ? input.layer.width
       : asset.width * scaleX;
@@ -1335,14 +1379,19 @@ export class NativeRasterBridge {
       bleedY: asset.bleedY ?? 0,
       positionMode: asset.positionMode ?? "centered",
       expandedPointText: asset.expandedPointText,
-      baseWidth: isExpandedPlainText
-        ? input.layer.width
-        : ((input.layer as { baseWidth?: number }).baseWidth ??
-          input.layer.width),
-      baseHeight: isExpandedPlainText
-        ? input.layer.height
-        : ((input.layer as { baseHeight?: number }).baseHeight ??
-          input.layer.height),
+      baseWidth:
+        (input.layer as { baseWidth?: number }).baseWidth ?? input.layer.width,
+      baseHeight:
+        (input.layer as { baseHeight?: number }).baseHeight ??
+        input.layer.height,
+    });
+    span.end({
+      outcome: "ready",
+      assetWidth: asset.width,
+      assetHeight: asset.height,
+      displayWidth,
+      displayHeight,
+      expandedPointText: isExpandedPlainText,
     });
   }
 

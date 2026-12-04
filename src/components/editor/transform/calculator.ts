@@ -22,6 +22,34 @@ const MIN_CLIP_SIZE_RATIO_OF_SHORT_EDGE = 0.12; // 12% of sequence short edge
 const MAX_CLIP_SCALE_FROM_CANVAS = 8; // Professional guardrail against runaway scaling
 const ASPECT_RATIO_SNAP_EPSILON = 0.04; // 4% snap band for tactile "perfect shape" feel
 
+export type CornerResizePrimaryAxis = "x" | "y";
+
+/**
+ * Select the scale axis once for a corner gesture.
+ *
+ * Pointer paths are noisy, so choosing the dominant axis independently on
+ * every move makes a diagonal resize switch between width and height and
+ * visibly jump. The interaction layer stores this result for the gesture.
+ */
+export function getCornerResizePrimaryAxis(
+  clip: Pick<Clip, "rotation">,
+  startMousePos: { x: number; y: number },
+  currentMousePos: { x: number; y: number },
+): CornerResizePrimaryAxis {
+  const rawDelta = {
+    x: currentMousePos.x - startMousePos.x,
+    y: currentMousePos.y - startMousePos.y,
+  };
+  const rotationRad = ((clip.rotation || 0) * Math.PI) / 180;
+  const cosTheta = Math.cos(rotationRad);
+  const sinTheta = Math.sin(rotationRad);
+  const localDelta = {
+    x: rawDelta.x * cosTheta + rawDelta.y * sinTheta,
+    y: -rawDelta.x * sinTheta + rawDelta.y * cosTheta,
+  };
+  return Math.abs(localDelta.x) >= Math.abs(localDelta.y) ? "x" : "y";
+}
+
 function calculateTextHeight(
   text: string,
   fontFamily: string,
@@ -88,6 +116,7 @@ export function calculateTransform(
   constraints: TransformConstraints,
   startAngle?: number,
   rotationPivot?: { x: number; y: number },
+  cornerPrimaryAxis?: CornerResizePrimaryAxis,
 ): Partial<Clip> {
   const rawDelta = {
     x: currentMousePos.x - startMousePos.x,
@@ -112,7 +141,13 @@ export function calculateTransform(
     case "ne":
     case "sw":
     case "se":
-      return handleCornerDrag(clip, handle, localDelta, constraints);
+      return handleCornerDrag(
+        clip,
+        handle,
+        localDelta,
+        constraints,
+        cornerPrimaryAxis,
+      );
 
     case "n":
     case "s":
@@ -158,7 +193,13 @@ function handleMove(clip: Clip, delta: { x: number; y: number }, constraints: Tr
  * Handle corner drag for scaling.
  * Maintains aspect ratio if locked.
  */
-function handleCornerDrag(clip: Clip, handle: "nw" | "ne" | "sw" | "se", delta: { x: number; y: number }, constraints: TransformConstraints): Partial<Clip> {
+function handleCornerDrag(
+  clip: Clip,
+  handle: "nw" | "ne" | "sw" | "se",
+  delta: { x: number; y: number },
+  constraints: TransformConstraints,
+  primaryAxis?: CornerResizePrimaryAxis,
+): Partial<Clip> {
   const aspectRatio = clip.sourceAspectRatio ?? clip.width / clip.height;
   // Respect the aspect-ratio lock setting from the user's toggle
   const isLocked = constraints.aspectRatioLocked;
@@ -169,7 +210,7 @@ function handleCornerDrag(clip: Clip, handle: "nw" | "ne" | "sw" | "se", delta: 
   const centerY = clip.y + clip.height / 2;
   const dirX = handle === "ne" || handle === "se" ? 1 : -1;
   const dirY = handle === "sw" || handle === "se" ? 1 : -1;
-  const isPrimaryX = Math.abs(delta.x) >= Math.abs(delta.y);
+  const isPrimaryX = primaryAxis ? primaryAxis === "x" : Math.abs(delta.x) >= Math.abs(delta.y);
   const primaryDelta = isPrimaryX ? delta.x * dirX : delta.y * dirY;
   const primaryDim = isPrimaryX ? clip.width : clip.height;
   // Proportional scaling: derive a scale factor from the dominant axis to avoid
@@ -487,13 +528,18 @@ export function isPointInClip(point: { x: number; y: number }, clip: Clip): bool
 /**
  * Get default transform constraints for a clip.
  */
-export function getDefaultConstraints(canvasWidth: number, canvasHeight: number, aspectRatioLocked: boolean = true): TransformConstraints {
+export function getDefaultConstraints(
+  canvasWidth: number,
+  canvasHeight: number,
+  aspectRatioLocked: boolean = true,
+  options?: { minWidth?: number; minHeight?: number },
+): TransformConstraints {
   const shortEdge = Math.max(1, Math.min(canvasWidth, canvasHeight));
   const dynamicMin = Math.max(MIN_CLIP_SIZE_ABSOLUTE, Math.round(shortEdge * MIN_CLIP_SIZE_RATIO_OF_SHORT_EDGE));
   return {
     aspectRatioLocked,
-    minWidth: dynamicMin,
-    minHeight: dynamicMin,
+    minWidth: options?.minWidth ?? dynamicMin,
+    minHeight: options?.minHeight ?? dynamicMin,
     maxWidth: canvasWidth * MAX_CLIP_SCALE_FROM_CANVAS,
     maxHeight: canvasHeight * MAX_CLIP_SCALE_FROM_CANVAS,
     canvasWidth,

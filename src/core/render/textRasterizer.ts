@@ -31,6 +31,58 @@ import { getTextAnimationPreset } from "../../features/text-animations/animation
 const _alphaCheckCache = new Map<string, boolean>();
 const _ALPHA_CACHE_MAX = 256;
 
+function alphaCacheKeyPart(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * Build the identity for the styled-alpha probe and its plain-text fallback.
+ * This must include every input that can change whether the styled renderer
+ * produces visible pixels; a stale false result incorrectly forces the plain
+ * fallback on subsequent edits.
+ */
+export function _buildTextAlphaCacheKey(
+  layer: EvaluatedTextLayer,
+  width: number,
+  height: number,
+): string {
+  return JSON.stringify([
+    layer.layerId,
+    layer.styleId,
+    layer.styleVersion,
+    layer.styleRevisionId,
+    layer.styleContentHash,
+    layer.fontId,
+    layer.fontFamily,
+    layer.fontSize,
+    layer.fontWeight,
+    layer.fontStyle,
+    layer.text,
+    layer.textTransform,
+    layer.textDecoration,
+    layer.textRole,
+    layer.maxWidth,
+    layer.letterSpacing,
+    layer.lineHeight,
+    layer.stroke,
+    layer.shadow,
+    layer.background,
+    layer.customization,
+    layer.parameterOverrides,
+    layer.captionPreset?.id,
+    width,
+    height,
+  ].map(alphaCacheKeyPart));
+}
+
 function hasVisibleAlpha(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, width: number, height: number): boolean | null {
   try {
     const sampleWidth = Math.max(1, Math.floor(width));
@@ -903,7 +955,11 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
     // Build a compact key from the inputs that determine rendered pixels.
     // Avoids importing buildNativeTextRasterKey (cycle risk) while still
     // being stable across identical frames — the dominant repeated case.
-    const alphaKey = `${layer.layerId}:${layer.styleId ?? ""}:${layer.styleVersion ?? ""}:${unscaledOffW}x${unscaledOffH}:${layer.text}`;
+    const alphaKey = _buildTextAlphaCacheKey(
+      layer,
+      unscaledOffW,
+      unscaledOffH,
+    );
     const visibleAlpha = hasVisibleAlphaCached(offCtx, unscaledOffW, unscaledOffH, alphaKey);
 
     if (layer.styleId && visibleAlpha === false) {

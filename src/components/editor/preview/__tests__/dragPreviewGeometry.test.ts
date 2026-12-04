@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { TextClip } from "@/types";
 import { buildNativeTextRasterKey } from "../nativeTextPreview";
-import { applyDragPreviewGeometry } from "../dragPreviewGeometry";
+import {
+  applyDragPreviewGeometry,
+  beginOrUpdateDragPreview,
+  createDragPreviewSessionState,
+  endDragPreview,
+  resolveDragPreviewRenderClips,
+} from "../dragPreviewGeometry";
 
 const textClip = {
   id: "title",
@@ -115,5 +121,70 @@ describe("drag preview geometry", () => {
       baseWidth: textClip.baseWidth,
       baseHeight: textClip.baseHeight,
     });
+  });
+
+  it("CLY-BUG-001: clears pendingCommit once baseClips advances even when text resize commit changes height", () => {
+    const state = createDragPreviewSessionState();
+    const initialClips = [textClip];
+
+    beginOrUpdateDragPreview(
+      state,
+      textClip.id,
+      { x: 100, y: 80, width: 640, height: 240, rotation: 0 },
+      1,
+      0,
+    );
+    const dragGeometry = {
+      x: 260,
+      y: 140,
+      width: 320,
+      height: 120,
+      rotation: 0,
+      fontSize: 48,
+    };
+    beginOrUpdateDragPreview(state, textClip.id, dragGeometry, 1, 1);
+    endDragPreview(state, 1, dragGeometry, initialClips);
+
+    // Before React commits the store update, retain finalGeometry to prevent 1-frame snap.
+    const preCommit = resolveDragPreviewRenderClips(state, initialClips);
+    expect(preCommit.previewRevision).toBeGreaterThan(0);
+    expect(preCommit.clips[0]?.height).toBe(120);
+    expect(state.pendingCommit).toBe(true);
+
+    // Committed clip has a refit height (168) different from finalGeometry.height (120).
+    const committedClips = [
+      {
+        ...textClip,
+        x: 260,
+        y: 116,
+        width: 320,
+        height: 168,
+        baseWidth: 320,
+        baseHeight: 168,
+        fontSize: 48,
+      } as TextClip,
+    ];
+    const postCommit = resolveDragPreviewRenderClips(state, committedClips);
+    expect(postCommit.previewRevision).toBe(0);
+    expect(postCommit.clips).toBe(committedClips);
+    expect(state.pendingCommit).toBe(false);
+    expect(state.clipId).toBeNull();
+    expect(state.geometry).toBeNull();
+
+    // Subsequent text edit to single-line must not be overwritten by the old resize drag.
+    const editedClips = [
+      {
+        ...committedClips[0],
+        text: "ABDULKABIR MUSA",
+        width: 520,
+        height: 92,
+        baseWidth: 520,
+        baseHeight: 92,
+      } as TextClip,
+    ];
+    const afterTextEdit = resolveDragPreviewRenderClips(state, editedClips);
+    expect(afterTextEdit.previewRevision).toBe(0);
+    expect(afterTextEdit.clips[0]?.width).toBe(520);
+    expect(afterTextEdit.clips[0]?.height).toBe(92);
   });
 });

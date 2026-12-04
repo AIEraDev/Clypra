@@ -1,5 +1,121 @@
 import type { DragGeometry } from "@/core/interactions";
 import type { Clip, TextClip } from "@/types";
+import type { DragPreviewBaseline } from "./dragPreviewDemand";
+
+export interface DragPreviewSessionState {
+  clipId: string | null;
+  sessionId: number;
+  revision: number;
+  geometry: DragGeometry | null;
+  startGeometry: DragPreviewBaseline | null;
+  forceFullRender: boolean;
+  pendingCommit: boolean;
+  commitBaseClips: Clip[] | null;
+}
+
+export function createDragPreviewSessionState(): DragPreviewSessionState {
+  return {
+    clipId: null,
+    sessionId: 0,
+    revision: 0,
+    geometry: null,
+    startGeometry: null,
+    forceFullRender: false,
+    pendingCommit: false,
+    commitBaseClips: null,
+  };
+}
+
+export function beginOrUpdateDragPreview(
+  state: DragPreviewSessionState,
+  clipId: string,
+  geometry: DragGeometry,
+  sessionId: number,
+  revision: number,
+): void {
+  if (sessionId !== state.sessionId || revision === 0) {
+    state.forceFullRender = false;
+    state.commitBaseClips = null;
+    state.startGeometry = {
+      x: geometry.x,
+      y: geometry.y,
+      width: geometry.width,
+      height: geometry.height,
+      rotation: geometry.rotation ?? 0,
+    };
+  }
+  state.clipId = clipId;
+  state.sessionId = sessionId;
+  state.revision = revision;
+  state.geometry = geometry;
+  state.pendingCommit = false;
+}
+
+export function endDragPreview(
+  state: DragPreviewSessionState,
+  sessionId: number,
+  finalGeometry: DragGeometry,
+  commitBaseClips: Clip[] | null,
+): void {
+  state.sessionId = sessionId;
+  state.revision += 1;
+  state.geometry = finalGeometry;
+  state.pendingCommit = true;
+  state.commitBaseClips = commitBaseClips;
+}
+
+/**
+ * Reconcile the ephemeral drag preview state with the latest timeline clips.
+ *
+ * Text resize commits (`assembleTextCommitTransform`) intentionally adjust
+ * `height` and `y` to the newly authored layout bounds, so `currentClip.height`
+ * often differs from `finalGeometry.height`. Checking only geometry equality
+ * leaves `pendingCommit` and `clipId` stuck for the rest of the session,
+ * poisoning subsequent edits and freezing `lastNativeFrameRequest`. Clearing as
+ * soon as `baseClips` advances past the pre-commit snapshot (or the clip is
+ * removed / matches) ensures the committed state always becomes authoritative.
+ */
+export function resolveDragPreviewRenderClips(
+  state: DragPreviewSessionState,
+  baseClips: Clip[],
+): { clips: Clip[]; previewRevision: number } {
+  if (!state.clipId || !state.geometry) {
+    return { clips: baseClips, previewRevision: 0 };
+  }
+
+  const previewGeometry = state.geometry;
+  const previewClipId = state.clipId;
+  const previewRevision = state.revision;
+
+  if (state.pendingCommit) {
+    const currentClip = baseClips.find((c) => c.id === previewClipId);
+    const baseClipsUpdated =
+      state.commitBaseClips !== null && baseClips !== state.commitBaseClips;
+    const matchesFinal = Boolean(
+      currentClip &&
+        Math.abs(currentClip.x - previewGeometry.x) < 1 &&
+        Math.abs(currentClip.y - previewGeometry.y) < 1 &&
+        Math.abs(currentClip.width - previewGeometry.width) < 1 &&
+        Math.abs(currentClip.height - previewGeometry.height) < 1,
+    );
+    if (baseClipsUpdated || !currentClip || matchesFinal) {
+      state.pendingCommit = false;
+      state.clipId = null;
+      state.geometry = null;
+      state.startGeometry = null;
+      state.commitBaseClips = null;
+      state.forceFullRender = false;
+      return { clips: baseClips, previewRevision: 0 };
+    }
+  }
+
+  const previewClips = baseClips.map((clip) =>
+    clip.id === previewClipId
+      ? applyDragPreviewGeometry(clip, previewGeometry)
+      : clip,
+  );
+  return { clips: previewClips, previewRevision };
+}
 
 /**
  * Applies the signal-plane transform to the private clip snapshot consumed by

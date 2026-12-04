@@ -18,6 +18,7 @@ import { canvasToScreen } from "@/lib/utils/coordinateSystem";
 import type { Clip, TextClip, Track, TransformHandle, TransformState } from "@/types";
 import type { CompositorClip } from "@/core/compositor/types";
 import type { ActiveSnapGuides, DragGeometry } from "@/core/interactions";
+import type { CornerResizePrimaryAxis } from "@/components/editor/transform/calculator";
 import {
   getActiveSessionOrNull,
 } from "@/core/runtime/ProjectSession";
@@ -65,8 +66,14 @@ export function calculateTextResizeFontSize(
   handle: TransformHandle,
   startTransform: { width: number; height: number },
   nextTransform: { width?: number; height?: number },
+  primaryAxis?: CornerResizePrimaryAxis,
 ): number {
-  const scale = calculateTextResizeScale(handle, startTransform, nextTransform);
+  const scale = calculateTextResizeScale(
+    handle,
+    startTransform,
+    nextTransform,
+    primaryAxis,
+  );
   return Math.max(10, Math.min(1000, Math.round(startFontSize * scale)));
 }
 
@@ -74,6 +81,7 @@ export function calculateTextResizeScale(
   handle: TransformHandle,
   startTransform: { width: number; height: number },
   nextTransform: { width?: number; height?: number },
+  primaryAxis?: CornerResizePrimaryAxis,
 ): number {
   const startWidth = Math.max(1, startTransform.width);
   const startHeight = Math.max(1, startTransform.height);
@@ -93,10 +101,13 @@ export function calculateTextResizeScale(
   ) {
     const widthScale = nextWidth / startWidth;
     const heightScale = nextHeight / startHeight;
-    scale =
-      Math.abs(widthScale - 1) >= Math.abs(heightScale - 1)
+    scale = primaryAxis === "y"
+      ? heightScale
+      : primaryAxis === "x"
         ? widthScale
-        : heightScale;
+        : Math.abs(widthScale - 1) >= Math.abs(heightScale - 1)
+          ? widthScale
+          : heightScale;
   }
 
   return Math.max(0.01, scale);
@@ -689,13 +700,18 @@ export function assembleTextCommitTransform(
   oldTransform: Record<string, any>,
   newTransform: Record<string, any>,
 ): void {
-  // Wrap the text within the user's dragged width so the layout height
-  // is computed correctly for the new box, rather than the natural
-  // single-line fit width that ignores the user's intent.
+  const usesWrappedWidth =
+    selectedTextClip.textRole === "caption" ||
+    (typeof selectedTextClip.maxWidth === "number" &&
+      Number.isFinite(selectedTextClip.maxWidth) &&
+      selectedTextClip.maxWidth > 0);
   const authoredSize = calculateTextClipAuthoredSize(
     selectedTextClip,
     canvasWidth,
-    { fontSize: newTransform.fontSize, maxWidth: finalGeometry.width },
+    {
+      fontSize: newTransform.fontSize,
+      ...(usesWrappedWidth ? { maxWidth: finalGeometry.width } : {}),
+    },
   );
 
   oldTransform.baseWidth = selectedTextClip.baseWidth ?? oldTransform.width;

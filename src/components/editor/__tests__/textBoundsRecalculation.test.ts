@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createTextClip,
   resolveTextClipStyleUpdate,
+  shouldRecalculateTextClipBounds,
   hasTextClipContentTransformDrift,
   resolveTextClipContentTransform,
 } from "@/lib/text/textClip";
@@ -44,6 +45,48 @@ describe("Text Bounds Recalculation & Font Stack Resolution", () => {
   });
 
   describe("resolveTextClipStyleUpdate on Font Size & Content Change", () => {
+    it("marks transform, role, and width constraint edits as layout changes", () => {
+      const clip = createTextClip({
+        trackId: "track-1",
+        startTime: 0,
+        text: "A long title that needs a layout contract",
+        fontSize: 48,
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+      });
+
+      expect(
+        shouldRecalculateTextClipBounds(clip, { textTransform: "uppercase" }),
+      ).toBe(true);
+      expect(shouldRecalculateTextClipBounds(clip, { maxWidth: 320 })).toBe(
+        true,
+      );
+      expect(shouldRecalculateTextClipBounds(clip, { textRole: "caption" })).toBe(
+        true,
+      );
+    });
+
+    it("allows a template-to-plain transition to refit the authored bounds", () => {
+      const clip = {
+        ...createTextClip({
+          trackId: "track-1",
+          startTime: 0,
+          text: "Template text",
+          fontSize: 48,
+          canvasWidth: 1920,
+          canvasHeight: 1080,
+        }),
+        templateId: "template-1",
+      } as TextClip;
+
+      expect(
+        shouldRecalculateTextClipBounds(clip, {
+          templateId: undefined,
+          text: "A much longer plain text title",
+        }),
+      ).toBe(true);
+    });
+
     it("recalculates bounds when font size increases to 400px while keeping center stationary", () => {
       const clip = createTextClip({
         trackId: "track-1",

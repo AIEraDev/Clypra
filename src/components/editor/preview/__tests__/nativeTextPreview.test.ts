@@ -194,6 +194,18 @@ describe("text layout metrics cache", () => {
     expect(buildNativeTextLayoutKey(a)).not.toBe(buildNativeTextLayoutKey(b));
   });
 
+  it("buildNativeTextLayoutKey changes when the stable font identity changes", () => {
+    const a = makeTextLayer({ fontId: "inter-variable" });
+    const b = makeTextLayer({ fontId: "bebas-neue" });
+    expect(buildNativeTextLayoutKey(a)).not.toBe(buildNativeTextLayoutKey(b));
+  });
+
+  it("buildNativeTextLayoutKey changes when text transform changes", () => {
+    const a = makeTextLayer({ text: "Hello", textTransform: "none" });
+    const b = makeTextLayer({ text: "Hello", textTransform: "uppercase" });
+    expect(buildNativeTextLayoutKey(a)).not.toBe(buildNativeTextLayoutKey(b));
+  });
+
   it("buildNativeTextLayoutKey changes when font size changes", () => {
     const a = makeTextLayer({ fontSize: 48 });
     const b = makeTextLayer({ fontSize: 96 });

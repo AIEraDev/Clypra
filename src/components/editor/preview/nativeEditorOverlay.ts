@@ -20,6 +20,49 @@ export interface NativeEditorOverlayParams {
   currentTime?: number;
 }
 
+export const NATIVE_EDITOR_GUIDE_PIXEL_ASSET_ID = "native-editor-guide-pixel";
+
+export interface ResolvedSnapGuidePositions {
+  vertical: number[];
+  horizontal: number[];
+}
+
+/**
+ * Resolves vertical and horizontal canvas-space guide line coordinates from
+ * ActiveSnapGuides, preferring exact snapGuideX/snapGuideY coordinates when
+ * present instead of conflating edge-snap booleans with canvas boundaries.
+ */
+export function resolveSnapGuidePositions(
+  guides: ActiveSnapGuides | null | undefined,
+  canvasWidth: number,
+  canvasHeight: number,
+): ResolvedSnapGuidePositions {
+  if (!guides) return { vertical: [], horizontal: [] };
+
+  const vertical: number[] = [];
+  if (typeof guides.snapGuideX === "number" && Number.isFinite(guides.snapGuideX)) {
+    vertical.push(Math.round(guides.snapGuideX));
+  } else {
+    if (guides.snappedX) vertical.push(Math.round(canvasWidth / 2));
+    if (guides.snappedLeft) vertical.push(0);
+    if (guides.snappedRight) vertical.push(canvasWidth);
+  }
+
+  const horizontal: number[] = [];
+  if (typeof guides.snapGuideY === "number" && Number.isFinite(guides.snapGuideY)) {
+    horizontal.push(Math.round(guides.snapGuideY));
+  } else {
+    if (guides.snappedY) horizontal.push(Math.round(canvasHeight / 2));
+    if (guides.snappedTop) horizontal.push(0);
+    if (guides.snappedBottom) horizontal.push(canvasHeight);
+  }
+
+  return {
+    vertical: Array.from(new Set(vertical)),
+    horizontal: Array.from(new Set(horizontal)),
+  };
+}
+
 /**
  * Checks if activeGuides contains any visible snap line or rotation indicator.
  */
@@ -149,84 +192,25 @@ export function rasterizeNativeEditorOverlay(
 
   // 2. Draw Horizontal & Vertical Snap Alignment Guides
   if (guidesVisible && activeGuides) {
+    const resolvedGuides = resolveSnapGuidePositions(
+      activeGuides,
+      canvasWidth,
+      canvasHeight,
+    );
     ctx.save();
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = Math.max(1, 1 * invScale);
     ctx.shadowColor = "rgba(255, 255, 255, 0.85)";
     ctx.shadowBlur = Math.max(2, 4 * invScale);
 
-    // Canvas Center Vertical Guide (snappedX)
-    if (activeGuides.snappedX) {
-      const centerX = Math.round(canvasWidth / 2);
-      ctx.beginPath();
-      ctx.moveTo(centerX, 0);
-      ctx.lineTo(centerX, canvasHeight);
-      ctx.stroke();
-    }
-
-    // Canvas Center Horizontal Guide (snappedY)
-    if (activeGuides.snappedY) {
-      const centerY = Math.round(canvasHeight / 2);
-      ctx.beginPath();
-      ctx.moveTo(0, centerY);
-      ctx.lineTo(canvasWidth, centerY);
-      ctx.stroke();
-    }
-
-    // Canvas Left Alignment Guide
-    if (activeGuides.snappedLeft) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, canvasHeight);
-      ctx.stroke();
-    }
-
-    // Canvas Right Alignment Guide
-    if (activeGuides.snappedRight) {
-      ctx.beginPath();
-      ctx.moveTo(canvasWidth, 0);
-      ctx.lineTo(canvasWidth, canvasHeight);
-      ctx.stroke();
-    }
-
-    // Canvas Top Alignment Guide
-    if (activeGuides.snappedTop) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(canvasWidth, 0);
-      ctx.stroke();
-    }
-
-    // Canvas Bottom Alignment Guide
-    if (activeGuides.snappedBottom) {
-      ctx.beginPath();
-      ctx.moveTo(0, canvasHeight);
-      ctx.lineTo(canvasWidth, canvasHeight);
-      ctx.stroke();
-    }
-
-    // General Vertical Snap Guide (e.g. clip-to-clip)
-    if (
-      typeof activeGuides.snapGuideX === "number" &&
-      !activeGuides.snappedX &&
-      !activeGuides.snappedLeft &&
-      !activeGuides.snappedRight
-    ) {
-      const gx = Math.round(activeGuides.snapGuideX);
+    for (const gx of resolvedGuides.vertical) {
       ctx.beginPath();
       ctx.moveTo(gx, 0);
       ctx.lineTo(gx, canvasHeight);
       ctx.stroke();
     }
 
-    // General Horizontal Snap Guide (e.g. clip-to-clip)
-    if (
-      typeof activeGuides.snapGuideY === "number" &&
-      !activeGuides.snappedY &&
-      !activeGuides.snappedTop &&
-      !activeGuides.snappedBottom
-    ) {
-      const gy = Math.round(activeGuides.snapGuideY);
+    for (const gy of resolvedGuides.horizontal) {
       ctx.beginPath();
       ctx.moveTo(0, gy);
       ctx.lineTo(canvasWidth, gy);
@@ -417,6 +401,8 @@ export class NativeEditorOverlayManager {
   private pendingUnregisterIds: string[] = [];
   private lastUploadDurationMs = 0;
   private lastRasterizeDurationMs = 0;
+  private guidePixelReady = false;
+  private guidePixelPromise: Promise<void> | null = null;
 
   constructor(
     private readonly config: NativeEditorOverlayManagerConfig = {
@@ -425,6 +411,45 @@ export class NativeEditorOverlayManager {
       isTauriRuntime: isTauriRuntime,
     },
   ) {}
+
+  public isGuidePixelReady(): boolean {
+    return this.guidePixelReady;
+  }
+
+  public ensureGuidePixelRegistered(): Promise<void> {
+    if (!this.config.isTauriRuntime() || this.guidePixelReady) {
+      return Promise.resolve();
+    }
+    if (this.guidePixelPromise) {
+      return this.guidePixelPromise;
+    }
+    this.guidePixelPromise = this.config
+      .registerRasterAsset({
+        layerId: NATIVE_EDITOR_GUIDE_PIXEL_ASSET_ID,
+        assetId: NATIVE_EDITOR_GUIDE_PIXEL_ASSET_ID,
+        rgba: new Uint8ClampedArray([255, 255, 255, 240]),
+        width: 1,
+        height: 1,
+        displayWidth: 1,
+        displayHeight: 1,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 10001,
+        blendMode: "normal",
+      })
+      .then(() => {
+        this.guidePixelReady = true;
+      })
+      .catch(() => {
+        // Allow retry on subsequent drag gestures if registration was interrupted.
+      })
+      .finally(() => {
+        this.guidePixelPromise = null;
+      });
+    return this.guidePixelPromise;
+  }
 
   public getLastUploadDurationMs(): number {
     return this.lastUploadDurationMs;

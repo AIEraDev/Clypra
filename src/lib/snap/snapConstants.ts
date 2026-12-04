@@ -30,6 +30,10 @@ export const SNAP_THRESHOLD_PX = 5;
  */
 export const SNAP_SCALE_NUMERATOR = 8;
 
+/** Transform-only canvas snapping; separate from timeline snapping. */
+export const SNAP_TRANSFORM_THRESHOLD_PX = 3;
+export const SNAP_TRANSFORM_SCALE_NUMERATOR = 4;
+
 // ─── Time-domain (timeline clip drag, playhead, worker) ──────────────────────
 
 /**

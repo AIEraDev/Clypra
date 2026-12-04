@@ -208,6 +208,63 @@ describe("PRV-02: Text Preview / Export Parity", () => {
     bridge.dispose();
   });
 
+  it("CLY-BUG-003: native upload scales an expanded point-text raster when layer width/height differ from baseWidth/baseHeight", async () => {
+    const baseLayer: EvaluatedTextLayer = {
+      ...sampleTextLayer,
+      layerId: "layer-scaled-plain-text",
+      text: "THE BEGINNING OF SNOW",
+      fontFamily: "Raleway",
+      fontStyle: "italic",
+      fontSize: 96,
+      width: 160,
+      height: 80,
+      baseWidth: 160,
+      baseHeight: 80,
+      textAlign: "center",
+      verticalAlign: "middle",
+    };
+    const direct = await rasterizeTextLayerForNative(baseLayer);
+
+    const scaledLayer: EvaluatedTextLayer = {
+      ...baseLayer,
+      width: 320,
+      height: 160,
+    };
+
+    const bridge = new NativeRasterBridge();
+    const cold = await bridge.rasterize(
+      { ...sampleScene, visualLayers: [scaledLayer] },
+      { frameKey: 0 },
+    );
+    expect(cold).toHaveLength(1);
+    expect(cold[0]!.displayWidth ?? cold[0]!.width).toBeCloseTo(
+      direct.width * 2,
+      1,
+    );
+    expect(cold[0]!.displayHeight ?? cold[0]!.height).toBeCloseTo(
+      direct.height * 2,
+      1,
+    );
+
+    const warmMoved = await bridge.rasterize(
+      {
+        ...sampleScene,
+        visualLayers: [{ ...scaledLayer, x: scaledLayer.x + 120, y: scaledLayer.y + 60 }],
+      },
+      { frameKey: 1, phase: "visible-playback", nonBlockingText: true },
+    );
+    expect(warmMoved).toHaveLength(1);
+    expect(warmMoved[0]!.displayWidth ?? warmMoved[0]!.width).toBeCloseTo(
+      direct.width * 2,
+      1,
+    );
+    expect(warmMoved[0]!.displayHeight ?? warmMoved[0]!.height).toBeCloseTo(
+      direct.height * 2,
+      1,
+    );
+    bridge.dispose();
+  });
+
   it("CLY-TEXT-015: issues underline strokes for every explicit line only when enabled", () => {
     const stroke = vi.fn();
     const context = {

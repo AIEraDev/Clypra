@@ -8,8 +8,8 @@ const clip = (id: string, x: number, y: number, width: number, height: number) =
 describe("native transform snapping", () => {
   it("snaps move geometry to canvas center and exposes guides", () => {
     const result = applyNativeTransformSnapping({
-      geometry: { x: 456, y: 245, width: 100, height: 100, rotation: 0 },
-      clip: clip("selected", 456, 245, 100, 100),
+      geometry: { x: 453, y: 247, width: 100, height: 100, rotation: 0 },
+      clip: clip("selected", 453, 247, 100, 100),
       activeClips: [],
       canvasWidth: 1000,
       canvasHeight: 600,
@@ -22,8 +22,8 @@ describe("native transform snapping", () => {
 
   it("snaps a resize edge to another clip edge", () => {
     const result = applyNativeTransformSnapping({
-      geometry: { x: 198, y: 100, width: 94, height: 80, rotation: 0 },
-      clip: clip("selected", 198, 100, 94, 80),
+      geometry: { x: 198, y: 100, width: 99, height: 80, rotation: 0 },
+      clip: clip("selected", 198, 100, 99, 80),
       activeClips: [clip("other", 300, 100, 100, 100)],
       canvasWidth: 1000,
       canvasHeight: 600,
@@ -48,5 +48,19 @@ describe("native transform snapping", () => {
     expect(result.geometry.x).toBe(0);
     expect(result.geometry.width).toBe(204);
     expect(result.guides).toMatchObject({ snappedX: true, snapGuideX: 0 });
+  });
+
+  it("CLY-BUG-005d: allows shrunk text clips to snap resize edges below 130px", () => {
+    const result = applyNativeTransformSnapping({
+      geometry: { x: 100, y: 100, width: 78, height: 32, rotation: 0 },
+      clip: { id: "text-1", kind: "text", x: 100, y: 100, width: 78, height: 32 } as Clip,
+      activeClips: [clip("other", 180, 100, 100, 100)],
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      scale: 1,
+      handle: "se",
+    });
+    expect(result.geometry.width).toBe(80);
+    expect(result.guides).toMatchObject({ snappedX: true, snapGuideX: 180 });
   });
 });
