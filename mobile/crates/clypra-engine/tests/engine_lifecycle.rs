@@ -184,7 +184,12 @@ fn concurrent_engine_instances_keep_isolated_state() {
     let b_events = sink_b.take_events();
     assert!(b_events.iter().any(|ev| matches!(
         ev,
-        EngineEvent::DecodePathSelected(d) if d.chosen == RenderPathKind::VulkanSoftware
+        EngineEvent::DecodePathSelected(d)
+            if d.chosen == RenderPathKind::CpuUpload
+                && !d.hardware_zero_copy
+                && d.rejections
+                    .iter()
+                    .any(|r| r.reason == "config-disable-metal-zero-copy")
     )));
 }
 

@@ -6,16 +6,18 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-default = ["metal", "vulkan"]
+default = ["metal", "vulkan", "ffmpeg"]
 metal = []
 dxgi = []
 vulkan = []
 software = []
-ffmpeg = []
+ffmpeg = ["dep:ffmpeg-next", "dep:ffmpeg-sys-next"]
 
 [dependencies]
 clypra-engine-api = { path = "../clypra-engine-api" }
 bytemuck = { workspace = true }
+ffmpeg-next = { workspace = true, optional = true }
+ffmpeg-sys-next = { workspace = true, optional = true }
 log = { workspace = true }
 parking_lot = { workspace = true }
 serde = { workspace = true }

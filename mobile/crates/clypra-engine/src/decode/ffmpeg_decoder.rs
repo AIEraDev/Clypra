@@ -1,0 +1,273 @@
+use super::demuxer::configure_stream_discard;
+use super::geometry::DisplayGeometry;
+use super::seek_planner::{decide_decoder_action, DecoderSeekAction};
+use clypra_engine_api::{EngineConfig, EngineError, EngineErrorCode, Pts};
+use ffmpeg_next as ffmpeg;
+use std::sync::OnceLock;
+
+static FFMPEG_INIT: OnceLock<Result<(), String>> = OnceLock::new();
+
+fn ensure_ffmpeg_initialized(log_level: Option<&str>) -> Result<(), EngineError> {
+    let init_res = FFMPEG_INIT.get_or_init(|| ffmpeg::init().map_err(|e| e.to_string()));
+    if let Err(err) = init_res {
+        return Err(EngineError::new(
+            EngineErrorCode::DecodeFailed,
+            format!("FFmpeg initialization failed: {err}"),
+        ));
+    }
+    let level = match log_level.map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("debug") => ffmpeg::util::log::Level::Debug,
+        Some("info") => ffmpeg::util::log::Level::Info,
+        Some("warning") | Some("warn") => ffmpeg::util::log::Level::Warning,
+        _ => ffmpeg::util::log::Level::Error,
+    };
+    ffmpeg::util::log::set_level(level);
+    Ok(())
+}
+
+pub enum DecodedVideoFrame {
+    CpuRgba {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        pts: Pts,
+    },
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    MetalShared {
+        frame: crate::compositor::metal_import::MetalSharedFrame,
+        pts: Pts,
+    },
+}
+
+/// Instance-owned FFmpeg video decoder with clean VideoToolbox zero-copy on Apple
+/// and deterministic CPU RGBA fallback across desktop and mobile.
+pub struct PortableVideoDecoder {
+    input_ctx: ffmpeg::format::context::Input,
+    decoder: ffmpeg::decoder::Video,
+    stream_index: usize,
+    time_base: ffmpeg::Rational,
+    geometry: DisplayGeometry,
+    scaler: Option<ffmpeg::software::scaling::Context>,
+    last_pts_micros: i64,
+    using_videotoolbox: bool,
+}
+
+impl PortableVideoDecoder {
+    pub fn open(path: &str, config: &EngineConfig, prefer_hardware: bool) -> Result<Self, EngineError> {
+        ensure_ffmpeg_initialized(config.ffmpeg_log_level.as_deref())?;
+
+        let mut input_ctx = ffmpeg::format::input(path).map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::MediaOpenFailed,
+                format!("Failed to open {path}: {e}"),
+            )
+        })?;
+
+        let stream = input_ctx
+            .streams()
+            .best(ffmpeg::media::Type::Video)
+            .ok_or_else(|| {
+                EngineError::new(EngineErrorCode::MediaOpenFailed, "No video stream found")
+            })?;
+        let stream_index = stream.index();
+        let time_base = stream.time_base();
+        let parameters = stream.parameters();
+
+        let (sar_num, sar_den) = unsafe {
+            let par = *parameters.as_ptr();
+            if par.sample_aspect_ratio.den > 0 && par.sample_aspect_ratio.num > 0 {
+                (par.sample_aspect_ratio.num, par.sample_aspect_ratio.den)
+            } else {
+                (1, 1)
+            }
+        };
+
+        let mut ctx = ffmpeg::codec::context::Context::from_parameters(parameters).map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::DecodeFailed,
+                format!("Failed to build codec context: {e}"),
+            )
+        })?;
+
+        let mut using_videotoolbox = false;
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if prefer_hardware && !config.disable_metal_zero_copy {
+            unsafe {
+                let mut hw_ctx = std::ptr::null_mut();
+                let ret = ffmpeg::ffi::av_hwdevice_ctx_create(
+                    &mut hw_ctx,
+                    ffmpeg::ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    0,
+                );
+                if ret >= 0 && !hw_ctx.is_null() {
+                    (*ctx.as_mut_ptr()).hw_device_ctx = ffmpeg::ffi::av_buffer_ref(hw_ctx);
+                    ffmpeg::ffi::av_buffer_unref(&mut hw_ctx);
+                    using_videotoolbox = true;
+                }
+            }
+        }
+        let _ = prefer_hardware;
+
+        configure_stream_discard(&mut input_ctx, stream_index);
+
+        let decoder = ctx.decoder().video().map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::DecodeFailed,
+                format!("Failed to open video decoder: {e}"),
+            )
+        })?;
+
+        let geometry = DisplayGeometry::from_encoded(
+            decoder.width(),
+            decoder.height(),
+            (sar_num, sar_den),
+            0,
+        );
+
+        Ok(Self {
+            input_ctx,
+            decoder,
+            stream_index,
+            time_base,
+            geometry,
+            scaler: None,
+            last_pts_micros: -1,
+            using_videotoolbox,
+        })
+    }
+
+    pub fn geometry(&self) -> DisplayGeometry {
+        self.geometry
+    }
+
+    pub fn using_videotoolbox(&self) -> bool {
+        self.using_videotoolbox
+    }
+
+    pub fn decode_at_micros(&mut self, target_micros: i64) -> Result<DecodedVideoFrame, EngineError> {
+        let action = decide_decoder_action(
+            false,
+            self.last_pts_micros,
+            target_micros,
+            16_667,
+            500_000,
+            33_333,
+            false,
+        );
+        if matches!(action, DecoderSeekAction::Seek) && target_micros >= 0 {
+            let ts = (target_micros as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
+            let _ = self.input_ctx.seek(ts, ..ts);
+            self.decoder.flush();
+        }
+
+        let mut decoded = ffmpeg::util::frame::Video::empty();
+        for (stream, packet) in self.input_ctx.packets() {
+            if stream.index() != self.stream_index {
+                continue;
+            }
+            if self.decoder.send_packet(&packet).is_err() {
+                continue;
+            }
+            while self.decoder.receive_frame(&mut decoded).is_ok() {
+                let pts_micros = decoded
+                    .pts()
+                    .map(|p| {
+                        let num = self.time_base.numerator() as i128;
+                        let den = self.time_base.denominator().max(1) as i128;
+                        ((p as i128 * num * 1_000_000) / den) as i64
+                    })
+                    .unwrap_or(target_micros);
+                if pts_micros >= target_micros.saturating_sub(33_333) || target_micros <= 0 {
+                    self.last_pts_micros = pts_micros;
+                    return self.extract_frame(&decoded, Pts::from_micros(pts_micros));
+                }
+            }
+        }
+
+        // Flush tail frame if target lies near EOF
+        let _ = self.decoder.send_eof();
+        if self.decoder.receive_frame(&mut decoded).is_ok() {
+            let pts_micros = self.last_pts_micros.max(0);
+            return self.extract_frame(&decoded, Pts::from_micros(pts_micros));
+        }
+
+        Err(EngineError::new(
+            EngineErrorCode::DecodeFailed,
+            "Reached EOF without decoding requested frame",
+        ))
+    }
+
+    fn extract_frame(
+        &mut self,
+        hw_or_sw_frame: &ffmpeg::util::frame::Video,
+        pts: Pts,
+    ) -> Result<DecodedVideoFrame, EngineError> {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if self.using_videotoolbox {
+            if let Some(shared) = unsafe {
+                crate::compositor::metal_import::extract_shared_frame(hw_or_sw_frame.as_ptr())
+            } {
+                return Ok(DecodedVideoFrame::MetalShared { frame: shared, pts });
+            }
+        }
+
+        let mut transfer_frame = ffmpeg::util::frame::Video::empty();
+        let cpu_frame = if hw_or_sw_frame.format() == ffmpeg::format::Pixel::VIDEOTOOLBOX {
+            let ret = unsafe {
+                ffmpeg::ffi::av_hwframe_transfer_data(
+                    transfer_frame.as_mut_ptr(),
+                    hw_or_sw_frame.as_ptr(),
+                    0,
+                )
+            };
+            if ret < 0 {
+                return Err(EngineError::new(
+                    EngineErrorCode::DecodeFailed,
+                    "Failed to transfer hardware frame to CPU",
+                ));
+            }
+            &transfer_frame
+        } else {
+            hw_or_sw_frame
+        };
+
+        let w = cpu_frame.width().max(1);
+        let h = cpu_frame.height().max(1);
+        let scaler = self.scaler.get_or_insert_with(|| {
+            ffmpeg::software::scaling::Context::get(
+                cpu_frame.format(),
+                w,
+                h,
+                ffmpeg::format::Pixel::RGBA,
+                w,
+                h,
+                ffmpeg::software::scaling::Flags::BILINEAR,
+            )
+            .expect("create swscale RGBA context")
+        });
+        let mut rgba_frame = ffmpeg::util::frame::Video::empty();
+        scaler.run(cpu_frame, &mut rgba_frame).map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::DecodeFailed,
+                format!("RGBA color conversion failed: {e}"),
+            )
+        })?;
+
+        let stride = rgba_frame.stride(0);
+        let data = rgba_frame.data(0);
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for row in 0..h as usize {
+            let start = row * stride;
+            rgba.extend_from_slice(&data[start..start + (w as usize * 4)]);
+        }
+
+        Ok(DecodedVideoFrame::CpuRgba {
+            width: w,
+            height: h,
+            rgba,
+            pts,
+        })
+    }
+}
