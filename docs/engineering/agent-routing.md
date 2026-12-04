@@ -56,6 +56,12 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Bug hunt, bug bash, reliability audit, defect discovery, adversarial review, find bugs** | `clypra-bug-hunter` | `bugfix-regression`, `behavior-coverage` |
 | **Crash, freeze, bug, regression, unexpected error, broken, drift, mismatch** | `bugfix-regression` | `behavior-coverage`, `clypra-media-regression-testing` |
 | **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `clypra-text-generator` | `behavior-coverage`, `clypra-security-engineering` |
+| **Design a text effect (one styled look)** | `clypra-text-effects` | `clypra-text-generator` |
+| **Design an animated text template with controls** | `clypra-text-templates` | `clypra-text-generator` |
+| **Design caption styles** | `clypra-captions` | `clypra-text-generator` |
+| **Design a text animation preset (in, out, loop)** | `clypra-text-animations` | `clypra-animation-generator` |
+| **Design a media animation preset (in, out, combo)** | `clypra-media-animations` | `clypra-animation-generator` |
+| **Validate, audit or publish a text or media animation preset** | `clypra-animation-generator` | `clypra-text-animations`, `clypra-media-animations` |
 | **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `behavior-coverage` |
 | **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `behavior-coverage`, `tauri-cross-platform-engineering` |
 | **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `behavior-coverage`, `performance-reliability-engineering`, `senior-engineer-decision-making` |
@@ -177,7 +183,7 @@ For every new feature, layer type, or subsystem upgrade, the agent must automati
 | :--- | :--- |
 | Skill | `clypra-text-generator` |
 | Path | `.agents/skills/clypra-text-generator/SKILL.md` |
-| Activates for | Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
+| Activates for | Router and shared lifecycle. Specialised skills: `clypra-text-effects`, `clypra-text-templates`, `clypra-captions`, `clypra-text-animations`, `clypra-media-animations`. Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
 | Related skills | `behavior-coverage`, `clypra-security-engineering`, `feature-implementation` |
 | Required evidence | Generator validation passes with `strictControlTargets`, three preview frames (start, middle, end) rendered and inspected, nothing uploaded or published, `published: false`, and `revision`/`previews`/hashes left for the API to assign |
 

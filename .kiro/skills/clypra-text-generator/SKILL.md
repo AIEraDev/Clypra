@@ -1,17 +1,29 @@
 ---
 name: clypra-text-generator
 description: >-
-  Generate Clypra text effects and v4 text templates from a chat request. Use
-  when asked to create, design or build a text effect, text style, title,
-  lower third or other text template for the Clypra editor or Clypra Studio.
-  Writes generator input, validates it against the engine and API rules,
-  renders preview frames, and delivers an upload-ready bundle for Studio.
-  Never uploads or publishes.
+  Router and shared lifecycle for Clypra text effects, text templates and
+  captions: generator CLI, compatibility baseline, gallery and the handoff to
+  Studio. Use first for any text-look request, then follow the specialised
+  skill. Never uploads or publishes.
 ---
 
 # Clypra text generator
 
-Use this when the user asks for a new text effect or text template for the Clypra editor or Clypra Studio. The generator package is `@clypra-studio/generator` in the `clypra-packages` repo. It canonicalizes, validates, renders preview frames and writes an upload bundle. It never uploads or publishes.
+Use this first when the user asks for a new text effect, text template or caption style for the Clypra editor or Clypra Studio. It routes to a specialised skill and holds the lifecycle they share. The generator package is `@clypra-studio/generator` in the `clypra-packages` repo. It canonicalizes, validates, renders preview frames and writes an upload bundle. It never uploads or publishes.
+
+## Route the request
+
+| The user wants | Follow |
+|---|---|
+| A styled look for one piece of text | `clypra-text-effects` |
+| A multi-node animated layout with editable controls | `clypra-text-templates` |
+| Word-by-word caption styles | `clypra-captions` |
+| Reusable text motion (in, out, loop) | `clypra-text-animations` |
+| Reusable media motion (in, out, combo) | `clypra-media-animations` |
+| Validate, audit or publish an animation preset | `clypra-animation-generator` |
+
+All of them follow `references/unique-design-protocol.md`: survey, five-line brief,
+difference rule, restraint, critique loop, report. Read it before designing.
 
 ## Before starting
 
@@ -69,32 +81,12 @@ The reusable examples live in `.agents/skills/clypra-text-generator/gallery/`. P
 
 Every gallery entry must pass strict generator validation in CI. Do not include other people's assets or fonts; reference font families through the supplied catalog only. Keep each `notes.md` to at most 12 lines and document the layer stack, colour/contrast, glow ratios, safe area or size limits, and exposed controls.
 
-## Effect input
+## Input rules
 
-Shape: `{kind: "effect", id, name, category, description, tags, published: false, config}`.
+Effect, template and caption input rules live in their own skills. Read the one you
+routed to. Do not rely on a copy here.
 
-- `id` matches `^[a-z0-9-]+$`. `category` is one of: essentials, neon, 3d, glitch, gradient, outline, cinematic, retro, minimal, grunge, metallic, handwritten. `caption` is admin-only, so avoid it.
-- Start `config` from the engine's `defaultConfig` and override only what the look needs. Fields include `text`, `fontFamily`, `fontWeight` (integer 100-900), `fontStyle`, `letterSpacing`, `lineHeight`, `canvasWidth`, `canvasHeight`, `fillType`, `fillColor`, `fillGradientAngle`, `fillGradientStops`, `stroke*`, `shadow*`, `bevel*`, `glowLayers`, `panel*`, `stack*`.
-- Do not hand-write `scene` or layers. The generator builds them with the engine converters. Layer IDs and order are fixed: panel, glow-1..N, shadow, extrusion, duplicate-stack, stroke, fill, mask, compositor.
-- Leave room for stroke, glow, shadow and extrusion inside the canvas. Text must not touch the edge.
-- Colors are hex, rgb(), hsl(), a CSS named color or var(--name). Never use retired Ink Brush fields.
-- Keyframes only target animatable params within their ranges, with finite times inside the duration and easing of linear, easeIn, easeOut or easeInOut.
-
-## Template input
-
-Shape: `{id, label, category, duration, fps, nodes[], controls[], timing, dependencies}`. Use a v4 flat `nodes[]` and never the legacy `layers[]` or `elements[]`.
-
-- `id` matches `^[a-z0-9][a-z0-9._-]{1,127}$`. Categories: lower-third, title-card, callout, social, countdown, kinetic-type, cta, credits, quotes, sports, gaming, news, minimal. Avoid `caption` (admin-only).
-- Nodes: `text`, `shape`, `media`, `container`. Every node has a unique `id`, `x`, `y`, `width`, `height`. Nest only with `parentId`. A `children` array is rejected. `"auto"` sizes are allowed only on text and container nodes.
-- Set every property a control will target explicitly on its node (for example `style.textColor`, `visible: true`). The validator requires the property to exist, and the control's default must match its current value.
-- Every value a user would change gets a control: `id`, `label`, `type` (text, color, number, boolean, enum, font, media), `defaultValue`, `group`, `constraints` (`min`, `max`, `step`, `maxLength`, `options`), and a `target` of `{nodeId, propertyPath}`. Keep control IDs stable and each target unique.
-- Animation presets: none, fade, slide-up, slide-down, slide-left, slide-right, scale-in, scale-out, blur-in, blur-out, typewriter. Other presets fail the engine's zod enum.
-- `src` and `uri` use http, https or data URLs only. Text is at most 10,000 UTF-16 units, and style spans are UTF-16 offsets.
-- Limits: duration at most 3600 s, fps at most 240, at most 500 nodes and 100 controls.
-- Controls default to one required primary target. Do not use `additionalTargets` unless the user explicitly asks, the editor compatibility gate has shipped, and the released renderer is `1.6.0` or newer; older released editors ignore the extra targets.
-- Do not set `revision`, `previews` or any content hash. The server assigns them.
-
-## Design checks
+## Shared design checks
 
 - Text contrast is readable against the intended background, including transparent overlays.
 - Defaults look finished with no user edits. Names and labels are plain words.

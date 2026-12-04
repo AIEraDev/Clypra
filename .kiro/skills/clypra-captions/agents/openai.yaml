@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clypra Captions"
+  short_description: "Design unique caption styles"
+  default_prompt: "Use $clypra-captions to design, validate and bundle a distinctive caption style."

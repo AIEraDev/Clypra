@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clypra Text Templates"
+  short_description: "Design unique text templates"
+  default_prompt: "Use $clypra-text-templates to design, validate and bundle a distinctive text template."

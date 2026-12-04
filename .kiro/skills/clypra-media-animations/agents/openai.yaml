@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clypra Media Animations"
+  short_description: "Design media animation presets"
+  default_prompt: "Use $clypra-media-animations to design a distinctive media animation preset."

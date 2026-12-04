@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clypra Text Animations"
+  short_description: "Design text animation presets"
+  default_prompt: "Use $clypra-text-animations to design a distinctive text animation preset."
