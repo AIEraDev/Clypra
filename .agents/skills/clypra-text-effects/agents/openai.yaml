@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clypra Text Effects"
+  short_description: "Design unique text effects"
+  default_prompt: "Use $clypra-text-effects to design, validate and bundle a distinctive text effect."
