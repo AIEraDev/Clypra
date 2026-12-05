@@ -40,6 +40,8 @@ struct EngineInner {
     default_executor: Option<Arc<dyn Executor>>,
     telemetry: Arc<TelemetryCollector>,
     next_session_id: AtomicU64,
+    #[cfg(feature = "ffmpeg")]
+    decoder_cache: Mutex<Option<(String, crate::decode::PortableVideoDecoder)>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -93,6 +95,8 @@ impl Engine {
                 default_executor,
                 telemetry,
                 next_session_id: AtomicU64::new(1),
+                #[cfg(feature = "ffmpeg")]
+                decoder_cache: Mutex::new(None),
             }),
         })
     }
@@ -774,8 +778,17 @@ impl Engine {
                 layer.video_path.clone()
             };
 
-            let mut decoder = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
-                .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+            let mut cache_guard = self.inner.decoder_cache.lock();
+            let need_open = match cache_guard.as_ref() {
+                Some((cached_path, _)) => cached_path != &resolved_path,
+                None => true,
+            };
+            if need_open {
+                let opened = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
+                    .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+                *cache_guard = Some((resolved_path.clone(), opened));
+            }
+            let decoder = &mut cache_guard.as_mut().unwrap().1;
             let frame = decoder
                 .decode_at_micros(layer.source_time.media_time()?.as_micros())
                 .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
