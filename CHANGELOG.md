@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   forcing video-frame redraws.
 - Prevented corner resize axis switching and reduced transform snapping
   stickiness.
+- Preserved first-frame placement for expanded point-text rasters while keeping
+  subsequent drag and resize transforms live against the cached raster.
 
 ## [1.8.0] - 2026-12-03
 

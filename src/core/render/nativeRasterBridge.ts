@@ -964,14 +964,32 @@ export class NativeRasterBridge {
         Boolean(asset.expandedPointText) && !isTemplateOrEffect;
       const isContentBoundedTemplate =
         isTemplate && !asset.bleedX && !asset.bleedY;
+      const preserveInteractiveExpandedPlacement =
+        isExpandedPlainText && !existingBleed && phase === "interactive-preview";
       const baseW = isContentBoundedTemplate
         ? (layer as { baseWidth?: number }).baseWidth || texW
-        : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
+        : isExpandedPlainText
+          ? (existingBleed?.baseWidth ??
+            (layer as { baseWidth?: number }).baseWidth ??
+            layer.width)
+          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
       const baseH = isContentBoundedTemplate
         ? (layer as { baseHeight?: number }).baseHeight || texH
-        : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
-      const scaleX = baseW > 0 ? layer.width / baseW : 1;
-      const scaleY = baseH > 0 ? layer.height / baseH : 1;
+        : isExpandedPlainText
+          ? (existingBleed?.baseHeight ??
+            (layer as { baseHeight?: number }).baseHeight ??
+            layer.height)
+          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
+      const scaleX = preserveInteractiveExpandedPlacement
+        ? 1
+        : baseW > 0
+          ? layer.width / baseW
+          : 1;
+      const scaleY = preserveInteractiveExpandedPlacement
+        ? 1
+        : baseH > 0
+          ? layer.height / baseH
+          : 1;
       const displayWidth = isContentBoundedTemplate
         ? layer.width
         : texW * scaleX;
@@ -1050,9 +1068,18 @@ export class NativeRasterBridge {
         bleedY: asset.bleedY ?? 0,
         positionMode: asset.positionMode ?? "centered",
         expandedPointText: asset.expandedPointText,
-        baseWidth: (layer as { baseWidth?: number }).baseWidth ?? layer.width,
-        baseHeight:
-          (layer as { baseHeight?: number }).baseHeight ?? layer.height,
+        baseWidth: isExpandedPlainText
+          ? (existingBleed?.baseWidth ??
+            (preserveInteractiveExpandedPlacement
+              ? layer.width
+              : ((layer as { baseWidth?: number }).baseWidth ?? layer.width)))
+          : ((layer as { baseWidth?: number }).baseWidth ?? layer.width),
+        baseHeight: isExpandedPlainText
+          ? (existingBleed?.baseHeight ??
+            (preserveInteractiveExpandedPlacement
+              ? layer.height
+              : ((layer as { baseHeight?: number }).baseHeight ?? layer.height)))
+          : ((layer as { baseHeight?: number }).baseHeight ?? layer.height),
       });
       return positioned;
     });
