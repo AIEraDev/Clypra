@@ -72,10 +72,10 @@ Java_com_clypra_mobile_spike_MainActivity_nativeAttachSurface(
         return (*env)->NewStringUTF(env, "ERR: ANativeWindow_fromSurface returned NULL");
     }
     char *err = NULL;
-    bool ok = clypra_engine_attach_android_window(
+    int32_t rc = clypra_engine_attach_android_window(
         handle, (void *)g_window, (uint32_t)width, (uint32_t)height, &err
     );
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -88,8 +88,8 @@ Java_com_clypra_mobile_spike_MainActivity_nativeResizeSurface(
         return (*env)->NewStringUTF(env, "ERR: null handle");
     }
     char *err = NULL;
-    bool ok = clypra_engine_resize_surface(handle, (uint32_t)width, (uint32_t)height, &err);
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    int32_t rc = clypra_engine_resize_surface(handle, (uint32_t)width, (uint32_t)height, &err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -100,12 +100,12 @@ Java_com_clypra_mobile_spike_MainActivity_nativeSurfaceLost(JNIEnv *env, jobject
         return (*env)->NewStringUTF(env, "ERR: null handle");
     }
     char *err = NULL;
-    bool ok = clypra_engine_surface_lost(handle, &err);
+    int32_t rc = clypra_engine_surface_lost(handle, &err);
     if (g_window != NULL) {
         ANativeWindow_release(g_window);
         g_window = NULL;
     }
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -119,9 +119,9 @@ Java_com_clypra_mobile_spike_MainActivity_nativeLoadScene(
     }
     const char *json = (*env)->GetStringUTFChars(env, scene_json, NULL);
     char *err = NULL;
-    bool ok = clypra_engine_load_scene_json(handle, json, &err);
+    int32_t rc = clypra_engine_load_scene_json(handle, json, &err);
     (*env)->ReleaseStringUTFChars(env, scene_json, json);
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -147,8 +147,8 @@ Java_com_clypra_mobile_spike_MainActivity_nativeSuspend(JNIEnv *env, jobject thi
         return (*env)->NewStringUTF(env, "ERR: null handle");
     }
     char *err = NULL;
-    bool ok = clypra_engine_suspend(handle, &err);
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    int32_t rc = clypra_engine_suspend(handle, &err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -159,8 +159,8 @@ Java_com_clypra_mobile_spike_MainActivity_nativeResume(JNIEnv *env, jobject thiz
         return (*env)->NewStringUTF(env, "ERR: null handle");
     }
     char *err = NULL;
-    bool ok = clypra_engine_resume(handle, &err);
-    return make_result_string(env, ok ? "OK" : "ERR", err);
+    int32_t rc = clypra_engine_resume(handle, &err);
+    return make_result_string(env, rc == 0 ? "OK" : "ERR", err);
 }
 
 JNIEXPORT jstring JNICALL
