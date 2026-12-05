@@ -82,6 +82,7 @@ impl PortableVideoDecoder {
             }
         };
 
+        #[allow(unused_mut)]
         let mut ctx = ffmpeg::codec::context::Context::from_parameters(parameters).map_err(|e| {
             EngineError::new(
                 EngineErrorCode::DecodeFailed,
@@ -89,6 +90,7 @@ impl PortableVideoDecoder {
             )
         })?;
 
+        #[allow(unused_mut)]
         let mut using_videotoolbox = false;
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if prefer_hardware && !config.disable_metal_zero_copy {

@@ -747,6 +747,7 @@ impl Engine {
         ) && !config.disable_metal_zero_copy;
 
         let mut layer_textures: Vec<DecodedLayerView> = Vec::new();
+        #[allow(unused_mut)]
         let mut actual_render_path = RenderPathKind::CpuUpload;
 
         for layer in &scene.project.video_layers {
