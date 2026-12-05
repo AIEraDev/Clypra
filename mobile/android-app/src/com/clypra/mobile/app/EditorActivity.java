@@ -241,180 +241,194 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
         });
 
-        // 3. Transport Bar (60dp)
+        // 3. CapCut Transport Bar (44dp): Fullscreen | Play | Undo & Redo
         LinearLayout transport = new LinearLayout(this);
         transport.setOrientation(LinearLayout.HORIZONTAL);
         transport.setGravity(Gravity.CENTER_VERTICAL);
-        transport.setPadding(dp(16), 0, dp(8), 0);
+        transport.setPadding(dp(12), 0, dp(12), 0);
         transport.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(60)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
         ));
 
-        timecodeView = new TextView(this);
-        timecodeView.setTypeface(Typeface.MONOSPACE);
-        timecodeView.setTextSize(13f);
-        updateTimecodeText(0.0);
-        transport.addView(timecodeView, new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ));
-
-        LinearLayout centerBtns = new LinearLayout(this);
-        centerBtns.setOrientation(LinearLayout.HORIZONTAL);
-        centerBtns.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView prevBtn = new TextView(this);
-        prevBtn.setText("|\u25C0");
-        prevBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        prevBtn.setTextSize(15f);
-        prevBtn.setGravity(Gravity.CENTER);
-        prevBtn.setOnClickListener(v -> {
-            pausePlayback();
-            currentFrame = (currentFrame - 1 + TOTAL_FRAMES) % TOTAL_FRAMES;
-            updatePlayheadPosition();
-            renderCurrentFrame();
-        });
-        centerBtns.addView(prevBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView fullBtn = new TextView(this);
+        fullBtn.setText("\u26F6");
+        fullBtn.setTextColor(Color.parseColor("#E8EAF0"));
+        fullBtn.setTextSize(16f);
+        transport.addView(fullBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         playPauseBtn = new TextView(this);
         playPauseBtn.setText("\u25B6");
-        playPauseBtn.setTextColor(Color.parseColor("#0B1020"));
+        playPauseBtn.setTextColor(Color.parseColor("#E8EAF0"));
         playPauseBtn.setTextSize(18f);
         playPauseBtn.setGravity(Gravity.CENTER);
-        playPauseBtn.setBackground(roundedRect("#5B8CFF", null, 24));
         playPauseBtn.setOnClickListener(v -> togglePlayback());
-        LinearLayout.LayoutParams ppLp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        ppLp.setMargins(dp(4), 0, dp(4), 0);
-        centerBtns.addView(playPauseBtn, ppLp);
-
-        TextView nextBtn = new TextView(this);
-        nextBtn.setText("\u25B6|");
-        nextBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        nextBtn.setTextSize(15f);
-        nextBtn.setGravity(Gravity.CENTER);
-        nextBtn.setOnClickListener(v -> {
-            pausePlayback();
-            currentFrame = (currentFrame + 1) % TOTAL_FRAMES;
-            updatePlayheadPosition();
-            renderCurrentFrame();
-        });
-        centerBtns.addView(nextBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        transport.addView(centerBtns);
+        transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout rightWrap = new LinearLayout(this);
         rightWrap.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         TextView undoBtn = new TextView(this);
         undoBtn.setText("\u21BA");
         undoBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        undoBtn.setTextSize(20f);
-        undoBtn.setGravity(Gravity.CENTER);
-        rightWrap.addView(undoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        undoBtn.setTextSize(18f);
+        undoBtn.setPadding(dp(8), 0, dp(8), 0);
+        rightWrap.addView(undoBtn);
+        TextView redoBtn = new TextView(this);
+        redoBtn.setText("\u21BB");
+        redoBtn.setTextColor(Color.parseColor("#788991"));
+        redoBtn.setTextSize(18f);
+        redoBtn.setPadding(dp(8), 0, dp(4), 0);
+        rightWrap.addView(redoBtn);
         transport.addView(rightWrap, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
 
         root.addView(transport);
 
-        // 4. Multi-Track Timeline (280dp)
-        View tlTopBorder = new View(this);
-        tlTopBorder.setBackgroundColor(Color.parseColor("#2A3140"));
-        root.addView(tlTopBorder, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
-        ));
-
+        // 4. CapCut-style Timeline (176dp)
         timelineArea = new FrameLayout(this);
         timelineArea.setBackgroundColor(Color.parseColor("#0D0F14"));
         timelineArea.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(170)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(176)
         ));
 
         LinearLayout tracksCol = new LinearLayout(this);
         tracksCol.setOrientation(LinearLayout.VERTICAL);
 
-        // Time ruler (28dp)
-        LinearLayout ruler = new LinearLayout(this);
-        ruler.setOrientation(LinearLayout.HORIZONTAL);
-        ruler.setGravity(Gravity.CENTER_VERTICAL);
-        ruler.setPadding(dp(44), 0, dp(12), 0);
-        String[] ticks = {"0:00", "0:01", "0:02", "0:03", "0:04"};
-        for (String t : ticks) {
-            TextView tv = new TextView(this);
-            tv.setText(t);
-            tv.setTextColor(Color.parseColor("#9AA3B5"));
-            tv.setTextSize(10f);
-            tv.setTypeface(Typeface.MONOSPACE);
-            ruler.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        tracksCol.addView(ruler, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(28)
+        // Timecode + Ruler Row (26dp)
+        LinearLayout rulerRow = new LinearLayout(this);
+        rulerRow.setOrientation(LinearLayout.HORIZONTAL);
+        rulerRow.setGravity(Gravity.CENTER_VERTICAL);
+        rulerRow.setPadding(dp(12), 0, dp(12), 0);
+
+        timecodeView = new TextView(this);
+        timecodeView.setTypeface(Typeface.MONOSPACE);
+        timecodeView.setTextSize(11f);
+        updateTimecodeText(0.0);
+        rulerRow.addView(timecodeView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView rulerTicks = new TextView(this);
+        rulerTicks.setText("00:00  \u2022  00:01  \u2022  00:02  \u2022  00:03");
+        rulerTicks.setTextColor(Color.parseColor("#788991"));
+        rulerTicks.setTextSize(10f);
+        rulerTicks.setTypeface(Typeface.MONOSPACE);
+        rulerRow.addView(rulerTicks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        tracksCol.addView(rulerRow, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(26)
         ));
 
-        View rulerBorder = new View(this);
-        rulerBorder.setBackgroundColor(Color.parseColor("#2A3140"));
-        tracksCol.addView(rulerBorder, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        // Main Video Track Row (56dp): [Mute] [Cover] | [Video Clip] [+]
+        LinearLayout videoRow = new LinearLayout(this);
+        videoRow.setOrientation(LinearLayout.HORIZONTAL);
+        videoRow.setGravity(Gravity.CENTER_VERTICAL);
+        videoRow.setPadding(dp(12), dp(4), dp(12), dp(4));
+        videoRow.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
         ));
 
-        // Track 1: Text (hidden until user adds text)
-        LinearLayout textRow = makeTrackRow("T", "", "#5B3F99", "#8C6BD6", dp(40), dp(140));
-        textTrackPill = (TextView) ((LinearLayout) textRow.getChildAt(1)).getChildAt(0);
-        textRow.setVisibility(View.GONE);
-        tracksCol.addView(textRow);
+        TextView muteBtn = new TextView(this);
+        muteBtn.setText("\uD83D\uDD0A\nMute");
+        muteBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        muteBtn.setTextSize(10f);
+        muteBtn.setGravity(Gravity.CENTER);
+        muteBtn.setOnClickListener(v -> {
+            isMuted = !isMuted;
+            muteBtn.setText(isMuted ? "\uD83D\uDD07\nMuted" : "\uD83D\uDD0A\nMute");
+        });
+        videoRow.addView(muteBtn, new LinearLayout.LayoutParams(dp(42), dp(44)));
 
-        // Track 2: Overlay (hidden until user adds overlay)
-        LinearLayout overlayRow = makeTrackRow("\u25EB", "", "#2A6B5B", "#4FB39A", dp(60), dp(120));
-        overlayTrackPill = (TextView) ((LinearLayout) overlayRow.getChildAt(1)).getChildAt(0);
-        overlayRow.setVisibility(View.GONE);
-        tracksCol.addView(overlayRow);
-        // Track 3: Video (hidden until user imports/captures a clip)
-        LinearLayout videoRow = makeTrackRow("\u25A6", currentVideoName, "#28477F", "#33559E", 0, LinearLayout.LayoutParams.MATCH_PARENT);
-        videoTrackContainer = (LinearLayout) videoRow.getChildAt(1);
-        videoClipPill = (TextView) videoTrackContainer.getChildAt(0);
-        clipBadgeView = videoClipPill;
+        TextView coverBox = new TextView(this);
+        coverBox.setText("Cover");
+        coverBox.setTextColor(Color.parseColor("#9AA3B5"));
+        coverBox.setTextSize(10f);
+        coverBox.setGravity(Gravity.CENTER);
+        coverBox.setBackground(roundedRect("#1A2028", "#27313b", 6));
+        LinearLayout.LayoutParams covLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        covLp.leftMargin = dp(8);
+        videoRow.addView(coverBox, covLp);
+
+        videoTrackContainer = new LinearLayout(this);
+        videoTrackContainer.setOrientation(LinearLayout.HORIZONTAL);
+        videoTrackContainer.setGravity(Gravity.CENTER_VERTICAL);
+        videoClipPill = new TextView(this);
+        videoClipPill.setText(currentVideoName);
+        videoClipPill.setTextColor(Color.WHITE);
+        videoClipPill.setTextSize(11f);
+        videoClipPill.setBackground(roundedRect("#28477F", "#33559E", 6));
+        videoClipPill.setPadding(dp(8), dp(6), dp(8), dp(6));
         videoClipPill.setVisibility(currentVideoPath.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         videoClipPill.setOnClickListener(v -> setClipSelected(!clipSelected));
+        clipBadgeView = videoClipPill;
+        videoTrackContainer.addView(videoClipPill, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        videoRow.addView(videoTrackContainer, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        TextView addClipPlus = new TextView(this);
+        addClipPlus.setText("+");
+        addClipPlus.setTextColor(Color.parseColor("#0B0E12"));
+        addClipPlus.setTextSize(20f);
+        addClipPlus.setTypeface(Typeface.DEFAULT_BOLD);
+        addClipPlus.setGravity(Gravity.CENTER);
+        addClipPlus.setBackground(roundedRect("#FFFFFF", null, 6));
+        addClipPlus.setOnClickListener(v -> openVideoPicker());
+        videoRow.addView(addClipPlus, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
         tracksCol.addView(videoRow);
-        // Track 4: Audio (hidden until a clip is loaded)
-        LinearLayout audioRow = makeTrackRow("\u266B", "", "#1E3A4A", "#3F8FB5", 0, LinearLayout.LayoutParams.MATCH_PARENT);
-        audioTrackPill = (TextView) ((LinearLayout) audioRow.getChildAt(1)).getChildAt(0);
-        audioRow.setVisibility(View.GONE);
-        tracksCol.addView(audioRow);
+
+        // Quick-add Audio row
+        LinearLayout addAudioRow = new LinearLayout(this);
+        addAudioRow.setOrientation(LinearLayout.HORIZONTAL);
+        addAudioRow.setGravity(Gravity.CENTER_VERTICAL);
+        addAudioRow.setPadding(dp(12), dp(2), dp(12), dp(2));
+        TextView audioBadge = new TextView(this);
+        audioBadge.setText("\u266B");
+        audioBadge.setTextColor(Color.parseColor("#9AA3B5"));
+        audioBadge.setGravity(Gravity.CENTER);
+        audioBadge.setBackground(roundedRect("#1A2028", null, 6));
+        addAudioRow.addView(audioBadge, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView addAudioLbl = new TextView(this);
+        addAudioLbl.setText("  + Add audio");
+        addAudioLbl.setTextColor(Color.parseColor("#9AA3B5"));
+        addAudioLbl.setTextSize(12f);
+        addAudioRow.addView(addAudioLbl);
+        tracksCol.addView(addAudioRow, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
+        ));
+
+        // Quick-add Text row
+        LinearLayout addTextRow = new LinearLayout(this);
+        addTextRow.setOrientation(LinearLayout.HORIZONTAL);
+        addTextRow.setGravity(Gravity.CENTER_VERTICAL);
+        addTextRow.setPadding(dp(12), dp(2), dp(12), dp(2));
+        addTextRow.setOnClickListener(v -> showAddTextSheet(true));
+        TextView textBadge = new TextView(this);
+        textBadge.setText("T");
+        textBadge.setTextColor(Color.parseColor("#9AA3B5"));
+        textBadge.setGravity(Gravity.CENTER);
+        textBadge.setBackground(roundedRect("#1A2028", null, 6));
+        addTextRow.addView(textBadge, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        textTrackPill = new TextView(this);
+        textTrackPill.setText("  + Add text");
+        textTrackPill.setTextColor(Color.parseColor("#9AA3B5"));
+        textTrackPill.setTextSize(12f);
+        addTextRow.addView(textTrackPill);
+        tracksCol.addView(addTextRow, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
+        ));
 
         timelineArea.addView(tracksCol, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // Playhead line + knob
+        // Center-pinned white playhead
         playheadLine = new View(this);
         playheadLine.setBackgroundColor(Color.WHITE);
-        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(dp(2), dp(164));
-        lineLp.leftMargin = dp(40);
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(dp(2), dp(148), Gravity.CENTER_HORIZONTAL);
+        lineLp.topMargin = dp(26);
         timelineArea.addView(playheadLine, lineLp);
 
         playheadKnob = new View(this);
-        playheadKnob.setBackground(roundedRect("#FFFFFF", null, 7));
-        FrameLayout.LayoutParams knobLp = new FrameLayout.LayoutParams(dp(14), dp(14));
-        knobLp.leftMargin = dp(34);
-        knobLp.topMargin = dp(3);
-        timelineArea.addView(playheadKnob, knobLp);
-
-        timelineArea.setOnTouchListener((v, event) -> {
-            int action = event.getAction();
-            if (action == MotionEvent.ACTION_DOWN && event.getY() > dp(34)) {
-                return false;
-            }
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
-                pausePlayback();
-                int trackLeft = dp(40);
-                int trackW = Math.max(1, timelineArea.getWidth() - trackLeft);
-                float ratio = Math.max(0f, Math.min(1f, (event.getX() - trackLeft) / trackW));
-                currentFrame = Math.min(TOTAL_FRAMES - 1, Math.round(ratio * (TOTAL_FRAMES - 1)));
-                updatePlayheadPosition();
-                renderCurrentFrame();
-                return true;
-            }
-            return false;
-        });
+        playheadKnob.setVisibility(View.GONE);
+        timelineArea.addView(playheadKnob, new FrameLayout.LayoutParams(1, 1));
 
         root.addView(timelineArea);
 
