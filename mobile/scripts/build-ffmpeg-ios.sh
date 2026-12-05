@@ -1,25 +1,41 @@
 #!/usr/bin/env bash
-# Cross-compile static FFmpeg 8.0 for arm64 iOS (iphoneos) with VideoToolbox enabled.
-# Output lives strictly inside mobile/.ffmpeg-cache/ios-arm64 (never touches desktop src-tauri/ffmpeg-static).
+# Cross-compile static FFmpeg 8.0 for arm64 iOS (iphoneos or iphonesimulator) with VideoToolbox.
+# Usage: build-ffmpeg-ios.sh [iphoneos|iphonesimulator]
+# Output lives strictly inside mobile/.ffmpeg-cache/ (never touches desktop src-tauri/ffmpeg-static).
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MOBILE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-TARGET_DIR="$MOBILE_ROOT/.ffmpeg-cache/ios-arm64"
+IOS_PLATFORM="${1:-iphoneos}"
 MIN_IOS_VERSION="${MIN_IOS_VERSION:-15.0}"
 FFMPEG_VERSION="${FFMPEG_VERSION:-8.0}"
 
+case "$IOS_PLATFORM" in
+  iphoneos)
+    TARGET_DIR="$MOBILE_ROOT/.ffmpeg-cache/ios-arm64"
+    VERSION_FLAG="-miphoneos-version-min=$MIN_IOS_VERSION"
+    ;;
+  iphonesimulator)
+    TARGET_DIR="$MOBILE_ROOT/.ffmpeg-cache/ios-sim-arm64"
+    VERSION_FLAG="-mios-simulator-version-min=$MIN_IOS_VERSION"
+    ;;
+  *)
+    echo "Unsupported iOS platform '$IOS_PLATFORM' (expected iphoneos or iphonesimulator)" >&2
+    exit 1
+    ;;
+esac
+
 if [ -f "$TARGET_DIR/lib/libavcodec.a" ] && [ -f "$TARGET_DIR/lib/libavformat.a" ]; then
-  echo "Static iOS FFmpeg already cached at: $TARGET_DIR"
+  echo "Static iOS FFmpeg ($IOS_PLATFORM) already cached at: $TARGET_DIR"
   exit 0
 fi
 
-IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-IOS_CLANG="$(xcrun --sdk iphoneos --find clang)"
-IOS_AR="$(xcrun --sdk iphoneos --find ar)"
-IOS_RANLIB="$(xcrun --sdk iphoneos --find ranlib)"
-IOS_STRIP="$(xcrun --sdk iphoneos --find strip)"
+IOS_SDK="$(xcrun --sdk "$IOS_PLATFORM" --show-sdk-path)"
+IOS_CLANG="$(xcrun --sdk "$IOS_PLATFORM" --find clang)"
+IOS_AR="$(xcrun --sdk "$IOS_PLATFORM" --find ar)"
+IOS_RANLIB="$(xcrun --sdk "$IOS_PLATFORM" --find ranlib)"
+IOS_STRIP="$(xcrun --sdk "$IOS_PLATFORM" --find strip)"
 
 TMP_BUILD_DIR="$(mktemp -d /tmp/ffmpeg-ios-build.XXXXXX)"
 cleanup() {
@@ -37,9 +53,9 @@ echo "Extracting FFmpeg ${FFMPEG_VERSION}..."
 tar -xf "$TMP_BUILD_DIR/$FFMPEG_TAR" -C "$TMP_BUILD_DIR"
 cd "$TMP_BUILD_DIR/ffmpeg-${FFMPEG_VERSION}"
 
-ARCH_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=$MIN_IOS_VERSION"
+ARCH_FLAGS="-arch arm64 -isysroot $IOS_SDK $VERSION_FLAG"
 
-echo "Configuring static FFmpeg for iphoneos arm64 (min iOS $MIN_IOS_VERSION)..."
+echo "Configuring static FFmpeg for $IOS_PLATFORM arm64 (min iOS $MIN_IOS_VERSION)..."
 ./configure \
   --prefix="$TARGET_DIR" \
   --enable-cross-compile \
@@ -67,9 +83,9 @@ echo "Configuring static FFmpeg for iphoneos arm64 (min iOS $MIN_IOS_VERSION)...
   --enable-zlib
 
 CORES="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
-echo "Compiling static iOS FFmpeg libraries ($CORES cores)..."
+echo "Compiling static iOS FFmpeg ($IOS_PLATFORM) libraries ($CORES cores)..."
 make -j"$CORES"
 make install
 
-echo "Static iOS FFmpeg installed to $TARGET_DIR"
+echo "Static iOS FFmpeg ($IOS_PLATFORM) installed to $TARGET_DIR"
 ls -lh "$TARGET_DIR/lib/"*.a
