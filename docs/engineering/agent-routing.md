@@ -59,6 +59,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Design a text effect (one styled look)** | `clypra-text-effects` | `clypra-text-generator` |
 | **Design an animated text template with controls** | `clypra-text-templates` | `clypra-text-generator` |
 | **Design caption styles** | `clypra-captions` | `clypra-text-generator` |
+| **Design, validate, or bundle original stickers** | `clypra-stickers` | `clypra-text-generator` |
 | **Design a text animation preset (in, out, loop)** | `clypra-text-animations` | `clypra-animation-generator` |
 | **Design a media animation preset (in, out, combo)** | `clypra-media-animations` | `clypra-animation-generator` |
 | **Validate, audit or publish a text or media animation preset** | `clypra-animation-generator` | `clypra-text-animations`, `clypra-media-animations` |

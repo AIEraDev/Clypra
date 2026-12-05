@@ -266,6 +266,7 @@ Changes to the generator, the engine's text-effect or text-template contracts, o
 - **`clypra-text-effects`** ([`.agents/skills/clypra-text-effects/SKILL.md`](.agents/skills/clypra-text-effects/SKILL.md)): Designs, validates and bundles distinctive text effects.
 - **`clypra-text-templates`** ([`.agents/skills/clypra-text-templates/SKILL.md`](.agents/skills/clypra-text-templates/SKILL.md)): Designs, validates and bundles distinctive animated v4 text templates.
 - **`clypra-captions`** ([`.agents/skills/clypra-captions/SKILL.md`](.agents/skills/clypra-captions/SKILL.md)): Designs, validates and bundles distinctive caption styles.
+- **`clypra-stickers`** ([`.agents/skills/clypra-stickers/SKILL.md`](.agents/skills/clypra-stickers/SKILL.md)): Designs, validates and bundles Track A original Lottie stickers under Probe 0a allowlist and `LicenseRef-Clypra-Original`. Never publishes.
 - **`clypra-text-animations`** ([`.agents/skills/clypra-text-animations/SKILL.md`](.agents/skills/clypra-text-animations/SKILL.md)): Designs text animation presets (in, out, loop) grounded in the compiler and glyph animator.
 - **`clypra-media-animations`** ([`.agents/skills/clypra-media-animations/SKILL.md`](.agents/skills/clypra-media-animations/SKILL.md)): Designs media animation presets (in, out, combo).
 - **`clypra-animation-generator`** ([`.agents/skills/clypra-animation-generator/SKILL.md`](.agents/skills/clypra-animation-generator/SKILL.md)): Generates, audits and publishes text and media animation presets.
