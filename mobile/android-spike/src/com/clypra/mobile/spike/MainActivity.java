@@ -166,6 +166,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private String buildSampleSceneJson(String videoPath) {
+        String escaped = videoPath.replace("\\", "\\\\").replace("\"", "\\\"");
+        String videoLayers = escaped.isEmpty() ? "[]" : "[{"
+            + "\"layerId\":\"clip-1\","
+            + "\"assetId\":\"fixture\","
+            + "\"videoPath\":\"" + escaped + "\","
+            + "\"sourceTime\":{\"frameIndex\":12,\"ticks\":400000,\"timescale\":1000000},"
+            + "\"x\":0.0,\"y\":0.0,\"width\":1280.0,\"height\":720.0,"
+            + "\"opacity\":1.0,\"zIndex\":0,\"blendMode\":\"normal\""
+            + "}]";
         return "{"
             + "\"contractVersion\":2,"
             + "\"requestId\":\"android-req-1\","
@@ -177,7 +186,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             + "  \"canvasWidth\":1280,"
             + "  \"canvasHeight\":720,"
             + "  \"clearColor\":[0.12,0.45,0.85,1.0],"
-            + "  \"videoLayers\":[]"
+            + "  \"videoLayers\":" + videoLayers
             + "},"
             + "\"outputWidth\":1280,"
             + "\"outputHeight\":720,"
