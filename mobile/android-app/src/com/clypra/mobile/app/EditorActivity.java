@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -49,6 +50,9 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private final AtomicBoolean renderInFlight = new AtomicBoolean(false);
 
     private SurfaceView surfaceView;
+    private SurfaceView playbackSurfaceView;
+    private MediaPlayer mediaPlayer;
+    private boolean playbackSurfaceReady = false;
     private FrameLayout previewContainer;
     private TextView timecodeView;
     private TextView clipBadgeView;
@@ -198,6 +202,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
         previewContainer.addView(surfaceView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
+        ));
+
+        playbackSurfaceView = new SurfaceView(this);
+        playbackSurfaceView.setVisibility(View.GONE);
+        playbackSurfaceView.getHolder().addCallback(this);
+        previewContainer.addView(playbackSurfaceView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
         ));
 
@@ -836,8 +847,36 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (isPlaying) {
             pausePlayback();
         } else {
+            if (currentVideoPath == null || currentVideoPath.isEmpty()) {
+                return;
+            }
             isPlaying = true;
             playPauseBtn.setText("\u23F8");
+            startHardwarePlayback();
+        }
+    }
+
+    private void startHardwarePlayback() {
+        try {
+            if (mediaPlayer != null) {
+                mediaPlayer.release();
+                mediaPlayer = null;
+            }
+            mediaPlayer = new MediaPlayer();
+            mediaPlayer.setDataSource(currentVideoPath);
+            mediaPlayer.setLooping(true);
+            playbackSurfaceView.setLayoutParams(surfaceView.getLayoutParams());
+            playbackSurfaceView.setVisibility(View.VISIBLE);
+            if (playbackSurfaceReady) {
+                mediaPlayer.setDisplay(playbackSurfaceView.getHolder());
+            }
+            mediaPlayer.prepare();
+            int seekMs = (int) Math.round(((double) currentFrame / (double) FPS) * 1000.0);
+            mediaPlayer.seekTo(seekMs);
+            mediaPlayer.start();
+            mainHandler.post(this);
+        } catch (Exception e) {
+            playbackSurfaceView.setVisibility(View.GONE);
             mainHandler.post(this);
         }
     }
@@ -846,6 +885,22 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         isPlaying = false;
         playPauseBtn.setText("\u25B6");
         mainHandler.removeCallbacks(this);
+        if (mediaPlayer != null) {
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    currentFrame = Math.min(Math.max(0, totalFrames - 1),
+                        (int) Math.round((mediaPlayer.getCurrentPosition() / 1000.0) * FPS));
+                    mediaPlayer.pause();
+                }
+                mediaPlayer.release();
+            } catch (Exception ignored) {
+            }
+            mediaPlayer = null;
+        }
+        if (playbackSurfaceView != null) {
+            playbackSurfaceView.setVisibility(View.GONE);
+        }
+        renderCurrentFrame();
     }
 
     private void openVideoPicker() {
@@ -881,10 +936,20 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
     }
 
-    @Override public void surfaceCreated(SurfaceHolder holder) {}
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        if (playbackSurfaceView != null && holder == playbackSurfaceView.getHolder()) {
+            playbackSurfaceReady = true;
+            if (mediaPlayer != null) {
+                mediaPlayer.setDisplay(holder);
+            }
+        }
+    }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (playbackSurfaceView != null && holder == playbackSurfaceView.getHolder()) {
+            return;
+        }
         if (width <= 0 || height <= 0) {
             return;
         }
@@ -895,6 +960,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        if (playbackSurfaceView != null && holder == playbackSurfaceView.getHolder()) {
+            playbackSurfaceReady = false;
+            if (mediaPlayer != null) {
+                mediaPlayer.setDisplay(null);
+            }
+            return;
+        }
         pausePlayback();
         surfaceReady = false;
         engine.surfaceLost();
