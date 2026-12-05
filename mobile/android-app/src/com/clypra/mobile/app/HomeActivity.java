@@ -1,6 +1,7 @@
 package com.clypra.mobile.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.provider.MediaStore;
 import android.graphics.Bitmap;
@@ -13,8 +14,10 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,6 +38,10 @@ public class HomeActivity extends Activity {
 
     private static final int REQ_CAMERA_CAPTURE = 2001;
     private String selectedAspect = "9:16";
+    private LinearLayout projectDrawer;
+    private TextView drawerTitle;
+    private String drawerProjectTitle = "";
+    private float drawerDragStartY = 0f;
     private final LinearLayout[] aspectCards = new LinearLayout[4];
     private final String[] aspectValues = {"16:9", "9:16", "1:1", "21:9"};
 
@@ -224,7 +231,19 @@ public class HomeActivity extends Activity {
         }
 
         rootScroll.addView(root);
-        setContentView(rootScroll);
+
+        FrameLayout outerHost = new FrameLayout(this);
+        outerHost.addView(rootScroll, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        projectDrawer = buildProjectDrawer();
+        projectDrawer.setVisibility(View.GONE);
+        outerHost.addView(projectDrawer, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        ));
+
+        setContentView(outerHost);
     }
 
     private TextView makeIconPill(String icon) {
@@ -355,12 +374,117 @@ public class HomeActivity extends Activity {
 
         card.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView more = new TextView(this);
-        more.setText("\u22EF");
-        more.setTextColor(Color.parseColor(Theme.muted()));
-        more.setTextSize(18f);
-        card.addView(more);
+        card.setOnLongClickListener(v -> {
+            showProjectDrawer(titleText);
+            return true;
+        });
         return card;
+    }
+
+    private LinearLayout buildProjectDrawer() {
+        LinearLayout drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setBackground(roundedRect(Theme.card(), Theme.border(), 16));
+        drawer.setPadding(dp(16), dp(10), dp(16), dp(24));
+
+        View handle = new View(this);
+        handle.setBackground(roundedRect(Theme.border(), null, 2));
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(40), dp(4));
+        hLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hLp.bottomMargin = dp(14);
+        drawer.addView(handle, hLp);
+
+        drawerTitle = new TextView(this);
+        drawerTitle.setTextColor(Color.parseColor(Theme.fg()));
+        drawerTitle.setTextSize(16f);
+        drawerTitle.setTypeface(Theme.fontBold());
+        LinearLayout.LayoutParams dtLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        dtLp.bottomMargin = dp(12);
+        drawer.addView(drawerTitle, dtLp);
+
+        TextView openRow = new TextView(this);
+        openRow.setText("Open");
+        openRow.setTextColor(Color.parseColor(Theme.fg()));
+        openRow.setTextSize(15f);
+        openRow.setTypeface(Theme.font());
+        openRow.setBackground(roundedRect(Theme.cardRaised(), null, 10));
+        openRow.setPadding(dp(14), dp(12), dp(14), dp(12));
+        openRow.setOnClickListener(v -> {
+            hideProjectDrawer();
+            openEditor(false);
+        });
+        LinearLayout.LayoutParams orLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        orLp.bottomMargin = dp(8);
+        drawer.addView(openRow, orLp);
+
+        TextView delRow = new TextView(this);
+        delRow.setText("Delete");
+        delRow.setTextColor(Color.parseColor(Theme.DESTRUCTIVE));
+        delRow.setTextSize(15f);
+        delRow.setTypeface(Theme.font());
+        delRow.setBackground(roundedRect(Theme.cardRaised(), null, 10));
+        delRow.setPadding(dp(14), dp(12), dp(14), dp(12));
+        delRow.setOnClickListener(v -> {
+            hideProjectDrawer();
+            deleteRecentProject(drawerProjectTitle);
+        });
+        drawer.addView(delRow);
+
+        drawer.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                drawerDragStartY = event.getRawY();
+                return true;
+            } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                float dy = Math.max(0f, event.getRawY() - drawerDragStartY);
+                drawer.setTranslationY(dy);
+                return true;
+            } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                if (drawer.getTranslationY() > dp(60)) {
+                    hideProjectDrawer();
+                } else {
+                    drawer.animate().translationY(0f).setDuration(150).start();
+                }
+                return true;
+            }
+            return false;
+        });
+
+        return drawer;
+    }
+
+    private void showProjectDrawer(String title) {
+        drawerProjectTitle = title;
+        if (drawerTitle != null) {
+            drawerTitle.setText(title);
+        }
+        if (projectDrawer != null) {
+            projectDrawer.setTranslationY(0f);
+            projectDrawer.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void hideProjectDrawer() {
+        if (projectDrawer != null) {
+            projectDrawer.setVisibility(View.GONE);
+            projectDrawer.setTranslationY(0f);
+        }
+    }
+
+    private void deleteRecentProject(String titleToRemove) {
+        String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
+        StringBuilder sb = new StringBuilder();
+        for (String line : saved.split("\n")) {
+            if (!line.isEmpty() && !line.startsWith(titleToRemove + "|")) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(line);
+            }
+        }
+        getSharedPreferences("clypra_prefs", MODE_PRIVATE).edit().putString("recent_projects", sb.toString()).apply();
+        recreate();
     }
 
     @Override
