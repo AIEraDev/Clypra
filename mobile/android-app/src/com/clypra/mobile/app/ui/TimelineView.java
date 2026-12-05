@@ -25,7 +25,9 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         void onMuteToggled(boolean muted);
     }
 
-    private float pixelsPerSecond = 80f;
+    private float pixelsPerSecond;
+    private float minPps;
+    private float maxPps;
     private double totalDurationSec = 5.0;
     private boolean isProgrammaticScroll = false;
     private boolean isMuted = false;
@@ -46,6 +48,10 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
     public TimelineView(Context ctx) {
         super(ctx);
+        float density = ctx.getResources().getDisplayMetrics().density;
+        pixelsPerSecond = 68f * density;
+        minPps = 20f * density;
+        maxPps = 260f * density;
         setBackgroundColor(Color.parseColor(Theme.bg()));
 
         scaleDetector = new ScaleGestureDetector(ctx, this);
@@ -309,7 +315,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     @Override
     public boolean onScale(ScaleGestureDetector detector) {
         double anchorSec = tracksHScroll.getScrollX() / (double) pixelsPerSecond;
-        pixelsPerSecond = Math.max(24f, Math.min(320f, pixelsPerSecond * detector.getScaleFactor()));
+        pixelsPerSecond = Math.max(minPps, Math.min(maxPps, pixelsPerSecond * detector.getScaleFactor()));
         updateDimensions();
         scrollToTime(anchorSec);
         return true;

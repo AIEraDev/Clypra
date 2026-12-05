@@ -38,8 +38,16 @@ public class RulerView extends View {
         float cy = getHeight() * 0.5f;
         float textY = cy + Theme.dp(getContext(), 3);
         float dotR = Theme.dp(getContext(), 1);
+        float minLabelSpacing = Theme.dp(getContext(), 58);
+        float stepSec = 1.0f;
+        if (pixelsPerSecond > minLabelSpacing * 2.2f) {
+            stepSec = 0.5f;
+        } else {
+            while (stepSec * pixelsPerSecond < minLabelSpacing) {
+                stepSec *= 2.0f;
+            }
+        }
         int totalSec = (int) Math.ceil(totalDurationSec) + 1;
-        float stepSec = pixelsPerSecond < 45f ? 2.0f : (pixelsPerSecond > 160f ? 0.5f : 1.0f);
 
         for (float s = 0f; s <= totalSec; s += stepSec) {
             float x = s * pixelsPerSecond;
@@ -54,8 +62,12 @@ public class RulerView extends View {
             canvas.drawText(label, x, textY, textPaint);
 
             if (s + stepSec <= totalSec) {
-                float midX = (s + stepSec * 0.5f) * pixelsPerSecond + Theme.dp(getContext(), 14);
-                canvas.drawCircle(midX, cy, dotR, dotPaint);
+                float textW = textPaint.measureText(label);
+                float nextX = (s + stepSec) * pixelsPerSecond;
+                float midX = x + textW + (nextX - (x + textW)) * 0.5f;
+                if (midX > x + textW + dotR * 3 && midX < nextX - dotR * 3) {
+                    canvas.drawCircle(midX, cy, dotR, dotPaint);
+                }
             }
         }
     }
