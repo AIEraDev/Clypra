@@ -3,7 +3,11 @@ import { useShallow } from "zustand/react/shallow";
 import { useHistoryStore } from "@/store/historyStore";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
-import { getTransformController } from "@/core/interactions";
+import {
+  getPreviewInteractionCoordinator,
+  getTransformController,
+  type PreviewInteractionToken,
+} from "@/core/interactions";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import {
   calculateTransform,
@@ -154,8 +158,10 @@ export const NativeInteractionOverlay: React.FC<
     start: { x: number; y: number };
     cornerPrimaryAxis?: CornerResizePrimaryAxis;
     startedAt: number;
+    interactionToken: PreviewInteractionToken;
   } | null>(null);
   const controller = getTransformController();
+  const previewInteractionCoordinator = getPreviewInteractionCoordinator();
   const moveBoxRef = useRef<HTMLDivElement | null>(null);
   const verticalGuideRef = useRef<HTMLDivElement | null>(null);
   const horizontalGuideRef = useRef<HTMLDivElement | null>(null);
@@ -271,8 +277,16 @@ export const NativeInteractionOverlay: React.FC<
     return () => {
       unsubGeo();
       unsubEnd();
+      if (sessionRef.current) {
+        previewInteractionCoordinator.cancel(
+          sessionRef.current.interactionToken,
+          "pointer-cancel",
+        );
+        controller.endTransform();
+        sessionRef.current = null;
+      }
     };
-  }, [canvasHeight, canvasWidth, controller, selectedClipId]);
+  }, [canvasHeight, canvasWidth, controller, previewInteractionCoordinator, selectedClipId]);
 
   const activeTransform = controller.getActiveTransform();
   const activeDragGeometry =
@@ -320,6 +334,7 @@ export const NativeInteractionOverlay: React.FC<
         ...targetClip,
         ...targetGeometry,
       };
+      const interactionToken = previewInteractionCoordinator.begin("transform");
       sessionRef.current = {
         pointerId: event.pointerId,
         handle,
@@ -328,6 +343,7 @@ export const NativeInteractionOverlay: React.FC<
         startTransform: targetGeometry,
         start,
         startedAt: performance.now(),
+        interactionToken,
       };
       tracePlayback("native-transform-pointer-down", { handle });
       if (isNativeResizeHandle(handle)) {
@@ -345,7 +361,7 @@ export const NativeInteractionOverlay: React.FC<
           targetGeometry.width / Math.max(1, targetGeometry.height),
       });
     },
-    [controller, disabled, toCanvasPoint, visible],
+    [controller, disabled, previewInteractionCoordinator, toCanvasPoint, visible],
   );
 
   const handleSurfacePointerDown = useCallback(
@@ -585,9 +601,10 @@ export const NativeInteractionOverlay: React.FC<
         });
       }
       controller.endTransform();
+      previewInteractionCoordinator.commit(session.interactionToken);
       sessionRef.current = null;
     },
-    [canvasHeight, canvasWidth, controller, execute],
+    [canvasHeight, canvasWidth, controller, execute, previewInteractionCoordinator],
   );
 
   if (!visible) return null;

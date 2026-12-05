@@ -551,7 +551,7 @@ export interface NativeSurfacePresentation {
   frameAgeTicks: number;
   surface: NativeSurfaceProbe;
   generation?: number;
-  mode?: "playback" | "scrub" | "seek" | "frameStep";
+  mode?: "playback" | "scrub" | "seek" | "frameStep" | "transformDrag";
   stale?: boolean;
   cancelled?: boolean;
   terminalDisposition?:
@@ -1068,6 +1068,7 @@ export interface NativeFrameRequest {
     | "scrub"
     | "seek"
     | "frameStep"
+    | "transformDrag"
     | "prefetch";
   scrubVelocityPxPerSecond?: number;
   requestedAtMs?: number;

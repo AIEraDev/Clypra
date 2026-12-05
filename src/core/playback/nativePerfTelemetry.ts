@@ -579,7 +579,7 @@ class NativePerfCollector {
 }
 
 function normalizeMode(mode: NativeFrameRequest["mode"]): NativePreviewMode {
-  if (mode === "frameStep") return "frame-step";
+  if (mode === "frameStep" || mode === "transformDrag") return "frame-step";
   return mode ?? "seek";
 }
 

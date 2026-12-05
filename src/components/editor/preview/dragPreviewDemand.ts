@@ -47,13 +47,29 @@ export function buildDragPreviewRequest(
   const scaleY = geometry.height / Math.max(1, baseline.height);
   if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) return null;
 
+  const isResizing =
+    Math.abs(geometry.width - baseline.width) > 0.5 ||
+    Math.abs(geometry.height - baseline.height) > 0.5;
+  const replaceStretchedSelectionOverlay =
+    isResizing &&
+    Math.abs(geometry.rotation) < 0.01 &&
+    Boolean(options?.guidePixelReady);
+
   let matchedRaster = false;
   // Keep the native selection outline in the demand. The native preview surface
   // is above the WebView, so removing this full-canvas raster makes the box
   // disappear until the pointer-up full render. Map the retained asset around
-  // the active clip center instead of dropping it or rasterizing every move.
+  // the active clip center instead of dropping it or rasterizing every move; on
+  // unrotated resize when the guide pixel is ready, replace the stretched canvas
+  // with 4 crisp unstretched border quads.
   const rasterLayers = (request.project.rasterLayers ?? [])
-    .filter((layer) => !layer.layerId?.startsWith("native-editor-guide-"))
+    .filter((layer) => {
+      if (layer.layerId?.startsWith("native-editor-guide-")) return false;
+      if (layer.layerId === "native-editor-overlay" && replaceStretchedSelectionOverlay) {
+        return false;
+      }
+      return true;
+    })
     .map((layer) => {
       if (layer.layerId === "native-editor-overlay") {
         const displayWidth = layer.displayWidth ?? layer.width;
@@ -164,6 +180,20 @@ export function buildDragPreviewRequest(
       };
     });
 
+  let matchedVideo = false;
+  const videoLayers = request.project.videoLayers.map((layer) => {
+    if (layer.layerId !== layerId) return layer;
+    matchedVideo = true;
+    return {
+      ...layer,
+      x: geometry.x,
+      y: geometry.y,
+      width: geometry.width,
+      height: geometry.height,
+      rotation: geometry.rotation,
+    };
+  });
+
   let matchedText = false;
   const textLayers = (request.project.textLayers ?? []).map((layer) => {
     if (layer.layerId !== layerId) return layer;
@@ -179,21 +209,55 @@ export function buildDragPreviewRequest(
   // Native SDF text has no compact width/height demand fields. Moving and
   // rotating it is safe, but resizing must fall back to the full request so
   // its authored text box remains correct.
-  const isResizing =
-    Math.abs(geometry.width - baseline.width) > 0.5 ||
-    Math.abs(geometry.height - baseline.height) > 0.5;
-  if ((!matchedRaster && !matchedText) || (isResizing && !matchedRaster)) {
+  const canResizeInPlace = matchedRaster || matchedVideo;
+  if ((!matchedVideo && !matchedRaster && !matchedText) || (isResizing && !canResizeInPlace)) {
     return null;
   }
 
   const nextRasterLayers: NativeRasterLayerSnapshot[] = [...rasterLayers];
+  const lineThickness = Math.max(
+    1,
+    Math.min(8, Math.round(1.5 / Math.max(0.05, options?.previewScale ?? 1))),
+  );
+  if (replaceStretchedSelectionOverlay) {
+    const borderLayers: Array<[string, number, number, number, number]> = [
+      ["top", geometry.x, geometry.y, Math.max(1, geometry.width), lineThickness],
+      [
+        "bottom",
+        geometry.x,
+        geometry.y + geometry.height - lineThickness,
+        Math.max(1, geometry.width),
+        lineThickness,
+      ],
+      ["left", geometry.x, geometry.y, lineThickness, Math.max(1, geometry.height)],
+      [
+        "right",
+        geometry.x + geometry.width - lineThickness,
+        geometry.y,
+        lineThickness,
+        Math.max(1, geometry.height),
+      ],
+    ];
+    for (const [edge, bx, by, bw, bh] of borderLayers) {
+      nextRasterLayers.push({
+        layerId: `native-editor-guide-box-${edge}`,
+        assetId: NATIVE_EDITOR_GUIDE_PIXEL_ASSET_ID,
+        width: 1,
+        height: 1,
+        displayWidth: bw,
+        displayHeight: bh,
+        x: bx,
+        y: by,
+        rotation: 0,
+        opacity: 0.95,
+        zIndex: 10000,
+        blendMode: "normal",
+      });
+    }
+  }
   if (options?.guidePixelReady && options.activeGuides) {
     const canvasWidth = request.project.canvasWidth || 1920;
     const canvasHeight = request.project.canvasHeight || 1080;
-    const lineThickness = Math.max(
-      1,
-      Math.min(8, Math.round(1.5 / Math.max(0.05, options.previewScale ?? 1))),
-    );
     const { vertical, horizontal } = resolveSnapGuidePositions(
       options.activeGuides,
       canvasWidth,
@@ -237,15 +301,41 @@ export function buildDragPreviewRequest(
     ...request,
     requestId,
     generation,
-    // This is an exact same-frame transform update, not a timeline scrub.
-    // Keeping it out of the scrub lane prevents Rust from preempting active
-    // video decode/lookahead and blinking the retained video surface.
-    mode: "frameStep",
+    // This is an exact same-frame transform update, not a timeline scrub or
+    // discrete seek. Keeping it out of the scrub and explicit-lifecycle lanes
+    // prevents Rust from preempting decode or emitting per-tick IPC events.
+    mode: "transformDrag",
     isScrubbing: false,
     project: {
       ...request.project,
+      videoLayers,
       rasterLayers: nextRasterLayers,
       ...(request.project.textLayers ? { textLayers } : {}),
     },
   };
+}
+
+/**
+ * Dispatches a paused transform-drag update directly into the coalescing
+ * single-flight IPC queue when the session is active and no full renderLoop
+ * pass is in flight, bypassing 30Hz/60Hz requestAnimationFrame quantization.
+ * Falls back to marking dirty + scheduling the next RAF tick otherwise.
+ */
+export function dispatchDragGeometryFrame(params: {
+  isActive: boolean;
+  renderInFlight: boolean;
+  submitTransformOnlyDragFrame: () => boolean;
+  markForceRender: () => void;
+  scheduleNextFrame: () => void;
+}): boolean {
+  if (
+    params.isActive &&
+    !params.renderInFlight &&
+    params.submitTransformOnlyDragFrame()
+  ) {
+    return true;
+  }
+  params.markForceRender();
+  params.scheduleNextFrame();
+  return false;
 }

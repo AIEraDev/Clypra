@@ -726,6 +726,55 @@ mod still_image_tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn metal_same_frame_cache_serves_repeated_queries_without_reseek() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/vfr_5s_jitter.mp4");
+        let mut decoder = VideoDecoder::open_hardware(
+            fixture
+                .to_str()
+                .expect("repository fixture path should be valid UTF-8"),
+        )
+        .expect("vfr fixture should open with VideoToolbox");
+
+        let opts = super::DecodeFrameOptions {
+            allow_keyframe_approx: false,
+            quality: crate::native_core::QualityTier::Full,
+            is_playback: false,
+            skip_hw_download: false,
+            target_dimensions: None,
+        };
+
+        let mut c1 = super::VideoColorMetadata::default();
+        let mut w1 = 0u32;
+        let mut h1 = 0u32;
+        let first = decoder
+            .decode_frame_metal_macos(1.5, opts, || false, &mut c1, &mut w1, &mut h1)
+            .expect("first metal decode should succeed");
+        let shared1 = first.expect("vfr fixture should yield a MetalSharedFrame on macOS");
+
+        let mut c2 = super::VideoColorMetadata::default();
+        let mut w2 = 0u32;
+        let mut h2 = 0u32;
+        let second = decoder
+            .decode_frame_metal_macos(1.5, opts, || false, &mut c2, &mut w2, &mut h2)
+            .expect("second metal decode at same timestamp should succeed");
+        let shared2 = second.expect("cached metal frame should return MetalSharedFrame");
+
+        assert_eq!(w1, w2);
+        assert_eq!(h1, h2);
+        assert_eq!(
+            shared1.pixel_buffer, shared2.pixel_buffer,
+            "Repeated paused queries at same timestamp must retain/duplicate the cached CVPixelBuffer instead of re-decoding"
+        );
+        assert_eq!(decoder.last_demux_us(), 0, "Cache hit must perform zero demux/seek");
+        let activity = decoder.last_decode_activity();
+        assert_eq!(activity.0, 0, "Seek count must be 0 on same-frame Metal cache hit");
+        assert_eq!(activity.2, 0, "Decoded frame count must be 0 on same-frame Metal cache hit");
+        assert_eq!(activity.6, super::ServedFrom::ReadyCache);
+    }
+
     #[test]
     fn test_decide_decoder_action_cold_start_seeks() {
         let pts_tolerance = 40;

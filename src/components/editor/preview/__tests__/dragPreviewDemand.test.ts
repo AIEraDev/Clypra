@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
-import { buildDragPreviewRequest } from "../dragPreviewDemand";
+import {
+  buildDragPreviewRequest,
+  dispatchDragGeometryFrame,
+} from "../dragPreviewDemand";
 
 const request = {
   contractVersion: 1,
@@ -66,7 +69,7 @@ describe("drag preview native demand", () => {
 
     expect(next).not.toBeNull();
     expect(next?.requestId).toBe("drag-1");
-    expect(next?.mode).toBe("frameStep");
+    expect(next?.mode).toBe("transformDrag");
     expect(next?.isScrubbing).toBe(false);
     expect(next?.project.rasterLayers).toEqual([
       expect.objectContaining({
@@ -273,4 +276,158 @@ describe("drag preview native demand", () => {
         layer.layerId?.startsWith("native-editor-guide-"),
       ),
     ).toHaveLength(0);
+  });
+
+  it("replaces stretched selection overlay with 4 crisp border quads during unrotated resize when guide pixel is ready", () => {
+    const withSelectionOverlay = {
+      ...request,
+      project: {
+        ...request.project,
+        rasterLayers: [
+          ...request.project.rasterLayers,
+          {
+            layerId: "native-editor-overlay",
+            assetId: "native-editor-overlay:old",
+            width: 1920,
+            height: 1080,
+            displayWidth: 1920,
+            displayHeight: 1080,
+            x: 0,
+            y: 0,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 10000,
+            blendMode: "normal",
+          },
+        ],
+      },
+    } satisfies NativeFrameRequest;
+
+    const next = buildDragPreviewRequest(
+      withSelectionOverlay,
+      "title",
+      { x: 400, y: 260, width: 320, height: 80, rotation: 0 },
+      { x: 400, y: 260, width: 640, height: 160, rotation: 0 },
+      "drag-crisp-resize",
+      13,
+      { activeGuides: null, guidePixelReady: true, previewScale: 0.5 },
+    );
+
+    const layers = next?.project.rasterLayers ?? [];
+    expect(layers.find((l) => l.layerId === "native-editor-overlay")).toBeUndefined();
+    const borderQuads = layers.filter((l) =>
+      l.layerId?.startsWith("native-editor-guide-box-"),
+    );
+    expect(borderQuads).toHaveLength(4);
+  });
+
+  it("dispatches transform-only drag frames immediately without waiting for RAF", () => {
+    let submitted = 0;
+    let forced = 0;
+    let scheduled = 0;
+
+    const ok = dispatchDragGeometryFrame({
+      isActive: true,
+      renderInFlight: false,
+      submitTransformOnlyDragFrame: () => {
+        submitted += 1;
+        return true;
+      },
+      markForceRender: () => {
+        forced += 1;
+      },
+      scheduleNextFrame: () => {
+        scheduled += 1;
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(submitted).toBe(1);
+    expect(forced).toBe(0);
+    expect(scheduled).toBe(0);
+  });
+
+  it("falls back to markForceRender + scheduleNextFrame when renderInFlight or direct submit returns false", () => {
+    let forced = 0;
+    let scheduled = 0;
+
+    const blockedByRender = dispatchDragGeometryFrame({
+      isActive: true,
+      renderInFlight: true,
+      submitTransformOnlyDragFrame: () => true,
+      markForceRender: () => {
+        forced += 1;
+      },
+      scheduleNextFrame: () => {
+        scheduled += 1;
+      },
+    });
+
+    const rejectedBySubmit = dispatchDragGeometryFrame({
+      isActive: true,
+      renderInFlight: false,
+      submitTransformOnlyDragFrame: () => false,
+      markForceRender: () => {
+        forced += 1;
+      },
+      scheduleNextFrame: () => {
+        scheduled += 1;
+      },
+    });
+
+    expect(blockedByRender).toBe(false);
+    expect(rejectedBySubmit).toBe(false);
+    expect(forced).toBe(2);
+    expect(scheduled).toBe(2);
+  });
+
+  it("maps live move and resize geometry onto matching videoLayers for cached-frame drag", () => {
+    const videoRequest: NativeFrameRequest = {
+      ...request,
+      project: {
+        ...request.project,
+        videoLayers: [
+          {
+            layerId: "video-1",
+            assetId: "asset-video-1",
+            videoPath: "/tmp/clip.mp4",
+            blendMode: "normal",
+            sourceTime: {
+              frameIndex: 45,
+              ticks: 1_500_000,
+              timescale: 1_000_000,
+            },
+            x: 100,
+            y: 80,
+            width: 640,
+            height: 360,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 1,
+          },
+        ],
+        rasterLayers: [],
+      },
+    };
+
+    const next = buildDragPreviewRequest(
+      videoRequest,
+      "video-1",
+      { x: 100, y: 80, width: 640, height: 360, rotation: 0 },
+      { x: 220, y: 140, width: 960, height: 540, rotation: 15 },
+      "drag-video-resize",
+      21,
+    );
+
+    expect(next?.mode).toBe("transformDrag");
+    expect(next?.project.videoLayers).toEqual([
+      expect.objectContaining({
+        layerId: "video-1",
+        x: 220,
+        y: 140,
+        width: 960,
+        height: 540,
+        rotation: 15,
+      }),
+    ]);
   });

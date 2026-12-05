@@ -332,6 +332,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_drag_mode_skips_explicit_lifecycle_tracking_overhead() {
+        let mut d = demand("drag-op-1", 10);
+        d.mode = Some("transformDrag".to_string());
+        d.is_scrubbing = false;
+        assert!(!super::super::tracks_explicit_request(&d));
+    }
+
+    #[test]
     fn lookahead_adaptation_ignores_pause_and_startup_transition_misses() {
         use crate::native_core::QualityTier;
 

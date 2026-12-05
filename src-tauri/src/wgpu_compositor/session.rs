@@ -29,6 +29,7 @@ pub struct NativePreviewSession {
     pub(crate) pipeline: wgpu::RenderPipeline,
     pub(crate) rings: HashMap<String, YuvTextureRingBuffer>,
     pub(crate) layer_textures: HashMap<String, Arc<wgpu::Texture>>,
+    pub(crate) cached_video_layers: HashMap<String, CachedVideoLayerEntry>,
     pub(crate) rgba_layers: Arc<parking_lot::Mutex<RgbaLayerTextureCache>>,
     pub(crate) transparent_mask_placeholder: Arc<wgpu::Texture>,
     pub(crate) mask_registration_history: Arc<parking_lot::Mutex<HashSet<String>>>,
@@ -41,6 +42,22 @@ pub struct NativePreviewSession {
     /// decision when the first present attempt is dropped or unsampled.
     pub(crate) capability_policy: Option<crate::native_core::DecodeCapabilityPolicy>,
     pub(crate) capability_probe_us: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CachedVideoLayerKey {
+    pub video_path: String,
+    pub time_us: i64,
+    pub quality: crate::native_core::QualityTier,
+    pub allow_keyframe_approx: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct CachedVideoLayerEntry {
+    pub key: CachedVideoLayerKey,
+    pub source_rotation: u32,
+    pub transfer_path: crate::native_core::performance::FrameTransferPath,
+    pub texture: Arc<wgpu::Texture>,
 }
 
 pub(crate) struct CachedCompositor {
@@ -117,6 +134,7 @@ impl NativePreviewSession {
             pipeline,
             rings: HashMap::new(),
             layer_textures: HashMap::new(),
+            cached_video_layers: HashMap::new(),
             rgba_layers,
             transparent_mask_placeholder,
             mask_registration_history,
@@ -303,6 +321,35 @@ impl NativePreviewSession {
         let _ = self.get_or_create_compositor(width, height, target_format);
     }
 
+    pub(crate) fn cached_video_layer(
+        &self,
+        layer_key: &str,
+        expected: &CachedVideoLayerKey,
+    ) -> Option<&CachedVideoLayerEntry> {
+        let entry = self.cached_video_layers.get(layer_key)?;
+        if &entry.key != expected {
+            return None;
+        }
+        let resident = self.layer_textures.get(layer_key)?;
+        if Arc::ptr_eq(&entry.texture, resident) {
+            Some(entry)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn record_cached_video_layer(
+        &mut self,
+        layer_key: String,
+        entry: CachedVideoLayerEntry,
+    ) {
+        self.cached_video_layers.insert(layer_key, entry);
+    }
+
+    pub(crate) fn invalidate_cached_video_layer(&mut self, layer_key: &str) {
+        self.cached_video_layers.remove(layer_key);
+    }
+
     /// Convert one decoded NV12 frame into a GPU texture for timeline compositing.
     /// The texture is owned by the caller and remains valid until the compositor
     /// has submitted the project frame that samples it.
@@ -321,6 +368,7 @@ impl NativePreviewSession {
         if source_width == 0 || source_height == 0 || output_width == 0 || output_height == 0 {
             return Err("Source and output dimensions must be non-zero".to_string());
         }
+        self.invalidate_cached_video_layer(layer_key);
 
         let yuv_layout = &self.yuv_layout;
         let sampler = &self.sampler;
@@ -477,6 +525,7 @@ impl NativePreviewSession {
                 got: (source_width, source_height),
             });
         }
+        self.invalidate_cached_video_layer(layer_key);
 
         // Retrieve or create the output RGBA target texture.
         let target_texture = if let Some(existing) = self.layer_textures.get(layer_key) {
@@ -825,16 +874,6 @@ impl NativePreviewSession {
             }
         }
         let params_json = serde_json::to_string(&layer.effect).unwrap_or_else(|_| "{}".to_string());
-        let color_hash = u64::from_le_bytes([
-            (layer.color[0] * 255.0) as u8,
-            (layer.color[1] * 255.0) as u8,
-            (layer.color[2] * 255.0) as u8,
-            (layer.color[3] * 255.0) as u8,
-            layer.text_align.as_bytes().first().copied().unwrap_or(0),
-            (layer.letter_spacing * 10.0) as u8,
-            (layer.line_height * 10.0) as u8,
-            0,
-        ]);
         let effect_id = layer
             .effect
             .as_ref()
@@ -846,19 +885,30 @@ impl NativePreviewSession {
             .as_ref()
             .map(|b| format!("{:?}:{}:{}", b.color, b.padding, b.border_radius))
             .unwrap_or_default();
+        let style_repr = format!(
+            "{:?}:{}:{}:ls={}:lh={}:{}:{}:{}:{bg_repr}:{:?}:{:?}:{:?}:{:?}:{:?}:{:?}",
+            layer.color,
+            layer.text_align,
+            layer.font_weight,
+            layer.letter_spacing.to_bits(),
+            layer.line_height.to_bits(),
+            layer.font_style,
+            layer.vertical_align,
+            layer.box_width.map(f32::to_bits).unwrap_or(0),
+            layer.stroke_color.map(|c| c.map(f32::to_bits)),
+            layer.stroke_width.map(f32::to_bits),
+            layer.shadow_color.map(|c| c.map(f32::to_bits)),
+            layer.shadow_offset.map(|o| o.map(f32::to_bits)),
+            layer.shadow_blur.map(f32::to_bits),
+            layer.runs,
+        );
         let key = text_layer_cache_key(
             &layer.text,
             &layer.font_id,
             layer.font_size,
             effect_id,
             effect_version,
-            &format!(
-                "{params_json}:{color_hash}:{}:{}:{}:{bg_repr}:{:?}",
-                layer.font_weight,
-                layer.font_style,
-                layer.vertical_align,
-                layer.runs,
-            ),
+            &format!("{params_json}:{style_repr}"),
         );
 
         if let Some((tex, view)) = self.text_cache.get(key) {
@@ -1343,6 +1393,41 @@ impl NativePreviewSession {
         output_buffer.unmap();
 
         Ok(rgba)
+    }
+}
+
+#[cfg(test)]
+mod video_layer_cache_tests {
+    use super::CachedVideoLayerKey;
+    use crate::native_core::QualityTier;
+
+    #[test]
+    fn cached_video_layer_key_requires_exact_time_path_quality_and_approx_mode() {
+        let base = CachedVideoLayerKey {
+            video_path: "/tmp/clip.mp4".to_string(),
+            time_us: 17_700_000,
+            quality: QualityTier::Full,
+            allow_keyframe_approx: false,
+        };
+        assert_eq!(base, base.clone());
+
+        let diff_time = CachedVideoLayerKey {
+            time_us: 17_733_333,
+            ..base.clone()
+        };
+        assert_ne!(base, diff_time);
+
+        let diff_quality = CachedVideoLayerKey {
+            quality: QualityTier::Half,
+            ..base.clone()
+        };
+        assert_ne!(base, diff_quality);
+
+        let approx = CachedVideoLayerKey {
+            allow_keyframe_approx: true,
+            ..base.clone()
+        };
+        assert_ne!(base, approx);
     }
 }
 
