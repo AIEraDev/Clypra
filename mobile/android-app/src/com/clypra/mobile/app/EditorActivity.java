@@ -29,8 +29,10 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.clypra.mobile.app.ui.Theme;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -59,7 +61,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private TextView textTrackPill;
     private TextView overlayTrackPill;
     private TextView audioTrackPill;
-    private TextView playPauseBtn;
+    private ImageView playPauseBtn;
     private FrameLayout timelineArea;
     private View playheadLine;
     private View playheadKnob;
@@ -253,43 +255,40 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
         });
 
-        // 3. CapCut Transport Bar (44dp): Fullscreen | Play | Undo & Redo
+        // 3. CapCut Transport Bar (40dp): Fullscreen | Play/Pause | Undo & Redo (Lucide icons)
         LinearLayout transport = new LinearLayout(this);
         transport.setOrientation(LinearLayout.HORIZONTAL);
         transport.setGravity(Gravity.CENTER_VERTICAL);
         transport.setPadding(dp(12), 0, dp(12), 0);
         transport.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(40)
         ));
 
-        TextView fullBtn = new TextView(this);
-        fullBtn.setText("\u26F6");
-        fullBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        fullBtn.setTextSize(16f);
-        transport.addView(fullBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout leftWrap = new LinearLayout(this);
+        leftWrap.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        ImageView fullBtn = new ImageView(this);
+        fullBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 0));
+        fullBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        leftWrap.addView(fullBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        transport.addView(leftWrap, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        playPauseBtn = new TextView(this);
-        playPauseBtn.setText("\u25B6");
-        playPauseBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        playPauseBtn.setTextSize(18f);
-        playPauseBtn.setGravity(Gravity.CENTER);
+        playPauseBtn = new ImageView(this);
+        playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 1));
+        playPauseBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
         playPauseBtn.setOnClickListener(v -> togglePlayback());
-        transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         LinearLayout rightWrap = new LinearLayout(this);
         rightWrap.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        TextView undoBtn = new TextView(this);
-        undoBtn.setText("\u21BA");
-        undoBtn.setTextColor(Color.parseColor("#E8EAF0"));
-        undoBtn.setTextSize(18f);
-        undoBtn.setPadding(dp(8), 0, dp(8), 0);
-        rightWrap.addView(undoBtn);
-        TextView redoBtn = new TextView(this);
-        redoBtn.setText("\u21BB");
-        redoBtn.setTextColor(Color.parseColor("#788991"));
-        redoBtn.setTextSize(18f);
-        redoBtn.setPadding(dp(8), 0, dp(4), 0);
-        rightWrap.addView(redoBtn);
+        ImageView undoBtn = new ImageView(this);
+        undoBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 3));
+        undoBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        rightWrap.addView(undoBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        ImageView redoBtn = new ImageView(this);
+        redoBtn.setImageDrawable(Theme.transportIcon(this, "#788991", 4));
+        redoBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        rightWrap.addView(redoBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
         transport.addView(rightWrap, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
@@ -851,7 +850,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 return;
             }
             isPlaying = true;
-            playPauseBtn.setText("\u23F8");
+            playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 2));
             startHardwarePlayback();
         }
     }
@@ -883,7 +882,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void pausePlayback() {
         isPlaying = false;
-        playPauseBtn.setText("\u25B6");
+        playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 1));
         mainHandler.removeCallbacks(this);
         if (mediaPlayer != null) {
             try {

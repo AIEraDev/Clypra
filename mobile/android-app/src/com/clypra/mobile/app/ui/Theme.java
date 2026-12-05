@@ -142,6 +142,107 @@ public final class Theme {
         };
     }
 
+    public static Drawable transportIcon(final Context ctx, final String colorHex, final int kind) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(colorHex));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                float sx = getBounds().width() / 24f;
+                float sy = getBounds().height() / 24f;
+                if (kind == 0) { // Lucide Maximize2
+                    canvas.drawLine(15 * sx, 3 * sy, 21 * sx, 3 * sy, p);
+                    canvas.drawLine(21 * sx, 3 * sy, 21 * sx, 9 * sy, p);
+                    canvas.drawLine(9 * sx, 21 * sy, 3 * sx, 21 * sy, p);
+                    canvas.drawLine(3 * sx, 21 * sy, 3 * sx, 15 * sy, p);
+                    canvas.drawLine(21 * sx, 3 * sy, 14 * sx, 10 * sy, p);
+                    canvas.drawLine(3 * sx, 21 * sy, 10 * sx, 14 * sy, p);
+                } else if (kind == 1) { // Lucide Play
+                    Path tri = new Path();
+                    tri.moveTo(6 * sx, 4 * sy);
+                    tri.lineTo(20 * sx, 12 * sy);
+                    tri.lineTo(6 * sx, 20 * sy);
+                    tri.close();
+                    canvas.drawPath(tri, p);
+                } else if (kind == 2) { // Lucide Pause
+                    canvas.drawLine(8 * sx, 5 * sy, 8 * sx, 19 * sy, p);
+                    canvas.drawLine(16 * sx, 5 * sy, 16 * sx, 19 * sy, p);
+                } else if (kind == 3) { // Lucide Undo2
+                    canvas.drawLine(9 * sx, 14 * sy, 4 * sx, 9 * sy, p);
+                    canvas.drawLine(4 * sx, 9 * sy, 9 * sx, 4 * sy, p);
+                    Path arc = new Path();
+                    arc.moveTo(4 * sx, 9 * sy);
+                    arc.lineTo(14.5f * sx, 9 * sy);
+                    arc.quadTo(20 * sx, 9 * sy, 20 * sx, 14.5f * sy);
+                    arc.quadTo(20 * sx, 20 * sy, 14.5f * sx, 20 * sy);
+                    arc.lineTo(11 * sx, 20 * sy);
+                    canvas.drawPath(arc, p);
+                } else { // Lucide Redo2
+                    canvas.drawLine(15 * sx, 14 * sy, 20 * sx, 9 * sy, p);
+                    canvas.drawLine(20 * sx, 9 * sy, 15 * sx, 4 * sy, p);
+                    Path arc = new Path();
+                    arc.moveTo(20 * sx, 9 * sy);
+                    arc.lineTo(9.5f * sx, 9 * sy);
+                    arc.quadTo(4 * sx, 9 * sy, 4 * sx, 14.5f * sy);
+                    arc.quadTo(4 * sx, 20 * sy, 9.5f * sx, 20 * sy);
+                    arc.lineTo(13 * sx, 20 * sy);
+                    canvas.drawPath(arc, p);
+                }
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    public static Drawable strokeIcon(final Context ctx, final String colorHex, final int kind) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(colorHex));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                int w = getBounds().width();
+                int h = getBounds().height();
+                if (kind == 0) { // Edit / Split
+                    canvas.drawLine(w * 0.5f, h * 0.18f, w * 0.5f, h * 0.82f, p);
+                    canvas.drawLine(w * 0.25f, h * 0.30f, w * 0.25f, h * 0.70f, p);
+                    canvas.drawLine(w * 0.75f, h * 0.30f, w * 0.75f, h * 0.70f, p);
+                } else if (kind == 1) { // Audio
+                    canvas.drawLine(w * 0.38f, h * 0.72f, w * 0.38f, h * 0.25f, p);
+                    canvas.drawLine(w * 0.38f, h * 0.25f, w * 0.74f, h * 0.20f, p);
+                    canvas.drawLine(w * 0.74f, h * 0.20f, w * 0.74f, h * 0.65f, p);
+                    canvas.drawCircle(w * 0.30f, h * 0.72f, w * 0.09f, p);
+                    canvas.drawCircle(w * 0.66f, h * 0.65f, w * 0.09f, p);
+                } else if (kind == 2) { // Text
+                    canvas.drawLine(w * 0.22f, h * 0.26f, w * 0.78f, h * 0.26f, p);
+                    canvas.drawLine(w * 0.50f, h * 0.26f, w * 0.50f, h * 0.76f, p);
+                } else if (kind == 3) { // Stickers
+                    canvas.drawCircle(w * 0.50f, h * 0.50f, w * 0.32f, p);
+                    canvas.drawArc(new RectF(w * 0.34f, h * 0.42f, w * 0.66f, h * 0.68f), 15, 150, false, p);
+                } else if (kind == 4) { // Clips / Overlay
+                    canvas.drawRoundRect(new RectF(w * 0.20f, h * 0.24f, w * 0.80f, h * 0.76f), dp(ctx, 2), dp(ctx, 2), p);
+                    canvas.drawLine(w * 0.20f, h * 0.42f, w * 0.80f, h * 0.42f, p);
+                } else { // Effects / Captions
+                    canvas.drawLine(w * 0.50f, h * 0.18f, w * 0.50f, h * 0.82f, p);
+                    canvas.drawLine(w * 0.18f, h * 0.50f, w * 0.82f, h * 0.50f, p);
+                    canvas.drawLine(w * 0.28f, h * 0.28f, w * 0.72f, h * 0.72f, p);
+                    canvas.drawLine(w * 0.72f, h * 0.28f, w * 0.28f, h * 0.72f, p);
+                }
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
     public static Typeface font() { return Typeface.create("sans-serif", Typeface.NORMAL); }
     public static Typeface fontBold() { return Typeface.create("sans-serif-medium", Typeface.BOLD); }
     public static Typeface mono() { return Typeface.create("monospace", Typeface.NORMAL); }
