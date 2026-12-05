@@ -86,9 +86,11 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
             LinearLayout.LayoutParams.MATCH_PARENT, Theme.dp(ctx, 26)
         ));
 
-        // 2. Vertically Scrollable Tracks Area (Y-axis) + Horizontally Scrollable Lanes (X-axis)
+        // 2. Vertically Scrollable Tracks Area (Y-axis) + Horizontally Scrollable Clips (X-axis)
         ScrollView yScroll = new ScrollView(ctx);
         yScroll.setVerticalScrollBarEnabled(false);
+
+        FrameLayout tracksHost = new FrameLayout(ctx);
 
         tracksHScroll = new HorizontalScrollView(ctx);
         tracksHScroll.setHorizontalScrollBarEnabled(false);
@@ -100,26 +102,11 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         tracksColumn.setOrientation(LinearLayout.VERTICAL);
         trailingSpacerTracks = new View(ctx);
 
-        // Video Track Row (56dp): [Mute] [Cover] [Clip] [+]
+        // Video Clip Row (56dp): [Clip] [+]
         LinearLayout videoRow = new LinearLayout(ctx);
         videoRow.setOrientation(LinearLayout.HORIZONTAL);
         videoRow.setGravity(Gravity.CENTER_VERTICAL);
         videoRow.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
-
-        final TextView muteBtn = new TextView(ctx);
-        muteBtn.setText("Mute");
-        muteBtn.setTextColor(Color.parseColor("#9AA3B5"));
-        muteBtn.setTextSize(10f);
-        muteBtn.setGravity(Gravity.CENTER);
-        muteBtn.setBackground(Theme.roundedRect(ctx, "#1A2028", "#27313b", 6));
-        muteBtn.setOnClickListener(v -> {
-            isMuted = !isMuted;
-            muteBtn.setText(isMuted ? "Muted" : "Mute");
-            if (listener != null) listener.onMuteToggled(isMuted);
-        });
-        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(Theme.dp(ctx, 40), Theme.dp(ctx, 42));
-        mLp.rightMargin = Theme.dp(ctx, 6);
-        videoRow.addView(muteBtn, mLp);
 
         videoClipPill = new TextView(ctx);
         videoClipPill.setTextColor(Color.WHITE);
@@ -150,38 +137,63 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
             LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 56)
         ));
 
-        // Add Audio Row
-        TextView addAudio = new TextView(ctx);
-        addAudio.setText("+ Add audio");
-        addAudio.setTextColor(Color.parseColor("#9AA3B5"));
-        addAudio.setTextSize(12f);
-        addAudio.setGravity(Gravity.CENTER_VERTICAL);
-        addAudio.setPadding(Theme.dp(ctx, 4), Theme.dp(ctx, 6), Theme.dp(ctx, 8), Theme.dp(ctx, 6));
-        tracksColumn.addView(addAudio, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 34)
-        ));
-
-        // Add Text Row
-        textTrackPill = new TextView(ctx);
-        textTrackPill.setText("+ Add text");
-        textTrackPill.setTextColor(Color.parseColor("#9AA3B5"));
-        textTrackPill.setTextSize(12f);
-        textTrackPill.setGravity(Gravity.CENTER_VERTICAL);
-        textTrackPill.setPadding(Theme.dp(ctx, 4), Theme.dp(ctx, 6), Theme.dp(ctx, 8), Theme.dp(ctx, 6));
-        textTrackPill.setOnClickListener(v -> {
-            if (listener != null) listener.onAddTextClicked();
-        });
-        tracksColumn.addView(textTrackPill, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 34)
-        ));
-
         hStrip.addView(leadingSpacerTracks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT));
         hStrip.addView(tracksColumn, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ));
         hStrip.addView(trailingSpacerTracks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT));
         tracksHScroll.addView(hStrip);
-        yScroll.addView(tracksHScroll);
+        tracksHost.addView(tracksHScroll, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+        ));
+
+        // Sticky Left Controls Column (stays pinned at left edge, never overflows off-screen)
+        LinearLayout stickyLeftCol = new LinearLayout(ctx);
+        stickyLeftCol.setOrientation(LinearLayout.VERTICAL);
+        stickyLeftCol.setBackgroundColor(Color.parseColor("#E60D0F14"));
+        stickyLeftCol.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 7), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
+
+        final TextView muteBtn = new TextView(ctx);
+        muteBtn.setText("Mute");
+        muteBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        muteBtn.setTextSize(10f);
+        muteBtn.setGravity(Gravity.CENTER);
+        muteBtn.setBackground(Theme.roundedRect(ctx, "#1A2028", "#27313b", 6));
+        muteBtn.setOnClickListener(v -> {
+            isMuted = !isMuted;
+            muteBtn.setText(isMuted ? "Muted" : "Mute");
+            if (listener != null) listener.onMuteToggled(isMuted);
+        });
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(Theme.dp(ctx, 42), Theme.dp(ctx, 42));
+        mLp.bottomMargin = Theme.dp(ctx, 7);
+        stickyLeftCol.addView(muteBtn, mLp);
+
+        TextView addAudio = new TextView(ctx);
+        addAudio.setText("+ Add audio");
+        addAudio.setTextColor(Color.parseColor("#9AA3B5"));
+        addAudio.setTextSize(12f);
+        addAudio.setGravity(Gravity.CENTER_VERTICAL);
+        stickyLeftCol.addView(addAudio, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 32)
+        ));
+
+        textTrackPill = new TextView(ctx);
+        textTrackPill.setText("+ Add text");
+        textTrackPill.setTextColor(Color.parseColor("#9AA3B5"));
+        textTrackPill.setTextSize(12f);
+        textTrackPill.setGravity(Gravity.CENTER_VERTICAL);
+        textTrackPill.setOnClickListener(v -> {
+            if (listener != null) listener.onAddTextClicked();
+        });
+        stickyLeftCol.addView(textTrackPill, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 32)
+        ));
+
+        tracksHost.addView(stickyLeftCol, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.TOP
+        ));
+
+        yScroll.addView(tracksHost);
 
         rootCol.addView(yScroll, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -280,7 +292,6 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
     private void updateDimensions() {
         int halfW = Math.max(100, getWidth() / 2);
-        int muteOffset = Theme.dp(getContext(), 46);
         int contentW = Math.max(Theme.dp(getContext(), 120), (int) Math.round(totalDurationSec * pixelsPerSecond));
 
         leadingSpacerRuler.getLayoutParams().width = halfW;
@@ -288,7 +299,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         rulerView.getLayoutParams().width = contentW;
         rulerView.requestLayout();
 
-        leadingSpacerTracks.getLayoutParams().width = Math.max(0, halfW - muteOffset);
+        leadingSpacerTracks.getLayoutParams().width = halfW;
         trailingSpacerTracks.getLayoutParams().width = halfW;
         videoClipPill.getLayoutParams().width = contentW;
         videoClipPill.requestLayout();
