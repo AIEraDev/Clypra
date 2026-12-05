@@ -54,6 +54,7 @@ struct DecodedLayerView {
     view: wgpu::TextureView,
     opacity: f32,
     z_index: i32,
+    rotation_deg: u32,
 }
 
 impl Engine {
@@ -479,7 +480,10 @@ impl Engine {
             .iter()
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
-                transform: LayerTransform::default(),
+                transform: LayerTransform {
+                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    ..LayerTransform::default()
+                },
                 crop: CropMargins::default(),
                 opacity: layer.opacity,
                 blend_mode: BlendMode::Normal,
@@ -683,7 +687,10 @@ impl Engine {
             .iter()
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
-                transform: LayerTransform::default(),
+                transform: LayerTransform {
+                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    ..LayerTransform::default()
+                },
                 crop: CropMargins::default(),
                 opacity: layer.opacity,
                 blend_mode: BlendMode::Normal,
@@ -701,7 +708,10 @@ impl Engine {
             .iter()
             .map(|(view, opacity, z_index)| CompositeLayer {
                 texture_view: view,
-                transform: LayerTransform::default(),
+                transform: LayerTransform {
+                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    ..LayerTransform::default()
+                },
                 crop: CropMargins::default(),
                 opacity: *opacity,
                 blend_mode: BlendMode::Normal,
@@ -800,10 +810,19 @@ impl Engine {
                         wgpu::util::TextureDataOrder::LayerMajor,
                         &rgba,
                     );
+                    let rotation_deg = ffmpeg_next::format::input(&resolved_path)
+                        .ok()
+                        .and_then(|ictx| {
+                            ictx.streams()
+                                .best(ffmpeg_next::media::Type::Video)
+                                .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<u32>().ok()))
+                        })
+                        .unwrap_or(0);
                     layer_textures.push(DecodedLayerView {
                         view: tex.create_view(&wgpu::TextureViewDescriptor::default()),
                         opacity: layer.opacity,
                         z_index: layer.z_index,
+                        rotation_deg,
                     });
                 }
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
