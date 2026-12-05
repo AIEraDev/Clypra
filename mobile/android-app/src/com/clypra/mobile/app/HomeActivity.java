@@ -89,7 +89,11 @@ public class HomeActivity extends Activity {
         importBtn.setGravity(Gravity.CENTER);
         importBtn.setBackground(roundedRect("#141821", "#262B36", 14));
         importBtn.setPadding(dp(16), dp(16), dp(16), dp(16));
-        importBtn.setOnClickListener(v -> openEditor());
+        importBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(this, EditorActivity.class);
+            intent.putExtra("openPicker", true);
+            startActivity(intent);
+        });
         LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -109,13 +113,27 @@ public class HomeActivity extends Activity {
         recLp.bottomMargin = dp(12);
         root.addView(recentLabel, recLp);
 
-        // Scrollable Recent Projects List
+        // Scrollable Recent Projects List (from SharedPreferences)
         ScrollView scroll = new ScrollView(this);
         LinearLayout recentList = new LinearLayout(this);
         recentList.setOrientation(LinearLayout.VERTICAL);
 
-        recentList.addView(makeRecentCard("Untitled project", "00:05 \u00B7 1280\u00D7720"));
-        recentList.addView(makeRecentCard("Phone clip", "00:12 \u00B7 1080\u00D71920"));
+        String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
+        if (saved.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No recent projects yet.\nTap + New project or Import a video.");
+            empty.setTextColor(Color.parseColor("#8E96A4"));
+            empty.setTextSize(13f);
+            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+            recentList.addView(empty);
+        } else {
+            for (String line : saved.split("\n")) {
+                String[] parts = line.split("\\|");
+                if (parts.length >= 3) {
+                    recentList.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
+                }
+            }
+        }
 
         scroll.addView(recentList);
         root.addView(scroll, new LinearLayout.LayoutParams(

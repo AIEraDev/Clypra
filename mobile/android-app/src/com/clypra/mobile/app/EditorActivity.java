@@ -114,7 +114,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
         updateVideoMetadata(currentVideoPath);
+        saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
         engine.create();
+        if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
+            mainHandler.post(this::openVideoPicker);
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -940,6 +944,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "\"renderGraphVersion\":1,"
             + "\"generation\":" + generation
             + "}";
+    }
+
+    private void saveRecentProject(String name, String duration, String resolution) {
+        String entry = name + "|" + duration + "|" + resolution;
+        getSharedPreferences("clypra_prefs", MODE_PRIVATE)
+            .edit()
+            .putString("recent_projects", entry)
+            .apply();
     }
 
     private void updateVideoMetadata(String path) {
