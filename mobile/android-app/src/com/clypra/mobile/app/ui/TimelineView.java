@@ -219,15 +219,28 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        scaleDetector.onTouchEvent(ev);
+        if (ev.getPointerCount() >= 2 || scaleDetector.isInProgress()) {
+            tracksHScroll.requestDisallowInterceptTouchEvent(true);
+            rulerScroll.requestDisallowInterceptTouchEvent(true);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         scaleDetector.onTouchEvent(ev);
+        if (ev.getPointerCount() >= 2 || scaleDetector.isInProgress()) {
+            return true;
+        }
         return super.onInterceptTouchEvent(ev);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         scaleDetector.onTouchEvent(ev);
-        return super.onTouchEvent(ev);
+        return true;
     }
 
     public void setListener(Listener l) {
@@ -284,8 +297,10 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
     @Override
     public boolean onScale(ScaleGestureDetector detector) {
+        double anchorSec = tracksHScroll.getScrollX() / (double) pixelsPerSecond;
         pixelsPerSecond = Math.max(24f, Math.min(320f, pixelsPerSecond * detector.getScaleFactor()));
         updateDimensions();
+        scrollToTime(anchorSec);
         return true;
     }
 
