@@ -953,8 +953,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (width <= 0 || height <= 0) {
             return;
         }
-        engine.attachSurface(holder.getSurface(), width, height);
-        surfaceReady = true;
+        if (!surfaceReady) {
+            engine.attachSurface(holder.getSurface(), width, height);
+            surfaceReady = true;
+        } else {
+            engine.resizeSurface(width, height);
+        }
         renderCurrentFrame();
     }
 
