@@ -128,7 +128,7 @@ public class HomeActivity extends Activity {
         // 2. Hero Card: "Start a new project"
         LinearLayout heroCard = new LinearLayout(this);
         heroCard.setOrientation(LinearLayout.VERTICAL);
-        heroCard.setBackground(roundedRect(Theme.card(), Theme.border(), 18));
+        heroCard.setBackground(roundedRect(Theme.card(), Theme.border(), 10));
         heroCard.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -143,7 +143,7 @@ public class HomeActivity extends Activity {
         newProjBtn.setTextSize(15f);
         newProjBtn.setTypeface(Theme.fontBold());
         newProjBtn.setGravity(Gravity.CENTER);
-        newProjBtn.setBackground(roundedRect(Theme.accent(), null, 14));
+        newProjBtn.setBackground(roundedRect(Theme.accent(), null, 10));
         newProjBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
         newProjBtn.setOnClickListener(v -> openEditor(false));
 
@@ -275,8 +275,8 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundedRect(Theme.card(), Theme.border(), 14));
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(roundedRect(Theme.card(), Theme.border(), 10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         if (onClick != null) {
             card.setOnClickListener(onClick);
         }
@@ -316,8 +316,8 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundedRect(Theme.card(), Theme.border(), 14));
-        card.setPadding(dp(12), dp(12), dp(14), dp(12));
+        card.setBackground(roundedRect(Theme.card(), Theme.border(), 10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setOnClickListener(v -> openEditor(false));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
@@ -334,8 +334,8 @@ public class HomeActivity extends Activity {
         thumb.setGravity(Gravity.BOTTOM | Gravity.START);
         thumb.setPadding(dp(6), dp(4), dp(6), dp(4));
         thumb.setBackground(roundedRect(Theme.cardRaised(), null, 8));
-        LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(40));
-        thumbLp.rightMargin = dp(12);
+        LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(42));
+        thumbLp.rightMargin = dp(14);
         card.addView(thumb, thumbLp);
 
         LinearLayout textCol = new LinearLayout(this);
