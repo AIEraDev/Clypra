@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -45,6 +46,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private String currentVideoPath = "";
     private String currentVideoName = "test-effect-fixture.mov";
+    private float videoAspect = 16f / 9f;
     private int currentFrame = 0;
     private long generation = 1L;
     private boolean isPlaying = false;
@@ -67,6 +69,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         super.onCreate(savedInstanceState);
 
         currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
+        updateVideoMetadata(currentVideoPath);
         engine.create();
 
         LinearLayout root = new LinearLayout(this);
@@ -136,7 +139,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             int w = r - l;
             int h = b - t;
             if (w > 0 && h > 0) {
-                fitSurfaceToAspect(w, h, 16f / 9f);
+                fitSurfaceToAspect(w, h, videoAspect);
             }
         });
 
@@ -279,6 +282,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             if (!copied.isEmpty()) {
                 currentVideoPath = copied;
                 currentVideoName = "imported_clip.mp4";
+                updateVideoMetadata(currentVideoPath);
+                if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
+                    fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
+                }
                 clipLabelView.setText("V1  " + currentVideoName);
                 currentFrame = 0;
                 timelineSeekBar.setProgress(0);
@@ -407,6 +414,36 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "\"renderGraphVersion\":1,"
             + "\"generation\":" + generation
             + "}";
+    }
+
+    private void updateVideoMetadata(String path) {
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(path);
+            String wStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            String hStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            String rStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            int w = wStr != null ? Integer.parseInt(wStr) : 1280;
+            int h = hStr != null ? Integer.parseInt(hStr) : 720;
+            int rot = rStr != null ? Integer.parseInt(rStr) : 0;
+            if (rot == 90 || rot == 270) {
+                int tmp = w;
+                w = h;
+                h = tmp;
+            }
+            if (w > 0 && h > 0) {
+                videoAspect = (float) w / (float) h;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private String copyAssetToFiles(String assetName) {
