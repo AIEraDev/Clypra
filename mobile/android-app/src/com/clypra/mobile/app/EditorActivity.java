@@ -62,6 +62,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private TextView overlayTrackPill;
     private TextView audioTrackPill;
     private ImageView playPauseBtn;
+    private ImageView undoBtn;
+    private ImageView redoBtn;
+    private View tbTopBorder;
+    private HorizontalScrollView toolbarScroll;
+    private boolean isFullscreen = false;
+    private final java.util.List<String> undoStack = new java.util.ArrayList<>();
+    private final java.util.List<String> redoStack = new java.util.ArrayList<>();
     private FrameLayout timelineArea;
     private View playheadLine;
     private View playheadKnob;
@@ -255,40 +262,43 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
         });
 
-        // 3. CapCut Transport Bar (40dp): Fullscreen | Play/Pause | Undo & Redo (Lucide icons)
+        // 3. CapCut Transport Bar (36dp): Fullscreen | Play/Pause | Undo & Redo (Lucide icons)
         LinearLayout transport = new LinearLayout(this);
         transport.setOrientation(LinearLayout.HORIZONTAL);
         transport.setGravity(Gravity.CENTER_VERTICAL);
         transport.setPadding(dp(12), 0, dp(12), 0);
         transport.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(40)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(36)
         ));
 
         LinearLayout leftWrap = new LinearLayout(this);
         leftWrap.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         ImageView fullBtn = new ImageView(this);
         fullBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 0));
-        fullBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
-        leftWrap.addView(fullBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        fullBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+        fullBtn.setOnClickListener(v -> toggleFullscreen());
+        leftWrap.addView(fullBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
         transport.addView(leftWrap, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         playPauseBtn = new ImageView(this);
         playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 1));
-        playPauseBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        playPauseBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         playPauseBtn.setOnClickListener(v -> togglePlayback());
-        transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
         LinearLayout rightWrap = new LinearLayout(this);
         rightWrap.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        ImageView undoBtn = new ImageView(this);
-        undoBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 3));
-        undoBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
-        rightWrap.addView(undoBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        undoBtn = new ImageView(this);
+        undoBtn.setImageDrawable(Theme.transportIcon(this, "#788991", 3));
+        undoBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+        undoBtn.setOnClickListener(v -> performUndo());
+        rightWrap.addView(undoBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
-        ImageView redoBtn = new ImageView(this);
+        redoBtn = new ImageView(this);
         redoBtn.setImageDrawable(Theme.transportIcon(this, "#788991", 4));
-        redoBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
-        rightWrap.addView(redoBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        redoBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+        redoBtn.setOnClickListener(v -> performRedo());
+        rightWrap.addView(redoBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
         transport.addView(rightWrap, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
@@ -444,13 +454,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         root.addView(timelineArea);
 
         // 5. Scrollable Bottom Toolbar
-        View tbTopBorder = new View(this);
+        tbTopBorder = new View(this);
         tbTopBorder.setBackgroundColor(Color.parseColor("#2A3140"));
         root.addView(tbTopBorder, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
 
-        HorizontalScrollView toolbarScroll = new HorizontalScrollView(this);
+        toolbarScroll = new HorizontalScrollView(this);
         toolbarScroll.setHorizontalScrollBarEnabled(false);
         FrameLayout toolbarHost = new FrameLayout(this);
 
@@ -667,6 +677,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         addBtn.setOnClickListener(v -> {
             String txt = textInput != null ? textInput.getText().toString().trim() : "";
             if (!txt.isEmpty() && textTrackPill != null) {
+                pushUndo();
                 activeTextContent = txt;
                 textTrackPill.setText(txt + " (" + activeTextStyle + ")");
                 textTrackPill.setVisibility(View.VISIBLE);
@@ -842,6 +853,68 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
     }
 
+    private String snapshotState() {
+        return currentVideoPath + "|" + currentVideoName + "|" + playbackSpeed + "|" + isMuted + "|" + activeTextContent;
+    }
+
+    private void restoreSnapshot(String snap) {
+        String[] p = snap.split("\\|", -1);
+        if (p.length >= 5) {
+            currentVideoPath = p[0];
+            currentVideoName = p[1];
+            playbackSpeed = Float.parseFloat(p[2]);
+            isMuted = Boolean.parseBoolean(p[3]);
+            activeTextContent = p[4];
+            if (clipBadgeView != null) {
+                clipBadgeView.setText(currentVideoName.isEmpty() ? "" : currentVideoName);
+                clipBadgeView.setVisibility(currentVideoPath.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            }
+            if (textTrackPill != null) {
+                textTrackPill.setText(activeTextContent.isEmpty() ? "  + Add text" : activeTextContent);
+            }
+            renderCurrentFrame();
+        }
+    }
+
+    private void pushUndo() {
+        undoStack.add(snapshotState());
+        redoStack.clear();
+        updateUndoRedoIcons();
+    }
+
+    private void performUndo() {
+        if (undoStack.isEmpty()) return;
+        redoStack.add(snapshotState());
+        String prev = undoStack.remove(undoStack.size() - 1);
+        restoreSnapshot(prev);
+        updateUndoRedoIcons();
+    }
+
+    private void performRedo() {
+        if (redoStack.isEmpty()) return;
+        undoStack.add(snapshotState());
+        String next = redoStack.remove(redoStack.size() - 1);
+        restoreSnapshot(next);
+        updateUndoRedoIcons();
+    }
+
+    private void updateUndoRedoIcons() {
+        if (undoBtn != null) {
+            undoBtn.setImageDrawable(Theme.transportIcon(this, undoStack.isEmpty() ? "#788991" : "#E8EAF0", 3));
+        }
+        if (redoBtn != null) {
+            redoBtn.setImageDrawable(Theme.transportIcon(this, redoStack.isEmpty() ? "#788991" : "#E8EAF0", 4));
+        }
+    }
+
+    private void toggleFullscreen() {
+        isFullscreen = !isFullscreen;
+        int vis = isFullscreen ? View.GONE : View.VISIBLE;
+        if (timelineArea != null) timelineArea.setVisibility(vis);
+        if (tbTopBorder != null) tbTopBorder.setVisibility(vis);
+        if (toolbarScroll != null) toolbarScroll.setVisibility(vis);
+    }
+
     private void togglePlayback() {
         if (isPlaying) {
             pausePlayback();
@@ -917,6 +990,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             Uri uri = data.getData();
             String copied = copyUriToFiles(uri, "imported_clip.mp4");
             if (!copied.isEmpty()) {
+                pushUndo();
                 currentVideoPath = copied;
                 currentVideoName = "imported_clip.mp4";
                 updateVideoMetadata(currentVideoPath);
