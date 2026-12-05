@@ -112,7 +112,18 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
+        String extraUri = getIntent() != null ? getIntent().getStringExtra("videoUri") : null;
+        if (extraUri != null && !extraUri.isEmpty()) {
+            String copied = copyUriToFiles(Uri.parse(extraUri), "camera_booth.mp4");
+            if (!copied.isEmpty()) {
+                currentVideoPath = copied;
+                currentVideoName = "camera_booth.mp4";
+            } else {
+                currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
+            }
+        } else {
+            currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
+        }
         updateVideoMetadata(currentVideoPath);
         saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
         engine.create();

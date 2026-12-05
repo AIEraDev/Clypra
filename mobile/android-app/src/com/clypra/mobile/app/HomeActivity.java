@@ -2,6 +2,7 @@ package com.clypra.mobile.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.provider.MediaStore;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -32,6 +33,7 @@ public class HomeActivity extends Activity {
     private static final String ACCENT = "#5ab8d4";
     private static final String ACCENT_FG = "#0b0e12";
 
+    private static final int REQ_CAMERA_CAPTURE = 2001;
     private String selectedAspect = "9:16";
     private final LinearLayout[] aspectCards = new LinearLayout[4];
     private final String[] aspectValues = {"16:9", "9:16", "1:1", "21:9"};
@@ -127,69 +129,57 @@ public class HomeActivity extends Activity {
         LinearLayout heroCard = new LinearLayout(this);
         heroCard.setOrientation(LinearLayout.VERTICAL);
         heroCard.setBackground(roundedRect(Theme.card(), Theme.border(), 18));
-        heroCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        heroCard.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         hcLp.bottomMargin = dp(14);
         root.addView(heroCard, hcLp);
 
-        // Split "+ New Project" button
-        LinearLayout newProjBtn = new LinearLayout(this);
-        newProjBtn.setOrientation(LinearLayout.HORIZONTAL);
-        newProjBtn.setGravity(Gravity.CENTER_VERTICAL);
+        // New Project button (text only)
+        TextView newProjBtn = new TextView(this);
+        newProjBtn.setText("New Project");
+        newProjBtn.setTextColor(Color.parseColor(ACCENT_FG));
+        newProjBtn.setTextSize(15f);
+        newProjBtn.setTypeface(Theme.fontBold());
+        newProjBtn.setGravity(Gravity.CENTER);
         newProjBtn.setBackground(roundedRect(Theme.accent(), null, 14));
         newProjBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
         newProjBtn.setOnClickListener(v -> openEditor(false));
 
-        TextView newProjTxt = new TextView(this);
-        newProjTxt.setText("+   New Project");
-        newProjTxt.setTextColor(Color.parseColor(ACCENT_FG));
-        newProjTxt.setTextSize(15f);
-        newProjTxt.setTypeface(Typeface.DEFAULT_BOLD);
-        newProjTxt.setGravity(Gravity.CENTER);
-        newProjBtn.addView(newProjTxt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView chevron = new TextView(this);
-        chevron.setText("\u2304");
-        chevron.setTextColor(Color.parseColor(ACCENT_FG));
-        chevron.setTextSize(16f);
-        newProjBtn.addView(chevron);
-
         LinearLayout.LayoutParams npLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        npLp.bottomMargin = dp(14);
+        npLp.bottomMargin = dp(10);
         heroCard.addView(newProjBtn, npLp);
 
         // 2x2 Aspect Ratio Grid
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
-        aspectCards[0] = makeAspectCard(0, "\u25AD", "16:9", "16:9 Widescreen", "YouTube");
-        aspectCards[1] = makeAspectCard(1, "\u25AF", "9:16", "9:16 Vertical", "Reels");
+        aspectCards[0] = makeAspectCard(0, "16:9", "Widescreen");
+        aspectCards[1] = makeAspectCard(1, "9:16", "Vertical");
         LinearLayout.LayoutParams c0Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        c0Lp.rightMargin = dp(10);
+        c0Lp.rightMargin = dp(8);
         row1.addView(aspectCards[0], c0Lp);
         row1.addView(aspectCards[1], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        r1Lp.bottomMargin = dp(10);
+        r1Lp.bottomMargin = dp(8);
         heroCard.addView(row1, r1Lp);
 
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
-        aspectCards[2] = makeAspectCard(2, "\u25A1", "1:1", "1:1 Square", "Social Feed");
-        aspectCards[3] = makeAspectCard(3, "\u25AC", "21:9", "21:9 Ultra-Wide", "Cinematic");
+        aspectCards[2] = makeAspectCard(2, "1:1", "Square");
+        aspectCards[3] = makeAspectCard(3, "21:9", "Ultra-Wide");
         LinearLayout.LayoutParams c2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        c2Lp.rightMargin = dp(10);
+        c2Lp.rightMargin = dp(8);
         row2.addView(aspectCards[2], c2Lp);
         row2.addView(aspectCards[3], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         heroCard.addView(row2);
 
-        // 3. Import Media & Templates
-        root.addView(makeActionCard("\uD83D\uDCC1", ACCENT, CARD_RAISED, "Import Media", "Start from your media files", v -> openEditor(true)));
-        root.addView(makeActionCard("\u229E", ACCENT, CARD_RAISED, "Templates", "Start from a creator preset", null));
+        // 3. Import Media
+        root.addView(makeActionCard("\uD83D\uDCC1", Theme.accent(), Theme.cardRaised(), "Import Media", "Start from your media files", v -> openEditor(true)));
 
         // 4. STUDIO CAPTURE TOOLS
         TextView studioLbl = new TextView(this);
@@ -205,7 +195,10 @@ public class HomeActivity extends Activity {
         slLp.bottomMargin = dp(10);
         root.addView(studioLbl, slLp);
 
-        root.addView(makeActionCard("\uD83D\uDCF7", "#e26061", "#26191D", "Camera Booth", "Record with your phone camera", null));
+        root.addView(makeActionCard("\uD83D\uDCF7", "#e26061", "#26191D", "Camera Booth", "Record with your phone camera", v -> {
+            Intent cam = new Intent(MediaStore.ACTION_VIDEO_CAPTURE);
+            startActivityForResult(cam, REQ_CAMERA_CAPTURE);
+        }));
         root.addView(makeActionCard("\uD83D\uDCF6", "#4FB39A", "#142622", "Send to Desktop", "Beam media over Wi-Fi", null));
 
         // 5. RECENT PROJECTS
@@ -258,48 +251,27 @@ public class HomeActivity extends Activity {
         return tv;
     }
 
-    private LinearLayout makeAspectCard(final int idx, String icon, String ratio, String title, String sub) {
+    private LinearLayout makeAspectCard(final int idx, String ratio, String label) {
         boolean isSelected = ratio.equals(selectedAspect);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundedRect(Theme.cardRaised(), isSelected ? Theme.accent() : Theme.border(), 12));
-        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        card.setGravity(Gravity.CENTER);
+        card.setBackground(roundedRect(Theme.cardRaised(), isSelected ? Theme.accent() : Theme.border(), 10));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.setOnClickListener(v -> selectAspect(idx));
 
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ic = new TextView(this);
-        ic.setText(icon);
-        ic.setTextColor(Color.parseColor(isSelected ? Theme.accent() : Theme.fg()));
-        ic.setTextSize(16f);
-        top.addView(ic, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView badge = new TextView(this);
-        badge.setText(ratio);
-        badge.setTextColor(Color.parseColor(Theme.fg()));
-        badge.setTextSize(10f);
-        badge.setTypeface(Typeface.MONOSPACE);
-        badge.setBackground(roundedRect(Theme.card(), null, 6));
-        badge.setPadding(dp(6), dp(2), dp(6), dp(2));
-        top.addView(badge);
-        card.addView(top);
-
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextColor(Color.parseColor(Theme.fg()));
-        t.setTextSize(13f);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        tLp.topMargin = dp(10);
-        card.addView(t, tLp);
+        TextView r = new TextView(this);
+        r.setText(ratio);
+        r.setTextColor(Color.parseColor(isSelected ? Theme.accent() : Theme.fg()));
+        r.setTextSize(14f);
+        r.setTypeface(Theme.fontBold());
+        card.addView(r);
 
         TextView s = new TextView(this);
-        s.setText(sub);
+        s.setText(label);
         s.setTextColor(Color.parseColor(Theme.muted()));
         s.setTextSize(11f);
+        s.setTypeface(Theme.font());
         card.addView(s);
         return card;
     }
@@ -405,6 +377,17 @@ public class HomeActivity extends Activity {
         more.setTextSize(18f);
         card.addView(more);
         return card;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CAMERA_CAPTURE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Intent intent = new Intent(this, EditorActivity.class);
+            intent.putExtra("videoUri", data.getData().toString());
+            intent.putExtra("aspectRatio", selectedAspect);
+            startActivity(intent);
+        }
     }
 
     private void openEditor(boolean openPicker) {
