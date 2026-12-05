@@ -21,6 +21,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, SeekBar.OnSeekBarChangeListener {
     private static final int PICK_VIDEO_REQ = 1001;
@@ -29,6 +32,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private final ClypraEngine engine = new ClypraEngine();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService renderExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean renderInFlight = new AtomicBoolean(false);
 
     private SurfaceView surfaceView;
     private FrameLayout previewContainer;
@@ -335,6 +340,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     protected void onDestroy() {
         super.onDestroy();
         pausePlayback();
+        renderExecutor.shutdownNow();
         engine.destroy();
     }
 
@@ -342,15 +348,27 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (!surfaceReady) {
             return;
         }
-        double sec = (double) currentFrame / (double) FPS;
+        final int frame = currentFrame;
+        final double sec = (double) frame / (double) FPS;
         timecodeView.setText(String.format(Locale.US, "00:%05.2f / 00:05.00", sec));
 
-        long ticks = Math.round(sec * 1_000_000.0);
-        String sceneRes = engine.loadScene(buildSceneJson(currentVideoPath, currentFrame, ticks));
-        String renderRes = engine.renderToSurface();
-        if (showTelemetry) {
-            telemetryView.setText("Scene=" + sceneRes + " Render=" + renderRes + "\n" + engine.telemetryJson());
+        if (!renderInFlight.compareAndSet(false, true)) {
+            return;
         }
+        final long ticks = Math.round(sec * 1_000_000.0);
+        final String sceneJson = buildSceneJson(currentVideoPath, frame, ticks);
+        renderExecutor.execute(() -> {
+            try {
+                String sceneRes = engine.loadScene(sceneJson);
+                String renderRes = engine.renderToSurface();
+                if (showTelemetry) {
+                    String tel = engine.telemetryJson();
+                    mainHandler.post(() -> telemetryView.setText("Scene=" + sceneRes + " Render=" + renderRes + "\n" + tel));
+                }
+            } finally {
+                renderInFlight.set(false);
+            }
+        });
     }
 
     private String buildSceneJson(String videoPath, int frameIndex, long ticks) {
