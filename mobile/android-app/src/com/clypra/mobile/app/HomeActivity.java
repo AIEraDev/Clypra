@@ -6,8 +6,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.text.SpannableString;
-import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +14,18 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class HomeActivity extends Activity {
+    private static final String BG = "#0b0e12";
+    private static final String CARD = "#12171d";
+    private static final String CARD_RAISED = "#1a2028";
+    private static final String BORDER = "#27313b";
+    private static final String FG = "#edf2f4";
+    private static final String MUTED = "#788991";
+    private static final String ACCENT = "#5ab8d4";
+    private static final String ACCENT_FG = "#0b0e12";
+
+    private String selectedAspect = "9:16";
+    private final LinearLayout[] aspectCards = new LinearLayout[4];
+    private final String[] aspectValues = {"16:9", "9:16", "1:1", "21:9"};
 
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(
@@ -37,201 +47,361 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        ScrollView rootScroll = new ScrollView(this);
+        rootScroll.setBackgroundColor(Color.parseColor(BG));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0B0D12"));
-        root.setPadding(dp(20), dp(44), dp(20), dp(20));
+        root.setPadding(dp(16), dp(36), dp(16), dp(24));
 
-        // Top Header: "Clypra" + Settings/Theme icon
+        // 1. Top Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(20));
+        header.setPadding(0, 0, 0, dp(16));
 
+        TextView logoBadge = new TextView(this);
+        logoBadge.setText("\u25A6");
+        logoBadge.setTextColor(Color.parseColor(FG));
+        logoBadge.setTextSize(18f);
+        logoBadge.setGravity(Gravity.CENTER);
+        logoBadge.setBackground(roundedRect(CARD, BORDER, 12));
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        lbLp.rightMargin = dp(12);
+        header.addView(logoBadge, lbLp);
+
+        LinearLayout brandCol = new LinearLayout(this);
+        brandCol.setOrientation(LinearLayout.VERTICAL);
         TextView brand = new TextView(this);
         brand.setText("Clypra");
-        brand.setTextColor(Color.WHITE);
-        brand.setTextSize(26f);
+        brand.setTextColor(Color.parseColor(FG));
+        brand.setTextSize(18f);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(brand, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        brandCol.addView(brand);
 
-        TextView settingsIcon = new TextView(this);
-        settingsIcon.setText("\u2699");
-        settingsIcon.setTextColor(Color.parseColor("#D1D5DB"));
-        settingsIcon.setTextSize(22f);
-        settingsIcon.setPadding(dp(8), dp(4), dp(4), dp(4));
-        header.addView(settingsIcon);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Mobile Video Editor");
+        subtitle.setTextColor(Color.parseColor(MUTED));
+        subtitle.setTextSize(11f);
+        brandCol.addView(subtitle);
+        header.addView(brandCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView searchBtn = makeIconPill("\uD83D\uDD0D");
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        sbLp.rightMargin = dp(8);
+        header.addView(searchBtn, sbLp);
+
+        TextView themeBtn = makeIconPill("\u2600");
+        header.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         root.addView(header);
 
-        // Primary CTA: "+ New project"
-        TextView newProjectBtn = new TextView(this);
-        newProjectBtn.setText("+   New project");
-        newProjectBtn.setTextColor(Color.parseColor("#0B0D12"));
-        newProjectBtn.setTextSize(16f);
-        newProjectBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        newProjectBtn.setGravity(Gravity.CENTER);
-        newProjectBtn.setBackground(roundedRect("#6094FF", null, 14));
-        newProjectBtn.setPadding(dp(16), dp(16), dp(16), dp(16));
-        newProjectBtn.setOnClickListener(v -> openEditor());
-        LinearLayout.LayoutParams newLp = new LinearLayout.LayoutParams(
+        // 2. Hero Card: "Start a new project"
+        LinearLayout heroCard = new LinearLayout(this);
+        heroCard.setOrientation(LinearLayout.VERTICAL);
+        heroCard.setBackground(roundedRect(CARD, BORDER, 18));
+        heroCard.setPadding(dp(16), dp(18), dp(16), dp(16));
+        LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        newLp.bottomMargin = dp(12);
-        root.addView(newProjectBtn, newLp);
+        hcLp.bottomMargin = dp(14);
+        root.addView(heroCard, hcLp);
 
-        // Secondary CTA: "Import a video"
-        TextView importBtn = new TextView(this);
-        importBtn.setText("\u2B07   Import a video");
-        importBtn.setTextColor(Color.WHITE);
-        importBtn.setTextSize(16f);
-        importBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        importBtn.setGravity(Gravity.CENTER);
-        importBtn.setBackground(roundedRect("#141821", "#262B36", 14));
-        importBtn.setPadding(dp(16), dp(16), dp(16), dp(16));
-        importBtn.setOnClickListener(v -> {
-            Intent intent = new Intent(this, EditorActivity.class);
-            intent.putExtra("openPicker", true);
-            startActivity(intent);
-        });
-        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(
+        TextView heroTitle = new TextView(this);
+        heroTitle.setText("Start a new project");
+        heroTitle.setTextColor(Color.parseColor(FG));
+        heroTitle.setTextSize(22f);
+        heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        heroCard.addView(heroTitle);
+
+        TextView heroSub = new TextView(this);
+        heroSub.setText("Begin with a 9:16 vertical canvas, or pick another shape.");
+        heroSub.setTextColor(Color.parseColor(MUTED));
+        heroSub.setTextSize(13f);
+        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        impLp.bottomMargin = dp(28);
-        root.addView(importBtn, impLp);
+        hsLp.topMargin = dp(4);
+        hsLp.bottomMargin = dp(16);
+        heroCard.addView(heroSub, hsLp);
 
-        // "RECENT" section label
-        TextView recentLabel = new TextView(this);
-        recentLabel.setText("RECENT");
-        recentLabel.setTextColor(Color.parseColor("#8E96A4"));
-        recentLabel.setTextSize(12f);
-        recentLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        recentLabel.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams recLp = new LinearLayout.LayoutParams(
+        // Split "+ New Project" button
+        LinearLayout newProjBtn = new LinearLayout(this);
+        newProjBtn.setOrientation(LinearLayout.HORIZONTAL);
+        newProjBtn.setGravity(Gravity.CENTER_VERTICAL);
+        newProjBtn.setBackground(roundedRect(ACCENT, null, 14));
+        newProjBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        newProjBtn.setOnClickListener(v -> openEditor(false));
+
+        TextView newProjTxt = new TextView(this);
+        newProjTxt.setText("+   New Project");
+        newProjTxt.setTextColor(Color.parseColor(ACCENT_FG));
+        newProjTxt.setTextSize(15f);
+        newProjTxt.setTypeface(Typeface.DEFAULT_BOLD);
+        newProjTxt.setGravity(Gravity.CENTER);
+        newProjBtn.addView(newProjTxt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(this);
+        chevron.setText("\u2304");
+        chevron.setTextColor(Color.parseColor(ACCENT_FG));
+        chevron.setTextSize(16f);
+        newProjBtn.addView(chevron);
+
+        LinearLayout.LayoutParams npLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        recLp.bottomMargin = dp(12);
-        root.addView(recentLabel, recLp);
+        npLp.bottomMargin = dp(14);
+        heroCard.addView(newProjBtn, npLp);
 
-        // Scrollable Recent Projects List (from SharedPreferences)
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout recentList = new LinearLayout(this);
-        recentList.setOrientation(LinearLayout.VERTICAL);
+        // 2x2 Aspect Ratio Grid
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        aspectCards[0] = makeAspectCard(0, "\u25AD", "16:9", "16:9 Widescreen", "YouTube");
+        aspectCards[1] = makeAspectCard(1, "\u25AF", "9:16", "9:16 Vertical", "Reels");
+        LinearLayout.LayoutParams c0Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        c0Lp.rightMargin = dp(10);
+        row1.addView(aspectCards[0], c0Lp);
+        row1.addView(aspectCards[1], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        r1Lp.bottomMargin = dp(10);
+        heroCard.addView(row1, r1Lp);
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        aspectCards[2] = makeAspectCard(2, "\u25A1", "1:1", "1:1 Square", "Social Feed");
+        aspectCards[3] = makeAspectCard(3, "\u25AC", "21:9", "21:9 Ultra-Wide", "Cinematic");
+        LinearLayout.LayoutParams c2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        c2Lp.rightMargin = dp(10);
+        row2.addView(aspectCards[2], c2Lp);
+        row2.addView(aspectCards[3], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        heroCard.addView(row2);
+
+        // 3. Import Media & Templates
+        root.addView(makeActionCard("\uD83D\uDCC1", ACCENT, CARD_RAISED, "Import Media", "Start from your media files", v -> openEditor(true)));
+        root.addView(makeActionCard("\u229E", ACCENT, CARD_RAISED, "Templates", "Start from a creator preset", null));
+
+        // 4. STUDIO CAPTURE TOOLS
+        TextView studioLbl = new TextView(this);
+        studioLbl.setText("STUDIO CAPTURE TOOLS");
+        studioLbl.setTextColor(Color.parseColor(MUTED));
+        studioLbl.setTextSize(11f);
+        studioLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        studioLbl.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        slLp.topMargin = dp(10);
+        slLp.bottomMargin = dp(10);
+        root.addView(studioLbl, slLp);
+
+        root.addView(makeActionCard("\uD83D\uDCF7", "#e26061", "#26191D", "Camera Booth", "Record with your phone camera", null));
+        root.addView(makeActionCard("\uD83D\uDCF6", "#4FB39A", "#142622", "Send to Desktop", "Beam media over Wi-Fi", null));
+
+        // 5. RECENT PROJECTS
+        LinearLayout recentHeader = new LinearLayout(this);
+        recentHeader.setOrientation(LinearLayout.HORIZONTAL);
+        recentHeader.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rhLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        rhLp.topMargin = dp(14);
+        rhLp.bottomMargin = dp(10);
+        root.addView(recentHeader, rhLp);
+
+        TextView recentLbl = new TextView(this);
+        recentLbl.setText("\u25F7  RECENT PROJECTS");
+        recentLbl.setTextColor(Color.parseColor(MUTED));
+        recentLbl.setTextSize(11f);
+        recentLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        recentLbl.setLetterSpacing(0.08f);
+        recentHeader.addView(recentLbl, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
         if (saved.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("No recent projects yet.\nTap + New project or Import a video.");
-            empty.setTextColor(Color.parseColor("#8E96A4"));
-            empty.setTextSize(13f);
-            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
-            recentList.addView(empty);
+            empty.setText("No recent projects yet. Tap + New Project or Import Media.");
+            empty.setTextColor(Color.parseColor(MUTED));
+            empty.setTextSize(12f);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            root.addView(empty);
         } else {
             for (String line : saved.split("\n")) {
                 String[] parts = line.split("\\|");
                 if (parts.length >= 3) {
-                    recentList.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
+                    root.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
                 }
             }
         }
 
-        scroll.addView(recentList);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ));
+        rootScroll.addView(root);
+        setContentView(rootScroll);
+    }
 
-        // Bottom Footer Divider
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.parseColor("#1F242E"));
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
-        );
-        divLp.topMargin = dp(12);
-        divLp.bottomMargin = dp(14);
-        root.addView(divider, divLp);
+    private TextView makeIconPill(String icon) {
+        TextView tv = new TextView(this);
+        tv.setText(icon);
+        tv.setTextColor(Color.parseColor(FG));
+        tv.setTextSize(16f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(roundedRect(CARD, BORDER, 12));
+        return tv;
+    }
 
-        // Footer Text
-        TextView footerInfo = new TextView(this);
-        footerInfo.setText("Performance data sharing is on, to help find and fix bugs.");
-        footerInfo.setTextColor(Color.parseColor("#8E96A4"));
-        footerInfo.setTextSize(12f);
-        root.addView(footerInfo);
+    private LinearLayout makeAspectCard(final int idx, String icon, String ratio, String title, String sub) {
+        boolean isSelected = ratio.equals(selectedAspect);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundedRect(CARD_RAISED, isSelected ? ACCENT : BORDER, 12));
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        card.setOnClickListener(v -> selectAspect(idx));
 
-        TextView footerLink = new TextView(this);
-        SpannableString linkText = new SpannableString("Change in Settings");
-        linkText.setSpan(new UnderlineSpan(), 0, linkText.length(), 0);
-        footerLink.setText(linkText);
-        footerLink.setTextColor(Color.parseColor("#6094FF"));
-        footerLink.setTextSize(12f);
-        LinearLayout.LayoutParams linkLp = new LinearLayout.LayoutParams(
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = new TextView(this);
+        ic.setText(icon);
+        ic.setTextColor(Color.parseColor(isSelected ? ACCENT : FG));
+        ic.setTextSize(16f);
+        top.addView(ic, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(this);
+        badge.setText(ratio);
+        badge.setTextColor(Color.parseColor(FG));
+        badge.setTextSize(10f);
+        badge.setTypeface(Typeface.MONOSPACE);
+        badge.setBackground(roundedRect(CARD, null, 6));
+        badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        top.addView(badge);
+        card.addView(top);
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Color.parseColor(FG));
+        t.setTextSize(13f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        linkLp.topMargin = dp(4);
-        root.addView(footerLink, linkLp);
+        tLp.topMargin = dp(10);
+        card.addView(t, tLp);
 
-        setContentView(root);
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(Color.parseColor(MUTED));
+        s.setTextSize(11f);
+        card.addView(s);
+        return card;
+    }
+
+    private void selectAspect(int idx) {
+        selectedAspect = aspectValues[idx];
+        for (int i = 0; i < aspectCards.length; i++) {
+            if (aspectCards[i] != null) {
+                aspectCards[i].setBackground(roundedRect(CARD_RAISED, i == idx ? ACCENT : BORDER, 12));
+            }
+        }
+    }
+
+    private View makeActionCard(String icon, String iconColor, String iconBg, String titleText, String subText, View.OnClickListener onClick) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(roundedRect(CARD, BORDER, 14));
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        if (onClick != null) {
+            card.setOnClickListener(onClick);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.bottomMargin = dp(10);
+        card.setLayoutParams(lp);
+
+        TextView ic = new TextView(this);
+        ic.setText(icon);
+        ic.setTextColor(Color.parseColor(iconColor));
+        ic.setTextSize(18f);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(roundedRect(iconBg, null, 10));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        icLp.rightMargin = dp(14);
+        card.addView(ic, icLp);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextColor(Color.parseColor(FG));
+        t.setTextSize(15f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(t);
+
+        TextView s = new TextView(this);
+        s.setText(subText);
+        s.setTextColor(Color.parseColor(MUTED));
+        s.setTextSize(12f);
+        col.addView(s);
+        card.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return card;
     }
 
     private View makeRecentCard(String titleText, String subtitleText) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundedRect("#141821", "#1F242E", 14));
+        card.setBackground(roundedRect(CARD, BORDER, 14));
         card.setPadding(dp(12), dp(12), dp(14), dp(12));
-        card.setOnClickListener(v -> openEditor());
+        card.setOnClickListener(v -> openEditor(false));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        cardLp.bottomMargin = dp(12);
+        cardLp.bottomMargin = dp(10);
         card.setLayoutParams(cardLp);
 
-        // Thumbnail placeholder
         TextView thumb = new TextView(this);
-        thumb.setText("\u25A6");
-        thumb.setTextColor(Color.parseColor("#8E96A4"));
-        thumb.setTextSize(18f);
-        thumb.setGravity(Gravity.CENTER);
-        thumb.setBackground(roundedRect("#202531", null, 10));
-        LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(56), dp(42));
-        thumbLp.rightMargin = dp(14);
+        thumb.setText(selectedAspect);
+        thumb.setTextColor(Color.parseColor(FG));
+        thumb.setTextSize(10f);
+        thumb.setTypeface(Typeface.MONOSPACE);
+        thumb.setGravity(Gravity.BOTTOM | Gravity.START);
+        thumb.setPadding(dp(6), dp(4), dp(6), dp(4));
+        thumb.setBackground(roundedRect(CARD_RAISED, null, 8));
+        LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(40));
+        thumbLp.rightMargin = dp(12);
         card.addView(thumb, thumbLp);
 
-        // Title + Subtitle
         LinearLayout textCol = new LinearLayout(this);
         textCol.setOrientation(LinearLayout.VERTICAL);
-
         TextView title = new TextView(this);
         title.setText(titleText);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(15f);
+        title.setTextColor(Color.parseColor(FG));
+        title.setTextSize(14f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         textCol.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText(subtitleText);
-        subtitle.setTextColor(Color.parseColor("#8E96A4"));
-        subtitle.setTextSize(12f);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        subLp.topMargin = dp(2);
-        textCol.addView(subtitle, subLp);
+        subtitle.setTextColor(Color.parseColor(MUTED));
+        subtitle.setTextSize(11f);
+        textCol.addView(subtitle);
 
         card.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Overflow menu icon
         TextView more = new TextView(this);
-        more.setText("\u22EE");
-        more.setTextColor(Color.parseColor("#8E96A4"));
+        more.setText("\u22EF");
+        more.setTextColor(Color.parseColor(MUTED));
         more.setTextSize(18f);
-        more.setPadding(dp(8), dp(4), dp(4), dp(4));
         card.addView(more);
-
         return card;
     }
 
-    private void openEditor() {
-        startActivity(new Intent(this, EditorActivity.class));
+    private void openEditor(boolean openPicker) {
+        Intent intent = new Intent(this, EditorActivity.class);
+        intent.putExtra("openPicker", openPicker);
+        intent.putExtra("aspectRatio", selectedAspect);
+        startActivity(intent);
     }
 }
