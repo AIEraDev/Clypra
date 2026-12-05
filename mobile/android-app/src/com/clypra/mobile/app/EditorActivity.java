@@ -49,6 +49,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private FrameLayout timelineArea;
     private View playheadLine;
     private View playheadKnob;
+    private LinearLayout defaultToolbar;
+    private LinearLayout clipToolbar;
+    private LinearLayout videoTrackContainer;
+    private TextView videoClipPill;
+    private boolean clipSelected = false;
 
     private String currentVideoPath = "";
     private String currentVideoName = "sample.mov";
@@ -296,7 +301,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         tracksCol.addView(makeTrackRow("\u25EB", "reaction.mp4", "#2A6B5B", "#4FB39A", dp(105), dp(105)));
         // Track 3: Video
         LinearLayout videoRow = makeTrackRow("\u25A6", currentVideoName, "#28477F", "#33559E", 0, LinearLayout.LayoutParams.MATCH_PARENT);
-        clipBadgeView = (TextView) ((LinearLayout) videoRow.getChildAt(1)).getChildAt(0);
+        videoTrackContainer = (LinearLayout) videoRow.getChildAt(1);
+        videoClipPill = (TextView) videoTrackContainer.getChildAt(0);
+        clipBadgeView = videoClipPill;
+        videoClipPill.setOnClickListener(v -> setClipSelected(!clipSelected));
         tracksCol.addView(videoRow);
         // Track 4: Audio
         tracksCol.addView(makeTrackRow("\u266B", "Audio", "#1E3A4A", "#3F8FB5", 0, LinearLayout.LayoutParams.MATCH_PARENT));
@@ -344,19 +352,35 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         HorizontalScrollView toolbarScroll = new HorizontalScrollView(this);
         toolbarScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setPadding(dp(4), dp(4), dp(4), dp(12));
+        FrameLayout toolbarHost = new FrameLayout(this);
 
-        toolbar.addView(makeToolItem("\u2702", "Edit", null));
-        toolbar.addView(makeToolItem("\u266B", "Audio", null));
-        toolbar.addView(makeToolItem("T", "Text", null));
-        toolbar.addView(makeToolItem("\u263A", "Stickers", null));
-        toolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker()));
-        toolbar.addView(makeToolItem("\u2726", "Effects", null));
-        toolbar.addView(makeToolItem("\u2261", "Captions", null));
+        defaultToolbar = new LinearLayout(this);
+        defaultToolbar.setOrientation(LinearLayout.HORIZONTAL);
+        defaultToolbar.setPadding(dp(4), dp(4), dp(4), dp(12));
 
-        toolbarScroll.addView(toolbar);
+        defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("T", "Text", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u263A", "Stickers", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker(), "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u2726", "Effects", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u2261", "Captions", null, "#E8EAF0"));
+
+        clipToolbar = new LinearLayout(this);
+        clipToolbar.setOrientation(LinearLayout.HORIZONTAL);
+        clipToolbar.setPadding(dp(4), dp(4), dp(4), dp(12));
+        clipToolbar.setVisibility(View.GONE);
+
+        clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u2702", "Split", null, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u23F1", "Speed", null, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", null, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", null, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u2715", "Delete", null, "#EF4444"));
+
+        toolbarHost.addView(defaultToolbar);
+        toolbarHost.addView(clipToolbar);
+        toolbarScroll.addView(toolbarHost);
         root.addView(toolbarScroll, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
         ));
@@ -402,7 +426,16 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         return row;
     }
 
-    private LinearLayout makeToolItem(String icon, String label, View.OnClickListener onClick) {
+    private void setClipSelected(boolean selected) {
+        clipSelected = selected;
+        defaultToolbar.setVisibility(selected ? View.GONE : View.VISIBLE);
+        clipToolbar.setVisibility(selected ? View.VISIBLE : View.GONE);
+        if (videoClipPill != null) {
+            videoClipPill.setBackground(roundedRect("#28477F", selected ? "#FFFFFF" : "#33559E", 6));
+        }
+    }
+
+    private LinearLayout makeToolItem(String icon, String label, View.OnClickListener onClick, String colorHex) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
@@ -413,14 +446,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView ic = new TextView(this);
         ic.setText(icon);
-        ic.setTextColor(Color.parseColor("#E8EAF0"));
+        ic.setTextColor(Color.parseColor(colorHex));
         ic.setTextSize(18f);
         ic.setGravity(Gravity.CENTER);
         item.addView(ic);
 
         TextView lb = new TextView(this);
         lb.setText(label);
-        lb.setTextColor(Color.parseColor("#E8EAF0"));
+        lb.setTextColor(Color.parseColor(colorHex));
         lb.setTextSize(11f);
         lb.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
