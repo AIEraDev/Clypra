@@ -33,6 +33,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.clypra.mobile.app.ui.Theme;
+import com.clypra.mobile.app.ui.TimelineView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -41,7 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher {
+public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher, TimelineView.Listener {
     private static final int PICK_VIDEO_REQ = 1001;
     private static final int FPS = 30;
     private int totalFrames = 150; private double totalDurationSec = 0.0;
@@ -70,6 +71,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private final java.util.List<String> undoStack = new java.util.ArrayList<>();
     private final java.util.List<String> redoStack = new java.util.ArrayList<>();
     private FrameLayout timelineArea;
+    private TimelineView timelineView;
     private View playheadLine;
     private View playheadKnob;
     private LinearLayout defaultToolbar;
@@ -294,154 +296,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         root.addView(transport);
 
-        // 4. CapCut-style Timeline (176dp)
-        timelineArea = new FrameLayout(this);
-        timelineArea.setBackgroundColor(Color.parseColor("#0D0F14"));
-        timelineArea.setLayoutParams(new LinearLayout.LayoutParams(
+        // 4. 2D-Scrollable, Pinch-Zoomable TimelineView with Sticky Ruler
+        timelineView = new TimelineView(this);
+        timelineView.setListener(this);
+        timelineView.setClipInfo(currentVideoName, totalDurationSec, !currentVideoPath.isEmpty());
+        timelineArea = timelineView;
+        root.addView(timelineView, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(176)
         ));
-
-        LinearLayout tracksCol = new LinearLayout(this);
-        tracksCol.setOrientation(LinearLayout.VERTICAL);
-
-        // Timecode + Ruler Row (26dp)
-        LinearLayout rulerRow = new LinearLayout(this);
-        rulerRow.setOrientation(LinearLayout.HORIZONTAL);
-        rulerRow.setGravity(Gravity.CENTER_VERTICAL);
-        rulerRow.setPadding(dp(12), 0, dp(12), 0);
-
-        timecodeView = new TextView(this);
-        timecodeView.setTypeface(Typeface.MONOSPACE);
-        timecodeView.setTextSize(11f);
-        updateTimecodeText(0.0);
-        rulerRow.addView(timecodeView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView rulerTicks = new TextView(this);
-        rulerTicks.setText("00:00  \u2022  00:01  \u2022  00:02  \u2022  00:03");
-        rulerTicks.setTextColor(Color.parseColor("#788991"));
-        rulerTicks.setTextSize(10f);
-        rulerTicks.setTypeface(Typeface.MONOSPACE);
-        rulerRow.addView(rulerTicks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        tracksCol.addView(rulerRow, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(26)
-        ));
-
-        // Main Video Track Row (56dp): [Mute] [Cover] | [Video Clip] [+]
-        LinearLayout videoRow = new LinearLayout(this);
-        videoRow.setOrientation(LinearLayout.HORIZONTAL);
-        videoRow.setGravity(Gravity.CENTER_VERTICAL);
-        videoRow.setPadding(dp(12), dp(4), dp(12), dp(4));
-        videoRow.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
-        ));
-
-        TextView muteBtn = new TextView(this);
-        muteBtn.setText("\uD83D\uDD0A\nMute");
-        muteBtn.setTextColor(Color.parseColor("#9AA3B5"));
-        muteBtn.setTextSize(10f);
-        muteBtn.setGravity(Gravity.CENTER);
-        muteBtn.setOnClickListener(v -> {
-            pushUndo();
-            isMuted = !isMuted;
-            muteBtn.setText(isMuted ? "\uD83D\uDD07\nMuted" : "\uD83D\uDD0A\nMute");
-        });
-        videoRow.addView(muteBtn, new LinearLayout.LayoutParams(dp(42), dp(44)));
-
-        TextView coverBox = new TextView(this);
-        coverBox.setText("Cover");
-        coverBox.setTextColor(Color.parseColor("#9AA3B5"));
-        coverBox.setTextSize(10f);
-        coverBox.setGravity(Gravity.CENTER);
-        coverBox.setBackground(roundedRect("#1A2028", "#27313b", 6));
-        LinearLayout.LayoutParams covLp = new LinearLayout.LayoutParams(dp(44), dp(44));
-        covLp.leftMargin = dp(8);
-        videoRow.addView(coverBox, covLp);
-
-        videoTrackContainer = new LinearLayout(this);
-        videoTrackContainer.setOrientation(LinearLayout.HORIZONTAL);
-        videoTrackContainer.setGravity(Gravity.CENTER_VERTICAL);
-        videoClipPill = new TextView(this);
-        videoClipPill.setText(currentVideoName);
-        videoClipPill.setTextColor(Color.WHITE);
-        videoClipPill.setTextSize(11f);
-        videoClipPill.setBackground(roundedRect("#28477F", "#33559E", 6));
-        videoClipPill.setPadding(dp(8), dp(6), dp(8), dp(6));
-        videoClipPill.setVisibility(currentVideoPath.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-        videoClipPill.setOnClickListener(v -> setClipSelected(!clipSelected));
-        clipBadgeView = videoClipPill;
-        videoTrackContainer.addView(videoClipPill, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        videoRow.addView(videoTrackContainer, new LinearLayout.LayoutParams(0, dp(44), 1f));
-
-        TextView addClipPlus = new TextView(this);
-        addClipPlus.setText("+");
-        addClipPlus.setTextColor(Color.parseColor("#0B0E12"));
-        addClipPlus.setTextSize(20f);
-        addClipPlus.setTypeface(Typeface.DEFAULT_BOLD);
-        addClipPlus.setGravity(Gravity.CENTER);
-        addClipPlus.setBackground(roundedRect("#FFFFFF", null, 6));
-        addClipPlus.setOnClickListener(v -> openVideoPicker());
-        videoRow.addView(addClipPlus, new LinearLayout.LayoutParams(dp(34), dp(34)));
-
-        tracksCol.addView(videoRow);
-
-        // Quick-add Audio row
-        LinearLayout addAudioRow = new LinearLayout(this);
-        addAudioRow.setOrientation(LinearLayout.HORIZONTAL);
-        addAudioRow.setGravity(Gravity.CENTER_VERTICAL);
-        addAudioRow.setPadding(dp(12), dp(2), dp(12), dp(2));
-        TextView audioBadge = new TextView(this);
-        audioBadge.setText("\u266B");
-        audioBadge.setTextColor(Color.parseColor("#9AA3B5"));
-        audioBadge.setGravity(Gravity.CENTER);
-        audioBadge.setBackground(roundedRect("#1A2028", null, 6));
-        addAudioRow.addView(audioBadge, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        TextView addAudioLbl = new TextView(this);
-        addAudioLbl.setText("  + Add audio");
-        addAudioLbl.setTextColor(Color.parseColor("#9AA3B5"));
-        addAudioLbl.setTextSize(12f);
-        addAudioRow.addView(addAudioLbl);
-        tracksCol.addView(addAudioRow, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
-        ));
-
-        // Quick-add Text row
-        LinearLayout addTextRow = new LinearLayout(this);
-        addTextRow.setOrientation(LinearLayout.HORIZONTAL);
-        addTextRow.setGravity(Gravity.CENTER_VERTICAL);
-        addTextRow.setPadding(dp(12), dp(2), dp(12), dp(2));
-        addTextRow.setOnClickListener(v -> showAddTextSheet(true));
-        TextView textBadge = new TextView(this);
-        textBadge.setText("T");
-        textBadge.setTextColor(Color.parseColor("#9AA3B5"));
-        textBadge.setGravity(Gravity.CENTER);
-        textBadge.setBackground(roundedRect("#1A2028", null, 6));
-        addTextRow.addView(textBadge, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        textTrackPill = new TextView(this);
-        textTrackPill.setText("  + Add text");
-        textTrackPill.setTextColor(Color.parseColor("#9AA3B5"));
-        textTrackPill.setTextSize(12f);
-        addTextRow.addView(textTrackPill);
-        tracksCol.addView(addTextRow, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
-        ));
-
-        timelineArea.addView(tracksCol, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
-        // Center-pinned white playhead
-        playheadLine = new View(this);
-        playheadLine.setBackgroundColor(Color.WHITE);
-        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(dp(2), dp(148), Gravity.CENTER_HORIZONTAL);
-        lineLp.topMargin = dp(26);
-        timelineArea.addView(playheadLine, lineLp);
-
-        playheadKnob = new View(this);
-        playheadKnob.setVisibility(View.GONE);
-        timelineArea.addView(playheadKnob, new FrameLayout.LayoutParams(1, 1));
-
-        root.addView(timelineArea);
 
         // 5. Scrollable Bottom Toolbar
         tbTopBorder = new View(this);
@@ -769,6 +631,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         clipSelected = selected;
         defaultToolbar.setVisibility(selected ? View.GONE : View.VISIBLE);
         clipToolbar.setVisibility(selected ? View.VISIBLE : View.GONE);
+        if (timelineView != null) { timelineView.setClipSelected(selected); }
         if (videoClipPill != null) {
             videoClipPill.setBackground(roundedRect("#28477F", selected ? "#FFFFFF" : "#33559E", 6));
         }
@@ -803,7 +666,21 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         return item;
     }
 
+    @Override public void onScrub(double timeSec) {
+        pausePlayback();
+        currentFrame = Math.min(Math.max(0, totalFrames - 1), (int) Math.round(timeSec * FPS));
+        renderCurrentFrame();
+    }
+    @Override public void onClipClicked() { setClipSelected(!clipSelected); }
+    @Override public void onAddClipClicked() { openVideoPicker(); }
+    @Override public void onAddTextClicked() { showAddTextSheet(true); }
+    @Override public void onMuteToggled(boolean muted) { pushUndo(); isMuted = muted; }
+
     private void updatePlayheadPosition() {
+        if (timelineView != null) {
+            timelineView.scrollToTime((double) currentFrame / (double) FPS);
+            return;
+        }
         int trackLeft = dp(40);
         int trackW = Math.max(1, timelineArea.getWidth() - trackLeft);
         float ratio = (float) currentFrame / (float) (Math.max(1, totalFrames) - 1);
@@ -819,6 +696,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     }
 
     private void updateTimecodeText(double sec) {
+        if (timelineView != null) {
+            timelineView.setTimecode(sec);
+            return;
+        }
         String cur = String.format(Locale.US, "00:%05.2f", sec);
         String full = cur + " / " + String.format(Locale.US, "00:%05.2f", totalDurationSec);
         SpannableString ss = new SpannableString(full);
@@ -991,9 +872,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
                     fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
                 }
-                if (clipBadgeView != null) {
-                    clipBadgeView.setText(currentVideoName);
-                    clipBadgeView.setVisibility(View.VISIBLE);
+                if (timelineView != null) {
+                    timelineView.setClipInfo(currentVideoName, totalDurationSec, true);
                 }
                 saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
                 currentFrame = 0;

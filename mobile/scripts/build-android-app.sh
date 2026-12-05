@@ -48,6 +48,8 @@ javac --release 11 -g:none \
   -d "$OUT_DIR/classes" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/Theme.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/UiComponents.java" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/RulerView.java" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/TimelineView.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ClypraEngine.java" \
   "$APP_DIR/src/com/clypra/mobile/app/HomeActivity.java" \
   "$APP_DIR/src/com/clypra/mobile/app/EditorActivity.java"
