@@ -221,17 +221,6 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
         ));
 
-        TextView previewBadge = new TextView(this);
-        previewBadge.setText("Preview \u00B7 " + selectedAspect);
-        previewBadge.setTextColor(Color.parseColor("#9AA3B5"));
-        previewBadge.setTextSize(11f);
-        previewBadge.setTypeface(Typeface.MONOSPACE);
-        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START
-        );
-        badgeLp.setMargins(dp(10), 0, 0, dp(8));
-        previewContainer.addView(previewBadge, badgeLp);
-
         textPreviewOverlay = new FrameLayout(this);
         textPreviewOverlay.setBackgroundColor(Color.parseColor("#1F2430"));
         textPreviewOverlay.setVisibility(View.GONE);
@@ -353,6 +342,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         muteBtn.setTextSize(10f);
         muteBtn.setGravity(Gravity.CENTER);
         muteBtn.setOnClickListener(v -> {
+            pushUndo();
             isMuted = !isMuted;
             muteBtn.setText(isMuted ? "\uD83D\uDD07\nMuted" : "\uD83D\uDD0A\nMute");
         });
@@ -488,12 +478,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             renderCurrentFrame();
         }, "#E8EAF0"));
         clipToolbar.addView(makeToolItem("\u23F1", "Speed", v -> {
+            pushUndo();
             playbackSpeed = playbackSpeed == 1.0f ? 1.5f : (playbackSpeed == 1.5f ? 2.0f : (playbackSpeed == 2.0f ? 0.5f : 1.0f));
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + " (" + playbackSpeed + "x)");
             }
         }, "#E8EAF0"));
         clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", v -> {
+            pushUndo();
             isMuted = !isMuted;
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + (isMuted ? " (Muted)" : ""));
@@ -501,10 +493,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }, "#E8EAF0"));
         clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", v -> {
             if (clipBadgeView != null) {
-                clipBadgeView.setText(currentVideoName + " x2");
+                pushUndo();
+            clipBadgeView.setText(currentVideoName + " x2");
             }
         }, "#E8EAF0"));
         clipToolbar.addView(makeToolItem("\u2715", "Delete", v -> {
+            pushUndo();
             currentVideoPath = "";
             currentVideoName = "Empty";
             if (clipBadgeView != null) {
