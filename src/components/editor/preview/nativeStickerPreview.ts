@@ -6,6 +6,7 @@ import { STARTER_STICKERS } from "@/features/stickers/starterStickers";
 import type { EvaluatedMediaLayer } from "@/core/evaluation/types";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import type { TelemetryStickerPhase } from "@/services/telemetryCollector";
+import { normalizeLottieAnimationData } from "@/features/stickers/lottieNormalize";
 
 function resolveLottie(mod: any): any {
   if (mod?.default) {
@@ -128,10 +129,7 @@ export class NativeAnimatedStickerRenderer {
       container.style.overflow = "hidden";
       document.body.appendChild(container);
 
-      const parsedData =
-        typeof animationData === "string"
-          ? JSON.parse(animationData)
-          : JSON.parse(JSON.stringify(animationData));
+      const parsedData = normalizeLottieAnimationData(animationData);
 
       const lottieInstance = resolveLottie(lottie);
       const animation = lottieInstance.loadAnimation({

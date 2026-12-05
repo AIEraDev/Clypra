@@ -100,6 +100,9 @@ function makeLottie(spec: ShapeSpec): Record<string, unknown> {
         ty: 4,
         nm: spec.type,
         sr: 1,
+        ip: 0,
+        op: 60,
+        st: 0,
         ks: {
           o: { a: 0, k: 100 },
           r: { a: 0, k: 0 },

@@ -721,8 +721,8 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeStarLottie(),
     license: {
-      spdx: "CC0-1.0",
-      author: "Clypra Open Media",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
       attributionRequired: false,
     },
   },
@@ -741,11 +741,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeHeartLottie(),
     license: {
-      spdx: "CC-BY-4.0",
-      author: "Google Noto Emoji Team",
-      attributionRequired: true,
-      attributionText: "Designed by Google Noto Emoji under CC BY 4.0",
-      sourceUrl: "https://github.com/googlefonts/noto-emoji",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
+      attributionRequired: false,
     },
   },
   {
@@ -763,11 +761,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeFireLottie(),
     license: {
-      spdx: "CC-BY-4.0",
-      author: "Google Noto Emoji Team",
-      attributionRequired: true,
-      attributionText: "Designed by Google Noto Emoji under CC BY 4.0",
-      sourceUrl: "https://github.com/googlefonts/noto-emoji",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
+      attributionRequired: false,
     },
   },
   {
@@ -785,11 +781,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeThumbsUpLottie(),
     license: {
-      spdx: "CC-BY-4.0",
-      author: "Google Noto Emoji Team",
-      attributionRequired: true,
-      attributionText: "Designed by Google Noto Emoji under CC BY 4.0",
-      sourceUrl: "https://github.com/googlefonts/noto-emoji",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
+      attributionRequired: false,
     },
   },
   {
@@ -807,10 +801,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeArrowRightLottie(),
     license: {
-      spdx: "CC0-1.0",
-      author: "Kenney Assets",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
       attributionRequired: false,
-      sourceUrl: "https://kenney.nl",
     },
   },
   {
@@ -828,11 +821,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeSparklesLottie(),
     license: {
-      spdx: "CC-BY-4.0",
-      author: "Google Noto Emoji Team",
-      attributionRequired: true,
-      attributionText: "Designed by Google Noto Emoji under CC BY 4.0",
-      sourceUrl: "https://github.com/googlefonts/noto-emoji",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
+      attributionRequired: false,
     },
   },
   {
@@ -850,10 +841,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeVerifiedBadgeLottie(),
     license: {
-      spdx: "CC0-1.0",
-      author: "Kenney Assets",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
       attributionRequired: false,
-      sourceUrl: "https://kenney.nl",
     },
   },
   {
@@ -871,10 +861,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeSpeechCalloutLottie(),
     license: {
-      spdx: "CC0-1.0",
-      author: "Kenney Assets",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
       attributionRequired: false,
-      sourceUrl: "https://kenney.nl",
     },
   },
   {
@@ -892,11 +881,9 @@ export const STARTER_STICKERS: BundledSticker[] = [
     ),
     lottieData: makeCelebrationPopperLottie(),
     license: {
-      spdx: "CC-BY-4.0",
-      author: "Google Noto Emoji Team",
-      attributionRequired: true,
-      attributionText: "Designed by Google Noto Emoji under CC BY 4.0",
-      sourceUrl: "https://github.com/googlefonts/noto-emoji",
+      spdx: "LicenseRef-Clypra-Original",
+      author: "Clypra Studio Team",
+      attributionRequired: false,
     },
   },
   {

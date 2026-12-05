@@ -13,6 +13,7 @@
  */
 
 import "./workerDomShim";
+import { normalizeLottieAnimationData } from "../features/stickers/lottieNormalize";
 
 function resolveLottie(mod: any): any {
   if (mod?.default) {
@@ -173,11 +174,8 @@ async function getOrCreateStickerAnimation(
     throw new Error(`Failed to create 2d context on OffscreenCanvas (${width}x${height})`);
   }
 
-  // Clone animation data to avoid mutations across calls
-  const parsedData =
-    typeof animationData === "string"
-      ? JSON.parse(animationData)
-      : JSON.parse(JSON.stringify(animationData));
+  // Clone and normalize animation data to avoid mutations and missing layer ip/op/st bounds
+  const parsedData = normalizeLottieAnimationData(animationData);
 
   const lottie = await getLottie();
   const animation = lottie.loadAnimation({
