@@ -76,7 +76,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private String currentVideoPath = "";
     private String currentVideoName = "";
-    private float videoAspect = 16f / 9f;
+    private String selectedAspect = "9:16";
+    private int canvasW = 720;
+    private int canvasH = 1280;
+    private float videoAspect = 9f / 16f;
     private int currentFrame = 0;
     private long generation = 1L;
     private boolean isPlaying = false;
@@ -113,6 +116,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        selectedAspect = getIntent() != null ? getIntent().getStringExtra("aspectRatio") : "9:16";
+        if (selectedAspect == null || selectedAspect.isEmpty()) {
+            selectedAspect = "9:16";
+        }
+        applyAspectPreset(selectedAspect);
         String extraUri = getIntent() != null ? getIntent().getStringExtra("videoUri") : null;
         if (extraUri != null && !extraUri.isEmpty()) {
             String copied = copyUriToFiles(Uri.parse(extraUri), "camera_booth.mp4");
@@ -120,8 +128,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 currentVideoPath = copied;
                 currentVideoName = "camera_booth.mp4";
                 updateVideoMetadata(currentVideoPath);
-                saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
+                saveRecentProject(currentVideoName, "00:05", selectedAspect);
             }
+        } else if (getIntent() == null || !getIntent().getBooleanExtra("openPicker", false)) {
+            saveRecentProject("Untitled project", "00:00", selectedAspect);
         }
         engine.create();
         if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
@@ -131,7 +141,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0D0F14"));
-        root.setPadding(0, dp(28), 0, 0);
+        root.setPadding(0, dp(0), 0, 0);
 
         // 1. Top Bar (56dp)
         LinearLayout topBar = new LinearLayout(this);
@@ -171,11 +181,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         exportBtn.setTextSize(14f);
         exportBtn.setTypeface(Typeface.DEFAULT_BOLD);
         exportBtn.setGravity(Gravity.CENTER);
-        exportBtn.setBackground(roundedRect("#5B8CFF", null, 22));
-        exportBtn.setPadding(dp(18), 0, dp(18), 0);
+        exportBtn.setBackground(roundedRect("#5B8CFF", null, 6));
+        exportBtn.setPadding(dp(14), 0, dp(14), 0);
         exportBtn.setOnClickListener(v -> showExportDialog());
         topBar.addView(exportBtn, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)
         ));
 
         root.addView(topBar);
@@ -191,7 +201,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         ));
 
         TextView previewBadge = new TextView(this);
-        previewBadge.setText("Preview \u00B7 16:9");
+        previewBadge.setText("Preview \u00B7 " + selectedAspect);
         previewBadge.setTextColor(Color.parseColor("#9AA3B5"));
         previewBadge.setTextSize(11f);
         previewBadge.setTypeface(Typeface.MONOSPACE);
@@ -315,7 +325,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         timelineArea = new FrameLayout(this);
         timelineArea.setBackgroundColor(Color.parseColor("#0D0F14"));
         timelineArea.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(264)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(170)
         ));
 
         LinearLayout tracksCol = new LinearLayout(this);
@@ -348,13 +358,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // Track 1: Text (hidden until user adds text)
         LinearLayout textRow = makeTrackRow("T", "", "#5B3F99", "#8C6BD6", dp(40), dp(140));
         textTrackPill = (TextView) ((LinearLayout) textRow.getChildAt(1)).getChildAt(0);
-        textTrackPill.setVisibility(View.INVISIBLE);
+        textRow.setVisibility(View.GONE);
         tracksCol.addView(textRow);
 
         // Track 2: Overlay (hidden until user adds overlay)
         LinearLayout overlayRow = makeTrackRow("\u25EB", "", "#2A6B5B", "#4FB39A", dp(60), dp(120));
         overlayTrackPill = (TextView) ((LinearLayout) overlayRow.getChildAt(1)).getChildAt(0);
-        overlayTrackPill.setVisibility(View.INVISIBLE);
+        overlayRow.setVisibility(View.GONE);
         tracksCol.addView(overlayRow);
         // Track 3: Video (hidden until user imports/captures a clip)
         LinearLayout videoRow = makeTrackRow("\u25A6", currentVideoName, "#28477F", "#33559E", 0, LinearLayout.LayoutParams.MATCH_PARENT);
@@ -367,7 +377,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // Track 4: Audio (hidden until a clip is loaded)
         LinearLayout audioRow = makeTrackRow("\u266B", "", "#1E3A4A", "#3F8FB5", 0, LinearLayout.LayoutParams.MATCH_PARENT);
         audioTrackPill = (TextView) ((LinearLayout) audioRow.getChildAt(1)).getChildAt(0);
-        audioTrackPill.setVisibility(View.INVISIBLE);
+        audioRow.setVisibility(View.GONE);
         tracksCol.addView(audioRow);
 
         timelineArea.addView(tracksCol, new FrameLayout.LayoutParams(
@@ -377,7 +387,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // Playhead line + knob
         playheadLine = new View(this);
         playheadLine.setBackgroundColor(Color.WHITE);
-        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(dp(2), dp(256));
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(dp(2), dp(164));
         lineLp.leftMargin = dp(40);
         timelineArea.addView(playheadLine, lineLp);
 
@@ -421,7 +431,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         defaultToolbar = new LinearLayout(this);
         defaultToolbar.setOrientation(LinearLayout.HORIZONTAL);
-        defaultToolbar.setPadding(dp(4), dp(4), dp(4), dp(12));
+        defaultToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
 
         defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, "#E8EAF0"));
         defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, "#E8EAF0"));
@@ -433,7 +443,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         clipToolbar = new LinearLayout(this);
         clipToolbar.setOrientation(LinearLayout.HORIZONTAL);
-        clipToolbar.setPadding(dp(4), dp(4), dp(4), dp(12));
+        clipToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
         clipToolbar.setVisibility(View.GONE);
 
         clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), "#E8EAF0"));
@@ -473,7 +483,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         toolbarHost.addView(clipToolbar);
         toolbarScroll.addView(toolbarHost);
         root.addView(toolbarScroll, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(60)
         ));
 
         FrameLayout outerHost = new FrameLayout(this);
@@ -929,7 +939,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "\"assetId\":\"active-clip\","
             + "\"videoPath\":\"" + escaped + "\","
             + "\"sourceTime\":{\"frameIndex\":" + frameIndex + ",\"ticks\":" + ticks + ",\"timescale\":1000000},"
-            + "\"x\":0.0,\"y\":0.0,\"width\":1280.0,\"height\":720.0,"
+            + "\"x\":0.0,\"y\":0.0,\"width\":" + canvasW + ".0,\"height\":" + canvasH + ".0,"
             + "\"opacity\":1.0,\"zIndex\":0,\"blendMode\":\"normal\""
             + "}]";
         return "{"
@@ -940,13 +950,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "  \"schemaVersion\":1,"
             + "  \"projectRevision\":\"android-app-1\","
             + "  \"frameRate\":30,"
-            + "  \"canvasWidth\":1280,"
-            + "  \"canvasHeight\":720,"
+            + "  \"canvasWidth\":" + canvasW + ","
+            + "  \"canvasHeight\":" + canvasH + ","
             + "  \"clearColor\":[0.05,0.06,0.08,1.0],"
             + "  \"videoLayers\":" + videoLayers
             + "},"
-            + "\"outputWidth\":1280,"
-            + "\"outputHeight\":720,"
+            + "\"outputWidth\":" + canvasW + ","
+            + "\"outputHeight\":" + canvasH + ","
             + "\"quality\":\"full\","
             + "\"colorPolicy\":{"
             + "  \"version\":1,"
@@ -960,11 +970,30 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "}";
     }
 
+    private void applyAspectPreset(String ratio) {
+        if ("16:9".equals(ratio)) {
+            canvasW = 1280; canvasH = 720; videoAspect = 16f / 9f;
+        } else if ("1:1".equals(ratio)) {
+            canvasW = 1080; canvasH = 1080; videoAspect = 1f;
+        } else if ("21:9".equals(ratio)) {
+            canvasW = 1680; canvasH = 720; videoAspect = 21f / 9f;
+        } else {
+            canvasW = 720; canvasH = 1280; videoAspect = 9f / 16f;
+        }
+    }
+
     private void saveRecentProject(String name, String duration, String resolution) {
         String entry = name + "|" + duration + "|" + resolution;
+        String existing = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
+        StringBuilder sb = new StringBuilder(entry);
+        for (String line : existing.split("\n")) {
+            if (!line.isEmpty() && !line.startsWith(name + "|")) {
+                sb.append("\n").append(line);
+            }
+        }
         getSharedPreferences("clypra_prefs", MODE_PRIVATE)
             .edit()
-            .putString("recent_projects", entry)
+            .putString("recent_projects", sb.toString())
             .apply();
     }
 
