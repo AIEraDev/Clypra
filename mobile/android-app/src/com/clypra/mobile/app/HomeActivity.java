@@ -2,6 +2,8 @@ package com.clypra.mobile.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -9,9 +11,11 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.InputStream;
 
 public class HomeActivity extends Activity {
     private static final String BG = "#0b0e12";
@@ -52,39 +56,23 @@ public class HomeActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(36), dp(16), dp(24));
+        root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        // 1. Top Header
+        // 1. Top Header (Clypra logo + Search & Theme pills)
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, 0, 0, dp(16));
 
-        TextView logoBadge = new TextView(this);
-        logoBadge.setText("\u25A6");
-        logoBadge.setTextColor(Color.parseColor(FG));
-        logoBadge.setTextSize(18f);
-        logoBadge.setGravity(Gravity.CENTER);
-        logoBadge.setBackground(roundedRect(CARD, BORDER, 12));
-        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(dp(42), dp(42));
-        lbLp.rightMargin = dp(12);
-        header.addView(logoBadge, lbLp);
-
-        LinearLayout brandCol = new LinearLayout(this);
-        brandCol.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = new TextView(this);
-        brand.setText("Clypra");
-        brand.setTextColor(Color.parseColor(FG));
-        brand.setTextSize(18f);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brandCol.addView(brand);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Mobile Video Editor");
-        subtitle.setTextColor(Color.parseColor(MUTED));
-        subtitle.setTextSize(11f);
-        brandCol.addView(subtitle);
-        header.addView(brandCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView logoView = new ImageView(this);
+        logoView.setScaleType(ImageView.ScaleType.FIT_START);
+        try (InputStream in = getAssets().open("clypra_logo.png")) {
+            Bitmap bmp = BitmapFactory.decodeStream(in);
+            logoView.setImageBitmap(bmp);
+        } catch (Exception ignored) {
+        }
+        header.addView(logoView, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView searchBtn = makeIconPill("\uD83D\uDD0D");
         LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(40), dp(40));

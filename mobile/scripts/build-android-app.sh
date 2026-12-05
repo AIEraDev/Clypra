@@ -26,6 +26,9 @@ rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/classes" "$OUT_DIR/dex" "$OUT_DIR/apk/lib/arm64-v8a" "$OUT_DIR/assets"
 
 cp "$RUST_SO" "$OUT_DIR/apk/lib/arm64-v8a/libclypra_engine_ffi.so"
+if [[ -d "$APP_DIR/assets" ]]; then
+  cp -R "$APP_DIR/assets/." "$OUT_DIR/assets/"
+fi
 FIXTURE_SRC="$REPO_ROOT/tests/fixtures/test-effect-fixture.mov"
 if [[ -f "$FIXTURE_SRC" ]]; then
   cp "$FIXTURE_SRC" "$OUT_DIR/assets/test-effect-fixture.mov"
