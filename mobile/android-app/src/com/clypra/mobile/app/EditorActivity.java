@@ -1,6 +1,10 @@
 package com.clypra.mobile.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -10,8 +14,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -19,6 +25,7 @@ import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -31,7 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable {
+public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher {
     private static final int PICK_VIDEO_REQ = 1001;
     private static final int FPS = 30;
     private static final int TOTAL_FRAMES = 150; // 5.0s @ 30fps
@@ -45,6 +52,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private FrameLayout previewContainer;
     private TextView timecodeView;
     private TextView clipBadgeView;
+    private TextView textTrackPill;
+    private TextView overlayTrackPill;
     private TextView playPauseBtn;
     private FrameLayout timelineArea;
     private View playheadLine;
@@ -53,7 +62,16 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private LinearLayout clipToolbar;
     private LinearLayout videoTrackContainer;
     private TextView videoClipPill;
+    private LinearLayout addTextSheet;
+    private FrameLayout textPreviewOverlay;
+    private TextView textPreviewLabel;
+    private float playbackSpeed = 1.0f;
+    private boolean isMuted = false;
     private boolean clipSelected = false;
+    private String activeTextContent = "";
+    private String activeTextStyle = "Plain";
+    private EditText textInput;
+    private final LinearLayout[] styleCards = new LinearLayout[6];
 
     private String currentVideoPath = "";
     private String currentVideoName = "sample.mov";
@@ -87,7 +105,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         currentFrame = (currentFrame + 1) % TOTAL_FRAMES;
         updatePlayheadPosition();
         renderCurrentFrame();
-        mainHandler.postDelayed(this, 33L);
+        mainHandler.postDelayed(this, Math.max(16L, Math.round(33.0 / playbackSpeed)));
     }
 
     @Override
@@ -132,6 +150,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         diagBtn.setTextColor(Color.parseColor("#9AA3B5"));
         diagBtn.setTextSize(18f);
         diagBtn.setGravity(Gravity.CENTER);
+        diagBtn.setOnClickListener(v -> showDiagnosticsDialog());
         topBar.addView(diagBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         TextView exportBtn = new TextView(this);
@@ -142,6 +161,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         exportBtn.setGravity(Gravity.CENTER);
         exportBtn.setBackground(roundedRect("#5B8CFF", null, 22));
         exportBtn.setPadding(dp(18), 0, dp(18), 0);
+        exportBtn.setOnClickListener(v -> showExportDialog());
         topBar.addView(exportBtn, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)
         ));
@@ -168,6 +188,24 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         );
         badgeLp.setMargins(dp(10), 0, 0, dp(8));
         previewContainer.addView(previewBadge, badgeLp);
+
+        textPreviewOverlay = new FrameLayout(this);
+        textPreviewOverlay.setBackgroundColor(Color.parseColor("#1F2430"));
+        textPreviewOverlay.setVisibility(View.GONE);
+        textPreviewLabel = new TextView(this);
+        textPreviewLabel.setText("Your text");
+        textPreviewLabel.setTextColor(Color.WHITE);
+        textPreviewLabel.setTextSize(22f);
+        textPreviewLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        textPreviewLabel.setGravity(Gravity.CENTER);
+        textPreviewLabel.setBackground(roundedRect("#1F2430", "#9AA3B5", 4));
+        textPreviewLabel.setPadding(dp(24), dp(10), dp(24), dp(10));
+        textPreviewOverlay.addView(textPreviewLabel, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ));
+        previewContainer.addView(textPreviewOverlay, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
 
         root.addView(previewContainer, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -295,10 +333,17 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
 
-        // Track 1: Text
-        tracksCol.addView(makeTrackRow("T", "Your text", "#5B3F99", "#8C6BD6", dp(70), dp(140)));
-        // Track 2: Overlay
-        tracksCol.addView(makeTrackRow("\u25EB", "reaction.mp4", "#2A6B5B", "#4FB39A", dp(105), dp(105)));
+        // Track 1: Text (hidden until user adds text)
+        LinearLayout textRow = makeTrackRow("T", "", "#5B3F99", "#8C6BD6", dp(40), dp(140));
+        textTrackPill = (TextView) ((LinearLayout) textRow.getChildAt(1)).getChildAt(0);
+        textTrackPill.setVisibility(View.INVISIBLE);
+        tracksCol.addView(textRow);
+
+        // Track 2: Overlay (hidden until user adds overlay)
+        LinearLayout overlayRow = makeTrackRow("\u25EB", "", "#2A6B5B", "#4FB39A", dp(60), dp(120));
+        overlayTrackPill = (TextView) ((LinearLayout) overlayRow.getChildAt(1)).getChildAt(0);
+        overlayTrackPill.setVisibility(View.INVISIBLE);
+        tracksCol.addView(overlayRow);
         // Track 3: Video
         LinearLayout videoRow = makeTrackRow("\u25A6", currentVideoName, "#28477F", "#33559E", 0, LinearLayout.LayoutParams.MATCH_PARENT);
         videoTrackContainer = (LinearLayout) videoRow.getChildAt(1);
@@ -328,7 +373,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         timelineArea.addView(playheadKnob, knobLp);
 
         timelineArea.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
+            int action = event.getAction();
+            if (action == MotionEvent.ACTION_DOWN && event.getY() > dp(34)) {
+                return false;
+            }
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
                 pausePlayback();
                 int trackLeft = dp(40);
                 int trackW = Math.max(1, timelineArea.getWidth() - trackLeft);
@@ -360,7 +409,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, "#E8EAF0"));
         defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("T", "Text", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("T", "Text", v -> showAddTextSheet(true), "#E8EAF0"));
         defaultToolbar.addView(makeToolItem("\u263A", "Stickers", null, "#E8EAF0"));
         defaultToolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker(), "#E8EAF0"));
         defaultToolbar.addView(makeToolItem("\u2726", "Effects", null, "#E8EAF0"));
@@ -372,11 +421,37 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         clipToolbar.setVisibility(View.GONE);
 
         clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), "#E8EAF0"));
-        clipToolbar.addView(makeToolItem("\u2702", "Split", null, "#E8EAF0"));
-        clipToolbar.addView(makeToolItem("\u23F1", "Speed", null, "#E8EAF0"));
-        clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", null, "#E8EAF0"));
-        clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", null, "#E8EAF0"));
-        clipToolbar.addView(makeToolItem("\u2715", "Delete", null, "#EF4444"));
+        clipToolbar.addView(makeToolItem("\u2702", "Split", v -> {
+            currentFrame = Math.min(TOTAL_FRAMES - 1, currentFrame + 15);
+            updatePlayheadPosition();
+            renderCurrentFrame();
+        }, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u23F1", "Speed", v -> {
+            playbackSpeed = playbackSpeed == 1.0f ? 1.5f : (playbackSpeed == 1.5f ? 2.0f : (playbackSpeed == 2.0f ? 0.5f : 1.0f));
+            if (clipBadgeView != null) {
+                clipBadgeView.setText(currentVideoName + " (" + playbackSpeed + "x)");
+            }
+        }, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", v -> {
+            isMuted = !isMuted;
+            if (clipBadgeView != null) {
+                clipBadgeView.setText(currentVideoName + (isMuted ? " (Muted)" : ""));
+            }
+        }, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", v -> {
+            if (clipBadgeView != null) {
+                clipBadgeView.setText(currentVideoName + " x2");
+            }
+        }, "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u2715", "Delete", v -> {
+            currentVideoPath = "";
+            currentVideoName = "Empty";
+            if (clipBadgeView != null) {
+                clipBadgeView.setText("No clip");
+            }
+            setClipSelected(false);
+            renderCurrentFrame();
+        }, "#EF4444"));
 
         toolbarHost.addView(defaultToolbar);
         toolbarHost.addView(clipToolbar);
@@ -385,7 +460,19 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
         ));
 
-        setContentView(root);
+        FrameLayout outerHost = new FrameLayout(this);
+        outerHost.addView(root, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        addTextSheet = buildAddTextSheet();
+        addTextSheet.setVisibility(View.GONE);
+        FrameLayout.LayoutParams sheetLp = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        );
+        outerHost.addView(addTextSheet, sheetLp);
+
+        setContentView(outerHost);
     }
 
     private LinearLayout makeTrackRow(String icon, String label, String fillHex, String strokeHex, int leftMarginPx, int widthPx) {
@@ -424,6 +511,202 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             0, dp(52), 1f
         ));
         return row;
+    }
+
+    private void showAddTextSheet(boolean show) {
+        if (addTextSheet != null) {
+            addTextSheet.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+        if (textPreviewOverlay != null) {
+            textPreviewOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private LinearLayout buildAddTextSheet() {
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(roundedRect("#141821", "#2A3140", 20));
+        sheet.setPadding(dp(18), dp(10), dp(18), dp(20));
+
+        // Drag handle
+        View handle = new View(this);
+        handle.setBackground(roundedRect("#3A4254", null, 2));
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(36), dp(4));
+        hLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hLp.bottomMargin = dp(14);
+        sheet.addView(handle, hLp);
+
+        // Tabs row: Add, Styles, Motion + Close
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabs.addView(makeTabPill("Add", true));
+        tabs.addView(makeTabPill("Styles", false));
+        tabs.addView(makeTabPill("Motion", false));
+        tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView closeBtn = new TextView(this);
+        closeBtn.setText("\u2715");
+        closeBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        closeBtn.setTextSize(18f);
+        closeBtn.setPadding(dp(8), dp(4), dp(4), dp(4));
+        closeBtn.setOnClickListener(v -> showAddTextSheet(false));
+        tabs.addView(closeBtn);
+        sheet.addView(tabs);
+
+        // Text input
+        TextView textLbl = new TextView(this);
+        textLbl.setText("Text");
+        textLbl.setTextColor(Color.parseColor("#9AA3B5"));
+        textLbl.setTextSize(12f);
+        LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        tlLp.topMargin = dp(14);
+        tlLp.bottomMargin = dp(6);
+        sheet.addView(textLbl, tlLp);
+
+        textInput = new EditText(this);
+        textInput.setText("Your text");
+        textInput.setTextColor(Color.WHITE);
+        textInput.setTextSize(15f);
+        textInput.setBackground(roundedRect("#0D0F14", "#2A3140", 10));
+        textInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        textInput.addTextChangedListener(this);
+        sheet.addView(textInput);
+
+        // Style grid (3x2)
+        TextView styleLbl = new TextView(this);
+        styleLbl.setText("Style");
+        styleLbl.setTextColor(Color.parseColor("#9AA3B5"));
+        styleLbl.setTextSize(12f);
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        slLp.topMargin = dp(14);
+        slLp.bottomMargin = dp(8);
+        sheet.addView(styleLbl, slLp);
+
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(makeStyleCard("Plain", "#FFFFFF", true));
+        row1.addView(makeStyleCard("Bold", "#FACC15", false));
+        row1.addView(makeStyleCard("Outline", "#E8EAF0", false));
+        sheet.addView(row1);
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(makeStyleCard("Shadow", "#FFFFFF", false));
+        row2.addView(makeStyleCard("Highlight", "#FACC15", false));
+        row2.addView(makeStyleCard("Neon", "#67E8F9", false));
+        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        r2Lp.topMargin = dp(8);
+        sheet.addView(row2, r2Lp);
+
+        // Add to timeline CTA
+        TextView addBtn = new TextView(this);
+        addBtn.setText("Add to timeline");
+        addBtn.setTextColor(Color.parseColor("#0B1020"));
+        addBtn.setTextSize(15f);
+        addBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        addBtn.setGravity(Gravity.CENTER);
+        addBtn.setBackground(roundedRect("#5B8CFF", null, 12));
+        addBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        addBtn.setOnClickListener(v -> {
+            String txt = textInput != null ? textInput.getText().toString().trim() : "";
+            if (!txt.isEmpty() && textTrackPill != null) {
+                activeTextContent = txt;
+                textTrackPill.setText(txt + " (" + activeTextStyle + ")");
+                textTrackPill.setVisibility(View.VISIBLE);
+            }
+            showAddTextSheet(false);
+        });
+        LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        abLp.topMargin = dp(16);
+        sheet.addView(addBtn, abLp);
+
+        return sheet;
+    }
+
+    private void showDiagnosticsDialog() {
+        String raw = engine.telemetryJson();
+        new AlertDialog.Builder(this)
+            .setTitle("Diagnostics")
+            .setMessage("Engine Telemetry:\n" + raw + "\n\nDecode path: \u2014\nFrame time p95: \u2014\nSeek latency: \u2014\n\nNo project names, file paths or media are sent.")
+            .setPositiveButton("Copy log", (d, w) -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Clypra Telemetry", raw));
+                }
+            })
+            .setNeutralButton("Share log", (d, w) -> {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, raw);
+                startActivity(Intent.createChooser(share, "Share Clypra Diagnostics"));
+            })
+            .setNegativeButton("Close", null)
+            .show();
+    }
+
+    private void showExportDialog() {
+        new AlertDialog.Builder(this)
+            .setTitle("Export")
+            .setMessage("Target: 1280\u00D7720 \u00B7 30fps \u00B7 H.264\nClip: " + currentVideoName + "\n\nExport encode pipeline will be wired next.")
+            .setPositiveButton("OK", null)
+            .show();
+    }
+
+    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+        if (textPreviewLabel != null) {
+            textPreviewLabel.setText(s.length() > 0 ? s.toString() : "Your text");
+        }
+    }
+    @Override public void afterTextChanged(Editable s) {}
+
+    private TextView makeTabPill(String label, boolean active) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(13f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(Color.parseColor(active ? "#0B1020" : "#E8EAF0"));
+        tv.setBackground(roundedRect(active ? "#5B8CFF" : "#1B202C", active ? null : "#2A3140", 16));
+        tv.setPadding(dp(16), dp(8), dp(16), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.rightMargin = dp(8);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private LinearLayout makeStyleCard(String label, String sampleColor, boolean selected) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setBackground(roundedRect("#0D0F14", selected ? "#5B8CFF" : "#2A3140", 10));
+        card.setPadding(dp(8), dp(12), dp(8), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = dp(6);
+        card.setLayoutParams(lp);
+
+        TextView aa = new TextView(this);
+        aa.setText("Aa");
+        aa.setTextColor(Color.parseColor(sampleColor));
+        aa.setTextSize(20f);
+        aa.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(aa);
+
+        TextView lb = new TextView(this);
+        lb.setText(label);
+        lb.setTextColor(Color.parseColor("#9AA3B5"));
+        lb.setTextSize(11f);
+        card.addView(lb);
+        return card;
     }
 
     private void setClipSelected(boolean selected) {
