@@ -126,37 +126,19 @@ public class HomeActivity extends Activity {
         // 2. Hero Card: "Start a new project"
         LinearLayout heroCard = new LinearLayout(this);
         heroCard.setOrientation(LinearLayout.VERTICAL);
-        heroCard.setBackground(roundedRect(CARD, BORDER, 18));
-        heroCard.setPadding(dp(16), dp(18), dp(16), dp(16));
+        heroCard.setBackground(roundedRect(Theme.card(), Theme.border(), 18));
+        heroCard.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         hcLp.bottomMargin = dp(14);
         root.addView(heroCard, hcLp);
 
-        TextView heroTitle = new TextView(this);
-        heroTitle.setText("Start a new project");
-        heroTitle.setTextColor(Color.parseColor(FG));
-        heroTitle.setTextSize(22f);
-        heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        heroCard.addView(heroTitle);
-
-        TextView heroSub = new TextView(this);
-        heroSub.setText("Begin with a 9:16 vertical canvas, or pick another shape.");
-        heroSub.setTextColor(Color.parseColor(MUTED));
-        heroSub.setTextSize(13f);
-        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        hsLp.topMargin = dp(4);
-        hsLp.bottomMargin = dp(16);
-        heroCard.addView(heroSub, hsLp);
-
         // Split "+ New Project" button
         LinearLayout newProjBtn = new LinearLayout(this);
         newProjBtn.setOrientation(LinearLayout.HORIZONTAL);
         newProjBtn.setGravity(Gravity.CENTER_VERTICAL);
-        newProjBtn.setBackground(roundedRect(ACCENT, null, 14));
+        newProjBtn.setBackground(roundedRect(Theme.accent(), null, 14));
         newProjBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
         newProjBtn.setOnClickListener(v -> openEditor(false));
 
@@ -280,7 +262,7 @@ public class HomeActivity extends Activity {
         boolean isSelected = ratio.equals(selectedAspect);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundedRect(CARD_RAISED, isSelected ? ACCENT : BORDER, 12));
+        card.setBackground(roundedRect(Theme.cardRaised(), isSelected ? Theme.accent() : Theme.border(), 12));
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
         card.setOnClickListener(v -> selectAspect(idx));
 
@@ -289,23 +271,23 @@ public class HomeActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView ic = new TextView(this);
         ic.setText(icon);
-        ic.setTextColor(Color.parseColor(isSelected ? ACCENT : FG));
+        ic.setTextColor(Color.parseColor(isSelected ? Theme.accent() : Theme.fg()));
         ic.setTextSize(16f);
         top.addView(ic, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView badge = new TextView(this);
         badge.setText(ratio);
-        badge.setTextColor(Color.parseColor(FG));
+        badge.setTextColor(Color.parseColor(Theme.fg()));
         badge.setTextSize(10f);
         badge.setTypeface(Typeface.MONOSPACE);
-        badge.setBackground(roundedRect(CARD, null, 6));
+        badge.setBackground(roundedRect(Theme.card(), null, 6));
         badge.setPadding(dp(6), dp(2), dp(6), dp(2));
         top.addView(badge);
         card.addView(top);
 
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(Color.parseColor(FG));
+        t.setTextColor(Color.parseColor(Theme.fg()));
         t.setTextSize(13f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
@@ -316,7 +298,7 @@ public class HomeActivity extends Activity {
 
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextColor(Color.parseColor(MUTED));
+        s.setTextColor(Color.parseColor(Theme.muted()));
         s.setTextSize(11f);
         card.addView(s);
         return card;
@@ -326,7 +308,7 @@ public class HomeActivity extends Activity {
         selectedAspect = aspectValues[idx];
         for (int i = 0; i < aspectCards.length; i++) {
             if (aspectCards[i] != null) {
-                aspectCards[i].setBackground(roundedRect(CARD_RAISED, i == idx ? ACCENT : BORDER, 12));
+                aspectCards[i].setBackground(roundedRect(Theme.cardRaised(), i == idx ? Theme.accent() : Theme.border(), 12));
             }
         }
     }
@@ -335,7 +317,7 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundedRect(CARD, BORDER, 14));
+        card.setBackground(roundedRect(Theme.card(), Theme.border(), 14));
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
         if (onClick != null) {
             card.setOnClickListener(onClick);
@@ -360,14 +342,14 @@ public class HomeActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
         t.setText(titleText);
-        t.setTextColor(Color.parseColor(FG));
+        t.setTextColor(Color.parseColor(Theme.fg()));
         t.setTextSize(15f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(t);
 
         TextView s = new TextView(this);
         s.setText(subText);
-        s.setTextColor(Color.parseColor(MUTED));
+        s.setTextColor(Color.parseColor(Theme.muted()));
         s.setTextSize(12f);
         col.addView(s);
         card.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -378,7 +360,7 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundedRect(CARD, BORDER, 14));
+        card.setBackground(roundedRect(Theme.card(), Theme.border(), 14));
         card.setPadding(dp(12), dp(12), dp(14), dp(12));
         card.setOnClickListener(v -> openEditor(false));
 
@@ -390,12 +372,12 @@ public class HomeActivity extends Activity {
 
         TextView thumb = new TextView(this);
         thumb.setText(selectedAspect);
-        thumb.setTextColor(Color.parseColor(FG));
+        thumb.setTextColor(Color.parseColor(Theme.fg()));
         thumb.setTextSize(10f);
         thumb.setTypeface(Typeface.MONOSPACE);
         thumb.setGravity(Gravity.BOTTOM | Gravity.START);
         thumb.setPadding(dp(6), dp(4), dp(6), dp(4));
-        thumb.setBackground(roundedRect(CARD_RAISED, null, 8));
+        thumb.setBackground(roundedRect(Theme.cardRaised(), null, 8));
         LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(40));
         thumbLp.rightMargin = dp(12);
         card.addView(thumb, thumbLp);
@@ -404,14 +386,14 @@ public class HomeActivity extends Activity {
         textCol.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
         title.setText(titleText);
-        title.setTextColor(Color.parseColor(FG));
+        title.setTextColor(Color.parseColor(Theme.fg()));
         title.setTextSize(14f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         textCol.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText(subtitleText);
-        subtitle.setTextColor(Color.parseColor(MUTED));
+        subtitle.setTextColor(Color.parseColor(Theme.muted()));
         subtitle.setTextSize(11f);
         textCol.addView(subtitle);
 
@@ -419,7 +401,7 @@ public class HomeActivity extends Activity {
 
         TextView more = new TextView(this);
         more.setText("\u22EF");
-        more.setTextColor(Color.parseColor(MUTED));
+        more.setTextColor(Color.parseColor(Theme.muted()));
         more.setTextSize(18f);
         card.addView(more);
         return card;
