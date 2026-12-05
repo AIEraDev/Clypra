@@ -5,7 +5,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -88,6 +91,60 @@ public final class Theme {
             @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         };
     }
+
+    public static Drawable folderIcon(final Context ctx) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(accent()));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeJoin(Paint.Join.ROUND);
+                int w = getBounds().width();
+                int h = getBounds().height();
+                Path path = new Path();
+                path.moveTo(w * 0.15f, h * 0.28f);
+                path.lineTo(w * 0.42f, h * 0.28f);
+                path.lineTo(w * 0.50f, h * 0.36f);
+                path.lineTo(w * 0.85f, h * 0.36f);
+                path.lineTo(w * 0.85f, h * 0.76f);
+                path.lineTo(w * 0.15f, h * 0.76f);
+                path.close();
+                canvas.drawPath(path, p);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    public static Drawable cameraIcon(final Context ctx) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(DESTRUCTIVE));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeJoin(Paint.Join.ROUND);
+                int w = getBounds().width();
+                int h = getBounds().height();
+                canvas.drawRoundRect(new RectF(w * 0.14f, h * 0.30f, w * 0.86f, h * 0.76f), dp(ctx, 3), dp(ctx, 3), p);
+                canvas.drawCircle(w * 0.50f, h * 0.53f, Math.min(w, h) * 0.14f, p);
+                canvas.drawLine(w * 0.36f, h * 0.30f, w * 0.42f, h * 0.22f, p);
+                canvas.drawLine(w * 0.42f, h * 0.22f, w * 0.58f, h * 0.22f, p);
+                canvas.drawLine(w * 0.58f, h * 0.22f, w * 0.64f, h * 0.30f, p);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    public static Typeface font() { return Typeface.create("sans-serif", Typeface.NORMAL); }
+    public static Typeface fontBold() { return Typeface.create("sans-serif-medium", Typeface.BOLD); }
+    public static Typeface mono() { return Typeface.create("monospace", Typeface.NORMAL); }
 
     private Theme() {}
 

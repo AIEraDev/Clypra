@@ -179,27 +179,13 @@ public class HomeActivity extends Activity {
         heroCard.addView(row2);
 
         // 3. Import Media
-        root.addView(makeActionCard("\uD83D\uDCC1", Theme.accent(), Theme.cardRaised(), "Import Media", "Start from your media files", v -> openEditor(true)));
+        root.addView(makeActionCard(Theme.folderIcon(this), Theme.cardRaised(), "Import Media", "Start from your media files", v -> openEditor(true)));
 
-        // 4. STUDIO CAPTURE TOOLS
-        TextView studioLbl = new TextView(this);
-        studioLbl.setText("STUDIO CAPTURE TOOLS");
-        studioLbl.setTextColor(Color.parseColor(MUTED));
-        studioLbl.setTextSize(11f);
-        studioLbl.setTypeface(Typeface.DEFAULT_BOLD);
-        studioLbl.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        slLp.topMargin = dp(10);
-        slLp.bottomMargin = dp(10);
-        root.addView(studioLbl, slLp);
-
-        root.addView(makeActionCard("\uD83D\uDCF7", "#e26061", "#26191D", "Camera Booth", "Record with your phone camera", v -> {
+        // Camera Booth
+        root.addView(makeActionCard(Theme.cameraIcon(this), "#26191D", "Camera Booth", "Record with your phone camera", v -> {
             Intent cam = new Intent(MediaStore.ACTION_VIDEO_CAPTURE);
             startActivityForResult(cam, REQ_CAMERA_CAPTURE);
         }));
-        root.addView(makeActionCard("\uD83D\uDCF6", "#4FB39A", "#142622", "Send to Desktop", "Beam media over Wi-Fi", null));
 
         // 5. RECENT PROJECTS
         LinearLayout recentHeader = new LinearLayout(this);
@@ -213,7 +199,7 @@ public class HomeActivity extends Activity {
         root.addView(recentHeader, rhLp);
 
         TextView recentLbl = new TextView(this);
-        recentLbl.setText("\u25F7  RECENT PROJECTS");
+        recentLbl.setText("RECENT PROJECTS");
         recentLbl.setTextColor(Color.parseColor(MUTED));
         recentLbl.setTextSize(11f);
         recentLbl.setTypeface(Typeface.DEFAULT_BOLD);
@@ -285,7 +271,7 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private View makeActionCard(String icon, String iconColor, String iconBg, String titleText, String subText, View.OnClickListener onClick) {
+    private View makeActionCard(android.graphics.drawable.Drawable iconDrawable, String iconBg, String titleText, String subText, View.OnClickListener onClick) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -300,12 +286,10 @@ public class HomeActivity extends Activity {
         lp.bottomMargin = dp(10);
         card.setLayoutParams(lp);
 
-        TextView ic = new TextView(this);
-        ic.setText(icon);
-        ic.setTextColor(Color.parseColor(iconColor));
-        ic.setTextSize(18f);
-        ic.setGravity(Gravity.CENTER);
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(iconDrawable);
         ic.setBackground(roundedRect(iconBg, null, 10));
+        ic.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(42), dp(42));
         icLp.rightMargin = dp(14);
         card.addView(ic, icLp);
