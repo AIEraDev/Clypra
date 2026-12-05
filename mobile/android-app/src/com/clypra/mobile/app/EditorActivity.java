@@ -54,6 +54,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private TextView clipBadgeView;
     private TextView textTrackPill;
     private TextView overlayTrackPill;
+    private TextView audioTrackPill;
     private TextView playPauseBtn;
     private FrameLayout timelineArea;
     private View playheadLine;
@@ -74,7 +75,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private final LinearLayout[] styleCards = new LinearLayout[6];
 
     private String currentVideoPath = "";
-    private String currentVideoName = "sample.mov";
+    private String currentVideoName = "";
     private float videoAspect = 16f / 9f;
     private int currentFrame = 0;
     private long generation = 1L;
@@ -118,14 +119,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             if (!copied.isEmpty()) {
                 currentVideoPath = copied;
                 currentVideoName = "camera_booth.mp4";
-            } else {
-                currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
+                updateVideoMetadata(currentVideoPath);
+                saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
             }
-        } else {
-            currentVideoPath = copyAssetToFiles("test-effect-fixture.mov");
         }
-        updateVideoMetadata(currentVideoPath);
-        saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
         engine.create();
         if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
             mainHandler.post(this::openVideoPicker);
@@ -359,15 +356,19 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         overlayTrackPill = (TextView) ((LinearLayout) overlayRow.getChildAt(1)).getChildAt(0);
         overlayTrackPill.setVisibility(View.INVISIBLE);
         tracksCol.addView(overlayRow);
-        // Track 3: Video
+        // Track 3: Video (hidden until user imports/captures a clip)
         LinearLayout videoRow = makeTrackRow("\u25A6", currentVideoName, "#28477F", "#33559E", 0, LinearLayout.LayoutParams.MATCH_PARENT);
         videoTrackContainer = (LinearLayout) videoRow.getChildAt(1);
         videoClipPill = (TextView) videoTrackContainer.getChildAt(0);
         clipBadgeView = videoClipPill;
+        videoClipPill.setVisibility(currentVideoPath.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         videoClipPill.setOnClickListener(v -> setClipSelected(!clipSelected));
         tracksCol.addView(videoRow);
-        // Track 4: Audio
-        tracksCol.addView(makeTrackRow("\u266B", "Audio", "#1E3A4A", "#3F8FB5", 0, LinearLayout.LayoutParams.MATCH_PARENT));
+        // Track 4: Audio (hidden until a clip is loaded)
+        LinearLayout audioRow = makeTrackRow("\u266B", "", "#1E3A4A", "#3F8FB5", 0, LinearLayout.LayoutParams.MATCH_PARENT);
+        audioTrackPill = (TextView) ((LinearLayout) audioRow.getChildAt(1)).getChildAt(0);
+        audioTrackPill.setVisibility(View.INVISIBLE);
+        tracksCol.addView(audioRow);
 
         timelineArea.addView(tracksCol, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
@@ -845,7 +846,9 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 }
                 if (clipBadgeView != null) {
                     clipBadgeView.setText(currentVideoName);
+                    clipBadgeView.setVisibility(View.VISIBLE);
                 }
+                saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
                 currentFrame = 0;
                 updatePlayheadPosition();
                 renderCurrentFrame();
