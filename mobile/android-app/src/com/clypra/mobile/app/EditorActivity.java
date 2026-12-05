@@ -184,14 +184,6 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         title.setTypeface(Typeface.DEFAULT_BOLD);
         topBar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView diagBtn = new TextView(this);
-        diagBtn.setText("\u223F");
-        diagBtn.setTextColor(Color.parseColor(Theme.muted()));
-        diagBtn.setTextSize(18f);
-        diagBtn.setGravity(Gravity.CENTER);
-        diagBtn.setOnClickListener(v -> showDiagnosticsDialog());
-        topBar.addView(diagBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
         TextView exportBtn = new TextView(this);
         exportBtn.setText("Export");
         exportBtn.setTextColor(Color.parseColor("#0B1020"));

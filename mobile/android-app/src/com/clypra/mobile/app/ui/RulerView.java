@@ -9,21 +9,18 @@ import android.view.View;
 import java.util.Locale;
 
 /**
- * Zoomable time ruler with major/minor ticks, matching desktop TimelineRuler.
+ * CapCut-style zoomable time ruler using dots between time/frame labels.
  */
 public class RulerView extends View {
-    private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint minorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float pixelsPerSecond = 80f;
     private double totalDurationSec = 5.0;
 
     public RulerView(Context ctx) {
         super(ctx);
-        linePaint.setColor(Color.parseColor(Theme.muted()));
-        linePaint.setStrokeWidth(Theme.dp(ctx, 1));
-        minorPaint.setColor(Color.parseColor(Theme.border()));
-        minorPaint.setStrokeWidth(Theme.dp(ctx, 1));
+        dotPaint.setColor(Color.parseColor(Theme.muted()));
+        dotPaint.setStyle(Paint.Style.FILL);
         textPaint.setColor(Color.parseColor(Theme.muted()));
         textPaint.setTextSize(Theme.dp(ctx, 10));
         textPaint.setTypeface(Typeface.MONOSPACE);
@@ -38,19 +35,28 @@ public class RulerView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        int h = getHeight();
+        float cy = getHeight() * 0.5f;
+        float textY = cy + Theme.dp(getContext(), 3);
+        float dotR = Theme.dp(getContext(), 1);
         int totalSec = (int) Math.ceil(totalDurationSec) + 1;
-        float stepSec = pixelsPerSecond < 45f ? 2.0f : 1.0f;
+        float stepSec = pixelsPerSecond < 45f ? 2.0f : (pixelsPerSecond > 160f ? 0.5f : 1.0f);
+
         for (float s = 0f; s <= totalSec; s += stepSec) {
             float x = s * pixelsPerSecond;
-            canvas.drawLine(x, h * 0.55f, x, h, linePaint);
-            if (pixelsPerSecond >= 60f && s + stepSec * 0.5f <= totalSec) {
-                float mx = (s + stepSec * 0.5f) * pixelsPerSecond;
-                canvas.drawLine(mx, h * 0.75f, mx, h, minorPaint);
+            String label;
+            if (stepSec < 1.0f && Math.abs(s - Math.round(s)) > 0.01f) {
+                int f = Math.round((s - (float) Math.floor(s)) * 30f);
+                label = f + "f";
+            } else {
+                int secInt = Math.round(s);
+                label = String.format(Locale.US, "%02d:%02d", secInt / 60, secInt % 60);
             }
-            int secInt = Math.round(s);
-            String label = String.format(Locale.US, "%02d:%02d", secInt / 60, secInt % 60);
-            canvas.drawText(label, x + Theme.dp(getContext(), 3), h * 0.45f, textPaint);
+            canvas.drawText(label, x, textY, textPaint);
+
+            if (s + stepSec <= totalSec) {
+                float midX = (s + stepSec * 0.5f) * pixelsPerSecond + Theme.dp(getContext(), 14);
+                canvas.drawCircle(midX, cy, dotR, dotPaint);
+            }
         }
     }
 }
