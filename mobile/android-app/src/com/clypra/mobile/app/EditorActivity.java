@@ -130,6 +130,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Theme.isDark = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getBoolean("dark_mode", true);
         super.onCreate(savedInstanceState);
 
         selectedAspect = getIntent() != null ? getIntent().getStringExtra("aspectRatio") : "9:16";
@@ -156,7 +157,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0D0F14"));
+        root.setBackgroundColor(Color.parseColor(Theme.bg()));
         root.setPadding(0, dp(0), 0, 0);
 
         // 1. Top Bar (56dp)
@@ -170,7 +171,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView backBtn = new TextView(this);
         backBtn.setText("\u2039");
-        backBtn.setTextColor(Color.parseColor("#E8EAF0"));
+        backBtn.setTextColor(Color.parseColor(Theme.fg()));
         backBtn.setTextSize(26f);
         backBtn.setGravity(Gravity.CENTER);
         backBtn.setOnClickListener(v -> finish());
@@ -178,14 +179,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView title = new TextView(this);
         title.setText("Untitled project");
-        title.setTextColor(Color.parseColor("#E8EAF0"));
+        title.setTextColor(Color.parseColor(Theme.fg()));
         title.setTextSize(15f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         topBar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView diagBtn = new TextView(this);
         diagBtn.setText("\u223F");
-        diagBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        diagBtn.setTextColor(Color.parseColor(Theme.muted()));
         diagBtn.setTextSize(18f);
         diagBtn.setGravity(Gravity.CENTER);
         diagBtn.setOnClickListener(v -> showDiagnosticsDialog());
@@ -197,7 +198,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         exportBtn.setTextSize(14f);
         exportBtn.setTypeface(Typeface.DEFAULT_BOLD);
         exportBtn.setGravity(Gravity.CENTER);
-        exportBtn.setBackground(roundedRect("#5B8CFF", null, 6));
+        exportBtn.setBackground(roundedRect(Theme.accent(), null, 6));
         exportBtn.setPadding(dp(14), 0, dp(14), 0);
         exportBtn.setOnClickListener(v -> showExportDialog());
         topBar.addView(exportBtn, new LinearLayout.LayoutParams(
@@ -232,7 +233,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         textPreviewLabel.setTextSize(22f);
         textPreviewLabel.setTypeface(Typeface.DEFAULT_BOLD);
         textPreviewLabel.setGravity(Gravity.CENTER);
-        textPreviewLabel.setBackground(roundedRect("#1F2430", "#9AA3B5", 4));
+        textPreviewLabel.setBackground(roundedRect("#1F2430", Theme.muted(), 4));
         textPreviewLabel.setPadding(dp(24), dp(10), dp(24), dp(10));
         textPreviewOverlay.addView(textPreviewLabel, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
@@ -265,14 +266,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         LinearLayout leftWrap = new LinearLayout(this);
         leftWrap.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         ImageView fullBtn = new ImageView(this);
-        fullBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 0));
+        fullBtn.setImageDrawable(Theme.transportIcon(this, Theme.fg(), 0));
         fullBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         fullBtn.setOnClickListener(v -> toggleFullscreen());
         leftWrap.addView(fullBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
         transport.addView(leftWrap, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         playPauseBtn = new ImageView(this);
-        playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 1));
+        playPauseBtn.setImageDrawable(Theme.transportIcon(this, Theme.fg(), 1));
         playPauseBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         playPauseBtn.setOnClickListener(v -> togglePlayback());
         transport.addView(playPauseBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
@@ -280,13 +281,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         LinearLayout rightWrap = new LinearLayout(this);
         rightWrap.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         undoBtn = new ImageView(this);
-        undoBtn.setImageDrawable(Theme.transportIcon(this, "#788991", 3));
+        undoBtn.setImageDrawable(Theme.transportIcon(this, Theme.muted(), 3));
         undoBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         undoBtn.setOnClickListener(v -> performUndo());
         rightWrap.addView(undoBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
         redoBtn = new ImageView(this);
-        redoBtn.setImageDrawable(Theme.transportIcon(this, "#788991", 4));
+        redoBtn.setImageDrawable(Theme.transportIcon(this, Theme.muted(), 4));
         redoBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         redoBtn.setOnClickListener(v -> performRedo());
         rightWrap.addView(redoBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
@@ -307,7 +308,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         // 5. Scrollable Bottom Toolbar
         tbTopBorder = new View(this);
-        tbTopBorder.setBackgroundColor(Color.parseColor("#2A3140"));
+        tbTopBorder.setBackgroundColor(Color.parseColor(Theme.border()));
         root.addView(tbTopBorder, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
@@ -320,45 +321,45 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         defaultToolbar.setOrientation(LinearLayout.HORIZONTAL);
         defaultToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
 
-        defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("T", "Text", v -> showAddTextSheet(true), "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("\u263A", "Stickers", null, "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker(), "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("\u2726", "Effects", null, "#E8EAF0"));
-        defaultToolbar.addView(makeToolItem("\u2261", "Captions", null, "#E8EAF0"));
+        defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem("T", "Text", v -> showAddTextSheet(true), Theme.fg()));
+        defaultToolbar.addView(makeToolItem("\u263A", "Stickers", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker(), Theme.fg()));
+        defaultToolbar.addView(makeToolItem("\u2726", "Effects", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem("\u2261", "Captions", null, Theme.fg()));
 
         clipToolbar = new LinearLayout(this);
         clipToolbar.setOrientation(LinearLayout.HORIZONTAL);
         clipToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
         clipToolbar.setVisibility(View.GONE);
 
-        clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), "#E8EAF0"));
+        clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), Theme.fg()));
         clipToolbar.addView(makeToolItem("\u2702", "Split", v -> {
             currentFrame = Math.min(Math.max(1, totalFrames) - 1, currentFrame + 15);
             updatePlayheadPosition();
             renderCurrentFrame();
-        }, "#E8EAF0"));
+        }, Theme.fg()));
         clipToolbar.addView(makeToolItem("\u23F1", "Speed", v -> {
             pushUndo();
             playbackSpeed = playbackSpeed == 1.0f ? 1.5f : (playbackSpeed == 1.5f ? 2.0f : (playbackSpeed == 2.0f ? 0.5f : 1.0f));
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + " (" + playbackSpeed + "x)");
             }
-        }, "#E8EAF0"));
+        }, Theme.fg()));
         clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", v -> {
             pushUndo();
             isMuted = !isMuted;
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + (isMuted ? " (Muted)" : ""));
             }
-        }, "#E8EAF0"));
+        }, Theme.fg()));
         clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", v -> {
             if (clipBadgeView != null) {
                 pushUndo();
             clipBadgeView.setText(currentVideoName + " x2");
             }
-        }, "#E8EAF0"));
+        }, Theme.fg()));
         clipToolbar.addView(makeToolItem("\u2715", "Delete", v -> {
             pushUndo();
             currentVideoPath = "";
@@ -404,7 +405,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView iconTv = new TextView(this);
         iconTv.setText(icon);
-        iconTv.setTextColor(Color.parseColor("#9AA3B5"));
+        iconTv.setTextColor(Color.parseColor(Theme.muted()));
         iconTv.setTextSize(15f);
         iconTv.setGravity(Gravity.CENTER);
         row.addView(iconTv, new LinearLayout.LayoutParams(dp(40), dp(52)));
@@ -442,7 +443,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private LinearLayout buildAddTextSheet() {
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(roundedRect("#141821", "#2A3140", 20));
+        sheet.setBackground(roundedRect(Theme.card(), Theme.border(), 20));
         sheet.setPadding(dp(18), dp(10), dp(18), dp(20));
 
         // Drag handle
@@ -463,7 +464,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         TextView closeBtn = new TextView(this);
         closeBtn.setText("\u2715");
-        closeBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        closeBtn.setTextColor(Color.parseColor(Theme.muted()));
         closeBtn.setTextSize(18f);
         closeBtn.setPadding(dp(8), dp(4), dp(4), dp(4));
         closeBtn.setOnClickListener(v -> showAddTextSheet(false));
@@ -473,7 +474,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // Text input
         TextView textLbl = new TextView(this);
         textLbl.setText("Text");
-        textLbl.setTextColor(Color.parseColor("#9AA3B5"));
+        textLbl.setTextColor(Color.parseColor(Theme.muted()));
         textLbl.setTextSize(12f);
         LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -486,7 +487,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         textInput.setText("Your text");
         textInput.setTextColor(Color.WHITE);
         textInput.setTextSize(15f);
-        textInput.setBackground(roundedRect("#0D0F14", "#2A3140", 10));
+        textInput.setBackground(roundedRect(Theme.bg(), Theme.border(), 10));
         textInput.setPadding(dp(14), dp(12), dp(14), dp(12));
         textInput.addTextChangedListener(this);
         sheet.addView(textInput);
@@ -494,7 +495,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // Style grid (3x2)
         TextView styleLbl = new TextView(this);
         styleLbl.setText("Style");
-        styleLbl.setTextColor(Color.parseColor("#9AA3B5"));
+        styleLbl.setTextColor(Color.parseColor(Theme.muted()));
         styleLbl.setTextSize(12f);
         LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -507,7 +508,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         row1.setOrientation(LinearLayout.HORIZONTAL);
         row1.addView(makeStyleCard("Plain", "#FFFFFF", true));
         row1.addView(makeStyleCard("Bold", "#FACC15", false));
-        row1.addView(makeStyleCard("Outline", "#E8EAF0", false));
+        row1.addView(makeStyleCard("Outline", Theme.fg(), false));
         sheet.addView(row1);
 
         LinearLayout row2 = new LinearLayout(this);
@@ -528,7 +529,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         addBtn.setTextSize(15f);
         addBtn.setTypeface(Typeface.DEFAULT_BOLD);
         addBtn.setGravity(Gravity.CENTER);
-        addBtn.setBackground(roundedRect("#5B8CFF", null, 12));
+        addBtn.setBackground(roundedRect(Theme.accent(), null, 12));
         addBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
         addBtn.setOnClickListener(v -> {
             String txt = textInput != null ? textInput.getText().toString().trim() : "";
@@ -591,8 +592,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         tv.setText(label);
         tv.setTextSize(13f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(Color.parseColor(active ? "#0B1020" : "#E8EAF0"));
-        tv.setBackground(roundedRect(active ? "#5B8CFF" : "#1B202C", active ? null : "#2A3140", 16));
+        tv.setTextColor(Color.parseColor(active ? "#0B1020" : Theme.fg()));
+        tv.setBackground(roundedRect(active ? Theme.accent() : Theme.cardRaised(), active ? null : Theme.border(), 16));
         tv.setPadding(dp(16), dp(8), dp(16), dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -606,7 +607,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
-        card.setBackground(roundedRect("#0D0F14", selected ? "#5B8CFF" : "#2A3140", 10));
+        card.setBackground(roundedRect(Theme.bg(), selected ? Theme.accent() : Theme.border(), 10));
         card.setPadding(dp(8), dp(12), dp(8), dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.rightMargin = dp(6);
@@ -621,7 +622,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView lb = new TextView(this);
         lb.setText(label);
-        lb.setTextColor(Color.parseColor("#9AA3B5"));
+        lb.setTextColor(Color.parseColor(Theme.muted()));
         lb.setTextSize(11f);
         card.addView(lb);
         return card;
@@ -703,8 +704,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         String cur = String.format(Locale.US, "00:%05.2f", sec);
         String full = cur + " / " + String.format(Locale.US, "00:%05.2f", totalDurationSec);
         SpannableString ss = new SpannableString(full);
-        ss.setSpan(new ForegroundColorSpan(Color.parseColor("#E8EAF0")), 0, cur.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ss.setSpan(new ForegroundColorSpan(Color.parseColor("#9AA3B5")), cur.length(), full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(Color.parseColor(Theme.fg())), 0, cur.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(Color.parseColor(Theme.muted())), cur.length(), full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         timecodeView.setText(ss);
     }
 
@@ -775,10 +776,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void updateUndoRedoIcons() {
         if (undoBtn != null) {
-            undoBtn.setImageDrawable(Theme.transportIcon(this, undoStack.isEmpty() ? "#788991" : "#E8EAF0", 3));
+            undoBtn.setImageDrawable(Theme.transportIcon(this, undoStack.isEmpty() ? Theme.muted() : Theme.fg(), 3));
         }
         if (redoBtn != null) {
-            redoBtn.setImageDrawable(Theme.transportIcon(this, redoStack.isEmpty() ? "#788991" : "#E8EAF0", 4));
+            redoBtn.setImageDrawable(Theme.transportIcon(this, redoStack.isEmpty() ? Theme.muted() : Theme.fg(), 4));
         }
     }
 
@@ -798,7 +799,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 return;
             }
             isPlaying = true;
-            playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 2));
+            playPauseBtn.setImageDrawable(Theme.transportIcon(this, Theme.fg(), 2));
             startHardwarePlayback();
         }
     }
@@ -830,7 +831,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void pausePlayback() {
         isPlaying = false;
-        playPauseBtn.setImageDrawable(Theme.transportIcon(this, "#E8EAF0", 1));
+        playPauseBtn.setImageDrawable(Theme.transportIcon(this, Theme.fg(), 1));
         mainHandler.removeCallbacks(this);
         if (mediaPlayer != null) {
             try {

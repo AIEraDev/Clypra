@@ -20,11 +20,11 @@ public class RulerView extends View {
 
     public RulerView(Context ctx) {
         super(ctx);
-        linePaint.setColor(Color.parseColor("#53636d"));
+        linePaint.setColor(Color.parseColor(Theme.muted()));
         linePaint.setStrokeWidth(Theme.dp(ctx, 1));
-        minorPaint.setColor(Color.parseColor("#2d3a43"));
+        minorPaint.setColor(Color.parseColor(Theme.border()));
         minorPaint.setStrokeWidth(Theme.dp(ctx, 1));
-        textPaint.setColor(Color.parseColor("#84949d"));
+        textPaint.setColor(Color.parseColor(Theme.muted()));
         textPaint.setTextSize(Theme.dp(ctx, 10));
         textPaint.setTypeface(Typeface.MONOSPACE);
     }

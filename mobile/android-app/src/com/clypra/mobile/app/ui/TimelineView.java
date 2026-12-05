@@ -46,7 +46,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
     public TimelineView(Context ctx) {
         super(ctx);
-        setBackgroundColor(Color.parseColor("#0D0F14"));
+        setBackgroundColor(Color.parseColor(Theme.bg()));
 
         scaleDetector = new ScaleGestureDetector(ctx, this);
 
@@ -74,8 +74,8 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         timecodeView = new TextView(ctx);
         timecodeView.setTypeface(Theme.mono());
         timecodeView.setTextSize(10f);
-        timecodeView.setTextColor(Color.parseColor("#E8EAF0"));
-        timecodeView.setBackgroundColor(Color.parseColor("#CC0D0F14"));
+        timecodeView.setTextColor(Color.parseColor(Theme.fg()));
+        timecodeView.setBackgroundColor(Color.parseColor(Theme.isDark ? "#CC0D0F14" : "#CCF4F6F8"));
         timecodeView.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 4), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
         timecodeView.setText("00:00.00 / 00:00.00");
         stickyRulerHost.addView(timecodeView, new FrameLayout.LayoutParams(
@@ -150,15 +150,15 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         // Sticky Left Controls Column (stays pinned at left edge, never overflows off-screen)
         LinearLayout stickyLeftCol = new LinearLayout(ctx);
         stickyLeftCol.setOrientation(LinearLayout.VERTICAL);
-        stickyLeftCol.setBackgroundColor(Color.parseColor("#E60D0F14"));
+        stickyLeftCol.setBackgroundColor(Color.parseColor(Theme.isDark ? "#E60D0F14" : "#E6F4F6F8"));
         stickyLeftCol.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 7), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
 
         final TextView muteBtn = new TextView(ctx);
         muteBtn.setText("Mute");
-        muteBtn.setTextColor(Color.parseColor("#9AA3B5"));
+        muteBtn.setTextColor(Color.parseColor(Theme.muted()));
         muteBtn.setTextSize(10f);
         muteBtn.setGravity(Gravity.CENTER);
-        muteBtn.setBackground(Theme.roundedRect(ctx, "#1A2028", "#27313b", 6));
+        muteBtn.setBackground(Theme.roundedRect(ctx, Theme.cardRaised(), Theme.border(), 6));
         muteBtn.setOnClickListener(v -> {
             isMuted = !isMuted;
             muteBtn.setText(isMuted ? "Muted" : "Mute");
@@ -205,7 +205,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
         // 3. Center-Pinned White Playhead
         View playhead = new View(ctx);
-        playhead.setBackgroundColor(Color.WHITE);
+        playhead.setBackgroundColor(Color.parseColor(Theme.fg()));
         FrameLayout.LayoutParams phLp = new FrameLayout.LayoutParams(Theme.dp(ctx, 2), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
         phLp.topMargin = Theme.dp(ctx, 22);
         addView(playhead, phLp);
