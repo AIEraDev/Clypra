@@ -8,14 +8,19 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.InputStream;
+
+import com.clypra.mobile.app.ui.Theme;
 
 public class HomeActivity extends Activity {
     private static final String BG = "#0b0e12";
@@ -51,8 +56,10 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        Theme.isDark = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getBoolean("dark_mode", true);
+
         ScrollView rootScroll = new ScrollView(this);
-        rootScroll.setBackgroundColor(Color.parseColor(BG));
+        rootScroll.setBackgroundColor(Color.parseColor(Theme.bg()));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -74,15 +81,47 @@ public class HomeActivity extends Activity {
         header.addView(logoView, new LinearLayout.LayoutParams(dp(40), dp(40)));
         header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView searchBtn = makeIconPill("\uD83D\uDD0D");
+        ImageView searchBtn = new ImageView(this);
+        searchBtn.setImageDrawable(Theme.searchIcon(this));
+        searchBtn.setBackground(roundedRect(Theme.card(), Theme.border(), 12));
+        searchBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         sbLp.rightMargin = dp(8);
         header.addView(searchBtn, sbLp);
 
-        TextView themeBtn = makeIconPill("\u2600");
+        ImageView themeBtn = new ImageView(this);
+        themeBtn.setImageDrawable(Theme.themeIcon(this));
+        themeBtn.setBackground(roundedRect(Theme.card(), Theme.border(), 12));
+        themeBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        themeBtn.setOnClickListener(v -> {
+            Theme.isDark = !Theme.isDark;
+            getSharedPreferences("clypra_prefs", MODE_PRIVATE).edit().putBoolean("dark_mode", Theme.isDark).apply();
+            recreate();
+        });
         header.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         root.addView(header);
+
+        final EditText searchInput = new EditText(this);
+        searchInput.setHint("Search recent projects...");
+        searchInput.setHintTextColor(Color.parseColor(Theme.muted()));
+        searchInput.setTextColor(Color.parseColor(Theme.fg()));
+        searchInput.setTextSize(14f);
+        searchInput.setBackground(roundedRect(Theme.card(), Theme.border(), 12));
+        searchInput.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchInput.setVisibility(View.GONE);
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        siLp.bottomMargin = dp(12);
+        root.addView(searchInput, siLp);
+        searchBtn.setOnClickListener(v -> {
+            boolean show = searchInput.getVisibility() != View.VISIBLE;
+            searchInput.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) {
+                searchInput.setText("");
+            }
+        });
 
         // 2. Hero Card: "Start a new project"
         LinearLayout heroCard = new LinearLayout(this);

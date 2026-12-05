@@ -1,7 +1,12 @@
 package com.clypra.mobile.app.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 
@@ -20,6 +25,69 @@ public final class Theme {
     public static final String ACCENT_FG = "#0b0e12";
     public static final String DESTRUCTIVE = "#e26061";
     public static final String SUCCESS = "#4FB39A";
+
+    public static boolean isDark = true;
+
+    public static String bg() { return isDark ? BG : "#f4f6f8"; }
+    public static String card() { return isDark ? CARD : "#ffffff"; }
+    public static String cardRaised() { return isDark ? CARD_RAISED : "#e8ecf0"; }
+    public static String border() { return isDark ? BORDER : "#d0d8e0"; }
+    public static String fg() { return isDark ? FG : "#0b0e12"; }
+    public static String muted() { return isDark ? MUTED : "#53636d"; }
+    public static String accent() { return isDark ? ACCENT : "#2a7d99"; }
+
+    public static Drawable searchIcon(final Context ctx) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(fg()));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                int w = getBounds().width();
+                int h = getBounds().height();
+                float cx = w * 0.44f;
+                float cy = h * 0.44f;
+                float r = Math.min(w, h) * 0.24f;
+                canvas.drawCircle(cx, cy, r, p);
+                canvas.drawLine(cx + r * 0.72f, cy + r * 0.72f, w * 0.78f, h * 0.78f, p);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    public static Drawable themeIcon(final Context ctx) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(fg()));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                int w = getBounds().width();
+                int h = getBounds().height();
+                float cx = w * 0.5f;
+                float cy = h * 0.5f;
+                float r = Math.min(w, h) * 0.18f;
+                canvas.drawCircle(cx, cy, r, p);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0;
+                    float x1 = cx + (float) Math.cos(a) * (r * 1.45f);
+                    float y1 = cy + (float) Math.sin(a) * (r * 1.45f);
+                    float x2 = cx + (float) Math.cos(a) * (r * 1.95f);
+                    float y2 = cy + (float) Math.sin(a) * (r * 1.95f);
+                    canvas.drawLine(x1, y1, x2, y2, p);
+                }
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
 
     private Theme() {}
 
