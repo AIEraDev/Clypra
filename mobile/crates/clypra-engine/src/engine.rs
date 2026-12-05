@@ -817,7 +817,7 @@ impl Engine {
                                 .best(ffmpeg_next::media::Type::Video)
                                 .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<u32>().ok()))
                         })
-                        .unwrap_or(0);
+                        .unwrap_or(layer.rotation.round() as u32);
                     layer_textures.push(DecodedLayerView {
                         view: tex.create_view(&wgpu::TextureViewDescriptor::default()),
                         opacity: layer.opacity,

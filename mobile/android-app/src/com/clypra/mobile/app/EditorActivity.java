@@ -79,6 +79,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private String selectedAspect = "9:16";
     private int canvasW = 720;
     private int canvasH = 1280;
+    private int videoRotationDeg = 0;
     private float videoAspect = 9f / 16f;
     private int currentFrame = 0;
     private long generation = 1L;
@@ -954,6 +955,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "\"videoPath\":\"" + escaped + "\","
             + "\"sourceTime\":{\"frameIndex\":" + frameIndex + ",\"ticks\":" + ticks + ",\"timescale\":1000000},"
             + "\"x\":0.0,\"y\":0.0,\"width\":" + canvasW + ".0,\"height\":" + canvasH + ".0,"
+            + "\"rotation\":" + videoRotationDeg + ".0,"
             + "\"opacity\":1.0,\"zIndex\":0,\"blendMode\":\"normal\""
             + "}]";
         return "{"
@@ -1024,6 +1026,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             int w = wStr != null ? Integer.parseInt(wStr) : 1280;
             int h = hStr != null ? Integer.parseInt(hStr) : 720;
             int rot = rStr != null ? Integer.parseInt(rStr) : 0;
+            videoRotationDeg = rot;
             if (rot == 90 || rot == 270) {
                 int tmp = w;
                 w = h;
