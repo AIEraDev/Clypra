@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher {
     private static final int PICK_VIDEO_REQ = 1001;
     private static final int FPS = 30;
-    private static final int TOTAL_FRAMES = 150; // 5.0s @ 30fps
+    private int totalFrames = 150; private double totalDurationSec = 0.0;
 
     private final ClypraEngine engine = new ClypraEngine();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -107,7 +107,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (!isPlaying) {
             return;
         }
-        currentFrame = (currentFrame + 1) % TOTAL_FRAMES;
+        currentFrame = (currentFrame + 1) % Math.max(1, totalFrames);
         updatePlayheadPosition();
         renderCurrentFrame();
         mainHandler.postDelayed(this, Math.max(16L, Math.round(33.0 / playbackSpeed)));
@@ -463,7 +463,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), "#E8EAF0"));
         clipToolbar.addView(makeToolItem("\u2702", "Split", v -> {
-            currentFrame = Math.min(TOTAL_FRAMES - 1, currentFrame + 15);
+            currentFrame = Math.min(Math.max(1, totalFrames) - 1, currentFrame + 15);
             updatePlayheadPosition();
             renderCurrentFrame();
         }, "#E8EAF0"));
@@ -791,7 +791,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private void updatePlayheadPosition() {
         int trackLeft = dp(40);
         int trackW = Math.max(1, timelineArea.getWidth() - trackLeft);
-        float ratio = (float) currentFrame / (float) (TOTAL_FRAMES - 1);
+        float ratio = (float) currentFrame / (float) (Math.max(1, totalFrames) - 1);
         int x = trackLeft + Math.round(ratio * trackW);
 
         FrameLayout.LayoutParams lineLp = (FrameLayout.LayoutParams) playheadLine.getLayoutParams();
@@ -805,7 +805,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void updateTimecodeText(double sec) {
         String cur = String.format(Locale.US, "00:%05.2f", sec);
-        String full = cur + " / 00:05.00";
+        String full = cur + " / " + String.format(Locale.US, "00:%05.2f", totalDurationSec);
         SpannableString ss = new SpannableString(full);
         ss.setSpan(new ForegroundColorSpan(Color.parseColor("#E8EAF0")), 0, cur.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         ss.setSpan(new ForegroundColorSpan(Color.parseColor("#9AA3B5")), cur.length(), full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1023,6 +1023,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             String wStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
             String hStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
             String rStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            String dStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (dStr != null) { long ms = Long.parseLong(dStr); totalDurationSec = Math.max(0.0, ms / 1000.0); totalFrames = Math.max(1, (int) Math.round(totalDurationSec * FPS)); }
             int w = wStr != null ? Integer.parseInt(wStr) : 1280;
             int h = hStr != null ? Integer.parseInt(hStr) : 720;
             int rot = rStr != null ? Integer.parseInt(rStr) : 0;

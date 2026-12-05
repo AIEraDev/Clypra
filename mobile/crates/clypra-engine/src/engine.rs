@@ -481,7 +481,7 @@ impl Engine {
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
                 transform: LayerTransform {
-                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
                     ..LayerTransform::default()
                 },
                 crop: CropMargins::default(),
@@ -688,7 +688,7 @@ impl Engine {
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
                 transform: LayerTransform {
-                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
                     ..LayerTransform::default()
                 },
                 crop: CropMargins::default(),
@@ -709,7 +709,7 @@ impl Engine {
             .map(|(view, opacity, z_index)| CompositeLayer {
                 texture_view: view,
                 transform: LayerTransform {
-                    rotation_rad: (layer.rotation_deg as f32).to_radians(),
+                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
                     ..LayerTransform::default()
                 },
                 crop: CropMargins::default(),
