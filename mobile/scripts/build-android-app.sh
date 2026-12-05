@@ -43,6 +43,8 @@ echo "==> Compiling Java sources..."
 javac --release 11 -g:none \
   -classpath "$PLATFORM_JAR" \
   -d "$OUT_DIR/classes" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/Theme.java" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/UiComponents.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ClypraEngine.java" \
   "$APP_DIR/src/com/clypra/mobile/app/HomeActivity.java" \
   "$APP_DIR/src/com/clypra/mobile/app/EditorActivity.java"
