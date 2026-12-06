@@ -19,6 +19,45 @@ pub use pipeline::*;
 pub(crate) use session::*;
 pub use types::*;
 
+const MAX_CAPTURED_STDERR_BYTES: usize = 64 * 1024;
+
+/// Drain child stdout and stderr concurrently while FFmpeg runs so OS pipe
+/// buffers (64 KB on macOS) cannot fill up and deadlock `stdin.write_all`.
+pub(crate) fn spawn_pipe_drainers(
+    child: &mut tokio::process::Child,
+) -> (
+    Option<tokio::task::JoinHandle<()>>,
+    Option<tokio::task::JoinHandle<String>>,
+) {
+    let stdout_task = child.stdout.take().map(|mut stdout| {
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut stdout, &mut tokio::io::sink()).await;
+        })
+    });
+
+    let stderr_task = child.stderr.take().map(|mut stderr| {
+        tokio::spawn(async move {
+            let mut tail: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            loop {
+                match tokio::io::AsyncReadExt::read(&mut stderr, &mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        tail.extend_from_slice(&buf[..n]);
+                        if tail.len() > MAX_CAPTURED_STDERR_BYTES {
+                            let excess = tail.len() - MAX_CAPTURED_STDERR_BYTES;
+                            tail.drain(..excess);
+                        }
+                    }
+                }
+            }
+            String::from_utf8_lossy(&tail).into_owned()
+        })
+    });
+
+    (stdout_task, stderr_task)
+}
+
 /// Start a video export session.
 ///
 /// Returns a session ID that can be used to write frames and finalize.
@@ -169,10 +208,14 @@ pub async fn start_video_export(
         }
     };
 
+    let (stdout_drain_task, stderr_drain_task) = spawn_pipe_drainers(&mut child);
+
     // Create session
     let session = ExportSession {
         process: Some(child),
         stdin: Some(stdin),
+        stdout_drain_task,
+        stderr_drain_task,
         current_frame: 0,
         total_frames: config.total_frames,
         start_time: std::time::Instant::now(),
@@ -819,26 +862,43 @@ pub async fn finalize_video_export(session_id: String) -> Result<ExportTimings, 
     let _ = session.stdin.take();
     let finalize_start = std::time::Instant::now();
 
-    let process = session
+    let mut process = session
         .process
         .take()
         .ok_or_else(|| "Export process has already been finalized or cancelled".to_string())?;
+    let stdout_drain_task = session.stdout_drain_task.take();
+    let stderr_drain_task = session.stderr_drain_task.take();
 
-    // Wait for FFmpeg to finish
-    let output = match process.wait_with_output().await {
-        Ok(output) => output,
+    // Wait for FFmpeg to finish while pipe drainers consume stdout/stderr
+    let status = match process.wait().await {
+        Ok(status) => status,
         Err(error) => {
+            if let Some(handle) = stdout_drain_task {
+                handle.abort();
+            }
+            if let Some(handle) = stderr_drain_task {
+                handle.abort();
+            }
             let _ = tokio::fs::remove_file(&temp_output_path).await;
             super::native_export::release_export_slot();
             return Err(format!("Failed to wait for FFmpeg: {}", error));
         }
     };
 
+    if let Some(handle) = stdout_drain_task {
+        let _ = handle.await;
+    }
+    let stderr = if let Some(handle) = stderr_drain_task {
+        handle.await.unwrap_or_default()
+    } else {
+        String::new()
+    };
+
     let ffmpeg_finalize_ms = finalize_start.elapsed().as_secs_f64() * 1000.0;
     let total_export_ms = start_time.elapsed().as_secs_f64() * 1000.0;
     super::native_export::release_export_slot();
 
-    if output.status.success() {
+    if status.success() {
         // Atomic commit (with EXDEV cross-filesystem fallback)
         if let Err(e) = atomic_or_copy_commit(&temp_output_path, &final_output_path).await {
             let _ = tokio::fs::remove_file(&temp_output_path).await;
@@ -863,7 +923,6 @@ pub async fn finalize_video_export(session_id: String) -> Result<ExportTimings, 
         })
     } else {
         let _ = tokio::fs::remove_file(&temp_output_path).await;
-        let stderr = String::from_utf8_lossy(&output.stderr);
         log::debug!(
             "[finalize_video_export] Session {} failed:\n{}",
             session_id,
@@ -894,6 +953,8 @@ pub async fn cancel_video_export(session_id: String) -> Result<(), String> {
     let _ = session.stdin.take();
 
     let process = session.process.take();
+    let stdout_drain_task = session.stdout_drain_task.take();
+    let stderr_drain_task = session.stderr_drain_task.take();
     let temp_output_path = session.temp_output_path.clone();
     let current_frame = session.current_frame;
 
@@ -908,6 +969,13 @@ pub async fn cancel_video_export(session_id: String) -> Result<(), String> {
 
         // CRITICAL: Reap child process and drain OS handles (especially on Windows).
         let _ = child.wait().await;
+    }
+
+    if let Some(handle) = stdout_drain_task {
+        handle.abort();
+    }
+    if let Some(handle) = stderr_drain_task {
+        handle.abort();
     }
 
     // Clean up temporary partial file

@@ -13,6 +13,10 @@ pub(crate) struct ExportSession {
     /// Stdin handle for writing frames
     pub(crate) stdin: Option<tokio::process::ChildStdin>,
 
+    /// Background pipe drainers (prevent OS pipe buffer deadlock on long/4K exports)
+    pub(crate) stdout_drain_task: Option<tokio::task::JoinHandle<()>>,
+    pub(crate) stderr_drain_task: Option<tokio::task::JoinHandle<String>>,
+
     /// Current frame count
     pub(crate) current_frame: u32,
 

@@ -101,19 +101,15 @@ interface ExportResult {
 
 function getQualityTierForPreset(presetKey: ExportPreset) {
   if (presetKey.startsWith("720p")) {
-    return QUALITY_TIERS[0]; // 720p
+    return QUALITY_TIERS.find((t) => t.id === "720p") ?? QUALITY_TIERS[0];
   }
-  if (
-    presetKey.startsWith("1080p") ||
-    presetKey.startsWith("prores") ||
-    presetKey.startsWith("webm")
-  ) {
-    return QUALITY_TIERS[1]; // 1080p
+  if (presetKey.startsWith("1080p")) {
+    return QUALITY_TIERS.find((t) => t.id === "1080p") ?? QUALITY_TIERS[1];
   }
-  if (presetKey === "gif-animated") {
-    return { id: "gif", label: "GIF", longEdge: 480 };
+  if (presetKey.startsWith("2k")) {
+    return QUALITY_TIERS.find((t) => t.id === "2k") ?? QUALITY_TIERS[2];
   }
-  return QUALITY_TIERS[2]; // 4k
+  return QUALITY_TIERS.find((t) => t.id === "4k") ?? QUALITY_TIERS[QUALITY_TIERS.length - 1];
 }
 
 // ─── Detail Row ──────────────────────────────────────────────────────────
@@ -384,7 +380,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const handleSelectOutputPath = useCallback(async () => {
     try {
       const { save } = await import("@tauri-apps/plugin-dialog");
-      const ext = selectedPreset.codecValue === "prores" ? "mov" : "mp4";
+      const ext = "mp4";
       const path = await save({
         defaultPath: `${project?.name || "video"}.${ext}`,
         filters: [{ name: "Video", extensions: [ext] }],
