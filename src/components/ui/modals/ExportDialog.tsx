@@ -109,7 +109,10 @@ function getQualityTierForPreset(presetKey: ExportPreset) {
   if (presetKey.startsWith("2k")) {
     return QUALITY_TIERS.find((t) => t.id === "2k") ?? QUALITY_TIERS[2];
   }
-  return QUALITY_TIERS.find((t) => t.id === "4k") ?? QUALITY_TIERS[QUALITY_TIERS.length - 1];
+  return (
+    QUALITY_TIERS.find((t) => t.id === "4k") ??
+    QUALITY_TIERS[QUALITY_TIERS.length - 1]
+  );
 }
 
 // ─── Detail Row ──────────────────────────────────────────────────────────
@@ -749,9 +752,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       title={t("export.video")}
       size="lg"
     >
-      <div className="flex flex-col md:flex-row min-h-[400px]">
+      <div className="flex flex-col md:flex-row h-full min-h-0">
         {/* ─── Left Sidebar: Preset Cards ─────────────────────────── */}
-        <div className="w-full md:w-[200px] shrink-0 border-b md:border-b-0 md:border-r border-border-default/70 p-3 flex flex-row md:flex-col gap-2 overflow-x-auto scrollbar-none items-center md:items-stretch">
+        <div className="w-full md:w-[200px] shrink-0 md:min-h-0 border-b md:border-b-0 md:border-r border-border-default/70 p-3 flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto scrollbar-none items-center md:items-stretch">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-text-muted px-0.5 hidden md:block">
             {t("export.preset")}
           </div>
@@ -777,7 +780,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
           {/* Media Engine status — bottom of sidebar */}
           {!platform.isCapacitor() && (
-            <div className="hidden md:block mt-auto pt-3 border-t border-border">
+            <div className="hidden md:block mt-auto pt-3 border-t border-border shrink-0">
               {ffmpegAvailable === null && (
                 <div className="flex items-center gap-2 px-1">
                   <div className="w-2 h-2 rounded-full bg-text-muted/30 animate-pulse" />
@@ -821,7 +824,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         </div>
 
         {/* ─── Right Panel ────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* ═══ PHASE: Configure ═══ */}
           {phase === "configure" && (
             <>
@@ -1074,7 +1077,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="px-5 py-3 border-t border-border flex items-center justify-end gap-2">
+              <div className="px-5 py-3 border-t border-border flex items-center justify-end gap-2 shrink-0">
                 <Button variant="ghost" onClick={onClose}>
                   {t("common.actions.cancel")}
                 </Button>
@@ -1120,7 +1123,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
           {/* ═══ PHASE: Exporting ═══ */}
           {phase === "exporting" && (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-6">
+              <div className="min-h-full flex flex-col items-center justify-center space-y-6">
               <ProgressRing progress={progress?.progress || 0} />
 
               <div className="w-full max-w-[320px] text-center space-y-3">
@@ -1180,19 +1184,20 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     variant="ghost"
                     size="sm"
                     onClick={handleCancelExport}
-                    className="text-[11px] gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="text-[11px] gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     Cancel Export
                   </Button>
                 </div>
               </div>
+              </div>
             </div>
           )}
 
           {/* ═══ PHASE: Complete ═══ */}
           {phase === "complete" && (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-6 overflow-y-auto">
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-6 space-y-6 overflow-y-auto">
               <SuccessCheck />
 
               <div className="w-full max-w-[360px] text-center space-y-4">
