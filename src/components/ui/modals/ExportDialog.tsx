@@ -1004,7 +1004,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                         variant="ghost"
                         size="sm"
                         onClick={handleSelectOutputPath}
-                        className="shrink-0 text-[12px]"
+                        className="shrink-0 text-[12px] cursor-pointer"
                       >
                         Browse
                       </Button>
@@ -1078,7 +1078,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
               {/* Footer */}
               <div className="px-5 py-3 border-t border-border flex items-center justify-end gap-2 shrink-0">
-                <Button variant="ghost" onClick={onClose}>
+                <Button
+                  variant="ghost"
+                  onClick={onClose}
+                  className="cursor-pointer"
+                >
                   {t("common.actions.cancel")}
                 </Button>
                 {platform.isCapacitor() ? (
@@ -1090,7 +1094,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                         : handleExportProjectFile
                     }
                     disabled={sequenceDuration <= 0}
-                    className="min-w-[150px]"
+                    className="min-w-[150px] cursor-pointer"
                     style={{
                       background:
                         sequenceDuration > 0
@@ -1107,7 +1111,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     variant="default"
                     onClick={() => handleExport(false)}
                     disabled={!canExport}
-                    className="min-w-[100px]"
+                    className="min-w-[100px] cursor-pointer"
                     style={{
                       background: canExport
                         ? "linear-gradient(135deg, var(--color-accent), var(--color-accent-soft))"
@@ -1125,72 +1129,74 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           {phase === "exporting" && (
             <div className="flex-1 min-h-0 overflow-y-auto p-6">
               <div className="min-h-full flex flex-col items-center justify-center space-y-6">
-              <ProgressRing progress={progress?.progress || 0} />
+                <ProgressRing progress={progress?.progress || 0} />
 
-              <div className="w-full max-w-[320px] text-center space-y-3">
-                <h3 className="text-[15px] font-semibold text-text-primary tracking-tight">
-                  Exporting Video…
-                </h3>
+                <div className="w-full max-w-[320px] text-center space-y-3">
+                  <h3 className="text-[15px] font-semibold text-text-primary tracking-tight">
+                    Exporting Video…
+                  </h3>
 
-                {progress && (
-                  <div className="space-y-2">
-                    {progress.status && (
-                      <p className="text-[12px] font-medium text-accent animate-pulse mb-2">
-                        {progress.status}
-                      </p>
-                    )}
-                    {progress.currentFrame !== undefined &&
-                    progress.totalFrames !== undefined ? (
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 p-3 rounded-lg border border-border/40 bg-surface-panel/40 text-[11px]">
-                        <div className="text-left text-text-muted">Frames</div>
-                        <div className="text-right font-medium text-text-primary tabular-nums">
-                          {progress.currentFrame} / {progress.totalFrames}
+                  {progress && (
+                    <div className="space-y-2">
+                      {progress.status && (
+                        <p className="text-[12px] font-medium text-accent animate-pulse mb-2">
+                          {progress.status}
+                        </p>
+                      )}
+                      {progress.currentFrame !== undefined &&
+                      progress.totalFrames !== undefined ? (
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 p-3 rounded-lg border border-border/40 bg-surface-panel/40 text-[11px]">
+                          <div className="text-left text-text-muted">
+                            Frames
+                          </div>
+                          <div className="text-right font-medium text-text-primary tabular-nums">
+                            {progress.currentFrame} / {progress.totalFrames}
+                          </div>
+
+                          {progress.fps !== undefined && (
+                            <>
+                              <div className="text-left text-text-muted">
+                                Speed
+                              </div>
+                              <div className="text-right font-medium text-text-primary tabular-nums">
+                                {progress.fps.toFixed(1)} fps
+                                {progress.rtf !== undefined ? (
+                                  <span className="text-text-muted text-[10px] ml-1.5 font-normal">
+                                    ({progress.rtf.toFixed(2)}x RTF)
+                                  </span>
+                                ) : null}
+                              </div>
+                            </>
+                          )}
+
+                          {progress.etaSeconds !== undefined && (
+                            <>
+                              <div className="text-left text-text-muted">
+                                Time Remaining
+                              </div>
+                              <div className="text-right font-medium text-text-primary tabular-nums">
+                                {formatTime(progress.etaSeconds)}
+                              </div>
+                            </>
+                          )}
                         </div>
+                      ) : null}
+                    </div>
+                  )}
 
-                        {progress.fps !== undefined && (
-                          <>
-                            <div className="text-left text-text-muted">
-                              Speed
-                            </div>
-                            <div className="text-right font-medium text-text-primary tabular-nums">
-                              {progress.fps.toFixed(1)} fps
-                              {progress.rtf !== undefined ? (
-                                <span className="text-text-muted text-[10px] ml-1.5 font-normal">
-                                  ({progress.rtf.toFixed(2)}x RTF)
-                                </span>
-                              ) : null}
-                            </div>
-                          </>
-                        )}
-
-                        {progress.etaSeconds !== undefined && (
-                          <>
-                            <div className="text-left text-text-muted">
-                              Time Remaining
-                            </div>
-                            <div className="text-right font-medium text-text-primary tabular-nums">
-                              {formatTime(progress.etaSeconds)}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    ) : null}
+                  {/* Cancel button during export */}
+                  <div className="pt-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCancelExport}
+                      className="text-[11px] gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Cancel Export
+                    </Button>
                   </div>
-                )}
-
-                {/* FIX (BUG-3): Cancel button during export */}
-                <div className="pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCancelExport}
-                    className="text-[11px] gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Cancel Export
-                  </Button>
                 </div>
-              </div>
               </div>
             </div>
           )}
