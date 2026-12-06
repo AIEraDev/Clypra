@@ -26,17 +26,11 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
   onDetach,
   handleUpdateMultiple,
 }) => {
-  const customization = textClip.customization || {
-    primaryText: textClip.text || "",
-    secondaryText: "",
-    accentText: "",
-    primaryColor: "#ffffff",
-    secondaryColor: "#ffffff",
-    layerColors: {},
-    layerTexts: {},
-    layerFontSizes: {},
-    layerFontWeights: {},
-  };
+  const customization = textClip.customization || {};
+  const resolvedArtifact = React.useMemo(
+    () => resolveTextTemplateArtifact(innerTemplate),
+    [innerTemplate],
+  );
 
   return (
     <div className="space-y-3 pt-1">
@@ -63,7 +57,6 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
             template={innerTemplate!}
             customization={customization}
             onChange={(nextCust) => {
-              const resolvedArtifact = resolveTextTemplateArtifact(innerTemplate);
               const firstNodeId =
                 resolvedArtifact?.document?.nodes?.find((n: any) => n.type === "text")?.id ||
                 innerTemplate?.layers?.find((l: any) => l.kind === "text")?.id ||
@@ -85,9 +78,11 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
                 for (const [nodeId, txt] of Object.entries(nextCust.layerTexts)) {
                   nextControlValues[`text-${nodeId}`] = txt;
                   for (const ctrl of artifactControls) {
+                    const targetNodeId = ctrl?.target?.nodeId ?? ctrl?.targetNodeId;
+                    const targetProp = ctrl?.target?.propertyPath ?? ctrl?.targetProperty;
                     if (
-                      ctrl?.targetNodeId === nodeId &&
-                      (ctrl.type === "text" || ctrl.targetProperty === "text")
+                      targetNodeId === nodeId &&
+                      (ctrl.type === "text" || targetProp === "text")
                     ) {
                       nextControlValues[ctrl.id] = txt;
                     }
@@ -98,9 +93,11 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
                 for (const [nodeId, font] of Object.entries(nextCust.layerFontFamilies)) {
                   nextControlValues[`font-${nodeId}`] = font;
                   for (const ctrl of artifactControls) {
+                    const targetNodeId = ctrl?.target?.nodeId ?? ctrl?.targetNodeId;
+                    const targetProp = ctrl?.target?.propertyPath ?? ctrl?.targetProperty;
                     if (
-                      ctrl?.targetNodeId === nodeId &&
-                      (ctrl.type === "font" || ctrl.targetProperty === "style.fontFamily")
+                      targetNodeId === nodeId &&
+                      (ctrl.type === "font" || targetProp === "style.fontFamily")
                     ) {
                       nextControlValues[ctrl.id] = font;
                     }
@@ -111,9 +108,11 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
                 for (const [nodeId, col] of Object.entries(nextCust.layerColors)) {
                   nextControlValues[`color-${nodeId}`] = col;
                   for (const ctrl of artifactControls) {
+                    const targetNodeId = ctrl?.target?.nodeId ?? ctrl?.targetNodeId;
+                    const targetProp = ctrl?.target?.propertyPath ?? ctrl?.targetProperty;
                     if (
-                      ctrl?.targetNodeId === nodeId &&
-                      (ctrl.type === "color" || ctrl.targetProperty === "style.textColor")
+                      targetNodeId === nodeId &&
+                      (ctrl.type === "color" || targetProp === "style.textColor" || targetProp === "style.fillColor")
                     ) {
                       nextControlValues[ctrl.id] = col;
                     }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Type, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
@@ -23,6 +23,40 @@ interface TemplateLayerItem {
   defaultColor: string;
   defaultFontFamily: string;
 }
+
+const TemplateLayerTextInput = React.memo<{
+  value: string;
+  onChange: (value: string) => void;
+}>(({ value, onChange }) => {
+  const [draft, setDraft] = useState(value);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current || value === draft) {
+      setDraft(value);
+    }
+  }, [value, draft]);
+
+  return (
+    <textarea
+      value={draft}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        if (draft !== value) onChange(draft);
+      }}
+      onChange={(e) => {
+        const nextValue = e.target.value;
+        setDraft(nextValue);
+        onChange(nextValue);
+      }}
+      rows={2}
+      className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary resize-none selectable"
+    />
+  );
+});
 
 export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
   template,
@@ -233,17 +267,11 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                   <label className="text-[11px] text-text-secondary block font-medium">
                     {t("properties.template.textContent")}
                   </label>
-                  <textarea
+                  <TemplateLayerTextInput
                     value={currentText}
-                    onChange={(e) =>
-                      handleLayerTextChange(
-                        layer.id,
-                        e.target.value,
-                        layer.role,
-                      )
+                    onChange={(nextVal) =>
+                      handleLayerTextChange(layer.id, nextVal, layer.role)
                     }
-                    rows={2}
-                    className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary resize-none selectable"
                   />
                 </div>
 
