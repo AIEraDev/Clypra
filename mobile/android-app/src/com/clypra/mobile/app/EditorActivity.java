@@ -163,30 +163,27 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         root.setBackgroundColor(Color.parseColor(Theme.bg()));
         root.setPadding(0, dp(0), 0, 0);
 
-        // 1. Top Bar (56dp)
+        // 1. Top Bar
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(4), 0, dp(12), 0);
+        topBar.setPadding(dp(6), 0, dp(6), 0);
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(45)
         ));
 
         ImageView closeBtn = new ImageView(this);
         closeBtn.setImageDrawable(Theme.closeIcon(this, Theme.fg()));
-        closeBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+        closeBtn.setPadding(dp(5), dp(5), dp(5), dp(5));
         closeBtn.setOnClickListener(v -> finish());
         topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         topBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView addTopBtn = new TextView(this);
-        addTopBtn.setText("+");
-        addTopBtn.setTextColor(Color.parseColor(Theme.fg()));
-        addTopBtn.setTextSize(18f);
-        addTopBtn.setTypeface(Theme.fontBold());
-        addTopBtn.setGravity(Gravity.CENTER);
-        addTopBtn.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
+        ImageView addTopBtn = new ImageView(this);
+        addTopBtn.setImageDrawable(Theme.plusIcon(this, Theme.fg()));
+        addTopBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+        addTopBtn.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 5));
         addTopBtn.setOnClickListener(v -> openVideoPicker());
         LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(dp(32), dp(32));
         abLp.rightMargin = dp(8);
