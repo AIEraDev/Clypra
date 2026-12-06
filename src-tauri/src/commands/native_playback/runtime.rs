@@ -194,7 +194,12 @@ impl NativePlaybackRuntime {
             .checked_div(clock.timescale as u128)
             .and_then(|value| u64::try_from(value).ok())
             .unwrap_or(0);
-        session.seek(frame_index)?;
+        let exact_ticks = (clock.ticks.max(0) as i128)
+            .saturating_mul(crate::native_core::DEFAULT_TIME_SCALE as i128)
+            .checked_div(clock.timescale as i128)
+            .and_then(|value| i64::try_from(value).ok())
+            .unwrap_or(0);
+        session.seek_with_audio_ticks(frame_index, exact_ticks)?;
         let mut state = session.play(clock)?;
         session.set_clock_status(PlaybackClockStatus::Audio);
         state.clock_status = PlaybackClockStatus::Audio;
