@@ -219,4 +219,118 @@ describe("TextTemplateOverlay regression: editing text preserves template stylin
 
     expect((container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Abdulkabir");
   });
+
+  it("hides controls for text nodes explicitly marked editable: false", () => {
+    const artifact = normalizeTextTemplateArtifact({
+      id: "badge-with-static-label",
+      label: "Badge With Static Label",
+      category: "callout",
+      duration: 5,
+      canvas: { width: 1920, height: 1080 },
+      nodes: [
+        {
+          id: "badge-tag",
+          name: "LIVE Badge",
+          type: "text",
+          editable: false,
+          x: 100,
+          y: 100,
+          width: 120,
+          height: 40,
+          text: "LIVE",
+          style: { fontFamily: "Inter Variable", fontSize: 20, textColor: "#FFFFFF" },
+        },
+        {
+          id: "headline",
+          name: "Headline",
+          role: "primary",
+          type: "text",
+          editable: true,
+          x: 100,
+          y: 160,
+          width: 600,
+          height: 60,
+          text: "Breaking News",
+          style: { fontFamily: "Outfit Variable", fontSize: 44, textColor: "#FFFFFF" },
+        },
+      ],
+    });
+
+    const clip: any = instantiateTemplate(artifact as any, {
+      trackId: "t1",
+      startTime: 0,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+    });
+
+    const { container } = render(
+      <TextTemplateOverlay
+        textClip={clip}
+        templateDef={artifact}
+        innerTemplate={artifact}
+        onDetach={vi.fn()}
+        handleUpdateMultiple={vi.fn()}
+      />,
+    );
+
+    const textareas = container.querySelectorAll("textarea");
+    expect(textareas).toHaveLength(1);
+    expect((textareas[0] as HTMLTextAreaElement).value).toBe("Breaking News");
+  });
+
+  it("exposes Fit Policy in UI and updates layerFitPolicies + templateControlValues", () => {
+    const artifact = normalizeTextTemplateArtifact({
+      id: "fit-policy-test",
+      label: "Fit Policy Test",
+      category: "lower-third",
+      duration: 5,
+      canvas: { width: 1920, height: 1080 },
+      nodes: [
+        {
+          id: "headline",
+          name: "Headline",
+          role: "primary",
+          type: "text",
+          editable: true,
+          fitPolicy: "shrink",
+          x: 100,
+          y: 160,
+          width: 600,
+          height: 60,
+          text: "Breaking News",
+          style: { fontFamily: "Outfit Variable", fontSize: 44, textColor: "#FFFFFF" },
+        },
+      ],
+    });
+
+    const clip: any = instantiateTemplate(artifact as any, {
+      trackId: "t1",
+      startTime: 0,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+    });
+
+    const handleUpdateMultiple = vi.fn();
+    const { container } = render(
+      <TextTemplateOverlay
+        textClip={clip}
+        templateDef={artifact}
+        innerTemplate={artifact}
+        onDetach={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+
+    const fitSelect = container.querySelector(
+      'select[aria-label="properties.template.fitPolicy"]',
+    ) as HTMLSelectElement;
+    expect(fitSelect).toBeTruthy();
+    expect(fitSelect.value).toBe("shrink");
+
+    fireEvent.change(fitSelect, { target: { value: "wrap" } });
+    expect(handleUpdateMultiple).toHaveBeenCalledTimes(1);
+    const update = handleUpdateMultiple.mock.calls[0][0];
+    expect(update.customization.layerFitPolicies).toEqual({ headline: "wrap" });
+    expect(update.templateControlValues["fit-headline"]).toBe("wrap");
+  });
 });

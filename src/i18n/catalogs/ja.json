@@ -790,5 +790,10 @@
   "effectsPanel.categoryFun": "Fun",
   "filtersTab.searchPlaceholder": "Search filters...",
   "filtersTab.empty": "No filters available",
-  "transitionsTab.empty": "No transitions available"
+  "transitionsTab.empty": "No transitions available",
+  "properties.template.fitPolicy": "フィット方針",
+  "properties.template.fitPolicy.shrink": "縮小して合わせる",
+  "properties.template.fitPolicy.wrap": "折り返し",
+  "properties.template.fitPolicy.expandPanel": "パネルを拡張",
+  "properties.template.fitPolicy.clip": "クリップ"
 }
