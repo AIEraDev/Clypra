@@ -49,6 +49,7 @@ javac --release 11 -g:none \
   "$APP_DIR/src/com/clypra/mobile/app/ui/Theme.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/UiComponents.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/RulerView.java" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/FilmstripView.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/TimelineView.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ClypraEngine.java" \
   "$APP_DIR/src/com/clypra/mobile/app/HomeActivity.java" \

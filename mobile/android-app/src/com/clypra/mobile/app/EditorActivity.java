@@ -292,7 +292,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // 4. 2D-Scrollable, Pinch-Zoomable TimelineView with Sticky Ruler
         timelineView = new TimelineView(this);
         timelineView.setListener(this);
-        timelineView.setClipInfo(currentVideoName, totalDurationSec, !currentVideoPath.isEmpty());
+        timelineView.setClipInfo(currentVideoPath, currentVideoName, totalDurationSec, !currentVideoPath.isEmpty());
         timelineArea = timelineView;
         root.addView(timelineView, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(176)
@@ -866,7 +866,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                     fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
                 }
                 if (timelineView != null) {
-                    timelineView.setClipInfo(currentVideoName, totalDurationSec, true);
+                    timelineView.setClipInfo(currentVideoPath, currentVideoName, totalDurationSec, true);
                 }
                 saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
                 currentFrame = 0;

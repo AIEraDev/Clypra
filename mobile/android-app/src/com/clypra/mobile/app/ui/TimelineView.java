@@ -37,7 +37,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     private final HorizontalScrollView rulerScroll;
     private final HorizontalScrollView tracksHScroll;
     private final LinearLayout tracksColumn;
-    private final TextView videoClipPill;
+    private final FilmstripView videoClipPill;
     private final TextView textTrackPill;
     private final View leadingSpacerRuler;
     private final View trailingSpacerRuler;
@@ -114,11 +114,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         videoRow.setGravity(Gravity.CENTER_VERTICAL);
         videoRow.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
 
-        videoClipPill = new TextView(ctx);
-        videoClipPill.setTextColor(Color.WHITE);
-        videoClipPill.setTextSize(11f);
-        videoClipPill.setBackground(Theme.roundedRect(ctx, "#28477F", "#33559E", 6));
-        videoClipPill.setPadding(Theme.dp(ctx, 8), Theme.dp(ctx, 6), Theme.dp(ctx, 8), Theme.dp(ctx, 6));
+        videoClipPill = new FilmstripView(ctx);
         videoClipPill.setVisibility(View.INVISIBLE);
         videoClipPill.setOnClickListener(v -> {
             if (listener != null) listener.onClipClicked();
@@ -265,17 +261,15 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         this.listener = l;
     }
 
-    public void setClipInfo(String name, double durationSec, boolean hasClip) {
+    public void setClipInfo(String path, String name, double durationSec, boolean hasClip) {
         this.totalDurationSec = Math.max(1.0, durationSec);
-        videoClipPill.setText(name);
+        videoClipPill.setClip(path, name, durationSec);
         videoClipPill.setVisibility(hasClip ? View.VISIBLE : View.INVISIBLE);
         updateDimensions();
     }
 
     public void setClipSelected(boolean selected) {
-        videoClipPill.setBackground(Theme.roundedRect(
-            getContext(), "#28477F", selected ? "#FFFFFF" : "#33559E", 6
-        ));
+        videoClipPill.setClipSelected(selected);
     }
 
     public void setTextTrackLabel(String text) {
