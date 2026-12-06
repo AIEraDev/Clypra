@@ -209,32 +209,67 @@ public final class Theme {
                 p.setStrokeWidth(dp(ctx, 2));
                 p.setStrokeCap(Paint.Cap.ROUND);
                 p.setStrokeJoin(Paint.Join.ROUND);
-                int w = getBounds().width();
-                int h = getBounds().height();
-                if (kind == 0) { // Edit / Split
-                    canvas.drawLine(w * 0.5f, h * 0.18f, w * 0.5f, h * 0.82f, p);
-                    canvas.drawLine(w * 0.25f, h * 0.30f, w * 0.25f, h * 0.70f, p);
-                    canvas.drawLine(w * 0.75f, h * 0.30f, w * 0.75f, h * 0.70f, p);
-                } else if (kind == 1) { // Audio
-                    canvas.drawLine(w * 0.38f, h * 0.72f, w * 0.38f, h * 0.25f, p);
-                    canvas.drawLine(w * 0.38f, h * 0.25f, w * 0.74f, h * 0.20f, p);
-                    canvas.drawLine(w * 0.74f, h * 0.20f, w * 0.74f, h * 0.65f, p);
-                    canvas.drawCircle(w * 0.30f, h * 0.72f, w * 0.09f, p);
-                    canvas.drawCircle(w * 0.66f, h * 0.65f, w * 0.09f, p);
-                } else if (kind == 2) { // Text
-                    canvas.drawLine(w * 0.22f, h * 0.26f, w * 0.78f, h * 0.26f, p);
-                    canvas.drawLine(w * 0.50f, h * 0.26f, w * 0.50f, h * 0.76f, p);
-                } else if (kind == 3) { // Stickers
-                    canvas.drawCircle(w * 0.50f, h * 0.50f, w * 0.32f, p);
-                    canvas.drawArc(new RectF(w * 0.34f, h * 0.42f, w * 0.66f, h * 0.68f), 15, 150, false, p);
-                } else if (kind == 4) { // Clips / Overlay
-                    canvas.drawRoundRect(new RectF(w * 0.20f, h * 0.24f, w * 0.80f, h * 0.76f), dp(ctx, 2), dp(ctx, 2), p);
-                    canvas.drawLine(w * 0.20f, h * 0.42f, w * 0.80f, h * 0.42f, p);
-                } else { // Effects / Captions
-                    canvas.drawLine(w * 0.50f, h * 0.18f, w * 0.50f, h * 0.82f, p);
-                    canvas.drawLine(w * 0.18f, h * 0.50f, w * 0.82f, h * 0.50f, p);
-                    canvas.drawLine(w * 0.28f, h * 0.28f, w * 0.72f, h * 0.72f, p);
-                    canvas.drawLine(w * 0.72f, h * 0.28f, w * 0.28f, h * 0.72f, p);
+                float sx = getBounds().width() / 24f;
+                float sy = getBounds().height() / 24f;
+                if (kind == 0) { // SplitAtPlayheadIcon
+                    Paint fill = new Paint(p);
+                    fill.setStyle(Paint.Style.FILL);
+                    Path cap = new Path();
+                    cap.moveTo(9 * sx, 3 * sy);
+                    cap.lineTo(15 * sx, 3 * sy);
+                    cap.lineTo(15 * sx, 6 * sy);
+                    cap.lineTo(12 * sx, 8.5f * sy);
+                    cap.lineTo(9 * sx, 6 * sy);
+                    cap.close();
+                    canvas.drawPath(cap, fill);
+                    canvas.drawLine(12 * sx, 9 * sy, 12 * sx, 21 * sy, p);
+                    canvas.drawRoundRect(new RectF(3 * sx, 12 * sy, 8.5f * sx, 19 * sy), 2 * sx, 2 * sy, p);
+                    canvas.drawRoundRect(new RectF(15.5f * sx, 12 * sy, 21 * sx, 19 * sy), 2 * sx, 2 * sy, p);
+                } else if (kind == 1) { // AudioTabIcon (5-bar waveform)
+                    canvas.drawLine(4 * sx, 9 * sy, 4 * sx, 15 * sy, p);
+                    canvas.drawLine(8 * sx, 5 * sy, 8 * sx, 19 * sy, p);
+                    canvas.drawLine(12 * sx, 4 * sy, 12 * sx, 20 * sy, p);
+                    canvas.drawLine(16 * sx, 7 * sy, 16 * sx, 17 * sy, p);
+                    canvas.drawLine(20 * sx, 10 * sy, 20 * sx, 14 * sy, p);
+                } else if (kind == 2) { // TextTabIcon
+                    Path top = new Path();
+                    top.moveTo(5 * sx, 7 * sy);
+                    top.lineTo(5 * sx, 5 * sy);
+                    top.lineTo(19 * sx, 5 * sy);
+                    top.lineTo(19 * sx, 7 * sy);
+                    canvas.drawPath(top, p);
+                    canvas.drawLine(12 * sx, 5 * sy, 12 * sx, 19 * sy, p);
+                    canvas.drawLine(9 * sx, 19 * sy, 15 * sx, 19 * sy, p);
+                } else if (kind == 3) { // StickersTabIcon (sticker sheet + smiley)
+                    canvas.drawRoundRect(new RectF(4 * sx, 4 * sy, 20 * sx, 20 * sy), 3 * sx, 3 * sy, p);
+                    canvas.drawCircle(9.5f * sx, 10 * sy, 0.8f * sx, p);
+                    canvas.drawCircle(14.5f * sx, 10 * sy, 0.8f * sx, p);
+                    canvas.drawArc(new RectF(8.5f * sx, 11 * sy, 15.5f * sx, 16.5f * sy), 15, 150, false, p);
+                } else if (kind == 4) { // ClipsTabIcon
+                    canvas.drawRoundRect(new RectF(3 * sx, 4 * sy, 21 * sx, 20 * sy), 2 * sx, 2 * sy, p);
+                    canvas.drawCircle(9 * sx, 8.5f * sy, 0.6f * sx, p);
+                    canvas.drawCircle(15 * sx, 8.5f * sy, 0.6f * sx, p);
+                    canvas.drawArc(new RectF(8.5f * sx, 9.5f * sy, 15.5f * sx, 16 * sy), 0, 180, true, p);
+                } else if (kind == 5) { // EffectsTabIcon
+                    Path sp = new Path();
+                    sp.moveTo(9 * sx, 6 * sy);
+                    sp.lineTo(10.5f * sx, 10.5f * sy);
+                    sp.lineTo(15 * sx, 12 * sy);
+                    sp.lineTo(10.5f * sx, 13.5f * sy);
+                    sp.lineTo(9 * sx, 18 * sy);
+                    sp.lineTo(7.5f * sx, 13.5f * sy);
+                    sp.lineTo(3 * sx, 12 * sy);
+                    sp.lineTo(7.5f * sx, 10.5f * sy);
+                    sp.close();
+                    canvas.drawPath(sp, p);
+                    canvas.drawLine(18 * sx, 3 * sy, 18 * sx, 7 * sy, p);
+                    canvas.drawLine(16 * sx, 5 * sy, 20 * sx, 5 * sy, p);
+                    canvas.drawLine(18 * sx, 15 * sy, 18 * sx, 19 * sy, p);
+                    canvas.drawLine(16 * sx, 17 * sy, 20 * sx, 17 * sy, p);
+                } else { // CaptionsTabIcon
+                    canvas.drawRoundRect(new RectF(3 * sx, 4 * sy, 21 * sx, 20 * sy), 2 * sx, 2 * sy, p);
+                    canvas.drawLine(7 * sx, 12 * sy, 17 * sx, 12 * sy, p);
+                    canvas.drawLine(9 * sx, 16 * sy, 15 * sx, 16 * sy, p);
                 }
             }
             @Override public void setAlpha(int alpha) {}

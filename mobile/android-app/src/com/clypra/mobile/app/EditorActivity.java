@@ -322,7 +322,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         defaultToolbar.addView(makeToolItem(3, "Stickers", null, Theme.fg()));
         defaultToolbar.addView(makeToolItem(4, "Clips", v -> openVideoPicker(), Theme.fg()));
         defaultToolbar.addView(makeToolItem(5, "Effects", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem(5, "Captions", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(6, "Captions", null, Theme.fg()));
 
         clipToolbar = new LinearLayout(this);
         clipToolbar.setOrientation(LinearLayout.HORIZONTAL);
@@ -637,7 +637,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
+        // item.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
         LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(dp(68), dp(54));
         itemLp.setMargins(dp(2), dp(1), dp(2), dp(1));
         item.setLayoutParams(itemLp);
@@ -652,7 +652,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         TextView lb = new TextView(this);
         lb.setText(label);
         lb.setTextColor(Color.parseColor(colorHex));
-        lb.setTextSize(12f);
+        lb.setTextSize(16f);
         lb.setTypeface(Theme.font());
         lb.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
