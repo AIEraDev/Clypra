@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-const expectedVersion = "2.3.0";
+const expectedVersion = "2.4.0";
 const require = createRequire(import.meta.url);
 
 export function isEngineResolvedInsideNodeModules(entry) {
