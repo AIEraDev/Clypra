@@ -39,7 +39,8 @@ public class RulerView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float cy = getHeight() * 0.5f;
-        float textY = cy + Theme.dp(getContext(), 3);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float textY = cy - (fm.ascent + fm.descent) * 0.5f;
         float dotR = Theme.dp(getContext(), 1);
         float minLabelSpacing = Theme.dp(getContext(), 58);
         float stepSec = 1.0f;

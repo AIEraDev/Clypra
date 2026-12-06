@@ -82,7 +82,9 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         timecodeView.setTextSize(10f);
         timecodeView.setTextColor(Color.parseColor(Theme.fg()));
         timecodeView.setBackgroundColor(Color.parseColor(Theme.bg()));
-        timecodeView.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 4), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
+        timecodeView.setIncludeFontPadding(false);
+        timecodeView.setGravity(Gravity.CENTER_VERTICAL);
+        timecodeView.setPadding(Theme.dp(ctx, 10), 0, Theme.dp(ctx, 8), 0);
         timecodeView.setText("00:00 / 00:00");
         stickyRulerHost.addView(timecodeView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 26), Gravity.START | Gravity.CENTER_VERTICAL
