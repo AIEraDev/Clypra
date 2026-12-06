@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,6 +16,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -856,11 +858,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_VIDEO_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
-            String copied = copyUriToFiles(uri, "imported_clip.mp4");
+            String displayName = queryDisplayName(uri, "video_clip.mp4");
+            String copied = copyUriToFiles(uri, displayName);
             if (!copied.isEmpty()) {
                 pushUndo();
                 currentVideoPath = copied;
-                currentVideoName = "imported_clip.mp4";
+                currentVideoName = displayName;
                 updateVideoMetadata(currentVideoPath);
                 if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
                     fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
@@ -1078,6 +1081,22 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         } catch (Exception e) {
             return "";
         }
+    }
+
+    private String queryDisplayName(Uri uri, String fallback) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = c.getString(idx);
+                    if (name != null && !name.isEmpty()) {
+                        return name;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return fallback;
     }
 
     private String copyUriToFiles(Uri uri, String targetName) {
