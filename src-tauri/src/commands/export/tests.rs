@@ -507,6 +507,8 @@ mod tests {
         let export_session = ExportSession {
             process: None,
             stdin: None,
+            stdout_drain_task: None,
+            stderr_drain_task: None,
             current_frame: 0,
             total_frames: 10,
             start_time: std::time::Instant::now(),
@@ -604,5 +606,40 @@ mod tests {
             "Dedicated export session must resolve resident RGBA raster assets without re-uploading bytes: {:?}",
             resolved.err()
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_spawn_pipe_drainers_prevents_stderr_deadlock() {
+        use std::process::Stdio;
+        use tokio::io::AsyncWriteExt;
+
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg("i=0; while [ $i -lt 3000 ]; do echo \"frame=$i fps=20.0 size=1024kB time=00:01:00.00\" >&2; i=$((i+1)); done; cat >/dev/null")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = cmd.spawn().expect("sh should spawn");
+        let mut stdin = child.stdin.take().expect("stdin should be piped");
+        let (stdout_task, stderr_task) = super::super::spawn_pipe_drainers(&mut child);
+
+        let write_and_wait = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let payload = vec![0xABu8; 256 * 1024];
+            stdin.write_all(&payload).await.expect("stdin write should not deadlock");
+            drop(stdin);
+            let status = child.wait().await.expect("child should exit");
+            assert!(status.success(), "child should exit cleanly");
+            if let Some(h) = stdout_task {
+                let _ = h.await;
+            }
+            let stderr = stderr_task.expect("stderr task").await.expect("stderr join");
+            assert!(stderr.contains("frame=2999"), "stderr tail should retain latest lines");
+            assert!(stderr.len() <= 64 * 1024, "stderr capture must stay bounded");
+        })
+        .await;
+
+        assert!(write_and_wait.is_ok(), "pipe drainers must prevent >64KB stderr deadlock");
     }
 }

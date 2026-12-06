@@ -7,6 +7,7 @@ export interface QualityTier {
 export const QUALITY_TIERS: QualityTier[] = [
   { id: "720p", label: "720p", longEdge: 1280 },
   { id: "1080p", label: "1080p", longEdge: 1920 },
+  { id: "2k", label: "2K", longEdge: 2560 },
   { id: "4k", label: "4K", longEdge: 3840 },
 ];
 
