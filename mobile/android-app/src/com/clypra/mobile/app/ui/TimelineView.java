@@ -38,7 +38,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     private final HorizontalScrollView tracksHScroll;
     private final LinearLayout tracksColumn;
     private final FilmstripView videoClipPill;
-    private final TextView textTrackPill;
+    private TextView textTrackPill;
     private final View leadingSpacerRuler;
     private final View trailingSpacerRuler;
     private final View leadingSpacerTracks;
@@ -151,52 +151,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ));
 
-        // Sticky Left Controls Column (stays pinned at left edge, never overflows off-screen)
-        LinearLayout stickyLeftCol = new LinearLayout(ctx);
-        stickyLeftCol.setOrientation(LinearLayout.VERTICAL);
-        stickyLeftCol.setBackgroundColor(Color.parseColor(Theme.isDark ? "#E60D0F14" : "#E6F4F6F8"));
-        stickyLeftCol.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 7), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
-
-        final TextView muteBtn = new TextView(ctx);
-        muteBtn.setText("Mute");
-        muteBtn.setTextColor(Color.parseColor(Theme.muted()));
-        muteBtn.setTextSize(10f);
-        muteBtn.setGravity(Gravity.CENTER);
-        muteBtn.setBackground(Theme.roundedRect(ctx, Theme.cardRaised(), Theme.border(), 6));
-        muteBtn.setOnClickListener(v -> {
-            isMuted = !isMuted;
-            muteBtn.setText(isMuted ? "Muted" : "Mute");
-            if (listener != null) listener.onMuteToggled(isMuted);
-        });
-        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(Theme.dp(ctx, 42), Theme.dp(ctx, 42));
-        mLp.bottomMargin = Theme.dp(ctx, 7);
-        stickyLeftCol.addView(muteBtn, mLp);
-
-        TextView addAudio = new TextView(ctx);
-        addAudio.setText("+ Add audio");
-        addAudio.setTextColor(Color.parseColor("#9AA3B5"));
-        addAudio.setTextSize(12f);
-        addAudio.setGravity(Gravity.CENTER_VERTICAL);
-        stickyLeftCol.addView(addAudio, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 32)
-        ));
-
-        textTrackPill = new TextView(ctx);
-        textTrackPill.setText("+ Add text");
-        textTrackPill.setTextColor(Color.parseColor("#9AA3B5"));
-        textTrackPill.setTextSize(12f);
-        textTrackPill.setGravity(Gravity.CENTER_VERTICAL);
-        textTrackPill.setOnClickListener(v -> {
-            if (listener != null) listener.onAddTextClicked();
-        });
-        stickyLeftCol.addView(textTrackPill, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 32)
-        ));
-
-        tracksHost.addView(stickyLeftCol, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.TOP
-        ));
-
+        // Sticky Left Controls Column removed (Mute, + Add audio, + Add text)
         yScroll.addView(tracksHost);
 
         rootCol.addView(yScroll, new LinearLayout.LayoutParams(
@@ -275,7 +230,9 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     }
 
     public void setTextTrackLabel(String text) {
-        textTrackPill.setText(text == null || text.isEmpty() ? "+ Add text" : text);
+        if (textTrackPill != null) {
+            textTrackPill.setText(text == null || text.isEmpty() ? "" : text);
+        }
     }
 
     public void setTimecode(double sec) {
