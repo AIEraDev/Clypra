@@ -191,6 +191,42 @@ function makeFireLottie(): Record<string, any> {
     layers: [
       {
         ddd: 0,
+        ind: 2,
+        ty: 4,
+        nm: "Flame Core",
+        sr: 1,
+        ks: {
+          o: { a: 0, k: 100 },
+          r: { a: 0, k: 0 },
+          p: { a: 0, k: [250, 270, 0] },
+          a: { a: 0, k: [0, 0, 0] },
+          s: {
+            a: 1,
+            k: [
+              { t: 0, s: [100, 100, 100] },
+              { t: 22, s: [120, 110, 100] },
+              { t: 45, s: [100, 100, 100] },
+            ],
+          },
+        },
+        shapes: [
+          {
+            ty: "el",
+            p: { a: 0, k: [0, 0] },
+            s: { a: 0, k: [100, 130] },
+            nm: "Core Base",
+          },
+          {
+            ty: "fl",
+            c: { a: 0, k: [1, 0.85, 0.1, 1] },
+            o: { a: 0, k: 100 },
+            r: 1,
+            nm: "Fill",
+          },
+        ],
+      },
+      {
+        ddd: 0,
         ind: 1,
         ty: 4,
         nm: "Flame Outer",
@@ -260,42 +296,6 @@ function makeFireLottie(): Record<string, any> {
             lc: 2,
             lj: 2,
             nm: "Stroke",
-          },
-        ],
-      },
-      {
-        ddd: 0,
-        ind: 2,
-        ty: 4,
-        nm: "Flame Core",
-        sr: 1,
-        ks: {
-          o: { a: 0, k: 100 },
-          r: { a: 0, k: 0 },
-          p: { a: 0, k: [250, 270, 0] },
-          a: { a: 0, k: [0, 0, 0] },
-          s: {
-            a: 1,
-            k: [
-              { t: 0, s: [100, 100, 100] },
-              { t: 22, s: [120, 110, 100] },
-              { t: 45, s: [100, 100, 100] },
-            ],
-          },
-        },
-        shapes: [
-          {
-            ty: "el",
-            p: { a: 0, k: [0, 0] },
-            s: { a: 0, k: [100, 130] },
-            nm: "Core Base",
-          },
-          {
-            ty: "fl",
-            c: { a: 0, k: [1, 0.85, 0.1, 1] },
-            o: { a: 0, k: 100 },
-            r: 1,
-            nm: "Fill",
           },
         ],
       },
