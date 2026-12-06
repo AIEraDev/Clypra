@@ -123,6 +123,25 @@ impl PlaybackSession {
         Ok(self.state())
     }
 
+    pub fn seek_with_audio_ticks(
+        &mut self,
+        frame_index: u64,
+        audio_ticks: i64,
+    ) -> Result<PlaybackState, NativeCoreError> {
+        if self.plan.duration_frames == 0 {
+            return Ok(self.state());
+        }
+        let frame = frame_index.min(self.plan.duration_frames - 1);
+        let max_ticks = duration_ticks(&self.plan)?;
+        let clamped_ticks = audio_ticks.clamp(0, max_ticks);
+        self.anchor_position = FrameTime::new(frame, clamped_ticks, DEFAULT_TIME_SCALE)?;
+        self.state.audio_position_ticks = clamped_ticks;
+        self.state.presented_frame = Some(frame);
+        self.state.buffering = false;
+        self.active_request_id = None;
+        Ok(self.state())
+    }
+
     pub fn tick(&mut self, clock: FrameTime) -> Result<PlaybackState, NativeCoreError> {
         validate_clock(clock)?;
         if !self.playing {

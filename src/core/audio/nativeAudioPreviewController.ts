@@ -892,11 +892,14 @@ export class NativeAudioPreviewController {
           const nativeState = await nativeSeekFromAudio(
             Math.max(0, Math.floor(targetTime * this.clock.frameRate)),
           );
-          this.adoptNativePosition(nativeState.audioPositionTicks);
-          // Native audio accepted the transport seek. Presentation may still
-          // await a decoded frame, but that must not keep the time authority
-          // frozen or cause another audio seek on the next RAF notification.
+          // Complete seek before adopting native position so PlaybackClock's
+          // seek filter does not drop the post-seek anchor sample.
           this.clock.completeSeek();
+          if (isPlayingJump) {
+            this.clock.resyncNativeClockPosition(targetTime, this.clock.speed);
+          } else {
+            this.adoptNativePosition(nativeState.audioPositionTicks);
+          }
           if (interaction) {
             interaction.telemetry.audioSeekUs = audioSeekUs;
             interaction.telemetry.inputToAudioUs = Math.max(

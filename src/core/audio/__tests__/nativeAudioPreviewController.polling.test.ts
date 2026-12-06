@@ -7,6 +7,7 @@ import {
 import {
   getNativeAudioStatus,
   nativePlayFromAudio,
+  nativeSeekFromAudio,
   nativeTickFromAudio,
   seekNativeAudio,
 } from "@/lib/platform/tauri";
@@ -266,6 +267,33 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await polling.transportQueue;
 
     expect(nativePlayFromAudio).toHaveBeenCalled();
+
+    await controller.dispose();
+    clock.dispose();
+  });
+
+  it("REGRESSION: seek during playback completes seek before adopting native position", async () => {
+    const clock = new PlaybackClock();
+    clock.setDuration(source.duration);
+    clock.setNativeClockAuthority(true);
+    clock.play();
+
+    const controller = new NativeAudioPreviewController({ clock, source });
+    const polling = pollingHarness(controller);
+    polling.active = true;
+    polling.lastState = clock.getState();
+
+    // Seek forward to 7.5s while playing; nativeSeekFromAudio returns frame-floored 7.466s
+    vi.mocked(seekNativeAudio).mockClear();
+    vi.mocked(nativeSeekFromAudio).mockResolvedValueOnce(nativeState(7_466_666));
+
+    clock.seek(7.5);
+    (controller as any).handleClockState(clock.getState());
+    await polling.transportQueue;
+
+    expect(seekNativeAudio).toHaveBeenCalledWith(7_500_000, expect.any(Object));
+    expect(clock.isSeeking).toBe(false);
+    expect(Math.abs(clock.time - 7.5)).toBeLessThan(0.05);
 
     await controller.dispose();
     clock.dispose();

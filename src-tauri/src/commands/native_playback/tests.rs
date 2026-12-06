@@ -870,4 +870,20 @@ mod tests {
         assert_eq!(state_after.audio_position_ticks, 500_000);
         assert_eq!(state_after.project_revision, "test:2");
     }
+
+    #[test]
+    fn play_from_audio_preserves_subframe_audio_clock_anchor() {
+        let mut runtime = NativePlaybackRuntime::new();
+        runtime.configure(plan()).unwrap();
+
+        // 520_000 µs at 30fps is frame 15 (500_000 µs) + 20_000 µs sub-frame offset.
+        // Video anchor must preserve the exact 520_000 µs audio clock position so
+        // video does not permanently lag CPAL audio by up to 1 frame.
+        let state = runtime.play_from_audio(clock(520_000)).unwrap();
+        assert_eq!(state.presented_frame, Some(15));
+        assert_eq!(state.audio_position_ticks, 520_000);
+
+        let next = runtime.tick(clock(600_000)).unwrap();
+        assert_eq!(next.presented_frame, Some(18));
+    }
 }
