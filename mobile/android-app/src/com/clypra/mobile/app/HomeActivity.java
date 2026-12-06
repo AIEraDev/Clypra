@@ -25,6 +25,7 @@ import android.widget.TextView;
 import java.io.InputStream;
 
 import com.clypra.mobile.app.ui.Theme;
+import com.clypra.mobile.app.ui.ThumbnailCache;
 
 public class HomeActivity extends Activity {
     private static final String BG = "#0b0e12";
@@ -376,17 +377,31 @@ public class HomeActivity extends Activity {
         cardLp.bottomMargin = dp(10);
         card.setLayoutParams(cardLp);
 
-        TextView thumb = new TextView(this);
-        thumb.setText(aspect);
-        thumb.setTextColor(Color.parseColor(Theme.fg()));
-        thumb.setTextSize(10f);
-        thumb.setTypeface(Typeface.MONOSPACE);
-        thumb.setGravity(Gravity.BOTTOM | Gravity.START);
-        thumb.setPadding(dp(6), dp(4), dp(6), dp(4));
-        thumb.setBackground(roundedRect(Theme.cardRaised(), null, 8));
+        FrameLayout thumbHost = new FrameLayout(this);
+        thumbHost.setBackground(roundedRect(Theme.cardRaised(), null, 8));
+        thumbHost.setClipToOutline(true);
+
+        ImageView thumbImg = new ImageView(this);
+        thumbImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ThumbnailCache.loadInto(this, videoPath, thumbImg);
+        thumbHost.addView(thumbImg, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        TextView thumbBadge = new TextView(this);
+        thumbBadge.setText(aspect);
+        thumbBadge.setTextColor(Color.WHITE);
+        thumbBadge.setTextSize(9f);
+        thumbBadge.setTypeface(Theme.mono());
+        thumbBadge.setBackgroundColor(Color.parseColor("#99000000"));
+        thumbBadge.setPadding(dp(4), dp(1), dp(4), dp(1));
+        thumbHost.addView(thumbBadge, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START
+        ));
+
         LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(42));
         thumbLp.rightMargin = dp(14);
-        card.addView(thumb, thumbLp);
+        card.addView(thumbHost, thumbLp);
 
         LinearLayout textCol = new LinearLayout(this);
         textCol.setOrientation(LinearLayout.VERTICAL);

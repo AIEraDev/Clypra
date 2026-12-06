@@ -35,6 +35,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.clypra.mobile.app.ui.Theme;
+import com.clypra.mobile.app.ui.ThumbnailCache;
 import com.clypra.mobile.app.ui.TimelineView;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -1035,6 +1036,9 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void saveRecentProject(String name, String duration, String resolution, String videoPath) {
         String safePath = videoPath != null ? videoPath : "";
+        if (!safePath.isEmpty()) {
+            ThumbnailCache.pregenerate(this, safePath);
+        }
         String entry = name + "|" + duration + "|" + resolution + "|" + safePath;
         String existing = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
         StringBuilder sb = new StringBuilder(entry);

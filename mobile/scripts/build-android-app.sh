@@ -47,6 +47,7 @@ javac --release 11 -g:none \
   -classpath "$PLATFORM_JAR" \
   -d "$OUT_DIR/classes" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/Theme.java" \
+  "$APP_DIR/src/com/clypra/mobile/app/ui/ThumbnailCache.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/UiComponents.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/RulerView.java" \
   "$APP_DIR/src/com/clypra/mobile/app/ui/FilmstripView.java" \
