@@ -149,6 +149,8 @@ export const NativeInteractionOverlay: React.FC<
   );
   const execute = useHistoryStore((state) => state.execute);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const selectedClipIdRef = useRef<string | undefined>(selectedClipId);
+  selectedClipIdRef.current = selectedClipId;
   const sessionRef = useRef<{
     pointerId: number;
     handle: TransformHandle;
@@ -261,7 +263,7 @@ export const NativeInteractionOverlay: React.FC<
 
     const unsubGeo = controller.onDragGeometry((dragGeo) => {
       const active = controller.getActiveTransform();
-      if (!active || active.clipId !== selectedClipId) return;
+      if (!active || active.clipId !== selectedClipIdRef.current) return;
       const { effectiveScaleX: sx, effectiveScaleY: sy } = layoutSyncRef.current;
       applyGeometryToDom(dragGeo, sx, sy);
       applyGuidesToDom(controller.getActiveGuides(), sx, sy);
@@ -286,7 +288,7 @@ export const NativeInteractionOverlay: React.FC<
         sessionRef.current = null;
       }
     };
-  }, [canvasHeight, canvasWidth, controller, previewInteractionCoordinator, selectedClipId]);
+  }, [canvasHeight, canvasWidth, controller, previewInteractionCoordinator]);
 
   const activeTransform = controller.getActiveTransform();
   const activeDragGeometry =
