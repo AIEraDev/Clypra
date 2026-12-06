@@ -240,11 +240,27 @@ public final class Theme {
                     canvas.drawPath(top, p);
                     canvas.drawLine(12 * sx, 5 * sy, 12 * sx, 19 * sy, p);
                     canvas.drawLine(9 * sx, 19 * sy, 15 * sx, 19 * sy, p);
-                } else if (kind == 3) { // StickersTabIcon (sticker sheet + smiley)
-                    canvas.drawRoundRect(new RectF(4 * sx, 4 * sy, 20 * sx, 20 * sy), 3 * sx, 3 * sy, p);
-                    canvas.drawCircle(9.5f * sx, 10 * sy, 0.8f * sx, p);
-                    canvas.drawCircle(14.5f * sx, 10 * sy, 0.8f * sx, p);
-                    canvas.drawArc(new RectF(8.5f * sx, 11 * sy, 15.5f * sx, 16.5f * sy), 15, 150, false, p);
+                } else if (kind == 3) { // StickersTabIcon (peeled corner + smiley)
+                    Path sheet = new Path();
+                    sheet.moveTo(21 * sx, 12 * sy);
+                    sheet.lineTo(21 * sx, 5 * sy);
+                    sheet.quadTo(21 * sx, 3 * sy, 19 * sx, 3 * sy);
+                    sheet.lineTo(5 * sx, 3 * sy);
+                    sheet.quadTo(3 * sx, 3 * sy, 3 * sx, 5 * sy);
+                    sheet.lineTo(3 * sx, 19 * sy);
+                    sheet.quadTo(3 * sx, 21 * sy, 5 * sx, 21 * sy);
+                    sheet.lineTo(12 * sx, 21 * sy);
+                    canvas.drawPath(sheet, p);
+                    Path flap = new Path();
+                    flap.moveTo(12 * sx, 21 * sy);
+                    flap.lineTo(12 * sx, 15 * sy);
+                    flap.quadTo(12 * sx, 12 * sy, 15 * sx, 12 * sy);
+                    flap.lineTo(21 * sx, 12 * sy);
+                    flap.close();
+                    canvas.drawPath(flap, p);
+                    canvas.drawCircle(7 * sx, 8 * sy, 0.7f * sx, p);
+                    canvas.drawCircle(11 * sx, 8 * sy, 0.7f * sx, p);
+                    canvas.drawArc(new RectF(7 * sx, 10 * sy, 11 * sx, 14 * sy), 15, 150, false, p);
                 } else if (kind == 4) { // ClipsTabIcon
                     canvas.drawRoundRect(new RectF(3 * sx, 4 * sy, 21 * sx, 20 * sy), 2 * sx, 2 * sy, p);
                     canvas.drawCircle(9 * sx, 8.5f * sy, 0.6f * sx, p);
