@@ -134,6 +134,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     protected void onCreate(Bundle savedInstanceState) {
         Theme.isDark = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getBoolean("dark_mode", true);
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         selectedAspect = getIntent() != null ? getIntent().getStringExtra("aspectRatio") : "9:16";
         if (selectedAspect == null || selectedAspect.isEmpty()) {

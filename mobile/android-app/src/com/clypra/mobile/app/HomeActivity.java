@@ -37,7 +37,9 @@ public class HomeActivity extends Activity {
     private static final String ACCENT_FG = "#0b0e12";
 
     private static final int REQ_CAMERA_CAPTURE = 2001;
+    private LinearLayout recentListContainer;
     private String selectedAspect = "9:16";
+    private View drawerScrim;
     private LinearLayout projectDrawer;
     private TextView drawerTitle;
     private String drawerProjectTitle = "";
@@ -64,6 +66,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         Theme.isDark = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getBoolean("dark_mode", true);
 
@@ -213,27 +216,23 @@ public class HomeActivity extends Activity {
         recentLbl.setLetterSpacing(0.08f);
         recentHeader.addView(recentLbl, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
-        if (saved.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("No recent projects yet. Tap + New Project or Import Media.");
-            empty.setTextColor(Color.parseColor(MUTED));
-            empty.setTextSize(12f);
-            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
-            root.addView(empty);
-        } else {
-            for (String line : saved.split("\n")) {
-                String[] parts = line.split("\\|");
-                if (parts.length >= 3) {
-                    root.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
-                }
-            }
-        }
+        recentListContainer = new LinearLayout(this);
+        recentListContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(recentListContainer);
+        refreshRecentProjects();
 
         rootScroll.addView(root);
 
         FrameLayout outerHost = new FrameLayout(this);
         outerHost.addView(rootScroll, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        drawerScrim = new View(this);
+        drawerScrim.setBackgroundColor(Color.parseColor("#80000000"));
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v -> hideProjectDrawer());
+        outerHost.addView(drawerScrim, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
@@ -244,6 +243,35 @@ public class HomeActivity extends Activity {
         ));
 
         setContentView(outerHost);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshRecentProjects();
+    }
+
+    private void refreshRecentProjects() {
+        if (recentListContainer == null) {
+            return;
+        }
+        recentListContainer.removeAllViews();
+        String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
+        if (saved.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No recent projects yet. Tap New Project or Import Media.");
+            empty.setTextColor(Color.parseColor(Theme.muted()));
+            empty.setTextSize(12f);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            recentListContainer.addView(empty);
+        } else {
+            for (String line : saved.split("\n")) {
+                String[] parts = line.split("\\|");
+                if (parts.length >= 3) {
+                    recentListContainer.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
+                }
+            }
+        }
     }
 
     private TextView makeIconPill(String icon) {
@@ -462,15 +490,40 @@ public class HomeActivity extends Activity {
             drawerTitle.setText(title);
         }
         if (projectDrawer != null) {
-            projectDrawer.setTranslationY(0f);
-            projectDrawer.setVisibility(View.VISIBLE);
+            if (drawerScrim != null) {
+            drawerScrim.setAlpha(0f);
+            drawerScrim.setVisibility(View.VISIBLE);
+            drawerScrim.animate().alpha(1f).setDuration(200).start();
+        }
+        projectDrawer.setAlpha(0f);
+        projectDrawer.setVisibility(View.VISIBLE);
+            projectDrawer.post(() -> {
+                float h = projectDrawer.getHeight() > 0 ? projectDrawer.getHeight() : dp(260);
+                projectDrawer.setTranslationY(h);
+                projectDrawer.setAlpha(1f);
+                projectDrawer.animate().translationY(0f).setDuration(200).start();
+            });
         }
     }
 
     private void hideProjectDrawer() {
+        if (drawerScrim != null) {
+            drawerScrim.animate()
+                .alpha(0f)
+                .setDuration(180)
+                .withEndAction(() -> drawerScrim.setVisibility(View.GONE))
+                .start();
+        }
         if (projectDrawer != null) {
-            projectDrawer.setVisibility(View.GONE);
-            projectDrawer.setTranslationY(0f);
+            float h = projectDrawer.getHeight() > 0 ? projectDrawer.getHeight() : dp(260);
+            projectDrawer.animate()
+                .translationY(h)
+                .setDuration(180)
+                .withEndAction(() -> {
+                    projectDrawer.setVisibility(View.GONE);
+                    projectDrawer.setTranslationY(0f);
+                })
+                .start();
         }
     }
 
