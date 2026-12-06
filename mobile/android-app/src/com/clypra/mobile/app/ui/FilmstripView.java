@@ -161,22 +161,6 @@ public class FilmstripView extends View {
             }
         }
 
-        if (!loadedPath.isEmpty()) {
-            int iconSize = Theme.dp(getContext(), 12);
-            int pad = Theme.dp(getContext(), 4);
-            float badgeSize = iconSize + pad * 2;
-            float maxLeft = Math.max(Theme.dp(getContext(), 4), w - badgeSize - Theme.dp(getContext(), 4));
-            float badgeLeft = Math.max(Theme.dp(getContext(), 4), Math.min(maxLeft, stickyOffsetPx + Theme.dp(getContext(), 4)));
-            RectF badge = new RectF(badgeLeft, Theme.dp(getContext(), 4),
-                badgeLeft + badgeSize, Theme.dp(getContext(), 4) + badgeSize);
-            canvas.drawRoundRect(badge, Theme.dp(getContext(), 4), Theme.dp(getContext(), 4), badgeBgPaint);
-
-            android.graphics.drawable.Drawable icon = Theme.strokeIcon(getContext(), "#FFFFFF", trackKind);
-            int iy = Theme.dp(getContext(), 8);
-            int ix = Math.round(badgeLeft + pad);
-            icon.setBounds(ix, iy, ix + iconSize, iy + iconSize);
-            icon.draw(canvas);
-        }
         canvas.restore();
 
         canvas.drawRoundRect(clipRect, radius, radius, borderPaint);
