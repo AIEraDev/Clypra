@@ -199,7 +199,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         TextView exportBtn = new TextView(this);
         exportBtn.setText("Export");
-        exportBtn.setTextColor(Color.parseColor("#0B1020"));
+        exportBtn.setTextColor(Color.WHITE);
         exportBtn.setTextSize(14f);
         exportBtn.setTypeface(Typeface.DEFAULT_BOLD);
         exportBtn.setGravity(Gravity.CENTER);
