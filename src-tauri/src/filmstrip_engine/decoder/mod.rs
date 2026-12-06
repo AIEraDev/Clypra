@@ -600,6 +600,17 @@ struct CachedMetalFrame {
     is_approximate: bool,
 }
 
+#[cfg(target_os = "windows")]
+struct CachedDxgiFrame {
+    pts: i64,
+    shared: crate::wgpu_compositor::dxgi_import::D3d11SharedFrame,
+    width: u32,
+    height: u32,
+    color: VideoColorMetadata,
+    quality: QualityTier,
+    is_approximate: bool,
+}
+
 /// One decoder per video file — stays alive between frame requests
 pub struct VideoDecoder {
     input_ctx: ffmpeg::format::context::Input,
@@ -637,6 +648,9 @@ pub struct VideoDecoder {
     /// retained CVPixelBuffer instead of flushing and re-decoding the GOP.
     #[cfg(target_os = "macos")]
     last_metal_frame: Option<CachedMetalFrame>,
+    /// Retained latest zero-copy D3D11VA/DXGI frame for Windows parity.
+    #[cfg(target_os = "windows")]
+    last_dxgi_frame: Option<CachedDxgiFrame>,
     /// Accumulated microsecond duration spent demuxing packets from container I/O during the last decode request.
     last_demux_us: u32,
     last_decode_activity: DecodeActivity,
@@ -733,6 +747,10 @@ impl VideoDecoder {
             #[cfg(target_os = "macos")]
             {
                 self.last_metal_frame = None;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                self.last_dxgi_frame = None;
             }
             crate::engine::ENGINE_TELEMETRY.record_dirty_recovery();
         }
@@ -975,6 +993,8 @@ impl VideoDecoder {
             raw_nv12_cache: VecDeque::with_capacity(MAX_RAW_NV12_CACHE_ENTRIES),
             #[cfg(target_os = "macos")]
             last_metal_frame: None,
+            #[cfg(target_os = "windows")]
+            last_dxgi_frame: None,
             last_demux_us: 0,
             last_decode_activity: DecodeActivity::default(),
             // A decoder request without an explicit playback/lookahead label
@@ -3066,7 +3086,7 @@ impl VideoDecoder {
             pts_tolerance
         };
 
-        if let Some(cached) = &self.last_metal_frame {
+        if let Some(cached) = &self.last_dxgi_frame {
             let is_hit = if options.is_playback {
                 cached.quality == options.quality
                     && (!cached.is_approximate || options.allow_keyframe_approx)
@@ -3327,6 +3347,18 @@ impl VideoDecoder {
                     *out_width,
                     *out_height
                 );
+                if let Some(cached_dup) = shared.duplicate() {
+                    let cached_pts = best_frame.pts().unwrap_or(target_pts);
+                    self.last_dxgi_frame = Some(CachedDxgiFrame {
+                        pts: cached_pts,
+                        shared: cached_dup,
+                        width: *out_width,
+                        height: *out_height,
+                        color: out_color.clone(),
+                        quality: options.quality,
+                        is_approximate: options.allow_keyframe_approx && needs_seek,
+                    });
+                }
                 self.last_demux_us = demux_time_us;
                 self.state.mark_positioned();
                 return Ok(Some(shared));
