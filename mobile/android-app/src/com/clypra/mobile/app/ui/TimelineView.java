@@ -161,6 +161,8 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     @Override
     public void onScrollChange(View v, int scrollX, int scrollY, int oldX, int oldY) {
         rulerScroll.scrollTo(scrollX, 0);
+        int leadW = leadingSpacerTracks.getLayoutParams().width;
+        videoClipPill.setStickyOffset(scrollX - leadW);
         if (!isProgrammaticScroll && listener != null) {
             double sec = Math.max(0.0, Math.min(totalDurationSec, scrollX / (double) pixelsPerSecond));
             listener.onScrub(sec);

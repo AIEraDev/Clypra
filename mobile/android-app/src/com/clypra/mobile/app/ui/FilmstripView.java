@@ -35,6 +35,8 @@ public class FilmstripView extends View {
     private String loadedPath = "";
     private boolean selected = false;
     private int loadGeneration = 0;
+    private int stickyOffsetPx = 0;
+    private int trackKind = 4; // 4=Video/Clips, 1=Audio, 2=Text, 3=Stickers
 
     public FilmstripView(Context ctx) {
         super(ctx);
@@ -51,6 +53,19 @@ public class FilmstripView extends View {
     public void setClipSelected(boolean selected) {
         this.selected = selected;
         borderPaint.setColor(selected ? Color.WHITE : Color.parseColor("#33559E"));
+        invalidate();
+    }
+
+    public void setStickyOffset(int offsetPx) {
+        int clamped = Math.max(0, offsetPx);
+        if (this.stickyOffsetPx != clamped) {
+            this.stickyOffsetPx = clamped;
+            invalidate();
+        }
+    }
+
+    public void setTrackKind(int kind) {
+        this.trackKind = kind;
         invalidate();
     }
 
@@ -138,12 +153,24 @@ public class FilmstripView extends View {
         }
 
         if (!label.isEmpty()) {
-            float tw = textPaint.measureText(label);
+            int iconSize = Theme.dp(getContext(), 12);
             int pad = Theme.dp(getContext(), 5);
-            RectF badge = new RectF(Theme.dp(getContext(), 4), Theme.dp(getContext(), 4),
-                Theme.dp(getContext(), 4) + tw + pad * 2, Theme.dp(getContext(), 18));
+            int gap = Theme.dp(getContext(), 4);
+            float tw = textPaint.measureText(label);
+            float badgeW = pad * 2 + iconSize + gap + tw;
+            float maxLeft = Math.max(Theme.dp(getContext(), 4), w - badgeW - Theme.dp(getContext(), 4));
+            float badgeLeft = Math.max(Theme.dp(getContext(), 4), Math.min(maxLeft, stickyOffsetPx + Theme.dp(getContext(), 4)));
+            RectF badge = new RectF(badgeLeft, Theme.dp(getContext(), 4),
+                badgeLeft + badgeW, Theme.dp(getContext(), 20));
             canvas.drawRoundRect(badge, Theme.dp(getContext(), 4), Theme.dp(getContext(), 4), badgeBgPaint);
-            canvas.drawText(label, badge.left + pad, Theme.dp(getContext(), 14), textPaint);
+
+            android.graphics.drawable.Drawable icon = Theme.strokeIcon(getContext(), "#FFFFFF", trackKind);
+            int iy = Theme.dp(getContext(), 6);
+            int ix = Math.round(badgeLeft + pad);
+            icon.setBounds(ix, iy, ix + iconSize, iy + iconSize);
+            icon.draw(canvas);
+
+            canvas.drawText(label, ix + iconSize + gap, Theme.dp(getContext(), 15), textPaint);
         }
         canvas.restore();
 
