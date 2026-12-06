@@ -18,6 +18,7 @@ Use this first when the user asks for a new text effect, text template or captio
 | A styled look for one piece of text | `clypra-text-effects` |
 | A multi-node animated layout with editable controls | `clypra-text-templates` |
 | Word-by-word caption styles | `clypra-captions` |
+| Original Lottie stickers (Track A) | `clypra-stickers` |
 | Reusable text motion (in, out, loop) | `clypra-text-animations` |
 | Reusable media motion (in, out, combo) | `clypra-media-animations` |
 | Validate, audit or publish an animation preset | `clypra-animation-generator` |

@@ -1,4 +1,4 @@
-import { Smile, Wand2, SlidersHorizontal, Shuffle } from "lucide-react";
+import { Wand2, SlidersHorizontal, Shuffle } from "lucide-react";
 import type { FeaturePlaceholderProps } from "@/components/ui/FeaturePlaceholder";
 
 const openExternalUrl = async (url: string) => {
@@ -20,21 +20,6 @@ const openExternalUrl = async (url: string) => {
  * delete its entry and the fallback below stops applying to it.
  */
 export const SIDEBAR_PLACEHOLDERS: Record<string, FeaturePlaceholderProps> = {
-  stickers: {
-    icon: Smile,
-    title: "Stickers are on the way",
-    description: "Add animated stickers and emojis to your clips.",
-    planned: [
-      "Animated and static stickers",
-      "Search by name or category",
-      "Resize and rotate on the canvas",
-    ],
-    ghost: "grid",
-    action: {
-      label: "Follow progress",
-      onClick: () => openExternalUrl("https://github.com/AIEraDev/Clypra"),
-    },
-  },
   effects: {
     icon: Wand2,
     title: "Effects are in development",

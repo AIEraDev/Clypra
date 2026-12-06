@@ -225,7 +225,10 @@ import {
   type NativeRasterLayerSnapshot,
   type NativeSurfacePresentation,
 } from "@/lib/platform/nativeCore";
-import { buildDragPreviewRequest } from "./dragPreviewDemand";
+import {
+  buildDragPreviewRequest,
+  dispatchDragGeometryFrame,
+} from "./dragPreviewDemand";
 import {
   hideNativeSurfaceWhenIdle,
   presentOnNativeSurface,
@@ -5917,8 +5920,15 @@ export const NativeProgramPreview: React.FC = () => {
           sessionId,
           revision,
         );
-        forceRenderNeeded = true;
-        scheduleNextFrame();
+        dispatchDragGeometryFrame({
+          isActive,
+          renderInFlight,
+          submitTransformOnlyDragFrame,
+          markForceRender: () => {
+            forceRenderNeeded = true;
+          },
+          scheduleNextFrame,
+        });
       },
     );
     const unsubscribeTransformEnd = transformController.onDragEnd(

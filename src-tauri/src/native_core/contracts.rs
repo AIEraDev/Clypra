@@ -1098,7 +1098,13 @@ impl FrameRequest {
         if let Some(mode) = self.mode.as_deref() {
             if !matches!(
                 mode,
-                "playback" | "playback-lookahead" | "scrub" | "seek" | "frameStep" | "prefetch"
+                "playback"
+                    | "playback-lookahead"
+                    | "scrub"
+                    | "seek"
+                    | "frameStep"
+                    | "transformDrag"
+                    | "prefetch"
             ) {
                 return Err(NativeCoreError::InvalidContract(
                     "FrameRequest mode is not supported".to_string(),

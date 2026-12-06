@@ -31,6 +31,10 @@ vi.mock("../tabs/SmartOverlaysTab", () => ({
   SmartOverlaysTab: () => <div data-testid="real-smart-overlays-tab">Real Smart Overlays Tab</div>,
 }));
 
+vi.mock("../tabs/StickersTab", () => ({
+  StickersTab: () => <div data-testid="real-stickers-tab">Real Stickers Tab</div>,
+}));
+
 vi.mock("@/features/clips/components/ClipsTab", () => ({
   ClipsTab: () => <div data-testid="real-clips-tab">Real Clips Tab</div>,
 }));
@@ -42,15 +46,13 @@ describe("Sidebar FeaturePlaceholders Integration", () => {
     expect(screen.queryByText("Stickers are on the way")).toBeNull();
   });
 
-  it("renders stickers placeholder when Stickers tab is clicked", () => {
+  it("renders real StickersTab when Stickers tab is clicked", () => {
     render(<Sidebar initialTab="media" />);
     const stickersTabButton = screen.getByRole("button", { name: /stickers/i });
     fireEvent.click(stickersTabButton);
 
-    expect(screen.getByText("Stickers are on the way")).toBeDefined();
-    expect(
-      screen.getByText("Add animated stickers and emojis to your clips."),
-    ).toBeDefined();
+    expect(screen.getByTestId("real-stickers-tab")).toBeDefined();
+    expect(screen.queryByText("Stickers are on the way")).toBeNull();
     expect(screen.queryByTestId("real-media-tab")).toBeNull();
   });
 

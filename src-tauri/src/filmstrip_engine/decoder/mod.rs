@@ -589,6 +589,28 @@ impl DecoderState {
     }
 }
 
+#[cfg(target_os = "macos")]
+struct CachedMetalFrame {
+    pts: i64,
+    shared: crate::wgpu_compositor::metal_import::MetalSharedFrame,
+    width: u32,
+    height: u32,
+    color: VideoColorMetadata,
+    quality: QualityTier,
+    is_approximate: bool,
+}
+
+#[cfg(target_os = "windows")]
+struct CachedDxgiFrame {
+    pts: i64,
+    shared: crate::wgpu_compositor::dxgi_import::D3d11SharedFrame,
+    width: u32,
+    height: u32,
+    color: VideoColorMetadata,
+    quality: QualityTier,
+    is_approximate: bool,
+}
+
 /// One decoder per video file — stays alive between frame requests
 pub struct VideoDecoder {
     input_ctx: ffmpeg::format::context::Input,
@@ -621,6 +643,14 @@ pub struct VideoDecoder {
         bool,
     )>,
     raw_nv12_cache: VecDeque<CachedNv12Frame>,
+    /// Retained latest zero-copy VideoToolbox frame so repeated paused demands
+    /// (e.g., dragging or resizing overlays at a static frame) duplicate the
+    /// retained CVPixelBuffer instead of flushing and re-decoding the GOP.
+    #[cfg(target_os = "macos")]
+    last_metal_frame: Option<CachedMetalFrame>,
+    /// Retained latest zero-copy D3D11VA/DXGI frame for Windows parity.
+    #[cfg(target_os = "windows")]
+    last_dxgi_frame: Option<CachedDxgiFrame>,
     /// Accumulated microsecond duration spent demuxing packets from container I/O during the last decode request.
     last_demux_us: u32,
     last_decode_activity: DecodeActivity,
@@ -714,6 +744,14 @@ impl VideoDecoder {
     fn cancellation_error(&mut self) -> String {
         if self.dirty_recovery_enabled {
             self.state.mark_dirty();
+            #[cfg(target_os = "macos")]
+            {
+                self.last_metal_frame = None;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                self.last_dxgi_frame = None;
+            }
             crate::engine::ENGINE_TELEMETRY.record_dirty_recovery();
         }
         "Native preview request cancelled".to_string()
@@ -953,6 +991,10 @@ impl VideoDecoder {
             state: DecoderState::new(),
             last_raw_nv12: None,
             raw_nv12_cache: VecDeque::with_capacity(MAX_RAW_NV12_CACHE_ENTRIES),
+            #[cfg(target_os = "macos")]
+            last_metal_frame: None,
+            #[cfg(target_os = "windows")]
+            last_dxgi_frame: None,
             last_demux_us: 0,
             last_decode_activity: DecodeActivity::default(),
             // A decoder request without an explicit playback/lookahead label
@@ -3036,6 +3078,40 @@ impl VideoDecoder {
             / self.time_base.0 as f64)
             .round()
             .max(1.0) as i64;
+        let backward_jitter_threshold = if options.is_playback {
+            ((frame_duration_secs * 1.5) * self.time_base.1 as f64 / self.time_base.0 as f64)
+                .round()
+                .max(1.0) as i64
+        } else {
+            pts_tolerance
+        };
+
+        if let Some(cached) = &self.last_dxgi_frame {
+            let is_hit = if options.is_playback {
+                cached.quality == options.quality
+                    && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && cached.pts <= target_pts
+                    && target_pts.saturating_sub(cached.pts) <= backward_jitter_threshold
+            } else {
+                cached.quality == options.quality
+                    && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && (cached.pts - target_pts).abs() <= pts_tolerance
+            };
+            if is_hit {
+                if let Some(dup) = cached.shared.duplicate() {
+                    *out_color = cached.color.clone();
+                    *out_width = cached.width;
+                    *out_height = cached.height;
+                    self.last_demux_us = 0;
+                    self.last_decode_activity = DecodeActivity {
+                        served_from: ServedFrom::ReadyCache,
+                        hw_device_type: Some("videotoolbox"),
+                        ..DecodeActivity::default()
+                    };
+                    return Ok(Some(dup));
+                }
+            }
+        }
 
         let sequential_window = (2.0 * self.time_base.1 as f64 / self.time_base.0 as f64) as i64;
         self.state.update_sequential(target_pts);
@@ -3271,6 +3347,18 @@ impl VideoDecoder {
                     *out_width,
                     *out_height
                 );
+                if let Some(cached_dup) = shared.duplicate() {
+                    let cached_pts = best_frame.pts().unwrap_or(target_pts);
+                    self.last_dxgi_frame = Some(CachedDxgiFrame {
+                        pts: cached_pts,
+                        shared: cached_dup,
+                        width: *out_width,
+                        height: *out_height,
+                        color: out_color.clone(),
+                        quality: options.quality,
+                        is_approximate: options.allow_keyframe_approx && needs_seek,
+                    });
+                }
                 self.last_demux_us = demux_time_us;
                 self.state.mark_positioned();
                 return Ok(Some(shared));
@@ -3373,6 +3461,40 @@ impl VideoDecoder {
             / self.time_base.0 as f64)
             .round()
             .max(1.0) as i64;
+        let backward_jitter_threshold = if options.is_playback {
+            ((frame_duration_secs * 1.5) * self.time_base.1 as f64 / self.time_base.0 as f64)
+                .round()
+                .max(1.0) as i64
+        } else {
+            pts_tolerance
+        };
+
+        if let Some(cached) = &self.last_metal_frame {
+            let is_hit = if options.is_playback {
+                cached.quality == options.quality
+                    && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && cached.pts <= target_pts
+                    && target_pts.saturating_sub(cached.pts) <= backward_jitter_threshold
+            } else {
+                cached.quality == options.quality
+                    && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && (cached.pts - target_pts).abs() <= pts_tolerance
+            };
+            if is_hit {
+                if let Some(dup) = cached.shared.duplicate() {
+                    *out_color = cached.color.clone();
+                    *out_width = cached.width;
+                    *out_height = cached.height;
+                    self.last_demux_us = 0;
+                    self.last_decode_activity = DecodeActivity {
+                        served_from: ServedFrom::ReadyCache,
+                        hw_device_type: Some("videotoolbox"),
+                        ..DecodeActivity::default()
+                    };
+                    return Ok(Some(dup));
+                }
+            }
+        }
 
         let sequential_window = (2.0 * self.time_base.1 as f64 / self.time_base.0 as f64) as i64;
         self.state.update_sequential(target_pts);
@@ -3584,6 +3706,7 @@ impl VideoDecoder {
 
         if !found && best_frame.width() == 0 {
             self.state.mark_dirty();
+            self.last_metal_frame = None;
             return Err(format!("No frame found at {}s", ts));
         }
 
@@ -3600,7 +3723,28 @@ impl VideoDecoder {
                     *out_width,
                     *out_height
                 );
+                let is_approx = options.allow_keyframe_approx
+                    && (self.state.current_pts - target_pts).abs() > pts_tolerance;
+                if let Some(cached_shared) = shared.duplicate() {
+                    self.last_metal_frame = Some(CachedMetalFrame {
+                        pts: target_pts,
+                        shared: cached_shared,
+                        width: *out_width,
+                        height: *out_height,
+                        color: out_color.clone(),
+                        quality: options.quality,
+                        is_approximate: is_approx,
+                    });
+                }
                 self.last_demux_us = demux_time_us;
+                self.last_decode_activity = DecodeActivity {
+                    seek_count: u32::from(needs_seek),
+                    seek_time_us: demux_time_us,
+                    frames_decoded: 1,
+                    served_from: ServedFrom::DecodedInRequest,
+                    hw_device_type: Some("videotoolbox"),
+                    ..DecodeActivity::default()
+                };
                 self.state.mark_positioned();
                 return Ok(Some(shared));
             }

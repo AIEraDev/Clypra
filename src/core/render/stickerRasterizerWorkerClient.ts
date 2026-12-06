@@ -15,6 +15,7 @@
 import { appCacheDir, join } from "@tauri-apps/api/path";
 import { useStickersStore } from "@/features/stickers/store/stickersStore";
 import { stickerCacheManager } from "@/features/stickers/cache/stickerCache";
+import { normalizeLottieAnimationData } from "@/features/stickers/lottieNormalize";
 import type { EvaluatedMediaLayer } from "@/core/evaluation/types";
 import {
   telemetryCollector,
@@ -438,10 +439,7 @@ export class StickerRasterizerWorkerClient {
         document.body.appendChild(container);
       }
 
-      const parsedData =
-        typeof animationData === "string"
-          ? JSON.parse(animationData)
-          : JSON.parse(JSON.stringify(animationData));
+      const parsedData = normalizeLottieAnimationData(animationData);
 
       const animation = lottie.loadAnimation({
         container,

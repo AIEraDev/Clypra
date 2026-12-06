@@ -110,14 +110,14 @@ export const StickersApi = {
           ? data.stickers
           : [];
 
-      // Combine with starter stickers if catalog is small or offline
-      const combined = this.mergeWithStarters(list, options?.category);
+      // Only use bundled starters when the catalog is unreachable or empty
+      const result = list.length > 0 ? list : this.getOfflineFallback(options?.category);
 
-      if (responseEtag) {
-        etagCache.set(cacheKey, { etag: responseEtag, data: combined });
+      if (responseEtag && list.length > 0) {
+        etagCache.set(cacheKey, { etag: responseEtag, data: result });
       }
 
-      return combined;
+      return result;
     } catch (error) {
       console.warn(`[StickersApi] Network error fetching stickers: ${error}; using starter stickers`);
       return this.getOfflineFallback(options?.category);
@@ -155,13 +155,13 @@ export const StickersApi = {
           ? data.stickers
           : [];
 
-      const combined = this.mergeWithStarters(list, category);
+      const result = list.length > 0 ? list : this.getOfflineFallback(category);
 
-      if (responseEtag) {
-        etagCache.set(cacheKey, { etag: responseEtag, data: combined });
+      if (responseEtag && list.length > 0) {
+        etagCache.set(cacheKey, { etag: responseEtag, data: result });
       }
 
-      return combined;
+      return result;
     } catch (error) {
       return this.getOfflineFallback(category);
     }

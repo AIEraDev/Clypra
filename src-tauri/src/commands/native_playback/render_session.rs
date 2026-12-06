@@ -175,7 +175,8 @@ pub(crate) fn should_follow_audio_clock(demand: Option<&NativePlaybackFrameDeman
 }
 
 pub(crate) fn tracks_explicit_request(demand: &NativePlaybackFrameDemand) -> bool {
-    demand.mode.as_deref() != Some("playback") || demand.is_scrubbing
+    let mode = demand.mode.as_deref();
+    (mode != Some("playback") && mode != Some("transformDrag")) || demand.is_scrubbing
 }
 
 /// Operation IDs are unique per submission, but the portion before `:op-`

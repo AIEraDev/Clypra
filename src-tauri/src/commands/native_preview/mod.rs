@@ -2595,17 +2595,6 @@ async fn decode_native_effect_layers_batch(
     Ok(decoded)
 }
 
-async fn decode_native_effect_layers(
-    effect_layers: &[NativeProjectEffectLayer],
-) -> Result<Vec<(NativeProjectEffectLayer, DecodedVideoFrame)>, String> {
-    let indexed = effect_layers.iter().cloned().enumerate().collect();
-    let batch = decode_native_effect_layers_batch(indexed).await?;
-    Ok(batch
-        .into_iter()
-        .map(|(_, layer, frame)| (layer, frame))
-        .collect())
-}
-
 /// Decode the same frames consumed by the native presenter directly into
 /// retained VideoToolbox/Metal leases. This is deliberately at the presenter
 /// boundary (rather than only in the legacy readback renderer) so the runtime
@@ -2919,6 +2908,12 @@ async fn decode_native_video_layers(
             lifecycle_context,
         ));
     }
+    let _decode_span = crate::dspan!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        0,
+        "rust.decode_native_video_layers"
+    );
 
     let decode_options = DecodeFrameOptions {
         allow_keyframe_approx: request.allow_keyframe_approx.unwrap_or(false)
@@ -4374,6 +4369,12 @@ pub(crate) async fn present_native_frame_internal(
     lifecycle_registry: Option<&std::sync::Mutex<FrameLifecycleRegistry>>,
 ) -> Result<NativeSurfacePresentation, NativePresentationError> {
     let presentation_started = Instant::now();
+    let _present_span = crate::dspan!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        0,
+        "rust.present_native_frame"
+    );
     let presentation_sequence =
         NATIVE_SURFACE_PRESENTATION_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     if request.contract_version != NATIVE_CORE_CONTRACT_VERSION {
@@ -4550,6 +4551,44 @@ pub(crate) async fn present_native_frame_internal(
             timings: None,
         });
     }
+    let preview_state = app
+        .try_state::<Arc<tokio::sync::Mutex<NativePreviewSession>>>()
+        .ok_or_else(|| "Native preview GPU session is unavailable".to_string())?;
+    let allow_keyframe_approx = legacy_request.allow_keyframe_approx.unwrap_or(false)
+        || legacy_request.is_scrubbing.unwrap_or(false)
+        || legacy_request.mode.as_deref() == Some("scrub");
+    let cached_video_textures = if !is_playback_mode && queued_frame.is_none() && has_video_layers {
+        let session = preview_state.lock().await;
+        let mut hits = Vec::with_capacity(legacy_request.layers.len());
+        let mut all_hit = true;
+        for layer in &legacy_request.layers {
+            let layer_key = if !layer.layer_id.is_empty() {
+                &layer.layer_id
+            } else {
+                &layer.video_path
+            };
+            let expected = crate::wgpu_compositor::session::CachedVideoLayerKey {
+                video_path: layer.video_path.clone(),
+                time_us: (layer.time_secs * 1_000_000.0).round() as i64,
+                quality: legacy_request.quality,
+                allow_keyframe_approx,
+            };
+            if let Some(entry) = session.cached_video_layer(layer_key, &expected) {
+                hits.push((
+                    Arc::clone(&entry.texture),
+                    entry.source_rotation,
+                    entry.transfer_path,
+                ));
+            } else {
+                all_hit = false;
+                break;
+            }
+        }
+        all_hit.then_some(hits)
+    } else {
+        None
+    };
+
     let (
         decoded_frames,
         decode_timings,
@@ -4558,7 +4597,18 @@ pub(crate) async fn present_native_frame_internal(
         request_started_at,
         queue_hit,
         lifecycle_context_returned,
-    ) = match queued_frame {
+    ) = if cached_video_textures.is_some() {
+        (
+            Vec::new(),
+            NativeDecodeTimings::default(),
+            0,
+            None,
+            presentation_started,
+            true,
+            lifecycle_context,
+        )
+    } else {
+        match queued_frame {
         Some(frame) => (
             frame.decoded_frames,
             frame.decode_timings,
@@ -4600,8 +4650,30 @@ pub(crate) async fn present_native_frame_internal(
                 lifecycle_context_after_decode,
             )
         }
+        }
     };
-    let decoded_effects = decode_native_effect_layers(&legacy_request.effect_layers).await?;
+    let mut effect_cached_entries: Vec<Option<(Arc<wgpu::Texture>, u32, u32)>> =
+        Vec::with_capacity(legacy_request.effect_layers.len());
+    let decoded_effects = if legacy_request.effect_layers.is_empty() {
+        Vec::new()
+    } else {
+        let mut effects_to_decode = Vec::new();
+        {
+            let mut session = preview_state.lock().await;
+            for (idx, layer) in legacy_request.effect_layers.iter().enumerate() {
+                let texture_key = format!("effect:{}:frame:{}", layer.asset_path, layer.frame);
+                if let Some((texture, width, height)) =
+                    session.get_rgba_layer_texture(&texture_key)
+                {
+                    effect_cached_entries.push(Some((texture, width, height)));
+                } else {
+                    effect_cached_entries.push(None);
+                    effects_to_decode.push((idx, layer.clone()));
+                }
+            }
+        }
+        decode_native_effect_layers_batch(effects_to_decode).await?
+    };
     let queue_residency_us =
         ready_at.map(|ready_at| queue_residency_us(ready_at, presentation_started));
     let scheduler_wait_us = scheduler_lock_wait_us;
@@ -4647,9 +4719,6 @@ pub(crate) async fn present_native_frame_internal(
         }
     }
 
-    let preview_state = app
-        .try_state::<Arc<tokio::sync::Mutex<NativePreviewSession>>>()
-        .ok_or_else(|| "Native preview GPU session is unavailable".to_string())?;
     let lut_cache = app
         .try_state::<Arc<LutCache>>()
         .map(|state| state.inner().clone());
@@ -4666,12 +4735,18 @@ pub(crate) async fn present_native_frame_internal(
     let capability_policy_str = capability_policy_value.map(|p| p.as_str().to_string());
     let gpu = Arc::clone(&session.gpu);
     let mut source_rotations = Vec::with_capacity(legacy_request.layers.len());
-    for layer in &legacy_request.layers {
-        let rot = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
-            Ok(d) => d.lock().await.rotation(),
-            Err(_) => 0,
-        };
-        source_rotations.push(rot);
+    if let Some(ref cached_layers) = cached_video_textures {
+        for (_, rot, _) in cached_layers {
+            source_rotations.push(*rot);
+        }
+    } else {
+        for layer in &legacy_request.layers {
+            let rot = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
+                Ok(d) => d.lock().await.rotation(),
+                Err(_) => 0,
+            };
+            source_rotations.push(rot);
+        }
     }
     let mut surface = surface_state.lock().unwrap_or_else(|poisoned| {
         let mut state = poisoned.into_inner();
@@ -4894,6 +4969,13 @@ pub(crate) async fn present_native_frame_internal(
     let mut views: Vec<wgpu::TextureView> =
         Vec::with_capacity(legacy_request.layers.len() + legacy_request.raster_layers.len());
     let mut frame_transfer_paths = Vec::with_capacity(legacy_request.layers.len());
+    if let Some(cached_layers) = cached_video_textures {
+        for (texture, _, transfer_path) in cached_layers {
+            views.push(texture.create_view(&wgpu::TextureViewDescriptor::default()));
+            textures.push(texture);
+            frame_transfer_paths.push(transfer_path);
+        }
+    } else {
     for (layer_idx, (layer, (planes, width, height, color, source_rotation))) in legacy_request
         .layers
         .iter()
@@ -5119,9 +5201,30 @@ pub(crate) async fn present_native_frame_internal(
                     }
                 },
             };
+            let layer_transfer_path = *frame_transfer_paths.last().unwrap_or(&FrameTransferPath::Unknown);
+            let layer_key = if !layer.layer_id.is_empty() {
+                layer.layer_id.clone()
+            } else {
+                layer.video_path.clone()
+            };
+            session.record_cached_video_layer(
+                layer_key,
+                crate::wgpu_compositor::session::CachedVideoLayerEntry {
+                    key: crate::wgpu_compositor::session::CachedVideoLayerKey {
+                        video_path: layer.video_path.clone(),
+                        time_us: (layer.time_secs * 1_000_000.0).round() as i64,
+                        quality: legacy_request.quality,
+                        allow_keyframe_approx,
+                    },
+                    source_rotation: source_rotations.get(layer_idx).copied().unwrap_or(*source_rotation),
+                    transfer_path: layer_transfer_path,
+                    texture: Arc::clone(&texture),
+                },
+            );
             views.push(texture.create_view(&wgpu::TextureViewDescriptor::default()));
             textures.push(texture);
         }
+    }
     }
     let mut evicted_mask_ids: Vec<String> = Vec::new();
     let mut evicted_raster_ids: Vec<String> = Vec::new();
@@ -5170,20 +5273,34 @@ pub(crate) async fn present_native_frame_internal(
     }
     let mut effect_views = Vec::with_capacity(legacy_request.effect_layers.len());
     let mut effect_dims = Vec::with_capacity(legacy_request.effect_layers.len());
-    for (layer, decoded_frame) in &decoded_effects {
-        let texture_key = format!("effect:{}:frame:{}", layer.asset_path, layer.frame);
-        let texture = session
-            .get_or_upload_rgba_layer_to_texture(
-                &texture_key,
-                decoded_frame.width,
-                decoded_frame.height,
-                Some(&decoded_frame.data),
-            )
-            .map_err(|e| e.to_string())?;
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        effect_views.push(view);
-        effect_dims.push((decoded_frame.width as f32, decoded_frame.height as f32));
-        textures.push(texture);
+    let mut decoded_effect_by_idx: std::collections::HashMap<
+        usize,
+        (NativeProjectEffectLayer, crate::filmstrip_engine::decoder::DecodedVideoFrame),
+    > = decoded_effects
+        .into_iter()
+        .map(|(idx, layer, frame)| (idx, (layer, frame)))
+        .collect();
+    for (idx, cached_entry) in effect_cached_entries.into_iter().enumerate() {
+        if let Some((texture, width, height)) = cached_entry {
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            effect_views.push(view);
+            effect_dims.push((width as f32, height as f32));
+            textures.push(texture);
+        } else if let Some((layer, decoded_frame)) = decoded_effect_by_idx.remove(&idx) {
+            let texture_key = format!("effect:{}:frame:{}", layer.asset_path, layer.frame);
+            let texture = session
+                .get_or_upload_rgba_layer_to_texture(
+                    &texture_key,
+                    decoded_frame.width,
+                    decoded_frame.height,
+                    Some(&decoded_frame.data),
+                )
+                .map_err(|e| e.to_string())?;
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            effect_views.push(view);
+            effect_dims.push((decoded_frame.width as f32, decoded_frame.height as f32));
+            textures.push(texture);
+        }
     }
 
     let conversion_upload_us = conversion_started.elapsed().as_micros() as u64;
@@ -5405,6 +5522,15 @@ pub(crate) async fn present_native_frame_internal(
     // = conversion_upload_us + compose_us + submit_present_us (sequential, non-overlapping on this path).
     let frame_processing_us: Option<u64> =
         Some(conversion_upload_us + compose_us + submit_present_us);
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+        "rust.present_native_frame_breakdown",
+        queueHit = queue_hit,
+        decodeUs = decode_timings.decode_time_us,
+        composeUs = compose_us,
+        presentUs = submit_present_us
+    );
     let presented_ticks = (request.frame_time.ticks.max(0) as i128 * 1_000_000i128
         / request.frame_time.timescale.max(1) as i128)
         .min(i64::MAX as i128) as i64;
