@@ -119,6 +119,11 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
                   }
                 }
               }
+              if (nextCust.layerFitPolicies) {
+                for (const [nodeId, fit] of Object.entries(nextCust.layerFitPolicies)) {
+                  nextControlValues[`fit-${nodeId}`] = fit;
+                }
+              }
 
               handleUpdateMultiple({
                 customization: nextCust,

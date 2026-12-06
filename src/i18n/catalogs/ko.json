@@ -790,5 +790,10 @@
   "effectsPanel.categoryFun": "Fun",
   "filtersTab.searchPlaceholder": "Search filters...",
   "filtersTab.empty": "No filters available",
-  "transitionsTab.empty": "No transitions available"
+  "transitionsTab.empty": "No transitions available",
+  "properties.template.fitPolicy": "맞춤 방식",
+  "properties.template.fitPolicy.shrink": "축소 맞춤",
+  "properties.template.fitPolicy.wrap": "줄바꿈",
+  "properties.template.fitPolicy.expandPanel": "패널 확장",
+  "properties.template.fitPolicy.clip": "자르기"
 }

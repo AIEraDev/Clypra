@@ -794,5 +794,10 @@
   "effectsPanel.categoryFun": "Fun",
   "filtersTab.searchPlaceholder": "Search filters...",
   "filtersTab.empty": "No filters available",
-  "transitionsTab.empty": "No transitions available"
+  "transitionsTab.empty": "No transitions available",
+  "properties.template.fitPolicy": "Подгонка текста",
+  "properties.template.fitPolicy.shrink": "Уменьшить",
+  "properties.template.fitPolicy.wrap": "Перенос строк",
+  "properties.template.fitPolicy.expandPanel": "Расширить панель",
+  "properties.template.fitPolicy.clip": "Обрезать"
 }

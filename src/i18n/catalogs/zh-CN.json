@@ -790,5 +790,10 @@
   "effectsPanel.categoryFun": "Fun",
   "filtersTab.searchPlaceholder": "Search filters...",
   "filtersTab.empty": "No filters available",
-  "transitionsTab.empty": "No transitions available"
+  "transitionsTab.empty": "No transitions available",
+  "properties.template.fitPolicy": "适配策略",
+  "properties.template.fitPolicy.shrink": "缩小适配",
+  "properties.template.fitPolicy.wrap": "自动换行",
+  "properties.template.fitPolicy.expandPanel": "扩展面板",
+  "properties.template.fitPolicy.clip": "裁剪"
 }
