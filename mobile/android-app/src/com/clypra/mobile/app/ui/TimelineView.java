@@ -123,20 +123,6 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         });
         videoRow.addView(videoClipPill, new LinearLayout.LayoutParams(400, Theme.dp(ctx, 42)));
 
-        TextView addPlus = new TextView(ctx);
-        addPlus.setText("+");
-        addPlus.setTextColor(Color.parseColor("#0B0E12"));
-        addPlus.setTextSize(18f);
-        addPlus.setTypeface(Theme.fontBold());
-        addPlus.setGravity(Gravity.CENTER);
-        addPlus.setBackground(Theme.roundedRect(ctx, "#FFFFFF", null, 6));
-        addPlus.setOnClickListener(v -> {
-            if (listener != null) listener.onAddClipClicked();
-        });
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(Theme.dp(ctx, 32), Theme.dp(ctx, 32));
-        pLp.leftMargin = Theme.dp(ctx, 8);
-        videoRow.addView(addPlus, pLp);
-
         tracksColumn.addView(videoRow, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 56)
         ));

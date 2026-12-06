@@ -187,6 +187,18 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         title.setTypeface(Typeface.DEFAULT_BOLD);
         topBar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView addTopBtn = new TextView(this);
+        addTopBtn.setText("+");
+        addTopBtn.setTextColor(Color.parseColor(Theme.fg()));
+        addTopBtn.setTextSize(18f);
+        addTopBtn.setTypeface(Theme.fontBold());
+        addTopBtn.setGravity(Gravity.CENTER);
+        addTopBtn.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
+        addTopBtn.setOnClickListener(v -> openVideoPicker());
+        LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        abLp.rightMargin = dp(8);
+        topBar.addView(addTopBtn, abLp);
+
         TextView exportBtn = new TextView(this);
         exportBtn.setText("Export");
         exportBtn.setTextColor(Color.parseColor("#0B1020"));
