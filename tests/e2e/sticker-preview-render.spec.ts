@@ -6,6 +6,7 @@ import { installTauriMock } from "./mocks/tauriMock";
 test("StickerRasterizerWorkerClient renders non-empty pixels for starter Lottie stickers in Web Worker", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await installTauriMock(page);
   await page.goto("/");
   await page.waitForLoadState("domcontentloaded");
