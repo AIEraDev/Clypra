@@ -142,16 +142,23 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
         applyAspectPreset(selectedAspect);
         String extraUri = getIntent() != null ? getIntent().getStringExtra("videoUri") : null;
+        String extraPath = getIntent() != null ? getIntent().getStringExtra("videoPath") : null;
+        String extraName = getIntent() != null ? getIntent().getStringExtra("videoName") : null;
         if (extraUri != null && !extraUri.isEmpty()) {
             String copied = copyUriToFiles(Uri.parse(extraUri), "camera_booth.mp4");
             if (!copied.isEmpty()) {
                 currentVideoPath = copied;
                 currentVideoName = "camera_booth.mp4";
                 updateVideoMetadata(currentVideoPath);
-                saveRecentProject(currentVideoName, "00:05", selectedAspect);
+                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
             }
+        } else if (extraPath != null && !extraPath.isEmpty() && new File(extraPath).exists()) {
+            currentVideoPath = extraPath;
+            currentVideoName = (extraName != null && !extraName.isEmpty()) ? extraName : new File(extraPath).getName();
+            updateVideoMetadata(currentVideoPath);
+            saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
         } else if (getIntent() == null || !getIntent().getBooleanExtra("openPicker", false)) {
-            saveRecentProject("Untitled project", "00:00", selectedAspect);
+            saveRecentProject("Untitled project", "00:00", selectedAspect, "");
         }
         engine.create();
         if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
@@ -875,7 +882,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 if (timelineView != null) {
                     timelineView.setClipInfo(currentVideoPath, currentVideoName, totalDurationSec, true);
                 }
-                saveRecentProject(currentVideoName, "00:05", "1280\u00D7720");
+                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
                 currentFrame = 0;
                 updatePlayheadPosition();
                 renderCurrentFrame();
@@ -1021,8 +1028,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
     }
 
-    private void saveRecentProject(String name, String duration, String resolution) {
-        String entry = name + "|" + duration + "|" + resolution;
+    private String formatDuration(double sec) {
+        int s = Math.max(0, (int) Math.round(sec));
+        return String.format(Locale.US, "%02d:%02d", s / 60, s % 60);
+    }
+
+    private void saveRecentProject(String name, String duration, String resolution, String videoPath) {
+        String safePath = videoPath != null ? videoPath : "";
+        String entry = name + "|" + duration + "|" + resolution + "|" + safePath;
         String existing = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
         StringBuilder sb = new StringBuilder(entry);
         for (String line : existing.split("\n")) {

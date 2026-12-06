@@ -43,6 +43,8 @@ public class HomeActivity extends Activity {
     private LinearLayout projectDrawer;
     private TextView drawerTitle;
     private String drawerProjectTitle = "";
+    private String drawerProjectAspect = "9:16";
+    private String drawerProjectPath = "";
     private float drawerDragStartY = 0f;
     private final LinearLayout[] aspectCards = new LinearLayout[4];
     private final String[] aspectValues = {"16:9", "9:16", "1:1", "21:9"};
@@ -266,9 +268,10 @@ public class HomeActivity extends Activity {
             recentListContainer.addView(empty);
         } else {
             for (String line : saved.split("\n")) {
-                String[] parts = line.split("\\|");
+                String[] parts = line.split("\\|", -1);
                 if (parts.length >= 3) {
-                    recentListContainer.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2]));
+                    String path = parts.length >= 4 ? parts[3] : "";
+                    recentListContainer.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2], parts[2], path));
                 }
             }
         }
@@ -359,13 +362,13 @@ public class HomeActivity extends Activity {
         return card;
     }
 
-    private View makeRecentCard(String titleText, String subtitleText) {
+    private View makeRecentCard(String titleText, String subtitleText, String aspect, String videoPath) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(roundedRect(Theme.card(), Theme.border(), 10));
         card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setOnClickListener(v -> openEditor(false));
+        card.setOnClickListener(v -> openSavedProject(titleText, aspect, videoPath));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -374,7 +377,7 @@ public class HomeActivity extends Activity {
         card.setLayoutParams(cardLp);
 
         TextView thumb = new TextView(this);
-        thumb.setText(selectedAspect);
+        thumb.setText(aspect);
         thumb.setTextColor(Color.parseColor(Theme.fg()));
         thumb.setTextSize(10f);
         thumb.setTypeface(Typeface.MONOSPACE);
@@ -403,7 +406,7 @@ public class HomeActivity extends Activity {
         card.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         card.setOnLongClickListener(v -> {
-            showProjectDrawer(titleText);
+            showProjectDrawer(titleText, aspect, videoPath);
             return true;
         });
         return card;
@@ -441,7 +444,7 @@ public class HomeActivity extends Activity {
         openRow.setPadding(dp(14), dp(12), dp(14), dp(12));
         openRow.setOnClickListener(v -> {
             hideProjectDrawer();
-            openEditor(false);
+            openSavedProject(drawerProjectTitle, drawerProjectAspect, drawerProjectPath);
         });
         LinearLayout.LayoutParams orLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -484,8 +487,10 @@ public class HomeActivity extends Activity {
         return drawer;
     }
 
-    private void showProjectDrawer(String title) {
+    private void showProjectDrawer(String title, String aspect, String videoPath) {
         drawerProjectTitle = title;
+        drawerProjectAspect = aspect;
+        drawerProjectPath = videoPath;
         if (drawerTitle != null) {
             drawerTitle.setText(title);
         }
@@ -549,6 +554,16 @@ public class HomeActivity extends Activity {
             intent.putExtra("aspectRatio", selectedAspect);
             startActivity(intent);
         }
+    }
+
+    private void openSavedProject(String name, String aspect, String videoPath) {
+        Intent intent = new Intent(this, EditorActivity.class);
+        intent.putExtra("aspectRatio", aspect != null && !aspect.isEmpty() ? aspect : selectedAspect);
+        if (videoPath != null && !videoPath.isEmpty()) {
+            intent.putExtra("videoPath", videoPath);
+            intent.putExtra("videoName", name);
+        }
+        startActivity(intent);
     }
 
     private void openEditor(boolean openPicker) {
