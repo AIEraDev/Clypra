@@ -638,8 +638,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
         // item.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
-        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(dp(68), dp(54));
-        itemLp.setMargins(dp(2), dp(1), dp(2), dp(1));
+        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(dp(54), dp(48));
+        itemLp.setMargins(dp(1), dp(1), dp(1), dp(1));
         item.setLayoutParams(itemLp);
         if (onClick != null) {
             item.setOnClickListener(onClick);
@@ -653,12 +653,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         lb.setText(label);
         lb.setTextColor(Color.parseColor(colorHex));
         lb.setTextSize(16f);
-        lb.setTypeface(Theme.font());
+        lb.setTypeface(Theme.fontBold());
         lb.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        lbLp.topMargin = dp(3);
+        lbLp.topMargin = dp(2);
         item.addView(lb, lbLp);
         return item;
     }
