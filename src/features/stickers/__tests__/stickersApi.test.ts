@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StickersApi } from "../api/stickersApi";
+import { resolveSticker } from "../providers/stickerProviders";
+import { migrateLegacyStickerRef } from "../types";
 
 describe("StickersApi starter fallback & deduplication", () => {
   const originalFetch = globalThis.fetch;
@@ -61,5 +63,17 @@ describe("StickersApi starter fallback & deduplication", () => {
     const result = await StickersApi.getStickersIndex();
     expect(result.length).toBe(10);
     expect(result.every((s) => s.id.startsWith("starter-"))).toBe(true);
+  });
+
+  it("resolves saved projects with starter-* refs via bundledProvider even when catalog is online", async () => {
+    const ref = migrateLegacyStickerRef("starter-pulsing-heart", "lottie")!;
+    expect(ref.providerId).toBe("bundled");
+    const res = await resolveSticker(ref);
+    expect(res.kind).toBe("local");
+    if (res.kind === "local" && res.artifact.kind === "lottie") {
+      expect(res.artifact.localAnimationPath).toBe("bundled://starter-pulsing-heart.json");
+    } else {
+      throw new Error("Expected local lottie artifact");
+    }
   });
 });
