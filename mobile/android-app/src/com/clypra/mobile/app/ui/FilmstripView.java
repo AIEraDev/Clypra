@@ -101,7 +101,11 @@ public class FilmstripView extends View {
                     long tUs = (durUs * i) / count;
                     Bitmap raw = retriever.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                     if (raw != null) {
-                        Bitmap scaled = Bitmap.createScaledBitmap(raw, 96, 96, true);
+                        int rw = raw.getWidth();
+                        int rh = raw.getHeight();
+                        int targetH = 96;
+                        int targetW = Math.max(1, Math.round((float) rw * targetH / Math.max(1, rh)));
+                        Bitmap scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true);
                         if (scaled != raw) raw.recycle();
                         synchronized (frames) {
                             if (gen == loadGeneration) {
@@ -145,7 +149,12 @@ public class FilmstripView extends View {
                     int idx = (i * frames.size()) / numTiles;
                     if (idx >= frames.size()) idx = frames.size() - 1;
                     Bitmap bmp = frames.get(idx);
-                    srcRect.set(0, 0, bmp.getWidth(), bmp.getHeight());
+                    int bw = bmp.getWidth();
+                    int bh = bmp.getHeight();
+                    int cropSide = Math.min(bw, bh);
+                    int cx = (bw - cropSide) / 2;
+                    int cy = (bh - cropSide) / 2;
+                    srcRect.set(cx, cy, cx + cropSide, cy + cropSide);
                     dstRect.set(i * tileW, 0, (i + 1) * tileW, h);
                     canvas.drawBitmap(bmp, srcRect, dstRect, null);
                 }
