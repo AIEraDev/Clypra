@@ -56,35 +56,28 @@ describe("Sidebar FeaturePlaceholders Integration", () => {
     expect(screen.queryByTestId("real-media-tab")).toBeNull();
   });
 
-  it("renders effects placeholder when Effects tab is clicked", () => {
+  it("renders the implemented effects tab when Effects tab is clicked", () => {
     render(<Sidebar initialTab="media" />);
     const effectsTabButton = screen.getByRole("button", { name: /effects/i });
     fireEvent.click(effectsTabButton);
 
-    expect(screen.getByText("Effects are in development")).toBeDefined();
-    expect(
-      screen.getByText("Apply visual effects to clips and tracks."),
-    ).toBeDefined();
+    expect(screen.queryByText("Effects are in development")).toBeNull();
   });
 
-  it("renders filters placeholder when Filters tab is clicked", () => {
+  it("renders the implemented filters tab when Filters tab is clicked", () => {
     render(<Sidebar initialTab="media" />);
     const filtersTabButton = screen.getByRole("button", { name: /filters/i });
     fireEvent.click(filtersTabButton);
 
-    expect(screen.getByText("Filters are in development")).toBeDefined();
-    expect(
-      screen.getByText("Colour looks you can apply in one click."),
-    ).toBeDefined();
+    expect(screen.queryByText("Filters are in development")).toBeNull();
   });
 
-  it("renders transitions placeholder when Transitions tab is clicked", () => {
+  it("renders the implemented transitions tab when Transitions tab is clicked", () => {
     render(<Sidebar initialTab="media" />);
     const transitionsTabButton = screen.getByRole("button", { name: /transitions/i });
     fireEvent.click(transitionsTabButton);
 
-    expect(screen.getByText("More transitions are coming")).toBeDefined();
-    expect(screen.getByText("Smooth cuts between clips.")).toBeDefined();
+    expect(screen.queryByText("More transitions are coming")).toBeNull();
   });
 
   it("renders the implemented captions tab when Captions tab is clicked", () => {
