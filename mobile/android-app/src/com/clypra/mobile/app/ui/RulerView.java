@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.view.View;
 import java.util.Locale;
 
@@ -22,8 +23,10 @@ public class RulerView extends View {
         dotPaint.setColor(Color.parseColor(Theme.muted()));
         dotPaint.setStyle(Paint.Style.FILL);
         textPaint.setColor(Color.parseColor(Theme.muted()));
-        textPaint.setTextSize(Theme.dp(ctx, 10));
-        textPaint.setTypeface(Typeface.MONOSPACE);
+        textPaint.setTextSize(TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 10f, ctx.getResources().getDisplayMetrics()
+        ));
+        textPaint.setTypeface(Theme.mono());
     }
 
     public void setParams(float pps, double durationSec) {
