@@ -132,7 +132,7 @@ public class FilmstripView extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float radius = Theme.dp(getContext(), 6);
+        float radius = 0f;
         clipRect.set(0, 0, w, h);
         clipPath.reset();
         clipPath.addRoundRect(clipRect, radius, radius, Path.Direction.CW);
