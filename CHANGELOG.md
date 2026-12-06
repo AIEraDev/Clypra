@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-06
+
+### Fixed
+
+- Preserved authored text-template colors, node styling, and secondary text when
+  editing template text content by removing synthetic `#ffffff` / `""` defaults
+  in `TextTemplateOverlay` and matching canonical `target.nodeId` controls.
+- Prevented cursor jumping and dropped characters during fast typing in
+  `TemplateLayerEditor` by buffering edits in a focus-guarded local draft and
+  memoizing template artifact resolution.
+
 ## [1.8.4] - 2026-12-05
 
 ### Fixed
