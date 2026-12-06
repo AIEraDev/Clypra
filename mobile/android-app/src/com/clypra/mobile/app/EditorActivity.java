@@ -316,46 +316,46 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         defaultToolbar.setOrientation(LinearLayout.HORIZONTAL);
         defaultToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
 
-        defaultToolbar.addView(makeToolItem("\u2702", "Edit", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem("\u266B", "Audio", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem("T", "Text", v -> showAddTextSheet(true), Theme.fg()));
-        defaultToolbar.addView(makeToolItem("\u263A", "Stickers", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem("\u25A6", "Clips", v -> openVideoPicker(), Theme.fg()));
-        defaultToolbar.addView(makeToolItem("\u2726", "Effects", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem("\u2261", "Captions", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(0, "Edit", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(1, "Audio", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(2, "Text", v -> showAddTextSheet(true), Theme.fg()));
+        defaultToolbar.addView(makeToolItem(3, "Stickers", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(4, "Clips", v -> openVideoPicker(), Theme.fg()));
+        defaultToolbar.addView(makeToolItem(5, "Effects", null, Theme.fg()));
+        defaultToolbar.addView(makeToolItem(5, "Captions", null, Theme.fg()));
 
         clipToolbar = new LinearLayout(this);
         clipToolbar.setOrientation(LinearLayout.HORIZONTAL);
         clipToolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
         clipToolbar.setVisibility(View.GONE);
 
-        clipToolbar.addView(makeToolItem("\u2039", "Back", v -> setClipSelected(false), Theme.fg()));
-        clipToolbar.addView(makeToolItem("\u2702", "Split", v -> {
+        clipToolbar.addView(makeToolItem(0, "Back", v -> setClipSelected(false), Theme.fg()));
+        clipToolbar.addView(makeToolItem(0, "Split", v -> {
             currentFrame = Math.min(Math.max(1, totalFrames) - 1, currentFrame + 15);
             updatePlayheadPosition();
             renderCurrentFrame();
         }, Theme.fg()));
-        clipToolbar.addView(makeToolItem("\u23F1", "Speed", v -> {
+        clipToolbar.addView(makeToolItem(5, "Speed", v -> {
             pushUndo();
             playbackSpeed = playbackSpeed == 1.0f ? 1.5f : (playbackSpeed == 1.5f ? 2.0f : (playbackSpeed == 2.0f ? 0.5f : 1.0f));
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + " (" + playbackSpeed + "x)");
             }
         }, Theme.fg()));
-        clipToolbar.addView(makeToolItem("\uD83D\uDD0A", "Volume", v -> {
+        clipToolbar.addView(makeToolItem(1, "Volume", v -> {
             pushUndo();
             isMuted = !isMuted;
             if (clipBadgeView != null) {
                 clipBadgeView.setText(currentVideoName + (isMuted ? " (Muted)" : ""));
             }
         }, Theme.fg()));
-        clipToolbar.addView(makeToolItem("\u29C9", "Duplicate", v -> {
+        clipToolbar.addView(makeToolItem(4, "Duplicate", v -> {
             if (clipBadgeView != null) {
                 pushUndo();
             clipBadgeView.setText(currentVideoName + " x2");
             }
         }, Theme.fg()));
-        clipToolbar.addView(makeToolItem("\u2715", "Delete", v -> {
+        clipToolbar.addView(makeToolItem(5, "Delete", v -> {
             pushUndo();
             currentVideoPath = "";
             currentVideoName = "Empty";
@@ -633,31 +633,32 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
     }
 
-    private LinearLayout makeToolItem(String icon, String label, View.OnClickListener onClick, String colorHex) {
+    private LinearLayout makeToolItem(int iconKind, String label, View.OnClickListener onClick, String colorHex) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(60)));
+        item.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 10));
+        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(dp(68), dp(54));
+        itemLp.setMargins(dp(2), dp(1), dp(2), dp(1));
+        item.setLayoutParams(itemLp);
         if (onClick != null) {
             item.setOnClickListener(onClick);
         }
 
-        TextView ic = new TextView(this);
-        ic.setText(icon);
-        ic.setTextColor(Color.parseColor(colorHex));
-        ic.setTextSize(18f);
-        ic.setGravity(Gravity.CENTER);
-        item.addView(ic);
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(Theme.strokeIcon(this, colorHex, iconKind));
+        item.addView(ic, new LinearLayout.LayoutParams(dp(22), dp(22)));
 
         TextView lb = new TextView(this);
         lb.setText(label);
         lb.setTextColor(Color.parseColor(colorHex));
-        lb.setTextSize(11f);
+        lb.setTextSize(12f);
+        lb.setTypeface(Theme.font());
         lb.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        lbLp.topMargin = dp(4);
+        lbLp.topMargin = dp(3);
         item.addView(lb, lbLp);
         return item;
     }
