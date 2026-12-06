@@ -388,17 +388,6 @@ public class HomeActivity extends Activity {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        TextView thumbBadge = new TextView(this);
-        thumbBadge.setText(aspect);
-        thumbBadge.setTextColor(Color.WHITE);
-        thumbBadge.setTextSize(9f);
-        thumbBadge.setTypeface(Theme.mono());
-        thumbBadge.setBackgroundColor(Color.parseColor("#99000000"));
-        thumbBadge.setPadding(dp(4), dp(1), dp(4), dp(1));
-        thumbHost.addView(thumbBadge, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START
-        ));
-
         LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(64), dp(42));
         thumbLp.rightMargin = dp(14);
         card.addView(thumbHost, thumbLp);
