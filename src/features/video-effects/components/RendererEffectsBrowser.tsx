@@ -12,6 +12,13 @@ import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine
 import type { TabType } from "@/components/editor/sidebar";
 import { useFavoritesStore } from "@/store/favoritesStore";
 
+export const NATIVE_SUPPORTED_EFFECT_RENDERERS = new Set<string>([
+  "vignette",
+  "film_grain",
+  "chromatic_aberration",
+  "rgb_split",
+]);
+
 interface RendererEffectsBrowserProps {
   onEffectSelect?: (effectId: EffectRendererType) => void;
   onAddToTimeline?: (item: any, type: TabType) => void;
@@ -66,14 +73,20 @@ export function RendererEffectsBrowser({
         premium: effect.isPremium,
       }));
 
-      setEffects(metadata);
+      setEffects(
+        metadata.filter((e) => NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id)),
+      );
     } catch (error) {
       console.error("Failed to load effects:", error);
       // Fallback to local registry if API fails
       try {
         const { getEffectsByCategory } = await import("@clypra-studio/engine");
         const categoryEffects = getEffectsByCategory(selectedCategory as any);
-        setEffects(categoryEffects);
+        setEffects(
+          categoryEffects.filter((e) =>
+            NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id),
+          ),
+        );
       } catch (fallbackError) {
         console.error("Failed to load from local registry:", fallbackError);
       }
