@@ -81,9 +81,9 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         timecodeView.setTypeface(Theme.mono());
         timecodeView.setTextSize(10f);
         timecodeView.setTextColor(Color.parseColor(Theme.fg()));
-        timecodeView.setBackgroundColor(Color.parseColor(Theme.isDark ? "#CC0D0F14" : "#CCF4F6F8"));
+        timecodeView.setBackgroundColor(Color.parseColor(Theme.bg()));
         timecodeView.setPadding(Theme.dp(ctx, 10), Theme.dp(ctx, 4), Theme.dp(ctx, 8), Theme.dp(ctx, 4));
-        timecodeView.setText("00:00.00 / 00:00.00");
+        timecodeView.setText("00:00 / 00:00");
         stickyRulerHost.addView(timecodeView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 26), Gravity.START | Gravity.CENTER_VERTICAL
         ));
@@ -277,8 +277,10 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     }
 
     public void setTimecode(double sec) {
-        String cur = String.format(Locale.US, "00:%05.2f", sec);
-        String tot = String.format(Locale.US, "00:%05.2f", totalDurationSec);
+        int curSec = Math.max(0, (int) Math.floor(sec));
+        int totSec = Math.max(0, (int) Math.round(totalDurationSec));
+        String cur = String.format(Locale.US, "%02d:%02d", curSec / 60, curSec % 60);
+        String tot = String.format(Locale.US, "%02d:%02d", totSec / 60, totSec % 60);
         timecodeView.setText(cur + " / " + tot);
     }
 
