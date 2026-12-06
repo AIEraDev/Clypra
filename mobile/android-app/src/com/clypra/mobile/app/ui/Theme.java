@@ -142,6 +142,26 @@ public final class Theme {
         };
     }
 
+    public static Drawable closeIcon(final Context ctx, final String colorHex) {
+        return new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.parseColor(colorHex));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(ctx, 2));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                float sx = getBounds().width() / 24f;
+                float sy = getBounds().height() / 24f;
+                canvas.drawLine(18 * sx, 6 * sy, 6 * sx, 18 * sy, p);
+                canvas.drawLine(6 * sx, 6 * sy, 18 * sx, 18 * sy, p);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
     public static Drawable transportIcon(final Context ctx, final String colorHex, final int kind) {
         return new Drawable() {
             @Override

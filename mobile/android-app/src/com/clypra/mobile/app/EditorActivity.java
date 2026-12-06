@@ -172,20 +172,13 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
         ));
 
-        TextView backBtn = new TextView(this);
-        backBtn.setText("\u2039");
-        backBtn.setTextColor(Color.parseColor(Theme.fg()));
-        backBtn.setTextSize(26f);
-        backBtn.setGravity(Gravity.CENTER);
-        backBtn.setOnClickListener(v -> finish());
-        topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        ImageView closeBtn = new ImageView(this);
+        closeBtn.setImageDrawable(Theme.closeIcon(this, Theme.fg()));
+        closeBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+        closeBtn.setOnClickListener(v -> finish());
+        topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
-        TextView title = new TextView(this);
-        title.setText("Untitled project");
-        title.setTextColor(Color.parseColor(Theme.fg()));
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        topBar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        topBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView addTopBtn = new TextView(this);
         addTopBtn.setText("+");
