@@ -97,11 +97,13 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         // 2. Vertically Scrollable Tracks Area (Y-axis) + Horizontally Scrollable Clips (X-axis)
         ScrollView yScroll = new ScrollView(ctx);
         yScroll.setVerticalScrollBarEnabled(false);
+        yScroll.setFillViewport(true);
 
         FrameLayout tracksHost = new FrameLayout(ctx);
 
         tracksHScroll = new HorizontalScrollView(ctx);
         tracksHScroll.setHorizontalScrollBarEnabled(false);
+        tracksHScroll.setFillViewport(true);
 
         LinearLayout hStrip = new LinearLayout(ctx);
         hStrip.setOrientation(LinearLayout.HORIZONTAL);
@@ -134,7 +136,7 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         hStrip.addView(trailingSpacerTracks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT));
         tracksHScroll.addView(hStrip);
         tracksHost.addView(tracksHScroll, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
         // Sticky Left Controls Column removed (Mute, + Add audio, + Add text)
@@ -156,11 +158,20 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         addView(playhead, phLp);
 
         tracksHScroll.setOnScrollChangeListener(this);
+        rulerScroll.setOnScrollChangeListener(this);
     }
 
     @Override
     public void onScrollChange(View v, int scrollX, int scrollY, int oldX, int oldY) {
-        rulerScroll.scrollTo(scrollX, 0);
+        if (v == rulerScroll) {
+            if (tracksHScroll.getScrollX() != scrollX) {
+                tracksHScroll.scrollTo(scrollX, 0);
+            }
+        } else {
+            if (rulerScroll.getScrollX() != scrollX) {
+                rulerScroll.scrollTo(scrollX, 0);
+            }
+        }
         int leadW = leadingSpacerTracks.getLayoutParams().width;
         videoClipPill.setStickyOffset(scrollX - leadW);
         if (!isProgrammaticScroll && listener != null) {
