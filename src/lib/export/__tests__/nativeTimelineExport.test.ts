@@ -387,3 +387,78 @@ describe("analyzeNativeTimelineExport — CLY-BUG-011 preservePitch default regr
     }
   });
 });
+
+describe("analyzeNativeTimelineExport — compositor-only track clips rerouting", () => {
+  it.each([
+    ["video-effect", "video-effect"],
+    ["body-effect", "body-effect"],
+    ["filter", "filter"],
+    ["image", "video"],
+    ["sticker", "sticker"],
+    ["smart-overlay", "smart-overlay"],
+  ] as const)(
+    "routes active %s track clips to compositor export instead of dropping them on Path A",
+    (kind, trackType) => {
+      const baseClip = clip({ id: "plain-video", startTime: 0, duration: 9, trimIn: 0, trimOut: 9 });
+      const extraTrack = { id: `track-${kind}`, type: trackType, name: kind, visible: true, muted: false, locked: false, volume: 1 } as Track;
+      const extraClip = clip({
+        id: `extra-${kind}`,
+        trackId: extraTrack.id,
+        mediaId: kind === "image" ? "img-asset" : `asset-${kind}`,
+        kind: kind as Clip["kind"],
+        startTime: 0,
+        duration: 9,
+        trimIn: 0,
+        trimOut: 9,
+      });
+
+      const result = analyzeNativeTimelineExport({
+        clips: [baseClip, extraClip],
+        tracks: [...tracks, extraTrack],
+        transitions: [],
+        assets: [
+          ...assets,
+          { id: "img-asset", name: "img.png", type: "image", path: "/media/img.png", duration: 9, width: 640, height: 360 } as MediaAsset,
+        ],
+        project,
+        startTime: 0,
+        endTime: 9,
+        outputPath: "/output/effects.mp4",
+        width: 1920,
+        height: 1080,
+        frameRate: 30,
+        codec: "h264",
+        preset: "fast",
+        crf: 23,
+        pixelFormat: "yuv420p",
+      });
+
+      expect(result.eligible).toBe(false);
+    },
+  );
+
+  it("keeps plain video + embedded audio timelines on Path A fast path (including 30s timeline)", () => {
+    const plain30s = clip({ id: "plain-30s", startTime: 0, duration: 30, trimIn: 0, trimOut: 30 });
+    const t0 = performance.now();
+    const result = analyzeNativeTimelineExport({
+      clips: [plain30s],
+      tracks,
+      transitions: [],
+      assets,
+      project,
+      startTime: 0,
+      endTime: 30,
+      outputPath: "/output/plain-30s.mp4",
+      width: 1920,
+      height: 1080,
+      frameRate: 30,
+      codec: "h264",
+      preset: "fast",
+      crf: 23,
+      pixelFormat: "yuv420p",
+    });
+    const elapsedMs = performance.now() - t0;
+    expect(result.eligible).toBe(true);
+    expect(elapsedMs).toBeLessThan(50);
+  });
+});
