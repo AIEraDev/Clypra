@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "Reducir",
   "properties.template.fitPolicy.wrap": "Ajustar línea",
   "properties.template.fitPolicy.expandPanel": "Expandir panel",
-  "properties.template.fitPolicy.clip": "Recortar"
+  "properties.template.fitPolicy.clip": "Recortar",
+  "effects.categories.light": "Luz",
+  "effects.categories.film": "Película",
+  "effects.categories.optical": "Óptica",
+  "effects.categories.distortion": "Distorsión",
+  "effects.categories.stylize": "Estilizar"
 }
