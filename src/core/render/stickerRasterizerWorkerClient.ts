@@ -477,6 +477,12 @@ export class StickerRasterizerWorkerClient {
     }
 
     cached.animation.goToAndStop(frame, true);
+    if (typeof cached.animation?.renderer?.renderFrame === "function") {
+      cached.animation.renderer.renderFrame(
+        frame + Number(cached.animation.firstFrame || 0),
+        true,
+      );
+    }
     await Promise.resolve();
 
     const rasterMs = performance.now() - startTime;

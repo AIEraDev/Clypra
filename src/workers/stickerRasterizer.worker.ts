@@ -220,8 +220,16 @@ async function handleRenderFrame(msg: WorkerRenderStickerFrameMessage): Promise<
   const totalFrames = entry.totalFrames;
   const clampedFrame = Math.max(0, Math.min(Math.floor(msg.frame), totalFrames - 1));
 
-  entry.ctx.clearRect(0, 0, entry.width, entry.height);
   entry.animation.goToAndStop(clampedFrame, true);
+  // Force CanvasRenderer to clear and redraw even when seeking to frame 0
+  // (where renderedFrame === 0) or when keyframe values match the initial
+  // state (e.g. frame 30 where rotation returns to 0 and _mdf stays false).
+  if (typeof entry.animation?.renderer?.renderFrame === "function") {
+    entry.animation.renderer.renderFrame(
+      clampedFrame + Number(entry.animation.firstFrame || 0),
+      true,
+    );
+  }
 
   const imageData = entry.ctx.getImageData(0, 0, entry.width, entry.height);
   const workerRasterMs = performance.now() - rasterStart;

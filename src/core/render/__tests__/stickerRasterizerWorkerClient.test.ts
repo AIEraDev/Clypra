@@ -58,23 +58,29 @@ vi.mock("@/features/stickers/cache/stickerCache", () => ({
 const mockAnimation = {
   frameRate: 30,
   totalFrames: 60,
+  firstFrame: 0,
   goToAndStop: vi.fn(),
   destroy: vi.fn(),
+  renderer: {
+    renderFrame: vi.fn(),
+  },
 };
 
 vi.mock("lottie-web", () => ({
   default: {
     loadAnimation: vi.fn((config: any) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = config.container.style.width ? parseInt(config.container.style.width, 10) : 200;
-      canvas.height = config.container.style.height ? parseInt(config.container.style.height, 10) : 200;
-      const ctx = {
-        getImageData: vi.fn().mockReturnValue({
-          data: new Uint8ClampedArray(canvas.width * canvas.height * 4).fill(128),
-        }),
-      };
-      vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
-      config.container.appendChild(canvas);
+      if (config.container) {
+        const canvas = document.createElement("canvas");
+        canvas.width = config.container.style.width ? parseInt(config.container.style.width, 10) : 200;
+        canvas.height = config.container.style.height ? parseInt(config.container.style.height, 10) : 200;
+        const ctx = {
+          getImageData: vi.fn().mockReturnValue({
+            data: new Uint8ClampedArray(canvas.width * canvas.height * 4).fill(128),
+          }),
+        };
+        vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
+        config.container.appendChild(canvas);
+      }
       return mockAnimation;
     }),
   },
@@ -435,5 +441,68 @@ describe("StickerRasterizerWorkerClient — Worker Offscreen Protocol", () => {
     expect(sentMsg1.width).toBe(100);
     expect(sentMsg2.width).toBe(300);
     client.dispose();
+  });
+
+  it("forces renderer.renderFrame(..., true) on main-thread fallback at frame 0 and frame 30", async () => {
+    vi.stubGlobal("Worker", undefined);
+    mockAnimation.renderer.renderFrame.mockClear();
+    mockAnimation.goToAndStop.mockClear();
+
+    const client = new StickerRasterizerWorkerClient();
+    await client.render(makeStickerLayer({ sourceTime: 0 })); // frame 0
+    await client.render(makeStickerLayer({ sourceTime: 1 })); // frame 30
+
+    expect(mockAnimation.goToAndStop).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.goToAndStop).toHaveBeenNthCalledWith(2, 30, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(2, 30, true);
+    client.dispose();
+  });
+
+  it("forces renderer.renderFrame(..., true) inside stickerRasterizer.worker on frame 0 and transform-return frame 30", async () => {
+    const posted: any[] = [];
+    const mockCtx = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4).fill(255),
+      })),
+    };
+    const MockOffscreenCanvas = class {
+      width: number;
+      height: number;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+      }
+      getContext() {
+        return mockCtx;
+      }
+    };
+    vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
+    vi.stubGlobal("self", {
+      postMessage: (msg: any) => posted.push(msg),
+      close: vi.fn(),
+      onmessage: null,
+    });
+
+    mockAnimation.renderer.renderFrame.mockClear();
+    mockAnimation.goToAndStop.mockClear();
+
+    await import("@/workers/stickerRasterizer.worker");
+    const onmessage = (globalThis.self as any).onmessage;
+    expect(typeof onmessage).toBe("function");
+
+    const animData = { v: "5.7.4", fr: 30, ip: 0, op: 60, w: 512, h: 512, layers: [] };
+    await onmessage({
+      data: { type: "RENDER_STICKER_FRAME", id: "r0", stickerSourceId: "social-thumbs-up", animationData: animData, frame: 0, width: 512, height: 512 },
+    });
+    await onmessage({
+      data: { type: "RENDER_STICKER_FRAME", id: "r30", stickerSourceId: "social-thumbs-up", animationData: animData, frame: 30, width: 512, height: 512 },
+    });
+
+    expect(posted).toHaveLength(2);
+    expect(posted[0].type).toBe("STICKER_FRAME_READY");
+    expect(posted[1].type).toBe("STICKER_FRAME_READY");
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(2, 30, true);
   });
 });
