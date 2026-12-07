@@ -281,5 +281,37 @@ describe("Text Clip Utilities", () => {
       expect(short.x).toBeCloseTo((1920 - short.width) / 2, 0);
       expect(long.width).toBeLessThanOrEqual(1920 * 0.95);
     });
+
+    it("includes stroke in plain-text bounds and keeps declared effect bleed in renderBleed", () => {
+      const plain = calculateTextClipSize({
+        text: "Title",
+        fontFamily: "Inter",
+        fontSize: 100,
+        canvasWidth: 1920,
+      });
+      const stroked = calculateTextClipSize({
+        text: "Title",
+        fontFamily: "Inter",
+        fontSize: 100,
+        stroke: { width: 10 },
+        canvasWidth: 1920,
+      });
+      const withInkEffect = calculateTextClipSize({
+        text: "Title",
+        fontFamily: "Inter",
+        fontSize: 100,
+        styleId: "glow",
+        effectDefinition: {
+          id: "glow",
+          boundingBox: { mode: "ink", paddingX: 35, paddingY: 25 },
+        } as any,
+        canvasWidth: 1920,
+      });
+
+      expect(stroked.width).toBeGreaterThan(plain.width);
+      expect(stroked.height).toBeGreaterThan(plain.height);
+      expect(withInkEffect.bleed.x).toBe(35);
+      expect(withInkEffect.bleed.y).toBe(25);
+    });
   });
 });

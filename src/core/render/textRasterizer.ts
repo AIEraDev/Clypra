@@ -487,7 +487,7 @@ async function renderGlyphAnimatedText(
   const fontWeight = layer.fontWeight ?? "normal";
   const fontStyle = layer.fontStyle ?? "normal";
   const fontFamily = layer.fontFamily ?? "sans-serif";
-  const fontSpec = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+  const fontSpec = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}"`;
   ctx.font = fontSpec;
   ctx.textBaseline = "alphabetic";
 
@@ -815,6 +815,9 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
       engineConfig = {
         ...engineDefaultConfig,
         ...builtCfg,
+        fontFamily: layer.fontFamily || builtCfg.fontFamily || engineDefaultConfig.fontFamily,
+        fontWeight: layer.fontWeight ?? builtCfg.fontWeight,
+        fontStyle: layer.fontStyle ?? builtCfg.fontStyle,
         fontSize: unscaledFontSize, // Force user's fontSize, don't let _buildConfig override it
         canvasWidth: unscaledOffW,
         canvasHeight: unscaledOffH,
@@ -1055,7 +1058,7 @@ export function measureText(text: string, fontFamily: string, fontSize: number, 
   }
 
   const weight = typeof fontWeight === "number" ? fontWeight : fontWeight === "bold" ? "700" : "400";
-  ctx.font = `${fontStyle} ${weight} ${fontSize}px ${fontFamily}`;
+  ctx.font = `${fontStyle} ${weight} ${fontSize}px "${fontFamily}"`;
 
   const metrics = ctx.measureText(text);
 

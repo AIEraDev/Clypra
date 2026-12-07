@@ -49,6 +49,7 @@ import {
   measureTemplateContentBounds,
 } from "../core/render/templateScale";
 import { BUNDLED_FONT_ASSETS } from "../core/fonts/bundledFontAssets";
+import { SYSTEM_FONT_NAME_SET } from "../core/fonts/fontRegistry";
 
 const BUNDLED_FONTS = BUNDLED_FONT_ASSETS;
 
@@ -70,6 +71,10 @@ async function ensureWorkerFontLoaded(fontFamily?: string): Promise<void> {
   }
   const key = fontFamily.trim().toLowerCase();
   if (loadedWorkerFonts.has(key)) return;
+  if (SYSTEM_FONT_NAME_SET.has(key)) {
+    loadedWorkerFonts.add(key);
+    return;
+  }
 
   const url =
     fontUrlByAlias.get(key) ||
@@ -81,7 +86,11 @@ async function ensureWorkerFontLoaded(fontFamily?: string): Promise<void> {
   }
 
   try {
-    const face = new FontFace(fontFamily, `url(${url})`);
+    const isVariable = /wght/i.test(url);
+    const descriptors: FontFaceDescriptors = isVariable
+      ? { weight: "100 900", style: "normal" }
+      : { weight: "400", style: "normal" };
+    const face = new FontFace(fontFamily, `url(${url})`, descriptors);
     const loadedFace = await face.load();
     if (loadedFace.status !== "loaded") {
       throw new Error(`FontFace status is ${loadedFace.status}`);
@@ -431,7 +440,22 @@ export function computeStaticEffectKey(
   if (isEffectAnimated) return null;
   const sceneText = sceneDocument?.text;
   const effectId = sceneDocument?.id || "effect";
-  return `${effectId}:${sceneText?.fontFamily || ""}:${sceneText?.fontSize || ""}:${width}x${height}:${sceneText?.content || ""}`;
+  return JSON.stringify([
+    effectId,
+    width,
+    height,
+    sceneText?.content ?? "",
+    sceneText?.fontFamily ?? "",
+    sceneText?.fontSize ?? "",
+    sceneText?.fontWeight ?? "",
+    sceneText?.fontStyle ?? "",
+    sceneText?.letterSpacing ?? "",
+    sceneText?.lineHeight ?? "",
+    sceneText?.textPosX ?? "",
+    sceneText?.textPosY ?? "",
+    sceneText?.color ?? "",
+    sceneDocument?.effectLayers ?? null,
+  ]);
 }
 
 async function handleRenderEffect(

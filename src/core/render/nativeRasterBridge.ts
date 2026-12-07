@@ -1138,6 +1138,11 @@ export class NativeRasterBridge {
                 if (this.textCache.get(key) === raster) {
                   this.textCache.delete(key);
                 }
+                void import("@/store/timelineStore")
+                  .then(({ useTimelineStore }) => {
+                    useTimelineStore.getState().incrementEpoch();
+                  })
+                  .catch(() => {});
               });
           } else {
             if (this.textCache.get(key) === raster) {
