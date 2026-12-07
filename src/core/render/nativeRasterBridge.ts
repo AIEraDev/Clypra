@@ -102,6 +102,11 @@ export interface NativeRasterBridgeOptions {
    * appears immediately on clip entry.
    */
   nonBlockingImages?: boolean;
+  /**
+   * Optional output-to-canvas scale factor (e.g. 2.0 for 4K export of a 1080p
+   * timeline) so vector stickers rasterize at target output resolution up to 1024px.
+   */
+  rasterScale?: number;
 }
 
 const MAX_TEXT_CACHE_ENTRIES = 96;
@@ -369,6 +374,7 @@ export class NativeRasterBridge {
               (options.phase as unknown as TelemetryStickerPhase) ??
               "visible-playback",
             options.nonBlockingStickers ?? options.nonBlockingText ?? false,
+            options.rasterScale,
           )
         : Promise.resolve([]),
       hasVisualLayers
@@ -1480,6 +1486,7 @@ export class NativeRasterBridge {
     scene: EvaluatedScene,
     phase: TelemetryStickerPhase = "visible-playback",
     nonBlocking = false,
+    rasterScale?: number,
   ): Promise<NativeRasterLayerSnapshot[]> {
     const layers = scene.visualLayers.filter(
       (layer): layer is EvaluatedMediaLayer =>
@@ -1548,6 +1555,13 @@ export class NativeRasterBridge {
               this.stickerSnapshotsByLayerId.set(layer.layerId, snap);
               this.stickerSnapshotKeysByLayerId.set(layer.layerId, key);
               results.push(snap);
+              // Pre-warm next 3 frames asynchronously on seek/entry
+              this.animatedStickerRenderer.prewarmFrames(
+                layer,
+                3,
+                30,
+                rasterScale,
+              );
             }
           } catch {
             // Best-effort: do not throw to caller

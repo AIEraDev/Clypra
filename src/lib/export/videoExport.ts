@@ -401,8 +401,13 @@ export async function exportVideo(
       );
       let frameBytes: Uint8Array;
       const frameKey = startFrameIndex + i;
+      const outputScale = Math.max(
+        width / Math.max(1, scene.metadata.canvasWidth || width),
+        height / Math.max(1, scene.metadata.canvasHeight || height),
+      );
       const rasterLayers = await nativeRasterBridge.rasterize(scene, {
         frameKey,
+        rasterScale: Math.max(1, outputScale),
       });
       const activeSmartOverlays = clips.filter(
         (clip): clip is SmartOverlayClip =>
