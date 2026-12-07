@@ -123,4 +123,43 @@ describe("text template measurement control parity", () => {
     expect(updated.x! + updated.width! / 2).toBeCloseTo(centerX, 5);
     expect(updated.y! + updated.height! / 2).toBeCloseTo(centerY, 5);
   });
+
+  it("measures animated templates at a settled time instead of t=0", () => {
+    const artifact = {
+      id: "fade-in-template",
+      version: 4,
+      timing: { defaultDuration: 3, inDuration: 0.6 },
+      document: {
+        canvas: { width: 800, height: 450 },
+        nodes: [],
+      },
+      controls: [],
+    };
+    resolveArtifactSpy.mockReturnValue(artifact);
+    renderTemplateSpy.mockImplementation((ctx, options) => {
+      const measurementContext = ctx as {
+        boundsWidth: number;
+        boundsHeight: number;
+      };
+      // Simulate fade/scale-in at t=0 (empty) vs settled (120x40)
+      if (options.context.time === 0) {
+        measurementContext.boundsWidth = 0;
+        measurementContext.boundsHeight = 0;
+      } else {
+        measurementContext.boundsWidth = 120;
+        measurementContext.boundsHeight = 40;
+      }
+    });
+    vi.stubGlobal("OffscreenCanvas", MeasurementCanvas);
+
+    const measured = measureTextTemplateContentSize({
+      templateId: "fade-in-template",
+      templateDefinition: artifact as never,
+      text: "Hello",
+    });
+
+    expect(measured?.source).toBe("template");
+    expect(measured?.width).toBe(120);
+    expect(measured?.height).toBe(40);
+  });
 });

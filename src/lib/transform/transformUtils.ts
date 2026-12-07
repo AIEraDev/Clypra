@@ -344,24 +344,9 @@ export function resolveClipVisualBounds(
         (clip.width >= canvasWidth && clip.height >= canvasHeight) ||
         (clip.width === 1920 && clip.height === 1080));
 
-    // If already content-bounded, return clip dimensions directly
-    if (!isFullArtboard && clip.width > 0 && clip.height > 0) {
-      console.log(
-        "[TransformOverlay:VisualBounds] using content-bounded clip dimensions directly",
-        {
-          clipId: clip.id,
-          bounds: {
-            x: clip.x,
-            y: clip.y,
-            width: clip.width,
-            height: clip.height,
-          },
-        },
-      );
-      return { x: clip.x, y: clip.y, width: clip.width, height: clip.height };
-    }
-
-    // 2. For full-artboard template, inspect exact rendered quad from active nativeRasterBridge if available
+    // If the active nativeRasterBridge has a rendered snapshot for this template,
+    // use its exact cropped/positioned quad so selection handles wrap the
+    // visible template pixels (even when the worker crops offsetX/offsetY).
     const snapshot =
       getActiveSessionOrNull()?.nativeRasterBridge?.getTextSnapshot(clip.id);
     if (
@@ -373,24 +358,18 @@ export function resolveClipVisualBounds(
       typeof snapshot.displayHeight === "number" &&
       snapshot.displayHeight > 0
     ) {
-      console.log(
-        "[TransformOverlay:VisualBounds] using nativeRasterBridge snapshot for full artboard",
-        {
-          clipId: clip.id,
-          snapshot: {
-            x: snapshot.x,
-            y: snapshot.y,
-            width: snapshot.displayWidth,
-            height: snapshot.displayHeight,
-          },
-        },
-      );
       return {
         x: snapshot.x,
         y: snapshot.y,
         width: snapshot.displayWidth,
         height: snapshot.displayHeight,
       };
+    }
+
+    // If already content-bounded and no rendered snapshot is available yet,
+    // return clip dimensions directly.
+    if (!isFullArtboard && clip.width > 0 && clip.height > 0) {
+      return { x: clip.x, y: clip.y, width: clip.width, height: clip.height };
     }
 
     // 3. Fallback: estimate from template artifact node bounds under uniform scaling

@@ -591,7 +591,7 @@ export function measureTextEffectContentBounds(options: {
   // Content padding belongs to the authored editable box. The native raster
   // owns any additional safety inset as transient visual bleed; persisting
   // that raster padding here makes point text boxes jump and grow on edits.
-  let contentPaddingX = Math.max(8, options.fontSize * 0.48);
+  let contentPaddingX = Math.max(8, options.fontSize * 0.14);
   let contentPaddingY = Math.max(4, options.fontSize * 0.08);
 
   if (isPanelEffect) {
@@ -622,11 +622,9 @@ export function measureTextEffectContentBounds(options: {
     contentPaddingY = Math.max(6, options.fontSize * 0.08);
   }
 
-  // A normal text stroke is painted before the user-authored background is
-  // composited. It is therefore part of the panel's visible footprint, not
-  // just transient raster bleed. Include it in authored bounds so a stroked
-  // multiline panel and its selection transform remain coincident.
-  if (options.background && options.stroke?.width) {
+  // Include stroke width in authored bounds for both plain text and
+  // background panels so a stroked text clip and its selection box match.
+  if (options.stroke?.width) {
     const strokeInset = Math.max(0, options.stroke.width);
     contentPaddingX += strokeInset;
     contentPaddingY += strokeInset;
@@ -939,11 +937,21 @@ export function measureTextTemplateContentSize(options: {
       };
     }
 
+    const timing = (artifact as { timing?: { defaultDuration?: number; inDuration?: number } }).timing;
+    const defaultDuration = Math.max(0, Number(timing?.defaultDuration ?? 3));
+    const inDuration = Math.max(0, Number(timing?.inDuration ?? 0));
+    // Measure at the settled resting frame rather than t=0 so templates with
+    // intro fade/scale/slide animations do not report empty or collapsed bounds.
+    const settledTime =
+      inDuration > 0 && inDuration < defaultDuration
+        ? Math.min(defaultDuration * 0.5, inDuration + 0.1)
+        : Math.min(defaultDuration * 0.5, 1.0);
+
     renderTextTemplateToCanvas(ctx, {
       artifact,
       context: {
         environment: "editor",
-        time: 0,
+        time: settledTime,
         width: templateWidth,
         height: templateHeight,
         controlValues: templateControlValues(

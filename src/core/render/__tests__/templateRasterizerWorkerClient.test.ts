@@ -438,18 +438,30 @@ describe("Routing — getTextRaster dispatch predicates", () => {
     expect(!!(layer.styleDefinition as any)?.scene?.effectLayers).toBe(false);
   });
 
-  it("CLY-BUG-004: computeStaticEffectKey generates stable content key across frames without RPC message id", async () => {
+  it("CLY-BUG-004: computeStaticEffectKey generates stable content key across frames and invalidates on style property edits", async () => {
     const { computeStaticEffectKey } = await import("@/workers/templateRasterizer.worker");
     const doc = {
       id: "neon-glow",
-      text: { content: "Hello", fontFamily: "Inter", fontSize: 64 },
+      text: { content: "Hello", fontFamily: "Inter", fontSize: 64, fontWeight: "400", letterSpacing: 0 },
     };
 
     const key1 = computeStaticEffectKey(doc, 800, 200);
     const key2 = computeStaticEffectKey(doc, 800, 200);
+    const keyBold = computeStaticEffectKey(
+      { ...doc, text: { ...doc.text, fontWeight: "700" } },
+      800,
+      200,
+    );
+    const keySpaced = computeStaticEffectKey(
+      { ...doc, text: { ...doc.text, letterSpacing: 6 } },
+      800,
+      200,
+    );
 
-    expect(key1).toBe("neon-glow:Inter:64:800x200:Hello");
+    expect(key1).toBeTruthy();
     expect(key1).toBe(key2);
+    expect(keyBold).not.toBe(key1);
+    expect(keySpaced).not.toBe(key1);
 
     const animatedDoc = { ...doc, animation: { type: "zoom-in" } };
     expect(computeStaticEffectKey(animatedDoc, 800, 200)).toBeNull();
