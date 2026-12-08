@@ -59,8 +59,10 @@ describe("TransformSection", () => {
       />,
     );
 
-    const widthInput = screen.getAllByRole("spinbutton")[2];
+    const widthInput = screen.getByLabelText("Width");
+    fireEvent.focus(widthInput);
     fireEvent.change(widthInput, { target: { value: "640" } });
+    fireEvent.blur(widthInput);
 
     expect(handleUpdate).not.toHaveBeenCalled();
     expect(handleUpdateMultiple).toHaveBeenCalledTimes(1);

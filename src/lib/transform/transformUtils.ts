@@ -701,8 +701,23 @@ export function assembleTextCommitTransform(
   const committedWidth = finalGeometry.width;
   const committedHeight = authoredSize.height;
 
+  const clipScale = (selectedTextClip as TextClip & { scale?: number }).scale;
+  const prevScale =
+    typeof clipScale === "number" &&
+    Number.isFinite(clipScale) &&
+    clipScale > 0
+      ? clipScale
+      : 1;
+  const prevWidth = Math.max(1, selectedTextClip.width || committedWidth);
+  const nextScale = Math.max(
+    0.1,
+    Math.min(5, Math.round(prevScale * (committedWidth / prevWidth) * 100) / 100),
+  );
+
+  oldTransform.scale = clipScale ?? 1;
   newTransform.baseWidth = committedWidth;
   newTransform.baseHeight = committedHeight;
+  newTransform.scale = nextScale;
 
   // Keep the clip centered on the drag center point.
   const centerX =
