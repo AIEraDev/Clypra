@@ -77,7 +77,7 @@ where
 
     device
         .build_input_stream(
-            config.clone(),
+            *config,
             move |data: &[T], _info: &cpal::InputCallbackInfo| {
                 if data.is_empty() || channels == 0 {
                     return;
