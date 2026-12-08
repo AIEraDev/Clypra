@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Minus, Plus, ScanSearch } from "lucide-react";
 import { getViewportController } from "@/core/interactions";
+import {
+  VIEWPORT_ZOOM_MAX,
+  VIEWPORT_ZOOM_MIN,
+} from "@/core/interactions/ViewportController";
 import { useViewportState } from "@/hooks/useViewportController";
 import { useClickOutside } from "@/hooks";
 import { useI18n } from "@/i18n";
 
-const ZOOM_MIN = 0.1;
-const ZOOM_MAX = 5;
+const ZOOM_MIN = VIEWPORT_ZOOM_MIN;
+const ZOOM_MAX = VIEWPORT_ZOOM_MAX;
 const ZOOM_STEP = 0.1;
 
 /**

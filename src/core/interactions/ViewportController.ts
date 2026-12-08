@@ -35,9 +35,10 @@ export interface Viewport {
 
 export type ViewportListener = (viewport: Viewport) => void;
 
-const VIEWPORT_ZOOM_MIN = 0.1;
-const VIEWPORT_ZOOM_MAX = 5.0;
-const VIEWPORT_ZOOM_SNAP_EPSILON = 0.005; // Magnetic snap band around snap targets
+export const VIEWPORT_ZOOM_MIN = 0.2;
+export const VIEWPORT_ZOOM_MAX = 8.0;
+const VIEWPORT_ZOOM_SNAP_EPSILON = 0.03; // Magnetic snap band around snap targets
+const VIEWPORT_PAN_SNAP_EPSILON_PX = 8; // Magnetic center-snap band in screen px
 
 /**
  * Viewport Controller - Imperative viewport state.
@@ -55,10 +56,11 @@ export class ViewportController {
   // Used for magnetic snap during wheel zoom (e.g., 0.56 for 9:16 in a wide container).
   private _fitZoomTarget: number = 1.0;
 
-  // Listeners (for UI snapshots only, not every frame)
+  // Listeners (for UI snapshots, 60fps-aligned with trailing flush)
   private _listeners = new Set<ViewportListener>();
   private _lastNotifyTime: number = 0;
-  private _notifyThrottleMs: number = 100; // Notify UI max 10fps
+  private _notifyThrottleMs: number = 16;
+  private _trailingTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     // Bind methods for stable references
@@ -138,11 +140,13 @@ export class ViewportController {
   }
 
   /**
-   * Set pan offset.
+   * Set pan offset with magnetic center snap.
    */
   setPan(panX: number, panY: number): void {
-    this._panX = panX;
-    this._panY = panY;
+    const snappedX = Math.abs(panX) <= VIEWPORT_PAN_SNAP_EPSILON_PX ? 0 : panX;
+    const snappedY = Math.abs(panY) <= VIEWPORT_PAN_SNAP_EPSILON_PX ? 0 : panY;
+    this._panX = snappedX;
+    this._panY = snappedY;
     this._throttledNotify();
   }
 
@@ -188,9 +192,20 @@ export class ViewportController {
    */
   private _throttledNotify(): void {
     const now = Date.now();
-    if (now - this._lastNotifyTime > this._notifyThrottleMs) {
-      this._notifyListeners();
+    const elapsed = now - this._lastNotifyTime;
+    if (elapsed >= this._notifyThrottleMs) {
+      if (this._trailingTimer !== null) {
+        clearTimeout(this._trailingTimer);
+        this._trailingTimer = null;
+      }
       this._lastNotifyTime = now;
+      this._notifyListeners();
+    } else if (this._trailingTimer === null) {
+      this._trailingTimer = setTimeout(() => {
+        this._trailingTimer = null;
+        this._lastNotifyTime = Date.now();
+        this._notifyListeners();
+      }, this._notifyThrottleMs - elapsed);
     }
   }
 
@@ -208,6 +223,10 @@ export class ViewportController {
    * Dispose controller (cleanup).
    */
   dispose(): void {
+    if (this._trailingTimer !== null) {
+      clearTimeout(this._trailingTimer);
+      this._trailingTimer = null;
+    }
     this._zoom = 1.0;
     this._panX = 0;
     this._panY = 0;
