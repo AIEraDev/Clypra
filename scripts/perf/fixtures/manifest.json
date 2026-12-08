@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-26T15:32:21.302Z",
+  "generatedAt": "2026-12-07T16:43:40.253Z",
   "media": {
     "audio_beeps_48k_35s.m4a": {
       "filename": "audio_beeps_48k_35s.m4a",
@@ -20,7 +20,7 @@
     },
     "failed-session.ndjson": {
       "filename": "failed-session.ndjson",
-      "sha256": "56ea82fef9ac94a9e597df240174e4c941f0f89c24a18d249c9adcdf641d014f"
+      "sha256": "916439efdedb5117ba0adff830bfc8e5b51048cdea702d7422299344e1ba4bcd"
     },
     "image_corner_markers_1080p.png": {
       "filename": "image_corner_markers_1080p.png",
@@ -28,7 +28,7 @@
     },
     "last-session.ndjson": {
       "filename": "last-session.ndjson",
-      "sha256": "801da22d13d17f2b25bc40ffd14feab2ea797b70c48163cba8f9678b97037811"
+      "sha256": "916439efdedb5117ba0adff830bfc8e5b51048cdea702d7422299344e1ba4bcd"
     },
     "sync_test.mp4": {
       "filename": "sync_test.mp4",
