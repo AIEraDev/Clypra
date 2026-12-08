@@ -4,20 +4,20 @@
  */
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { EffectPicker } from "./EffectPicker";
 import { RendererEffectsBrowser } from "./RendererEffectsBrowser";
 import type { EffectPreset } from "../types";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
 
-const VIDEO_EFFECT_CATEGORIES = [
-  { id: "essentials", name: "Essentials" },
-  { id: "glitch", name: "Glitch" },
-  { id: "retro", name: "Retro" },
-  { id: "light", name: "Light" },
-  { id: "motion", name: "Motion" },
-  { id: "color", name: "Color" },
-];
+export const VIDEO_EFFECT_CATEGORIES = [
+  { id: "light", labelKey: "effects.categories.light" },
+  { id: "film", labelKey: "effects.categories.film" },
+  { id: "optical", labelKey: "effects.categories.optical" },
+  { id: "distortion", labelKey: "effects.categories.distortion" },
+  { id: "stylize", labelKey: "effects.categories.stylize" },
+] as const;
 
 const BODY_EFFECT_CATEGORIES = [
   { id: "all", name: "All" },
@@ -36,15 +36,16 @@ export interface EffectsPanelProps {
 }
 
 export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<EffectTab>("video");
   const [selectedCategory, setSelectedCategory] =
-    useState<string>("essentials");
+    useState<string>("light");
 
   const handleTabChange = (tab: EffectTab) => {
     setActiveTab(tab);
     // Set default category based on tab
     if (tab === "video") {
-      setSelectedCategory("essentials");
+      setSelectedCategory("light");
     } else if (tab === "body") {
       setSelectedCategory("trending");
     }
@@ -94,7 +95,7 @@ export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`shrink-0 cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition-colors flex items-center hover:bg-accent/10 hover:text-accent ${selectedCategory === cat.id ? "bg-accent/10 text-accent" : "text-text-muted"}`}
               >
-                <span>{cat.name}</span>
+                <span>{t(cat.labelKey)}</span>
               </button>
             ))}
           {activeTab === "body" &&

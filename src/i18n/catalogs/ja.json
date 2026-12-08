@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "縮小して合わせる",
   "properties.template.fitPolicy.wrap": "折り返し",
   "properties.template.fitPolicy.expandPanel": "パネルを拡張",
-  "properties.template.fitPolicy.clip": "クリップ"
+  "properties.template.fitPolicy.clip": "クリップ",
+  "effects.categories.light": "ライト",
+  "effects.categories.film": "フィルム",
+  "effects.categories.optical": "光学",
+  "effects.categories.distortion": "歪み",
+  "effects.categories.stylize": "スタイライズ"
 }

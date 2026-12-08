@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "축소 맞춤",
   "properties.template.fitPolicy.wrap": "줄바꿈",
   "properties.template.fitPolicy.expandPanel": "패널 확장",
-  "properties.template.fitPolicy.clip": "자르기"
+  "properties.template.fitPolicy.clip": "자르기",
+  "effects.categories.light": "조명",
+  "effects.categories.film": "필름",
+  "effects.categories.optical": "광학",
+  "effects.categories.distortion": "왜곡",
+  "effects.categories.stylize": "스타일화"
 }

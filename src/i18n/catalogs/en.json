@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "Shrink to Fit",
   "properties.template.fitPolicy.wrap": "Wrap Text",
   "properties.template.fitPolicy.expandPanel": "Expand Panel",
-  "properties.template.fitPolicy.clip": "Clip"
+  "properties.template.fitPolicy.clip": "Clip",
+  "effects.categories.light": "Light",
+  "effects.categories.film": "Film",
+  "effects.categories.optical": "Optical",
+  "effects.categories.distortion": "Distortion",
+  "effects.categories.stylize": "Stylize"
 }

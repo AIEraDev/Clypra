@@ -799,5 +799,10 @@
   "properties.template.fitPolicy.shrink": "Уменьшить",
   "properties.template.fitPolicy.wrap": "Перенос строк",
   "properties.template.fitPolicy.expandPanel": "Расширить панель",
-  "properties.template.fitPolicy.clip": "Обрезать"
+  "properties.template.fitPolicy.clip": "Обрезать",
+  "effects.categories.light": "Свет",
+  "effects.categories.film": "Плёнка",
+  "effects.categories.optical": "Оптика",
+  "effects.categories.distortion": "Искажение",
+  "effects.categories.stylize": "Стилизация"
 }

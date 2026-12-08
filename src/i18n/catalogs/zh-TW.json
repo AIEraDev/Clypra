@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "縮小適配",
   "properties.template.fitPolicy.wrap": "自動換行",
   "properties.template.fitPolicy.expandPanel": "擴展面板",
-  "properties.template.fitPolicy.clip": "裁剪"
+  "properties.template.fitPolicy.clip": "裁剪",
+  "effects.categories.light": "光效",
+  "effects.categories.film": "膠片",
+  "effects.categories.optical": "光學",
+  "effects.categories.distortion": "畸變",
+  "effects.categories.stylize": "風格化"
 }
