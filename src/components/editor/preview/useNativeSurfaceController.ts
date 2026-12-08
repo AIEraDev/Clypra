@@ -187,6 +187,10 @@ export function useNativeSurfaceController({
         geometry.widthPhysical,
         geometry.heightPhysical,
         geometry.devicePixelRatio,
+        geometry.viewportCropX?.toFixed(4) ?? "0",
+        geometry.viewportCropY?.toFixed(4) ?? "0",
+        geometry.viewportCropW?.toFixed(4) ?? "1",
+        geometry.viewportCropH?.toFixed(4) ?? "1",
       ].join(":");
 
     const syncSurface = () => {
@@ -212,6 +216,7 @@ export function useNativeSurfaceController({
             ) {
               continue;
             }
+            const wasReady = readyRef.current;
             phase = "configure";
             await configureNativeSurface(projectId, geometry);
             if (!active) break;
@@ -224,7 +229,9 @@ export function useNativeSurfaceController({
             setReady(true);
             markNativeSurfaceReady(readinessToken);
             readyRevisionRef.current += 1;
-            onSurfaceReady();
+            if (!wasReady) {
+              onSurfaceReady();
+            }
 
             tracePlayback("native-surface-ready", {
               projectId,
@@ -293,7 +300,7 @@ export function useNativeSurfaceController({
       .catch(() => undefined);
     const resizeObserver =
       typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => requestSync(false))
+        ? new ResizeObserver(() => requestSync(true))
         : null;
     resizeObserver?.observe(initialTarget);
     window.addEventListener("resize", handleWindowResize);

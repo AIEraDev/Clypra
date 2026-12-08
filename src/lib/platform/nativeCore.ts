@@ -524,6 +524,10 @@ export interface NativeSurfaceGeometry {
   widthPhysical: number;
   heightPhysical: number;
   devicePixelRatio: number;
+  viewportCropX?: number;
+  viewportCropY?: number;
+  viewportCropW?: number;
+  viewportCropH?: number;
 }
 
 export interface NativeSurfaceProbe {

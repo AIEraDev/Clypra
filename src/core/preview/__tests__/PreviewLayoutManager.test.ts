@@ -118,4 +118,35 @@ describe("PreviewLayoutManager", () => {
     expect(panned.offsetX).toBe(base.offsetX + 50);
     expect(panned.offsetY).toBe(base.offsetY - 30);
   });
+
+  it("preserves aspect ratio and computes effectiveScale across 1:1, 4:3, and 21:9", () => {
+    const formats = [
+      { canvasWidth: 1080, canvasHeight: 1080, expectedRatio: 1 },
+      { canvasWidth: 1440, canvasHeight: 1080, expectedRatio: 4 / 3 },
+      { canvasWidth: 2560, canvasHeight: 1080, expectedRatio: 2560 / 1080 },
+    ];
+
+    for (const fmt of formats) {
+      const result = PreviewLayoutManager.compute({
+        canvasWidth: fmt.canvasWidth,
+        canvasHeight: fmt.canvasHeight,
+        containerWidth: 800,
+        containerHeight: 600,
+        zoom: 1.75,
+        padding: 16,
+      });
+
+      expect(result.displayWidth % 2).toBe(0);
+      expect(result.displayHeight % 2).toBe(0);
+      expect(result.effectiveScale).toBeCloseTo(result.displayWidth / fmt.canvasWidth, 6);
+      const actualRatio = result.displayWidth / result.displayHeight;
+      expect(Math.abs(actualRatio - fmt.expectedRatio)).toBeLessThan(0.02);
+    }
+  });
+
+  it("clamps pan offsets to keep usable canvas area on stage", () => {
+    const clamped = PreviewLayoutManager.clampPan(5000, -5000, 1200, 800, 800, 600);
+    expect(clamped.panX).toBe(400);
+    expect(clamped.panY).toBe(-250);
+  });
 });

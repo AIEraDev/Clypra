@@ -31,6 +31,7 @@ import {
   type DragGeometry,
 } from "@/core/interactions";
 import { useViewportState } from "@/hooks/useViewportController";
+import { useRecordingStore } from "@/store/recordingStore";
 import { PreviewTransport } from "./PreviewTransport";
 import { PreviewZoomControl } from "./PreviewZoomControl";
 import { useNativeSurfaceController } from "./useNativeSurfaceController";
@@ -46,6 +47,7 @@ import {
   getActiveProgramPreviewPresenter,
 } from "./programPreviewPresenterState";
 import { SafeOverlay } from "../viewport/SafeOverlay";
+import { PreviewZoomMinimap } from "./PreviewZoomMinimap";
 import {
   useViewportKeyboardShortcuts,
   useViewportWheelZoom,
@@ -646,9 +648,6 @@ export const NativeProgramPreview: React.FC = () => {
   const [activeSession, setActiveSession] = useState<ProjectSession | null>(
     () => getActiveSessionOrNull(),
   );
-  const [runtimeFlagProfile, setRuntimeFlagProfile] =
-    useState<RuntimeFlagProfile | null>(null);
-  const [zeroCopyViolationCount, setZeroCopyViolationCount] = useState(0);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -656,7 +655,6 @@ export const NativeProgramPreview: React.FC = () => {
     void getRuntimeFlagProfile()
       .then((profile) => {
         if (mounted) {
-          setRuntimeFlagProfile(profile);
           setPlaybackTraceEnabled(profile.trace.enabled);
         }
       })
@@ -675,13 +673,6 @@ export const NativeProgramPreview: React.FC = () => {
         setNativePerfPhaseId(
           diagnostic.phaseEvent === "start" ? diagnostic.phaseId ?? null : null,
         );
-      }
-      if (
-        mounted &&
-        diagnostic.source === "native-preview" &&
-        diagnostic.code === "zero-copy-violation"
-      ) {
-        setZeroCopyViolationCount((count) => count + 1);
       }
     }).then((cleanup) => {
       if (mounted) unlisten = cleanup;
@@ -706,7 +697,14 @@ export const NativeProgramPreview: React.FC = () => {
   // Tauri Program Preview has one native A/V authority. Browser Web Audio is
   // retained only for browser preview; native failures must surface through
   // the native diagnostics rather than silently switching playback engines.
-  useAudioSyncEngine({ volume, muted: isMuted, nativeMode: isTauriRuntime() });
+  const voiceoverMuteOverride = useRecordingStore(
+    (s) => s.voiceoverActive && s.voiceoverMuteProjectAudio,
+  );
+  useAudioSyncEngine({
+    volume,
+    muted: isMuted || voiceoverMuteOverride,
+    nativeMode: isTauriRuntime(),
+  });
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
   const [previewAspectPreset, setPreviewAspectPreset] =
@@ -740,13 +738,8 @@ export const NativeProgramPreview: React.FC = () => {
     isAnyModalOpen,
   };
 
-  useEffect(() => {
-    if (anyPreviewMenuOpen || isAnyModalOpen) {
-      void hideNativeSurfaceWhenIdle().catch(() => undefined);
-    } else {
-      forceRepaintNativeProgramPreview();
-    }
-  }, [anyPreviewMenuOpen, isAnyModalOpen]);
+  // Handover effect moved below canvasEl declaration so it can synchronously
+  // paint any cached nativeDisplayedFrameRef frame before hiding the surface.
 
   // A native child surface is above the WebView. Wake the paused renderer when
   // an overlay begins or stops needing DOM layering so it can immediately
@@ -761,6 +754,27 @@ export const NativeProgramPreview: React.FC = () => {
     karaokeOverlayEnabled,
     isAnyModalOpen,
   ]);
+
+  const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
+  useEffect(() => {
+    if (overlayDismissNonce > 0) {
+      setSpeedMenuOpen(false);
+      setAspectMenuOpen(false);
+    }
+  }, [overlayDismissNonce]);
+
+  useEffect(() => {
+    let wasPlaying = clock.state === "playing";
+    return clock.subscribe((snapshot) => {
+      const isNowPlaying = snapshot.state === "playing";
+      if (isNowPlaying && !wasPlaying) {
+        setSpeedMenuOpen(false);
+        setAspectMenuOpen(false);
+        useUIStore.getState().dismissAllOverlaysForPlayback();
+      }
+      wasPlaying = isNowPlaying;
+    });
+  }, [clock]);
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
@@ -781,6 +795,29 @@ export const NativeProgramPreview: React.FC = () => {
     lastPaintedFrameRef.current = null;
     setCanvasEl(node);
   }, []);
+
+  useEffect(() => {
+    if (anyPreviewMenuOpen || isAnyModalOpen) {
+      if (
+        canvasEl &&
+        nativeDisplayedFrameRef.current &&
+        (lastPaintedFrameRef.current !== nativeDisplayedFrameRef.current ||
+          canvasEl.width !== nativeDisplayedFrameRef.current.width ||
+          canvasEl.height !== nativeDisplayedFrameRef.current.height)
+      ) {
+        if (drawNativeFrameToCanvas(canvasEl, nativeDisplayedFrameRef.current)) {
+          lastPaintedFrameRef.current = nativeDisplayedFrameRef.current;
+        }
+      }
+      if (lastPaintedFrameRef.current !== null) {
+        void hideNativeSurfaceWhenIdle().catch(() => undefined);
+      } else {
+        forceRepaintNativeProgramPreview();
+      }
+    } else {
+      forceRepaintNativeProgramPreview();
+    }
+  }, [anyPreviewMenuOpen, isAnyModalOpen, canvasEl]);
 
   const [smartOverlayCanvasEl, setSmartOverlayCanvasEl] =
     useState<HTMLCanvasElement | null>(null);
@@ -871,6 +908,7 @@ export const NativeProgramPreview: React.FC = () => {
     // viewport transform values live in the ref so the render loop
     // can read fresh values without these triggering an effect restart on pan/zoom.
     scale: 1,
+    zoom: 1,
     offsetX: 0,
     offsetY: 0,
     dpr: window.devicePixelRatio || 1,
@@ -1108,10 +1146,6 @@ export const NativeProgramPreview: React.FC = () => {
     previewContainerRef as React.RefObject<HTMLElement>,
   );
   useViewportWheelZoom(previewContainerRef as React.RefObject<HTMLElement>);
-  const { isPanning, spacePressed } = useViewportPan(
-    previewContainerRef as React.RefObject<HTMLElement>,
-  );
-
   const displayTransform = useMemo(() => {
     return PreviewLayoutManager.compute({
       canvasWidth,
@@ -1136,6 +1170,10 @@ export const NativeProgramPreview: React.FC = () => {
 
   const { scale, offsetX, offsetY, displayWidth, displayHeight } =
     displayTransform;
+  const { isPanning, spacePressed } = useViewportPan(
+    previewContainerRef as React.RefObject<HTMLElement>,
+    { displayWidth, displayHeight },
+  );
   const nativeSurfaceViewportReady = displayWidth > 0 && displayHeight > 0;
 
   // Browser fallback for localhost/editor testing. Tauri continues through
@@ -1252,6 +1290,7 @@ export const NativeProgramPreview: React.FC = () => {
 
   renderStateRef.current.displayWidth = displayWidth;
   renderStateRef.current.displayHeight = displayHeight;
+  renderStateRef.current.zoom = viewport.zoom;
   renderStateRef.current.canvasWidth = canvasWidth;
   renderStateRef.current.canvasHeight = canvasHeight;
   // keep viewport transform values in sync so the render loop reads
@@ -1488,6 +1527,7 @@ export const NativeProgramPreview: React.FC = () => {
     let lastRenderedProject = renderStateRef.current.project;
     let lastRenderedDisplayWidth = -1;
     let lastRenderedDisplayHeight = -1;
+    let lastRenderedZoom = -1;
     let nativeRetryAt = 0;
     let nativeRetryKey = "";
     let nativeFailureKey = "";
@@ -3624,9 +3664,19 @@ export const NativeProgramPreview: React.FC = () => {
         const needsInitialFrame =
           !isPlaying && nativeDisplayedFrameRef.current === null;
 
-        const displayDimensionsChanged =
+        const zoomChanged = state.zoom !== lastRenderedZoom;
+        const rawDisplayDimensionsChanged =
           state.displayWidth !== lastRenderedDisplayWidth ||
           state.displayHeight !== lastRenderedDisplayHeight;
+        const canReusePausedZoomFrame =
+          zoomChanged && !isPlaying && nativeDisplayedFrameRef.current !== null;
+        if (canReusePausedZoomFrame) {
+          lastRenderedZoom = state.zoom;
+          lastRenderedDisplayWidth = state.displayWidth;
+          lastRenderedDisplayHeight = state.displayHeight;
+        }
+        const displayDimensionsChanged =
+          rawDisplayDimensionsChanged && !canReusePausedZoomFrame;
 
         const mightNeedRender =
           isPlaying ||
@@ -4413,9 +4463,10 @@ export const NativeProgramPreview: React.FC = () => {
           if (
             !nativeSurfaceUsable ||
             !nativeRequest ||
-            pausedOverlayStateRef.current.isAnyModalOpen
+            (pausedOverlayStateRef.current.isAnyModalOpen &&
+              lastPaintedFrameRef.current !== null)
           ) {
-            // Unrecoverable surface error, empty scene, or modal open: hide immediately
+            // Unrecoverable surface error, empty scene, or modal open with canvas already painted: hide immediately
             if (handoverSafetyTimer !== null) {
               window.clearTimeout(handoverSafetyTimer);
               handoverSafetyTimer = null;
@@ -4647,6 +4698,7 @@ export const NativeProgramPreview: React.FC = () => {
                   lastRenderedProject = state.project;
                   lastRenderedDisplayWidth = state.displayWidth;
                   lastRenderedDisplayHeight = state.displayHeight;
+                  lastRenderedZoom = state.zoom;
                   lastRenderedFrameIndex = frameIndex;
                   lastRenderedEpoch = state.epoch;
                   lastRenderedTransportRevision = transportRevision;
@@ -4839,6 +4891,7 @@ export const NativeProgramPreview: React.FC = () => {
                 lastRenderedProject = state.project;
                 lastRenderedDisplayWidth = state.displayWidth;
                 lastRenderedDisplayHeight = state.displayHeight;
+                lastRenderedZoom = state.zoom;
                 lastRenderedFrameIndex = frameIndex;
                 lastRenderedEpoch = state.epoch;
                 lastRenderedTransportRevision = transportRevision;
@@ -5410,6 +5463,7 @@ export const NativeProgramPreview: React.FC = () => {
           lastRenderedProject = state.project;
           lastRenderedDisplayWidth = state.displayWidth;
           lastRenderedDisplayHeight = state.displayHeight;
+          lastRenderedZoom = state.zoom;
           lastRenderedFrameIndex = frameIndex;
           lastRenderedEpoch = state.epoch;
           lastRenderedTransportRevision = transportRevision;
@@ -6167,41 +6221,19 @@ export const NativeProgramPreview: React.FC = () => {
   return (
     <div
       data-preview-space="program"
-      className="flex-1 bg-surface-workspace flex flex-col min-h-0 border-l border-t border-border-default/60"
+      className="flex-1 bg-surface-workspace flex flex-col min-h-0 min-w-0 overflow-hidden border-l border-t border-border-default/60"
     >
-      <div className="flex-1 flex items-center justify-center overflow-visible bg-surface-workspace relative">
+      <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
         {import.meta.env.DEV && nativeSurfaceError && (
           <div className="absolute top-3 left-3 z-40 px-2.5 py-1 rounded bg-danger/20 border border-danger/40 text-[11px] text-danger font-medium pointer-events-none">
             Preview surface unavailable: {nativeSurfaceError}
-          </div>
-        )}
-        {runtimeFlagProfile?.profile === "dev" && (
-          <div className="absolute top-3 right-3 z-40 pointer-events-none flex flex-col items-end gap-1">
-            <div className="px-2.5 py-1 rounded bg-surface-floating/90 backdrop-blur-md border border-status-warning/40 text-[10px] font-mono text-status-warning shadow-lg select-none">
-              {t("preview.devDefaults", {
-                trace: runtimeFlagProfile.trace.enabled
-                  ? t("common.status.on")
-                  : t("common.status.off"),
-                zeroCopy: runtimeFlagProfile.requireZeroCopy.enabled
-                  ? t("common.status.on")
-                  : t("common.status.off"),
-                decodePath: runtimeFlagProfile.decodePath,
-              })}
-            </div>
-            {zeroCopyViolationCount > 0 && (
-              <div className="px-2.5 py-1 rounded bg-status-warning/15 border border-status-warning/40 text-[10px] font-mono text-status-warning shadow-lg select-none">
-                {t("preview.zeroCopyViolation", {
-                  count: zeroCopyViolationCount,
-                })}
-              </div>
-            )}
           </div>
         )}
         <div
           ref={previewContainerCallback}
           onPointerDownCapture={handlePreviewPointerDownCapture}
           className={cn(
-            "w-full h-full flex items-center justify-center relative z-10 overflow-visible",
+            "w-full h-full flex items-center justify-center relative z-10 overflow-hidden",
             isPanning && "cursor-grabbing",
             spacePressed && !isPanning && "cursor-grab",
           )}
@@ -6211,7 +6243,14 @@ export const NativeProgramPreview: React.FC = () => {
               ref={nativeSurfaceTargetCallback}
               data-testid="program-preview-viewport"
               className="relative flex shrink-0 items-center justify-center overflow-visible bg-black ring-1 ring-border-default/50 shadow-2xl"
-              style={{ width: displayWidth, height: displayHeight }}
+              style={{
+                width: displayWidth,
+                height: displayHeight,
+                transform:
+                  viewport.panX !== 0 || viewport.panY !== 0
+                    ? `translate3d(${Math.round(viewport.panX)}px, ${Math.round(viewport.panY)}px, 0)`
+                    : undefined,
+              }}
             >
               <>
                 {previewBackgroundLayer && (
@@ -6319,6 +6358,10 @@ export const NativeProgramPreview: React.FC = () => {
             </div>
           </div>
         )} */}
+        <PreviewZoomMinimap
+          displayWidth={displayWidth}
+          displayHeight={displayHeight}
+        />
       </div>
 
       <ConnectedProgramTransport
@@ -6335,8 +6378,13 @@ export const NativeProgramPreview: React.FC = () => {
           // INVESTIGATION ONLY — remove before Phase 6
           if (clock.state !== "playing") {
             traceAudioEvent("T1", "transport.play() entry", {});
+            setSpeedMenuOpen(false);
+            setAspectMenuOpen(false);
+            useUIStore.getState().dismissAllOverlaysForPlayback();
+            transportPlay();
+          } else {
+            transportPause();
           }
-          clock.state === "playing" ? transportPause() : transportPlay();
         }}
         onSeek={(time) => {
           if (clips.length === 0) return;

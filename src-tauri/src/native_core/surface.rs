@@ -9,15 +9,46 @@ pub struct NativeSurfaceGeometry {
     pub width_physical: u32,
     pub height_physical: u32,
     pub device_pixel_ratio: f32,
+    /// Normalized [0, 1] sub-rect of the sequence canvas visible inside the
+    /// clipped stage container when zoomed in or panned. Defaults to full [0, 0, 1, 1].
+    #[serde(default)]
+    pub viewport_crop_x: Option<f32>,
+    #[serde(default)]
+    pub viewport_crop_y: Option<f32>,
+    #[serde(default)]
+    pub viewport_crop_w: Option<f32>,
+    #[serde(default)]
+    pub viewport_crop_h: Option<f32>,
 }
 
 impl NativeSurfaceGeometry {
+    pub fn normalized_crop(self) -> (f32, f32, f32, f32) {
+        let x = self.viewport_crop_x.unwrap_or(0.0).clamp(0.0, 1.0);
+        let y = self.viewport_crop_y.unwrap_or(0.0).clamp(0.0, 1.0);
+        let w = self.viewport_crop_w.unwrap_or(1.0).clamp(0.001, 1.0);
+        let h = self.viewport_crop_h.unwrap_or(1.0).clamp(0.001, 1.0);
+        (x, y, w, h)
+    }
+
     pub fn validate(self) -> Result<(), String> {
         if self.width_physical == 0 || self.height_physical == 0 {
             return Err("Native surface dimensions must be non-zero".to_string());
         }
         if !self.device_pixel_ratio.is_finite() || self.device_pixel_ratio <= 0.0 {
             return Err("Native surface device pixel ratio must be positive".to_string());
+        }
+        for v in [
+            self.viewport_crop_x,
+            self.viewport_crop_y,
+            self.viewport_crop_w,
+            self.viewport_crop_h,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !v.is_finite() {
+                return Err("Native surface viewport crop must be finite".to_string());
+            }
         }
         Ok(())
     }
