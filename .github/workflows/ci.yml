@@ -40,6 +40,9 @@ jobs:
       - name: Validate multi-agent skills synchronization
         run: npm run skills:check
 
+      - name: Validate vendored video-effect schema
+        run: npm run schema:check
+
       - name: Validate Architectural Invariants
         run: npm run verify:architecture
 

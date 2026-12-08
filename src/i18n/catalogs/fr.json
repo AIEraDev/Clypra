@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "Réduire",
   "properties.template.fitPolicy.wrap": "Retour à la ligne",
   "properties.template.fitPolicy.expandPanel": "Agrandir le panneau",
-  "properties.template.fitPolicy.clip": "Rogner"
+  "properties.template.fitPolicy.clip": "Rogner",
+  "effects.categories.light": "Lumière",
+  "effects.categories.film": "Film",
+  "effects.categories.optical": "Optique",
+  "effects.categories.distortion": "Distorsion",
+  "effects.categories.stylize": "Styliser"
 }

@@ -11,12 +11,17 @@ import { type EffectMetadata } from "@clypra-studio/engine";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { clampVideoEffectParams } from "../paramBounds";
 
 export const NATIVE_SUPPORTED_EFFECT_RENDERERS = new Set<string>([
   "vignette",
   "film_grain",
   "chromatic_aberration",
   "rgb_split",
+  "glitch",
+  "light_leak",
+  "pixelate",
+  "glow",
 ]);
 
 interface RendererEffectsBrowserProps {
@@ -67,7 +72,7 @@ export function RendererEffectsBrowser({
         name: effect.name,
         category: effect.category,
         description: effect.description,
-        defaultParams: effect.params,
+        defaultParams: clampVideoEffectParams(effect.renderer, effect.params),
         parameterSchema: effect.parameterSchema,
         tags: effect.tags,
         premium: effect.isPremium,

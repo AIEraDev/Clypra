@@ -43,6 +43,8 @@
     "i18n:check": "node scripts/check-i18n.mjs",
     "skills:sync": "node scripts/sync-kiro-skills.mjs",
     "skills:check": "node scripts/sync-kiro-skills.mjs --check",
+    "schema:sync": "node scripts/sync-video-effect-schema.mjs",
+    "schema:check": "node scripts/sync-video-effect-schema.mjs --check",
     "audit:windows": "node scripts/daily-windows-audit.mjs",
     "audit:telemetry": "node scripts/daily-fleet-telemetry-audit.mjs",
     "audit:test": "node --test scripts/__tests__/daily-fleet-telemetry-audit.test.mjs",

@@ -795,5 +795,10 @@
   "properties.template.fitPolicy.shrink": "Verkleinern",
   "properties.template.fitPolicy.wrap": "Zeilenumbruch",
   "properties.template.fitPolicy.expandPanel": "Feld erweitern",
-  "properties.template.fitPolicy.clip": "Abschneiden"
+  "properties.template.fitPolicy.clip": "Abschneiden",
+  "effects.categories.light": "Licht",
+  "effects.categories.film": "Film",
+  "effects.categories.optical": "Optik",
+  "effects.categories.distortion": "Verzerrung",
+  "effects.categories.stylize": "Stilisieren"
 }
