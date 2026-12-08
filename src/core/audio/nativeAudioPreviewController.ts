@@ -38,6 +38,7 @@ import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator"
 import type { TransportAuthority } from "@/core/playback/TransportAuthority";
 import { tracePlayback } from "@/core/playback/playbackTrace";
 import { traceAudioEvent } from "@/core/playback/audioTrace"; // INVESTIGATION ONLY — remove before Phase 6
+import { dlog, dspan } from "@/lib/devLog";
 import { toast } from "@/lib/toast";
 
 const NATIVE_PREVIEW_AUDIO_OPTIONS = { preserveTransportPitch: true } as const;
@@ -280,6 +281,9 @@ export class NativeAudioPreviewController {
 
             const wasResolving = this._rendererState === "resolving";
             this._rendererState = "loading";
+            const syncSpan = dspan("audio", "audio.syncNativeAudioTimeline", {
+              clipCount: nextSource.clips.length,
+            });
             const timeline = await syncNativeAudioTimeline(
               nextSource.clips,
               nextSource.tracks,
@@ -288,6 +292,7 @@ export class NativeAudioPreviewController {
               nextSource.duration,
               NATIVE_PREVIEW_AUDIO_OPTIONS,
             );
+            syncSpan.end({ installedCount: timeline.snapshot.clips.length });
             this.installedSnapshot = timeline.snapshot;
 
             if (timeline.snapshot.clips.length === 0) {
@@ -320,24 +325,29 @@ export class NativeAudioPreviewController {
                 this.active &&
                 !this.disposed
               ) {
-                // Capturing clock.time BEFORE enqueuing is correct here —
-                // the transport queue may have delay, so we want to join at the position
-                // that was current when the audio became ready, not at some later time.
-                const currentTime = this.clock.time;
+                const transportEpoch = this.currentTransportEpoch();
                 this.enqueueTransport(async () => {
                   if (
                     !this.active ||
                     this.disposed ||
-                    this.clock.state !== "playing"
+                    this.clock.state !== "playing" ||
+                    !this.isCurrentTransportEpoch(transportEpoch)
                   )
                     return;
-                  await seekNativeAudio(secondsToTicks(currentTime));
+                  const liveTime = this.clock.time;
+                  dlog.info("audio", "audio.updateSource.postSyncPlay", {
+                    liveTime,
+                    transportEpoch,
+                  });
+                  await seekNativeAudio(secondsToTicks(liveTime));
                   if (
                     !this.active ||
                     this.disposed ||
-                    this.clock.state !== "playing"
+                    this.clock.state !== "playing" ||
+                    !this.isCurrentTransportEpoch(transportEpoch)
                   )
                     return;
+                  this.beginNativeClockStartupHandoff(transportEpoch, liveTime);
                   const nativeState = await nativePlayFromAudio();
                   this.adoptNativePosition(nativeState.audioPositionTicks);
                   this._rendererState = "playing";
@@ -345,15 +355,24 @@ export class NativeAudioPreviewController {
               } else if (this.active && !this.disposed) {
                 // If paused, ensure CPAL's atomic position matches the user's
                 // current clock position instead of defaulting to 0.
-                const currentTime = this.clock.time;
                 this.enqueueTransport(async () => {
                   if (
                     !this.active ||
                     this.disposed ||
-                    this.clock.state === "playing"
+                    this.clock.getState().state === "playing"
                   )
                     return;
-                  await seekNativeAudio(secondsToTicks(currentTime));
+                  const liveTime = this.clock.time;
+                  dlog.info("audio", "audio.updateSource.postSyncPausedSeek", {
+                    liveTime,
+                  });
+                  await seekNativeAudio(secondsToTicks(liveTime));
+                  if (
+                    !this.active ||
+                    this.disposed ||
+                    this.clock.getState().state === "playing"
+                  )
+                    return;
                   await pauseNativeAudio();
                 }, "seek-paused");
               }
@@ -742,6 +761,11 @@ export class NativeAudioPreviewController {
               interaction.telemetry.audioTransportUs;
           }
           this.adoptNativePosition(nativeState.audioPositionTicks);
+          dlog.info("audio", "audio.seekThenPlay", {
+            handoffTime,
+            audioPositionTicks: nativeState.audioPositionTicks,
+            transportEpoch,
+          });
           this.finishInteraction(interaction, commandStartedAt, "completed");
         } catch (error) {
           this.clearNativeClockStartupHandoff(transportEpoch);
@@ -857,7 +881,16 @@ export class NativeAudioPreviewController {
         : this.beginInteraction(interactionName);
       this.enqueueTransport(async () => {
         const commandStartedAt = performance.now();
-        if (this.seekIntentRevision !== seekIntentRevision) {
+        if (
+          this.seekIntentRevision !== seekIntentRevision ||
+          (!isPlayingJump && this.clock.state === "playing")
+        ) {
+          dlog.debug("audio", "audio.seek.superseded", {
+            seekIntentRevision,
+            currentSeekIntentRevision: this.seekIntentRevision,
+            clockState: this.clock.state,
+            isPlayingJump,
+          });
           if (interaction) {
             this.finishInteraction(interaction, commandStartedAt, "superseded");
           } else if (activeScrubId) {
@@ -876,7 +909,10 @@ export class NativeAudioPreviewController {
           if (activeScrubId) {
             telemetryCollector.recordScrubAudioSeek(activeScrubId, audioSeekUs);
           }
-          if (this.seekIntentRevision !== seekIntentRevision) {
+          if (
+            this.seekIntentRevision !== seekIntentRevision ||
+            (!isPlayingJump && this.clock.state === "playing")
+          ) {
             if (interaction) {
               interaction.telemetry.audioSeekUs = audioSeekUs;
               this.finishInteraction(
