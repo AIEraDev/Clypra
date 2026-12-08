@@ -22,6 +22,7 @@
 
 import { useHistoryStore } from "@/store/historyStore";
 import { useTimelineStore } from "@/store/timelineStore";
+import { dlog } from "@/lib/devLog";
 import { useProjectStore } from "@/store/projectStore";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
@@ -472,6 +473,14 @@ export class EditingActions {
       // halves when the user immediately edits the selected result.
       useUIStore.getState().selectClip(rightClipId);
 
+      dlog.info("timeline", "timeline.split.executed", {
+        clipId,
+        snappedTime,
+        leftClipId,
+        rightClipId,
+        rightTrimIn: rightClip.trimIn ?? 0,
+      });
+
       // Task 3: Schedule background decoder re-anchor for the new clip boundary
       // so the next seek/play finds a warm decoder instead of stalling for ~380ms.
       const mediaAsset = useProjectStore
@@ -481,7 +490,11 @@ export class EditingActions {
         mediaAsset?.path &&
         (mediaAsset.type === "video" || clip.kind === "video")
       ) {
-        void scheduleDecoderReanchor(mediaAsset.path, rightClipId, snappedTime);
+        void scheduleDecoderReanchor(
+          mediaAsset.path,
+          rightClipId,
+          rightClip.trimIn ?? 0,
+        );
       }
 
       return {

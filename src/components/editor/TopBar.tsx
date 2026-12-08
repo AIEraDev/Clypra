@@ -96,6 +96,15 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
     showExportMenu,
   );
 
+  const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
+  useEffect(() => {
+    if (overlayDismissNonce > 0) {
+      setShowExportDialog(false);
+      setShowThumbnailWorkspace(false);
+      setShowExportMenu(false);
+    }
+  }, [overlayDismissNonce]);
+
   useEffect(() => {
     if (hasLocalTopBarOverlay) {
       registerOverlay("topbar-overlay");

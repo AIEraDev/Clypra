@@ -1,11 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import type { AudioFadeCurve, AudioKeyframe, WaveformBucket } from "@/types";
 import { evaluateAudioKeyframes, evaluateFadeCurve } from "@/core/audio/effectiveAudioState";
+import { useTimelineStore } from "@/store/timelineStore";
+import { dspan } from "@/lib/devLog";
 import { useWaveformData } from "./useWaveformData";
 
 interface VolumeWaveformProps {
   audioPath: string;
   clipWidthPx: number;
+  clipLeftPx?: number;
   duration: number;
   mediaDuration?: number;
   trimIn?: number;
@@ -52,12 +55,12 @@ export function getWaveformPipeGeometry(
     Math.pow(clamp(rms, 0, 1), 0.7) * 0.38,
   );
   const fraction =
-    maxHeightFraction ?? (alignment === "bottom" ? (height <= 24 ? 0.85 : 0.65) : 0.9);
+    maxHeightFraction ?? (alignment === "bottom" ? (height <= 24 ? 0.85 : 0.65) : 0.86);
   const maxAvailableHeight = height * fraction;
   const pipeHeight = Math.min(
     maxAvailableHeight,
     Math.max(
-      envelopeVolume > 0.01 ? 1.25 : 0,
+      envelopeVolume > 0.01 ? 1.5 : 0,
       sourceAmplitude * envelopeVolume * maxAvailableHeight,
     ),
   );
@@ -110,6 +113,7 @@ export function getEnvelopeVolume(
 export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
   audioPath,
   clipWidthPx,
+  clipLeftPx,
   duration,
   mediaDuration,
   trimIn = 0,
@@ -123,10 +127,12 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
   applyFadeToWaveform = false,
   heightPx = 16,
   className = "",
-  alignment = "bottom",
+  alignment = "center",
   maxHeightFraction,
   waveColor,
 }) => {
+  const scrollLeft = useTimelineStore((s) => s.scrollLeft);
+  const viewportWidth = useTimelineStore((s) => s.viewportWidth);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Filmstrip-tile pattern: retain previously committed waveform data so the
   // visual wave never flashes empty or disappears during zoom transitions or
@@ -147,6 +153,19 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
   const activeData =
     waveformData.length > 0 ? waveformData : committedWaveformRef.current;
 
+  const width = Math.max(1, clipWidthPx);
+  const isWindowed =
+    clipLeftPx !== undefined &&
+    viewportWidth > 0 &&
+    width > viewportWidth + 400;
+  const windowLeft = isWindowed
+    ? Math.max(0, Math.floor(scrollLeft - clipLeftPx - 200))
+    : 0;
+  const windowRight = isWindowed
+    ? Math.min(width, Math.ceil(scrollLeft + viewportWidth - clipLeftPx + 200))
+    : width;
+  const windowWidth = Math.max(1, windowRight - windowLeft);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || activeData.length === 0) return;
@@ -155,19 +174,18 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(1, clipWidthPx);
     const height = Math.max(8, heightPx);
     // Guard against GPU texture/canvas allocation limits at extreme zoom
     const maxDimension = 16384;
-    const canvasWidth = Math.min(maxDimension, Math.ceil(width * dpr));
+    const canvasWidth = Math.min(maxDimension, Math.ceil(windowWidth * dpr));
     const canvasHeight = Math.min(maxDimension, Math.ceil(height * dpr));
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
 
-    const scaleX = canvasWidth / width;
+    const scaleX = canvasWidth / windowWidth;
     const scaleY = canvasHeight / height;
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, windowWidth, height);
 
     ctx.fillStyle = waveColor || getVisibleWaveColor();
 
@@ -175,11 +193,10 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
       (a, b) => a.time - b.time,
     );
 
-    // Modern NLE uniform visual frequency (CapCut standard):
-    // Maintains clean ~2.8px bar pitch (1.8px bar + 1.0px gap) across any zoom level,
-    // and ~2.0px pitch in mini centered lanes.
-    const barPitchPx = alignment === "bottom" ? 2.8 : 2.0;
-    const barWidthPx = alignment === "bottom" ? 1.8 : 1.0;
+    // Centered symmetric pill-bar waveform:
+    // Clean, evenly-spaced vertical capsules with rounded ends.
+    const barPitchPx = height <= 24 ? 2.4 : 3.2;
+    const barWidthPx = height <= 24 ? 1.2 : 1.8;
     const totalBars = Math.max(1, Math.round(width / barPitchPx));
     const actualBucketWidth = width / totalBars;
     const pipeWidth = Math.max(1, Math.round(barWidthPx * dpr)) / dpr;
@@ -189,7 +206,21 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
       maxPeak = Math.max(maxPeak, clamp(bucket.peak, 0, 1));
     }
 
-    for (let barIdx = 0; barIdx < totalBars; barIdx++) {
+    const startBarIdx = isWindowed
+      ? Math.max(0, Math.floor((windowLeft / width) * totalBars) - 1)
+      : 0;
+    const endBarIdx = isWindowed
+      ? Math.min(totalBars - 1, Math.ceil((windowRight / width) * totalBars) + 1)
+      : totalBars - 1;
+
+    const drawSpan = dspan("timeline", "timeline.waveform.draw", {
+      isWindowed,
+      windowWidth,
+      totalBars,
+      drawnBars: Math.max(0, endBarIdx - startBarIdx + 1),
+    });
+
+    for (let barIdx = startBarIdx; barIdx <= endBarIdx; barIdx++) {
       const barFraction = totalBars > 1 ? barIdx / (totalBars - 1) : 0;
       const time = barFraction * Math.max(0, duration);
       const envelopeVolume = applyFadeToWaveform
@@ -230,12 +261,28 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
       const center = barIdx * actualBucketWidth + actualBucketWidth / 2;
       // Snap the pipe to the device-pixel grid so it stays sharp at 1x and
       // high-DPI displays alike.
-      const x = Math.round((center - pipeWidth / 2) * dpr) / dpr;
-      ctx.fillRect(x, geometry.top, pipeWidth, geometry.height);
+      const x = Math.round((center - windowLeft - pipeWidth / 2) * dpr) / dpr;
+      const barHeight = Math.max(pipeWidth, geometry.height);
+      const y =
+        alignment === "center"
+          ? Math.max(0, (height - barHeight) / 2)
+          : geometry.top;
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, pipeWidth, barHeight, pipeWidth / 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, pipeWidth, barHeight);
+      }
     }
+    drawSpan.end();
   }, [
     activeData,
-    clipWidthPx,
+    width,
+    windowLeft,
+    windowRight,
+    windowWidth,
+    isWindowed,
     heightPx,
     volume,
     volumeKeyframes,
@@ -276,8 +323,14 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
       <canvas
         ref={canvasRef}
         data-testid="volume-waveform-canvas"
-        className={`block h-full w-full ${className}`}
-        style={{ minHeight: heightPx, opacity: (isLoading && activeData.length === 0) ? 0 : 1 }}
+        className={isWindowed ? `block h-full ${className}` : `block h-full w-full ${className}`}
+        style={{
+          minHeight: heightPx,
+          opacity: isLoading && activeData.length === 0 ? 0 : 1,
+          ...(isWindowed
+            ? { position: "absolute", left: `${windowLeft}px`, width: `${windowWidth}px` }
+            : {}),
+        }}
       />
     </div>
   );

@@ -8,6 +8,7 @@ import React, {
 import { Film, ArrowLeft } from "lucide-react";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
+import { useRecordingStore } from "@/store/recordingStore";
 import { GapManager } from "@/lib/timeline/gapManager";
 import { EditingActions } from "@/core/interactions";
 import { usePreviewMode } from "@/hooks/usePreviewMode";
@@ -139,6 +140,21 @@ export const Timeline: React.FC = () => {
       renameClipId,
   );
 
+  const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
+  const voiceoverActive = useRecordingStore((s) => s.voiceoverActive);
+  const voiceoverTargetTrackId = useRecordingStore((s) => s.voiceoverTargetTrackId);
+  const voiceoverStartTimelineTime = useRecordingStore((s) => s.voiceoverStartTimelineTime);
+  const voiceoverElapsedSec = useRecordingStore((s) => s.voiceoverElapsedSec);
+  useEffect(() => {
+    if (overlayDismissNonce > 0) {
+      setClipContextMenu(null);
+      setTrackLabelContextMenu(null);
+      setEmptySpaceContextMenu(null);
+      setGapContextMenu(null);
+      setRenameClipId(null);
+    }
+  }, [overlayDismissNonce]);
+
   useEffect(() => {
     if (anyTimelineContextMenuOpen) {
       registerOverlay("timeline-context-menu");
@@ -257,7 +273,7 @@ export const Timeline: React.FC = () => {
     if (!el) return;
     const measure = () => {
       setViewportWidth(getTimelineLaneWidth(el.clientWidth || 1200, hasClips));
-      setContainerHeight(Math.max(el.clientHeight, el.scrollHeight));
+      setContainerHeight(el.clientHeight);
     };
     measure();
     if (typeof ResizeObserver !== "undefined") {
@@ -896,7 +912,7 @@ export const Timeline: React.FC = () => {
               style={{
                 position: "sticky",
                 top: 0,
-                zIndex: 20,
+                zIndex: 42,
                 height: `${TIMELINE_RULER_HEIGHT}px`,
                 width: `${contentWidth}px`,
                 borderBottom: "1px solid var(--color-timeline-track-border)",
@@ -1045,6 +1061,21 @@ export const Timeline: React.FC = () => {
                           onGapContextMenu={handleGapContextMenu}
                           dragState={trackDragState}
                         />
+                        {voiceoverActive && voiceoverTargetTrackId === track.id && (
+                          <div
+                            data-testid="voiceover-live-recording-clip"
+                            className="pointer-events-none absolute top-1 bottom-1 rounded-md border border-red-400/80 bg-red-500/30 flex items-center px-2 overflow-hidden z-30"
+                            style={{
+                              left: `${timelineTimeToPixel(voiceoverStartTimelineTime, pixelsPerSecond)}px`,
+                              width: `${Math.max(8, Math.round(voiceoverElapsedSec * pixelsPerSecond))}px`,
+                            }}
+                          >
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse mr-1.5 shrink-0" />
+                            <span className="text-[10px] font-semibold text-red-100 truncate">
+                              Recording Voiceover…
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Between-track indicator */}
@@ -1107,9 +1138,7 @@ export const Timeline: React.FC = () => {
                   top: 0,
                   left: hasClips ? `${TIMELINE_TRACK_LABEL_WIDTH_PX}px` : "0px",
                   width: `${contentWidth}px`,
-                  minHeight: "100%",
                   height: `${timelineContentHeight}px`,
-                  zIndex: 45,
                 }}
               >
                 <Playhead

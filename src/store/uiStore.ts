@@ -51,6 +51,7 @@ interface UIStore {
   showSettingsModal: boolean;
   showTransferModal: boolean;
   activeOverlayIds: string[];
+  overlayDismissNonce: number;
   settingsInitialTab:
     | "appearance"
     | "editor"
@@ -102,6 +103,7 @@ interface UIStore {
   setTransferModal: (open: boolean) => void;
   registerOverlay: (id: string) => void;
   unregisterOverlay: (id: string) => void;
+  dismissAllOverlaysForPlayback: () => void;
   openSettingsModal: (
     tab?:
       | "appearance"
@@ -137,6 +139,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showSettingsModal: false,
   showTransferModal: false,
   activeOverlayIds: [],
+  overlayDismissNonce: 0,
   settingsInitialTab: null,
   expandedKeyframeClipIds: [],
   activeCurveEditor: null,
@@ -270,6 +273,18 @@ export const useUIStore = create<UIStore>((set, get) => ({
         activeOverlayIds: state.activeOverlayIds.filter((item) => item !== id),
       };
     });
+  },
+
+  dismissAllOverlaysForPlayback: () => {
+    set((state) => ({
+      showExportModal: false,
+      showNewProjectModal: false,
+      showSettingsModal: false,
+      showTransferModal: false,
+      activeCurveEditor: null,
+      activeOverlayIds: [],
+      overlayDismissNonce: state.overlayDismissNonce + 1,
+    }));
   },
 
   openSettingsModal: (tab) => {

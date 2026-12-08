@@ -829,5 +829,16 @@ describe("Clip Component", () => {
       fireEvent.keyDown(element, { key: "ArrowRight", altKey: true });
       expect(mockUpdateClip).not.toHaveBeenCalled();
     });
+
+    it("scales trim handle width down on micro-clips (< 28px) so the clip body stays draggable", () => {
+      const microClip = createMockClip({ id: "clip-micro", duration: 0.2 }); // 0.2s * 100px/s = 20px
+      renderClip(microClip, undefined, { selected: true });
+
+      const leftHandle = screen.getByTestId("clip-clip-micro-resize-left");
+      const rightHandle = screen.getByTestId("clip-clip-micro-resize-right");
+
+      expect(leftHandle.style.width).toBe("5px");
+      expect(rightHandle.style.width).toBe("5px");
+    });
   });
 });

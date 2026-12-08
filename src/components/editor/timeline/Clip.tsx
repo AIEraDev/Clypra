@@ -185,14 +185,16 @@ const ClipInner: React.FC<ClipProps> = ({
   const width = right - left;
   const hasAudio = clipHasAudio(clip, mediaAsset);
   const isVideo = clip.kind === "video" || mediaAsset?.type === "video";
-  const clipMetaRowHeightPx = 20;
-  // Video clips always reserve their 16px audio lane so layout remains stable
-  // and the space is shown even when audio is unprobed, silent, or detached.
+  // Video/image clips use floating pill badges over the filmstrip so the strip
+  // gets the full track height (minus the 16px audio lane).
   const clipAudioRowHeightPx = isVideo ? 16 : hasAudio ? 16 : 0;
   const clipFilmstripHeightPx = Math.max(
     1,
-    trackHeightPx - clipMetaRowHeightPx - clipAudioRowHeightPx,
+    trackHeightPx - clipAudioRowHeightPx,
   );
+  // Scale trim handle hit targets on narrow clips so the center remains draggable.
+  const isMicroClip = width < 28;
+  const trimHandleWidthPx = isMicroClip ? Math.max(4, Math.floor(width / 4)) : 12;
 
   // Apply drag offset if dragging
   const isDragging = dragState?.isDragging || false;
@@ -993,8 +995,13 @@ const ClipInner: React.FC<ClipProps> = ({
       <div
         data-testid={`clip-${clip.id}-resize-left`}
         data-clip-resize-handle="true"
-        className={`group/resize absolute top-0 z-30 h-full w-3 cursor-col-resize transition-colors ${resizeHandleVisibility} ${isResizing === "left" ? (isRippleResize ? "bg-clypra-clip-effect/35" : "bg-clypra-clip-fg/35") : "bg-transparent"}`}
-        style={{ left: "-1px", touchAction: "none", cursor: "col-resize" }}
+        className={`group/resize absolute top-0 z-30 h-full ${isMicroClip ? "" : "w-3"} cursor-col-resize transition-colors ${resizeHandleVisibility} ${isResizing === "left" ? (isRippleResize ? "bg-clypra-clip-effect/35" : "bg-clypra-clip-fg/35") : "bg-transparent"}`}
+        style={{
+          left: "-1px",
+          ...(isMicroClip ? { width: `${trimHandleWidthPx}px` } : {}),
+          touchAction: "none",
+          cursor: "col-resize",
+        }}
         onPointerDown={(e) => {
           e.stopPropagation(); // Prevent drag when clicking resize handle
           handleResizeStart(e, "left");
@@ -1248,6 +1255,7 @@ const ClipInner: React.FC<ClipProps> = ({
               <VolumeWaveform
                 audioPath={(clip as any).audioPath || mediaAsset?.path || ""}
                 clipWidthPx={width}
+                clipLeftPx={left}
                 duration={clip.duration}
                 mediaDuration={mediaAsset?.duration}
                 trimIn={clip.trimIn}
@@ -1259,7 +1267,7 @@ const ClipInner: React.FC<ClipProps> = ({
                 fadeInCurve={clip.fadeInCurve}
                 fadeOutCurve={clip.fadeOutCurve}
                 heightPx={trackHeightPx}
-                alignment="bottom"
+                alignment="center"
                 className="rounded-xs"
               />
               <AudioEnvelopeEditor
@@ -1287,9 +1295,9 @@ const ClipInner: React.FC<ClipProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-            {/* Hierarchy: metadata, visual strip, then audio strip. */}
-            <div className="flex h-4 shrink-0 items-center gap-2 border-b border-clypra-clip-metadata-border bg-clypra-clip-metadata-bg px-1.5">
+          <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
+            {/* Floating pill metadata overlay (consistent with audio clips; maximizes filmstrip height) */}
+            <div className="pointer-events-none absolute top-1 left-1.5 z-30 flex max-w-[calc(100%-12px)] items-center gap-1 select-none">
               {hasCustomSpeed && (
                 <span
                   data-testid="clip-speed-badge"
@@ -1300,9 +1308,9 @@ const ClipInner: React.FC<ClipProps> = ({
                 </span>
               )}
 
-              <div className="min-w-0 truncate text-[9px] font-semibold tracking-[0.01em] text-timeline-clip-text">
+              <span className="min-w-0 truncate rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.01em] text-timeline-clip-text border border-clypra-clip-metadata-border shadow-xs backdrop-blur-xs">
                 {mediaAsset?.name || "Clip"}
-              </div>
+              </span>
               {mediaAsset?.isMissing && (
                 <span
                   data-testid="clip-offline-badge"
@@ -1312,9 +1320,9 @@ const ClipInner: React.FC<ClipProps> = ({
                   Offline
                 </span>
               )}
-              <div className="shrink-0 text-[9px] font-medium text-timeline-clip-duration">
+              <span className="shrink-0 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-0.5 text-[8px] font-medium text-timeline-clip-duration border border-clypra-clip-metadata-border backdrop-blur-xs">
                 {formatDuration(clip.duration)}
-              </div>
+              </span>
               {hasKeyframes && (
                 <button
                   type="button"
@@ -1323,7 +1331,7 @@ const ClipInner: React.FC<ClipProps> = ({
                     e.stopPropagation();
                     toggleKeyframeLane(clip.id);
                   }}
-                  className={`ml-auto flex items-center gap-0.5 px-1 py-px rounded text-[8px] font-semibold transition-colors cursor-pointer ${
+                  className={`ml-auto pointer-events-auto flex items-center gap-0.5 px-1 py-px rounded text-[8px] font-semibold transition-colors cursor-pointer ${
                     isKeyframeExpanded
                       ? "bg-accent-primary text-white shadow-xs"
                       : "bg-surface-raised border border-border-default text-text-secondary hover:text-text-primary hover:bg-surface-hover"
@@ -1385,6 +1393,7 @@ const ClipInner: React.FC<ClipProps> = ({
                         <VolumeWaveform
                           audioPath={(clip as any).audioPath || mediaAsset.path}
                           clipWidthPx={width}
+                          clipLeftPx={left}
                           duration={clip.duration}
                           mediaDuration={mediaAsset.duration}
                           trimIn={clip.trimIn}
@@ -1396,8 +1405,8 @@ const ClipInner: React.FC<ClipProps> = ({
                           fadeInCurve={clip.fadeInCurve}
                           fadeOutCurve={clip.fadeOutCurve}
                           heightPx={16}
-                          alignment="bottom"
-                          maxHeightFraction={0.85}
+                          alignment="center"
+                          maxHeightFraction={0.86}
                           className="rounded-xs"
                         />
                         {hasAudio && (
@@ -1427,6 +1436,7 @@ const ClipInner: React.FC<ClipProps> = ({
                 <VolumeWaveform
                   audioPath={(clip as any).audioPath || mediaAsset?.path || ""}
                   clipWidthPx={width}
+                  clipLeftPx={left}
                   duration={clip.duration}
                   mediaDuration={mediaAsset?.duration}
                   trimIn={clip.trimIn}
@@ -1438,7 +1448,7 @@ const ClipInner: React.FC<ClipProps> = ({
                   fadeInCurve={clip.fadeInCurve}
                   fadeOutCurve={clip.fadeOutCurve}
                   heightPx={Math.max(16, trackHeightPx - 16)}
-                  alignment="bottom"
+                  alignment="center"
                   className="rounded-xs"
                 />
                 <AudioEnvelopeEditor
@@ -1578,8 +1588,13 @@ const ClipInner: React.FC<ClipProps> = ({
       <div
         data-testid={`clip-${clip.id}-resize-right`}
         data-clip-resize-handle="true"
-        className={`group/resize absolute top-0 z-30 h-full w-3 cursor-col-resize transition-colors ${resizeHandleVisibility} ${isResizing === "right" ? (isRippleResize ? "bg-clypra-clip-effect/35" : "bg-clypra-clip-fg/35") : "bg-transparent"}`}
-        style={{ right: "-1px", touchAction: "none", cursor: "col-resize" }}
+        className={`group/resize absolute top-0 z-30 h-full ${isMicroClip ? "" : "w-3"} cursor-col-resize transition-colors ${resizeHandleVisibility} ${isResizing === "right" ? (isRippleResize ? "bg-clypra-clip-effect/35" : "bg-clypra-clip-fg/35") : "bg-transparent"}`}
+        style={{
+          right: "-1px",
+          ...(isMicroClip ? { width: `${trimHandleWidthPx}px` } : {}),
+          touchAction: "none",
+          cursor: "col-resize",
+        }}
         onPointerDown={(e) => {
           e.stopPropagation(); // Prevent drag when clicking resize handle
           handleResizeStart(e, "right");
