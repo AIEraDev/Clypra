@@ -171,8 +171,10 @@ describe("TextBasicTab Suite", () => {
   it("updates font size via number input", () => {
     const { handleCustomStyleUpdate } = renderComponent();
 
-    const sizeInput = screen.getAllByRole("spinbutton")[0];
+    const sizeInput = screen.getByLabelText("Font size");
+    fireEvent.focus(sizeInput);
     fireEvent.change(sizeInput, { target: { value: "64" } });
+    fireEvent.blur(sizeInput);
 
     expect(handleCustomStyleUpdate).toHaveBeenCalledWith("fontSize", 64);
   });

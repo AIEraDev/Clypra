@@ -355,10 +355,17 @@ export function usePropertyEditCoordinator(
           );
       }
 
+      // Flush non-typing property edits (steppers, sliders, transform) immediately
+      // so live preview and UI stay 1:1 responsive like Video, while keeping
+      // history coalesced into one undo command across the hold/drag window.
+      if (!("text" in newTransform)) {
+        interactiveTextCoordinator.flush();
+      }
+
       if (propertyEditTimerRef.current !== null) {
         clearTimeout(propertyEditTimerRef.current);
       }
-      propertyEditTimerRef.current = setTimeout(finishPropertyEdit, 120);
+      propertyEditTimerRef.current = setTimeout(finishPropertyEdit, 400);
     },
     [
       finishPropertyEdit,

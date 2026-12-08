@@ -51,6 +51,13 @@ export const LayoutPresetMenu: React.FC = () => {
     enabled: isOpen,
   });
 
+  const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
+  useEffect(() => {
+    if (overlayDismissNonce > 0) {
+      setIsOpen(false);
+    }
+  }, [overlayDismissNonce]);
+
   useEffect(() => {
     if (isOpen) {
       registerOverlay("layout-preset-menu");

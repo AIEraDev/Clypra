@@ -1327,6 +1327,47 @@ export async function getNativePreviewSurfaceGeometry(
   }
 
   const rect = element.getBoundingClientRect();
+  const stage = element.parentElement;
+  const stageRect = stage ? stage.getBoundingClientRect() : null;
+  let targetLeft = rect.left;
+  let targetTop = rect.top;
+  let targetWidth = rect.width;
+  let targetHeight = rect.height;
+  let viewportCrop:
+    | {
+        viewportCropX: number;
+        viewportCropY: number;
+        viewportCropW: number;
+        viewportCropH: number;
+      }
+    | undefined;
+
+  if (stageRect && stageRect.width > 0 && stageRect.height > 0 && rect.width > 0 && rect.height > 0) {
+    const clippedLeft = Math.max(rect.left, stageRect.left);
+    const clippedTop = Math.max(rect.top, stageRect.top);
+    const clippedRight = Math.min(rect.right, stageRect.right);
+    const clippedBottom = Math.min(rect.bottom, stageRect.bottom);
+    if (clippedRight > clippedLeft && clippedBottom > clippedTop) {
+      const isClipped =
+        clippedLeft > rect.left + 0.5 ||
+        clippedTop > rect.top + 0.5 ||
+        clippedRight < rect.right - 0.5 ||
+        clippedBottom < rect.bottom - 0.5;
+      if (isClipped) {
+        targetLeft = clippedLeft;
+        targetTop = clippedTop;
+        targetWidth = clippedRight - clippedLeft;
+        targetHeight = clippedBottom - clippedTop;
+        viewportCrop = {
+          viewportCropX: (clippedLeft - rect.left) / rect.width,
+          viewportCropY: (clippedTop - rect.top) / rect.height,
+          viewportCropW: targetWidth / rect.width,
+          viewportCropH: targetHeight / rect.height,
+        };
+      }
+    }
+  }
+
   const dpr = window.devicePixelRatio || 1;
   const currentWindow = getCurrentWindow();
   // `innerPosition()` returns the screen coordinates of the webview viewport's top-left
@@ -1335,17 +1376,18 @@ export async function getNativePreviewSurfaceGeometry(
   // directly to client-area screen coordinates. Using `innerPosition()` ensures exact
   // alignment with the DOM canvas on all platforms (including macOS with titleBarStyle: "Overlay").
   const windowPosition = await currentWindow.innerPosition();
-  const widthPhysical = Math.max(2, Math.round(rect.width * dpr));
-  const heightPhysical = Math.max(2, Math.round(rect.height * dpr));
-  const xPhysical = Math.round(windowPosition.x + rect.left * dpr);
-  const yPhysical = Math.round(windowPosition.y + rect.top * dpr);
+  const widthPhysical = Math.max(2, Math.round(targetWidth * dpr));
+  const heightPhysical = Math.max(2, Math.round(targetHeight * dpr));
+  const xPhysical = Math.round(windowPosition.x + targetLeft * dpr);
+  const yPhysical = Math.round(windowPosition.y + targetTop * dpr);
 
-  const geometry = {
+  const geometry: NativeSurfaceGeometry = {
     xPhysical,
     yPhysical,
     widthPhysical,
     heightPhysical,
     devicePixelRatio: dpr,
+    ...(viewportCrop ?? {}),
   };
 
   return geometry;

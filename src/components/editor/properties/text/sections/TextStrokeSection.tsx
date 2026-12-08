@@ -16,6 +16,7 @@ import { useTranslation } from "@/i18n";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
+import { NumericControl } from "../../primitives/NumericControl";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
 
 interface TextStrokeSectionProps {
@@ -272,35 +273,17 @@ export const TextStrokeSection: React.FC<TextStrokeSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              {/* Stepper Input: [ 40 ▲▼ ] */}
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={strokeWidth}
-                  onChange={(e) =>
-                    handleThicknessChange(Number(e.target.value))
-                  }
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() => handleThicknessChange(strokeWidth + 1)}
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleThicknessChange(strokeWidth - 1)}
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={strokeWidth}
+                min={0}
+                max={100}
+                step={1}
+                inputWidth="w-9"
+                ariaLabel={t("properties.stroke.thickness") || "Thickness"}
+                propertyId="strokeWidth"
+                category="text"
+                onChange={handleThicknessChange}
+              />
 
               {/* Thickness Keyframe < ◇ > */}
               {/* <InlineKeyframeNav

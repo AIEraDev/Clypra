@@ -33,6 +33,7 @@ import { getFontLoader } from "@/core/fonts/FontLoader";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { PropertySlider } from "../../primitives/PropertySlider";
+import { NumericControl } from "../../primitives/NumericControl";
 import { KeyframeNavControls } from "../../primitives/KeyframeNavControls";
 import {
   GOOGLE_FONTS,
@@ -282,47 +283,19 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
             className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-accent-primary [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:cursor-pointer"
           />
         </div>
-        <div className="w-16 shrink-0 bg-surface-input border border-border-default rounded-md px-2 py-1 flex items-center">
-          <input
-            type="number"
-            min={1}
-            max={1000}
-            value={textClip.fontSize || 48}
-            onChange={(e) =>
-              handleCustomStyleUpdate(
-                "fontSize",
-                Math.max(1, Number(e.target.value) || 1),
-              )
-            }
-            className="w-full bg-transparent text-xs text-text-primary text-center outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <div className="flex flex-col -mr-1">
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "fontSize",
-                  (textClip.fontSize || 48) + 1,
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▲
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "fontSize",
-                  Math.max(1, (textClip.fontSize || 48) - 1),
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▼
-            </button>
-          </div>
-        </div>
+        <NumericControl
+          value={textClip.fontSize || 48}
+          min={1}
+          max={1000}
+          step={1}
+          inputWidth="w-10"
+          ariaLabel={t("properties.text.fontSize")}
+          propertyId="fontSize"
+          category="text"
+          onChange={(v) =>
+            handleCustomStyleUpdate("fontSize", Math.max(1, v))
+          }
+        />
       </div>
 
       {/* Pattern: Bold / Underline / Italic */}
@@ -450,89 +423,41 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
       </div>
 
       {/* Spacing: Character */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-text-secondary w-20">{t("properties.text.character")}</span>
-        <div className="flex-1 bg-surface-input border border-border-default rounded-md px-2 py-1 flex items-center">
-          <input
-            type="number"
-            value={effectiveLetterSpacing}
-            onChange={(e) =>
-              handleCustomStyleUpdate("letterSpacing", Number(e.target.value))
-            }
-            className="w-full bg-transparent text-xs text-text-primary outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <div className="flex flex-col -mr-1">
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "letterSpacing",
-                  effectiveLetterSpacing + 1,
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▲
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "letterSpacing",
-                  effectiveLetterSpacing - 1,
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▼
-            </button>
-          </div>
-        </div>
+        <NumericControl
+          value={effectiveLetterSpacing}
+          min={-50}
+          max={200}
+          step={1}
+          inputWidth="w-12"
+          ariaLabel={t("properties.text.character")}
+          propertyId="letterSpacing"
+          category="text"
+          onChange={(v) => handleCustomStyleUpdate("letterSpacing", v)}
+        />
       </div>
 
       {/* Spacing: Line */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-text-secondary w-20">{t("properties.text.line")}</span>
-        <div className="flex-1 bg-surface-input border border-border-default rounded-md px-2 py-1 flex items-center">
-          <input
-            type="number"
-            step={0.1}
-            value={Math.round(effectiveLineHeight * 10) / 10}
-            onChange={(e) =>
-              handleCustomStyleUpdate("lineHeight", Number(e.target.value))
-            }
-            className="w-full bg-transparent text-xs text-text-primary outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <div className="flex flex-col -mr-1">
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "lineHeight",
-                  Math.round((effectiveLineHeight + 0.1) * 10) / 10,
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▲
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleCustomStyleUpdate(
-                  "lineHeight",
-                  Math.max(
-                    0.5,
-                    Math.round((effectiveLineHeight - 0.1) * 10) / 10,
-                  ),
-                )
-              }
-              className="text-text-muted hover:text-text-primary px-0.5 leading-none text-[8px] cursor-pointer"
-            >
-              ▼
-            </button>
-          </div>
-        </div>
+        <NumericControl
+          value={Math.round(effectiveLineHeight * 10) / 10}
+          min={0.5}
+          max={5}
+          step={0.1}
+          decimals={1}
+          inputWidth="w-12"
+          ariaLabel={t("properties.text.line")}
+          propertyId="lineHeight"
+          category="text"
+          onChange={(v) =>
+            handleCustomStyleUpdate(
+              "lineHeight",
+              Math.max(0.5, Math.round(v * 10) / 10),
+            )
+          }
+        />
       </div>
 
       {/* Alignment */}

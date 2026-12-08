@@ -876,4 +876,47 @@ describe("getNativePreviewSurfaceGeometry", () => {
       label: "main",
     });
   });
+
+  it("clips physical bounds and computes viewportCrop when zoomed viewport exceeds parent stage", async () => {
+    mockInnerPosition.mockResolvedValueOnce({ Physical: { x: 200, y: 150 } });
+    const mockElement = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        right: 1000,
+        bottom: 600,
+        width: 1000,
+        height: 600,
+      }),
+      parentElement: {
+        getBoundingClientRect: () => ({
+          left: 250,
+          top: 150,
+          right: 750,
+          bottom: 450,
+          width: 500,
+          height: 300,
+        }),
+      },
+    } as unknown as HTMLElement;
+
+    Object.defineProperty(window, "devicePixelRatio", {
+      value: 1,
+      configurable: true,
+    });
+
+    const geometry = await getNativePreviewSurfaceGeometry(mockElement);
+
+    expect(geometry).toEqual({
+      xPhysical: 450,
+      yPhysical: 300,
+      widthPhysical: 500,
+      heightPhysical: 300,
+      devicePixelRatio: 1,
+      viewportCropX: 0.25,
+      viewportCropY: 0.25,
+      viewportCropW: 0.5,
+      viewportCropH: 0.5,
+    });
+  });
 });

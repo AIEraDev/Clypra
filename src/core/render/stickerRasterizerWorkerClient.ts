@@ -54,12 +54,15 @@ interface CachedFallbackAnimation {
   height: number;
 }
 
+const MAX_REGISTERED_FRAME_BYTES = 128 * 1024 * 1024; // 128 MB budget across cached sticker frames
+
 export class StickerRasterizerWorkerClient {
   private worker: Worker | null = null;
   private workerFailed = false;
   private disposed = false;
   private readonly inFlight = new Map<string, Promise<NativeAnimatedStickerRaster | null>>();
-  private readonly registeredFrames = new Set<string>();
+  private readonly registeredFrames = new Map<string, number>();
+  private registeredFrameBytes = 0;
   private readonly fallbackAnimations = new Map<string, CachedFallbackAnimation>();
   private readonly pendingRequests = new Map<
     string,
@@ -145,11 +148,7 @@ export class StickerRasterizerWorkerClient {
       const transferMs = Math.max(0, totalMs - msg.workerRasterMs);
       const rgba = new Uint8ClampedArray(msg.buffer);
 
-      this.registeredFrames.add(pending.assetId);
-      if (this.registeredFrames.size > 512) {
-        const first = this.registeredFrames.values().next().value;
-        if (first) this.registeredFrames.delete(first);
-      }
+      this.recordRegisteredFrame(pending.assetId, rgba.byteLength);
 
       workerPerfCollector.record({
         domain: "StickerRasterizerWorker",
@@ -177,6 +176,8 @@ export class StickerRasterizerWorkerClient {
         rgba,
         width: msg.width,
         height: msg.height,
+        displayWidth: pending.layer.width,
+        displayHeight: pending.layer.height,
         x: pending.layer.x,
         y: pending.layer.y,
         rotation: pending.layer.rotation,
@@ -241,14 +242,29 @@ export class StickerRasterizerWorkerClient {
     layer: EvaluatedMediaLayer,
     phase: TelemetryStickerPhase = "visible-playback",
     forcePixels = false,
+    outputScale?: number,
   ): Promise<NativeAnimatedStickerRaster | null> {
     if (layer.clipKind !== "sticker" || layer.stickerFormat !== "lottie") {
       return Promise.resolve(null);
     }
 
     const stickerId = layer.stickerSourceId || layer.mediaId.replace("sticker-", "");
-    const width = Math.max(1, Math.ceil(layer.width));
-    const height = Math.max(1, Math.ceil(layer.height));
+    const displayWidth = Math.max(1, layer.width);
+    const displayHeight = Math.max(1, layer.height);
+    const maxDim = Math.max(displayWidth, displayHeight);
+    const dpr =
+      typeof globalThis !== "undefined" &&
+      typeof (globalThis as { devicePixelRatio?: unknown }).devicePixelRatio === "number" &&
+      Number.isFinite((globalThis as { devicePixelRatio: number }).devicePixelRatio)
+        ? Math.max(1, (globalThis as { devicePixelRatio: number }).devicePixelRatio)
+        : 1;
+    const requestedScale =
+      typeof outputScale === "number" && Number.isFinite(outputScale)
+        ? Math.max(1, outputScale)
+        : dpr;
+    const rasterScale = Math.max(1, Math.min(requestedScale, 1024 / maxDim));
+    const width = Math.max(1, Math.ceil(displayWidth * rasterScale));
+    const height = Math.max(1, Math.ceil(displayHeight * rasterScale));
     const speed = Number(layer.stickerSettings?.speed ?? 1);
     const loop = layer.stickerSettings?.loop ?? true;
     const flightKey = `flight:${layer.layerId}:${stickerId}:${layer.sourceTime}:${width}x${height}:${speed}:${loop}${forcePixels ? ":force" : ""}`;
@@ -326,6 +342,8 @@ export class StickerRasterizerWorkerClient {
         rgba: [],
         width,
         height,
+        displayWidth: layer.width,
+        displayHeight: layer.height,
         x: layer.x,
         y: layer.y,
         rotation: layer.rotation,
@@ -477,17 +495,19 @@ export class StickerRasterizerWorkerClient {
     }
 
     cached.animation.goToAndStop(frame, true);
+    if (typeof cached.animation?.renderer?.renderFrame === "function") {
+      cached.animation.renderer.renderFrame(
+        frame + Number(cached.animation.firstFrame || 0),
+        true,
+      );
+    }
     await Promise.resolve();
 
     const rasterMs = performance.now() - startTime;
     const imageData = cached.ctx.getImageData(0, 0, width, height);
     const rgba = new Uint8ClampedArray(imageData.data);
 
-    this.registeredFrames.add(assetId);
-    if (this.registeredFrames.size > 512) {
-      const first = this.registeredFrames.values().next().value;
-      if (first) this.registeredFrames.delete(first);
-    }
+    this.recordRegisteredFrame(assetId, rgba.byteLength);
 
     const totalMs = performance.now() - startTime;
     telemetryCollector.recordStickerRender({
@@ -507,6 +527,8 @@ export class StickerRasterizerWorkerClient {
       rgba,
       width,
       height,
+      displayWidth: layer.width,
+      displayHeight: layer.height,
       x: layer.x,
       y: layer.y,
       rotation: layer.rotation,
@@ -539,11 +561,65 @@ export class StickerRasterizerWorkerClient {
     this.fallbackAnimations.clear();
     this.drainPendingWithError(new Error("StickerRasterizerWorkerClient disposed"));
     this.inFlight.clear();
-    this.registeredFrames.clear();
+    this.clearRegisteredFrames();
+  }
+
+  private recordRegisteredFrame(assetId: string, byteLength: number): void {
+    const prevBytes = this.registeredFrames.get(assetId);
+    if (prevBytes !== undefined) {
+      this.registeredFrameBytes -= prevBytes;
+      this.registeredFrames.delete(assetId);
+    }
+    this.registeredFrames.set(assetId, byteLength);
+    this.registeredFrameBytes += byteLength;
+
+    while (
+      this.registeredFrameBytes > MAX_REGISTERED_FRAME_BYTES &&
+      this.registeredFrames.size > 1
+    ) {
+      const oldest = this.registeredFrames.entries().next().value as
+        | [string, number]
+        | undefined;
+      if (!oldest) break;
+      this.registeredFrames.delete(oldest[0]);
+      this.registeredFrameBytes -= oldest[1];
+    }
   }
 
   get inFlightCount(): number {
     return this.inFlight.size;
+  }
+
+  /**
+   * Non-blocking pre-warm of upcoming sticker frames (used on sticker add and
+   * seek/scrub) so subsequent playback frames hit the 128 MB cache instead of
+   * paying cold rasterization latency.
+   */
+  prewarmFrames(
+    layer: EvaluatedMediaLayer,
+    count = 3,
+    fps = 30,
+    outputScale?: number,
+  ): void {
+    if (this.disposed || layer.clipKind !== "sticker" || layer.stickerFormat !== "lottie") {
+      return;
+    }
+    const step = 1 / Math.max(1, fps);
+    for (let i = 0; i < count; i++) {
+      const targetTime = Math.max(0, layer.sourceTime + i * step);
+      void this.render(
+        { ...layer, sourceTime: targetTime },
+        "sticker-prefetch",
+        false,
+        outputScale,
+      ).catch(() => {
+        // Best-effort pre-warm; never surface background errors
+      });
+    }
+  }
+
+  getRegisteredFrameBytes(): number {
+    return this.registeredFrameBytes;
   }
 
   hasRegisteredFrame(assetId: string): boolean {
@@ -551,10 +627,15 @@ export class StickerRasterizerWorkerClient {
   }
 
   evictFrame(assetId: string): void {
-    this.registeredFrames.delete(assetId);
+    const bytes = this.registeredFrames.get(assetId);
+    if (bytes !== undefined) {
+      this.registeredFrameBytes -= bytes;
+      this.registeredFrames.delete(assetId);
+    }
   }
 
   clearRegisteredFrames(): void {
     this.registeredFrames.clear();
+    this.registeredFrameBytes = 0;
   }
 }

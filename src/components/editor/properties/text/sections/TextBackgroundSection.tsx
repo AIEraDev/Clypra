@@ -21,6 +21,7 @@ import { useTranslation } from "@/i18n";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
+import { NumericControl } from "../../primitives/NumericControl";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
 import { resolveTextBackgroundGeometry } from "@/lib/text/backgroundGeometry";
 
@@ -345,48 +346,18 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="text"
-                  value={`${bgOpacity}%`}
-                  onChange={(e) => {
-                    const num = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(num)) {
-                      updateBackground({
-                        opacity: Math.max(0, Math.min(100, num)),
-                      });
-                    }
-                  }}
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        opacity: Math.min(100, bgOpacity + 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        opacity: Math.max(0, bgOpacity - 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={bgOpacity}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                inputWidth="w-9"
+                ariaLabel={t("properties.background.opacity") || "Opacity"}
+                propertyId="backgroundOpacity"
+                category="text"
+                onChange={(v) => updateBackground({ opacity: v })}
+              />
 
               {/* <InlineKeyframeNav
                 state={bgKfState}
@@ -420,48 +391,18 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="text"
-                  value={`${bgRadius}%`}
-                  onChange={(e) => {
-                    const num = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(num)) {
-                      updateBackground({
-                        borderRadius: Math.max(0, Math.min(100, num)),
-                      });
-                    }
-                  }}
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        borderRadius: Math.min(100, bgRadius + 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        borderRadius: Math.max(0, bgRadius - 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={bgRadius}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                inputWidth="w-9"
+                ariaLabel={t("properties.background.roundedRectangle") || "Rounded rectangle"}
+                propertyId="backgroundRadius"
+                category="text"
+                onChange={(v) => updateBackground({ borderRadius: v })}
+              />
 
               {/* <InlineKeyframeNav
                 state={getKeyframeState("backgroundRadius")}
@@ -494,48 +435,18 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="text"
-                  value={`${bgHeight}%`}
-                  onChange={(e) => {
-                    const num = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(num)) {
-                      updateBackground({
-                        height: Math.max(0, Math.min(100, num)),
-                      });
-                    }
-                  }}
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        height: Math.min(100, bgHeight + 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        height: Math.max(0, bgHeight - 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={bgHeight}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                inputWidth="w-9"
+                ariaLabel={t("properties.background.height") || "Height"}
+                propertyId="backgroundHeight"
+                category="text"
+                onChange={(v) => updateBackground({ height: v })}
+              />
 
               {/* <InlineKeyframeNav
                 state={getKeyframeState("backgroundHeight")}
@@ -572,48 +483,18 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="text"
-                  value={`${bgWidth}%`}
-                  onChange={(e) => {
-                    const num = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(num)) {
-                      updateBackground({
-                        width: Math.max(0, Math.min(100, num)),
-                      });
-                    }
-                  }}
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        width: Math.min(100, bgWidth + 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        width: Math.max(0, bgWidth - 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={bgWidth}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                inputWidth="w-9"
+                ariaLabel={t("properties.background.width") || "Width"}
+                propertyId="backgroundWidth"
+                category="text"
+                onChange={(v) => updateBackground({ width: v })}
+              />
 
               {/* <InlineKeyframeNav
                 state={getKeyframeState("backgroundWidth")}
@@ -650,48 +531,18 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
                 className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
               />
 
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-16">
-                <input
-                  type="text"
-                  value={`${bgYOffset}%`}
-                  onChange={(e) => {
-                    const num = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(num)) {
-                      updateBackground({
-                        yOffset: Math.max(0, Math.min(100, num)),
-                      });
-                    }
-                  }}
-                  className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                />
-                <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        yOffset: Math.min(100, bgYOffset + 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateBackground({
-                        yOffset: Math.max(0, bgYOffset - 1),
-                      })
-                    }
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={bgYOffset}
+                min={0}
+                max={100}
+                step={1}
+                suffix="%"
+                inputWidth="w-9"
+                ariaLabel={t("properties.background.yOffset") || "Y-offset"}
+                propertyId="backgroundYOffset"
+                category="text"
+                onChange={(v) => updateBackground({ yOffset: v })}
+              />
 
               {/* <InlineKeyframeNav
                 state={getKeyframeState("backgroundYOffset")}

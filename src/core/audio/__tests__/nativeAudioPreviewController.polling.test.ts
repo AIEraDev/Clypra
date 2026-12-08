@@ -298,4 +298,160 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await controller.dispose();
     clock.dispose();
   });
+
+  it("REGRESSION: paused seek -> immediate play supersedes stale paused seek before adoptNativePosition", async () => {
+    const clock = new PlaybackClock();
+    clock.setDuration(source.duration);
+    clock.setNativeClockAuthority(true);
+    clock.seek(5.0);
+
+    const controller = new NativeAudioPreviewController({ clock, source });
+    const polling = pollingHarness(controller);
+    polling.active = true;
+    polling.lastState = clock.getState();
+
+    let resolveFirstSeek!: () => void;
+    vi.mocked(seekNativeAudio).mockClear();
+    vi.mocked(nativeSeekFromAudio).mockClear();
+    vi.mocked(nativePlayFromAudio).mockClear();
+    vi.mocked(seekNativeAudio).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirstSeek = resolve;
+        }),
+    );
+    vi.mocked(nativePlayFromAudio).mockResolvedValueOnce(nativeState(3_020_000));
+
+    // User seeks backward to 3.0s while paused, then immediately presses Play
+    clock.seek(3.0);
+    (controller as any).handleClockState(clock.getState());
+    await Promise.resolve();
+    clock.play();
+    (controller as any).handleClockState(clock.getState());
+
+    resolveFirstSeek();
+    await polling.transportQueue;
+
+    // The paused seek must have been superseded once clock transitioned to playing,
+    // so nativeSeekFromAudio must NOT run and adopt a pre-play paused sample.
+    expect(nativeSeekFromAudio).not.toHaveBeenCalled();
+    expect(nativePlayFromAudio).toHaveBeenCalledTimes(1);
+
+    await controller.dispose();
+    clock.dispose();
+  });
+
+  it("REGRESSION: updateSource while paused reads live clock.time inside transportQueue after concurrent seek", async () => {
+    const clock = new PlaybackClock();
+    clock.setDuration(source.duration);
+    clock.setNativeClockAuthority(true);
+    clock.seek(5.0);
+
+    const controller = new NativeAudioPreviewController({ clock, source });
+    const polling = pollingHarness(controller);
+    polling.active = true;
+    polling.lastState = clock.getState();
+
+    // Hold transportQueue busy while updateSource completes
+    let releaseTransport!: () => void;
+    const blocker = new Promise<void>((resolve) => {
+      releaseTransport = resolve;
+    });
+    polling.transportQueue = blocker;
+
+    vi.mocked(seekNativeAudio).mockClear();
+    vi.mocked(buildNativeAudioTimeline).mockReturnValueOnce({
+      clips: [{ clipId: "c1-left" } as any, { clipId: "c1-right" } as any],
+    } as any);
+    vi.mocked(syncNativeAudioTimeline).mockResolvedValueOnce({
+      snapshot: {
+        clips: [{ clipId: "c1-left" } as any, { clipId: "c1-right" } as any],
+      },
+      installedCount: 2,
+    } as any);
+
+    controller.updateSource({ ...source, projectRevision: "split-rev" });
+    await polling.sourceSyncQueue;
+
+    // Before the queued seek-paused runs, user seeks backward to 2.5s
+    clock.seek(2.5);
+    releaseTransport();
+    await polling.transportQueue;
+
+    // Must seek to live 2.5s (2_500_000 ticks), NOT stale 5.0s (5_000_000 ticks)
+    expect(seekNativeAudio).toHaveBeenCalledWith(2_500_000);
+    expect(seekNativeAudio).not.toHaveBeenCalledWith(5_000_000);
+
+    await controller.dispose();
+    clock.dispose();
+  });
+
+  it("REGRESSION: split (updateSource in-flight) -> seek -> immediate play reads live clock.time and sets startup handoff", async () => {
+    const clock = new PlaybackClock();
+    clock.setDuration(source.duration);
+    clock.setNativeClockAuthority(true);
+    clock.seek(5.0);
+
+    const controller = new NativeAudioPreviewController({ clock, source });
+    const polling = pollingHarness(controller);
+    polling.active = true;
+    polling.lastState = clock.getState();
+
+    let resolveSync!: (value: any) => void;
+    vi.mocked(buildNativeAudioTimeline).mockReturnValueOnce({
+      clips: [{ clipId: "c1-left" } as any, { clipId: "c1-right" } as any],
+    } as any);
+    vi.mocked(syncNativeAudioTimeline).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSync = resolve;
+        }),
+    );
+
+    // 1. Split triggers updateSource (syncNativeAudioTimeline in-flight)
+    controller.updateSource({ ...source, projectRevision: "split-rev-play" });
+
+    // 2. User seeks backward to 2.0s and immediately presses Play
+    clock.seek(2.0);
+    (controller as any).handleClockState(clock.getState());
+    clock.play();
+    (controller as any).handleClockState(clock.getState());
+    await polling.transportQueue;
+
+    // Hold transportQueue briefly when sync resolves to simulate queue delay
+    let releaseTransport!: () => void;
+    polling.transportQueue = new Promise<void>((resolve) => {
+      releaseTransport = resolve;
+    });
+
+    vi.mocked(seekNativeAudio).mockClear();
+    vi.mocked(nativePlayFromAudio).mockClear();
+    vi.mocked(nativePlayFromAudio).mockResolvedValueOnce(nativeState(2_500_000));
+
+    // 3. syncNativeAudioTimeline finishes while clock is playing
+    vi.mocked(seekNativeAudio).mockClear();
+    vi.mocked(nativePlayFromAudio).mockClear();
+    vi.mocked(nativePlayFromAudio).mockResolvedValueOnce(nativeState(2_500_000));
+    resolveSync({
+      snapshot: {
+        clips: [{ clipId: "c1-left" } as any, { clipId: "c1-right" } as any],
+      },
+      installedCount: 2,
+    });
+    await polling.sourceSyncQueue;
+
+    // Advance clock before transportQueue executes
+    clock.resyncNativeClockPosition(2.5, 1.0);
+    releaseTransport();
+    await polling.transportQueue;
+
+    // Must seek to live ~2.5s (2_500_000 ticks), NOT stale 2.0s (2_000_000 ticks)
+    const seekCalls = vi.mocked(seekNativeAudio).mock.calls;
+    expect(seekCalls.length).toBeGreaterThan(0);
+    const lastSeekTicks = seekCalls[seekCalls.length - 1][0];
+    expect(lastSeekTicks).toBeGreaterThanOrEqual(2_450_000);
+
+    await controller.dispose();
+    clock.dispose();
+  });
 });

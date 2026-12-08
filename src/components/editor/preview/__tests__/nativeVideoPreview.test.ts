@@ -1323,6 +1323,79 @@ describe("buildNativeFrameRequest", () => {
       expect(isRenderableNativePreviewFrame(shortBuffer, 1920, 1080)).toBe(false);
     });
 
+    it("rejects null or undefined buffers without throwing byteLength TypeError", () => {
+      expect(isUnchangedFramePayload(null)).toBe(false);
+      expect(isUnchangedFramePayload(undefined)).toBe(false);
+      expect(isRenderableNativePreviewFrame(null, 1920, 1080)).toBe(false);
+      expect(isRenderableNativePreviewFrame(undefined, 1920, 1080)).toBe(false);
+    });
+
+    it("builds a valid NativeFrameRequest for a sticker-only timeline with 0 video layers", () => {
+      const scene = {
+        visualLayers: [
+          {
+            layerType: "media",
+            layerId: "sticker-1",
+            clipId: "sticker-1",
+            role: "overlay",
+            clipKind: "sticker",
+            mediaId: "sticker-social-thumbs-up",
+            mediaType: "image",
+            sourcePath: "thumbs.svg",
+            stickerFormat: "lottie",
+            stickerSourceId: "social-thumbs-up",
+            sourceTime: 0,
+            x: 340,
+            y: 340,
+            width: 400,
+            height: 400,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 1,
+            blendMode: "normal",
+            inTransition: false,
+          },
+        ],
+        audioLayers: [],
+        transitions: [],
+        metadata: {
+          time: 0,
+          canvasWidth: 1080,
+          canvasHeight: 1080,
+          frameRate: 30,
+          isGap: false,
+          activeMediaHash: "sticker-only",
+        },
+      } as any;
+      const req = buildNativeFrameRequest(
+        scene,
+        "rev-1",
+        0,
+        30,
+        1080,
+        1080,
+        [
+          {
+            assetId: "native-sticker:sticker-1:social-thumbs-up:0:800x800",
+            width: 800,
+            height: 800,
+            displayWidth: 400,
+            displayHeight: 400,
+            x: 340,
+            y: 340,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 1,
+            blendMode: "normal",
+            isText: false,
+          },
+        ],
+      );
+      expect(req).not.toBeNull();
+      expect(req?.project.videoLayers).toHaveLength(0);
+      expect(req?.project.rasterLayers).toHaveLength(1);
+    });
+
     it("rejects 12-byte payloads with incorrect magic bytes", () => {
       const buffer = new ArrayBuffer(12);
       const view = new Uint8Array(buffer);

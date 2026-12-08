@@ -483,6 +483,7 @@ pub fn run() {
                 commands::native_playback::NativePlaybackRuntime::new(),
             )));
             app.manage(Arc::new(Mutex::new(native_audio::NativeAudioClock::new())));
+            app.manage(Arc::new(commands::voiceover::VoiceoverRecorderState::new()));
 
             // Phase 5: Session-scoped rendering performance telemetry.
             // Registered early so it's accessible from all commands, including
@@ -762,6 +763,11 @@ pub fn run() {
             clear_native_audio_clip,
             get_native_audio_clip,
             get_native_audio_clips,
+            list_voiceover_input_devices,
+            start_voiceover_capture,
+            begin_voiceover_capture_recording,
+            get_voiceover_input_level,
+            stop_voiceover_capture,
             decode_frames_streaming,
             stream_timeline_frames_binary,
             release_video_decoder,

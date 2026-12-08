@@ -14,6 +14,7 @@ import { getPlaybackClock } from "@/hooks/usePlaybackClock";
 import type { Clip } from "@/types";
 import { type ClipFitModeExtended } from "@/lib/timeline/timelineClip";
 import { PropertySlider } from "../primitives/PropertySlider";
+import { NumericControl } from "../primitives/NumericControl";
 import { PropertySelect } from "../primitives/PropertySelect";
 import { PropertySection } from "../primitives/PropertySection";
 import { KeyframeNavControls } from "../primitives/KeyframeNavControls";
@@ -523,38 +524,26 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  X
-                </label>
-                <input
-                  type="number"
-                  value={Math.round(selectedClip.x)}
-                  onChange={(e) =>
-                    handleUpdatePropertyWithKeyframe(
-                      "x",
-                      Number(e.target.value),
-                    )
-                  }
-                  className="w-full bg-surface-elevated border border-border-default rounded-md px-2 py-1 text-xs text-text-primary outline-none tabular-nums selectable"
-                />
-              </div>
-              <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  Y
-                </label>
-                <input
-                  type="number"
-                  value={Math.round(selectedClip.y)}
-                  onChange={(e) =>
-                    handleUpdatePropertyWithKeyframe(
-                      "y",
-                      Number(e.target.value),
-                    )
-                  }
-                  className="w-full bg-surface-elevated border border-border-default rounded-md px-2 py-1 text-xs text-text-primary outline-none tabular-nums selectable"
-                />
-              </div>
+              <NumericControl
+                prefix="X"
+                value={Math.round(selectedClip.x)}
+                step={1}
+                inputWidth="w-full"
+                ariaLabel="Position X"
+                propertyId="x"
+                category="video"
+                onChange={(val) => handleUpdatePropertyWithKeyframe("x", val)}
+              />
+              <NumericControl
+                prefix="Y"
+                value={Math.round(selectedClip.y)}
+                step={1}
+                inputWidth="w-full"
+                ariaLabel="Position Y"
+                propertyId="y"
+                category="video"
+                onChange={(val) => handleUpdatePropertyWithKeyframe("y", val)}
+              />
             </div>
           </div>
 
@@ -612,28 +601,28 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  W
-                </label>
-                <input
-                  type="number"
-                  value={Math.round(Math.abs(selectedClip.width))}
-                  onChange={(e) => handleWidthChange(Number(e.target.value))}
-                  className="w-full bg-surface-elevated border border-border-default rounded-md px-2 py-1 text-xs text-text-primary outline-none tabular-nums selectable"
-                />
-              </div>
-              <div>
-                <label className="text-[9px] text-text-muted/60 block mb-0.5 select-none">
-                  H
-                </label>
-                <input
-                  type="number"
-                  value={Math.round(Math.abs(selectedClip.height))}
-                  onChange={(e) => handleHeightChange(Number(e.target.value))}
-                  className="w-full bg-surface-elevated border border-border-default rounded-md px-2 py-1 text-xs text-text-primary outline-none tabular-nums selectable"
-                />
-              </div>
+              <NumericControl
+                prefix="W"
+                value={Math.round(Math.abs(selectedClip.width))}
+                min={1}
+                step={1}
+                inputWidth="w-full"
+                ariaLabel="Width"
+                propertyId="width"
+                category="video"
+                onChange={handleWidthChange}
+              />
+              <NumericControl
+                prefix="H"
+                value={Math.round(Math.abs(selectedClip.height))}
+                min={1}
+                step={1}
+                inputWidth="w-full"
+                ariaLabel="Height"
+                propertyId="height"
+                category="video"
+                onChange={handleHeightChange}
+              />
             </div>
           </div>
 

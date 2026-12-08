@@ -17,7 +17,9 @@ import { useTranslation } from "@/i18n";
 import { useProjectStore } from "@/store/projectStore";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
+import { calculateTextClipAuthoredSize } from "@/lib/text/textClip";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
+import { NumericControl } from "../../primitives/NumericControl";
 
 interface TextTransformSectionProps {
   textClip: TextClip;
@@ -56,11 +58,18 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
   const currentHeight = textClip.height ?? baseHeight;
 
   const scalePercent = useMemo(() => {
+    if (textClip.kind === "text") {
+      const s = (textClip as any).scale;
+      if (typeof s === "number" && Number.isFinite(s) && s > 0) {
+        return Math.round(s * 100);
+      }
+      return 100;
+    }
     if (baseWidth > 0 && currentWidth > 0) {
       return Math.round((currentWidth / baseWidth) * 100);
     }
     return 100;
-  }, [baseWidth, currentWidth]);
+  }, [textClip, baseWidth, currentWidth]);
 
   // ── Coordinates (CapCut displays relative to canvas center: 0, 0) ─────────
   const centerX = (textClip.x ?? 0) + currentWidth / 2;
@@ -228,22 +237,52 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
     (newScalePercent: number) => {
       const clamped = Math.max(10, Math.min(500, newScalePercent));
       const scaleMultiplier = clamped / 100;
+
+      if (textClip.kind === "text") {
+        const prevScale =
+          typeof (textClip as any).scale === "number" &&
+          Number.isFinite((textClip as any).scale) &&
+          (textClip as any).scale > 0
+            ? (textClip as any).scale
+            : 1;
+        const baseFontSize = (textClip.fontSize || 48) / prevScale;
+        const nextFontSize = Math.max(
+          1,
+          Math.round(baseFontSize * scaleMultiplier * 10) / 10,
+        );
+        const authored = calculateTextClipAuthoredSize(textClip, canvasWidth, {
+          fontSize: nextFontSize,
+        });
+        const updates: Record<string, any> = {
+          fontSize: nextFontSize,
+          scale: scaleMultiplier,
+          width: authored.width,
+          height: authored.height,
+          baseWidth: authored.width,
+          baseHeight: authored.height,
+          x: Math.round(centerX - authored.width / 2),
+          y: Math.round(centerY - authored.height / 2),
+        };
+        if (handleUpdateMultiple) {
+          handleUpdateMultiple(updates);
+        } else {
+          Object.entries(updates).forEach(([k, v]) => handleUpdate(k, v));
+        }
+        return;
+      }
+
       const newWidth = Math.round(baseWidth * scaleMultiplier);
       const newHeight = uniformScale
         ? Math.round(baseHeight * scaleMultiplier)
         : currentHeight;
-
-      const newX = Math.round(centerX - newWidth / 2);
-      const newY = Math.round(centerY - newHeight / 2);
-
       const updates: Record<string, any> = {
         width: newWidth,
         height: newHeight,
-        x: newX,
-        y: newY,
         baseWidth,
         baseHeight,
         scale: scaleMultiplier,
+        x: Math.round(centerX - newWidth / 2),
+        y: Math.round(centerY - newHeight / 2),
       };
 
       if (handleUpdateMultiple) {
@@ -259,6 +298,8 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
       currentHeight,
       centerX,
       centerY,
+      canvasWidth,
+      textClip,
       handleUpdateMultiple,
       handleUpdate,
     ],
@@ -342,6 +383,40 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
 
   // ── Reset Handler (Resets scale, position to center, and rotation) ────────
   const handleReset = () => {
+    if (textClip.kind === "text") {
+      const prevScale =
+        typeof (textClip as any).scale === "number" &&
+        Number.isFinite((textClip as any).scale) &&
+        (textClip as any).scale > 0
+          ? (textClip as any).scale
+          : 1;
+      const resetFontSize = Math.max(
+        1,
+        Math.round(((textClip.fontSize || 48) / prevScale) * 10) / 10,
+      );
+      const authored = calculateTextClipAuthoredSize(textClip, canvasWidth, {
+        fontSize: resetFontSize,
+      });
+      const updates: Record<string, any> = {
+        fontSize: resetFontSize,
+        width: authored.width,
+        height: authored.height,
+        baseWidth: authored.width,
+        baseHeight: authored.height,
+        x: Math.round((canvasWidth - authored.width) / 2),
+        y: Math.round((canvasHeight - authored.height) / 2),
+        rotation: 0,
+        scale: 1.0,
+        aspectRatioLocked: true,
+      };
+      if (handleUpdateMultiple) {
+        handleUpdateMultiple(updates);
+      } else {
+        Object.entries(updates).forEach(([k, v]) => handleUpdate(k, v));
+      }
+      return;
+    }
+
     const defaultX = Math.round((canvasWidth - baseWidth) / 2);
     const defaultY = Math.round((canvasHeight - baseHeight) / 2);
     const updates: Record<string, any> = {
@@ -433,37 +508,18 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
                 className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:cursor-pointer"
               />
 
-              {/* Percentage Stepper */}
-              <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs text-text-primary shrink-0">
-                <input
-                  type="text"
-                  value={`${scalePercent}%`}
-                  onChange={(e) => {
-                    const parsed = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    if (!Number.isNaN(parsed)) handleScaleChange(parsed);
-                  }}
-                  className="w-10 bg-transparent text-right outline-none pr-1"
-                />
-                <div className="flex flex-col ml-1 text-[8px] text-text-muted leading-[6px]">
-                  <button
-                    type="button"
-                    onClick={() => handleScaleChange(scalePercent + 1)}
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleScaleChange(scalePercent - 1)}
-                    className="hover:text-text-primary cursor-pointer"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
+              <NumericControl
+                value={scalePercent}
+                min={10}
+                max={500}
+                step={1}
+                suffix="%"
+                inputWidth="w-10"
+                ariaLabel={t("properties.transform.scale") || "Scale"}
+                propertyId="scale"
+                category="text"
+                onChange={handleScaleChange}
+              />
 
               {/* Scale Keyframe < ◇ > */}
               {/* <InlineKeyframeNav
@@ -514,66 +570,28 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
             <div className="flex-1 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-1">
                 {/* X Coordinate */}
-                <div className="flex-1 flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs">
-                  <span className="text-text-secondary mr-2 text-[11px] font-medium">
-                    X
-                  </span>
-                  <input
-                    type="number"
-                    value={displayX}
-                    onChange={(e) =>
-                      handleDisplayXChange(Number(e.target.value))
-                    }
-                    className="w-full bg-transparent text-center text-text-primary outline-none"
-                  />
-                  <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                    <button
-                      type="button"
-                      onClick={() => handleDisplayXChange(displayX + 1)}
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDisplayXChange(displayX - 1)}
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▼
-                    </button>
-                  </div>
-                </div>
+                <NumericControl
+                  prefix="X"
+                  value={displayX}
+                  step={1}
+                  inputWidth="w-11"
+                  ariaLabel="Position X"
+                  propertyId="x"
+                  category="text"
+                  onChange={handleDisplayXChange}
+                />
 
                 {/* Y Coordinate */}
-                <div className="flex-1 flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs">
-                  <span className="text-text-secondary mr-2 text-[11px] font-medium">
-                    Y
-                  </span>
-                  <input
-                    type="number"
-                    value={displayY}
-                    onChange={(e) =>
-                      handleDisplayYChange(Number(e.target.value))
-                    }
-                    className="w-full bg-transparent text-center text-text-primary outline-none"
-                  />
-                  <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                    <button
-                      type="button"
-                      onClick={() => handleDisplayYChange(displayY + 1)}
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDisplayYChange(displayY - 1)}
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▼
-                    </button>
-                  </div>
-                </div>
+                <NumericControl
+                  prefix="Y"
+                  value={displayY}
+                  step={1}
+                  inputWidth="w-11"
+                  ariaLabel="Position Y"
+                  propertyId="y"
+                  category="text"
+                  onChange={handleDisplayYChange}
+                />
               </div>
 
               {/* Position Keyframe < ◇ > */}
@@ -601,46 +619,21 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
             <div className="flex-1 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3">
                 {/* Degrees Stepper */}
-                <div className="flex items-center bg-surface-input border border-border-default rounded-md px-2 py-1 text-xs w-24">
-                  <input
-                    type="text"
-                    value={`${(textClip.rotation || 0).toFixed(2)}°`}
-                    onChange={(e) => {
-                      const num = Number.parseFloat(
-                        e.target.value.replace(/[^0-9.-]/g, ""),
-                      );
-                      if (!Number.isNaN(num))
-                        handleUpdatePropertyWithKeyframe("rotation", num);
-                    }}
-                    className="w-full bg-transparent text-right text-text-primary outline-none pr-1"
-                  />
-                  <div className="flex flex-col text-[8px] text-text-muted leading-[6px]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdatePropertyWithKeyframe(
-                          "rotation",
-                          Math.round((textClip.rotation || 0) + 1),
-                        )
-                      }
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdatePropertyWithKeyframe(
-                          "rotation",
-                          Math.round((textClip.rotation || 0) - 1),
-                        )
-                      }
-                      className="hover:text-text-primary cursor-pointer"
-                    >
-                      ▼
-                    </button>
-                  </div>
-                </div>
+                <NumericControl
+                  value={textClip.rotation || 0}
+                  min={-360}
+                  max={360}
+                  step={1}
+                  decimals={2}
+                  suffix="°"
+                  inputWidth="w-12"
+                  ariaLabel={t("properties.transform.planeRotation") || "Plane rotation"}
+                  propertyId="rotation"
+                  category="text"
+                  onChange={(num) =>
+                    handleUpdatePropertyWithKeyframe("rotation", num)
+                  }
+                />
 
                 {/* Circular Dial Knob Widget */}
                 <div

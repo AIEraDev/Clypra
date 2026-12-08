@@ -11,6 +11,15 @@ use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Size, 
 
 pub(super) const NATIVE_PREVIEW_SURFACE_LABEL: &str = "native-preview-surface";
 
+/// On Windows, `tao`'s `.transparent(true)` calls `DwmEnableBlurBehindWindow`
+/// with an empty region, which is intended for alpha-blended windows rather than
+/// an opaque `CreateSwapChainForHwnd` (`CompositeAlphaMode::Opaque`) DX12
+/// swapchain. Keeping `.transparent(false)` on Windows avoids conflicting DWM
+/// blur-behind state while preserving `.transparent(true)` on macOS/Linux.
+pub(super) const fn should_use_transparent_surface_window() -> bool {
+    !cfg!(target_os = "windows")
+}
+
 pub(super) fn choose_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     formats
         .iter()
@@ -117,7 +126,7 @@ pub(super) fn configure_surface(
                 geometry.height_physical as f64 / dpr,
             )
             .decorations(false)
-            .transparent(true)
+            .transparent(should_use_transparent_surface_window())
             .shadow(false)
             // The preview is a retained child surface parented to the main WebView window.
             // The preview is a retained child surface parented to the main window.
@@ -170,15 +179,20 @@ pub(super) fn configure_surface(
         // crate to avoid HWND type-version mismatch: Tauri itself pulls in a
         // different version of windows-core whose HWND is incompatible with ours.
         //
-        // WS_EX_LAYERED  (0x0008_0000) — enables per-pixel alpha compositing
+        // WS_EX_LAYERED  (0x0008_0000) — enables per-pixel/constant alpha & click-through with WS_EX_TRANSPARENT
         // WS_EX_TRANSPARENT (0x0000_0020) — hit-testing falls through to WebView2
         // WS_EX_NOACTIVATE  (0x0800_0000) — focus never moves to the surface window
+        //
+        // Note: `set_ignore_cursor_events(true)` in `tao` also sets `WS_EX_LAYERED | WS_EX_TRANSPARENT`.
+        // Any Win32 `WS_EX_LAYERED` window remains completely invisible to DWM until
+        // `SetLayeredWindowAttributes` (or `UpdateLayeredWindow`) is called.
         #[cfg(target_os = "windows")]
         unsafe {
             const GWL_EXSTYLE: i32 = -20;
             const WS_EX_LAYERED: isize = 0x0008_0000;
             const WS_EX_TRANSPARENT: isize = 0x0000_0020;
             const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+            const LWA_ALPHA: u32 = 0x0000_0002;
             const SWP_NOSIZE: u32 = 0x0001;
             const SWP_NOMOVE: u32 = 0x0002;
             const SWP_NOZORDER: u32 = 0x0004;
@@ -195,6 +209,12 @@ pub(super) fn configure_surface(
                     n_index: i32,
                     dw_new_long: isize,
                 ) -> isize;
+                fn SetLayeredWindowAttributes(
+                    hwnd: *mut std::ffi::c_void,
+                    cr_key: u32,
+                    b_alpha: u8,
+                    dw_flags: u32,
+                ) -> i32;
                 fn SetWindowPos(
                     hwnd: *mut std::ffi::c_void,
                     hwnd_insert_after: *mut std::ffi::c_void,
@@ -216,6 +236,11 @@ pub(super) fn configure_surface(
                     GWL_EXSTYLE,
                     ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
                 );
+                if SetLayeredWindowAttributes(raw, 0, 255, LWA_ALPHA) == 0 {
+                    log::warn!(
+                        "[NativeSurface] SetLayeredWindowAttributes failed for preview surface HWND"
+                    );
+                }
                 // Flush the style change to DWM immediately.
                 SetWindowPos(
                     raw,
@@ -292,36 +317,40 @@ pub(super) fn configure_surface(
     };
     surface.configure(&gpu.device, &configuration);
 
-    // Prewarm CAMetalLayer / DXGI swapchain allocation during configuration so the
-    // initial backbuffer lock latency (~200-300ms on first mount) is absorbed
-    // during setup rather than blocking the first frame tick.
-    if let Ok(surface_texture) = surface.get_current_texture() {
-        let view = surface_texture
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("surface_prewarm_encoder"),
-            });
-        {
-            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("surface_prewarm_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
+    // Prewarm CAMetalLayer / DXGI swapchain allocation during initial hidden
+    // configuration so the initial backbuffer lock latency (~200-300ms on first
+    // mount) is absorbed during setup rather than blocking the first frame tick.
+    // Skip when the surface is already shown so resizing never blanks a visible
+    // frame with a transparent clear.
+    if !runtime_state.is_shown.load(Ordering::Acquire) {
+        if let Ok(surface_texture) = surface.get_current_texture() {
+            let view = surface_texture
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            let mut encoder = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("surface_prewarm_encoder"),
+                });
+            {
+                let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("surface_prewarm_pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+            }
+            gpu.queue.submit(std::iter::once(encoder.finish()));
+            surface_texture.present();
         }
-        gpu.queue.submit(std::iter::once(encoder.finish()));
-        surface_texture.present();
     }
 
     let probe = NativeSurfaceProbe {

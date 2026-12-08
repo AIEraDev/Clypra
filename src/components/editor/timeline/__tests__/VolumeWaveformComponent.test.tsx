@@ -103,4 +103,42 @@ describe("VolumeWaveform rendering and progressive retention", () => {
     // Loading pulse overlay is NOT shown because active retained data is available
     expect(screen.queryByTestId("volume-waveform-loading")).toBeNull();
   });
+
+  it("renders centered rounded-pill bars using roundRect when supported", () => {
+    const roundRectCalls: Array<{ x: number; y: number; w: number; h: number; r: number }> = [];
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      clearRect: vi.fn(),
+      setTransform: vi.fn(),
+      beginPath: vi.fn(),
+      roundRect: vi.fn((x: number, y: number, w: number, h: number, r: number) => {
+        roundRectCalls.push({ x, y, w, h, r });
+      }),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      fillStyle: "",
+    }) as any;
+
+    vi.spyOn(useWaveformDataModule, "useWaveformData").mockReturnValue({
+      waveformData: [
+        { peak: 0.9, rms: 0.5 },
+        { peak: 0.2, rms: 0.1 },
+      ],
+      isLoading: false,
+      hasError: false,
+    });
+
+    render(
+      <VolumeWaveform
+        audioPath="/media/test.mp3"
+        clipWidthPx={200}
+        duration={2}
+        heightPx={40}
+      />
+    );
+
+    expect(roundRectCalls.length).toBeGreaterThan(20);
+    const first = roundRectCalls[0];
+    expect(first.r).toBeCloseTo(first.w / 2);
+    expect(first.y + first.h / 2).toBeCloseTo(20, 1);
+  });
 });

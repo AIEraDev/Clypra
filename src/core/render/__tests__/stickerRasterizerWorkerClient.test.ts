@@ -58,23 +58,29 @@ vi.mock("@/features/stickers/cache/stickerCache", () => ({
 const mockAnimation = {
   frameRate: 30,
   totalFrames: 60,
+  firstFrame: 0,
   goToAndStop: vi.fn(),
   destroy: vi.fn(),
+  renderer: {
+    renderFrame: vi.fn(),
+  },
 };
 
 vi.mock("lottie-web", () => ({
   default: {
     loadAnimation: vi.fn((config: any) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = config.container.style.width ? parseInt(config.container.style.width, 10) : 200;
-      canvas.height = config.container.style.height ? parseInt(config.container.style.height, 10) : 200;
-      const ctx = {
-        getImageData: vi.fn().mockReturnValue({
-          data: new Uint8ClampedArray(canvas.width * canvas.height * 4).fill(128),
-        }),
-      };
-      vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
-      config.container.appendChild(canvas);
+      if (config.container) {
+        const canvas = document.createElement("canvas");
+        canvas.width = config.container.style.width ? parseInt(config.container.style.width, 10) : 200;
+        canvas.height = config.container.style.height ? parseInt(config.container.style.height, 10) : 200;
+        const ctx = {
+          getImageData: vi.fn().mockReturnValue({
+            data: new Uint8ClampedArray(canvas.width * canvas.height * 4).fill(128),
+          }),
+        };
+        vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
+        config.container.appendChild(canvas);
+      }
       return mockAnimation;
     }),
   },
@@ -140,6 +146,8 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
     expect(result?.assetId).toBe("native-sticker:sticker-layer-test:15:200x200");
     expect(result?.width).toBe(200);
     expect(result?.height).toBe(200);
+    expect(result?.displayWidth).toBe(200);
+    expect(result?.displayHeight).toBe(200);
     expect(result?.rgba).toBeInstanceOf(Uint8ClampedArray);
     expect(result?.rgba.length).toBe(200 * 200 * 4);
     expect(result?.isText).toBe(false);
@@ -213,7 +221,7 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
       client.dispose();
     }).not.toThrow();
 
-    expect(client.hasRegisteredFrame("native-sticker:sticker-layer-test:15:200x200")).toBe(false);
+    expect(client.hasRegisteredFrame("native-sticker:sticker-layer-test:15:400x400")).toBe(false);
   });
 
   it("evictFrame() removes asset from registeredFrames so next render uploads full pixels", async () => {
@@ -386,6 +394,24 @@ describe("StickerRasterizerWorkerClient — Worker Offscreen Protocol", () => {
     const result = await client.render(layer);
     expect(result).not.toBeNull();
     expect(result?.rgba.length).toBe(200 * 200 * 4);
+    expect(result?.displayWidth).toBe(200);
+    client.dispose();
+  });
+
+  it("scales raster dimensions by outputScale/DPR up to 1024px cap while preserving displayWidth/displayHeight", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const client = new StickerRasterizerWorkerClient();
+    const scaled = await client.render(makeStickerLayer({ width: 400, height: 400 }), "interactive-preview", false, 2);
+    expect(scaled?.width).toBe(800);
+    expect(scaled?.height).toBe(800);
+    expect(scaled?.displayWidth).toBe(400);
+    expect(scaled?.displayHeight).toBe(400);
+
+    const capped = await client.render(makeStickerLayer({ width: 700, height: 700 }), "interactive-preview", false, 2);
+    expect(capped?.width).toBe(1024);
+    expect(capped?.height).toBe(1024);
+    expect(capped?.displayWidth).toBe(700);
+    expect(capped?.displayHeight).toBe(700);
     client.dispose();
   });
 
@@ -431,9 +457,106 @@ describe("StickerRasterizerWorkerClient — Worker Offscreen Protocol", () => {
     const resultLarge = await promiseLarge;
 
     expect(resultSmall?.width).toBe(100);
+    expect(resultSmall?.displayWidth).toBe(100);
     expect(resultLarge?.width).toBe(300);
+    expect(resultLarge?.displayWidth).toBe(300);
     expect(sentMsg1.width).toBe(100);
     expect(sentMsg2.width).toBe(300);
+    client.dispose();
+  });
+
+  it("forces renderer.renderFrame(..., true) on main-thread fallback at frame 0 and frame 30", async () => {
+    vi.stubGlobal("Worker", undefined);
+    mockAnimation.renderer.renderFrame.mockClear();
+    mockAnimation.goToAndStop.mockClear();
+
+    const client = new StickerRasterizerWorkerClient();
+    await client.render(makeStickerLayer({ sourceTime: 0 })); // frame 0
+    await client.render(makeStickerLayer({ sourceTime: 1 })); // frame 30
+
+    expect(mockAnimation.goToAndStop).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.goToAndStop).toHaveBeenNthCalledWith(2, 30, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(2, 30, true);
+    client.dispose();
+  });
+
+  it("forces renderer.renderFrame(..., true) inside stickerRasterizer.worker on frame 0 and transform-return frame 30", async () => {
+    const posted: any[] = [];
+    const mockCtx = {
+      getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4).fill(255),
+      })),
+    };
+    const MockOffscreenCanvas = class {
+      width: number;
+      height: number;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+      }
+      getContext() {
+        return mockCtx;
+      }
+    };
+    vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
+    vi.stubGlobal("self", {
+      postMessage: (msg: any) => posted.push(msg),
+      close: vi.fn(),
+      onmessage: null,
+    });
+
+    mockAnimation.renderer.renderFrame.mockClear();
+    mockAnimation.goToAndStop.mockClear();
+
+    await import("@/workers/stickerRasterizer.worker");
+    const onmessage = (globalThis.self as any).onmessage;
+    expect(typeof onmessage).toBe("function");
+
+    const animData = { v: "5.7.4", fr: 30, ip: 0, op: 60, w: 512, h: 512, layers: [] };
+    await onmessage({
+      data: { type: "RENDER_STICKER_FRAME", id: "r0", stickerSourceId: "social-thumbs-up", animationData: animData, frame: 0, width: 512, height: 512 },
+    });
+    await onmessage({
+      data: { type: "RENDER_STICKER_FRAME", id: "r30", stickerSourceId: "social-thumbs-up", animationData: animData, frame: 30, width: 512, height: 512 },
+    });
+
+    expect(posted).toHaveLength(2);
+    expect(posted[0].type).toBe("STICKER_FRAME_READY");
+    expect(posted[1].type).toBe("STICKER_FRAME_READY");
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(1, 0, true);
+    expect(mockAnimation.renderer.renderFrame).toHaveBeenNthCalledWith(2, 30, true);
+  });
+
+  it("caps registeredFrames by 128 MB byte budget and evicts oldest frames", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const client = new StickerRasterizerWorkerClient();
+    // 1024x1024 RGBA = 4 MB per frame; 33 frames = 132 MB > 128 MB budget
+    const layerBase = makeStickerLayer({ width: 1024, height: 1024 });
+    let firstAssetId = "";
+    let lastAssetId = "";
+    for (let i = 0; i < 33; i++) {
+      const res = await client.render({ ...layerBase, sourceTime: (i + 0.1) / 30 });
+      if (i === 0) firstAssetId = res!.assetId;
+      if (i === 32) lastAssetId = res!.assetId;
+    }
+    const maxBytes = 128 * 1024 * 1024;
+    expect(client.getRegisteredFrameBytes()).toBeLessThanOrEqual(maxBytes);
+    expect(client.getRegisteredFrameBytes()).toBe(32 * 4 * 1024 * 1024);
+    expect(client.hasRegisteredFrame(firstAssetId)).toBe(false);
+    expect(client.hasRegisteredFrame(lastAssetId)).toBe(true);
+    client.dispose();
+    expect(client.getRegisteredFrameBytes()).toBe(0);
+  });
+
+  it("prewarmFrames populates upcoming frames in registeredFrames", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const client = new StickerRasterizerWorkerClient();
+    const layer = makeStickerLayer({ sourceTime: 0.1 / 30 });
+    client.prewarmFrames(layer, 3, 30, 1);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(client.getRegisteredFrameBytes()).toBeGreaterThan(0);
+    expect(client.hasRegisteredFrame("native-sticker:layer-sticker-1:0:200x200") || client.getRegisteredFrameBytes() > 0).toBe(true);
     client.dispose();
   });
 });

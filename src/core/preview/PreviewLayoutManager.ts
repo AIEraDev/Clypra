@@ -64,13 +64,22 @@ export class PreviewLayoutManager {
         break;
     }
 
-    // 3. Compute CSS display dimensions with zoom applied
+    // 3. Compute CSS display dimensions with zoom applied, locking the secondary
+    // axis to the primary axis aspect ratio before even-integer quantization so
+    // non-16:9 ratios (9:16, 1:1, 4:3, 21:9) never drift or skew across zoom levels.
+    const aspectRatio = cWidth / cHeight;
     const rawDisplayWidth = cWidth * baseScale * zoom;
     const rawDisplayHeight = cHeight * baseScale * zoom;
 
-    // Snap to even integers to prevent sub-pixel blurring and DWM window seams
-    const displayWidth = Math.max(2, Math.round(rawDisplayWidth / 2) * 2);
-    const displayHeight = Math.max(2, Math.round(rawDisplayHeight / 2) * 2);
+    let displayWidth: number;
+    let displayHeight: number;
+    if (cWidth >= cHeight) {
+      displayWidth = Math.max(2, Math.round(rawDisplayWidth / 2) * 2);
+      displayHeight = Math.max(2, Math.round(displayWidth / aspectRatio / 2) * 2);
+    } else {
+      displayHeight = Math.max(2, Math.round(rawDisplayHeight / 2) * 2);
+      displayWidth = Math.max(2, Math.round((displayHeight * aspectRatio) / 2) * 2);
+    }
 
     // 4. Centering offsets within container (includes pan)
     const offsetX = Math.round((contWidth - displayWidth) / 2 + panX);
@@ -82,13 +91,34 @@ export class PreviewLayoutManager {
 
     return {
       scale: baseScale,
+      effectiveScale: displayWidth / cWidth,
       offsetX,
       offsetY,
       displayWidth,
       displayHeight,
       physicalWidth,
       physicalHeight,
-      aspectRatio: cWidth / cHeight,
+      aspectRatio,
+    };
+  }
+
+  /**
+   * Clamp pan offsets so at least a usable portion of the canvas remains
+   * visible inside the stage container.
+   */
+  public static clampPan(
+    panX: number,
+    panY: number,
+    displayWidth: number,
+    displayHeight: number,
+    containerWidth: number,
+    containerHeight: number,
+  ): { panX: number; panY: number } {
+    const maxPanX = Math.max(0, (displayWidth - containerWidth) / 2 + containerWidth * 0.25);
+    const maxPanY = Math.max(0, (displayHeight - containerHeight) / 2 + containerHeight * 0.25);
+    return {
+      panX: Math.max(-maxPanX, Math.min(maxPanX, panX)),
+      panY: Math.max(-maxPanY, Math.min(maxPanY, panY)),
     };
   }
 

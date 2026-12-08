@@ -1,4 +1,6 @@
-use super::config::{choose_present_mode, choose_surface_format};
+use super::config::{
+    choose_present_mode, choose_surface_format, should_use_transparent_surface_window,
+};
 use super::runtime::NativeSurfaceRuntime;
 use std::sync::atomic::Ordering;
 use wgpu;
@@ -145,5 +147,13 @@ mod tests {
         let _ = runtime.hide_surface();
         // is_shown must be cleared even without a window (no window configured here)
         assert!(!runtime.is_shown());
+    }
+
+    #[test]
+    fn windows_surface_window_disables_dwm_blur_behind_transparency() {
+        assert_eq!(
+            should_use_transparent_surface_window(),
+            !cfg!(target_os = "windows")
+        );
     }
 }

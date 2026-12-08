@@ -11,19 +11,93 @@ use tauri::{AppHandle, Emitter};
 use super::audio_clock;
 use super::types::{NativeAudioClipFailure, NativeAudioClipRequest};
 
-type AudioCacheKey = (String, i64, i64, String, String);
+type AudioCacheKey = (String, i64, i64, String, String, u32, u16, u32);
 
 /// Process-wide bounded cache of decoded PCM samples keyed by source parameters
-/// (path, source_start_ticks, duration_ticks, channel_mode, downmix).
+/// (path, source_start_ticks, duration_ticks, channel_mode, downmix, sample_rate,
+/// decode_channels, clip_speed_bits).
 /// Persists across `replace_native_audio_clips` IPC calls so timeline mutations
-/// (moving, splitting, parameter changes) do not re-decode all clips from disk (CLY-BUG-020).
+/// (moving, splitting, trimming, parameter changes) do not re-decode clips from disk (CLY-BUG-020).
 fn persistent_pcm_cache() -> &'static Mutex<HashMap<AudioCacheKey, Arc<[f32]>>> {
     static CACHE: OnceLock<Mutex<HashMap<AudioCacheKey, Arc<[f32]>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::with_capacity(64)))
 }
 
-fn cache_get(key: &AudioCacheKey) -> Option<Arc<[f32]>> {
-    persistent_pcm_cache().lock().ok()?.get(key).cloned()
+fn resolve_decode_channels(channel_mode: &str, downmix: &str, output_channels: u16) -> u16 {
+    if channel_mode == "mono" || downmix == "mono" {
+        1
+    } else if channel_mode == "stereo" || downmix == "stereo" {
+        2
+    } else {
+        output_channels
+    }
+}
+
+fn cache_get_or_slice(key: &AudioCacheKey, clip_speed: f32) -> Option<Arc<[f32]>> {
+    let cache = persistent_pcm_cache().lock().ok()?;
+    if let Some(exact) = cache.get(key) {
+        return Some(Arc::clone(exact));
+    }
+
+    // Only slice 1.0x unstretched PCM buffers; speed-stretched buffers have
+    // non-linear sample-to-tick mapping.
+    if (clip_speed - 1.0).abs() >= 0.001 {
+        return None;
+    }
+
+    let (
+        ref path,
+        req_start,
+        req_dur,
+        ref channel_mode,
+        ref downmix,
+        sample_rate,
+        decode_channels,
+        speed_bits,
+    ) = *key;
+    if req_dur <= 0 || sample_rate == 0 || decode_channels == 0 {
+        return None;
+    }
+    let req_end = req_start.saturating_add(req_dur);
+
+    for (
+        (
+            c_path,
+            c_start,
+            c_dur,
+            c_mode,
+            c_downmix,
+            c_sr,
+            c_ch,
+            c_speed_bits,
+        ),
+        samples,
+    ) in cache.iter()
+    {
+        if c_path == path
+            && c_mode == channel_mode
+            && c_downmix == downmix
+            && *c_sr == sample_rate
+            && *c_ch == decode_channels
+            && *c_speed_bits == speed_bits
+            && *c_start <= req_start
+            && c_start.saturating_add(*c_dur) >= req_end
+        {
+            let offset_ticks = (req_start - *c_start).max(0);
+            let offset_frames =
+                ((offset_ticks as i128 * sample_rate as i128) / 1_000_000) as usize;
+            let needed_frames =
+                ((req_dur as i128 * sample_rate as i128) / 1_000_000) as usize;
+            let ch = decode_channels as usize;
+            let start_sample = offset_frames.saturating_mul(ch);
+            let end_sample = start_sample.saturating_add(needed_frames.saturating_mul(ch));
+            if end_sample <= samples.len() {
+                return Some(Arc::from(&samples[start_sample..end_sample]));
+            }
+        }
+    }
+
+    None
 }
 
 fn cache_insert(key: AudioCacheKey, samples: Arc<[f32]>) {
@@ -168,37 +242,34 @@ pub async fn replace_native_audio_clips(
                 };
             }
 
+            let channel_mode = match request.channel_mode.as_str() {
+                "mono" | "stereo" | "multichannel" => request.channel_mode.clone(),
+                _ => "auto".to_string(),
+            };
+            let downmix = match request.downmix.as_str() {
+                "mono" | "stereo" => request.downmix.clone(),
+                _ => "auto".to_string(),
+            };
+            let decode_channels = resolve_decode_channels(&channel_mode, &downmix, channels);
             let cache_key = (
                 request.path.clone(),
                 request.source_start_ticks,
                 request.duration_ticks,
-                request.channel_mode.clone(),
-                request.downmix.clone(),
+                channel_mode.clone(),
+                downmix.clone(),
+                sample_rate,
+                decode_channels,
+                request.clip_speed.to_bits(),
             );
 
-            if let Some(cached_samples) = cache_get(&cache_key) {
+            if let Some(cached_samples) = cache_get_or_slice(&cache_key, request.clip_speed) {
                 log::debug!(
-                    "[NativeAudio] Reusing decoded PCM for cached source clip {} (path: {})",
+                    "[NativeAudio] Reusing/slicing decoded PCM for cached source clip {} (path: {})",
                     request.clip_id,
                     request.path
                 );
                 let mut volume_keyframes = request.volume_keyframes;
                 volume_keyframes.sort_by_key(|point| point.time);
-                let channel_mode = match request.channel_mode.as_str() {
-                    "mono" | "stereo" | "multichannel" => request.channel_mode,
-                    _ => "auto".to_string(),
-                };
-                let downmix = match request.downmix.as_str() {
-                    "mono" | "stereo" => request.downmix,
-                    _ => "auto".to_string(),
-                };
-                let decode_channels = if channel_mode == "mono" || downmix == "mono" {
-                    1
-                } else if channel_mode == "stereo" || downmix == "stereo" {
-                    2
-                } else {
-                    channels
-                };
                 return NativePcmClip {
                     id: request.clip_id,
                     sample_rate,
@@ -434,4 +505,78 @@ pub fn get_native_audio_clips(app: AppHandle) -> Result<Vec<NativeAudioClipStatu
         .lock()
         .map_err(|_| "Native audio clock lock is poisoned".to_string())
         .map(|clock| clock.clip_statuses())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_get_or_slice_reuses_split_halves_without_redecode() {
+        let path = "/tmp/test_split_pcm_cache_slice.mp4".to_string();
+        let sample_rate = 1000u32; // 1000 frames/sec => 1 frame = 1000 ticks
+        let channels = 2u16;
+        // 2 seconds = 2000 frames * 2 channels = 4000 samples
+        let mut full = Vec::with_capacity(4000);
+        for frame in 0..2000 {
+            full.push(frame as f32);
+            full.push(-(frame as f32));
+        }
+        let full_key: AudioCacheKey = (
+            path.clone(),
+            0,
+            2_000_000,
+            "auto".to_string(),
+            "auto".to_string(),
+            sample_rate,
+            channels,
+            1.0f32.to_bits(),
+        );
+        cache_insert(full_key, Arc::from(full));
+
+        // Left half: [0, 0.8s]
+        let left_key: AudioCacheKey = (
+            path.clone(),
+            0,
+            800_000,
+            "auto".to_string(),
+            "auto".to_string(),
+            sample_rate,
+            channels,
+            1.0f32.to_bits(),
+        );
+        let left = cache_get_or_slice(&left_key, 1.0).expect("left half should slice from cache");
+        assert_eq!(left.len(), 800 * 2);
+        assert_eq!(left[0], 0.0);
+        assert_eq!(left[1598], 799.0);
+
+        // Right half: [0.8s, 2.0s]
+        let right_key: AudioCacheKey = (
+            path.clone(),
+            800_000,
+            1_200_000,
+            "auto".to_string(),
+            "auto".to_string(),
+            sample_rate,
+            channels,
+            1.0f32.to_bits(),
+        );
+        let right = cache_get_or_slice(&right_key, 1.0).expect("right half should slice from cache");
+        assert_eq!(right.len(), 1200 * 2);
+        assert_eq!(right[0], 800.0);
+        assert_eq!(right[1], -800.0);
+
+        // Non-1.0x speed must NOT slice 1.0x cached buffer
+        let speed_key: AudioCacheKey = (
+            path,
+            800_000,
+            1_200_000,
+            "auto".to_string(),
+            "auto".to_string(),
+            sample_rate,
+            channels,
+            2.0f32.to_bits(),
+        );
+        assert!(cache_get_or_slice(&speed_key, 2.0).is_none());
+    }
 }

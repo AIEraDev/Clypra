@@ -51,8 +51,16 @@ export function useClipCommands(clickedClipId: string | null, clickedTrackId?: s
     return clipboardService.subscribe(() => setClipboardVersion((v) => v + 1));
   }, []);
 
+  const [playheadTime, setPlayheadTime] = useState(() => getPlaybackClock().time);
+  useEffect(() => {
+    const clock = getPlaybackClock();
+    setPlayheadTime(clock.time);
+    return clock.subscribe((snapshot) => {
+      setPlayheadTime((prev) => (Math.abs(snapshot.time - prev) > 1e-4 ? snapshot.time : prev));
+    });
+  }, []);
+
   const resolvedCommands = useMemo(() => {
-    const playheadTime = getPlaybackClock().time;
     const ctx: ClipCommandContext = {
       selectedClipIds,
       clickedClipId,
@@ -82,7 +90,7 @@ export function useClipCommands(clickedClipId: string | null, clickedTrackId?: s
         disabledReason,
       };
     });
-  }, [clips, tracks, transitions, selectedClipIds, clickedClipId, clickedTrackId, shortcuts, clipboardVersion]);
+  }, [clips, tracks, transitions, selectedClipIds, clickedClipId, clickedTrackId, shortcuts, clipboardVersion, playheadTime]);
 
   const groupedCommands = useMemo(() => {
     const visibleCommands = resolvedCommands.filter((r) => r.isVisible);

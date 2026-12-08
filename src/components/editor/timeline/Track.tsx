@@ -98,7 +98,6 @@ const TrackInner: React.FC<TrackProps> = ({
   // for the visual-role fallback in that case.
   const allTracks = useTimelineStore((state) => state.tracks ?? []);
   const mainVideoTrackId = useTimelineStore((state) => state.mainVideoTrackId);
-  const scrollLeft = useTimelineStore((state) => state.scrollLeft);
   const frameRate = useProjectStore((state) => state.project?.frameRate ?? 30);
   const { getMediaAsset } = useTimeline();
   const [mediaDropPreview, setMediaDropPreview] = useState<{
@@ -125,11 +124,12 @@ const TrackInner: React.FC<TrackProps> = ({
         const container = document.getElementById("timeline-tracks-container");
         if (!offset || !container) return;
         const rect = container.getBoundingClientRect();
+        const currentScrollLeft = useTimelineStore.getState().scrollLeft;
         const requestedTime = pixelToTime(
           getTimelineLaneContentX(
             offset.x,
             rect.left,
-            scrollLeft,
+            currentScrollLeft,
             allClips.length > 0,
           ),
           pixelsPerSecond,
@@ -164,7 +164,7 @@ const TrackInner: React.FC<TrackProps> = ({
         canDrop: monitor.canDrop(),
       }),
     }),
-    [track, allClips, scrollLeft, pixelsPerSecond, frameRate],
+    [track, allClips, pixelsPerSecond, frameRate],
   );
 
   useEffect(() => {
@@ -371,11 +371,12 @@ const TrackInner: React.FC<TrackProps> = ({
     const container = document.getElementById("timeline-tracks-container");
     if (!container) return;
     const rect = container.getBoundingClientRect();
+    const currentScrollLeft = useTimelineStore.getState().scrollLeft;
     const clickedTime = pixelToTime(
       getTimelineLaneContentX(
         e.clientX,
         rect.left,
-        scrollLeft,
+        currentScrollLeft,
         allClips.length > 0,
       ),
       pixelsPerSecond,

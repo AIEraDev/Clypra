@@ -128,6 +128,24 @@ export function analyzeNativeTimelineExport(
   const activeTextClips = activeClips.filter(
     (clip) => clip.kind === "text" || (clip as Clip & { layerType?: string }).layerType === "text",
   );
+  const COMPOSITOR_ONLY_KINDS = new Set([
+    "video-effect",
+    "body-effect",
+    "filter",
+    "image",
+    "sticker",
+    "smart-overlay",
+  ]);
+  const hasCompositorOnlyTrackClips = activeClips.some((clip) => {
+    const track = input.tracks.find((candidate) => candidate.id === clip.trackId);
+    if (track && !track.visible) return false;
+    if (clip.kind && COMPOSITOR_ONLY_KINDS.has(clip.kind)) return true;
+    const asset = input.assets.find((candidate) => candidate.id === clip.mediaId);
+    return asset?.type === "image";
+  });
+  if (hasCompositorOnlyTrackClips) {
+    reasons.push("Timeline effects, filters, images, stickers, or overlays require compositor export");
+  }
   const standaloneAudioClips = activeClips.filter((clip) => {
     const asset = input.assets.find((candidate) => candidate.id === clip.mediaId);
     const directAudioPath = (clip as Clip & { audioPath?: string }).audioPath;

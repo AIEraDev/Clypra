@@ -514,16 +514,43 @@ fn project_layer_transform_values(
     canvas_width: f32,
     canvas_height: f32,
 ) -> LayerTransform {
+    project_layer_transform_values_with_crop(
+        x,
+        y,
+        width,
+        height,
+        rotation,
+        canvas_width,
+        canvas_height,
+        (0.0, 0.0, 1.0, 1.0),
+    )
+}
+
+fn project_layer_transform_values_with_crop(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    rotation: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    viewport_crop: (f32, f32, f32, f32),
+) -> LayerTransform {
+    let (crop_x, crop_y, crop_w, crop_h) = viewport_crop;
+    let vis_x0 = crop_x * canvas_width;
+    let vis_y0 = crop_y * canvas_height;
+    let vis_w = (crop_w * canvas_width).max(1.0);
+    let vis_h = (crop_h * canvas_height).max(1.0);
     let center_x = x + width * 0.5;
     let center_y = y + height * 0.5;
 
     LayerTransform {
-        translate_x: (center_x / canvas_width) * 2.0 - 1.0,
-        translate_y: 1.0 - (center_y / canvas_height) * 2.0,
-        scale_x: width / canvas_width,
-        scale_y: height / canvas_height,
+        translate_x: ((center_x - vis_x0) / vis_w) * 2.0 - 1.0,
+        translate_y: 1.0 - ((center_y - vis_y0) / vis_h) * 2.0,
+        scale_x: width / vis_w,
+        scale_y: height / vis_h,
         rotation_rad: -rotation.to_radians(),
-        canvas_aspect_ratio: canvas_width / canvas_height,
+        canvas_aspect_ratio: vis_w / vis_h,
     }
 }
 
@@ -729,6 +756,15 @@ fn build_native_composite_layers<'a>(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Result<Vec<CompositeLayer<'a>>, String> {
+    build_native_composite_layers_with_crop(specs, canvas_width, canvas_height, (0.0, 0.0, 1.0, 1.0))
+}
+
+fn build_native_composite_layers_with_crop<'a>(
+    specs: &'a [NativeLayerSpec<'a>],
+    canvas_width: f32,
+    canvas_height: f32,
+    viewport_crop: (f32, f32, f32, f32),
+) -> Result<Vec<CompositeLayer<'a>>, String> {
     specs
         .iter()
         .map(|layer| {
@@ -738,7 +774,7 @@ fn build_native_composite_layers<'a>(
                 z_index: layer.z_index,
                 opacity: layer.opacity.clamp(0.0, 1.0),
                 blend_mode: parse_blend_mode(layer.blend_mode)?,
-                transform: project_layer_transform_values(
+                transform: project_layer_transform_values_with_crop(
                     layer.x,
                     layer.y,
                     layer.width,
@@ -746,6 +782,7 @@ fn build_native_composite_layers<'a>(
                     layer.rotation,
                     canvas_width,
                     canvas_height,
+                    viewport_crop,
                 ),
                 crop: layer.crop,
                 color_grade: layer.color_grade,
@@ -5487,7 +5524,13 @@ pub(crate) async fn present_native_frame_internal(
             is_premultiplied: true,
         });
     }
-    let layers = build_native_composite_layers(&specs, canvas_width, canvas_height)?;
+    let viewport_crop = probe.geometry.normalized_crop();
+    let layers = build_native_composite_layers_with_crop(
+        &specs,
+        canvas_width,
+        canvas_height,
+        viewport_crop,
+    )?;
     let clear_color = wgpu::Color {
         r: legacy_request.clear_color[0].clamp(0.0, 1.0) as f64,
         g: legacy_request.clear_color[1].clamp(0.0, 1.0) as f64,

@@ -717,18 +717,22 @@ export const Playhead: React.FC<PlayheadProps> = ({
     <>
       {showFrameCell && (
         <div
-          ref={frameCellRef}
-          data-playhead-frame-cell="true"
-          className="absolute select-none pointer-events-none bg-accent-primary/15 border border-accent-primary/30 rounded-xs"
-          style={{
-            top: 0,
-            height: `${rulerHeight}px`,
-            left: `${frameCellLayout.left}px`,
-            width: `${frameCellLayout.width}px`,
-            zIndex: 35,
-            boxSizing: "border-box",
-          }}
-        />
+          className="sticky top-0 w-full pointer-events-none"
+          style={{ height: `${rulerHeight}px`, zIndex: 44 }}
+        >
+          <div
+            ref={frameCellRef}
+            data-playhead-frame-cell="true"
+            className="absolute select-none pointer-events-none bg-accent-primary/15 border border-accent-primary/30 rounded-xs"
+            style={{
+              top: 0,
+              height: `${rulerHeight}px`,
+              left: `${frameCellLayout.left}px`,
+              width: `${frameCellLayout.width}px`,
+              boxSizing: "border-box",
+            }}
+          />
+        </div>
       )}
       <div
         ref={playheadRef}
@@ -745,7 +749,6 @@ export const Playhead: React.FC<PlayheadProps> = ({
           bottom: 0,
           width: "8px",
           marginLeft: "-4px",
-          zIndex: 40,
           touchAction: "none",
         }}
         onLostPointerCapture={() => {
@@ -777,6 +780,7 @@ export const Playhead: React.FC<PlayheadProps> = ({
             bottom: 0,
             transform: "translateX(-50%)",
             width: "2px",
+            zIndex: 35,
             boxShadow: "0 0 0 1px rgba(0,0,0,0.25)",
             cursor: "default",
           }}
@@ -785,8 +789,8 @@ export const Playhead: React.FC<PlayheadProps> = ({
         {/* Sticky top container for handle and ruler hit target — remains docked in ruler during vertical scroll */}
         <div
           data-playhead-handle-dock="true"
-          className="sticky top-0 w-full pointer-events-none z-50"
-          style={{ height: `${rulerHeight}px` }}
+          className="sticky top-0 w-full pointer-events-none"
+          style={{ height: `${rulerHeight}px`, zIndex: 46 }}
         >
           {/* Circle handle at top */}
           <div

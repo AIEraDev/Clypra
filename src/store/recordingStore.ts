@@ -21,6 +21,13 @@ export interface RecordingState {
   voiceoverActive: boolean;
   voiceoverStartTimelineTime: number;
   voiceoverAudioBlob: Blob | null;
+  voiceoverCountdown: number | null;
+  voiceoverInputLevel: number;
+  voiceoverElapsedSec: number;
+  voiceoverMuteProjectAudio: boolean;
+  voiceoverCountdownEnabled: boolean;
+  voiceoverSelectedDeviceId: string | null;
+  voiceoverTargetTrackId: string | null;
 
   setIsRecording: (v: boolean) => void;
   setSeconds: (updater: number | ((prev: number) => number)) => void;
@@ -30,6 +37,12 @@ export interface RecordingState {
 
   setVoiceoverActive: (v: boolean, startTimelineTime?: number) => void;
   setVoiceoverAudioBlob: (blob: Blob | null) => void;
+  setVoiceoverCountdown: (count: number | null) => void;
+  setVoiceoverTelemetry: (inputLevel: number, elapsedSec: number) => void;
+  setVoiceoverMuteProjectAudio: (mute: boolean) => void;
+  setVoiceoverCountdownEnabled: (enabled: boolean) => void;
+  setVoiceoverSelectedDeviceId: (deviceId: string | null) => void;
+  setVoiceoverTargetTrackId: (trackId: string | null) => void;
 
   reset: () => void;
 }
@@ -44,6 +57,13 @@ export const useRecordingStore = create<RecordingState>((set) => ({
   voiceoverActive: false,
   voiceoverStartTimelineTime: 0,
   voiceoverAudioBlob: null,
+  voiceoverCountdown: null,
+  voiceoverInputLevel: 0,
+  voiceoverElapsedSec: 0,
+  voiceoverMuteProjectAudio: true,
+  voiceoverCountdownEnabled: true,
+  voiceoverSelectedDeviceId: null,
+  voiceoverTargetTrackId: null,
 
   setIsRecording: (v) => set({ isRecording: v }),
   setSeconds: (updater) =>
@@ -55,9 +75,35 @@ export const useRecordingStore = create<RecordingState>((set) => ({
   // REC-07 fix: Stop recording state when an error is set, so the timer and UI stop.
   setRecordingError: (v) => set({ recordingError: v, ...(v ? { isRecording: false } : {}) }),
 
-  setVoiceoverActive: (v, startTimelineTime = 0) => set({ voiceoverActive: v, voiceoverStartTimelineTime: startTimelineTime }),
+  setVoiceoverActive: (v, startTimelineTime = 0) =>
+    set({
+      voiceoverActive: v,
+      voiceoverStartTimelineTime: startTimelineTime,
+      ...(v ? {} : { voiceoverInputLevel: 0, voiceoverElapsedSec: 0, voiceoverTargetTrackId: null }),
+    }),
   setVoiceoverAudioBlob: (blob) => set({ voiceoverAudioBlob: blob }),
+  setVoiceoverCountdown: (count) => set({ voiceoverCountdown: count }),
+  setVoiceoverTelemetry: (inputLevel, elapsedSec) =>
+    set({ voiceoverInputLevel: inputLevel, voiceoverElapsedSec: elapsedSec }),
+  setVoiceoverMuteProjectAudio: (mute) => set({ voiceoverMuteProjectAudio: mute }),
+  setVoiceoverCountdownEnabled: (enabled) => set({ voiceoverCountdownEnabled: enabled }),
+  setVoiceoverSelectedDeviceId: (deviceId) => set({ voiceoverSelectedDeviceId: deviceId }),
+  setVoiceoverTargetTrackId: (trackId) => set({ voiceoverTargetTrackId: trackId }),
 
-  reset: () => set({ isRecording: false, seconds: 0, hasWebcam: true, previewRecording: null, recordingError: null, voiceoverActive: false, voiceoverStartTimelineTime: 0, voiceoverAudioBlob: null }),
+  reset: () =>
+    set({
+      isRecording: false,
+      seconds: 0,
+      hasWebcam: true,
+      previewRecording: null,
+      recordingError: null,
+      voiceoverActive: false,
+      voiceoverStartTimelineTime: 0,
+      voiceoverAudioBlob: null,
+      voiceoverCountdown: null,
+      voiceoverInputLevel: 0,
+      voiceoverElapsedSec: 0,
+      voiceoverTargetTrackId: null,
+    }),
 }));
 

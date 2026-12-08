@@ -21,6 +21,11 @@ pub enum TransitionType {
 }
 
 impl TransitionType {
+    /// Maps a transition renderer name to the legacy `transitions.wgsl` enum (types 0..=8).
+    /// Note: live preview and compositor export use `MultiTrackCompositor::composite_transition`
+    /// (`gpu_transitions.wgsl`, types 1..=16). `TransitionPipeline` is only used by
+    /// `gpu_transition_tests`, where renderers not in 0..=8 (e.g. `glitch`, `light-leak`,
+    /// `whip-pan`) fall back to `CrossDissolve`.
     pub fn from_str_name(name: &str) -> Self {
         match name.to_lowercase().as_str() {
             "cross-dissolve" | "dissolve" | "fade" => Self::CrossDissolve,

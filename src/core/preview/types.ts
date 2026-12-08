@@ -30,6 +30,8 @@ export interface PreviewLayoutInput {
 export interface PreviewLayoutResult {
   /** Base scale factor mapping sequence canvas to container area (zoom-exclusive) */
   scale: number;
+  /** Effective scale factor including zoom and even-pixel snapping (displayWidth / canvasWidth) */
+  effectiveScale: number;
   /** Horizontal offset in container CSS pixels (includes pan, integer-snapped) */
   offsetX: number;
   /** Vertical offset in container CSS pixels (includes pan, integer-snapped) */

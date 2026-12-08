@@ -169,8 +169,14 @@ export const NumericControl: React.FC<NumericControlProps> = ({
   );
 
   // ── Authoritative value ref to guard against stale props during hold-repeat
+  // Only sync when the incoming `value` prop actually changes so unrelated
+  // re-renders before an async store flush never clobber in-flight steps.
+  const prevValuePropRef = useRef(value);
   const currentValueRef = useRef(value);
-  currentValueRef.current = value;
+  if (!Object.is(prevValuePropRef.current, value)) {
+    prevValuePropRef.current = value;
+    currentValueRef.current = value;
+  }
 
   const handleInputKey = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {

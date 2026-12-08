@@ -1,5 +1,10 @@
 import React from "react";
 import { getViewportController } from "@/core/interactions";
+import { PreviewLayoutManager } from "@/core/preview/PreviewLayoutManager";
+import {
+  VIEWPORT_ZOOM_MAX,
+  VIEWPORT_ZOOM_MIN,
+} from "@/core/interactions/ViewportController";
 
 /**
  * Hook for viewport keyboard shortcuts
@@ -102,16 +107,25 @@ export function useViewportWheelZoom(containerRef: React.RefObject<HTMLElement>)
       const pageHeightPx = rect.height || 800;
       const deltaPx = e.deltaMode === 1 ? e.deltaY * lineHeightPx : e.deltaMode === 2 ? e.deltaY * pageHeightPx : e.deltaY;
       const zoomFactor = Math.exp(-deltaPx * 0.0015);
-      const newZoom = Math.max(0.1, Math.min(5.0, viewport.zoom * zoomFactor));
+      const rawZoom = Math.max(
+        VIEWPORT_ZOOM_MIN,
+        Math.min(VIEWPORT_ZOOM_MAX, viewport.zoom * zoomFactor),
+      );
 
-      // Calculate pan to keep mouse position fixed
-      const zoomRatio = newZoom / viewport.zoom;
-      const newPanX = mouseX - (mouseX - viewport.panX) * zoomRatio;
-      const newPanY = mouseY - (mouseY - viewport.panY) * zoomRatio;
+      // Update controller first so magnetic snap to 1.0 (fit) resolves cleanly
+      controller.setZoom(rawZoom);
+      const snappedZoom = controller.getViewport().zoom;
 
-      // Update controller imperatively (no React re-render)
-      controller.setZoom(newZoom);
-      controller.setPan(newPanX, newPanY);
+      if (snappedZoom === 1.0) {
+        // Snap preview back to center when returning to 100% fit
+        controller.setPan(0, 0);
+      } else {
+        // Calculate pan to keep mouse position fixed
+        const zoomRatio = snappedZoom / viewport.zoom;
+        const newPanX = mouseX - (mouseX - viewport.panX) * zoomRatio;
+        const newPanY = mouseY - (mouseY - viewport.panY) * zoomRatio;
+        controller.setPan(newPanX, newPanY);
+      }
     };
 
     // Use window-level listener and scope by contains(target) to avoid
@@ -127,7 +141,10 @@ export function useViewportWheelZoom(containerRef: React.RefObject<HTMLElement>)
  * Uses refs for mutable pan state and imperative ViewportController.
  * This eliminates stale-closure drift and prevents React re-renders during panning.
  */
-export function useViewportPan(containerRef: React.RefObject<HTMLElement>) {
+export function useViewportPan(
+  containerRef: React.RefObject<HTMLElement>,
+  bounds?: { displayWidth: number; displayHeight: number },
+) {
   const [isPanning, setIsPanning] = React.useState(false);
   const [spacePressed, setSpacePressed] = React.useState(false);
 
@@ -135,14 +152,22 @@ export function useViewportPan(containerRef: React.RefObject<HTMLElement>) {
   const isPanningRef = React.useRef(false);
   const panStartRef = React.useRef({ x: 0, y: 0 });
   const spacePressedRef = React.useRef(false);
+  const boundsRef = React.useRef(bounds);
 
   // Keep refs in sync with state (state drives UI, refs drive handlers)
   isPanningRef.current = isPanning;
   spacePressedRef.current = spacePressed;
+  boundsRef.current = bounds;
 
   React.useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !e.repeat) {
+      if (e.code === "Space" && !e.repeat && !isEditableTarget(e.target)) {
         setSpacePressed(true);
       }
     };
@@ -184,7 +209,22 @@ export function useViewportPan(containerRef: React.RefObject<HTMLElement>) {
 
       // Read fresh viewport state imperatively (no React, no Zustand)
       const viewport = controller.getViewport();
-      controller.setPan(viewport.panX + deltaX, viewport.panY + deltaY);
+      const rawX = viewport.panX + deltaX;
+      const rawY = viewport.panY + deltaY;
+      const activeBounds = boundsRef.current;
+      if (activeBounds && activeBounds.displayWidth > 0 && activeBounds.displayHeight > 0) {
+        const clamped = PreviewLayoutManager.clampPan(
+          rawX,
+          rawY,
+          activeBounds.displayWidth,
+          activeBounds.displayHeight,
+          container.clientWidth,
+          container.clientHeight,
+        );
+        controller.setPan(clamped.panX, clamped.panY);
+      } else {
+        controller.setPan(rawX, rawY);
+      }
       panStartRef.current = { x: e.clientX, y: e.clientY };
     };
 

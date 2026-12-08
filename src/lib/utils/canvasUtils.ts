@@ -77,25 +77,34 @@ export function drawProfessionalWaveform(canvas: HTMLCanvasElement, buckets: { p
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  const bucketWidth = width / buckets.length;
-
-  // Fixed 1px bar width with natural spacing from bucket width
-  const barWidth = 1;
+  const barPitchPx = 3.2;
+  const barWidth = 1.8;
+  const totalBars = Math.max(1, Math.round(width / barPitchPx));
+  const actualBucketWidth = width / totalBars;
 
   ctx.fillStyle = color;
 
-  for (let i = 0; i < buckets.length; i++) {
-    // Use peak for maximum visual impact (shows full dynamic range)
-    const amplitude = buckets[i].peak;
-    const x = i * bucketWidth + (bucketWidth - barWidth) / 2; // Center the 1px bar in its bucket
+  for (let i = 0; i < totalBars; i++) {
+    const barFraction = totalBars > 1 ? i / (totalBars - 1) : 0;
+    const dataPos = barFraction * (buckets.length - 1);
+    const i0 = Math.floor(dataPos);
+    const i1 = Math.min(buckets.length - 1, i0 + 1);
+    const t = dataPos - i0;
+    const b0 = buckets[i0] ?? { peak: 0, rms: 0 };
+    const b1 = buckets[i1] ?? b0;
+    const amplitude = Math.max(0, Math.min(1, (1 - t) * b0.peak + t * b1.peak));
 
-    // Calculate bar height from bottom - use full available height
-    const minHeight = 2; // Minimum visible height
-    const barHeight = Math.max(minHeight, amplitude * height * 0.95); // Use 95% of canvas height
+    const barHeight = Math.max(barWidth, Math.pow(amplitude, 0.68) * height * 0.86);
+    const x = i * actualBucketWidth + (actualBucketWidth - barWidth) / 2;
+    const y = (height - barHeight) / 2;
 
-    // Draw thin 1px bar from bottom, growing upward
-    const y = height - barHeight; // Start position (from bottom)
-    ctx.fillRect(x, y, barWidth, barHeight);
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(x, y, barWidth, barHeight);
+    }
   }
 }
 
