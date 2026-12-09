@@ -128,6 +128,12 @@ pub use multi_track_composer::{
 pub mod transition_pipeline;
 pub use transition_pipeline::{TransitionPipeline, TransitionType, TransitionUniforms};
 
+pub mod effect_pack_pipeline;
+pub use effect_pack_pipeline::{
+    compute_sha256_hex, validate_pack_wgsl, verify_shader_sha256, wrap_pack_wgsl,
+    EffectPackPipeline, EffectPackUniforms,
+};
+
 pub mod bezier;
 pub use bezier::{interpolate_keyframe, CubicBezier};
 

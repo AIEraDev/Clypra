@@ -1069,6 +1069,7 @@ dependencies = [
  "md5",
  "memmap2",
  "metal 0.31.0",
+ "naga",
  "ndarray",
  "objc2",
  "once_cell",
