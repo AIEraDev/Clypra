@@ -104,7 +104,7 @@ plus optional pure helper functions.
 
 ### h) Golden Tests & Photosensitivity Gate
 - Single parameterized test in `src-tauri/tests/` that iterates over all packs in a catalog directory, renders preview vs real export, and asserts `mean <= 4.0`, `SSIM >= 0.95`, distinctness across packs, and non-blank output.
-- **Photosensitivity rule (all packs)**: At each pack's max-speed parameter, the golden harness samples full-frame mean luminance over 1 second and fails any pack whose mean luminance changes direction more than **3 times per second** (prevents unsafe flashing).
+- **Photosensitivity rule (all packs)**: At each pack's max-speed parameter, the golden harness samples full-frame mean luminance over a **3-second** window and fails any pack whose mean luminance reverses direction more than **3 times per second** (counting reversals only when luminance changes by **>= 10%**, ~25 on `0..255`).
 
 ### j) Runtime Fetch, Verification & Offline Path
 1. **Download**: App fetches `manifest.json` from the catalog API and downloads the WGSL source from `shaderRef` (R2/CDN).
@@ -123,7 +123,7 @@ plus optional pure helper functions.
 - **Category**: `stylize`, `kind: "pack"`, `engineMin: 1`, `durationBehaviour: "loop"`.
 - **Params**:
   - `intensity`: `0..1` (default `1.0`, slot 0)
-  - `speed`: `0..2.0` cycles/s (default `0.5`, slot 1 — hard-clamped for photosensitivity safety)
+  - `speed`: `0..1.2` cycles/s (default `0.5`, slot 1 — hard-clamped for photosensitivity safety)
   - `blockSize`: `8..64` px (default `24`, slot 2)
 - **Behavior**:
   - `progress = fract(ctx.time * speed)` (repeats to clip end).
