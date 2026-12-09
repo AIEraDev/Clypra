@@ -3118,6 +3118,15 @@ impl VideoDecoder {
 
         let backward_distance = self.state.current_pts - target_pts;
         let is_backward = target_pts < self.state.current_pts;
+        let scrub_sequential_window = (frame_duration_secs * 4.0 * self.time_base.1 as f64
+            / self.time_base.0 as f64)
+            .round()
+            .max(1.0) as i64;
+        let non_playback_window = if options.allow_keyframe_approx {
+            scrub_sequential_window
+        } else {
+            sequential_window
+        };
         let needs_seek = if options.is_playback {
             self.state.is_dirty()
                 || self.state.current_pts < 0
@@ -3129,7 +3138,7 @@ impl VideoDecoder {
             self.state.is_dirty()
                 || self.state.current_pts < 0
                 || (is_backward && backward_distance > pts_tolerance)
-                || (!is_backward && !self.state.can_decode_forward(target_pts, sequential_window))
+                || (!is_backward && !self.state.can_decode_forward(target_pts, non_playback_window))
         };
 
         let mut demux_time_us = 0u32;
@@ -3501,6 +3510,15 @@ impl VideoDecoder {
 
         let backward_distance = self.state.current_pts - target_pts;
         let is_backward = target_pts < self.state.current_pts;
+        let scrub_sequential_window = (frame_duration_secs * 4.0 * self.time_base.1 as f64
+            / self.time_base.0 as f64)
+            .round()
+            .max(1.0) as i64;
+        let non_playback_window = if options.allow_keyframe_approx {
+            scrub_sequential_window
+        } else {
+            sequential_window
+        };
         let needs_seek = if options.is_playback {
             self.state.is_dirty()
                 || self.state.current_pts < 0
@@ -3512,7 +3530,7 @@ impl VideoDecoder {
             self.state.is_dirty()
                 || self.state.current_pts < 0
                 || (is_backward && backward_distance > pts_tolerance)
-                || (!is_backward && !self.state.can_decode_forward(target_pts, sequential_window))
+                || (!is_backward && !self.state.can_decode_forward(target_pts, non_playback_window))
         };
 
         let mut demux_time_us = 0u32;

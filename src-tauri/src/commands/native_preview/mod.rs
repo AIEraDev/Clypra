@@ -5574,6 +5574,33 @@ pub(crate) async fn present_native_frame_internal(
         composeUs = compose_us,
         presentUs = submit_present_us
     );
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+        "rust.present_native_decode_breakdown",
+        mode = match request.mode.as_deref() {
+            Some("scrub") => "scrub",
+            Some("seek") => "seek",
+            Some("playback") => "playback",
+            Some("playback-lookahead") => "playback-lookahead",
+            Some("paused-interaction") => "paused-interaction",
+            Some("prefetch") => "prefetch",
+            Some(_) => "other",
+            None => "none",
+        },
+        seekUs = decode_timings.seek_time_us.unwrap_or(0),
+        mutexWaitUs = decode_timings.decoder_mutex_wait_us,
+        framesDecoded = decode_timings.decoder_frames_decoded.unwrap_or(0)
+    );
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+        "rust.present_native_decode_detail",
+        actorWaitUs = decode_timings.actor_wait_us.unwrap_or(0),
+        hwDownloadUs = decode_timings.hardware_frame_download_us.unwrap_or(0),
+        scaleUs = decode_timings.scale_colorspace_us.unwrap_or(0),
+        isHw = decode_timings.is_hardware_accelerated.unwrap_or(false)
+    );
     let presented_ticks = (request.frame_time.ticks.max(0) as i128 * 1_000_000i128
         / request.frame_time.timescale.max(1) as i128)
         .min(i64::MAX as i128) as i64;
