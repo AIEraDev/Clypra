@@ -43,10 +43,14 @@
     }
   ],
   "i18n": {
-    "en": {
-      "intensity": "Intensity",
-      "speed": "Speed",
-      "blockSize": "Block Size"
-    }
+    "en": { "intensity": "Intensity", "speed": "Speed", "blockSize": "Block Size" },
+    "es": { "intensity": "Intensidad", "speed": "Velocidad", "blockSize": "Tamaño de bloque" },
+    "fr": { "intensity": "Intensité", "speed": "Vitesse", "blockSize": "Taille de bloc" },
+    "de": { "intensity": "Intensität", "speed": "Geschwindigkeit", "blockSize": "Blockgröße" },
+    "ja": { "intensity": "強さ", "speed": "速度", "blockSize": "ブロックサイズ" },
+    "ko": { "intensity": "강도", "speed": "속도", "blockSize": "블록 크기" },
+    "ru": { "intensity": "Интенсивность", "speed": "Скорость", "blockSize": "Размер блока" },
+    "zh-CN": { "intensity": "强度", "speed": "速度", "blockSize": "块大小" },
+    "zh-TW": { "intensity": "強度", "speed": "速度", "blockSize": "方塊大小" }
   }
 }

@@ -89,4 +89,39 @@ describe("effectPack (Phase B2)", () => {
     });
     expect(analysis.eligible).toBe(false);
   });
+
+  it("restores saved pack clip offline with id, engineMin, params, and sha256", () => {
+    const savedClip = {
+      id: "fx-saved-1",
+      trackId: "fx1",
+      mediaId: "pixel-dissolve",
+      kind: "video-effect",
+      startTime: 1,
+      duration: 4,
+      params: { intensity: 0.9, speed: 0.8, blockSize: 32 },
+      packManifest: {
+        ...PILOT_MANIFEST,
+        shaderSha256: "d293b8c6a0dfd7da45dbae73b4bd76b4c929bff6824acf80455a129647e44e0e",
+      },
+    };
+    const roundTripped = JSON.parse(JSON.stringify(savedClip));
+    expect(isPackSupported(roundTripped.packManifest)).toBe(true);
+    expect(roundTripped.packManifest.id).toBe("pixel-dissolve");
+    expect(roundTripped.packManifest.shaderSha256).toHaveLength(64);
+    expect(clampPackParams(roundTripped.packManifest, roundTripped.params)).toEqual({
+      intensity: 0.9,
+      speed: 0.8,
+      blockSize: 32,
+    });
+  });
+
+  it("handles an unknown or newer-engineMin pack clip in a saved project without crashing", () => {
+    const futurePackClip = {
+      id: "fx-future",
+      packManifest: { ...PILOT_MANIFEST, id: "future-pack", engineMin: 99 },
+      params: { intensity: 0.5 },
+    };
+    expect(() => isPackSupported(futurePackClip.packManifest)).not.toThrow();
+    expect(isPackSupported(futurePackClip.packManifest)).toBe(false);
+  });
 });

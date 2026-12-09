@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- Enabled the **Effects** sidebar tab with 8 native GPU video-effect presets (`cinema-vignette-tier2`, `35mm-film-grain`, `horizontal-anamorphic-ca`, `diagonal-prism-split`, `cyber-slice-glitch`, `warm-amber-leak`, `retro-8bit-mosaic`, `ethereal-bloom-glow`) and manifest-driven categories in `EffectsPanel`.
-- Exposed per-renderer parameter controls (sliders + numeric inputs) in `TimelineEffectSection` for video-effect clips.
+- Enabled the **Effects** sidebar tab with **Pixel Dissolve** (`pixel-dissolve`) as the first official bundled video-effect pack (`manifest.json` + `shader.wgsl` + generated `thumbnail.png`), verified via SHA-256 and `naga` IR validation.
+- Exposed per-parameter controls in `TimelineEffectSection` driven by the pack manifest (`intensity`, `speed` capped `0..1.2`, `blockSize`).
 
 ### Fixed
 

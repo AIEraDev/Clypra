@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EffectPicker } from "./EffectPicker";
 import { RendererEffectsBrowser } from "./RendererEffectsBrowser";
-import { VideoEffectsApi } from "../api/videoEffectsApi";
+import { BUILTIN_EFFECT_PACKS } from "../builtinPacks";
 import type { EffectPreset } from "../types";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
@@ -73,61 +73,22 @@ function parseManifestCategories(
 export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<EffectTab>("video");
-  const [selectedCategory, setSelectedCategory] = useState<string>("light");
-  const [videoCategories, setVideoCategories] = useState<
-    EffectCategoryOption[]
-  >(() => [...VIDEO_EFFECT_CATEGORIES]);
-  const [bodyCategories, setBodyCategories] = useState<
-    EffectCategoryOption[]
-  >(() => [...BODY_EFFECT_CATEGORIES]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    VideoEffectsApi.getVideoEffectsManifest()
-      .then((manifest) => {
-        if (cancelled) return;
-        const cats = parseManifestCategories(manifest, false);
-        if (cats) {
-          setVideoCategories(cats);
-          setSelectedCategory((prev) =>
-            activeTab === "video" && !cats.some((c) => c.id === prev)
-              ? cats[0].id
-              : prev,
-          );
-        }
-      })
-      .catch(() => {
-        // Keep fallback VIDEO_EFFECT_CATEGORIES
-      });
-
-    VideoEffectsApi.getBodyEffectsManifest()
-      .then((manifest) => {
-        if (cancelled) return;
-        const cats = parseManifestCategories(manifest, true);
-        if (cats) {
-          setBodyCategories(cats);
-          setSelectedCategory((prev) =>
-            activeTab === "body" && !cats.some((c) => c.id === prev)
-              ? cats[0].id
-              : prev,
-          );
-        }
-      })
-      .catch(() => {
-        // Keep fallback BODY_EFFECT_CATEGORIES
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const builtinCategories = Array.from(
+    new Set(BUILTIN_EFFECT_PACKS.map((p) => p.manifest.category)),
+  ).map((id) => ({ id, labelKey: `effects.categories.${id}`, name: id }));
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    builtinCategories[0]?.id ?? "stylize",
+  );
+  const videoCategories: EffectCategoryOption[] = builtinCategories;
+  const [bodyCategories] = useState<EffectCategoryOption[]>(() => [
+    ...BODY_EFFECT_CATEGORIES,
+  ]);
 
   const handleTabChange = (tab: EffectTab) => {
     setActiveTab(tab);
     // Set default category based on tab
     if (tab === "video") {
-      setSelectedCategory(videoCategories[0]?.id ?? "light");
+      setSelectedCategory(videoCategories[0]?.id ?? "stylize");
     } else if (tab === "body") {
       setSelectedCategory(
         bodyCategories.some((c) => c.id === "trending")

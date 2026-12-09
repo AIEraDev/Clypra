@@ -344,7 +344,20 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             assert!(ssim >= 0.95, "ssim {} < 0.95", ssim);
         }
 
-        // 2. Distinctness vs input at progress=0.5
+        // 2. Distinctness vs input at progress=0.5 (and write real shader thumbnail.png if missing)
+        let thumb_path = pack_dir.join("thumbnail.png");
+        if !thumb_path.exists() {
+            if let Ok(mut child) = Command::new("ffmpeg")
+                .args(["-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", w, h), "-i", "-", thumb_path.to_str().unwrap()])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                let _ = child.stdin.as_mut().unwrap().write_all(&preview_frames[1]);
+                let _ = child.wait();
+            }
+        }
         let (diff_vs_in, _) = mean_abs_diff_and_ssim(&input, &preview_frames[1]);
         println!("GOLDEN {} distinctness_vs_input: mean_diff={:.4}", manifest.id, diff_vs_in);
         assert!(diff_vs_in > 5.0);

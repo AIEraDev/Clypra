@@ -11,12 +11,7 @@ import { type EffectMetadata } from "@clypra-studio/engine";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
 import { useFavoritesStore } from "@/store/favoritesStore";
-import { clampVideoEffectParams } from "../paramBounds";
-import {
-  clampPackParams,
-  isPackSupported,
-  type EffectPackManifestV1,
-} from "../effectPack";
+import { getBuiltinPacksForCategory } from "../builtinPacks";
 
 export const NATIVE_SUPPORTED_EFFECT_RENDERERS = new Set<string>([
   "vignette",
@@ -67,56 +62,24 @@ export function RendererEffectsBrowser({
   const loadEffects = async () => {
     setLoading(true);
     try {
-      // Load effects from API by category
-      const categoryEffects =
-        await VideoEffectsApi.getRendererEffectsByCategory(selectedCategory);
-
-      // Convert API format to EffectMetadata format
-      const metadata: EffectMetadata[] = categoryEffects
-        .filter((effect: any) =>
-          effect.kind === "pack" ? isPackSupported(effect) : true,
-        )
-        .map((effect: any) => {
-          const isPack = effect.kind === "pack";
-          return {
-            id: isPack ? effect.id : effect.renderer,
-            name: effect.name,
-            category: effect.category,
-            description: effect.description,
-            defaultParams: isPack
-              ? (clampPackParams(
-                  effect as EffectPackManifestV1,
-                  effect.params,
-                ) as any)
-              : clampVideoEffectParams(effect.renderer, effect.params),
-            parameterSchema: effect.parameterSchema,
-            tags: effect.tags,
-            premium: effect.isPremium,
-            ...(isPack ? { packManifest: effect } : {}),
-          };
-        });
-
-      setEffects(
-        metadata.filter(
-          (e: any) =>
-            Boolean(e.packManifest) ||
-            NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id),
-        ),
-      );
-    } catch (error) {
-      console.error("Failed to load effects:", error);
-      // Fallback to local registry if API fails
-      try {
-        const { getEffectsByCategory } = await import("@clypra-studio/engine");
-        const categoryEffects = getEffectsByCategory(selectedCategory as any);
-        setEffects(
-          categoryEffects.filter((e) =>
-            NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id),
-          ),
-        );
-      } catch (fallbackError) {
-        console.error("Failed to load from local registry:", fallbackError);
+      const packs = getBuiltinPacksForCategory(selectedCategory);
+      const metadata: EffectMetadata[] = packs.map((p) => ({
+        id: p.id as any,
+        name: p.name,
+        category: p.category as any,
+        description: "",
+        defaultParams: p.defaultParams as any,
+        parameterSchema: {},
+        tags: [],
+        packManifest: p.packManifest,
+        wgsl: p.wgsl,
+      }));
+      const urls: Record<string, string> = {};
+      for (const p of packs) {
+        if (p.previewUrl) urls[p.id] = p.previewUrl;
       }
+      setPreviewUrls(urls);
+      setEffects(metadata);
     } finally {
       setLoading(false);
     }
@@ -147,7 +110,7 @@ export function RendererEffectsBrowser({
   };
 
   const handleApplyEffect = (effectId: EffectRendererType) => {
-    const effect = effects.find((e: EffectMetadata) => e.id === effectId);
+    const effect = effects.find((e: any) => e.id === effectId) as any;
     if (onAddToTimeline && effect) {
       onAddToTimeline(
         {
@@ -155,6 +118,8 @@ export function RendererEffectsBrowser({
           name: effect.name,
           renderer: effect.id,
           params: effect.defaultParams || {},
+          ...(effect.packManifest ? { packManifest: effect.packManifest } : {}),
+          ...(effect.wgsl ? { wgsl: effect.wgsl } : {}),
         },
         "video-effects",
       );
