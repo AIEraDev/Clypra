@@ -3,10 +3,11 @@
  * Video Effects (renderer-based) and Body Effects only
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EffectPicker } from "./EffectPicker";
 import { RendererEffectsBrowser } from "./RendererEffectsBrowser";
+import { VideoEffectsApi } from "../api/videoEffectsApi";
 import type { EffectPreset } from "../types";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
 import type { TabType } from "@/components/editor/sidebar";
@@ -35,19 +36,104 @@ export interface EffectsPanelProps {
   onAddToTimeline?: (item: any, type: TabType) => void;
 }
 
+type EffectCategoryOption = {
+  id: string;
+  labelKey?: string;
+  name?: string;
+};
+
+function parseManifestCategories(
+  manifest: any,
+  includeAll = false,
+): EffectCategoryOption[] | null {
+  const raw = manifest?.categories;
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+
+  const parsed: EffectCategoryOption[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      parsed.push({ id: item, name: item });
+    } else if (item && typeof item.id === "string") {
+      if (typeof item.count === "number" && item.count <= 0) continue;
+      parsed.push({
+        id: item.id,
+        name: typeof item.name === "string" ? item.name : item.id,
+      });
+    }
+  }
+
+  if (parsed.length === 0) return null;
+
+  if (includeAll && !parsed.some((c) => c.id.toLowerCase() === "all")) {
+    parsed.unshift({ id: "all", name: "All" });
+  }
+  return parsed;
+}
+
 export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<EffectTab>("video");
-  const [selectedCategory, setSelectedCategory] =
-    useState<string>("light");
+  const [selectedCategory, setSelectedCategory] = useState<string>("light");
+  const [videoCategories, setVideoCategories] = useState<
+    EffectCategoryOption[]
+  >(() => [...VIDEO_EFFECT_CATEGORIES]);
+  const [bodyCategories, setBodyCategories] = useState<
+    EffectCategoryOption[]
+  >(() => [...BODY_EFFECT_CATEGORIES]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    VideoEffectsApi.getVideoEffectsManifest()
+      .then((manifest) => {
+        if (cancelled) return;
+        const cats = parseManifestCategories(manifest, false);
+        if (cats) {
+          setVideoCategories(cats);
+          setSelectedCategory((prev) =>
+            activeTab === "video" && !cats.some((c) => c.id === prev)
+              ? cats[0].id
+              : prev,
+          );
+        }
+      })
+      .catch(() => {
+        // Keep fallback VIDEO_EFFECT_CATEGORIES
+      });
+
+    VideoEffectsApi.getBodyEffectsManifest()
+      .then((manifest) => {
+        if (cancelled) return;
+        const cats = parseManifestCategories(manifest, true);
+        if (cats) {
+          setBodyCategories(cats);
+          setSelectedCategory((prev) =>
+            activeTab === "body" && !cats.some((c) => c.id === prev)
+              ? cats[0].id
+              : prev,
+          );
+        }
+      })
+      .catch(() => {
+        // Keep fallback BODY_EFFECT_CATEGORIES
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleTabChange = (tab: EffectTab) => {
     setActiveTab(tab);
     // Set default category based on tab
     if (tab === "video") {
-      setSelectedCategory("light");
+      setSelectedCategory(videoCategories[0]?.id ?? "light");
     } else if (tab === "body") {
-      setSelectedCategory("trending");
+      setSelectedCategory(
+        bodyCategories.some((c) => c.id === "trending")
+          ? "trending"
+          : (bodyCategories[0]?.id ?? "all"),
+      );
     }
   };
 
@@ -89,23 +175,29 @@ export function EffectsPanel({ onAddToTimeline }: EffectsPanelProps) {
           style={{ scrollbarWidth: "none" }}
         >
           {activeTab === "video" &&
-            VIDEO_EFFECT_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`shrink-0 cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition-colors flex items-center hover:bg-accent/10 hover:text-accent ${selectedCategory === cat.id ? "bg-accent/10 text-accent" : "text-text-muted"}`}
-              >
-                <span>{t(cat.labelKey)}</span>
-              </button>
-            ))}
+            videoCategories.map((cat) => {
+              const labelKey = cat.labelKey ?? `effects.categories.${cat.id}`;
+              const label = i18n.exists(labelKey)
+                ? t(labelKey)
+                : (cat.name ?? cat.id);
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`shrink-0 cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition-colors flex items-center hover:bg-accent/10 hover:text-accent ${selectedCategory === cat.id ? "bg-accent/10 text-accent" : "text-text-muted"}`}
+                >
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           {activeTab === "body" &&
-            BODY_EFFECT_CATEGORIES.map((cat) => (
+            bodyCategories.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`shrink-0 cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition-colors flex items-center hover:bg-accent/10 hover:text-accent ${selectedCategory === cat.id ? "bg-accent/10 text-accent" : "text-text-muted"}`}
               >
-                <span>{cat.name}</span>
+                <span>{cat.name ?? cat.id}</span>
               </button>
             ))}
         </div>

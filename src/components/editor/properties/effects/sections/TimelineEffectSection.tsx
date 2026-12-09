@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Filter, Sparkles } from "lucide-react";
 import type { Clip } from "@/types";
+import { VIDEO_EFFECT_PARAM_BOUNDS } from "@/features/video-effects/paramBounds";
 import { PropertySection } from "../../primitives/PropertySection";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
@@ -39,6 +40,14 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
     () => getEffectIntensityPercent((selectedClip as any).intensity),
     [selectedClip],
   );
+  const renderer = String(
+    (selectedClip as any).renderer || selectedClip.mediaId || "",
+  );
+  const paramBounds = !isFilterClip
+    ? VIDEO_EFFECT_PARAM_BOUNDS[renderer]
+    : undefined;
+  const currentParams: Record<string, any> =
+    ((selectedClip as any).params as Record<string, any>) || {};
 
   return (
     <PropertySection
@@ -78,6 +87,45 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
             inputPosition="text-right"
           />
         </div>
+
+        {paramBounds &&
+          Object.entries(paramBounds)
+            .filter(([key]) => key !== "intensity")
+            .map(([key, bound]) => {
+              if (bound.type !== "number") return null;
+              const rawVal =
+                typeof currentParams[key] === "number"
+                  ? currentParams[key]
+                  : bound.min;
+              const step = bound.max <= 2 ? 0.01 : 1;
+              return (
+                <div key={key} className="flex items-center gap-2.5">
+                  <span className="text-[10px] text-text-muted select-none shrink-0 min-w-[72px] truncate">
+                    {key}
+                  </span>
+                  <SliderTrack
+                    value={rawVal}
+                    min={bound.min}
+                    max={bound.max}
+                    step={step}
+                    onChange={(val) =>
+                      handleUpdate("params", { ...currentParams, [key]: val })
+                    }
+                  />
+                  <NumericControl
+                    value={rawVal}
+                    onChange={(val) =>
+                      handleUpdate("params", { ...currentParams, [key]: val })
+                    }
+                    step={step}
+                    ariaLabel={key}
+                    min={bound.min}
+                    max={bound.max}
+                    inputPosition="text-right"
+                  />
+                </div>
+              );
+            })}
       </div>
     </PropertySection>
   );
