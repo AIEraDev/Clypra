@@ -1,6 +1,11 @@
 import React, { useMemo } from "react";
 import { Filter, Sparkles } from "lucide-react";
 import type { Clip } from "@/types";
+import {
+  clampPackParams,
+  resolvePackParamLabel,
+  type EffectPackManifestV1,
+} from "@/features/video-effects/effectPack";
 import { PropertySection } from "../../primitives/PropertySection";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
@@ -39,6 +44,11 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
     () => getEffectIntensityPercent((selectedClip as any).intensity),
     [selectedClip],
   );
+  const packManifest = (selectedClip as any).packManifest as
+    | EffectPackManifestV1
+    | undefined;
+  const currentParams: Record<string, any> =
+    ((selectedClip as any).params as Record<string, any>) || {};
 
   return (
     <PropertySection
@@ -78,6 +88,66 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
             inputPosition="text-right"
           />
         </div>
+
+        {packManifest &&
+          packManifest.params.map((spec) => {
+            if (spec.type !== "float" && spec.type !== "int") return null;
+            const min = typeof spec.min === "number" ? spec.min : 0;
+            const max = typeof spec.max === "number" ? spec.max : 1;
+            const step =
+              typeof spec.step === "number"
+                ? spec.step
+                : spec.type === "int"
+                  ? 1
+                  : 0.01;
+            const rawVal =
+              typeof currentParams[spec.id] === "number"
+                ? currentParams[spec.id]
+                : typeof spec.default === "number"
+                  ? spec.default
+                  : min;
+            const label = resolvePackParamLabel(packManifest, spec);
+            return (
+              <div key={spec.id} className="flex items-center gap-2.5">
+                <span className="text-[10px] text-text-muted select-none shrink-0 min-w-[72px] truncate">
+                  {label}
+                </span>
+                <SliderTrack
+                  value={rawVal}
+                  min={min}
+                  max={max}
+                  step={step}
+                  onChange={(val) =>
+                    handleUpdate(
+                      "params",
+                      clampPackParams(packManifest, {
+                        ...currentParams,
+                        [spec.id]: val,
+                      }),
+                    )
+                  }
+                />
+                <NumericControl
+                  value={rawVal}
+                  onChange={(val) =>
+                    handleUpdate(
+                      "params",
+                      clampPackParams(packManifest, {
+                        ...currentParams,
+                        [spec.id]: val,
+                      }),
+                    )
+                  }
+                  step={step}
+                  suffix={spec.unit}
+                  ariaLabel={label}
+                  min={min}
+                  max={max}
+                  inputPosition="text-right"
+                />
+              </div>
+            );
+          })}
       </div>
     </PropertySection>
   );

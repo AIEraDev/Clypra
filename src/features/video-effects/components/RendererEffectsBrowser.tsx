@@ -12,6 +12,11 @@ import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine
 import type { TabType } from "@/components/editor/sidebar";
 import { useFavoritesStore } from "@/store/favoritesStore";
 import { clampVideoEffectParams } from "../paramBounds";
+import {
+  clampPackParams,
+  isPackSupported,
+  type EffectPackManifestV1,
+} from "../effectPack";
 
 export const NATIVE_SUPPORTED_EFFECT_RENDERERS = new Set<string>([
   "vignette",
@@ -67,19 +72,36 @@ export function RendererEffectsBrowser({
         await VideoEffectsApi.getRendererEffectsByCategory(selectedCategory);
 
       // Convert API format to EffectMetadata format
-      const metadata: EffectMetadata[] = categoryEffects.map((effect: any) => ({
-        id: effect.renderer,
-        name: effect.name,
-        category: effect.category,
-        description: effect.description,
-        defaultParams: clampVideoEffectParams(effect.renderer, effect.params),
-        parameterSchema: effect.parameterSchema,
-        tags: effect.tags,
-        premium: effect.isPremium,
-      }));
+      const metadata: EffectMetadata[] = categoryEffects
+        .filter((effect: any) =>
+          effect.kind === "pack" ? isPackSupported(effect) : true,
+        )
+        .map((effect: any) => {
+          const isPack = effect.kind === "pack";
+          return {
+            id: isPack ? effect.id : effect.renderer,
+            name: effect.name,
+            category: effect.category,
+            description: effect.description,
+            defaultParams: isPack
+              ? (clampPackParams(
+                  effect as EffectPackManifestV1,
+                  effect.params,
+                ) as any)
+              : clampVideoEffectParams(effect.renderer, effect.params),
+            parameterSchema: effect.parameterSchema,
+            tags: effect.tags,
+            premium: effect.isPremium,
+            ...(isPack ? { packManifest: effect } : {}),
+          };
+        });
 
       setEffects(
-        metadata.filter((e) => NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id)),
+        metadata.filter(
+          (e: any) =>
+            Boolean(e.packManifest) ||
+            NATIVE_SUPPORTED_EFFECT_RENDERERS.has(e.id),
+        ),
       );
     } catch (error) {
       console.error("Failed to load effects:", error);
