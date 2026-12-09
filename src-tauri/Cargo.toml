@@ -131,6 +131,7 @@ regex = "1"
 #       → Compositor → Timeline → Encoder (VideoToolbox H.264/HEVC)
 ndarray = "0.17"
 sha2 = "0.10"
+naga = { version = "24", features = ["wgsl-in"] }
 
 # Use the macOS Metal backend for local Whisper inference. Keep the portable
 # CPU build for other targets; enabling this feature globally makes non-Apple

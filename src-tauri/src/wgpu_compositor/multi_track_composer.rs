@@ -547,6 +547,7 @@ pub struct MultiTrackCompositor {
     uniform_pool: LayerUniformPool,
     uniform_bind_group: wgpu::BindGroup,
     staging_ring: std::sync::Mutex<StagingRing<2>>,
+    effect_pack_pipeline: std::sync::Mutex<super::effect_pack_pipeline::EffectPackPipeline>,
 }
 
 impl MultiTrackCompositor {
@@ -1334,7 +1335,40 @@ impl MultiTrackCompositor {
             uniform_pool,
             uniform_bind_group,
             staging_ring: std::sync::Mutex::new(staging_ring),
+            effect_pack_pipeline: std::sync::Mutex::new(
+                super::effect_pack_pipeline::EffectPackPipeline::new(device),
+            ),
         }
+    }
+
+    /// Runs an Effect Pack pass (or pass-through on failure) using the shared compositor target format.
+    /// Used by both preview and export so they match by construction.
+    pub fn apply_effect_pack(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        src_tex: &wgpu::Texture,
+        dst_tex: &wgpu::Texture,
+        wgsl: &str,
+        sha256: &str,
+        uniforms: &super::effect_pack_pipeline::EffectPackUniforms,
+    ) -> bool {
+        let mut guard = self
+            .effect_pack_pipeline
+            .lock()
+            .expect("effect_pack_pipeline mutex poisoned");
+        guard.render_or_passthrough(
+            device,
+            queue,
+            encoder,
+            src_tex,
+            dst_tex,
+            self.target_format,
+            wgsl,
+            sha256,
+            uniforms,
+        )
     }
 
     /// Returns `(allocation_count, reuse_count)` for the double-buffered staging ring.
