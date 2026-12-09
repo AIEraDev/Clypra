@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-09
+
+### Added
+
+- Enabled the **Effects** sidebar tab with 8 native GPU video-effect presets (`cinema-vignette-tier2`, `35mm-film-grain`, `horizontal-anamorphic-ca`, `diagonal-prism-split`, `cyber-slice-glitch`, `warm-amber-leak`, `retro-8bit-mosaic`, `ethereal-bloom-glow`) and manifest-driven categories in `EffectsPanel`.
+- Exposed per-renderer parameter controls (sliders + numeric inputs) in `TimelineEffectSection` for video-effect clips.
+
+### Fixed
+
+- Export routing: overlays, stickers, filters, and effects now route through the native compositor rather than being dropped on direct FFmpeg export.
+- Sticker sharpness and memory management via DPR supersampling (`#591`).
+- Filters tab: fixed initial category selection (`cinematic` instead of `essentials`) to prevent `404 Unknown filters category`.
+- Preview overlay: skipped drawing transform selection gizmos on non-spatial clips (`video-effect`, `body-effect`, `filter`, `audio`).
+
+### Known Limits
+
+- Windows and Linux builds are unverified in this release.
+- Real playback performance with effects has not been automatically measured across user hardware.
+- Video-effect cards currently display fallback icons instead of remote preview thumbnails.
+
 ## [1.9.1] - 2026-12-06
 
 ### Fixed
