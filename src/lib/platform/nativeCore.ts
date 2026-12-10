@@ -1051,6 +1051,15 @@ export interface NativeProjectSnapshot {
   rasterLayers?: NativeRasterLayerSnapshot[];
   textLayers?: NativeTextLayerSnapshot[];
   effectLayers?: NativeEffectLayerSnapshot[];
+  effectPacks?: Array<{
+    id: string;
+    wgsl: string;
+    sha256: string;
+    time: number;
+    duration: number;
+    progress: number;
+    params: number[];
+  }>;
   transition?: NativeTransitionSnapshot;
 }
 

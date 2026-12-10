@@ -170,6 +170,26 @@ pub type EffectLayer = NativeProjectEffectLayer;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NativeEffectPackSpec {
+    pub id: String,
+    pub wgsl: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub time: f32,
+    #[serde(default = "default_one_f32")]
+    pub duration: f32,
+    #[serde(default)]
+    pub progress: f32,
+    #[serde(default)]
+    pub params: Vec<f32>,
+}
+
+fn default_one_f32() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NativeVideoProjectFrameRequest {
     /// End-to-end request identity retained for decoder diagnostics. Legacy
     /// callers may omit it; those incidents remain countable but unjoined.
@@ -187,6 +207,8 @@ pub struct NativeVideoProjectFrameRequest {
     pub text_layers: Vec<TextLayerSnapshot>,
     #[serde(default)]
     pub effect_layers: Vec<NativeProjectEffectLayer>,
+    #[serde(default)]
+    pub effect_packs: Vec<NativeEffectPackSpec>,
     #[serde(default)]
     pub transition: Option<TransitionSnapshot>,
     #[serde(default)]
@@ -613,6 +635,7 @@ pub fn to_video_project_request(
         raster_layers,
         text_layers,
         effect_layers,
+        effect_packs: Vec::new(),
         transition: request.project.transition.clone(),
         quality: request.quality,
         mode: request.mode.clone(),

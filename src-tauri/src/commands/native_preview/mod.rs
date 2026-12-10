@@ -2570,6 +2570,114 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                 )
                 .await?
         };
+    let rgba = if request.effect_packs.is_empty() {
+        rgba
+    } else {
+        let w = request.canvas_width.max(1);
+        let h = request.canvas_height.max(1);
+        let size = wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        };
+        let mut cur = rgba;
+        for pack in &request.effect_packs {
+            let src_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("NativeEffectPack Src"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let dst_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("NativeEffectPack Dst"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            gpu.queue.write_texture(
+                src_tex.as_image_copy(),
+                &cur,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
+                size,
+            );
+            let mut p_arr = [[0.0f32; 4]; 4];
+            for (i, &val) in pack.params.iter().take(16).enumerate() {
+                p_arr[i / 4][i % 4] = val;
+            }
+            let uniforms = crate::wgpu_compositor::EffectPackUniforms {
+                time_duration_progress_aspect: [
+                    pack.time,
+                    pack.duration.max(0.001),
+                    pack.progress,
+                    w as f32 / h as f32,
+                ],
+                resolution_pad: [w as f32, h as f32, 0.0, 0.0],
+                params: p_arr,
+            };
+            let mut encoder =
+                gpu.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("NativeEffectPack Encoder"),
+                    });
+            compositor.apply_effect_pack(
+                &gpu.device,
+                &gpu.queue,
+                &mut encoder,
+                &src_tex,
+                &dst_tex,
+                &pack.wgsl,
+                &pack.sha256,
+                &uniforms,
+            );
+            let aligned_bpr = ((w * 4 + 255) / 256) * 256;
+            let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("NativeEffectPack Readback"),
+                size: (aligned_bpr * h) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                dst_tex.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(aligned_bpr),
+                        rows_per_image: Some(h),
+                    },
+                },
+                size,
+            );
+            gpu.queue.submit(Some(encoder.finish()));
+            let slice = readback.slice(..);
+            slice.map_async(wgpu::MapMode::Read, |_| {});
+            gpu.device.poll(wgpu::Maintain::Wait);
+            let mapped = slice.get_mapped_range();
+            let mut next = Vec::with_capacity((w * h * 4) as usize);
+            for row in 0..h {
+                let start = (row * aligned_bpr) as usize;
+                next.extend_from_slice(&mapped[start..start + (w * 4) as usize]);
+            }
+            cur = next;
+        }
+        cur
+    };
     Ok((
         rgba,
         NativeRenderStageTimings {

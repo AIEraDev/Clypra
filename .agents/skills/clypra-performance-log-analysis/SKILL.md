@@ -178,11 +178,21 @@ Handle relevant formats such as:
 * Platform-specific graphics diagnostics.
 * CI and benchmark result artifacts.
 
-### Mandatory Rule: Locate Performance Logs in OS Root, NEVER Inside Project
+### Primary Local Format: Dev Logs (`dev_logs/`)
+
+For local debugging, playback/preview profiling, and cross-tier (TypeScript + Rust) correlation, prefer **`dev_logs/`** over legacy `perf_logs/`:
+
+* **Location**: `<appDataDir>/dev_logs/` (e.g. `~/Library/Application Support/com.deenminder.clypra/dev_logs/` on macOS).
+* **Session layout**: A plain-text `latest` file points to the active/most recent session directory (`dev_logs/<session>/`), which contains `events.jsonl` and rotated `events.<n>.jsonl` files.
+* **Activation**: Zero-cost when disabled; no session directory is created until at least one category is enabled via `dev_logs/config.json`, `CLYPRA_DEVLOG`, or `devlog_set_levels`.
+* **Unified clock**: Frontend events (`src/lib/devLog.ts`) align to the Rust monotonic nanosecond clock (`t`) via `devlog_clock_handshake` and batch-write via `devlog_append_batch`, allowing direct single-timeline correlation across React/TS and Rust.
+* **Categories & levels**: Defined in `scripts/devlog/generate-categories.mjs` (`src-tauri/src/diagnostics/dev_log_categories.rs` and `src/lib/devLogCategories.ts`).
+
+### Mandatory Rule: Locate Performance & Dev Logs in OS Root, NEVER Inside Project
 
 > [!CRITICAL]
-> **DO NOT SEARCH FOR PERFORMANCE LOGS INSIDE THIS PROJECT REPOSITORY.**
-> Performance logs and crash reports are stored **EXCLUSIVELY IN THE HOST OPERATING SYSTEM'S ROOT APPLICATION DATA DIRECTORY**, NEVER inside this repository or project workspace.
+> **DO NOT SEARCH FOR PERFORMANCE OR DEV LOGS INSIDE THIS PROJECT REPOSITORY.**
+> `dev_logs/` and `perf_logs/` are stored **EXCLUSIVELY IN THE HOST OPERATING SYSTEM'S ROOT APPLICATION DATA DIRECTORY**, NEVER inside this repository or project workspace.
 >
 > - **Prohibited**: Searching inside the repository (e.g. `find . -name "perf_logs"`, `grep -rn ... perf_logs/`, or `ls perf_logs/` in the repo workspace) will return nothing and is prohibited.
 > - **Mandatory**: Always locate and inspect logs directly at the exact platform OS system root paths below.
