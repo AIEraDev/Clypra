@@ -77,7 +77,7 @@ export async function renderTimelineFrameAt(
     canvasWidth,
     canvasHeight,
     [],
-    { mode: "frameStep", quality: "full" },
+    { mode: "frameStep", quality: "full", applyEffectPacks: false },
   );
 
   if (!nativeRequest) {

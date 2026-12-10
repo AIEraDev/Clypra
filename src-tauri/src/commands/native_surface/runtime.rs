@@ -13,6 +13,7 @@ pub struct NativeSurfaceRuntime {
     pub(super) probe: Option<NativeSurfaceProbe>,
     pub(super) configuration: Option<wgpu::SurfaceConfiguration>,
     pub(super) configured_format: Option<wgpu::TextureFormat>,
+    pub(super) output_in_flight: AtomicBool,
     pub(super) last_presentation_sequence: u64,
     pub(super) runtime_epoch: u64,
     pub(super) is_shown: AtomicBool,
@@ -43,6 +44,7 @@ impl NativeSurfaceRuntime {
             probe: None,
             configuration: None,
             configured_format: None,
+            output_in_flight: AtomicBool::new(false),
             last_presentation_sequence: 0,
             runtime_epoch: 0,
             is_shown: AtomicBool::new(false),
@@ -63,7 +65,10 @@ impl NativeSurfaceRuntime {
             .ok_or_else(|| "Native surface has not been configured".to_string())?;
 
         match surface.get_current_texture() {
-            Ok(texture) => Ok(texture),
+            Ok(texture) => {
+                self.output_in_flight.store(true, Ordering::Release);
+                Ok(texture)
+            }
             Err(
                 wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Other,
             ) => {
@@ -75,6 +80,9 @@ impl NativeSurfaceRuntime {
                 surface.configure(device, &configuration);
                 surface
                     .get_current_texture()
+                    .inspect(|_| {
+                        self.output_in_flight.store(true, Ordering::Release);
+                    })
                     .map_err(|error| format!("Native surface recovery failed: {error}"))
             }
             Err(wgpu::SurfaceError::Timeout) => {
@@ -88,6 +96,12 @@ impl NativeSurfaceRuntime {
 
     pub(crate) fn configured_format(&self) -> Option<wgpu::TextureFormat> {
         self.configured_format
+    }
+
+    pub(crate) fn output_guard(&self) -> SurfaceOutputGuard<'_> {
+        SurfaceOutputGuard {
+            output_in_flight: &self.output_in_flight,
+        }
     }
 
     pub(crate) fn accept_presentation(&mut self, sequence: u64) -> bool {
@@ -269,14 +283,25 @@ impl NativeSurfaceRuntime {
         self.runtime_epoch = self.runtime_epoch.wrapping_add(1);
     }
 
-    pub(crate) fn reset(&mut self) {
-        let _ = self.hide_surface();
-        // The child window and wgpu surface belong to one preview session. Do
-        // not retain either across project close: a hidden child window can
-        // keep platform-specific parent/coordinate state, and an in-flight
-        // presentation from the old session must never be able to show it
-        // after the next session has started.
+    #[cfg(test)]
+    pub(crate) fn clear_for_test(&mut self) {
+        self.output_in_flight.store(false, Ordering::Release);
         self.surface = None;
+        self.surface_window = None;
+        self.parent_window = None;
+        self.probe = None;
+        self.configuration = None;
+        self.configured_format = None;
+        self.last_presentation_sequence = 0;
+        self.runtime_epoch = self.runtime_epoch.wrapping_add(1);
+    }
+
+    /// Detach native resources for destruction on the Tauri UI thread.
+    pub(crate) fn take_for_ui_reset(
+        &mut self,
+    ) -> (Option<wgpu::Surface<'static>>, Option<Window>) {
+        self.output_in_flight.store(false, Ordering::Release);
+        let surface = self.surface.take();
         let surface_window = self.surface_window.take();
         self.parent_window = None;
         self.probe = None;
@@ -284,14 +309,16 @@ impl NativeSurfaceRuntime {
         self.configured_format = None;
         self.last_presentation_sequence = 0;
         self.runtime_epoch = self.runtime_epoch.wrapping_add(1);
-        if let Some(window) = surface_window {
-            // window.close() is a main-thread-only AppKit/Win32 operation.
-            // Dispatch to main thread per Invariant 16. Failure is non-fatal
-            // because the window will be dropped along with this struct anyway.
-            let w = window.clone();
-            let _ = window.run_on_main_thread(move || {
-                let _ = w.close();
-            });
-        }
+        (surface, surface_window)
+    }
+}
+
+pub(crate) struct SurfaceOutputGuard<'a> {
+    output_in_flight: &'a AtomicBool,
+}
+
+impl Drop for SurfaceOutputGuard<'_> {
+    fn drop(&mut self) {
+        self.output_in_flight.store(false, Ordering::Release);
     }
 }

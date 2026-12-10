@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Gauge, Layers, Sparkles, User } from "lucide-react";
+import { StickersTabIcon } from "@/components/ui/icons";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import {
@@ -1149,19 +1150,8 @@ const ClipInner: React.FC<ClipProps> = ({
             </span>
           </div>
         ) : isSticker ? (
-          <div className="relative flex h-full w-full items-center px-2 select-none pointer-events-none gap-2">
-            {mediaAsset?.path ? (
-              <img
-                src={resolveMediaSrc(mediaAsset.path)}
-                alt=""
-                className="w-5 h-5 object-contain filter brightness-0 invert opacity-90 shrink-0"
-                draggable={false}
-              />
-            ) : (
-              <div className="w-5 h-5 flex items-center justify-center text-xs shrink-0">
-                🎨
-              </div>
-            )}
+          <div className="relative flex h-full w-full items-center px-2 select-none pointer-events-none gap-1.5">
+            <StickersTabIcon className="w-3.5 h-3.5 text-clypra-clip-fg/90 shrink-0" />
             <span className="text-[10px] font-bold text-clypra-clip-fg/90 truncate">
               {mediaAsset?.name || "Sticker"}
             </span>

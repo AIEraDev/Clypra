@@ -11,12 +11,14 @@ bytemuck = { version = "1.21", features = ["derive"] }
 dashmap = "6"
 image = { version = "0.25", default-features = false, features = ["png"] }
 log = "0.4"
+naga = { version = "24", features = ["wgsl-in"] }
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
 web-time = "1"
 wgpu = "24.0"
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.58"

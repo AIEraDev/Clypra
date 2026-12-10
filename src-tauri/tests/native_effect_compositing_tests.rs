@@ -711,6 +711,7 @@ fn test_11_cache_key_invariance_decision_2() {
             raster_layers: vec![],
             text_layers: vec![],
             effect_layers: effects,
+            effect_packs: vec![],
             transition: None,
         },
         quality: tauri_app_lib::native_core::QualityTier::Full,

@@ -1970,7 +1970,6 @@ export const NativeProgramPreview: React.FC = () => {
           disposition: terminal.disposition,
           outcome: terminal.outcome,
           workload: terminal.workload,
-          experimentContext: terminal.experimentContext,
           stage: terminal.stage,
           reason: terminal.reason,
           actorWaitUs: terminal.actorWaitUs,
@@ -3136,16 +3135,8 @@ export const NativeProgramPreview: React.FC = () => {
 
       const targetFrame = Math.ceil(upcomingVideoClip.startTime * frameRate);
       const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      const key = `${revision}:video:${upcomingVideoClip.id}:${targetFrame}`;
-
-      if (
-        nativeVideoPrefetchCompleted.has(key) ||
-        nativeVideoPrefetchInFlight.has(key)
-      ) {
-        return;
-      }
-      const previousFailureAt = nativeVideoPrefetchFailedAt.get(key) ?? 0;
-      if (performance.now() - previousFailureAt < 1000) return;
+      const baseKey = `${revision}:video:${upcomingVideoClip.id}:${targetFrame}`;
+      let key = baseKey;
 
       const task = (async () => {
         const time = getFrameStartTime(targetFrame / frameRate, frameRate);
@@ -3198,6 +3189,16 @@ export const NativeProgramPreview: React.FC = () => {
         ) {
           return;
         }
+
+        key = `${baseKey}:${getNativeFrameRequestKey(prefetchRequest)}`;
+        if (
+          nativeVideoPrefetchCompleted.has(key) ||
+          nativeVideoPrefetchInFlight.has(key)
+        ) {
+          return;
+        }
+        const previousFailureAt = nativeVideoPrefetchFailedAt.get(key) ?? 0;
+        if (performance.now() - previousFailureAt < 1000) return;
 
         await queueNativeFrame(prefetchRequest);
 
@@ -3270,14 +3271,6 @@ export const NativeProgramPreview: React.FC = () => {
       );
       for (let i = 0; i < boundedFrameCount; i++) {
         const frameIdx = currentFrame + i;
-        const cacheKey = `${revision}:video:prime:${frameIdx}`;
-        if (
-          nativeVideoPrefetchCompleted.has(cacheKey) ||
-          nativeVideoPrefetchInFlight.has(cacheKey)
-        ) {
-          continue;
-        }
-
         const time = getFrameStartTime(frameIdx / frameRate, frameRate);
         const scene = evaluateTimelineSceneCached(
           time,
@@ -3308,6 +3301,14 @@ export const NativeProgramPreview: React.FC = () => {
         if (
           !primePrefetchRequest ||
           primePrefetchRequest.project.videoLayers.length === 0
+        ) {
+          continue;
+        }
+
+        const cacheKey = `${revision}:video:prime:${frameIdx}:${getNativeFrameRequestKey(primePrefetchRequest)}`;
+        if (
+          nativeVideoPrefetchCompleted.has(cacheKey) ||
+          nativeVideoPrefetchInFlight.has(cacheKey)
         ) {
           continue;
         }

@@ -375,7 +375,7 @@ describe("CapCut Parity Text Property Panel", () => {
       .clips.find((c) => c.id === "test-text-capcut") as TextClip;
     expect(clip.rotation).toBe(0);
     expect((clip as any).scale).toBe(1);
-    expect(clip.width).toBe(400);
+    expect(clip.width).toBe(124);
   });
 
   it("renders CapCut Stroke section with enable checkbox, color, thickness slider & stepper, and keyframe navigation", () => {

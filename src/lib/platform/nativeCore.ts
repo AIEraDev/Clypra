@@ -158,7 +158,6 @@ export interface NativePreviewPerformanceReport {
   gpu: NativeGpuRuntimeStatus | null;
   audio?: NativeAudioStatus | null;
   preview: NativeFrameServiceStats | null;
-  session: NativeSessionSnapshot;
   stageDiagnoses: NativePreviewStageDiagnosis[];
   pushBridge: NativePlaybackPushStatus | null;
   playbackCacheInsertSkipped?: boolean;
@@ -634,7 +633,6 @@ export interface NativePlaybackDemandTerminal {
     | "seekWarm"
     | "scrub"
     | "frameStep";
-  experimentContext?: NativeScrubExperimentContext;
   stage: "mailbox" | "audio-clock" | "recency-fence" | "decode" | "presentation";
   reason: string;
   scrubDirection?: "forward" | "backward" | "stationary";
@@ -667,13 +665,6 @@ export interface NativePlaybackDemandAbandonment {
   scrubDirection?: NativeScrubDirection;
   outcome: "superseded" | "cancelled" | "droppedBeforePresent" | "failed";
   reason: string;
-}
-
-export interface NativeScrubExperimentContext {
-  experimentId: string;
-  runId: string;
-  cacheCleared: boolean;
-  backgroundDecodeDisabled: boolean;
 }
 
 export interface NativeSyncDriftSnapshot {
@@ -729,48 +720,6 @@ export interface NativeFramesBySource {
   cpuP010: number;
   cpuRgba: number;
   unknown: number;
-}
-
-/** Complete session performance snapshot from the Phase 5 PerformanceManager / SessionTelemetryCollector. */
-export interface NativeSessionSnapshot {
-  sessionDurationSecs: number;
-  framesProduced: number;
-  framesDropped: number;
-  deadlineMisses: number;
-  dropRatePct?: number | null;
-  missRatePct?: number | null;
-  avgDecodeUs?: number | null;
-  peakDecodeUs?: number | null;
-  avgQueueWaitUs?: number | null;
-  peakQueueWaitUs?: number | null;
-  avgIpcWaitUs?: number | null;
-  peakIpcWaitUs?: number | null;
-  avgActorWaitUs?: number | null;
-  peakActorWaitUs?: number | null;
-  avgGpuRenderUs?: number | null;
-  peakGpuRenderUs?: number | null;
-  framesBySource: NativeFramesBySource;
-  policyBackgroundPauses: number;
-  policyInteractiveThrottles: number;
-  workloadSnapshots?: Record<string, {
-    requestsReceived: number;
-    requestsCompleted: number;
-    requestsPresented?: number;
-    requestsCoalesced: number;
-    requestsSuperseded: number;
-    requestsCancelled: number;
-    requestsDroppedBeforePresent?: number;
-    requestsFailed?: number;
-    expectedFrames: number;
-    completedFrames: number;
-    droppedFrames: number;
-    missedDeadlines: number;
-    p50Us?: number | null;
-    p95Us?: number | null;
-    p99Us?: number | null;
-    frameProcessingP50Us?: number | null;
-  }>;
-  experimentContext?: NativeScrubExperimentContext;
 }
 
 export interface NativeFrameTime {
@@ -1039,6 +988,17 @@ export interface NativeEffectLayerSnapshot {
   transform?: NativeTransform2D;
 }
 
+export interface NativeEffectPackSnapshot {
+  layerId: string;
+  id: string;
+  wgsl: string;
+  sha256: string;
+  time: number;
+  duration: number;
+  progress: number;
+  params: number[];
+}
+
 export interface NativeProjectSnapshot {
   schemaVersion: number;
   projectRevision: string;
@@ -1051,6 +1011,7 @@ export interface NativeProjectSnapshot {
   rasterLayers?: NativeRasterLayerSnapshot[];
   textLayers?: NativeTextLayerSnapshot[];
   effectLayers?: NativeEffectLayerSnapshot[];
+  effectPacks?: NativeEffectPackSnapshot[];
   transition?: NativeTransitionSnapshot;
 }
 
@@ -1115,6 +1076,7 @@ export interface NativePlaybackFrameDemand {
   mode?: NativeFrameRequest["mode"];
   isScrubbing?: boolean;
   scrubDirection?: NativeScrubDirection;
+  effectPacks?: NativeEffectPackSnapshot[];
   videoLayers: Array<{
     layerId?: string;
     sourceTime: NativeFrameTime;
@@ -1174,6 +1136,7 @@ export function createNativePlaybackFrameDemand(
     mode: request.mode,
     isScrubbing: lifecycle?.isScrubbing ?? request.isScrubbing === true,
     scrubDirection: lifecycle?.scrubDirection,
+    effectPacks: request.project.effectPacks ?? [],
     videoLayers: request.project.videoLayers.map((layer) => ({
       layerId: layer.layerId,
       sourceTime: layer.sourceTime,

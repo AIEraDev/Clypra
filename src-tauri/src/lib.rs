@@ -80,7 +80,7 @@ fn get_runtime_flag_profile() -> runtime_profile::RuntimeFlagProfile {
 /// Returns the cold-start span report collected since process start.
 ///
 /// Call once at the end of frontend initialisation to surface C0–C4 timing
-/// data in the session telemetry report. The call is cheap: it clones a small
+/// data in the local dev log. The call is cheap: it clones a small
 /// Vec that was written only during startup.
 #[tauri::command]
 fn get_cold_start_report() -> cold_start::ColdStartReport {
@@ -485,11 +485,6 @@ pub fn run() {
             app.manage(Arc::new(Mutex::new(native_audio::NativeAudioClock::new())));
             app.manage(Arc::new(commands::voiceover::VoiceoverRecorderState::new()));
 
-            // Phase 5: Session-scoped rendering performance telemetry.
-            // Registered early so it's accessible from all commands, including
-            // those that run before the GPU context is initialized.
-            app.manage(Arc::new(wgpu_compositor::SessionTelemetryCollector::new()));
-
             // Initialize MediaPipe AI tracking state
             app.manage(commands::ai::init_ai_state());
 
@@ -723,10 +718,7 @@ pub fn run() {
             get_runtime_flag_profile,
             probe_native_surface,
             resize_native_surface,
-            // ── Phase 5: Session performance telemetry ──────────────────────
-            get_session_telemetry,
             get_windows_video_path_telemetry,
-            reset_session_telemetry,
             mark_engine_telemetry_closing,
             quiesce_engine_telemetry,
             hide_native_surface,
@@ -894,7 +886,6 @@ pub fn run() {
             // Box::new(invoke_handler)).
             crate::commands::debug::force_dxgi_latch,
             crate::commands::debug::reset_dxgi_latch,
-            crate::commands::debug::set_native_scrub_experiment_context,
             #[cfg(debug_assertions)]
             crate::commands::debug::capture_preview_frame,
             // ── Dev-only tracing logger (compiled out in release) ──────────

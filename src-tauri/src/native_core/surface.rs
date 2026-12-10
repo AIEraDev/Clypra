@@ -359,6 +359,10 @@ mod tests {
             width_physical: 100,
             height_physical: 100,
             device_pixel_ratio: 0.0,
+            viewport_crop_x: None,
+            viewport_crop_y: None,
+            viewport_crop_w: None,
+            viewport_crop_h: None,
         };
         assert!(geometry.validate().is_err());
     }

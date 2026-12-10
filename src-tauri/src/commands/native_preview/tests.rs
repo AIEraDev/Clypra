@@ -231,18 +231,18 @@ fn lookahead_content_key_tracks_stream_topology_not_playback_time() {
     let different_stream = vec![layer(30, "/media/second.mp4")];
 
     assert_eq!(
-        lookahead_content_key("revision-1", &at_start),
-        lookahead_content_key("revision-1", &later_in_same_stream),
+        lookahead_content_key("revision-1", &at_start, &[]),
+        lookahead_content_key("revision-1", &later_in_same_stream, &[]),
         "advancing source time must not restart lookahead"
     );
     assert_ne!(
-        lookahead_content_key("revision-1", &later_in_same_stream),
-        lookahead_content_key("revision-1", &different_stream),
+        lookahead_content_key("revision-1", &later_in_same_stream, &[]),
+        lookahead_content_key("revision-1", &different_stream, &[]),
         "a changed source stream must invalidate stale lookahead"
     );
     assert_ne!(
-        lookahead_content_key("revision-2", &later_in_same_stream),
-        lookahead_content_key("revision-1", &later_in_same_stream),
+        lookahead_content_key("revision-2", &later_in_same_stream, &[]),
+        lookahead_content_key("revision-1", &later_in_same_stream, &[]),
         "a project revision change must invalidate stale lookahead"
     );
 }
@@ -1012,7 +1012,8 @@ fn queue_observe_frame_index_snaps_backward_on_regression() {
 #[test]
 fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolution() {
     use crate::native_core::contracts::{
-        ColorPolicy, FrameRequest, FrameTime, ProjectSnapshot, QualityTier, RasterLayerSnapshot,
+        ColorPolicy, EffectPackSnapshot, FrameRequest, FrameTime, ProjectSnapshot, QualityTier,
+        RasterLayerSnapshot,
         DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
     };
 
@@ -1049,6 +1050,16 @@ fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolu
             }],
             text_layers: vec![],
             effect_layers: vec![],
+            effect_packs: vec![EffectPackSnapshot {
+                layer_id: "video-layer".to_string(),
+                id: "pixel-dissolve".to_string(),
+                wgsl: "fn effect() {}".to_string(),
+                sha256: "sha256".to_string(),
+                time: 1.0,
+                duration: 2.0,
+                progress: 0.5,
+                params: vec![1.0, 0.5, 24.0],
+            }],
             transition: None,
         },
         output_width: 320,
@@ -1071,6 +1082,8 @@ fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolu
     assert_eq!(legacy.canvas_width, 320);
     assert_eq!(legacy.canvas_height, 180);
     assert_eq!(legacy.raster_layers.len(), 1);
+    assert_eq!(legacy.effect_packs[0].layer_id, "video-layer");
+    assert_eq!(legacy.effect_packs[0].params, vec![1.0, 0.5, 24.0]);
 
     let raster = &legacy.raster_layers[0];
     // Raw texture pixel dimensions are preserved for GPU upload
@@ -1151,6 +1164,7 @@ fn test_cly_bug_010_video_crop_margins_preserved_in_request_conversion() {
             raster_layers: vec![],
             text_layers: vec![],
             effect_layers: vec![],
+            effect_packs: vec![],
             transition: None,
         },
         output_width: 1920,

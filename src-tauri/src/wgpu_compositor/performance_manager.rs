@@ -41,7 +41,6 @@ use crate::wgpu_compositor::frame_scheduler::{
     FrameKey, FrameScheduler, FrameTicket, SchedulerError,
 };
 use crate::wgpu_compositor::frame_telemetry::{FrameTelemetry, FrameTelemetryRing, ResourceBudget};
-use crate::wgpu_compositor::session_telemetry::{SessionSnapshot, SessionTelemetryCollector};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::Instant;
@@ -185,30 +184,12 @@ pub struct PerformanceManager {
     policy: Arc<Mutex<PolicyState>>,
     config: PerformanceConfig,
     last_policy_eval: Arc<Mutex<Instant>>,
-    /// Session-scoped aggregator — NOT cleared by `reset()`.
-    /// Use `reset_session()` to start a new per-project accumulation.
-    session: SessionTelemetryCollector,
 }
 
 impl PerformanceManager {
     /// Create a new `PerformanceManager` wrapping the given scheduler.
     ///
-    /// Optionally pass an existing [`SessionTelemetryCollector`] so the
-    /// same session instance is shared across Tauri state and this manager.
-    /// If `None`, a fresh collector is created.
     pub fn new(scheduler: FrameScheduler, config: PerformanceConfig) -> Self {
-        Self::with_session(scheduler, config, SessionTelemetryCollector::new())
-    }
-
-    /// Construct with an externally owned session collector.
-    ///
-    /// Use this when you need to hand the same `SessionTelemetryCollector` to
-    /// both Tauri state (for `get_session_telemetry`) and this manager.
-    pub fn with_session(
-        scheduler: FrameScheduler,
-        config: PerformanceConfig,
-        session: SessionTelemetryCollector,
-    ) -> Self {
         let capacity = config.telemetry_capacity;
         Self {
             scheduler,
@@ -216,18 +197,7 @@ impl PerformanceManager {
             policy: Arc::new(Mutex::new(PolicyState::default())),
             config,
             last_policy_eval: Arc::new(Mutex::new(Instant::now())),
-            session,
         }
-    }
-
-    /// Borrow the session collector for Tauri state registration or diagnostics.
-    pub fn session_collector(&self) -> &SessionTelemetryCollector {
-        &self.session
-    }
-
-    /// Return a [`SessionSnapshot`] from the session-level aggregator.
-    pub fn session_snapshot(&self) -> SessionSnapshot {
-        self.session.snapshot()
     }
 
     /// Return point-in-time cache statistics from the underlying scheduler.
@@ -335,14 +305,11 @@ impl PerformanceManager {
         // Stamp the sample with the current instant for time-windowed metrics.
         telemetry.recorded_at = Some(Instant::now());
 
-        // Push to the rolling ring (drives PolicyState) and the session
-        // aggregator (drives lifetime statistics).
+        // Push to the rolling ring; it drives the scheduling policy.
         {
             let mut ring = self.telemetry.lock();
             ring.push(telemetry.clone());
         }
-        self.session.push(&telemetry);
-
         // Throttled policy evaluation — at most once per eval_interval.
         let should_eval = {
             let now = Instant::now();
@@ -407,14 +374,6 @@ impl PerformanceManager {
         self.scheduler.reset();
     }
 
-    /// Reset session-level statistics (e.g. on project open).
-    ///
-    /// Unlike [`reset`], this clears the [`SessionTelemetryCollector`] and
-    /// restarts the session clock. The rolling ring and policy are not touched.
-    pub fn reset_session(&self) {
-        self.session.reset_session();
-    }
-
     // -----------------------------------------------------------------------
     // evaluate_policy — internal
     // -----------------------------------------------------------------------
@@ -444,15 +403,10 @@ impl PerformanceManager {
         // Between recovery_threshold and pause_threshold → maintain current state.
 
         // Record policy change events in the session aggregator.
-        let bg_after = policy.background_paused;
-        let it_after = policy.interactive_throttled;
         drop(policy);
 
         // Only count state *transitions* into the throttled/paused state.
-        if bg_after && !bg_before || it_after && !it_before {
-            self.session
-                .record_policy_event(bg_after && !bg_before, it_after && !it_before);
-        }
+        let _ = (bg_before, it_before);
     }
 }
 

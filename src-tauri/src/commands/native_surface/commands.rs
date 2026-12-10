@@ -98,6 +98,40 @@ pub async fn resize_native_surface(
     result
 }
 
+/// Reset the retained preview surface without dropping wgpu resources from a
+/// Tokio worker. Resources are detached under the runtime mutex, then both the
+/// Surface and its native window are destroyed on the Tauri UI thread.
+pub(crate) async fn reset_native_surface_on_ui_thread(
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    let runtime = app
+        .try_state::<Arc<Mutex<NativeSurfaceRuntime>>>()
+        .ok_or_else(|| "Native surface runtime is not initialized".to_string())?
+        .inner()
+        .clone();
+    let (surface, surface_window) = runtime
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take_for_ui_reset();
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window is not initialized".to_string())?;
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .run_on_main_thread(move || {
+            drop(surface);
+            if let Some(surface_window) = surface_window {
+                let _ = surface_window.hide();
+                let _ = surface_window.close();
+            }
+            let _ = sender.send(());
+        })
+        .map_err(|error| format!("Unable to schedule native surface reset: {error}"))?;
+    receiver
+        .await
+        .map_err(|_| "Native surface reset was cancelled".to_string())
+}
+
 /// Hide the child surface while the native compositor owns the preview.
 /// This is a state transition, not destruction: the configured surface and
 /// swapchain remain available for the next native playback frame.

@@ -61,7 +61,7 @@ const DEFAULT_FILTER_CATEGORIES = [
 export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] =
-    useState<FilterCategory>("essentials");
+    useState<FilterCategory>("cinematic");
   const [categories, setCategories] = useState(DEFAULT_FILTER_CATEGORIES);
   const [filters, setFilters] = useState<FilterAsset[]>([]);
   const [loading, setLoading] = useState(false);
@@ -79,7 +79,11 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     void FiltersApi.getCategories()
       .then((data) => {
         if (data.length > 0) {
-          setCategories(data.map((c) => ({ id: c.id, name: c.name })));
+          const next = data.map((c) => ({ id: c.id, name: c.name }));
+          setCategories(next);
+          setActiveCategory((prev) =>
+            next.some((c) => c.id === prev) ? prev : next[0].id,
+          );
         }
       })
       .catch(() => {

@@ -46,7 +46,6 @@ pub struct NativePreviewPerformanceReport {
     pub gpu: Option<NativeGpuRuntimeStatus>,
     pub audio: Option<crate::native_audio::NativeAudioStatus>,
     pub preview: Option<NativeFrameServiceStats>,
-    pub session: crate::wgpu_compositor::SessionSnapshot,
     /// Per-interaction p95 diagnosis. This is an evidence summary, not an
     /// automated policy change: it tells the maintainer which phase to pursue.
     pub stage_diagnoses: Vec<NativePreviewStageDiagnosis>,
@@ -301,7 +300,6 @@ pub(crate) fn diagnose_mode_stats(mode: &ModeStats) -> Option<NativePreviewStage
 pub async fn get_native_preview_performance_report(
     app: tauri::AppHandle,
 ) -> Result<NativePreviewPerformanceReport, String> {
-    use crate::wgpu_compositor::SessionTelemetryCollector;
 
     let gpu = app
         .try_state::<Arc<std::sync::Mutex<NativeGpuRuntimeStatus>>>()
@@ -326,11 +324,6 @@ pub async fn get_native_preview_performance_report(
                 .collect()
         })
         .unwrap_or_default();
-
-    let session = app
-        .try_state::<Arc<SessionTelemetryCollector>>()
-        .map(|state| state.snapshot())
-        .unwrap_or_else(|| SessionTelemetryCollector::new().snapshot());
 
     let lifecycle = app
         .try_state::<Arc<std::sync::Mutex<crate::commands::native_playback::NativePlaybackRuntime>>>()
@@ -379,7 +372,6 @@ pub async fn get_native_preview_performance_report(
         gpu,
         audio,
         preview,
-        session,
         stage_diagnoses,
         push_bridge: app
             .try_state::<Arc<NativePlaybackPushRuntime>>()

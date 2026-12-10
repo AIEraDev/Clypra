@@ -174,7 +174,7 @@ export class EditorFeatureTelemetry {
   }
 
   /**
-   * Records a structured diagnostic run output into session telemetry.
+   * Records a structured diagnostic run output into the local dev log.
    * Flushes the entry to the on-disk NDJSON file immediately so it is persisted
    * regardless of how the session terminates.
    */

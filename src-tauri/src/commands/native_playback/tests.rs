@@ -126,6 +126,7 @@ mod tests {
             mode: Some("playback".to_string()),
             is_scrubbing: false,
             scrub_direction: None,
+            effect_packs: None,
             video_layers: Vec::new(),
             raster_layers: Vec::new(),
             text_layers: Vec::new(),
@@ -275,6 +276,7 @@ mod tests {
                     effect: None,
                 }],
                 effect_layers: Vec::new(),
+                effect_packs: Vec::new(),
                 transition: None,
             },
         }

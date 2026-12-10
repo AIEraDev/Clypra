@@ -1047,7 +1047,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clypra"
-version = "1.9.1"
+version = "1.9.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1069,6 +1069,7 @@ dependencies = [
  "md5",
  "memmap2",
  "metal 0.31.0",
+ "naga",
  "ndarray",
  "objc2",
  "once_cell",

@@ -34,6 +34,9 @@ mod wgpu_compositor {
         include!("../../../src-tauri/src/wgpu_compositor/adapter_selector.rs");
     }
     pub use crate::scoped_dxgi_latch;
+    pub mod effect_pack_pipeline {
+        include!("../../../src-tauri/src/wgpu_compositor/effect_pack_pipeline.rs");
+    }
     pub mod multi_track_composer {
         include!("../../../src-tauri/src/wgpu_compositor/multi_track_composer.rs");
     }

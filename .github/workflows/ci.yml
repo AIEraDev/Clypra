@@ -145,7 +145,7 @@ jobs:
             libasound2-dev zlib1g-dev \
             libvulkan1 mesa-vulkan-drivers vulkan-tools \
             libgl1-mesa-dri libegl1-mesa-dev \
-            curl wget file
+            curl wget file ffmpeg
 
       - name: Cache Static FFmpeg (Linux)
         id: cache-ffmpeg-linux
