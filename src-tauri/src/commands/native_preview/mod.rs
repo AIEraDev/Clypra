@@ -2357,7 +2357,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
     let _effect_pack_counts = apply_effect_packs_to_source_textures(
         &gpu.device,
         &gpu.queue,
-        &compositor,
+        compositor,
         wgpu::TextureFormat::Rgba8UnormSrgb,
         &request,
         &mut textures,
@@ -5538,7 +5538,7 @@ pub(crate) async fn present_native_frame_internal(
     let _effect_pack_counts = apply_effect_packs_to_source_textures(
         &gpu.device,
         &gpu.queue,
-        &compositor,
+        compositor,
         target_format,
         &legacy_request,
         &mut textures,

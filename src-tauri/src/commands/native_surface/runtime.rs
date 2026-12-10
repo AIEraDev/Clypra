@@ -80,9 +80,8 @@ impl NativeSurfaceRuntime {
                 surface.configure(device, &configuration);
                 surface
                     .get_current_texture()
-                    .map(|texture| {
+                    .inspect(|_| {
                         self.output_in_flight.store(true, Ordering::Release);
-                        texture
                     })
                     .map_err(|error| format!("Native surface recovery failed: {error}"))
             }

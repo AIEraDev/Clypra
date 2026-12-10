@@ -227,9 +227,9 @@ fn apply_env_override() {
 pub fn init(app_data_dir: PathBuf) {
     let _ = APP_DATA_DIR.set(app_data_dir.clone());
     if cfg!(debug_assertions) {
-        for idx in 0..NUM_CATEGORIES {
+        for (idx, level) in CATEGORY_LEVELS.iter().enumerate().take(NUM_CATEGORIES) {
             if let Some(cat) = DevLogCategory::from_u8(idx as u8) {
-                CATEGORY_LEVELS[idx].store(cat.default_level() as u8, Ordering::Relaxed);
+                level.store(cat.default_level() as u8, Ordering::Relaxed);
             }
         }
     }
