@@ -68,6 +68,8 @@ pub struct NativeProjectVideoLayer {
 #[serde(rename_all = "camelCase")]
 pub struct NativeProjectRasterLayer {
     #[serde(default)]
+    pub layer_id: String,
+    #[serde(default)]
     pub asset_id: String,
     #[serde(default)]
     pub rgba: Option<Vec<u8>>,
@@ -171,6 +173,8 @@ pub type EffectLayer = NativeProjectEffectLayer;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeEffectPackSpec {
+    #[serde(default)]
+    pub layer_id: String,
     pub id: String,
     pub wgsl: String,
     pub sha256: String,
@@ -566,6 +570,7 @@ pub fn to_video_project_request(
         .raster_layers
         .iter()
         .map(|layer| NativeProjectRasterLayer {
+            layer_id: layer.layer_id.clone().unwrap_or_default(),
             asset_id: layer.asset_id.clone(),
             rgba: layer.rgba.clone(),
             width: layer.width,
@@ -625,6 +630,21 @@ pub fn to_video_project_request(
             }),
         })
         .collect();
+    let effect_packs = request
+        .project
+        .effect_packs
+        .iter()
+        .map(|pack| NativeEffectPackSpec {
+            layer_id: pack.layer_id.clone(),
+            id: pack.id.clone(),
+            wgsl: pack.wgsl.clone(),
+            sha256: pack.sha256.clone(),
+            time: pack.time,
+            duration: pack.duration,
+            progress: pack.progress,
+            params: pack.params.clone(),
+        })
+        .collect();
 
     Ok(NativeVideoProjectFrameRequest {
         request_id: request.request_id.clone(),
@@ -635,7 +655,7 @@ pub fn to_video_project_request(
         raster_layers,
         text_layers,
         effect_layers,
-        effect_packs: Vec::new(),
+        effect_packs,
         transition: request.project.transition.clone(),
         quality: request.quality,
         mode: request.mode.clone(),

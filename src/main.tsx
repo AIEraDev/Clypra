@@ -43,7 +43,6 @@ import "@clypra/ui-color-picker/styles.css";
 import { initSettings } from "./store/settingsStore";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { crashReporter } from "@/core/telemetry";
-import { perfLogService } from "@/services/perfLogService";
 import { primeAppVersion } from "@/lib/app/appVersion";
 
 // Ensure settings (theme, font, etc) are initialized immediately
@@ -54,8 +53,7 @@ if (typeof __DEVLOG__ !== "undefined" && __DEVLOG__) {
   void import("@/lib/devLog").then((m) => m.initDevLog());
 }
 
-// Prime the app-version cache as early as possible so all services that read
-// it synchronously (telemetryCollector, perfLogService) see a real value.
+// Prime the app-version cache as early as possible for diagnostics and reports.
 void primeAppVersion();
 
 // ── Global crash interceptors ─────────────────────────────────────────────────
@@ -115,24 +113,6 @@ window.addEventListener(
     });
   },
   { capture: true, passive: false },
-);
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ── Perf-log visibility flush ──────────────────────────────────────────────────
-// Best-effort: when the window is hidden (task switch, OS sleep, backgrounded
-// web view) flush the in-memory queue to disk so data is not lost if the
-// process is killed by the OS.
-// We do NOT close+upload here because the user may come back — the session
-// stays open so the proper close path (App.tsx requestAppClose) can upload
-// the complete file. closeAndUpload() is only called from App.tsx exit paths.
-document.addEventListener(
-  "visibilitychange",
-  () => {
-    if (document.visibilityState === "hidden") {
-      void perfLogService.flushToDisk();
-    }
-  },
-  { passive: true },
 );
 // ─────────────────────────────────────────────────────────────────────────────
 

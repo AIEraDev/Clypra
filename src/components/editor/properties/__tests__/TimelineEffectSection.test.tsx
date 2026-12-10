@@ -42,7 +42,9 @@ describe("TimelineEffectSection", () => {
       />,
     );
 
-    const intensityInput = screen.getByRole("spinbutton");
+    const intensityInput = screen.getByRole("spinbutton", {
+      name: "Effect Intensity",
+    });
     expect((intensityInput as HTMLInputElement).value).toBe("80");
 
     fireEvent.change(intensityInput, { target: { value: "35" } });

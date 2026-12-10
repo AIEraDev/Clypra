@@ -1,7 +1,7 @@
 # Effect Packs v1 — Architecture & Design Document
 
-> **Status:** Phase A Design (no code written yet; awaiting approval).
-> **Branch:** `feat/effect-packs` (branched from `master` at `f1ba8f93`).
+> **Status:** Native preview/export wiring implemented for the v1 pilot.
+> **Branch:** `feat/pixel-dissolve-only`.
 
 ---
 
@@ -78,6 +78,19 @@ plus optional pure helper functions.
   - `params: [[f32; 4]; 4]`
 - Compiled once per unique `shaderSha256` and cached in `HashMap<String, CachedPackPipeline>`.
 - Invoked inside `MultiTrackCompositor` for both preview and export, ensuring 1:1 visual parity.
+
+### c.1) Per-media-layer semantics
+
+An active pack is attached to each video or still-image media layer whose
+timeline interval overlaps the effect clip. The pass runs on that source
+texture before scene composition, so text, stickers, and other overlay/effect
+layers are not modified. This is intentionally not an adjustment layer:
+“apply this pack to every media layer underneath” remains a known limitation
+and a future option.
+
+Filmstrip and project-thumbnail renders intentionally use the source frame
+without effect packs. This keeps browsing thumbnails stable and inexpensive;
+the preview and export request paths remain pack-aware.
 
 ### d) Safety & Verification Gates
 1. **Admin-only uploads**: `requireAdmin(c)` on all catalog `/upload`, `/publish`, `/unpublish`.

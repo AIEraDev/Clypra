@@ -106,7 +106,7 @@ export function scopeForPerfKind(kind: string): PerfScope {
   ) {
     return "engine.native";
   }
-  if (kind === "native-sync" || kind === "native-session-telemetry") {
+  if (kind === "native-sync") {
     return "engine.native";
   }
   if (kind === "windows-video-path") return "native.windows.video";

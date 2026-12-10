@@ -601,6 +601,28 @@ pub struct EffectLayerSnapshot {
     pub transform: Option<Transform2D>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectPackSnapshot {
+    #[serde(default)]
+    pub layer_id: String,
+    pub id: String,
+    pub wgsl: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub time: f32,
+    #[serde(default = "default_one_f32")]
+    pub duration: f32,
+    #[serde(default)]
+    pub progress: f32,
+    #[serde(default)]
+    pub params: Vec<f32>,
+}
+
+fn default_one_f32() -> f32 {
+    1.0
+}
+
 impl EffectLayerSnapshot {
     pub fn effective_x(&self) -> f32 {
         self.transform.as_ref().map(|t| t.tx).unwrap_or(self.x)
@@ -889,6 +911,8 @@ pub struct ProjectSnapshot {
     #[serde(default)]
     pub effect_layers: Vec<EffectLayerSnapshot>,
     #[serde(default)]
+    pub effect_packs: Vec<EffectPackSnapshot>,
+    #[serde(default)]
     pub transition: Option<TransitionSnapshot>,
 }
 
@@ -1052,6 +1076,8 @@ pub struct NativePlaybackFrameDemand {
     pub is_scrubbing: bool,
     #[serde(default)]
     pub scrub_direction: Option<NativeScrubDirection>,
+    #[serde(default)]
+    pub effect_packs: Option<Vec<EffectPackSnapshot>>,
     #[serde(default)]
     pub video_layers: Vec<NativePlaybackVideoLayerUpdate>,
     #[serde(default)]
@@ -2018,6 +2044,7 @@ mod tests {
                 raster_layers: vec![],
                 text_layers: vec![],
                 effect_layers: vec![],
+                effect_packs: vec![],
             },
             output_width: 1920,
             output_height: 1080,
@@ -2136,6 +2163,29 @@ mod tests {
         let mut fourth = third.clone();
         fourth.project.raster_layers[0].rgba = Some(vec![0, 255, 0, 255]);
         assert_eq!(third.cache_key().unwrap(), fourth.cache_key().unwrap());
+    }
+
+    #[test]
+    fn request_cache_key_includes_effect_pack_layer_hash_params_and_local_time() {
+        let first = request();
+        let mut second = first.clone();
+        second.project.effect_packs.push(EffectPackSnapshot {
+            layer_id: "layer-1".to_string(),
+            id: "pixel-dissolve".to_string(),
+            wgsl: "fn effect() {}".to_string(),
+            sha256: "sha-a".to_string(),
+            time: 0.25,
+            duration: 2.0,
+            progress: 0.5,
+            params: vec![1.0, 0.5, 24.0],
+        });
+        assert_ne!(first.cache_key().unwrap(), second.cache_key().unwrap());
+
+        let mut edited = second.clone();
+        edited.project.effect_packs[0].sha256 = "sha-b".to_string();
+        edited.project.effect_packs[0].params[0] = 0.5;
+        edited.project.effect_packs[0].time = 0.5;
+        assert_ne!(second.cache_key().unwrap(), edited.cache_key().unwrap());
     }
 
     #[test]

@@ -107,7 +107,10 @@ describe("Text Bubble Performance & Telemetry Tracking", () => {
   });
 
   it("measures bubble property update interaction latency and captures attribution", () => {
-    (telemetryCollector as any).queue = [];
+    const interactionSpy = vi.spyOn(
+      telemetryCollector,
+      "recordTextInteraction",
+    );
 
     // Simulate an interaction: applying a Torn Paper bubble preset
     const durationMs = 8.5; // 8.5ms input-to-commit duration
@@ -137,22 +140,23 @@ describe("Text Bubble Performance & Telemetry Tracking", () => {
       },
     });
 
-    expect(telemetryCollector.getQueueLength()).toBeGreaterThanOrEqual(1);
-    const event = (telemetryCollector as any).queue[(telemetryCollector as any).queue.length - 1];
-    const capturedMetrics = event.textMetrics;
+    expect(interactionSpy).toHaveBeenCalledTimes(1);
+    const [capturedMetrics] = interactionSpy.mock.calls[0];
 
     expect(capturedMetrics).toBeDefined();
     expect(capturedMetrics?.kind).toBe("bubble");
     expect(capturedMetrics?.property).toBe("bubble");
     expect(capturedMetrics?.operation).toBe("property-edit");
-    expect(capturedMetrics?.interactionDurationUs).toBe(8500); // 8.5ms in microseconds
+    expect(capturedMetrics?.durationUs).toBe(8500); // 8.5ms in microseconds
     expect(capturedMetrics?.inputToPreviewUs).toBe(12200); // 12.2ms in microseconds
     expect(capturedMetrics?.stageCoverage).toBe("complete");
-    expect(capturedMetrics?.unattributedTimeUs).toBe(0);
+    expect(capturedMetrics?.unattributedTimeUs).toBeUndefined();
 
-    // Verify stage timing percentiles
-    expect(capturedMetrics?.interactionStagePercentiles?.rasterUs?.p50).toBe(4800);
-    expect(capturedMetrics?.interactionStagePercentiles?.transferUs?.p50).toBe(2500);
+    // Verify stage timing inputs before the collector writes the dev log.
+    expect(capturedMetrics?.stageTimings?.rasterUs).toBe(4800);
+    expect(capturedMetrics?.stageTimings?.transferUs).toBe(2500);
+
+    interactionSpy.mockRestore();
   });
 
   it("confirms cache hit tracking and high throughput for steady-state bubbles", () => {

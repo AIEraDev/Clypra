@@ -4,13 +4,12 @@
  * Responsibilities:
  * - Collects real-time runtime frame render timings, seek latencies, and fallback events.
  * - Samples adaptively (100% on dropped frames/anomalies, 1% on smooth frames) to keep overhead near 0%.
- * - Routes all events to perfLogService for file-based accumulation. The completed session file
- *   is uploaded as a single payload at session close instead of hundreds of per-rollup API calls.
+ * - Routes bounded diagnostic metadata to the local dev-log pipeline only.
  * - Strict Zero PII: Zero video frames, media assets, project titles, or user identities are ever collected.
  */
 
-import { getApiBaseUrl, getApiHeaders } from "@/lib/api/apiUtils";
-import { perfLogService, type PerfLogKind } from "@/services/perfLogService";
+import { perfLogService } from "@/services/perfLogService";
+import { dlog } from "@/lib/devLog";
 import { getAppVersionSync } from "@/lib/app/appVersion";
 import type { WorkerPerfRollup } from "@/core/monitoring/WorkerPerfCollector";
 
@@ -54,107 +53,18 @@ export interface TelemetryHardwareContext {
   hashedInstallId?: string;
 }
 
-const INSTALL_ID_STORAGE_KEY = "clypra:telemetry:install_id";
-const TELEMETRY_CONSENT_KEY = "clypra.telemetryConsentWithInstallId";
-let cachedHashedInstallId: string | null = null;
-
-/**
- * Returns a stable, pseudonymous installation identifier for install-level deduplication.
- * Guarantees zero PII or machine hardware identifiers are transmitted.
- * Only attaches persistent identifier if the user has explicitly consented to
- * diagnostics with installation-level deduplication; otherwise returns undefined (omits field).
- */
-export function getOrCreateAnonymousInstallId(): string | undefined {
-  if (cachedHashedInstallId) return cachedHashedInstallId;
-
-  if (typeof localStorage === "undefined") {
-    return undefined;
-  }
-
-  try {
-    const hasConsented = localStorage.getItem(TELEMETRY_CONSENT_KEY) === "true";
-    if (!hasConsented) {
-      return undefined;
-    }
-
-    let rawId = localStorage.getItem(INSTALL_ID_STORAGE_KEY);
-    if (!rawId) {
-      const uuid =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      rawId = `inst-${uuid}`;
-      localStorage.setItem(INSTALL_ID_STORAGE_KEY, rawId);
-    }
-    cachedHashedInstallId = rawId;
-    return cachedHashedInstallId;
-  } catch {
-    return undefined;
-  }
+/** Persistent install identifiers are intentionally unsupported. */
+export function getOrCreateAnonymousInstallId(): undefined {
+  return undefined;
 }
-
-/** Backward compatibility alias for getOrCreateAnonymousInstallId */
 export const getOrCreateHashedInstallId = getOrCreateAnonymousInstallId;
-
-/**
- * Marks explicit consent to anonymous installation-level deduplication.
- */
-export function setAnonymousInstallConsent(consented: boolean): void {
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(TELEMETRY_CONSENT_KEY, String(consented));
-      if (!consented) {
-        deleteAnonymousInstallId();
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }
-}
-
-/** Backward compatibility alias */
+export function setAnonymousInstallConsent(_consented: boolean): void {}
 export const setHashedInstallConsent = setAnonymousInstallConsent;
-
-/**
- * Resets the pseudonymous installation identifier (generates a new one).
- *
- * IMPORTANT — UI copy must say: "stops linking future sessions to past ones".
- * Deleting the local ID does NOT delete server-side rows already stored.
- * Those rows contain a server-side HMAC of the old ID, not the raw value,
- * so they cannot be correlated with new sessions even by a server operator.
- *
- * Complies with privacy/GDPR requirements allowing users to unlink their install history.
- */
-export function resetAnonymousInstallId(): string | undefined {
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.removeItem(INSTALL_ID_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-  cachedHashedInstallId = null;
-  return getOrCreateAnonymousInstallId();
+export function resetAnonymousInstallId(): undefined {
+  return undefined;
 }
-
-/** Backward compatibility alias */
 export const resetHashedInstallId = resetAnonymousInstallId;
-
-/**
- * Deletes the installation identifier entirely (omits field in future telemetry).
- */
-export function deleteAnonymousInstallId(): void {
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.removeItem(INSTALL_ID_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-  cachedHashedInstallId = null;
-}
-
-/** Backward compatibility alias */
+export function deleteAnonymousInstallId(): void {}
 export const deleteHashedInstallId = deleteAnonymousInstallId;
 
 /**
@@ -996,16 +906,6 @@ export interface TelemetryTextInteractionInput {
   layoutHeight?: number;
 }
 
-// @deprecated DEFAULT_API_INGEST_URL — the batch ingest endpoint has been
-// replaced by the single-file session upload (POST /telemetry/ingest/session).
-// This constant is retained only as a tombstone comment; it is no longer used.
-// delete this constant when /telemetry/ingest/batch is removed from the API.
-// const DEFAULT_API_INGEST_URL = `${getApiBaseUrl()}/performance/telemetry/ingest/batch`;
-const MAX_QUEUE_SIZE = 100;
-// @deprecated MAX_OFFLINE_BATCHES — offline localStorage queue is no longer
-// used. Batches are accumulated locally in the NDJSON session file instead.
-// delete when saveToOfflineStorage / drainOfflineQueue are removed.
-// const MAX_OFFLINE_BATCHES = 50;
 const FLUSH_INTERVAL_MS = 15000;
 const NOMINAL_SAMPLE_RATE = 0.01; // 1% sample rate for smooth 60fps frames
 const ROLLUP_WINDOW_MS = import.meta.env.DEV ? 5000 : 30000;
@@ -1025,36 +925,8 @@ const ANOMALY_QUOTA_WINDOW_MS = 60000;
 /** Minimum interval between intermediate superseded scrub drag events (max 2/sec). */
 const SCRUB_INTERACTION_MIN_INTERVAL_MS = 500;
 
-/**
- * Maps a TelemetryEvent to the PerfLogKind used by perfLogService.
- * This determines which "kind" label each line in the NDJSON file gets.
- */
-function resolvePerfLogKind(event: TelemetryEvent): PerfLogKind {
-  if (event.sourcePreviewDiagnostic) return "media-preview-diagnostic";
-  if (event.fallbackEvent?.triggered) return "fallback-event";
-  if (event.exportMetrics) return "export-span";
-  if (event.aiMetrics) return "ai-inference";
-  if (event.audioMetrics) return "audio-snapshot";
-  if (event.textMetrics) return "text-rollup";
-  if (event.stickerMetrics) return "sticker-rollup";
-  if (event.compositionMetrics) return "composition-rollup";
-  if (event.workerMetrics) return "worker-rollup";
-  if (
-    event.workload.mode === "seek-cold" ||
-    event.workload.mode === "seek-warm"
-  )
-    return "seek-span";
-  if (event.workload.isSessionRollup) return "frontend-rollup";
-  return "frontend-rollup";
-}
-
 export interface TelemetryTransportStatus {
-  /**
-   * @deprecated The batch ingest endpoint has been replaced by the session
-   * file upload. This field is retained for the `__CLYPRA_PERF_TELEMETRY__`
-   * debug inspector so existing tooling does not break, but will always read
-   * "session-file" to signal the new routing.
-   */
+  /** Compatibility status; frontend diagnostics have no transport. */
   endpoint: string;
   pendingEvents: number;
   lastBatchId: string | null;
@@ -1910,8 +1782,7 @@ class TelemetryCollector {
   };
   private lastScrubInteractionMs: number = -Infinity;
   private transportStatus: TelemetryTransportStatus = {
-    // Batch endpoint is gone — all data flows through perfLogService session file.
-    endpoint: "session-file",
+    endpoint: "dev-log",
     pendingEvents: 0,
     lastBatchId: null,
     lastBatchEventCount: 0,
@@ -1924,37 +1795,6 @@ class TelemetryCollector {
   constructor() {
     if (typeof window !== "undefined") {
       this.initHardwareContext();
-      this.startFlushTimer();
-      window.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") {
-          this.flushRollupIfPending();
-          this.flushTextWindowsIfPending();
-          this.flushStickerWindowsIfPending();
-          this.flushCompositionWindowsIfPending(true);
-          this.flush();
-        }
-      });
-      // "online" listener removed — offline localStorage queue is no longer
-      // used. Session data is accumulated in the NDJSON file by perfLogService.
-
-      // Pull-based inspection is available in every environment for the
-      // current performance qualification period. It exposes transport state
-      // without reintroducing console logging into the render loop.
-      (
-        window as Window & {
-          __CLYPRA_PERF_TELEMETRY__?: {
-            getStatus: () => TelemetryTransportStatus;
-            flush: () => Promise<boolean>;
-          };
-        }
-      ).__CLYPRA_PERF_TELEMETRY__ = {
-        getStatus: () => this.getTransportStatus(),
-        flush: () => {
-          this.flushRollupIfPending();
-          this.flushTextWindowsIfPending();
-          return this.flush();
-        },
-      };
     }
   }
 
@@ -2302,8 +2142,6 @@ class TelemetryCollector {
       (/Laptop|Mobile/i.test(gpuModel ?? "") ||
         (/NVIDIA/i.test(gpuModel ?? "") && /Intel|Radeon/i.test(userAgent)));
 
-    const installId = getOrCreateHashedInstallId();
-
     this.cachedHardware = {
       osFamily,
       osVersion: "production",
@@ -2315,7 +2153,6 @@ class TelemetryCollector {
       graphicsBackend,
       displayDpr,
       isHybridGpu,
-      ...(installId ? { hashedInstallId: installId } : {}),
     };
 
     return this.cachedHardware;
@@ -4059,33 +3896,23 @@ class TelemetryCollector {
   }
 
   private enqueueEvent(event: TelemetryEvent): void {
-    if (this.queue.length >= MAX_QUEUE_SIZE) {
-      // Drop oldest to maintain strict upper memory bounds (< 2MB)
-      this.queue.shift();
-    }
-    this.queue.push(event);
-
-    // Route every event to the file-based session log.
-    // perfLogService batches and writes to disk; the completed file is uploaded
-    // as a single request at session close instead of per-rollup API calls.
-    perfLogService.enqueue({
-      kind: resolvePerfLogKind(event),
-      sessionId: event.sessionId ?? perfLogService.getSessionId() ?? "unknown",
-      timestampEpochMs: event.timestampMs,
-      payload: event,
+    // Frontend diagnostics are dev-log events only. Do not retain a
+    // session-sized queue or forward records to an upload/session sink.
+    dlog.info("general", "frontend.diagnostic_event", {
+      eventId: event.eventId,
+      measurementSource: event.measurementSource,
+      sampleKind: event.sampleKind,
+      subsystem: event.subsystem,
+      workloadMode: event.workload.mode,
     });
-
-    if (this.queue.length >= 30) {
-      this.flush();
-    }
   }
 
   private startFlushTimer(): void {
-    // Background polling timer retired in Phase 0; flush() runs on demand.
+    // Retained for source compatibility; dev logs are written without polling.
   }
 
   /**
-   * Flushes queued telemetry events asynchronously via non-blocking batch POST.
+   * Compatibility no-op: frontend diagnostics are written directly to dev logs.
    */
   public flush(): Promise<boolean> {
     if (this.flushInFlight) return this.flushInFlight;
@@ -4099,23 +3926,11 @@ class TelemetryCollector {
   }
 
   private async flushQueued(): Promise<boolean> {
-    // All events are forwarded to perfLogService.enqueue() inside enqueueEvent().
-    // The completed session file is uploaded as a single request at session close
-    // via perfLogService.closeAndUpload(), keeping the remote DB at one row per
-    // session instead of one row per rollup window.
-    // The queue is cleared here to stay within the MAX_QUEUE_SIZE memory bound.
     this.queue = [];
     return true;
   }
 
-  /**
-   * @deprecated MARKED FOR DELETION
-   * saveToOfflineStorage, drainOfflineQueue, and clearOfflineQueue are all
-   * dead code. The localStorage offline batch queue was the companion to the
-   * now-removed /telemetry/ingest/batch endpoint. Session data is accumulated
-   * in the NDJSON file by perfLogService and uploaded once at session close.
-   * Remove these three methods when the batch path is fully cleaned up.
-   */
+  /** Legacy compatibility methods. There is no offline telemetry queue. */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   private saveToOfflineStorage(_batch: {
     batchId: string;
@@ -4130,13 +3945,7 @@ class TelemetryCollector {
   }
 
   private clearOfflineQueue(): void {
-    // no-op — offline queue removed; kept to avoid breaking any call sites
-    // that haven't been updated yet.
-    try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem("clypra:telemetry:offline_queue");
-      }
-    } catch {}
+    // no-op — offline queue removed.
   }
 
   public dispose(): void {

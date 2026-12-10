@@ -46,7 +46,7 @@ pub mod native_core {
     pub use crate::cache::FrameCache;
     pub use crate::contracts::{
         BodyEffectSnapshot, ColorGradeSnapshot, ColorPolicy, DecodeCapabilityPolicy,
-        EffectLayerSnapshot, FramePacket, FrameRequest, FrameTime, NativeCoreError,
+        EffectLayerSnapshot, EffectPackSnapshot, FramePacket, FrameRequest, FrameTime, NativeCoreError,
         NativePlaybackFrameDemand, NativePlaybackRasterLayerUpdate, NativePlaybackTextLayerUpdate,
         NativePlaybackVideoLayerUpdate, NativeScrubDirection, PixelFormat, PlaybackClockStatus,
         PlaybackPlan, PlaybackState, ProjectSnapshot, QualityTier, RasterLayerSnapshot,
@@ -77,7 +77,7 @@ pub mod native_core {
 pub use cache::FrameCache;
 pub use contracts::{
     BodyEffectSnapshot, ColorGradeSnapshot, ColorPolicy, DecodeCapabilityPolicy,
-    EffectLayerSnapshot, FramePacket, FrameRequest, FrameTime, NativeCoreError,
+    EffectLayerSnapshot, EffectPackSnapshot, FramePacket, FrameRequest, FrameTime, NativeCoreError,
     NativePlaybackFrameDemand, NativePlaybackRasterLayerUpdate, NativePlaybackTextLayerUpdate,
     NativePlaybackVideoLayerUpdate, NativeScrubDirection, PixelFormat, PlaybackClockStatus,
     PlaybackPlan, PlaybackState, ProjectSnapshot, QualityTier, RasterLayerSnapshot,

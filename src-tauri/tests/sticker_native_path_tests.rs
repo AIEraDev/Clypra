@@ -115,6 +115,7 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
             }],
             text_layers: vec![],
             effect_layers: vec![],
+            effect_packs: vec![],
             transition: None,
         },
         output_width: 1080,

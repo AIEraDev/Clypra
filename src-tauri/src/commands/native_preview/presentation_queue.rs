@@ -183,6 +183,7 @@ pub(crate) fn aggregate_transfer_paths(paths: &[FrameTransferPath]) -> Option<Fr
     }
 }
 
+#[cfg(test)]
 fn frame_source_from_transfer_path(
     transfer_path: Option<FrameTransferPath>,
     width: u32,
@@ -245,8 +246,8 @@ pub(crate) fn record_native_surface_sample(
     transfer_path: Option<FrameTransferPath>,
     // Phase 3.1 Rust-clock-domain end-to-end timings.
     // `None` for dropped/stale frames that never reached the compositor.
-    command_entry_to_present_enqueue_us: Option<u64>,
-    frame_processing_us: Option<u64>,
+    _command_entry_to_present_enqueue_us: Option<u64>,
+    _frame_processing_us: Option<u64>,
 ) {
     let frame_path = transfer_path.unwrap_or(if stale {
         FrameTransferPath::Stale
@@ -263,49 +264,6 @@ pub(crate) fn record_native_surface_sample(
     let Ok(mut service) = service.try_lock() else {
         return;
     };
-    if let Some(session_collector) =
-        app.try_state::<Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-    {
-        // Map the request mode to WorkloadMode for per-workload percentile buckets.
-        let workload = match request.mode.as_deref() {
-            Some("playback") | Some("playback-lookahead") => {
-                crate::wgpu_compositor::WorkloadMode::Playback
-            }
-            Some("scrub") => crate::wgpu_compositor::WorkloadMode::Scrub,
-            Some("seek") => crate::wgpu_compositor::WorkloadMode::SeekWarm,
-            Some("frame-step") => crate::wgpu_compositor::WorkloadMode::FrameStep,
-            _ => crate::wgpu_compositor::WorkloadMode::PausedInteraction,
-        };
-        let source = frame_source_from_transfer_path(
-            Some(frame_path),
-            decode_timings.source_width.unwrap_or(0),
-            decode_timings.source_height.unwrap_or(0),
-        );
-        // Build a FrameOutputCorrelation if request_id is present.
-        let correlation = Some(crate::wgpu_compositor::FrameOutputCorrelation {
-            operation_id: request.request_id.clone(),
-            frame_sequence: format!("{}", request.frame_time.frame_index),
-            workload,
-        });
-        let frame_telemetry = crate::wgpu_compositor::FrameTelemetry {
-            decode_cpu_us: u64::from(decode_timings.decode_time_us),
-            upload_cpu_us: conversion_upload_us.unwrap_or(0),
-            render_submit_cpu_us: compose_us.unwrap_or(0),
-            present_cpu_us: submit_present_us.unwrap_or(0),
-            dropped,
-            deadline_miss: false,
-            source,
-            queue_wait_us: Some(scheduler_wait_us),
-            actor_wait_us: decode_timings.actor_wait_us,
-            texture_acquire_wait_us: surface_acquire_us,
-            command_entry_to_present_enqueue_us,
-            frame_processing_us,
-            correlation,
-            recorded_at: Some(Instant::now()),
-            ..crate::wgpu_compositor::FrameTelemetry::default()
-        };
-        session_collector.push(&frame_telemetry);
-    }
     let total_time_us = started_at.elapsed().as_micros().min(u32::MAX as u128) as u32;
     let decode_stage_us = decode_timings.actor_wait_us.unwrap_or_else(|| {
         u64::from(decode_timings.decode_time_us)

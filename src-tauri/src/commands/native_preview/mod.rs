@@ -2354,6 +2354,15 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         request.canvas_height,
         wgpu::TextureFormat::Rgba8UnormSrgb,
     );
+    let _effect_pack_counts = apply_effect_packs_to_source_textures(
+        &gpu.device,
+        &gpu.queue,
+        &compositor,
+        wgpu::TextureFormat::Rgba8UnormSrgb,
+        &request,
+        &mut textures,
+        &mut views,
+    );
     let mut specs = Vec::with_capacity(
         request.layers.len()
             + request.raster_layers.len()
@@ -2570,114 +2579,6 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                 )
                 .await?
         };
-    let rgba = if request.effect_packs.is_empty() {
-        rgba
-    } else {
-        let w = request.canvas_width.max(1);
-        let h = request.canvas_height.max(1);
-        let size = wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        };
-        let mut cur = rgba;
-        for pack in &request.effect_packs {
-            let src_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("NativeEffectPack Src"),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            let dst_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("NativeEffectPack Dst"),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            });
-            gpu.queue.write_texture(
-                src_tex.as_image_copy(),
-                &cur,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(w * 4),
-                    rows_per_image: Some(h),
-                },
-                size,
-            );
-            let mut p_arr = [[0.0f32; 4]; 4];
-            for (i, &val) in pack.params.iter().take(16).enumerate() {
-                p_arr[i / 4][i % 4] = val;
-            }
-            let uniforms = crate::wgpu_compositor::EffectPackUniforms {
-                time_duration_progress_aspect: [
-                    pack.time,
-                    pack.duration.max(0.001),
-                    pack.progress,
-                    w as f32 / h as f32,
-                ],
-                resolution_pad: [w as f32, h as f32, 0.0, 0.0],
-                params: p_arr,
-            };
-            let mut encoder =
-                gpu.device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("NativeEffectPack Encoder"),
-                    });
-            compositor.apply_effect_pack(
-                &gpu.device,
-                &gpu.queue,
-                &mut encoder,
-                &src_tex,
-                &dst_tex,
-                &pack.wgsl,
-                &pack.sha256,
-                &uniforms,
-            );
-            let aligned_bpr = ((w * 4 + 255) / 256) * 256;
-            let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("NativeEffectPack Readback"),
-                size: (aligned_bpr * h) as u64,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            encoder.copy_texture_to_buffer(
-                dst_tex.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &readback,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(aligned_bpr),
-                        rows_per_image: Some(h),
-                    },
-                },
-                size,
-            );
-            gpu.queue.submit(Some(encoder.finish()));
-            let slice = readback.slice(..);
-            slice.map_async(wgpu::MapMode::Read, |_| {});
-            gpu.device.poll(wgpu::Maintain::Wait);
-            let mapped = slice.get_mapped_range();
-            let mut next = Vec::with_capacity((w * h * 4) as usize);
-            for row in 0..h {
-                let start = (row * aligned_bpr) as usize;
-                next.extend_from_slice(&mapped[start..start + (w * 4) as usize]);
-            }
-            cur = next;
-        }
-        cur
-    };
     Ok((
         rgba,
         NativeRenderStageTimings {
@@ -3889,6 +3790,7 @@ fn trace_lookahead_scheduler_decision(
 fn lookahead_content_key(
     project_revision: &str,
     video_layers: &[crate::native_core::VideoLayerSnapshot],
+    effect_packs: &[crate::native_core::EffectPackSnapshot],
 ) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     project_revision.hash(&mut hasher);
@@ -3897,6 +3799,15 @@ fn lookahead_content_key(
         layer.layer_id.hash(&mut hasher);
         layer.asset_id.hash(&mut hasher);
         layer.video_path.hash(&mut hasher);
+    }
+    effect_packs.len().hash(&mut hasher);
+    for pack in effect_packs {
+        pack.layer_id.hash(&mut hasher);
+        pack.id.hash(&mut hasher);
+        pack.sha256.hash(&mut hasher);
+        for value in &pack.params {
+            value.to_bits().hash(&mut hasher);
+        }
     }
     hasher.finish()
 }
@@ -4020,6 +3931,7 @@ pub(crate) fn schedule_lookahead_predecode(
     let content_key = lookahead_content_key(
         &base_request.project.project_revision,
         &base_request.project.video_layers,
+        &base_request.project.effect_packs,
     );
     let frame_rate = base_request.project.frame_rate.max(1);
     let fps = frame_rate as f64;
@@ -4456,6 +4368,149 @@ pub(crate) fn composite_layers_to_view(
         )?;
     }
     Ok(())
+}
+
+fn effect_pack_uniforms(
+    pack: &NativeEffectPackSpec,
+    width: u32,
+    height: u32,
+) -> Result<crate::wgpu_compositor::EffectPackUniforms, String> {
+    if pack.id.trim().is_empty()
+        || pack.wgsl.is_empty()
+        || pack.sha256.trim().is_empty()
+        || !pack.time.is_finite()
+        || !pack.duration.is_finite()
+        || pack.duration <= 0.0
+        || !pack.progress.is_finite()
+        || pack.params.iter().any(|value| !value.is_finite())
+    {
+        return Err(format!("invalid effect pack metadata for {}", pack.id));
+    }
+    let mut params = [[0.0f32; 4]; 4];
+    for (index, value) in pack.params.iter().take(16).enumerate() {
+        params[index / 4][index % 4] = *value;
+    }
+    Ok(crate::wgpu_compositor::EffectPackUniforms {
+        time_duration_progress_aspect: [
+            pack.time,
+            pack.duration.max(0.001),
+            pack.progress,
+            width.max(1) as f32 / height.max(1) as f32,
+        ],
+        resolution_pad: [width as f32, height as f32, 0.0, 0.0],
+        params,
+    })
+}
+
+/// Applies effect packs to source media textures before scene composition.
+/// Text, stickers, effect overlays, and other raster overlays are deliberately
+/// not targets; the pack target is the media layer id carried by the request.
+fn apply_effect_packs_to_source_textures(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    compositor: &MultiTrackCompositor,
+    target_format: wgpu::TextureFormat,
+    request: &NativeVideoProjectFrameRequest,
+    textures: &mut Vec<Arc<wgpu::Texture>>,
+    views: &mut [wgpu::TextureView],
+) -> (u64, u64) {
+    let mut applied = 0u64;
+    let mut skipped = 0u64;
+    let mut apply_for_layer = |layer_id: &str, texture_index: usize| {
+        let packs = request
+            .effect_packs
+            .iter()
+            .filter(|pack| pack.layer_id == layer_id);
+        let mut current = textures[texture_index].clone();
+        let mut changed = false;
+        for pack in packs {
+            let size = current.size();
+            let dst = Arc::new(device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Native Effect Pack Layer Output"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: target_format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            }));
+            let uniforms = match effect_pack_uniforms(pack, size.width, size.height) {
+                Ok(uniforms) => uniforms,
+                Err(error) => {
+                    log::warn!("[EffectPack] {error}; using pass-through");
+                    skipped = skipped.saturating_add(1);
+                    let mut encoder = device.create_command_encoder(
+                        &wgpu::CommandEncoderDescriptor {
+                            label: Some("Native Effect Pack Pass-through Encoder"),
+                        },
+                    );
+                    encoder.copy_texture_to_texture(
+                        current.as_image_copy(),
+                        dst.as_image_copy(),
+                        size,
+                    );
+                    queue.submit(Some(encoder.finish()));
+                    textures.push(dst.clone());
+                    current = dst;
+                    changed = true;
+                    continue;
+                }
+            };
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Native Effect Pack Layer Encoder"),
+            });
+            let rendered = compositor.apply_effect_pack(
+                device,
+                queue,
+                &mut encoder,
+                &current,
+                &dst,
+                &pack.wgsl,
+                &pack.sha256,
+                &uniforms,
+            );
+            queue.submit(Some(encoder.finish()));
+            if rendered {
+                applied = applied.saturating_add(1);
+            } else {
+                skipped = skipped.saturating_add(1);
+                log::warn!(
+                    "[EffectPack] pack {} was rejected by native validation; using pass-through",
+                    pack.id
+                );
+            }
+            textures.push(dst.clone());
+            current = dst;
+            changed = true;
+        }
+        if changed {
+            views[texture_index] = current.create_view(&wgpu::TextureViewDescriptor::default());
+            textures[texture_index] = current;
+        }
+    };
+
+    for (index, layer) in request.layers.iter().enumerate() {
+        apply_for_layer(&layer.layer_id, index);
+    }
+    for (index, layer) in request.raster_layers.iter().enumerate() {
+        if !layer.is_mask {
+            apply_for_layer(&layer.layer_id, request.layers.len() + index);
+        }
+    }
+    if applied > 0 || skipped > 0 {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "rust.effect_pack_frame",
+            effectPackApplied = applied,
+            effectPackSkipped = skipped
+        );
+    }
+    (applied, skipped)
 }
 
 #[derive(Debug)]
@@ -5097,6 +5152,7 @@ pub(crate) async fn present_native_frame_internal(
             return Err(NativePresentationError::Pipeline(error));
         }
     };
+    let _surface_output_guard = surface.output_guard();
     let surface_acquire_us = surface_acquire_started.elapsed().as_micros() as u64;
     let target_view = surface_texture
         .texture
@@ -5479,6 +5535,15 @@ pub(crate) async fn present_native_frame_internal(
         legacy_request.canvas_height,
         target_format,
     );
+    let _effect_pack_counts = apply_effect_packs_to_source_textures(
+        &gpu.device,
+        &gpu.queue,
+        &compositor,
+        target_format,
+        &legacy_request,
+        &mut textures,
+        &mut views,
+    );
     let compositor_init_us = compositor_init_started
         .elapsed()
         .as_micros()
@@ -5722,6 +5787,7 @@ pub(crate) async fn present_native_frame_internal(
         request.mode.as_deref() != Some("playback-lookahead"),
         request.target_generation.or(request.generation),
     );
+    drop(_surface_output_guard);
     drop(surface);
     drop(session);
     #[cfg(debug_assertions)]
@@ -6380,13 +6446,7 @@ pub async fn reset_native_preview_runtime(app: tauri::AppHandle) -> Result<(), S
     }
 
     // 4. Reset the surface presentation sequence.
-    if let Some(surface) = app
-        .try_state::<Arc<std::sync::Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
-    {
-        if let Ok(mut s) = surface.inner().clone().lock() {
-            s.reset();
-        }
-    }
+    crate::commands::native_surface::reset_native_surface_on_ui_thread(app.clone()).await?;
 
     // 5. Stop native audio and clear clip state.
     if let Some(clock) =
@@ -6423,23 +6483,7 @@ pub async fn reset_native_preview_runtime(app: tauri::AppHandle) -> Result<(), S
     Ok(())
 }
 
-// ── Phase 5: Session performance telemetry ───────────────────────────────────
-
-/// Return a snapshot of the session-level rendering performance statistics.
-///
-/// This aggregates every frame that passed through [`PerformanceManager::record`]
-/// since the session started (or the last `reset_session` call). Unlike the
-/// rolling [`FrameTelemetryRing`] (which holds ~300 samples), the session
-/// snapshot accumulates lifetime totals: frames produced, dropped, deadline
-/// misses, peak latencies, source-path breakdown, and policy events.
-///
-/// All latency values are in **microseconds**.
-///
-/// # Frontend usage
-/// ```ts
-/// const stats = await invoke<SessionSnapshot>('get_session_telemetry');
-/// console.log(`${stats.frames_produced} frames, miss rate ${stats.miss_rate_pct?.toFixed(2)}%`);
-/// ```
+// ── Windows video-path diagnostics ───────────────────────────────────────────
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WindowsVideoAdapterFacts {
@@ -6472,7 +6516,6 @@ struct WindowsVideoPathTelemetry {
     adapter_facts: Vec<WindowsVideoAdapterFacts>,
     latch_events: Vec<crate::wgpu_compositor::adapter_selector::DxgiLatchEvent>,
     scoped_latch: ScopedDxgiLatchTelemetry,
-    frames_by_source: crate::wgpu_compositor::FramesBySource,
 }
 
 /// Return the bounded Windows video-path instrumentation snapshot.
@@ -6483,7 +6526,6 @@ struct WindowsVideoPathTelemetry {
 /// behavior was exercised.
 #[tauri::command]
 pub async fn get_windows_video_path_telemetry(
-    app: tauri::AppHandle,
 ) -> Result<Option<serde_json::Value>, String> {
     let (latched, _, _) = crate::wgpu_compositor::adapter_selector::get_dxgi_latch_state();
     let is_windows = cfg!(target_os = "windows");
@@ -6492,10 +6534,6 @@ pub async fn get_windows_video_path_telemetry(
         return Ok(None);
     }
 
-    let session_snapshot = app
-        .try_state::<std::sync::Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-        .map(|state| state.snapshot())
-        .unwrap_or_else(|| crate::wgpu_compositor::SessionTelemetryCollector::new().snapshot());
     let engine_snapshot = crate::engine::ENGINE_TELEMETRY.snapshot();
     let adapter_facts = engine_snapshot
         .streams
@@ -6544,45 +6582,10 @@ pub async fn get_windows_video_path_telemetry(
                 probes_succeeded: snapshot.probes_succeeded,
             }
         },
-        frames_by_source: session_snapshot.frames_by_source,
     };
     serde_json::to_value(payload)
         .map(Some)
         .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub async fn get_session_telemetry(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    use crate::wgpu_compositor::SessionTelemetryCollector;
-
-    // The SessionTelemetryCollector is managed Tauri state registered at startup.
-    // If not yet registered (headless test environments), return an empty snapshot.
-    let snapshot = if let Some(state) = app.try_state::<std::sync::Arc<SessionTelemetryCollector>>()
-    {
-        state.snapshot()
-    } else {
-        SessionTelemetryCollector::new().snapshot()
-    };
-
-    serde_json::to_value(snapshot).map_err(|e| e.to_string())
-}
-
-/// Reset the session-level telemetry accumulator.
-///
-/// Clears all lifetime totals and restarts the session clock. Call on project
-/// open when you want per-project (rather than per-app-session) statistics.
-/// Does NOT affect the rolling [`FrameTelemetryRing`] or [`PolicyState`].
-#[tauri::command]
-pub async fn reset_session_telemetry(app: tauri::AppHandle) -> Result<(), String> {
-    use crate::wgpu_compositor::SessionTelemetryCollector;
-
-    crate::engine::ENGINE_TELEMETRY.begin_session();
-    crate::wgpu_compositor::DXGI_COUNTERS.reset();
-    crate::wgpu_compositor::dxgi_hazards::reset();
-    if let Some(state) = app.try_state::<std::sync::Arc<SessionTelemetryCollector>>() {
-        state.reset_session();
-    }
-    Ok(())
 }
 
 /// Marks the native decode telemetry as closing before the frontend performs

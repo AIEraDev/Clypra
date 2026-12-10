@@ -1,14 +1,41 @@
 use bytemuck::{Pod, Zeroable};
 use naga::front::wgsl;
-use naga::proc::Layouter;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{AddressSpace, BinaryOperator, Expression, Handle, Literal, Statement, TypeInner};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+#[cfg(test)]
+use naga::proc::Layouter;
 
 pub const MAX_PACK_WGSL_BYTES: usize = 32 * 1024;
 pub const MAX_PACK_SAMPLE_CALLS: u32 = 16;
 pub const MAX_PACK_LOOP_BOUND: u32 = 16;
+
+fn poll_native_ready<F: Future>(future: F) -> Option<F::Output> {
+    // The native wgpu-core backend resolves error-scope futures immediately.
+    // Poll once instead of calling Tokio's block_on from a render worker,
+    // which would attempt to start a second runtime on that worker thread.
+    const VTABLE: RawWakerVTable = RawWakerVTable::new(
+        |data| RawWaker::new(data, &VTABLE),
+        |_| {},
+        |_| {},
+        |_| {},
+    );
+    let raw_waker = RawWaker::new(std::ptr::null(), &VTABLE);
+    // SAFETY: VTABLE never dereferences its null data pointer and has no-op
+    // clone/wake/drop operations. The future is only polled synchronously.
+    let waker = unsafe { Waker::from_raw(raw_waker) };
+    let mut context = Context::from_waker(&waker);
+    let mut future = Box::pin(future);
+    match Pin::as_mut(&mut future).poll(&mut context) {
+        Poll::Ready(value) => Some(value),
+        Poll::Pending => None,
+    }
+}
 
 /// Fixed 96-byte uniform layout shared by all Effect Packs (preview & export).
 #[repr(C)]
@@ -470,7 +497,12 @@ impl EffectPackPipeline {
             cache: None,
         });
 
-        let err = tauri::async_runtime::block_on(device.pop_error_scope());
+        let Some(err) = poll_native_ready(device.pop_error_scope()) else {
+            log::warn!(
+                "[EffectPack] WGSL compile result was not ready; using pass-through fallback"
+            );
+            return None;
+        };
         if let Some(err) = err {
             log::warn!("[EffectPack] WGSL compile failed (pass-through fallback): {:?}", err);
             return None;

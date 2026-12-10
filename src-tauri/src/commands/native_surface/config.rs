@@ -6,6 +6,7 @@ use crate::native_core::{
 use crate::wgpu_compositor::GpuContext;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::Ordering;
+use std::panic::AssertUnwindSafe;
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Size, Window};
 
@@ -315,7 +316,24 @@ pub(super) fn configure_surface(
         alpha_mode,
         view_formats: vec![],
     };
-    surface.configure(&gpu.device, &configuration);
+    if runtime_state.output_in_flight.load(Ordering::Acquire) {
+        return Err(
+            "Native preview surface is busy presenting a frame; configuration was deferred"
+                .to_string(),
+        );
+    }
+    if std::panic::catch_unwind(AssertUnwindSafe(|| {
+        surface.configure(&gpu.device, &configuration);
+    }))
+    .is_err()
+    {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Error,
+            "rust.native_surface.configure_panicked"
+        );
+        return Err("Native preview surface configuration failed safely".to_string());
+    }
 
     // Prewarm CAMetalLayer / DXGI swapchain allocation during initial hidden
     // configuration so the initial backbuffer lock latency (~200-300ms on first

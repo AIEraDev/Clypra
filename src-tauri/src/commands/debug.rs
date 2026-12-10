@@ -7,12 +7,6 @@
 //! Usage from DevTools console (tauri dev):
 //!   await window.__TAURI__.core.invoke("force_dxgi_latch", { reason: "dxgi-decode-failed" })
 //!   await window.__TAURI__.core.invoke("reset_dxgi_latch")
-//!   await window.__TAURI__.core.invoke("set_native_scrub_experiment_context", {
-//!     payload: { experimentId: "scrub-v1", runId: "run-01", cacheCleared: true, backgroundDecodeDisabled: true }
-//!   })
-
-#[cfg(any(feature = "perf-driver", debug_assertions))]
-use tauri::Manager;
 
 #[cfg(feature = "perf-driver")]
 fn perf_driver_request_authorized(
@@ -92,47 +86,6 @@ pub fn reset_dxgi_latch() -> Result<(), String> {
     }
 }
 
-/// Sets the debug-only scrub experiment context attached to native terminal
-/// events and session NDJSON. It does not alter scheduling or decoder policy.
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DebugScrubExperimentContextPayload {
-    pub experiment_id: String,
-    pub run_id: String,
-    pub cache_cleared: bool,
-    pub background_decode_disabled: bool,
-}
-
-#[tauri::command]
-pub fn set_native_scrub_experiment_context(
-    app: tauri::AppHandle,
-    payload: DebugScrubExperimentContextPayload,
-) -> Result<(), String> {
-    #[cfg(not(debug_assertions))]
-    {
-        let _ = (app, payload);
-        return Err(
-            "set_native_scrub_experiment_context is only available in debug builds".to_string(),
-        );
-    }
-    #[cfg(debug_assertions)]
-    {
-        if payload.experiment_id.trim().is_empty() || payload.run_id.trim().is_empty() {
-            return Err("experimentId and runId must be non-empty".to_string());
-        }
-        let collector = app
-            .try_state::<std::sync::Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-            .ok_or_else(|| "Session telemetry collector is unavailable".to_string())?;
-        collector.set_experiment_context(crate::wgpu_compositor::ScrubExperimentContext {
-            experiment_id: payload.experiment_id,
-            run_id: payload.run_id,
-            cache_cleared: payload.cache_cleared,
-            background_decode_disabled: payload.background_decode_disabled,
-        });
-        Ok(())
-    }
-}
-
 #[cfg(debug_assertions)]
 pub async fn capture_preview_frame_bytes(
     app: &tauri::AppHandle,
@@ -168,6 +121,7 @@ pub async fn capture_preview_frame_bytes(
                 raster_layers: vec![],
                 text_layers: vec![],
                 effect_layers: vec![],
+                effect_packs: vec![],
                 transition: None,
             },
             output_width: 1920,
@@ -251,7 +205,6 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
         let app_handle_present = app.clone();
         let app_handle_reg = app.clone();
         let app_handle_unreg = app.clone();
-        let app_handle_experiment = app.clone();
         #[cfg(feature = "perf-driver")]
         let app_handle_perf_driver = app.clone();
         #[cfg(feature = "perf-driver")]
@@ -264,21 +217,6 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
 
         let router = axum::Router::new()
             .route("/debug/ping", axum::routing::get(|| async { "pong" }))
-            .route(
-                "/debug/set_native_scrub_experiment_context",
-                axum::routing::post({
-                    let app = app_handle_experiment;
-                    move |axum::Json(payload): axum::Json<DebugScrubExperimentContextPayload>| {
-                        let app = app.clone();
-                        async move {
-                            match set_native_scrub_experiment_context(app, payload) {
-                                Ok(()) => (axum::http::StatusCode::OK, "ok").into_response(),
-                                Err(err) => (axum::http::StatusCode::BAD_REQUEST, err).into_response(),
-                            }
-                        }
-                    }
-                }),
-            )
             .route(
                 "/debug/capture_preview_frame",
                 axum::routing::post({
