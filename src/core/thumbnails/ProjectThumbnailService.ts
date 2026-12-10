@@ -109,7 +109,7 @@ class ProjectThumbnailService {
       project.canvasWidth || 1920,
       project.canvasHeight || 1080,
       [],
-      { mode: "frameStep", quality: "full" },
+      { mode: "frameStep", quality: "full", applyEffectPacks: false },
     );
     if (!nativeRequest || (
       nativeRequest.project.videoLayers.length === 0 &&

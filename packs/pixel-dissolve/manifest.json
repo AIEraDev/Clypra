@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "pixel-dissolve",
+  "name": "Pixel Dissolve",
+  "category": "stylize",
+  "kind": "pack",
+  "published": false,
+  "engineMin": 1,
+  "features": [
+    "clip_local_time"
+  ],
+  "shaderRef": "packs/pixel-dissolve/shader.wgsl",
+  "shaderSha256": "d293b8c6a0dfd7da45dbae73b4bd76b4c929bff6824acf80455a129647e44e0e",
+  "durationBehaviour": "loop",
+  "params": [
+    {
+      "id": "intensity",
+      "labelKey": "intensity",
+      "type": "float",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 0.01
+    },
+    {
+      "id": "speed",
+      "labelKey": "speed",
+      "type": "float",
+      "min": 0,
+      "max": 1.2,
+      "default": 0.5,
+      "step": 0.05
+    },
+    {
+      "id": "blockSize",
+      "labelKey": "blockSize",
+      "type": "int",
+      "min": 8,
+      "max": 64,
+      "default": 24,
+      "step": 1,
+      "unit": "px"
+    }
+  ],
+  "i18n": {
+    "en": { "intensity": "Intensity", "speed": "Speed", "blockSize": "Block Size" },
+    "es": { "intensity": "Intensidad", "speed": "Velocidad", "blockSize": "Tamaño de bloque" },
+    "fr": { "intensity": "Intensité", "speed": "Vitesse", "blockSize": "Taille de bloc" },
+    "de": { "intensity": "Intensität", "speed": "Geschwindigkeit", "blockSize": "Blockgröße" },
+    "ja": { "intensity": "強さ", "speed": "速度", "blockSize": "ブロックサイズ" },
+    "ko": { "intensity": "강도", "speed": "속도", "blockSize": "블록 크기" },
+    "ru": { "intensity": "Интенсивность", "speed": "Скорость", "blockSize": "Размер блока" },
+    "zh-CN": { "intensity": "强度", "speed": "速度", "blockSize": "块大小" },
+    "zh-TW": { "intensity": "強度", "speed": "速度", "blockSize": "方塊大小" }
+  }
+}

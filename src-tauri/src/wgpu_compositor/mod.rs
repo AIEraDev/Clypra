@@ -93,11 +93,6 @@ pub use performance_manager::{
 
 pub use frame_telemetry::ResourceBudget;
 
-pub mod session_telemetry;
-pub use session_telemetry::{
-    FramesBySource, ScrubExperimentContext, SessionSnapshot, SessionTelemetryCollector,
-};
-
 pub mod preview_capabilities;
 pub use preview_capabilities::{GpuTimestampCapabilities, PreviewCapabilities};
 
@@ -127,6 +122,12 @@ pub use multi_track_composer::{
 
 pub mod transition_pipeline;
 pub use transition_pipeline::{TransitionPipeline, TransitionType, TransitionUniforms};
+
+pub mod effect_pack_pipeline;
+pub use effect_pack_pipeline::{
+    compute_sha256_hex, validate_pack_wgsl, verify_shader_sha256, wrap_pack_wgsl,
+    EffectPackPipeline, EffectPackUniforms,
+};
 
 pub mod bezier;
 pub use bezier::{interpolate_keyframe, CubicBezier};

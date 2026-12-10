@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-09
+
+### Added
+
+- Enabled the **Effects** sidebar tab with **Pixel Dissolve** (`pixel-dissolve`) as the first official bundled video-effect pack (`manifest.json` + `shader.wgsl` + generated `thumbnail.png`), verified via SHA-256 and `naga` IR validation.
+- Exposed per-parameter controls in `TimelineEffectSection` driven by the pack manifest (`intensity`, `speed` capped `0..1.2`, `blockSize`).
+
+### Fixed
+
+- Export routing: overlays, stickers, filters, and effects now route through the native compositor rather than being dropped on direct FFmpeg export.
+- Sticker sharpness and memory management via DPR supersampling (`#591`).
+- Filters tab: fixed initial category selection (`cinematic` instead of `essentials`) to prevent `404 Unknown filters category`.
+- Preview overlay: skipped drawing transform selection gizmos on non-spatial clips (`video-effect`, `body-effect`, `filter`, `audio`).
+
+### Known Limits
+
+- Windows and Linux builds are unverified in this release.
+- Real playback performance with effects has not been automatically measured across user hardware.
+- Video-effect cards currently display fallback icons instead of remote preview thumbnails.
+
 ## [1.9.1] - 2026-12-06
 
 ### Fixed

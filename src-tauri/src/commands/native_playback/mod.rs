@@ -33,8 +33,7 @@ pub struct NativePlaybackDemandAbandonment {
 }
 
 /// Finalize an accepted exact demand when the WebView abandons waiting for it
-/// (for example an acknowledgement timeout). Native completion racing this
-/// command is deduplicated by the session telemetry request ID.
+/// (for example an acknowledgement timeout).
 #[tauri::command]
 pub fn abandon_native_playback_demand(
     app: AppHandle,
@@ -431,23 +430,6 @@ pub async fn submit_native_playback_demand(
     app: AppHandle,
     demand: NativePlaybackFrameDemand,
 ) -> Result<(), String> {
-    let request_id = demand.request_id.clone();
-    let explicit_demand = crate::commands::native_playback::tracks_explicit_request(&demand);
-    let workload = if demand.is_scrubbing {
-        crate::wgpu_compositor::WorkloadMode::Scrub
-    } else {
-        match demand.mode.as_deref() {
-            Some("playback") | Some("playback-lookahead") => {
-                crate::wgpu_compositor::WorkloadMode::Playback
-            }
-            Some("scrub") => crate::wgpu_compositor::WorkloadMode::Scrub,
-            Some("seek") => crate::wgpu_compositor::WorkloadMode::SeekWarm,
-            Some("frameStep") | Some("frame-step") => {
-                crate::wgpu_compositor::WorkloadMode::FrameStep
-            }
-            _ => crate::wgpu_compositor::WorkloadMode::PausedInteraction,
-        }
-    };
     let state = runtime(&app)?;
     let generation = demand.cancellation_epoch.or(demand.generation).unwrap_or(0);
     let interactive_demand = demand.is_scrubbing
@@ -479,13 +461,6 @@ pub async fn submit_native_playback_demand(
         .map_err(|_| "Native playback runtime lock is poisoned".to_string())?;
     let terminal = runtime.submit_render_demand(demand)?;
     drop(runtime);
-    if explicit_demand {
-        if let Some(collector) =
-            app.try_state::<Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-        {
-            collector.record_request_received_for(&request_id, workload);
-        }
-    }
     if let Some(terminal) = terminal {
         NativeRenderSession::emit_terminal(&app, terminal);
     }

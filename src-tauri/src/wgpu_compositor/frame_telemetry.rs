@@ -109,7 +109,7 @@ pub struct FrameTelemetry {
     // Correlation and memory metadata (Phase 3.1)
     // ------------------------------------------------------------------
     /// Correlation IDs linking this frame output to the originating operation
-    /// and enabling workload-level aggregation in `SessionTelemetry`.
+    /// and enabling correlation of frame work across dev-log events.
     ///
     /// `None` for frames produced without a frontend request correlation
     /// (e.g. during export, background prefetch, or unit tests).

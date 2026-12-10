@@ -74,7 +74,7 @@ mod tests {
         let mut runtime = NativeSurfaceRuntime::new();
         let initial_epoch = runtime.runtime_epoch();
 
-        runtime.reset();
+        runtime.clear_for_test();
 
         assert_ne!(runtime.runtime_epoch(), initial_epoch);
     }
@@ -105,7 +105,7 @@ mod tests {
         let _ = runtime.hide_surface();
         assert!(!runtime.is_shown());
 
-        runtime.reset();
+        runtime.clear_for_test();
         assert!(!runtime.is_shown());
     }
 
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn show_after_reset_requires_reconfiguration() {
         let mut runtime = NativeSurfaceRuntime::new();
-        runtime.reset();
+        runtime.clear_for_test();
         // After reset, no surface_window exists, so show must fail.
         let result = runtime.show_surface();
         assert!(result.is_err());

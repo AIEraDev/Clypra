@@ -133,8 +133,6 @@ pub(crate) struct NativePlaybackDemandTerminal {
     pub(crate) outcome: NativeDemandOutcome,
     pub(crate) workload: WorkloadMode,
     #[serde(default)]
-    pub(crate) experiment_context: Option<crate::wgpu_compositor::ScrubExperimentContext>,
-    #[serde(default)]
     pub(crate) scrub_direction: Option<NativeScrubDirection>,
     #[serde(default)]
     pub(crate) actor_wait_us: Option<u64>,
@@ -308,7 +306,6 @@ impl NativeRenderSession {
             reason,
             outcome,
             workload: workload_for_demand(demand),
-            experiment_context: None,
             scrub_direction: demand.scrub_direction,
             actor_wait_us: None,
             actor_queue_wait_us: None,
@@ -320,21 +317,7 @@ impl NativeRenderSession {
         }
     }
 
-    pub(crate) fn emit_terminal(app: &AppHandle, mut terminal: NativePlaybackDemandTerminal) {
-        if terminal.experiment_context.is_none() {
-            terminal.experiment_context = Self::experiment_context(app);
-        }
-        if let Some(collector) =
-            app.try_state::<Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-        {
-            if !collector.record_request_terminal_once(
-                &terminal.request_id,
-                terminal.workload,
-                terminal.outcome,
-            ) {
-                return;
-            }
-        }
+    pub(crate) fn emit_terminal(app: &AppHandle, terminal: NativePlaybackDemandTerminal) {
         let mut payload = serde_json::to_value(terminal).unwrap_or_else(|_| serde_json::json!({}));
         if let Some(object) = payload.as_object_mut() {
             object.insert(
@@ -344,13 +327,6 @@ impl NativeRenderSession {
             );
         }
         let _ = app.emit("clypra://native-playback-demand-terminal", payload);
-    }
-
-    fn experiment_context(
-        app: &AppHandle,
-    ) -> Option<crate::wgpu_compositor::ScrubExperimentContext> {
-        app.try_state::<Arc<crate::wgpu_compositor::SessionTelemetryCollector>>()
-            .and_then(|collector| collector.experiment_context())
     }
 
     fn finish_request_if_active(
@@ -416,7 +392,6 @@ impl NativeRenderSession {
             reason: "frontend-abandonment",
             outcome: payload.outcome,
             workload: workload_for_mode(payload.mode.as_deref(), payload.is_scrubbing),
-            experiment_context: None,
             scrub_direction: payload.scrub_direction,
             actor_wait_us: None,
             actor_queue_wait_us: None,
@@ -483,7 +458,6 @@ impl NativeRenderSession {
                 None => NativeDemandOutcome::DroppedBeforePresent,
             },
             workload: workload_for_mode(presentation.mode.as_deref(), is_scrubbing),
-            experiment_context: None,
             scrub_direction,
             actor_wait_us: timings.map(|value| value.actor_wait_us),
             actor_queue_wait_us: timings.map(|value| value.actor_queue_wait_us),
@@ -523,7 +497,6 @@ impl NativeRenderSession {
             reason,
             outcome,
             workload,
-            experiment_context: None,
             scrub_direction,
             actor_wait_us: None,
             actor_queue_wait_us: None,
@@ -1143,6 +1116,9 @@ impl NativeRenderSession {
             request.target_generation = demand.generation;
             request.mode = demand.mode.clone();
             request.is_scrubbing = Some(demand.is_scrubbing);
+            if let Some(effect_packs) = &demand.effect_packs {
+                request.project.effect_packs = effect_packs.clone();
+            }
 
             if demand.video_layers.is_empty() {
                 request.project.video_layers.clear();
@@ -1818,7 +1794,6 @@ impl NativeRenderSession {
                             request.mode.as_deref(),
                             request.is_scrubbing.unwrap_or(false),
                         ),
-                        experiment_context: None,
                         scrub_direction: lifecycle_context.scrub_direction,
                         actor_wait_us: None,
                         actor_queue_wait_us: None,
@@ -2017,6 +1992,7 @@ mod tests {
             mode: Some("scrub".to_string()),
             is_scrubbing: true,
             scrub_direction: Some(NativeScrubDirection::Forward),
+            effect_packs: None,
             video_layers: Vec::new(),
             raster_layers: Vec::new(),
             text_layers: Vec::new(),
@@ -2044,6 +2020,7 @@ mod tests {
                 raster_layers: Vec::new(),
                 text_layers: Vec::new(),
                 effect_layers: Vec::new(),
+                effect_packs: Vec::new(),
                 transition: None,
             },
             output_width: 1920,

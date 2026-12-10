@@ -33,13 +33,11 @@ import { useGpuTelemetryInit } from "@/hooks/useGpuTelemetryInit";
 import { UpdateModal } from "@/components/ui/primitives/UpdateModal";
 import { Toaster } from "sonner";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
-import { TelemetryConsentDialog } from "@/components/ui/modals/TelemetryConsentDialog";
 import { TransferPanel } from "./components/ui/TransferPanel";
 import { useSettingsStore } from "@/store/settingsStore";
 import { importMediaPaths, getMediaType } from "@/hooks/useMediaImport";
 import { installNativeDiagnostics } from "@/core/runtime/nativeDiagnostics";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
-import { perfLogService, PerfLogService } from "@/services/perfLogService";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 import {
   getColdStartReport,
@@ -70,7 +68,6 @@ const App = () => {
   const settingsWasOpenRef = useRef(showSettingsModal);
   const [pendingRecovery, setPendingRecovery] =
     useState<RecoverySnapshot | null>(null);
-  const [showTelemetryConsent, setShowTelemetryConsent] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [isClosingProject, setIsClosingProject] = useState(false);
   const [pendingBenchConfig, setPendingBenchConfig] =
@@ -112,16 +109,6 @@ const App = () => {
     useRecordingStore();
   const autoUpdater = useAutoUpdater();
 
-  const handleKeepTelemetrySharing = useCallback(() => {
-    PerfLogService.setTelemetryUploadEnabled(true);
-    setShowTelemetryConsent(false);
-  }, []);
-
-  const handleTurnOffTelemetry = useCallback(async () => {
-    await PerfLogService.disableTelemetryUpload();
-    setShowTelemetryConsent(false);
-  }, []);
-
   useEffect(() => {
     const opened = showSettingsModal && !settingsWasOpenRef.current;
     settingsWasOpenRef.current = showSettingsModal;
@@ -136,26 +123,6 @@ const App = () => {
   useEffect(() => {
     const initializeApp = async () => {
       try {
-        // ── Perf-log session ─────────────────────────────────────────────
-        // Open a stable session ID scoped to this app launch FIRST so all launch
-        // errors, milestones, and telemetry are tracked from the very beginning.
-        if (platform.isTauri() && !perfLogService.getSessionId()) {
-          const launchSessionId = `launch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-          void perfLogService.openSession(launchSessionId);
-
-          // The resolver blocks default uploads until this disclosure is shown.
-          try {
-            const stored = localStorage.getItem("clypra.telemetryUploadEnabled");
-            const noticeShown =
-              localStorage.getItem("clypra.telemetryOnboardingShown") === "true";
-            if (stored === null && !noticeShown) {
-              setShowTelemetryConsent(true);
-            }
-          } catch {
-            // Storage failures fail closed; no upload or disclosure state is assumed.
-          }
-        }
-
         const projects = await platform.getRecentProjects().catch((err) => {
           console.warn("[App] Failed to get recent projects:", err);
           return [];
@@ -1052,13 +1019,6 @@ const App = () => {
       const { closeProject } = useProjectStore.getState();
       await closeProject(); // closeProject handles saving internally
 
-      // The close lifecycle stages were just emitted by closeProject. Await
-      // their durable flush before opening the next session so production
-      // session rows cannot lose close telemetry during a rapid project swap.
-      await perfLogService.closeAndUpload();
-      const nextSessionId = `launch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      await perfLogService.openSession(nextSessionId);
-
       updateStep("save", "completed");
       updateStep("session", "completed");
 
@@ -1116,7 +1076,6 @@ const App = () => {
     const currentProject = useProjectStore.getState().project;
     if (!currentProject) {
       closingWindowRef.current = true;
-      await perfLogService.closeAndUpload();
       await exitApp();
       return;
     }
@@ -1137,7 +1096,6 @@ const App = () => {
         await import("@/core/runtime/CrashRecoveryService");
       await clearSnapshot().catch(() => {});
       // Flush + close the perf-log file and upload as a single session payload.
-      await perfLogService.closeAndUpload();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to cleanly exit app:", err);
@@ -1159,7 +1117,6 @@ const App = () => {
       const { clearSnapshot } =
         await import("@/core/runtime/CrashRecoveryService");
       await clearSnapshot().catch(() => {});
-      await perfLogService.closeAndUpload();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to save and exit:", err);
@@ -1182,7 +1139,6 @@ const App = () => {
       const { disposeActiveSession } =
         await import("@/core/runtime/ProjectSession");
       await disposeActiveSession().catch(() => {});
-      await perfLogService.closeAndUpload();
       await exitApp();
     } catch (err) {
       console.error("[App] Failed to discard and exit:", err);
@@ -1286,11 +1242,6 @@ const App = () => {
         </TooltipProvider>
       )}
       <SettingsModal isOpen={showSettingsModal} onClose={toggleSettingsModal} />
-      <TelemetryConsentDialog
-        isOpen={showTelemetryConsent}
-        onKeepSharing={handleKeepTelemetrySharing}
-        onTurnOff={handleTurnOffTelemetry}
-      />
       <TransferPanel
         isOpen={showTransferModal}
         onClose={() => setTransferModal(false)}

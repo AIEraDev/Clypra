@@ -25,12 +25,10 @@ import type {
   NativeRasterLayerSnapshot,
   NativeSyncMetricsSnapshot,
   NativeFramesBySource,
-  NativeSessionSnapshot,
-  NativeScrubExperimentContext,
 } from "./nativeCore";
 import { recordRasterUpload } from "@/lib/playback/textMetrics";
 
-export type { NativeFramesBySource, NativeSessionSnapshot };
+export type { NativeFramesBySource };
 
 export const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -350,6 +348,7 @@ export interface NativeVideoProjectFrameRequest {
   rasterLayers?: import("./nativeCore").NativeRasterLayerSnapshot[];
   textLayers?: import("./nativeCore").NativeTextLayerSnapshot[];
   effectLayers?: NativeProjectEffectLayer[];
+  effectPacks?: import("./nativeCore").NativeEffectPackSnapshot[];
   transition?: import("./nativeCore").NativeTransitionSnapshot;
 }
 
@@ -1127,30 +1126,7 @@ export async function getNativeSyncMetricsSnapshot(): Promise<NativeSyncMetricsS
   return invoke<NativeSyncMetricsSnapshot>("get_sync_metrics_snapshot");
 }
 
-export async function getNativeSessionTelemetry(): Promise<NativeSessionSnapshot> {
-  if (!isTauriRuntime()) {
-    throw new Error("getNativeSessionTelemetry requires the Tauri runtime");
-  }
-  return invoke<NativeSessionSnapshot>("get_session_telemetry");
-}
-
-export async function resetNativeSessionTelemetry(): Promise<void> {
-  if (!isTauriRuntime()) {
-    throw new Error("resetNativeSessionTelemetry requires the Tauri runtime");
-  }
-  return invoke<void>("reset_session_telemetry");
-}
-
 /** Debug-only controlled scrub experiment marker for local Tauri sessions. */
-export async function setNativeScrubExperimentContext(
-  context: NativeScrubExperimentContext,
-): Promise<void> {
-  if (!isTauriRuntime()) {
-    throw new Error("setNativeScrubExperimentContext requires the Tauri runtime");
-  }
-  return invoke<void>("set_native_scrub_experiment_context", { payload: context });
-}
-
 export async function getNativeGpuStatus(): Promise<NativeGpuRuntimeStatus> {
   if (!isTauriRuntime()) {
     throw new Error("getNativeGpuStatus requires the Tauri runtime");

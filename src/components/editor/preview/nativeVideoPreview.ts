@@ -4,6 +4,8 @@ import type {
   EvaluatedTextLayer,
 } from "@/core/evaluation/types";
 import { cullOccludedVisualLayers } from "@/core/evaluation/evaluator";
+import { BUILTIN_EFFECT_PACKS } from "@/features/video-effects/builtinPacks";
+import { clampPackParams } from "@/features/video-effects/effectPack";
 import type {
   NativeProjectVideoLayer,
   NativeProjectEffectLayer,
@@ -142,6 +144,7 @@ import {
   type NativeRasterLayerSnapshot,
   type NativeTextLayerSnapshot,
   type NativeEffectLayerSnapshot,
+  type NativeEffectPackSnapshot,
 } from "@/lib/platform/nativeCore";
 
 const NATIVE_BLEND_MODES = new Set([
@@ -864,6 +867,7 @@ export function getNativeColorGrade(
         .replace(/-/g, "_")
         .toLowerCase();
       return (
+        !isBuiltinEffectPack(effect) &&
         !NATIVE_VIDEO_EFFECT_RENDERERS.has(renderer) &&
         !NATIVE_VIDEO_EFFECT_RENDERERS.has(renderer.replace(/_/g, ""))
       );
@@ -1869,6 +1873,20 @@ function isSupportedNativeVideoLayer(
   );
 }
 
+function isBuiltinEffectPack(effect: {
+  renderer: string;
+  effectId: string;
+}): boolean {
+  const key = String(effect.renderer || effect.effectId)
+    .replace(/^fx-/, "")
+    .replace(/-/g, "_")
+    .toLowerCase();
+  return BUILTIN_EFFECT_PACKS.some(
+    (pack) =>
+      pack.manifest.id === key || pack.manifest.id.replace(/-/g, "_") === key,
+  );
+}
+
 function isNativeAnimatedStickerLayer(layer: EvaluatedMediaLayer): boolean {
   return layer.clipKind === "sticker" && layer.stickerFormat === "lottie";
 }
@@ -2268,6 +2286,37 @@ export function buildNativeVideoProjectRequest(
     }
   }
 
+  const resolvedEffectPacks: NativeEffectPackSnapshot[] = [];
+  for (const layer of allMediaLayers) {
+    if (layer.clipKind === "sticker") continue;
+    for (const fx of layer.effects ?? []) {
+      const key = (fx.renderer || fx.effectId).replace(/^fx-/, "").toLowerCase();
+      const builtin = BUILTIN_EFFECT_PACKS.find(
+        (p) => p.manifest.id === key || p.manifest.id.replace(/-/g, "_") === key,
+      );
+      if (!builtin) continue;
+      const clamped = clampPackParams(builtin.manifest, fx.parameters);
+      const paramVec = builtin.manifest.params.map((spec) => {
+        if (spec.id === "intensity") {
+          const base = typeof clamped.intensity === "number" ? clamped.intensity : 1;
+          return base * (typeof fx.intensity === "number" ? fx.intensity : 1);
+        }
+        const v = clamped[spec.id];
+        return typeof v === "number" ? v : 0;
+      });
+      resolvedEffectPacks.push({
+        layerId: layer.layerId,
+        id: builtin.manifest.id,
+        wgsl: builtin.wgsl,
+        sha256: builtin.manifest.shaderSha256,
+        time: fx.localTime ?? 0,
+        duration: 1,
+        progress: 0,
+        params: paramVec,
+      });
+    }
+  }
+
   return {
     canvasWidth: scene.metadata.canvasWidth || 1920,
     canvasHeight: scene.metadata.canvasHeight || 1080,
@@ -2277,6 +2326,9 @@ export function buildNativeVideoProjectRequest(
     ...(nativeTextLayers.length > 0 ? { textLayers: nativeTextLayers } : {}),
     ...(resolvedEffectLayers.length > 0
       ? { effectLayers: resolvedEffectLayers }
+      : {}),
+    ...(resolvedEffectPacks.length > 0
+      ? { effectPacks: resolvedEffectPacks }
       : {}),
     ...(transition ? { transition } : {}),
   };
@@ -2442,7 +2494,12 @@ export function getNativePreviewBlockers(
         .toLowerCase();
       if (
         !NATIVE_VIDEO_EFFECT_RENDERERS.has(renderer) &&
-        !NATIVE_VIDEO_EFFECT_RENDERERS.has(renderer.replace(/_/g, ""))
+        !NATIVE_VIDEO_EFFECT_RENDERERS.has(renderer.replace(/_/g, "")) &&
+        !BUILTIN_EFFECT_PACKS.some(
+          (p) =>
+            p.manifest.id === renderer ||
+            p.manifest.id.replace(/-/g, "_") === renderer,
+        )
       ) {
         add(
           `Video effect "${renderer}" on media layer ${layer.layerId} has no native compositor implementation.`,
@@ -2530,6 +2587,8 @@ export function buildNativeFrameRequest(
     isScrubbing?: boolean;
     allowKeyframeApprox?: boolean;
     effectLayers?: NativeEffectLayerSnapshot[];
+    /** Filmstrip/project-thumbnail callers intentionally render source pixels. */
+    applyEffectPacks?: boolean;
   } = {},
 ): NativeFrameRequest | null {
   const request = buildNativeVideoProjectRequest(
@@ -2677,6 +2736,11 @@ export function buildNativeFrameRequest(
       ...(textLayers.length > 0 ? { textLayers } : {}),
       ...(request.effectLayers && request.effectLayers.length > 0
         ? { effectLayers: request.effectLayers }
+        : {}),
+      ...(intent.applyEffectPacks !== false &&
+      request.effectPacks &&
+      request.effectPacks.length > 0
+        ? { effectPacks: request.effectPacks }
         : {}),
       ...(request.transition ? { transition: request.transition } : {}),
     },

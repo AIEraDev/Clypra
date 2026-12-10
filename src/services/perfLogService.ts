@@ -10,21 +10,8 @@
 
 import { getAppVersionSync } from "@/lib/app/appVersion";
 import { getSyncMetricsSnapshot } from "@/lib/playback/syncMetrics";
-import { getOrCreateHashedInstallId } from "./telemetryCollector";
+import { dlog } from "@/lib/devLog";
 import type { PreviewContextRecord } from "./perfSchema";
-import {
-  TELEMETRY_UPLOAD_KEY,
-  resolveTelemetryUploadFromStorage,
-} from "./telemetryConsent";
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
-async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
 
 export type PerfLogKind =
   | "session-header"
@@ -32,7 +19,6 @@ export type PerfLogKind =
   | "preview-context"
   | "frontend-rollup"
   | "native-sync"
-  | "native-session-telemetry"
   | "native-diagnostic"
   | "playback-trace"
   | "fallback-event"
@@ -80,8 +66,6 @@ export interface PerfLogEntry {
 
 export interface DiagnosticReport {
   generatedAtIso: string;
-  sessionId: string | null;
-  installId: string | null;
   appVersion: string;
   peakRamMb: number;
   presenter: string | null;
@@ -91,7 +75,6 @@ export interface DiagnosticReport {
   dxgiLatchedOff: boolean | null;
   previewContext: PreviewContextRecord | null;
   syncMetrics: unknown;
-  nativeSessionTelemetry: unknown;
 }
 
 export function sanitizeTelemetryValue(value: unknown): unknown {
@@ -119,7 +102,6 @@ export function sanitizeTelemetryValue(value: unknown): unknown {
 }
 
 export class PerfLogService {
-  private sessionId: string | null = null;
   private previewContext: PreviewContextRecord | null = null;
 
   getPeakMemoryMb(): number {
@@ -135,11 +117,17 @@ export class PerfLogService {
   }
 
   async openSession(sessionId: string): Promise<void> {
-    this.sessionId = sessionId;
+    void sessionId;
   }
 
-  enqueue(_entry: PerfLogEntry): void {
-    // Intentionally a no-op: continuous NDJSON streaming & polling removed.
+  enqueue(entry: PerfLogEntry): void {
+    // Compatibility front door: all diagnostic events go directly to the
+    // local dev-log pipeline. There is no session buffer, upload, or consent
+    // state in the frontend.
+    dlog.info("general", "frontend.diagnostic_event", {
+      kind: entry.kind,
+      payload: sanitizeTelemetryValue(entry.payload),
+    });
   }
 
   recordPreviewContext(context: PreviewContextRecord): void {
@@ -147,62 +135,34 @@ export class PerfLogService {
   }
 
   async closeAndUpload(): Promise<void> {
-    this.sessionId = null;
+    // Retained as a no-op for older callers; no upload exists.
   }
 
   getSessionId(): string | null {
-    return this.sessionId;
+    return null;
   }
 
   flushToDisk(): void {
-    // Intentionally a no-op: continuous NDJSON streaming removed.
+    void dlog.flush();
   }
 
   async generateDiagnosticReport(): Promise<DiagnosticReport> {
-    let nativeSessionTelemetry: Record<string, unknown> | null = null;
-    if (isTauriRuntime()) {
-      nativeSessionTelemetry = await tauriInvoke<Record<string, unknown>>(
-        "get_native_session_telemetry",
-      ).catch(() => null);
-    }
     const syncMetrics = getSyncMetricsSnapshot();
     const ctx = this.previewContext as (PreviewContextRecord & Record<string, unknown>) | null;
-    const installId = getOrCreateHashedInstallId();
     return {
       generatedAtIso: new Date().toISOString(),
-      sessionId: this.sessionId,
-      installId: installId ?? null,
       appVersion: getAppVersionSync(),
       peakRamMb: this.getPeakMemoryMb(),
-      presenter: (ctx?.presenter as string | undefined) ?? (nativeSessionTelemetry?.presenter as string | undefined) ?? null,
-      hwDecodeActive: (ctx?.hwDecodeActive as boolean | undefined) ?? (nativeSessionTelemetry?.hwDecodeActive as boolean | undefined) ?? null,
-      transferPath: (ctx?.transferPath as string | undefined) ?? (nativeSessionTelemetry?.transferPath as string | undefined) ?? null,
-      decoderName: (ctx?.decoderName as string | undefined) ?? (nativeSessionTelemetry?.decoderName as string | undefined) ?? null,
-      dxgiLatchedOff: (ctx?.dxgiLatchedOff as boolean | undefined) ?? (nativeSessionTelemetry?.dxgiLatchedOff as boolean | undefined) ?? null,
+      presenter: (ctx?.presenter as string | undefined) ?? null,
+      hwDecodeActive: (ctx?.hwDecodeActive as boolean | undefined) ?? null,
+      transferPath: (ctx?.transferPath as string | undefined) ?? null,
+      decoderName: (ctx?.decoderName as string | undefined) ?? null,
+      dxgiLatchedOff: (ctx?.dxgiLatchedOff as boolean | undefined) ?? null,
       previewContext: this.previewContext,
       syncMetrics: sanitizeTelemetryValue(syncMetrics),
-      nativeSessionTelemetry: sanitizeTelemetryValue(nativeSessionTelemetry),
     };
   }
 
-  static setTelemetryUploadEnabled(enabled: boolean): void {
-    try {
-      localStorage.setItem(TELEMETRY_UPLOAD_KEY, enabled ? "true" : "false");
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
-  }
-
-  static async disableTelemetryUpload(): Promise<void> {
-    PerfLogService.setTelemetryUploadEnabled(false);
-  }
-
-  static isTelemetryUploadEnabledStatic(): boolean {
-    return resolveTelemetryUploadFromStorage({
-      isDev: Boolean(import.meta.env.DEV),
-      envKill: import.meta.env.VITE_CLYPRA_DISABLE_TELEMETRY_UPLOAD === "true",
-    }).enabled;
-  }
 }
 
 export const perfLogService = new PerfLogService();

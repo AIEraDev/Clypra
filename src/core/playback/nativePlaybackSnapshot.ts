@@ -9,9 +9,10 @@ import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
  *
  * Overlay layers (text, stickers, and dynamic rasters) are composited on
  * top of decoded video frames and are driven dynamically per-frame via
- * NativePlaybackFrameDemand. They must NOT invalidate or restart the
- * persistent playback worker, as doing so purges the lookahead video queue
- * and causes cold decode freezes when clips enter or exit.
+ * NativePlaybackFrameDemand. Effect packs are different: their target media
+ * layer and pixel parameters are part of the rendered frame identity, so
+ * their complete identity is included below without affecting overlay-only
+ * updates.
  */
 export function buildNativePlaybackSnapshotKey(request: NativeFrameRequest): string {
   const project = request.project;
@@ -43,6 +44,13 @@ export function buildNativePlaybackSnapshotKey(request: NativeFrameRequest): str
             transitionType: project.transition.transitionType,
           }
         : null,
+      effectPacks: (project.effectPacks ?? []).map((pack) => ({
+        layerId: pack.layerId,
+        id: pack.id,
+        sha256: pack.sha256,
+        params: pack.params,
+        localTime: pack.time,
+      })),
     },
   });
 }

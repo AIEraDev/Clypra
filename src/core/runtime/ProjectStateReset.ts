@@ -133,8 +133,12 @@ export async function resetAllProjectState(options: ResetOptions = {}): Promise<
   }
 
   try {
-    const { resetNativeRuntime } = await import("@/lib/platform/tauri");
-    await resetNativeRuntime();
+    const [{ resetNativeRuntime }, { enqueueNativeSurfaceOperation }] =
+      await Promise.all([
+        import("@/lib/platform/tauri"),
+        import("@/core/runtime/nativeSurfaceLifecycle"),
+      ]);
+    await enqueueNativeSurfaceOperation(() => resetNativeRuntime());
     resetSubsystems.push("NativePreviewRuntime");
   } catch (error) {
     errors.push({ subsystem: "NativePreviewRuntime", error: error as Error });

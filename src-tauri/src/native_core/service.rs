@@ -624,6 +624,7 @@ mod tests {
                 raster_layers: vec![],
                 text_layers: vec![],
                 effect_layers: vec![],
+                effect_packs: vec![],
             },
             output_width: 2,
             output_height: 2,

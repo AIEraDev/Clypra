@@ -258,6 +258,14 @@ export function rasterizeNativeEditorOverlay(
 
   // 3. Draw Transform Controls for Selected Clips (matching TransformOverlay.tsx styling)
   for (const clip of activeSelectedClips) {
+    if (
+      clip.kind === "video-effect" ||
+      clip.kind === "body-effect" ||
+      clip.kind === "filter" ||
+      clip.kind === "audio"
+    ) {
+      continue;
+    }
     const visualBounds = resolveClipVisualBounds(
       clip,
       canvasWidth,

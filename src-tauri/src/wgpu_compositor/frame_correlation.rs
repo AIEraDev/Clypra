@@ -24,8 +24,8 @@
 //!
 //! # WorkloadMode
 //!
-//! [`WorkloadMode`] must derive [`Hash`] because [`SessionTelemetry`] uses it as a
-//! `HashMap` key for per-workload buckets.
+//! WorkloadMode derives Hash so correlated workload labels can be used as
+//! stable keys by diagnostic tooling.
 
 use serde::{Deserialize, Serialize};
 
@@ -35,8 +35,8 @@ use serde::{Deserialize, Serialize};
 
 /// The workload type that produced or requested a frame.
 ///
-/// Used as a `HashMap` key in `SessionTelemetry` workload buckets, so `Hash`
-/// is required.  Deadline semantics are workload-specific — see the contract
+/// Used as a stable diagnostic workload key, so Hash is required. Deadline
+/// semantics are workload-specific — see the contract
 /// for per-variant policies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
