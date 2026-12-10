@@ -178,7 +178,7 @@ import {
   computeAssetsVersion,
   computeEffectsStoreVersion,
 } from "@/core/evaluation/cache";
-import { buildNativePlaybackSnapshotKey } from "@/core/playback/nativePlaybackSnapshot";
+import { buildNativePlaybackRenderGraphKey } from "@/core/playback/nativePlaybackSnapshot";
 import {
   buildNativeFrameRequest,
   buildTestEffectLayer,
@@ -2849,7 +2849,7 @@ export const NativeProgramPreview: React.FC = () => {
       }
     };
 
-    const nativePlaybackSnapshotKeyFor = buildNativePlaybackSnapshotKey;
+    const nativePlaybackSnapshotKeyFor = buildNativePlaybackRenderGraphKey;
 
     const ensureNativePlaybackRenderSnapshot = (
       request: NativeFrameRequest,

@@ -8,6 +8,7 @@ import { useUIStore } from "@/store/uiStore";
 vi.mock("@/hooks/usePlaybackClock", () => ({
   getPlaybackClock: () => ({
     time: 2,
+    subscribe: vi.fn(() => () => undefined),
   }),
   usePlaybackClock: () => ({ currentTime: 2, isPlaying: false }),
   useTransportControls: () => ({ play: vi.fn(), pause: vi.fn(), seek: vi.fn() }),

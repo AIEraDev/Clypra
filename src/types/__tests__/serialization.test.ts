@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Track, Clip, MediaAsset, TextClip } from "../index";
 import { toRustProject, fromRustProject, fromRustTrack, fromRustClip, toRustTrack, toRustClip, toRustMediaAsset, fromRustMediaAsset, validateAndMigrateProjectPayload } from "../serialization";
+import { getTrackVisualSpec } from "@/lib/timeline/trackTypeConfig";
 
 describe("Project Serialization Layer", () => {
   it("migrates legacy sticker clips to provider-scoped references", () => {
@@ -339,6 +340,69 @@ describe("Project Serialization Layer", () => {
     expect(snapshot.markers[0].id).toBe("marker-1");
     expect(snapshot.rustProject.timeline_schema_version).toBe(1);
     expect(snapshot.mainVideoTrackId).toBe("track-1");
+  });
+
+  it("keeps an effect track compact across save and reopen", () => {
+    const project: Project = {
+      id: "project-effect-track",
+      name: "Effect Track",
+      createdAt: 1000,
+      updatedAt: 1000,
+      aspectRatio: "16:9",
+      canvasWidth: 640,
+      canvasHeight: 360,
+      frameRate: 30,
+      duration: 5,
+    };
+    const effectTrack: Track = {
+      id: "track-effect",
+      type: "video-effect",
+      name: "Pixel Dissolve",
+      muted: false,
+      locked: false,
+      visible: true,
+      height: 30,
+    };
+    const effectClip = {
+      id: "video-effect-clip-1",
+      trackId: effectTrack.id,
+      mediaId: "pixel-dissolve",
+      kind: "video-effect" as const,
+      name: "Pixel Dissolve",
+      renderer: "pixel-dissolve",
+      startTime: 0.5,
+      duration: 2,
+      trimIn: 0,
+      trimOut: 2,
+      x: 0,
+      y: 0,
+      width: 640,
+      height: 360,
+      opacity: 1,
+      rotation: 0,
+    } as Clip;
+
+    const saved = toRustProject(project, {
+      tracks: [effectTrack],
+      clips: [effectClip],
+      mediaAssets: [],
+      updateModifiedTime: false,
+    });
+    const reopened = validateAndMigrateProjectPayload(saved);
+    const restoredTrack = reopened.tracks[0];
+
+    expect(restoredTrack.type).toBe("video-effect");
+    expect(getTrackVisualSpec(restoredTrack, reopened.tracks).height).toBe(30);
+
+    const legacySaved = {
+      ...saved,
+      tracks: saved.tracks?.map(({ track_type: _trackType, ...track }) => track),
+    };
+    const reopenedLegacy = validateAndMigrateProjectPayload(legacySaved);
+    const restoredLegacyTrack = reopenedLegacy.tracks[0];
+
+    expect(restoredLegacyTrack.type).toBe("video-effect");
+    expect(getTrackVisualSpec(restoredLegacyTrack, reopenedLegacy.tracks).height).toBe(30);
   });
 
   it("rejects malformed payloads instead of producing an empty project", () => {

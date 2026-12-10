@@ -30,8 +30,10 @@ import type {
   MediaStreamInfo,
   DerivedMediaProvenance,
   ClipAudioProperties,
+  TrackType,
 } from "./index";
 import type { Gap } from "./gap";
+import { resolveTrackTypeForClip } from "@/lib/timeline/trackTypeConfig";
 import { isValidFrameRate } from "@/store/settingsTypes";
 import {
   migrateLegacyStickerRef,
@@ -113,6 +115,8 @@ export interface RustMediaAsset {
 export interface RustTrack {
   id: string;
   type: "video" | "audio" | "text" | "sticker" | "filter";
+  /** Optional frontend role for track types represented as video in Rust. */
+  track_type?: TrackType;
   name: string;
   muted: boolean;
   locked: boolean;
@@ -262,7 +266,26 @@ export function validateAndMigrateProjectPayload(
   const tracks = ((rust.tracks ?? []) as RustTrack[]).map((track) =>
     fromRustTrack(track),
   );
-  const clips = (rust.clips ?? []).map((clip: RustClip) => fromRustClip(clip));
+  const clips: Clip[] = (rust.clips ?? []).map((clip: RustClip) =>
+    fromRustClip(clip),
+  );
+
+  // Projects written before frontend effect roles were persisted stored those
+  // tracks as `type: "video"`. Recover only unambiguous legacy tracks: every
+  // clip on the track must resolve to the same non-video frontend role.
+  for (const track of tracks) {
+    if (track.type !== "video") continue;
+    const trackClips = clips.filter((clip) => clip.trackId === track.id);
+    if (trackClips.length === 0) continue;
+    const inferredTypes = new Set(
+      trackClips.map((clip) => resolveTrackTypeForClip(clip, track)),
+    );
+    if (inferredTypes.size !== 1) continue;
+    const inferredType = inferredTypes.values().next().value as TrackType;
+    if (inferredType !== "video") {
+      track.type = inferredType;
+    }
+  }
   const transitions = (rust.transitions ?? []) as TransitionTimelineItem[];
   const gaps = (rust.gaps ?? []).map((gap: RustGap) => fromRustGap(gap));
   const markers = (rust.markers ?? []) as TimelineMarker[];
@@ -453,7 +476,7 @@ export function fromRustMediaAsset(rust: RustMediaAsset): MediaAsset {
 export function fromRustTrack(rust: RustTrack): Track {
   return {
     id: rust.id,
-    type: rust.type,
+    type: rust.track_type ?? rust.type,
     name: rust.name,
     muted: rust.muted,
     locked: rust.locked,
@@ -723,6 +746,7 @@ export function toRustTrack(frontend: Track): RustTrack {
   return {
     id: frontend.id,
     type: rustType,
+    ...(frontend.type !== rustType ? { track_type: frontend.type } : {}),
     name: frontend.name,
     muted: frontend.muted,
     locked: frontend.locked,

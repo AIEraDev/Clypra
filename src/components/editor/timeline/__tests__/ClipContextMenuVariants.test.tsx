@@ -15,7 +15,10 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("@/hooks/usePlaybackClock", () => ({
-  getPlaybackClock: () => ({ time: 5 }),
+  getPlaybackClock: () => ({
+    time: 5,
+    subscribe: vi.fn(() => () => undefined),
+  }),
 }));
 
 describe("ClipContextMenu Variant Filtering & Selection Awareness", () => {

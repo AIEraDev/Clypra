@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
 import { createNativePlaybackFrameDemand } from "@/lib/platform/nativeCore";
-import { buildNativePlaybackSnapshotKey } from "../nativePlaybackSnapshot";
+import {
+  buildNativePlaybackRenderGraphKey,
+  buildNativePlaybackSnapshotKey,
+} from "../nativePlaybackSnapshot";
 
 const baseRequest = {
   contractVersion: 1,
@@ -191,6 +194,48 @@ describe("native playback snapshot identity", () => {
     } as unknown as NativeFrameRequest);
 
     expect(withEffectKey).toBe(withoutEffectKey);
+  });
+
+  it("does not reconfigure the playback graph for per-frame effect local time", () => {
+    const effectPack = {
+      layerId: "video",
+      id: "pixel-dissolve",
+      wgsl: "fn effect() {}",
+      sha256: "sha-a",
+      time: 0,
+      duration: 2,
+      progress: 0.25,
+      params: [1, 0.5, 24],
+    };
+    const first = {
+      ...baseRequest,
+      project: { ...baseRequest.project, effectPacks: [effectPack] },
+    } as unknown as NativeFrameRequest;
+    const next = {
+      ...first,
+      project: {
+        ...first.project,
+        effectPacks: [{ ...effectPack, time: 0.033, progress: 0.2665 }],
+      },
+    } as unknown as NativeFrameRequest;
+
+    expect(buildNativePlaybackSnapshotKey(next)).not.toBe(
+      buildNativePlaybackSnapshotKey(first),
+    );
+    expect(buildNativePlaybackRenderGraphKey(next)).toBe(
+      buildNativePlaybackRenderGraphKey(first),
+    );
+
+    const edited = {
+      ...first,
+      project: {
+        ...first.project,
+        effectPacks: [{ ...effectPack, params: [0.5, 0.5, 24] }],
+      },
+    } as unknown as NativeFrameRequest;
+    expect(buildNativePlaybackRenderGraphKey(edited)).not.toBe(
+      buildNativePlaybackRenderGraphKey(first),
+    );
   });
 
   it("carries bodyEffect and colorGrade on video layers in compact demand", () => {
