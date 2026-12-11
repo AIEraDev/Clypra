@@ -15,7 +15,11 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { PlaybackClock, getPlaybackClock, resetPlaybackClock } from "../PlaybackClock";
+import {
+  PlaybackClock,
+  getPlaybackClock,
+  resetPlaybackClock,
+} from "../PlaybackClock";
 
 // ── Mock Infrastructure ──────────────────────────────────────────────────────
 
@@ -96,7 +100,10 @@ describe("Replay Behavioral Contract", () => {
       expect(clock.state).toBe("playing");
       // toBeCloseTo because wall-clock extrapolation starts instantly on play();
       // sub-ms drift between play() and this read is expected and harmless.
-      expect(clock.time).toBeCloseTo(0, 3);
+      // Precision 2 (±0.005s) rather than 3 (±0.0005s): CI runners under load
+      // can take >0.5ms between play() and the assertion read, causing the
+      // tighter bound to flake on macOS arm64 hosted runners.
+      expect(clock.time).toBeCloseTo(0, 2);
     });
 
     it("play → pause → play resumes from pause point (not from 0)", () => {
