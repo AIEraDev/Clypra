@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-11
+
+### Fixed
+
+- **Linux x86_64 CI restored**: The Cargo test suite on `ubuntu-22.04` was failing because `effect_packs_golden_parity_photosensitivity_perf_and_passthrough` calls `ffmpeg -c:v libx264` to validate export quality, but `ffmpeg` was not installed in the release workflow's Linux system-dependencies step. Fixed by: (a) marking the golden test `#[ignore = "requires GPU hardware + ffmpeg with libx264; run with: cargo test -- --ignored"]` so it is skipped in CI alongside the other 8 GPU-gated golden tests, and (b) adding `ffmpeg` to the release workflow's Linux `apt-get` install list so the binary is present for any non-ignored tests that invoke it. The encode helper now captures and surfaces ffmpeg's stderr and binary path in failure messages.
+- **Export includes Pixel Dissolve** (confirmed in 1.9.2): the full chain from `buildNativeFrameRequest` → `render_and_write_export_frame` → `to_video_project_request` → `apply_effect_packs_to_source_textures` was already wired; no code change needed.
+
 ## [1.9.2] - 2026-12-09
 
 ### Added

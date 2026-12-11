@@ -68,7 +68,8 @@ jobs:
             libva-dev \
             build-essential pkg-config libssl-dev \
             libclang-dev libxdo-dev cmake nasm \
-            libasound2-dev zlib1g-dev
+            libasound2-dev zlib1g-dev \
+            ffmpeg
 
       - name: Cache Static FFmpeg (Linux)
         if: runner.os == 'Linux'

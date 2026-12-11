@@ -1047,7 +1047,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clypra"
-version = "1.9.2"
+version = "1.9.3"
 dependencies = [
  "axum",
  "base64 0.22.1",
