@@ -155,51 +155,70 @@ fn render_pack_frame(
     (out, ok)
 }
 
+/// Returns `Ok(frames)` on success, `Err(diagnostic)` on failure so callers
+/// can surface a useful message that includes the ffmpeg binary path, its
+/// stderr output, and the exit status — instead of an opaque `None`.
 fn encode_and_decode_mp4(
     frames: &[Vec<u8>],
     width: u32,
     height: u32,
     tag: &str,
-) -> Option<Vec<Vec<u8>>> {
+) -> Result<Vec<Vec<u8>>, String> {
+    // Locate ffmpeg so the error message is actionable on any platform.
+    let ffmpeg_path = which_ffmpeg();
     let mp4_path = std::env::temp_dir().join(format!("clypra_pack_{}.mp4", tag));
-    let mut child = Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgba",
-            "-s",
-            &format!("{}x{}", width, height),
-            "-r",
-            "10",
-            "-i",
-            "-",
-            "-c:v",
-            "libx264",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
-            mp4_path.to_str().unwrap(),
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    {
-        let stdin = child.stdin.as_mut().unwrap();
-        for f in frames {
-            stdin.write_all(f).unwrap();
+
+    // Encode: pipe raw RGBA frames → libx264 crf18 yuv420p MP4.
+    let enc_out = {
+        let mut child = Command::new(&ffmpeg_path)
+            .args([
+                "-y",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-s",
+                &format!("{}x{}", width, height),
+                "-r",
+                "10",
+                "-i",
+                "-",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                mp4_path.to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("ffmpeg ({}) spawn failed: {}", ffmpeg_path, e))?;
+        {
+            let stdin = child.stdin.as_mut().unwrap();
+            for f in frames {
+                stdin.write_all(f).map_err(|e| format!("ffmpeg stdin write failed: {}", e))?;
+            }
         }
-    }
-    let status = child.wait().ok()?;
-    if !status.success() {
-        return None;
+        child.wait_with_output().map_err(|e| format!("ffmpeg wait failed: {}", e))?
+    };
+
+    if !enc_out.status.success() {
+        let stderr = String::from_utf8_lossy(&enc_out.stderr);
+        return Err(format!(
+            "ffmpeg encode failed (binary={}, status={}).\n\
+             Check that the installed ffmpeg has libx264 support \
+             (`ffmpeg -encoders | grep x264`).\n\
+             ffmpeg stderr:\n{}",
+            ffmpeg_path,
+            enc_out.status,
+            stderr
+        ));
     }
 
-    let dec = Command::new("ffmpeg")
+    let dec = Command::new(&ffmpeg_path)
         .args([
             "-i",
             mp4_path.to_str().unwrap(),
@@ -210,10 +229,14 @@ fn encode_and_decode_mp4(
             "-",
         ])
         .output()
-        .ok()?;
+        .map_err(|e| format!("ffmpeg decode spawn failed: {}", e))?;
     let _ = fs::remove_file(&mp4_path);
     if !dec.status.success() {
-        return None;
+        let stderr = String::from_utf8_lossy(&dec.stderr);
+        return Err(format!(
+            "ffmpeg decode failed (binary={}, status={}).\nffmpeg stderr:\n{}",
+            ffmpeg_path, dec.status, stderr
+        ));
     }
 
     let frame_bytes = (width * height * 4) as usize;
@@ -222,7 +245,31 @@ fn encode_and_decode_mp4(
         .chunks_exact(frame_bytes)
         .map(|c| c.to_vec())
         .collect();
-    Some(decoded)
+    Ok(decoded)
+}
+
+/// Returns the path of the first `ffmpeg` binary found on PATH, or the bare
+/// name "ffmpeg" so the error message is still informative when it is absent.
+fn which_ffmpeg() -> String {
+    if let Ok(output) = Command::new("which").arg("ffmpeg").output() {
+        let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    // Windows fallback
+    if let Ok(output) = Command::new("where").arg("ffmpeg").output() {
+        let s = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    "ffmpeg".to_string()
 }
 
 fn mean_abs_diff_and_ssim(a: &[u8], b: &[u8]) -> (f64, f64) {
@@ -270,6 +317,7 @@ fn mean_luminance(rgba: &[u8]) -> f64 {
 }
 
 #[test]
+#[ignore = "requires GPU hardware + ffmpeg with libx264; run with: cargo test -- --ignored"]
 fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
     let Some((device, queue)) = create_test_device() else {
         return;
@@ -428,7 +476,8 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         assert!(cold_ms < 500.0 && warm_ms < 50.0);
 
         // 7. Export-path failure test (real MP4): compile failure AND sha256 mismatch match no-effect MP4
-        let baseline_mp4 = encode_and_decode_mp4(&[input.clone()], w, h, "baseline").unwrap();
+        let baseline_mp4 = encode_and_decode_mp4(&[input.clone()], w, h, "baseline")
+            .expect("baseline MP4 encode/decode must succeed");
         let bad_wgsl = "fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> { return broken; }";
         let (fb_compile, ok_c) = render_pack_frame(
             &export_comp, &device, &queue, w, h, &input, bad_wgsl, "0000", &uniforms,
@@ -437,8 +486,10 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             &export_comp, &device, &queue, w, h, &input, &wgsl, &"f".repeat(64), &uniforms,
         );
         assert!(!ok_c && !ok_s);
-        let mp4_compile = encode_and_decode_mp4(&[fb_compile], w, h, "fb_compile").unwrap();
-        let mp4_sha = encode_and_decode_mp4(&[fb_sha], w, h, "fb_sha").unwrap();
+        let mp4_compile = encode_and_decode_mp4(&[fb_compile], w, h, "fb_compile")
+            .expect("fb_compile MP4 encode/decode must succeed");
+        let mp4_sha = encode_and_decode_mp4(&[fb_sha], w, h, "fb_sha")
+            .expect("fb_sha MP4 encode/decode must succeed");
         let (d_c, s_c) = mean_abs_diff_and_ssim(&baseline_mp4[0], &mp4_compile[0]);
         let (d_s, s_s) = mean_abs_diff_and_ssim(&baseline_mp4[0], &mp4_sha[0]);
         println!("GOLDEN fallback_mp4 compile: mean_diff={:.4} ssim={:.6}; sha_mismatch: mean_diff={:.4} ssim={:.6}", d_c, s_c, d_s, s_s);
