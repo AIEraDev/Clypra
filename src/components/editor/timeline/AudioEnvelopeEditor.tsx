@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import type { Clip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
@@ -335,7 +336,6 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
 
   // ── Keyframes ─────────────────────────────────────────────────────────────
 
-  const removeAudioKeyframe = useTimelineStore((s) => s.removeAudioKeyframe);
   const keyframes = clip.volumeKeyframes || [];
 
   function getTooltipPoint(x: number, y: number, rect: DOMRect) {
@@ -484,7 +484,20 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                removeAudioKeyframe(clip.id, kf.id);
+                // Delete through history so the keyframe removal is undoable.
+                // Direct removeAudioKeyframe calls previously mutated the store
+                // with no journal entry, making right-click deletes permanent.
+                execute(
+                  new UpdateClipCommand(
+                    clip.id,
+                    { volumeKeyframes: [...keyframes] },
+                    {
+                      volumeKeyframes: keyframes.filter(
+                        (existing) => existing.id !== kf.id,
+                      ),
+                    },
+                  ),
+                );
               }}
               title={`Keyframe: ${(kf.gain * 100).toFixed(0)}% at ${kf.time.toFixed(2)}s (Right-click to remove)`}
             />
