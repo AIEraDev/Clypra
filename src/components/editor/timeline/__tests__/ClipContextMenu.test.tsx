@@ -28,7 +28,15 @@ describe("ClipContextMenu component", () => {
     clipboardService.clear();
     useTimelineStore.setState({
       tracks: [
-        { id: "track-1", type: "video", name: "Video 1", muted: false, locked: false, visible: true, height: 68 },
+        {
+          id: "track-1",
+          type: "video",
+          name: "Video 1",
+          muted: false,
+          locked: false,
+          visible: true,
+          height: 68,
+        },
       ],
       clips: [
         {
@@ -85,7 +93,8 @@ describe("ClipContextMenu component", () => {
     expect(screen.getByText("Rename Clip")).toBeInTheDocument();
     expect(screen.getByText("Split at Playhead")).toBeInTheDocument();
     expect(screen.getByText("Ripple Delete")).toBeInTheDocument();
-    expect(screen.getByText("Mute / Unmute")).toBeInTheDocument();
+    // Audio commands are now inside the Audio submenu — check the trigger
+    expect(screen.getByTestId("submenu-trigger-audio")).toBeInTheDocument();
     expect(screen.getByText("Inspect Properties")).toBeInTheDocument();
   });
 
@@ -105,7 +114,10 @@ describe("ClipContextMenu component", () => {
 
     const splitBtn = screen.getByRole("button", { name: /split at playhead/i });
     expect(splitBtn).toBeDisabled();
-    expect(splitBtn).toHaveAttribute("title", "Playhead is outside clip bounds");
+    expect(splitBtn).toHaveAttribute(
+      "title",
+      "Playhead is outside clip bounds",
+    );
   });
 
   it("executes copy and closes menu on item click", () => {

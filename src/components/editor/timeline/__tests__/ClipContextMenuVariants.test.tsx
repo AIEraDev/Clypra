@@ -25,7 +25,15 @@ describe("ClipContextMenu Variant Filtering & Selection Awareness", () => {
   beforeEach(() => {
     useTimelineStore.setState({
       tracks: [
-        { id: "track-1", type: "video", name: "Video 1", muted: false, locked: false, visible: true, height: 68 },
+        {
+          id: "track-1",
+          type: "video",
+          name: "Video 1",
+          muted: false,
+          locked: false,
+          visible: true,
+          height: 68,
+        },
       ],
       clips: [
         {
@@ -133,10 +141,13 @@ describe("ClipContextMenu Variant Filtering & Selection Awareness", () => {
     expect(screen.getByText("Duplicate")).toBeInTheDocument();
     expect(screen.getByText("Ripple Delete")).toBeInTheDocument();
     expect(screen.getByText("Delete / Lift (Leave Gap)")).toBeInTheDocument();
-    expect(screen.getByText("Mute / Unmute")).toBeInTheDocument();
+    // Audio commands are now inside the Audio submenu — check the trigger
+    expect(screen.getByTestId("submenu-trigger-audio")).toBeInTheDocument();
 
     // Single-clip specific operations must NOT be present
-    expect(screen.queryByText("Trim Start to Playhead")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Trim Start to Playhead"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Trim End to Playhead")).not.toBeInTheDocument();
     expect(screen.queryByText("Inspect Properties")).not.toBeInTheDocument();
     expect(screen.queryByText("Swap Clips")).not.toBeInTheDocument();

@@ -227,6 +227,7 @@ There is no `clip.openTextEditor`, no `clip.editTextContent`, no `clip.changeFon
 
 **F4 - FIXED on this branch** clip.detachAudio now positively gates to kind===video. Previously denylist showed Detach Audio for sticker/filter/effect kinds. Regression: clipCommands.detachRelinkVisibility.test.ts.
 **F5 - FIXED on this branch** clip.relinkMedia now positive allowlist RELINKABLE_KINDS={video,audio,image,sticker}. Previously denylist left effect/overlay/text-template kinds with visible Relink item. Regression: clipCommands.detachRelinkVisibility.test.ts.
+
 ---
 
 ## 4 — Duplicates Map
@@ -282,16 +283,19 @@ This would allow `targetKinds: ["video", "audio"]` to gate speed/reverse/freeze 
 
 **Slice 1 — Fix audio command visibility** — **LANDED on this branch.** `clip.toggleMute`, `clip.resetAudioGain`, and `clip.detachAudio` now positively gate by kind using shared constants from `mediaAudioDetection.ts`. Regressions: `clipCommands.audioVisibility.test.ts`, `clipCommands.detachRelinkVisibility.test.ts`.
 **Slice 2 — Fix clip.relinkMedia visibility** — **LANDED on this branch.** Positive allowlist `RELINKABLE_KINDS = {video, audio, image, sticker}` from `mediaAudioDetection.ts`. Regression: `clipCommands.detachRelinkVisibility.test.ts`.
-**Slice 3 — Add i18n keys for all clip command labels (M, 2–3 hours)**
-Register all 33 `ClipCommand.label` values as proper i18n keys in `en.json` and all 8 other locale catalogs (or switch to a semantic-key pattern like `timeline.clipCommands.cut`). Update `clipCommands.ts` to use the keys. Run `npm run i18n:check`.
+**Slice 3 — Add i18n keys for all clip and timeline command labels — LANDED (2026-12-12)**
+All 44 label strings (33 clip + 11 timeline) registered in all 9 locale catalogs. Labels are the keys (existing `t("Cut")` pattern preserved). `TimelineEmptySpaceContextMenu.tsx` now calls `t()`. Regression: `clipCommands.i18n.test.ts` (4 tests).
 
 **Slice 4 — Fix audio keyframe undo** — **LANDED on this branch.** Keyframe delete now executes `UpdateClipCommand` with live store read (stale-prop hazard closed). Regression: `AudioEnvelopeEditor.keyframeUndo.test.tsx`.
 
-**Slice 5 — Add text-specific commands (L, 1–2 days)**
-Add `clip.openTextEditor` (id, label key, `targetKinds: ["text", "text-template"]`, `execute`: `useUIStore.getState().setActivePanel("text-editor")` or equivalent). Add `clip.editTextContent` for inline text editing. This requires confirming the text editor activation mechanism first.
+**Slice 5 — Add text-specific commands (L, 1–2 days) — DEFERRED: NO HANDLERS EXIST**
+Investigation found no standalone handlers for "Open Text Editor", "Change Font", "Replace Sticker", or "Remove Effect" callable from outside the properties panel. These require new store actions or a panel activation API before they can be wired. Deferred to a future slice after those APIs exist. The only "type-specific" action that removes an effect-kind clip from the timeline is `clip.delete` (already present).
 
-**Slice 6 — Fix TimelineEmptySpaceContextMenu i18n (S, 30 min)**
-Add `const { t } = useI18n()` to `TimelineEmptySpaceContextMenu.tsx` and wrap `resolved.command.label` in `t()`. Then also add timeline command label keys to the catalog (Slice 3 covers clip commands; this covers timeline commands).
+**Slice 6 — Fix TimelineEmptySpaceContextMenu i18n — LANDED (2026-12-12)**
+`TimelineEmptySpaceContextMenu.tsx` now imports `useI18n` and wraps labels in `t()`. All 11 timeline command label keys are registered in all 9 locale catalogs as part of Slice 3.
+
+**Slice 7 — Speed and Audio submenus — LANDED (2026-12-12)**
+`ContextMenu.tsx` now supports `subItems` on any `ContextMenuItem`, rendering a positioned submenu panel on hover/focus. `ClipContextMenu.tsx` collapses the `speed` group into a "Speed ▶" trigger (`submenu-trigger-speed`) and the `audio` group into an "Audio ▶" trigger (`submenu-trigger-audio`). Submenu trigger labels ("Speed", "Audio") are translated in all 9 locales. Regression: `ClipContextMenuSubmenus.test.tsx` (4 tests). Existing `ClipContextMenu.test.tsx` and `ClipContextMenuVariants.test.tsx` updated to assert the Audio trigger instead of flat "Mute / Unmute".
 
 ---
 
@@ -299,16 +303,16 @@ Add `const { t } = useI18n()` to `TimelineEmptySpaceContextMenu.tsx` and wrap `r
 
 ### 6.1 i18n Coverage (All 9 Locales)
 
-**Current state:**
+**Current state (after fixes on this branch):**
 
-- **Media bin menu** (S7): All 6 item labels use proper i18n keys present in `en.json` through `zh-TW.json`. The `media.contextMenu.*` and `common.actions.*` keys are translated in all 9 locales. ✅
-- **ClipContextMenu** (S1): 33 command labels are **hardcoded English strings** passed to `t()`. Because they are not keys in any catalog, `i18next` returns the English key string unchanged. All 9 locales see English-only clip context menu text. ❌
-- **TimelineEmptySpaceContextMenu** (S2): Labels are **not even passed through `t()`**. 11 labels are English-only across all locales. ❌
-- **TrackContextMenu** (S4): Calls `t(resolved.command.label)` on the same hardcoded English labels. Same result as S1. ❌
-- **GapContextMenu** (S5): Labels are hardcoded English with no `t()` call. ❌
+- **Media bin menu** (S7): All 6 item labels use proper i18n keys present in `en.json` through `zh-TW.json`. ✅
+- **ClipContextMenu** (S1): 33 command labels are now registered i18n keys (all 9 locales). `ClipContextMenu.tsx` calls `t(cmd.label)`. ✅ Regression: `clipCommands.i18n.test.ts`
+- **TimelineEmptySpaceContextMenu** (S2): Now imports `useI18n` and calls `t(resolved.command.label)`. All 11 timeline command labels are registered keys. ✅
+- **TrackContextMenu** (S4): Calls `t(resolved.command.label)` on now-registered keys. ✅
+- **GapContextMenu** (S5): Labels still hardcoded English with no `t()` call. ❌ (Deferred — gap menu labels are 2 strings.)
 - **TrackLabel** inline buttons: Use correct i18n keys (`timeline.tracks.lock`, `timeline.tracks.mute`, etc.) — all translated. ✅
 
-**Risk:** Any release targeting non-English markets has untranslated clip-action menus. `npm run i18n:check` does not catch this because the keys are not registered as missing — `i18next` silently returns the key (English string) when no translation is found.
+**Remaining risk:** `GapContextMenu` labels ("Remove Gap", "Close Gaps") and the submenu trigger labels ("Speed", "Audio") — the triggers are now translated; gap labels are deferred.
 
 ### 6.2 Keyboard and Accessibility
 
@@ -395,7 +399,7 @@ Counts below are recomputed from the tables in this document and from the per-ki
 | Items classified DUPLICATE                        | 0 (all duplicates are justified by scope)                                                                                  |
 | Item Matrix rows marked `verified by run`         | 41 (33 clip registry rows + 4 timeline rows with executed tests + S6 keyframe-undo row + 3 media rows with executed tests) |
 | Item Matrix rows marked `read only`               | 19 (7 timeline + 4 gap + 3 media + 5 native rows)                                                                          |
-| Per-kind probe rows                               | 396 (`verified by run`, mirrored in per-kind-matrix.md; 12 kinds after smart-overlay added)                               |
+| Per-kind probe rows                               | 396 (`verified by run`, mirrored in per-kind-matrix.md; 12 kinds after smart-overlay added)                                |
 | Locales with untranslated clip menus              | 8 (all non-English)                                                                                                        |
 | P0 production defects                             | 0 (global suppressor claim retracted by run; see Section 6.3)                                                              |
 | Defects fixed on this branch                      | 2 (per-kind audio/detach/relink visibility; audio keyframe undo)                                                           |
@@ -937,7 +941,6 @@ _Separator between every section above (single hairline, matching the existing C
 - `compound` keeps clipboard/delete + Ungroup (matrix shows split/trim disabled with the
   compound "move-only" reason — correct).
 
-
 #### `smart-overlay`
 
 Smart overlay clips hold structured content (lower thirds, social cards, scoreboards) with no
@@ -945,15 +948,18 @@ relinkable media asset and no audio stream. The runtime matrix shows bakeSubject
 but disabled (no mediaId for ML bake), and all audio / relink commands hidden.
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled unless clipboard non-empty)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled unless clipboard non-empty)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -962,6 +968,7 @@ but disabled (no mediaId for ML bake), and all audio / relink commands hidden.
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
 - Slip Content Later [Y+→] — `clip.slipLater` → move into submenu
 - Slide Clip Earlier [U+←] — `clip.slideLeft` → move into submenu
@@ -970,6 +977,7 @@ but disabled (no mediaId for ML bake), and all audio / relink commands hidden.
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into submenu
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 Proposal: add `clip.openSmartOverlayEditor` (ADD) so right-clicking a smart overlay clip offers
