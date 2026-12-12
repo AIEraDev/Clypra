@@ -66,7 +66,7 @@ describe("TimelineEmptySpaceContextMenu component", () => {
       />,
     );
 
-    const pasteBtn = screen.getByRole("button", { name: /paste at cursor/i });
+    const pasteBtn = screen.getByRole("menuitem", { name: /paste at cursor/i });
     expect(pasteBtn).toBeDisabled();
     expect(pasteBtn).toHaveAttribute("title", "Clipboard is empty");
 
@@ -101,7 +101,7 @@ describe("TimelineEmptySpaceContextMenu component", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: /paste at cursor/i })).not.toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: /paste at cursor/i })).not.toBeDisabled();
   });
 
   it("executes Add Video Track when clicked", () => {
@@ -115,7 +115,7 @@ describe("TimelineEmptySpaceContextMenu component", () => {
       />,
     );
 
-    const addVideoBtn = screen.getByRole("button", { name: /add video track/i });
+    const addVideoBtn = screen.getByRole("menuitem", { name: /add video track/i });
     fireEvent.click(addVideoBtn);
 
     expect(useTimelineStore.getState().tracks.length).toBe(3);
@@ -135,7 +135,7 @@ describe("TimelineEmptySpaceContextMenu component", () => {
       />,
     );
 
-    const lockBtn = screen.getByRole("button", { name: /toggle track lock/i });
+    const lockBtn = screen.getByRole("menuitem", { name: /toggle track lock/i });
     fireEvent.click(lockBtn);
 
     expect(useTimelineStore.getState().tracks.find((t) => t.id === "track-1")?.locked).toBe(true);

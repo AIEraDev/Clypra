@@ -63,11 +63,11 @@ describe("MediaTab Context Menu", () => {
 
     const menu = screen.getByRole("menu");
     expect(menu).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Rename" })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Add to Track" })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Open File Location" })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Relink Media..." })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Add to Track" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Open File Location" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Relink Media..." })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
   });
 
   it("renames a media asset from the context menu modal", () => {
@@ -78,7 +78,7 @@ describe("MediaTab Context Menu", () => {
 
     const card = screen.getByText("Echoing Zen.mp4").closest("div");
     fireEvent.contextMenu(card!, { clientX: 120, clientY: 160 });
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
 
     const input = screen.getByDisplayValue("Echoing Zen.mp4");
     fireEvent.change(input, { target: { value: "Renamed Clip.mp4" } });
@@ -97,7 +97,7 @@ describe("MediaTab Context Menu", () => {
 
     const card = screen.getByText("Echoing Zen.mp4").closest("div");
     fireEvent.contextMenu(card!, { clientX: 120, clientY: 160 });
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 
     expect(removeMediaAsset).toHaveBeenCalledWith("media-1");
   });
