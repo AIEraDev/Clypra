@@ -56,7 +56,8 @@ function clipOfKind(kind: ClipKind): Clip {
     volume: 1,
     kind,
   };
-  if (kind === "text" || kind === "text-template") return { ...base, text: "Hello" } as Clip;
+  if (kind === "text" || kind === "text-template")
+    return { ...base, text: "Hello" } as Clip;
   if (kind === "filter" || kind === "video-effect" || kind === "body-effect")
     return { ...base, name: `${kind}`, intensity: 0.5 } as Clip;
   return base as Clip;
@@ -87,6 +88,7 @@ describe("clip.toggleMute / clip.resetAudioGain visibility per clip kind", () =>
     "video-effect",
     "body-effect",
     "animated-overlay",
+    "smart-overlay",
     "compound",
   ];
   const clips = allKinds.map(clipOfKind);
@@ -175,5 +177,50 @@ describe("clip.toggleMute / clip.resetAudioGain visibility per clip kind", () =>
       expect(muteCmd.isEnabled(ctx)).toBe(true);
       expect(resetCmd.isEnabled(ctx)).toBe(true);
     }
+  });
+
+  it("audio commands visible when mixed-kind selection includes an audio-capable clip", () => {
+    // Two-clip mixed-kind context: video + text. Audio row should be visible
+    // because targetsIncludeAudioCapableClip uses an any-of some() check.
+    const videoClip = clips.find((c) => c.kind === "video")!;
+    const textClip = clips.find((c) => c.kind === "text")!;
+    const mixedCtx: ClipCommandContext = {
+      selectedClipIds: [videoClip.id, textClip.id],
+      clickedClipId: videoClip.id,
+      clickedTrackId: "track-v1",
+      playheadTime: 5,
+      clips,
+      tracks: [track],
+    };
+    expect(
+      muteCmd.isVisible(mixedCtx),
+      "toggleMute visible in mixed video+text",
+    ).toBe(true);
+    expect(
+      resetCmd.isVisible(mixedCtx),
+      "resetAudioGain visible in mixed video+text",
+    ).toBe(true);
+  });
+
+  it("audio commands hidden when mixed-kind selection has no audio-capable clips", () => {
+    // Two-clip mixed-kind context: text + sticker. Neither can have audio.
+    const textClip = clips.find((c) => c.kind === "text")!;
+    const stickerClip = clips.find((c) => c.kind === "sticker")!;
+    const mixedCtx: ClipCommandContext = {
+      selectedClipIds: [textClip.id, stickerClip.id],
+      clickedClipId: textClip.id,
+      clickedTrackId: "track-v1",
+      playheadTime: 5,
+      clips,
+      tracks: [track],
+    };
+    expect(
+      muteCmd.isVisible(mixedCtx),
+      "toggleMute hidden in text+sticker",
+    ).toBe(false);
+    expect(
+      resetCmd.isVisible(mixedCtx),
+      "resetAudioGain hidden in text+sticker",
+    ).toBe(false);
   });
 });

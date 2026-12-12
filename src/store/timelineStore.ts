@@ -106,7 +106,9 @@ interface TimelineStore {
   /** Transcripts (v2 Transcript model) */
   transcripts: Record<string, import("@/types/captions").Transcript>;
   activeTranscriptId: string | null;
-  setTranscripts: (transcripts: Record<string, import("@/types/captions").Transcript>) => void;
+  setTranscripts: (
+    transcripts: Record<string, import("@/types/captions").Transcript>,
+  ) => void;
   setActiveTranscriptId: (id: string | null) => void;
   /**
    * First created video track - UI metadata only.
@@ -260,6 +262,13 @@ interface TimelineStore {
     gain: number,
     easing?: "linear" | "exponential" | "bezier",
   ) => string;
+  /**
+   * @internal Direct store mutation for testing the keyframe array contract.
+   * Production code must NOT call this — keyframe deletions must route through
+   * `useHistoryStore.execute(new UpdateClipCommand(...))` so they are undoable.
+   * Any future production caller would reintroduce defect S6 (non-undoable
+   * keyframe delete). See context-menu audit finding F9 / AudioEnvelopeEditor.tsx.
+   */
   removeAudioKeyframe: (clipId: string, keyframeId: string) => void;
   updateAudioKeyframe: (
     clipId: string,
@@ -469,17 +478,21 @@ export const useTimelineStore = create<TimelineStore>(
         });
 
         const seenTransitionIds = new Set<string>();
-        const finalTransitions = (payload?.transitions ?? []).filter((tr: any) => {
-          if (!tr?.id) return false;
-          if (seenTransitionIds.has(tr.id)) return false;
-          seenTransitionIds.add(tr.id);
-          return true;
-        });
+        const finalTransitions = (payload?.transitions ?? []).filter(
+          (tr: any) => {
+            if (!tr?.id) return false;
+            if (seenTransitionIds.has(tr.id)) return false;
+            seenTransitionIds.add(tr.id);
+            return true;
+          },
+        );
 
         const finalGaps = (payload as any)?.gaps ?? []; // Load gaps from project
 
         const seenMarkerIds = new Set<string>();
-        const finalMarkers: TimelineMarker[] = ((payload as any)?.markers ?? []).filter((mk: any) => {
+        const finalMarkers: TimelineMarker[] = (
+          (payload as any)?.markers ?? []
+        ).filter((mk: any) => {
           if (!mk?.id) return false;
           if (seenMarkerIds.has(mk.id)) return false;
           seenMarkerIds.add(mk.id);
@@ -2187,6 +2200,8 @@ export const useTimelineStore = create<TimelineStore>(
       return id;
     },
 
+    // @internal — production callers must route through useHistoryStore.execute(UpdateClipCommand).
+    // See context-menu audit finding F9.
     removeAudioKeyframe: (clipId, keyframeId) => {
       set((state) => {
         const clip = state.clips.find((c) => c.id === clipId);

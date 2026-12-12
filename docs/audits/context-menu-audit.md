@@ -26,17 +26,17 @@ Clypra's context menu system is structurally sound and already uses a single com
 
 ## 1 — Inventory Table
 
-| #   | Surface                        | File:line                     | Trigger target                                                         | Component                       | Item-list builder                                                   | Static/dynamic                       |
-| --- | ------------------------------ | ----------------------------- | ---------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
-| S1  | Timeline clip (all kinds)      | `Clip.tsx:223`                | `onContextMenu` on clip div                                            | `ClipContextMenu`               | `useClipCommands(clickedClipId, clickedTrackId)` → `clipCommands[]` | Dynamic (filtered by `isVisible`)    |
-| S2  | Track empty area               | `Track.tsx:382`               | `onContextMenu` on track row (skips `[data-clip-id]`, `[data-gap-id]`) | `TimelineEmptySpaceContextMenu` | `useTimelineCommands(trackId, time)` → `timelineCommands[]`         | Dynamic                              |
-| S3  | Timeline empty area (no track) | `Timeline.tsx:224`            | `onContextMenu` on timeline container (skips interactive children)     | `TimelineEmptySpaceContextMenu` | Same as S2, `clickedTrackId=null`                                   | Dynamic                              |
-| S4  | Track label (header)           | `TrackLabel.tsx:60`           | `onContextMenu` on label panel                                         | `TrackContextMenu`              | `useTimelineCommands(trackId, 0)` → `timelineCommands[]`            | Dynamic                              |
-| S5  | Gap indicator                  | `GapIndicator.tsx:46`         | `onContextMenu` on gap div                                             | `GapContextMenu`                | Inline hardcoded items                                              | Static                               |
-| S6  | Audio keyframe node            | `AudioEnvelopeEditor.tsx:484` | `onContextMenu` on keyframe diamond                                    | None (direct action)            | N/A — immediate `removeAudioKeyframe` call                          | Static                               |
-| S7  | Media bin item                 | `MediaTab.tsx:283`            | `onContextMenu` on `MediaCard`                                         | `ContextMenu` (primitive)       | Inline items in `MediaTab`                                          | Mostly static (one item conditional) |
-| S8  | Keyboard → clip menu           | `Clip.tsx:263`                | `ContextMenu` key / `Shift+F10`                                        | `ClipContextMenu` (same as S1)  | Same as S1                                                          | Dynamic                              |
-| S9  | macOS native menu bar          | `src-tauri/src/lib.rs:372`    | macOS system menu (Edit submenu)                                       | Tauri `SubmenuBuilder`          | Static Rust menu items                                              | Static                               |
+| #   | Surface                        | File:line                     | Trigger target                                                         | Component                       | Item-list builder                                                          | Static/dynamic                       |
+| --- | ------------------------------ | ----------------------------- | ---------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------- | ------------------------------------ |
+| S1  | Timeline clip (all kinds)      | `Clip.tsx:223`                | `onContextMenu` on clip div                                            | `ClipContextMenu`               | `useClipCommands(clickedClipId, clickedTrackId)` → `clipCommands[]`        | Dynamic (filtered by `isVisible`)    |
+| S2  | Track empty area               | `Track.tsx:382`               | `onContextMenu` on track row (skips `[data-clip-id]`, `[data-gap-id]`) | `TimelineEmptySpaceContextMenu` | `useTimelineCommands(trackId, time)` → `timelineCommands[]`                | Dynamic                              |
+| S3  | Timeline empty area (no track) | `Timeline.tsx:224`            | `onContextMenu` on timeline container (skips interactive children)     | `TimelineEmptySpaceContextMenu` | Same as S2, `clickedTrackId=null`                                          | Dynamic                              |
+| S4  | Track label (header)           | `TrackLabel.tsx:60`           | `onContextMenu` on label panel                                         | `TrackContextMenu`              | `useTimelineCommands(trackId, 0)` → `timelineCommands[]`                   | Dynamic                              |
+| S5  | Gap indicator                  | `GapIndicator.tsx:46`         | `onContextMenu` on gap div                                             | `GapContextMenu`                | Inline hardcoded items                                                     | Static                               |
+| S6  | Audio keyframe node            | `AudioEnvelopeEditor.tsx:484` | `onContextMenu` on keyframe diamond                                    | None (direct action)            | N/A — executes `UpdateClipCommand` via `useHistoryStore` (fixed on branch) | Static                               |
+| S7  | Media bin item                 | `MediaTab.tsx:283`            | `onContextMenu` on `MediaCard`                                         | `ContextMenu` (primitive)       | Inline items in `MediaTab`                                                 | Mostly static (one item conditional) |
+| S8  | Keyboard → clip menu           | `Clip.tsx:263`                | `ContextMenu` key / `Shift+F10`                                        | `ClipContextMenu` (same as S1)  | Same as S1                                                                 | Dynamic                              |
+| S9  | macOS native menu bar          | `src-tauri/src/lib.rs:372`    | macOS system menu (Edit submenu)                                       | Tauri `SubmenuBuilder`          | Static Rust menu items                                                     | Static                               |
 
 **Surfaces with no context menu (confirmed by code search):**
 
@@ -124,12 +124,12 @@ Same `timelineCommands` registry with `clickedTime=0`. Shows the same items as S
 
 ### S5: GapContextMenu
 
-| ID                      | Label                       | Enabled predicate         | Handler                               | Classification               | Verification                                                                      |
-| ----------------------- | --------------------------- | ------------------------- | ------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------- |
-| `gap.remove`            | Delete Gap                  | not locked, not protected | `GapManager.removeGap(gap.id)`        | WIRED, UNTESTED              | read only (undo path proven by code read: `src/lib/timeline/gapManager.ts:85-87`) |
-| `gap.toggle_protection` | Protect Gap / Unprotect Gap | not locked                | `GapManager.toggleProtection(gap.id)` | WIRED, UNTESTED              | read only (undo path proven by code read: `src/lib/timeline/gapManager.ts:85-87`) |
-| `gap.info.duration`     | Duration: Xs                | always disabled           | no-op `onClick: () => {}`             | DEAD (info row, intentional) | read only                                                                         |
-| `gap.info.type`         | Type: Protected/Manual/Auto | always disabled           | no-op                                 | DEAD (info row, intentional) | read only                                                                         |
+| ID                      | Label                       | Enabled predicate         | Handler                               | Classification               | Verification                                                                                                |
+| ----------------------- | --------------------------- | ------------------------- | ------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `gap.remove`            | Delete Gap                  | not locked, not protected | `GapManager.removeGap(gap.id)`        | WIRED, UNTESTED              | read only (undo path proven by code read: `src/lib/timeline/gapManager.ts:87-88`, locked guard lines 78-84) |
+| `gap.toggle_protection` | Protect Gap / Unprotect Gap | not locked                | `GapManager.toggleProtection(gap.id)` | WIRED, UNTESTED              | read only (undo path proven by code read: `src/lib/timeline/gapManager.ts:87-88`, locked guard lines 78-84) |
+| `gap.info.duration`     | Duration: Xs                | always disabled           | no-op `onClick: () => {}`             | DEAD (info row, intentional) | read only                                                                                                   |
+| `gap.info.type`         | Type: Protected/Manual/Auto | always disabled           | no-op                                 | DEAD (info row, intentional) | read only                                                                                                   |
 
 The info rows are display-only. `GapContextMenu.tsx` does not use `useI18n`; all labels are hardcoded English.
 
@@ -198,54 +198,35 @@ This is the correct multi-selection/single-click split and **works as designed**
 
 ### Per clip-kind analysis
 
-| Clip kind                    | Selection change?               | Commands shown                                                                                                    | Missing actions                                       | Root cause                                                                               |
-| ---------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `video`                      | Selects if unselected           | Full menu (clipboard, trim, split, delete, audio, speed, reverse, freeze, slip/slide/roll, relink, bake, inspect) | None for video                                        | —                                                                                        |
-| `audio`                      | Selects if unselected           | clipboard, trim, split, delete, audio (mute/unmute/reset/detach visible + enabled), reverse, speed, inspect       | No audio-specific actions (normalize, fade, envelope) | No audio-specific commands in registry                                                   |
-| `image`                      | Selects if unselected           | clipboard, trim, split, delete, freeze, relink, bake, inspect; audio commands visible but disabled                | No image-specific actions (replace image, crop)       | No image-specific commands in registry                                                   |
-| `text`                       | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**, inspect; relink hidden                   | No "Edit Text", "Change Font" etc.                    | Registry has no text-specific commands; `clip.kind !== "text"` only excludes relink/bake |
-| `text-template`              | Selects if unselected           | Same as `text` — clipboard, trim, split, delete, disabled audio, inspect                                          | No "Edit Template", "Open in Template Editor"         | Same root cause: no kind check on most commands                                          |
-| `sticker`                    | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**, relink shown (sticker has mediaId), bake | No "Replace Sticker"                                  | Audio commands not gated on `kind !== "sticker"`                                         |
-| `filter`                     | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**; relink hidden, bake hidden               | No filter-specific actions                            | Excluded from relink/bake by explicit checks; not excluded from audio commands           |
-| `video-effect`               | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**, relink shown (has mediaId), bake shown   | No effect-specific actions                            | Same as filter                                                                           |
-| `body-effect`                | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**, bake shown                               | —                                                     | Same pattern                                                                             |
-| `animated-overlay`           | Selects if unselected           | clipboard, trim, split, delete, **audio commands visible but disabled**, bake                                     | —                                                     | Same                                                                                     |
-| `compound`                   | Selects if unselected           | clipboard, delete (ripple/lift); split/trim **disabled** ("Compound clips are move-only"), ungroup shown          | —                                                     | Correct — compound clips explicitly excluded from split/trim                             |
-| Multi-selection (same kind)  | No change to existing selection | Batch: cut/copy/paste/duplicate, ripple-delete/delete; single-only hidden; swap if exactly 2                      | —                                                     | Correct                                                                                  |
-| Multi-selection (mixed kind) | No change                       | Same batch commands; visibility based on each command's `ids.some()` check                                        | —                                                     | Correct                                                                                  |
-| Locked clip                  | Selects if unselected           | Full menu renders; write commands disabled with `disabledReason`                                                  | —                                                     | Correct                                                                                  |
+| Clip kind                    | Selection change?               | Commands shown                                                                                                                                                          | Missing actions                                       | Root cause                                                                                           |
+| ---------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `video`                      | Selects if unselected           | Full menu (clipboard, trim, split, delete, audio, speed, reverse, freeze, slip/slide/roll, relink, bake, inspect)                                                       | None for video                                        | —                                                                                                    |
+| `audio`                      | Selects if unselected           | clipboard, trim, split, delete, audio (mute/unmute/reset/detach visible + enabled), reverse, speed, inspect                                                             | No audio-specific actions (normalize, fade, envelope) | No audio-specific commands in registry                                                               |
+| `image`                      | Selects if unselected           | clipboard, trim, split, delete, freeze, relink, bake, inspect; audio commands hidden (fixed on branch — image clips carry no audio stream per `mediaAudioDetection.ts`) | No image-specific actions (replace image, crop)       | No image-specific commands in registry                                                               |
+| `text`                       | Selects if unselected           | clipboard, trim, split, delete, inspect; relink hidden; audio commands **hidden (fixed on branch)**                                                                     | No "Edit Text", "Change Font" etc.                    | Registry has no text-specific commands; audio/detach/relink gates positively restrict to typed kinds |
+| `text-template`              | Selects if unselected           | Same as `text` — clipboard, trim, split, delete, bake (disabled), inspect; audio commands hidden; relink hidden                                                         | No "Edit Template", "Open in Template Editor"         | Same root cause: no kind-specific commands added yet                                                 |
+| `sticker`                    | Selects if unselected           | clipboard, trim, split, delete, relink (sticker has mediaId), bake, inspect; audio commands **hidden (fixed on branch)**                                                | No "Replace Sticker"                                  | Audio commands now gated to `video`/`audio` only                                                     |
+| `filter`                     | Selects if unselected           | clipboard, trim, split, delete, inspect; relink hidden, bake hidden; audio commands **hidden (fixed on branch)**                                                        | No filter-specific actions                            | All three command groups now positively gated to their target kinds                                  |
+| `video-effect`               | Selects if unselected           | clipboard, trim, split, delete, bake, inspect; relink hidden (fixed on branch); audio commands hidden (fixed on branch)                                                 | No effect-specific actions                            | Same — positive-gate fix landed                                                                      |
+| `body-effect`                | Selects if unselected           | clipboard, trim, split, delete, bake, inspect; audio commands and relink hidden (fixed on branch)                                                                       | —                                                     | Same pattern                                                                                         |
+| `animated-overlay`           | Selects if unselected           | clipboard, trim, split, delete, bake, inspect; audio commands and relink hidden (fixed on branch)                                                                       | —                                                     | Same                                                                                                 |
+| `smart-overlay`              | Selects if unselected           | clipboard, trim, split, delete, bake (disabled — no mediaId for ML), inspect; audio commands and relink hidden                                                          | No smart-overlay-specific actions                     | Positive gates handle it correctly; kind newly added to probe, tests, and matrix                     |
+| `compound`                   | Selects if unselected           | clipboard, delete (ripple/lift); split/trim **disabled** ("Compound clips are move-only"), ungroup shown                                                                | —                                                     | Correct — compound clips explicitly excluded from split/trim                                         |
+| Multi-selection (same kind)  | No change to existing selection | Batch: cut/copy/paste/duplicate, ripple-delete/delete; single-only hidden; swap if exactly 2                                                                            | —                                                     | Correct                                                                                              |
+| Multi-selection (mixed kind) | No change                       | Same batch commands; visibility based on each command's `ids.some()` check                                                                                              | —                                                     | Correct                                                                                              |
+| Locked clip                  | Selects if unselected           | Full menu renders; write commands disabled with `disabledReason`                                                                                                        | —                                                     | Correct                                                                                              |
 
 ### Root causes for target-recognition failures
 
-**F1 — Audio commands not gated to audio-capable kinds** (`clipCommands.ts:559, 618`)
-
-```
-clip.toggleMute:    isVisible: () => true      ← line 563
-clip.resetAudioGain: isVisible: () => true      ← line 622
-```
-
-Both are always visible. For text/sticker/filter/video-effect/animated-overlay clips they appear in the menu as permanently disabled items. The correct fix is to gate `isVisible` on `clipHasAudio(clip, asset)` or at minimum `clip.kind === "video" || clip.kind === "audio" || clip.kind === "image"`.
-
+**F1 - FIXED on this branch** Audio commands now gate on AUDIO_CAPABLE_KINDS (video|audio). Previously isVisible: ()=>true for all kinds. Regression: clipCommands.audioVisibility.test.ts - 12 kinds.
 **F2 — No text-specific commands in the registry** (`clipCommands.ts` — absent)
 There is no `clip.openTextEditor`, no `clip.editTextContent`, no `clip.changeFont`. Right-clicking a text or text-template clip shows the same generic menu as a video clip (minus audio + speed items). This is the most visible instance of the complaint.
 
 **F3 — Right-clicking an unselected clip while another is selected**
 `Clip.tsx:224–229`: if the right-clicked clip is not in `selectedClipIds`, `selectClip(clip.id)` is called before `onContextMenu`, switching selection to the new clip. The menu then opens for that newly-selected single clip. This is correct and expected NLE behaviour. The old selection does NOT receive commands.
 
-**F4 — `clip.detachAudio` shown for `sticker`, `video-effect`, `animated-overlay`** (`clipCommands.ts:514`)
-
-```
-isVisible: (ctx) =>
-  getTargetClipIds(ctx).some((id) =>
-    ctx.clips.some((clip) => clip.id === id && clip.kind !== "audio"),
-  ),
-```
-
-This shows "Detach Audio" for every clip that is not `kind === "audio"`, including sticker, filter, video-effect, body-effect. It is then correctly disabled by `isEnabled` (checks `asset.type === "video"` etc.), but the disabled item appearing for effects/stickers is confusing and inconsistent.
-
-**F5 — `clip.relinkMedia` visibility inconsistency** (`clipCommands.ts:758`)
-"Relink Media..." checks `clip.kind !== "text" && clip.kind !== "filter"` but does NOT exclude `video-effect`, `body-effect`, `animated-overlay`, `smart-overlay`, or `text-template`. These clip kinds have `mediaId` values that point to preset IDs, not filesystem files. Right-clicking a `video-effect` clip shows "Relink Media..." and clicking it calls `promptRelinkMedia(mediaId)` with an effect preset ID, triggering a file-picker dialog inappropriately.
-
+**F4 - FIXED on this branch** clip.detachAudio now positively gates to kind===video. Previously denylist showed Detach Audio for sticker/filter/effect kinds. Regression: clipCommands.detachRelinkVisibility.test.ts.
+**F5 - FIXED on this branch** clip.relinkMedia now positive allowlist RELINKABLE_KINDS={video,audio,image,sticker}. Previously denylist left effect/overlay/text-template kinds with visible Relink item. Regression: clipCommands.detachRelinkVisibility.test.ts.
 ---
 
 ## 4 — Duplicates Map
@@ -299,21 +280,12 @@ This would allow `targetKinds: ["video", "audio"]` to gate speed/reverse/freeze 
 
 ### 5.3 Ordered Migration Plan
 
-**Slice 1 — Fix audio command visibility (S, 1–2 hours)**
-Gate `clip.toggleMute` and `clip.resetAudioGain` `isVisible` on `clipHasAudio`. Gate `clip.detachAudio` `isVisible` to exclude sticker/filter/video-effect/body-effect/animated-overlay. This is a pure `isVisible` predicate change in `clipCommands.ts`.
-
-Tests to add: `clipCommands.test.ts` cases for `kind="text"`, `kind="sticker"`, `kind="filter"` asserting `isVisible=false` for audio commands.
-
-**Slice 2 — Fix clip.relinkMedia visibility (S, 1 hour)**
-Add `clip.kind !== "video-effect" && clip.kind !== "body-effect" && clip.kind !== "animated-overlay" && clip.kind !== "text-template" && clip.kind !== "smart-overlay"` to `clip.relinkMedia` `isVisible`. Or positively gate: only show for `video`, `audio`, `image`, `sticker`.
-
-Tests to add: `clipCommands.test.ts` parametric test for each excluded kind.
-
+**Slice 1 — Fix audio command visibility** — **LANDED on this branch.** `clip.toggleMute`, `clip.resetAudioGain`, and `clip.detachAudio` now positively gate by kind using shared constants from `mediaAudioDetection.ts`. Regressions: `clipCommands.audioVisibility.test.ts`, `clipCommands.detachRelinkVisibility.test.ts`.
+**Slice 2 — Fix clip.relinkMedia visibility** — **LANDED on this branch.** Positive allowlist `RELINKABLE_KINDS = {video, audio, image, sticker}` from `mediaAudioDetection.ts`. Regression: `clipCommands.detachRelinkVisibility.test.ts`.
 **Slice 3 — Add i18n keys for all clip command labels (M, 2–3 hours)**
 Register all 33 `ClipCommand.label` values as proper i18n keys in `en.json` and all 8 other locale catalogs (or switch to a semantic-key pattern like `timeline.clipCommands.cut`). Update `clipCommands.ts` to use the keys. Run `npm run i18n:check`.
 
-**Slice 4 — Fix audio keyframe undo (S, 1 hour)**
-In `AudioEnvelopeEditor.tsx:484`, replace direct `removeAudioKeyframe` call with `useHistoryStore.getState().execute(new UpdateClipCommand(...))` that records the before/after keyframe array. Test: add regression test verifying undo restores the keyframe.
+**Slice 4 — Fix audio keyframe undo** — **LANDED on this branch.** Keyframe delete now executes `UpdateClipCommand` with live store read (stale-prop hazard closed). Regression: `AudioEnvelopeEditor.keyframeUndo.test.tsx`.
 
 **Slice 5 — Add text-specific commands (L, 1–2 days)**
 Add `clip.openTextEditor` (id, label key, `targetKinds: ["text", "text-template"]`, `execute`: `useUIStore.getState().setActivePanel("text-editor")` or equivalent). Add `clip.editTextContent` for inline text editing. This requires confirming the text editor activation mechanism first.
@@ -363,7 +335,7 @@ Residual (correct) behaviour: in production Tauri builds the _native_ webview co
 
 All clip commands that mutate timeline state (`clip.cut`, `clip.copy`, `clip.paste`, `clip.duplicate`, `clip.splitAtPlayhead`, `clip.splitAllAtPlayhead`, `clip.trimStartToPlayhead`, `clip.trimEndToPlayhead`, `clip.rippleDelete`, `clip.delete`, `clip.detachAudio`, `clip.toggleMute`, `clip.resetAudioGain`, `clip.swap`, `clip.freezeFrame`, `clip.reverseClip`, `clip.setSpeedHalf/Normal/2x`, `clip.slipEarlier/Later`, `clip.slideLeft/Right`, `clip.rollEarlier/Later`) all use `useHistoryStore.getState().execute(SomeCommand)` or `EditingActions.*` which wraps history internally. ✅
 
-**Exception:** `removeAudioKeyframe` called at `AudioEnvelopeEditor.tsx:484` does NOT go through history. Right-clicking an audio keyframe removes it immediately with no undo. This is S6 above. ❌
+Audio keyframe right-click delete was **FIXED on this branch**: the handler now executes `UpdateClipCommand` via `useHistoryStore` (reading live keyframes from the store to avoid stale-prop data), so deletes are undoable. `removeAudioKeyframe` in `timelineStore.ts` is now marked `@internal`; no production callers remain. Regression: `AudioEnvelopeEditor.keyframeUndo.test.tsx`. ✅
 
 ### 6.5 Locked Tracks
 
@@ -406,7 +378,7 @@ The `TimelineEmptySpaceContextMenu` tests use a minimal mock `{ time: 10 }` with
 
 ## Deliverable Summary (reconciled 2026-12-12)
 
-Counts below are recomputed from the tables in this document and from the per-kind runtime matrix (`docs/audits/context-menu/per-kind-matrix.md`, 11 kinds × 33 commands = 363 probe rows, all `verified by run`).
+Counts below are recomputed from the tables in this document and from the per-kind runtime matrix (`docs/audits/context-menu/per-kind-matrix.md`, 12 kinds x 33 commands = 396 probe rows, all `verified by run`).
 
 | Metric                                            | Count                                                                                                                      |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -423,7 +395,7 @@ Counts below are recomputed from the tables in this document and from the per-ki
 | Items classified DUPLICATE                        | 0 (all duplicates are justified by scope)                                                                                  |
 | Item Matrix rows marked `verified by run`         | 41 (33 clip registry rows + 4 timeline rows with executed tests + S6 keyframe-undo row + 3 media rows with executed tests) |
 | Item Matrix rows marked `read only`               | 19 (7 timeline + 4 gap + 3 media + 5 native rows)                                                                          |
-| Per-kind probe rows                               | 363 (`verified by run`, mirrored in per-kind-matrix.md)                                                                    |
+| Per-kind probe rows                               | 396 (`verified by run`, mirrored in per-kind-matrix.md; 12 kinds after smart-overlay added)                               |
 | Locales with untranslated clip menus              | 8 (all non-English)                                                                                                        |
 | P0 production defects                             | 0 (global suppressor claim retracted by run; see Section 6.3)                                                              |
 | Defects fixed on this branch                      | 2 (per-kind audio/detach/relink visibility; audio keyframe undo)                                                           |
@@ -451,15 +423,18 @@ Audio → Organize & Select → Media → Info. One hairline separator between s
 #### `video`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -468,6 +443,7 @@ Audio → Organize & Select → Media → Info. One hairline separator between s
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Speed & Time**
+
 - Freeze Frame at Playhead [—] — `clip.freezeFrame`
 - Reverse Clip [—] — `clip.reverseClip`
 - Set Speed 0.5× [—] — `clip.setSpeedHalf` → move into **Speed** submenu (see 4.2)
@@ -475,11 +451,13 @@ Audio → Organize & Select → Media → Info. One hairline separator between s
 - Set Speed 2× [—] — `clip.setSpeed2x` → move into **Speed** submenu
 
 **Section: Audio**
+
 - Detach Audio [—] — `clip.detachAudio` → move into **Audio** submenu
 - Mute / Unmute [—] — `clip.toggleMute` → move into **Audio** submenu
 - Reset Volume to 100% [—] — `clip.resetAudioGain` → move into **Audio** submenu
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -490,10 +468,12 @@ Audio → Organize & Select → Media → Info. One hairline separator between s
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Relink Media... [—] — `clip.relinkMedia`
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -501,15 +481,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `audio`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -518,16 +501,19 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Speed & Time**
+
 - Reverse Clip [—] — `clip.reverseClip`
 - Set Speed 0.5× [—] — `clip.setSpeedHalf` → move into **Speed** submenu (see 4.2)
 - Reset Speed (1×) [—] — `clip.setSpeedNormal` → move into **Speed** submenu
 - Set Speed 2× [—] — `clip.setSpeed2x` → move into **Speed** submenu
 
 **Section: Audio**
+
 - Mute / Unmute [—] — `clip.toggleMute` → move into **Audio** submenu
 - Reset Volume to 100% [—] — `clip.resetAudioGain` → move into **Audio** submenu
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -538,9 +524,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Relink Media... [—] — `clip.relinkMedia`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -548,15 +536,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `image`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -565,9 +556,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Speed & Time**
+
 - Freeze Frame at Playhead [—] — `clip.freezeFrame`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -578,10 +571,12 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Relink Media... [—] — `clip.relinkMedia`
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -589,15 +584,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `text`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -606,6 +604,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -616,6 +615,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -623,15 +623,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `text-template`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -640,6 +643,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -650,9 +654,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
-- Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask` *(disabled state expected for this mock)*
+
+- Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask` _(disabled state expected for this mock)_
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -660,15 +666,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `sticker`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -677,6 +686,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -687,10 +697,12 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Relink Media... [—] — `clip.relinkMedia`
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -698,15 +710,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `filter`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -715,6 +730,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -725,6 +741,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -732,15 +749,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `video-effect`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -749,6 +769,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -759,9 +780,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -769,15 +792,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `body-effect`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -786,6 +812,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -796,9 +823,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -806,15 +835,18 @@ _Separator between every section above (single hairline, matching the existing C
 #### `animated-overlay`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 
 **Section: Trim / Split / Delete**
+
 - Split All at Playhead [S] — `clip.splitAllAtPlayhead`
 - Split at Playhead [⌘K] — `clip.splitAtPlayhead`
 - Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
@@ -823,6 +855,7 @@ _Separator between every section above (single hairline, matching the existing C
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
 - Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
@@ -833,9 +866,11 @@ _Separator between every section above (single hairline, matching the existing C
 - Roll Cut Point Later [N+→] — `clip.rollLater` → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
+
 - Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask`
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -843,37 +878,43 @@ _Separator between every section above (single hairline, matching the existing C
 #### `compound`
 
 **Section: Clipboard**
+
 - Cut [⌘X] — `clip.cut`
 - Copy [⌘C] — `clip.copy`
-- Paste at Playhead [⌘V] — `clip.paste` *(disabled state expected for this mock)*
+- Paste at Playhead [⌘V] — `clip.paste` _(disabled state expected for this mock)_
 - Duplicate [⌘D] — `clip.duplicate`
 
 **Section: Edit**
+
 - Rename Clip [—] — `clip.rename`
 - Ungroup [—] — `clip.ungroup`
 
 **Section: Trim / Split / Delete**
-- Split All at Playhead [S] — `clip.splitAllAtPlayhead` *(disabled state expected for this mock)*
-- Split at Playhead [⌘K] — `clip.splitAtPlayhead` *(disabled state expected for this mock)*
-- Trim Start to Playhead [Q] — `clip.trimStartToPlayhead` *(disabled state expected for this mock)*
-- Trim End to Playhead [W] — `clip.trimEndToPlayhead` *(disabled state expected for this mock)*
+
+- Split All at Playhead [S] — `clip.splitAllAtPlayhead` _(disabled state expected for this mock)_
+- Split at Playhead [⌘K] — `clip.splitAtPlayhead` _(disabled state expected for this mock)_
+- Trim Start to Playhead [Q] — `clip.trimStartToPlayhead` _(disabled state expected for this mock)_
+- Trim End to Playhead [W] — `clip.trimEndToPlayhead` _(disabled state expected for this mock)_
 - Ripple Delete [⌫] — `clip.rippleDelete`
 - Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
 
 **Section: Organize & Select**
+
 - Select All Clips [⌘A] — `clip.selectAll` → REMOVE from clip menu (keep ⌘A global + empty-space menu)
 - Deselect All [⌘⇧D] — `clip.deselectAll` → REMOVE from clip menu (keep ⌘⇧D global)
-- Slip Content Earlier [Y+←] — `clip.slipEarlier` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
-- Slip Content Later [Y+→] — `clip.slipLater` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
-- Slide Clip Earlier [U+←] — `clip.slideLeft` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
-- Slide Clip Later [U+→] — `clip.slideRight` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
-- Roll Cut Point Earlier [N+←] — `clip.rollEarlier` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
-- Roll Cut Point Later [N+→] — `clip.rollLater` *(disabled state expected for this mock)* → move into **Trim > Slip/Slide/Roll** submenu
+- Slip Content Earlier [Y+←] — `clip.slipEarlier` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
+- Slip Content Later [Y+→] — `clip.slipLater` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
+- Slide Clip Earlier [U+←] — `clip.slideLeft` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
+- Slide Clip Later [U+→] — `clip.slideRight` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
+- Roll Cut Point Earlier [N+←] — `clip.rollEarlier` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
+- Roll Cut Point Later [N+→] — `clip.rollLater` _(disabled state expected for this mock)_ → move into **Trim > Slip/Slide/Roll** submenu
 
 **Section: Media**
-- Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask` *(disabled state expected for this mock)*
+
+- Bake Subject Mask (Render in Place) [—] — `clip.bakeSubjectMask` _(disabled state expected for this mock)_
 
 **Section: Info**
+
 - Inspect Properties [—] — `clip.inspectProperties`
 
 _Separator between every section above (single hairline, matching the existing ContextMenu group divider)._
@@ -896,19 +937,60 @@ _Separator between every section above (single hairline, matching the existing C
 - `compound` keeps clipboard/delete + Ungroup (matrix shows split/trim disabled with the
   compound "move-only" reason — correct).
 
+
+#### `smart-overlay`
+
+Smart overlay clips hold structured content (lower thirds, social cards, scoreboards) with no
+relinkable media asset and no audio stream. The runtime matrix shows bakeSubjectMask as visible
+but disabled (no mediaId for ML bake), and all audio / relink commands hidden.
+
+**Section: Clipboard**
+- Cut [⌘X] — `clip.cut`
+- Copy [⌘C] — `clip.copy`
+- Paste at Playhead [⌘V] — `clip.paste` *(disabled unless clipboard non-empty)*
+- Duplicate [⌘D] — `clip.duplicate`
+
+**Section: Edit**
+- Rename Clip [—] — `clip.rename`
+
+**Section: Trim / Split / Delete**
+- Split All at Playhead [S] — `clip.splitAllAtPlayhead`
+- Split at Playhead [⌘K] — `clip.splitAtPlayhead`
+- Trim Start to Playhead [Q] — `clip.trimStartToPlayhead`
+- Trim End to Playhead [W] — `clip.trimEndToPlayhead`
+- Ripple Delete [⌫] — `clip.rippleDelete`
+- Delete / Lift (Leave Gap) [⌥⌫] — `clip.delete`
+
+**Section: Organize & Select**
+- Slip Content Earlier [Y+←] — `clip.slipEarlier` → move into **Trim > Slip/Slide/Roll** submenu
+- Slip Content Later [Y+→] — `clip.slipLater` → move into submenu
+- Slide Clip Earlier [U+←] — `clip.slideLeft` → move into submenu
+- Slide Clip Later [U+→] — `clip.slideRight` → move into submenu
+- Roll Cut Point Earlier [N+←] — `clip.rollEarlier` → move into submenu
+- Roll Cut Point Later [N+→] — `clip.rollLater` → move into submenu
+
+**Section: Info**
+- Inspect Properties [—] — `clip.inspectProperties`
+
+Proposal: add `clip.openSmartOverlayEditor` (ADD) so right-clicking a smart overlay clip offers
+direct access to edit its content fields (lower-third text, scores, etc.).
+
+_Separator between every section above._
+
 **Mixed-selection rules (proposed, deterministic, derivable from `getTargetClipIds`):**
 
-| Selection state | Sections shown | Items shown | Rationale |
-|---|---|---|---|
-| 1 clip, any kind | Full per-kind layout above | All single-clip + batch commands gated by that kind | Existing `getTargetClipIds` returns the single clicked/selected clip |
-| 2+ clips, same kind | Clipboard, Trim (batch-only), Audio (if kind is audio-capable), Organize | Cut/Copy/Duplicate, Split All at Playhead, Ripple Delete, Delete/Lift, Mute/Unmute batch, Reset Volume batch; Swap Clips appears only at exactly 2 | Existing behavior (verified: `ClipContextMenuVariants.test.tsx` batch cases) |
-| 2+ clips, mixed kinds | Clipboard, Trim (batch-only), Organize | Batch clipboard/delete/split-all only; Audio section appears only when at least one selected kind is `video`/`audio` (reuse `targetsIncludeAudioCapableClip`); Speed/Freeze/Relink/Bake/Inspect/Rename hidden because they are single-target | Prevents today's pattern of kind-specific rows appearing for a mixed batch |
-| Any selection containing a clip on a locked track | Same layout | Item rendered but disabled with the existing `disabledReason` tooltip | Existing pattern (verified: locked-track rows in Item Matrix) |
-| Right-click outside selection | Selection switches to the clicked clip, menu follows that clip's kind | Same as the 1-clip row for the newly selected clip | Existing `Clip.tsx` behavior (audit F3, confirmed correct) |
+| Selection state                                   | Sections shown                                                           | Items shown                                                                                                                                                                                                                                  | Rationale                                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1 clip, any kind                                  | Full per-kind layout above                                               | All single-clip + batch commands gated by that kind                                                                                                                                                                                          | Existing `getTargetClipIds` returns the single clicked/selected clip         |
+| 2+ clips, same kind                               | Clipboard, Trim (batch-only), Audio (if kind is audio-capable), Organize | Cut/Copy/Duplicate, Split All at Playhead, Ripple Delete, Delete/Lift, Mute/Unmute batch, Reset Volume batch; Swap Clips appears only at exactly 2                                                                                           | Existing behavior (verified: `ClipContextMenuVariants.test.tsx` batch cases) |
+| 2+ clips, mixed kinds                             | Clipboard, Trim (batch-only), Organize                                   | Batch clipboard/delete/split-all only; Audio section appears only when at least one selected kind is `video`/`audio` (reuse `targetsIncludeAudioCapableClip`); Speed/Freeze/Relink/Bake/Inspect/Rename hidden because they are single-target | Prevents today's pattern of kind-specific rows appearing for a mixed batch   |
+| Any selection containing a clip on a locked track | Same layout                                                              | Item rendered but disabled with the existing `disabledReason` tooltip                                                                                                                                                                        | Existing pattern (verified: locked-track rows in Item Matrix)                |
+| Right-click outside selection                     | Selection switches to the clicked clip, menu follows that clip's kind    | Same as the 1-clip row for the newly selected clip                                                                                                                                                                                           | Existing `Clip.tsx` behavior (audit F3, confirmed correct)                   |
 
 ### 4.2 Submenu vs toolbar analysis
 
 **ContextMenu primitive capabilities (read from `src/components/ui/primitives/ContextMenu.tsx`):**
+
 - It supports flat `groups` (with optional group `title`) and an optional `divider` per item.
   There is **no submenu support**: no `ContextMenuSub`, no nested popover, no flyout item type.
   Adding one means extending `ContextMenuItem` with a `children?: ContextMenuGroup[]` shape,
@@ -926,14 +1008,14 @@ _Separator between every section above (single hairline, matching the existing C
 
 **Hypothesis verdicts:**
 
-| Hypothesis | Verdict | Reasoning |
-|---|---|---|
-| Speed (0.5× / 1× / 2×) → submenu | **CONFIRM (submenu), with a toolbar sibling** | Three near-identical rows pollute every video/audio clip menu (matrix: 3 speed rows visible for `video`/`audio` only). A `Speed ›` submenu keeps the affordance contextual; the Properties panel speed field stays the precise entry. A toolbar segmented control (0.5×/1×/2×) is worth adding later, but the context menu should not lose the group because speed is a clip-target action. |
-| Slip / Slide / Roll (6 items) → submenu | **CONFIRM (submenu); toolbar only as keyboard-first power tools** | Six rows dominate the video menu today. Grouping them under `Trim › Slip / Slide / Roll` cuts the flat menu by six rows while keeping the actions on the clicked clip. Their real power users already come from the Y/U/N keyboard bindings (registry `shortcutId`s), so a toolbar duplication adds clutter, not speed. |
-| Audio (mute, reset volume, detach) → `Audio` submenu | **CONFIRM (submenu)** | After this branch's kind gating the Audio section exists only for `video`/`audio`; collapsing its three rows into one `Audio ›` entry keeps video menus short and leaves audio-kind menus with one obvious entry point. Detach stays in the submenu (clip-target action), not the toolbar. |
-| Select All / Deselect All → remove from clip context menu | **CONFIRM (remove)** | They are timeline-scope commands, not clicked-clip actions; ⌘A / ⌘⇧D already work globally and Select All also exists in the track/empty-space menus. Removing the two rows shortens every clip menu with zero capability loss. |
-| Speed trio → toolbar only (drop from menu) | **REJECT** | Speed changes target the clicked clip; a context-menu entry must survive for keyboard-only and precision users. Toolbar is additive, not a replacement. |
-| Audio trio → toolbar only | **REJECT** | Same reasoning; mute/reset/detach are clip-target actions, and detach especially belongs next to the clip. |
+| Hypothesis                                                | Verdict                                                           | Reasoning                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speed (0.5× / 1× / 2×) → submenu                          | **CONFIRM (submenu), with a toolbar sibling**                     | Three near-identical rows pollute every video/audio clip menu (matrix: 3 speed rows visible for `video`/`audio` only). A `Speed ›` submenu keeps the affordance contextual; the Properties panel speed field stays the precise entry. A toolbar segmented control (0.5×/1×/2×) is worth adding later, but the context menu should not lose the group because speed is a clip-target action. |
+| Slip / Slide / Roll (6 items) → submenu                   | **CONFIRM (submenu); toolbar only as keyboard-first power tools** | Six rows dominate the video menu today. Grouping them under `Trim › Slip / Slide / Roll` cuts the flat menu by six rows while keeping the actions on the clicked clip. Their real power users already come from the Y/U/N keyboard bindings (registry `shortcutId`s), so a toolbar duplication adds clutter, not speed.                                                                     |
+| Audio (mute, reset volume, detach) → `Audio` submenu      | **CONFIRM (submenu)**                                             | After this branch's kind gating the Audio section exists only for `video`/`audio`; collapsing its three rows into one `Audio ›` entry keeps video menus short and leaves audio-kind menus with one obvious entry point. Detach stays in the submenu (clip-target action), not the toolbar.                                                                                                  |
+| Select All / Deselect All → remove from clip context menu | **CONFIRM (remove)**                                              | They are timeline-scope commands, not clicked-clip actions; ⌘A / ⌘⇧D already work globally and Select All also exists in the track/empty-space menus. Removing the two rows shortens every clip menu with zero capability loss.                                                                                                                                                             |
+| Speed trio → toolbar only (drop from menu)                | **REJECT**                                                        | Speed changes target the clicked clip; a context-menu entry must survive for keyboard-only and precision users. Toolbar is additive, not a replacement.                                                                                                                                                                                                                                     |
+| Audio trio → toolbar only                                 | **REJECT**                                                        | Same reasoning; mute/reset/detach are clip-target actions, and detach especially belongs next to the clip.                                                                                                                                                                                                                                                                                  |
 
 ### 4.3 Properties panel proposal
 
@@ -942,17 +1024,17 @@ inventory, "Properties panel" row). Proposal: give every editable field a lightw
 right-click / kebab menu driven by the same command-registry shape (id, i18n label key,
 isEnabled, run), so the menu and any future toolbar share definitions.
 
-| Properties panel field | Right-click / kebab actions exposed |
-|---|---|
-| Color (fill/stroke/background) | Copy value · Paste value · Reset to default · Add keyframe at playhead (when the clip supports property keyframes) |
-| Transform: position X/Y, scale, rotation | Copy value · Paste value · Reset to default (whole transform group reset: `Reset Transform`) · Nudge ±1 frame (already keyboard-bound, surfaced for discoverability) |
-| Opacity / blend mode | Copy value · Paste value · Reset to default · Add keyframe at playhead |
-| Speed | Copy value · Paste value · Reset to 1× · jump targets 0.5× / 2× (mirrors the clip-menu Speed submenu so both surfaces stay equivalent) |
-| Volume / fades (audio-capable clips) | Copy value · Paste value · Reset to 100% / 0s · Remove all volume keyframes (history-backed, mirroring the fixed keyframe delete) |
-| Text: font family/size/weight/tracking/alignment | Copy value · Paste value · Reset to default · "Copy all text styling" / "Paste text styling" (one-shot full style transfer) |
-| Text animation in/out/loop selectors | Copy setting · Paste setting · Reset to none |
-| Sticker/effect intensity sliders | Copy value · Paste value · Reset to default (registry parity with the proposed `clip.resetEffectIntensity`) |
-| Filter stack (Filter Lab pipeline) | Copy stack JSON · Paste stack JSON · Reset stack · Open Filter Lab (ADD-level, S) |
+| Properties panel field                           | Right-click / kebab actions exposed                                                                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Color (fill/stroke/background)                   | Copy value · Paste value · Reset to default · Add keyframe at playhead (when the clip supports property keyframes)                                                   |
+| Transform: position X/Y, scale, rotation         | Copy value · Paste value · Reset to default (whole transform group reset: `Reset Transform`) · Nudge ±1 frame (already keyboard-bound, surfaced for discoverability) |
+| Opacity / blend mode                             | Copy value · Paste value · Reset to default · Add keyframe at playhead                                                                                               |
+| Speed                                            | Copy value · Paste value · Reset to 1× · jump targets 0.5× / 2× (mirrors the clip-menu Speed submenu so both surfaces stay equivalent)                               |
+| Volume / fades (audio-capable clips)             | Copy value · Paste value · Reset to 100% / 0s · Remove all volume keyframes (history-backed, mirroring the fixed keyframe delete)                                    |
+| Text: font family/size/weight/tracking/alignment | Copy value · Paste value · Reset to default · "Copy all text styling" / "Paste text styling" (one-shot full style transfer)                                          |
+| Text animation in/out/loop selectors             | Copy setting · Paste setting · Reset to none                                                                                                                         |
+| Sticker/effect intensity sliders                 | Copy value · Paste value · Reset to default (registry parity with the proposed `clip.resetEffectIntensity`)                                                          |
+| Filter stack (Filter Lab pipeline)               | Copy stack JSON · Paste stack JSON · Reset stack · Open Filter Lab (ADD-level, S)                                                                                    |
 
 Shared semantics worth keeping identical across every field: `Copy value`/`Paste value`
 operate on a typed clipboard slot per field family (color, number, style object) so a color

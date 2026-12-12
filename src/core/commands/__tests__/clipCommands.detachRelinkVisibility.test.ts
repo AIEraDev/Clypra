@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clipCommands } from "../clipCommands";
 import type { ClipCommandContext } from "../types";
+import { RELINKABLE_KINDS } from "@/core/media/mediaAudioDetection";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import { useProjectStore } from "@/store/projectStore";
@@ -57,7 +58,8 @@ function clipOfKind(kind: ClipKind): Clip {
     volume: 1,
     kind,
   };
-  if (kind === "text" || kind === "text-template") return { ...base, text: "Hello" } as Clip;
+  if (kind === "text" || kind === "text-template")
+    return { ...base, text: "Hello" } as Clip;
   if (kind === "filter" || kind === "video-effect" || kind === "body-effect")
     return { ...base, name: `${kind}`, intensity: 0.5 } as Clip;
   return base as Clip;
@@ -88,6 +90,7 @@ describe("clip.detachAudio / clip.relinkMedia visibility per clip kind", () => {
     "video-effect",
     "body-effect",
     "animated-overlay",
+    "smart-overlay",
     "compound",
   ];
   const clips = allKinds.map(clipOfKind);
@@ -164,13 +167,29 @@ describe("clip.detachAudio / clip.relinkMedia visibility per clip kind", () => {
   });
 
   it("shows clip.relinkMedia only for video, audio, image and sticker clips", () => {
-    const relinkable = new Set<ClipKind>(["video", "audio", "image", "sticker"]);
     for (const kind of allKinds) {
       const ctx = ctxFor(kind, clips);
       expect(
         relinkCmd.isVisible(ctx),
         `clip.relinkMedia isVisible for kind=${kind}`,
-      ).toBe(relinkable.has(kind));
+      ).toBe(RELINKABLE_KINDS.has(kind));
     }
+  });
+
+  it("hides clip.relinkMedia when multiple clips are selected (requires single target)", () => {
+    // targetClipIsRelinkable requires exactly one target id — relink hidden for multi-select
+    const videoClip = clips.find((c) => c.kind === "video")!;
+    const audioClip = clips.find((c) => c.kind === "audio")!;
+    const mixedCtx: ClipCommandContext = {
+      selectedClipIds: [videoClip.id, audioClip.id],
+      clickedClipId: videoClip.id,
+      clickedTrackId: "track-v1",
+      playheadTime: 5,
+      clips,
+      tracks: [track],
+    };
+    expect(relinkCmd.isVisible(mixedCtx), "relink hidden with 2 targets").toBe(
+      false,
+    );
   });
 });

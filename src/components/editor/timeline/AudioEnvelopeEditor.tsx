@@ -484,15 +484,22 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                // Delete through history so the keyframe removal is undoable.
-                // Direct removeAudioKeyframe calls previously mutated the store
-                // with no journal entry, making right-click deletes permanent.
+                // Read authoritative keyframes from the store at the moment of
+                // the right-click, not from the `keyframes` prop captured at
+                // render. The same precaution is applied to the volume-drag
+                // completion path; a keyframe added after the last render would
+                // otherwise be silently dropped by the delete (review finding F3
+                // from context-menu audit follow-up).
+                const liveClip = useTimelineStore
+                  .getState()
+                  .clips.find((c) => c.id === clip.id);
+                const liveKeyframes = liveClip?.volumeKeyframes ?? [];
                 execute(
                   new UpdateClipCommand(
                     clip.id,
-                    { volumeKeyframes: [...keyframes] },
+                    { volumeKeyframes: liveKeyframes },
                     {
-                      volumeKeyframes: keyframes.filter(
+                      volumeKeyframes: liveKeyframes.filter(
                         (existing) => existing.id !== kf.id,
                       ),
                     },

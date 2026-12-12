@@ -51,7 +51,12 @@ import { validateGroupSelection } from "@/core/history/commands/CompoundClipComm
 import { formatSplitMessage } from "@/lib/timeline/clipName";
 import { getClipDisplayName } from "@/lib/timeline/clipName";
 import { bakeClymatteClip } from "@/features/body-effects";
-import { assetHasAudio, clipHasAudio } from "@/core/media/mediaAudioDetection";
+import {
+  AUDIO_CAPABLE_KINDS,
+  RELINKABLE_KINDS,
+  assetHasAudio,
+  clipHasAudio,
+} from "@/core/media/mediaAudioDetection";
 
 function getTargetClipIds(ctx: ClipCommandContext): string[] {
   if (ctx.selectedClipIds.length > 0) {
@@ -69,19 +74,11 @@ function getTargetClipIds(ctx: ClipCommandContext): string[] {
  * image assets have no audio stream (see assetHasAudio in
  * src/core/media/mediaAudioDetection.ts) and clipHasAudio returns false for
  * `kind === "image"`, so audio commands must stay hidden for them.
+ *
+ * Both sets are imported from mediaAudioDetection.ts (the single source of
+ * truth) to prevent drift. Local re-declarations were removed in the
+ * context-menu audit follow-up (finding F4).
  */
-const AUDIO_CAPABLE_KINDS: ReadonlySet<string> = new Set(["video", "audio"]);
-/**
- * Clip kinds backed by a relinkable filesystem media asset. Effect, overlay and
- * text kinds store preset IDs or inline payloads in `mediaId`, never a media
- * file path, so "Relink Media..." must not appear for them.
- */
-const RELINKABLE_KINDS: ReadonlySet<string> = new Set([
-  "video",
-  "audio",
-  "image",
-  "sticker",
-]);
 /**
  * Target includes at least one clip that can carry audio. Legacy project clips
  * may omit `kind` entirely; keep audio controls available for those so

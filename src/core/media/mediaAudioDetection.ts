@@ -1,4 +1,37 @@
-import type { Clip, MediaAsset } from "@/types";
+import type { Clip, ClipKind, MediaAsset } from "@/types";
+
+/**
+ * Clip kinds that can carry an audible audio stream.
+ *
+ * Image clips are excluded: image assets carry no audio stream
+ * (`assetHasAudio` returns false for `type === "image"` and
+ * `clipHasAudio` returns false for `kind === "image"`).
+ *
+ * `smart-overlay` and all effect/text/sticker kinds are excluded for the same
+ * reason — they never carry an audio stream.
+ *
+ * Exported from this module so `clipCommands.ts` and future callers share one
+ * definition and cannot drift (finding F4 in the context-menu audit).
+ */
+export const AUDIO_CAPABLE_KINDS: ReadonlySet<ClipKind> = new Set<ClipKind>([
+  "video",
+  "audio",
+]);
+
+/**
+ * Clip kinds backed by a relinkable filesystem media asset.
+ *
+ * Effect, overlay and text kinds store preset IDs or inline payloads in
+ * `mediaId`, never a filesystem path, so "Relink Media..." must not appear
+ * for them. Exported to prevent drift between `clipCommands.ts`,
+ * `clipCommands.perKind.probe.ts` and future callers.
+ */
+export const RELINKABLE_KINDS: ReadonlySet<ClipKind> = new Set<ClipKind>([
+  "video",
+  "audio",
+  "image",
+  "sticker",
+]);
 
 /**
  * Authoritative check for whether a MediaAsset has an audio stream.
