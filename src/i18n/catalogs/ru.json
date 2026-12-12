@@ -848,5 +848,7 @@
   "Toggle Track Mute": "Переключить отключение звука дорожки",
   "Toggle Track Visibility": "Переключить видимость дорожки",
   "Select All Clips in Track": "Выделить все клипы на дорожке",
-  "Delete All Clips in Track": "Удалить все клипы на дорожке"
+  "Delete All Clips in Track": "Удалить все клипы на дорожке",
+  "Speed": "Скорость",
+  "Audio": "Аудио"
 }

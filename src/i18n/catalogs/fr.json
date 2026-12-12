@@ -844,5 +844,7 @@
   "Toggle Track Mute": "Basculer le silence de la piste",
   "Toggle Track Visibility": "Basculer la visibilité de la piste",
   "Select All Clips in Track": "Sélectionner tous les clips de la piste",
-  "Delete All Clips in Track": "Supprimer tous les clips de la piste"
+  "Delete All Clips in Track": "Supprimer tous les clips de la piste",
+  "Speed": "Vitesse",
+  "Audio": "Audio"
 }

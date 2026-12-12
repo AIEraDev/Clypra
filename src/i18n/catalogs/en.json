@@ -844,5 +844,7 @@
   "Toggle Track Mute": "Toggle Track Mute",
   "Toggle Track Visibility": "Toggle Track Visibility",
   "Select All Clips in Track": "Select All Clips in Track",
-  "Delete All Clips in Track": "Delete All Clips in Track"
+  "Delete All Clips in Track": "Delete All Clips in Track",
+  "Speed": "Speed",
+  "Audio": "Audio"
 }

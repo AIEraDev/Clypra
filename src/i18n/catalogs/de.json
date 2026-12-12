@@ -844,5 +844,7 @@
   "Toggle Track Mute": "Spur stummschalten umschalten",
   "Toggle Track Visibility": "Spuranzeige umschalten",
   "Select All Clips in Track": "Alle Clips der Spur auswählen",
-  "Delete All Clips in Track": "Alle Clips der Spur löschen"
+  "Delete All Clips in Track": "Alle Clips der Spur löschen",
+  "Speed": "Geschwindigkeit",
+  "Audio": "Audio"
 }
