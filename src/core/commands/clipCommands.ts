@@ -64,6 +64,52 @@ function getTargetClipIds(ctx: ClipCommandContext): string[] {
   }
   return ctx.clickedClipId ? [ctx.clickedClipId] : [];
 }
+/**
+ * Clip kinds that can carry an audible audio stream. Image clips are excluded:
+ * image assets have no audio stream (see assetHasAudio in
+ * src/core/media/mediaAudioDetection.ts) and clipHasAudio returns false for
+ * `kind === "image"`, so audio commands must stay hidden for them.
+ */
+const AUDIO_CAPABLE_KINDS: ReadonlySet<string> = new Set(["video", "audio"]);
+/**
+ * Clip kinds backed by a relinkable filesystem media asset. Effect, overlay and
+ * text kinds store preset IDs or inline payloads in `mediaId`, never a media
+ * file path, so "Relink Media..." must not appear for them.
+ */
+const RELINKABLE_KINDS: ReadonlySet<string> = new Set([
+  "video",
+  "audio",
+  "image",
+  "sticker",
+]);
+/**
+ * Target includes at least one clip that can carry audio. Legacy project clips
+ * may omit `kind` entirely; keep audio controls available for those so
+ * migrated timelines do not lose mute/volume commands.
+ */
+function targetsIncludeAudioCapableClip(ctx: ClipCommandContext): boolean {
+  return getTargetClipIds(ctx).some((id) =>
+    ctx.clips.some((clip) => {
+      if (clip.id !== id) return false;
+      if (clip.kind === undefined) return !clip.id.startsWith("text-clip-");
+      return AUDIO_CAPABLE_KINDS.has(clip.kind);
+    }),
+  );
+}
+/**
+ * The single right-clicked / selected clip is backed by a relinkable media
+ * file. Legacy clips without `kind` keep the command (they are media clips from
+ * before typed kinds existed) except the legacy text-clip id prefix.
+ */
+function targetClipIsRelinkable(ctx: ClipCommandContext): boolean {
+  const ids = getTargetClipIds(ctx);
+  if (ids.length !== 1) return false;
+  const clip = ctx.clips.find((c) => c.id === ids[0]);
+  if (!clip || !clip.mediaId) return false;
+  if (clip.id.startsWith("text-clip-")) return false;
+  if (clip.kind === undefined) return true;
+  return RELINKABLE_KINDS.has(clip.kind);
+}
 
 /**
  * Compute the timeline duration that corresponds to a given playback speed.
@@ -509,9 +555,18 @@ export const clipCommands: ClipCommand[] = [
     label: "Detach Audio",
     icon: AudioLines,
     group: "audio",
+    // Only video clips can have an embedded audio stream to detach. Sticker,
+    // image, text, filter and effect kinds would previously render this item
+    // permanently disabled.
     isVisible: (ctx) =>
       getTargetClipIds(ctx).some((id) =>
-        ctx.clips.some((clip) => clip.id === id && clip.kind !== "audio"),
+        ctx.clips.some(
+          (clip) =>
+            clip.id === id &&
+            // Legacy clips without a typed kind keep the detach affordance;
+            // only typed non-video kinds are filtered out.
+            (clip.kind === undefined || clip.kind === "video"),
+        ),
       ),
     isEnabled: (ctx) => {
       const assets = useProjectStore.getState().mediaAssets;
@@ -550,7 +605,9 @@ export const clipCommands: ClipCommand[] = [
       if (!asset) return;
       useHistoryStore
         .getState()
-        .execute(new DetachAudioCommand(clip, asset.path, ctx.tracks, ctx.clips));
+        .execute(
+          new DetachAudioCommand(clip, asset.path, ctx.tracks, ctx.clips),
+        );
       toast.success("Audio detached");
     },
   },
@@ -560,7 +617,9 @@ export const clipCommands: ClipCommand[] = [
     label: "Mute / Unmute",
     icon: VolumeX,
     group: "audio",
-    isVisible: () => true,
+    // Per-kind gate: text, sticker, filter, effect, overlay and compound clips
+    // can never be muted, so the item must not render for them.
+    isVisible: (ctx) => targetsIncludeAudioCapableClip(ctx),
     isEnabled: (ctx) => {
       const assets = useProjectStore.getState().mediaAssets;
       return getTargetClipIds(ctx).some((id) => {
@@ -619,7 +678,8 @@ export const clipCommands: ClipCommand[] = [
     label: "Reset Volume to 100%",
     icon: Sliders,
     group: "audio",
-    isVisible: () => true,
+    // Same per-kind gate as clip.toggleMute (see targetsIncludeAudioCapableClip).
+    isVisible: (ctx) => targetsIncludeAudioCapableClip(ctx),
     isEnabled: (ctx) => {
       const assets = useProjectStore.getState().mediaAssets;
       return getTargetClipIds(ctx).some((id) => {
@@ -748,17 +808,9 @@ export const clipCommands: ClipCommand[] = [
     label: "Relink Media...",
     icon: Link2,
     group: "media",
-    isVisible: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      if (ids.length !== 1) return false;
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      if (!clip || !clip.mediaId) return false;
-      return (
-        !clip.id.startsWith("text-clip-") &&
-        clip.kind !== "text" &&
-        clip.kind !== "filter"
-      );
-    },
+    // Positive per-kind gate: only file-backed media clips can relink. Effect
+    // presets, overlays and text payloads in mediaId are not filesystem paths.
+    isVisible: (ctx) => targetClipIsRelinkable(ctx),
     isEnabled: (ctx) => {
       const ids = getTargetClipIds(ctx);
       const clip = ctx.clips.find((c) => c.id === ids[0]);

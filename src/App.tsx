@@ -12,6 +12,7 @@ import { generateId } from "@/lib/utils/id";
 import { useHistoryStore } from "@/store/historyStore";
 import { AddClipCommand } from "@/core/history/commands";
 import { platform } from "@/core/platform";
+import { installProductionEventSuppressors } from "@/lib/productionEventSuppressor";
 import { SettingsModal } from "./components/ui/SettingsModal";
 import { ClosingProjectModal } from "./components/ui/ClosingProjectModal";
 import { CrashRecoveryDialog } from "./components/ui/CrashRecoveryDialog";
@@ -144,165 +145,165 @@ const App = () => {
           }
         }
 
-          // Measure and record frontend launch milestones (shell painted via double rAF)
-          const navEntry = performance.getEntriesByType("navigation")[0] as
-            | PerformanceNavigationTiming
-            | undefined;
-          const domContentLoadedMs = navEntry
-            ? Math.round(
-                performance.timeOrigin + navEntry.domContentLoadedEventEnd,
-              )
-            : undefined;
-          const appMountedMs = Math.round(
+        // Measure and record frontend launch milestones (shell painted via double rAF)
+        const navEntry = performance.getEntriesByType("navigation")[0] as
+          | PerformanceNavigationTiming
+          | undefined;
+        const domContentLoadedMs = navEntry
+          ? Math.round(
+              performance.timeOrigin + navEntry.domContentLoadedEventEnd,
+            )
+          : undefined;
+        const appMountedMs = Math.round(
+          performance.timeOrigin + performance.now(),
+        );
+        const navigationStartMs = Math.round(performance.timeOrigin);
+
+        // Robust shell-painted milestone with fallback for background/headless invocations
+        const scheduleShellPainted = (cb: () => void) => {
+          let executed = false;
+          const finish = () => {
+            if (!executed) {
+              executed = true;
+              cb();
+            }
+          };
+          const fallbackTimer = setTimeout(finish, 150);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              clearTimeout(fallbackTimer);
+              finish();
+            });
+          });
+        };
+
+        scheduleShellPainted(() => {
+          const shellPaintedMs = Math.round(
             performance.timeOrigin + performance.now(),
           );
-          const navigationStartMs = Math.round(performance.timeOrigin);
 
-          // Robust shell-painted milestone with fallback for background/headless invocations
-          const scheduleShellPainted = (cb: () => void) => {
-            let executed = false;
-            const finish = () => {
-              if (!executed) {
-                executed = true;
-                cb();
-              }
+          // Disentangle interactive from shellPainted via real main-thread event-loop pings:
+          // Require 3 consecutive low-latency MessageChannel round-trips (< 5ms dispatch latency)
+          const measureResponsiveness = (
+            onResponsive: (
+              interactiveMs: number,
+              responsivenessWaitMs: number,
+            ) => void,
+          ) => {
+            const start = performance.now();
+            const maxWaitMs = 1500;
+            const targetConsecutive = 3;
+            const maxPingLatencyMs = 5;
+            let consecutive = 0;
+
+            const channel = new MessageChannel();
+            let timer: ReturnType<typeof setTimeout> | null = null;
+
+            const cleanup = () => {
+              if (timer) clearTimeout(timer);
+              try {
+                channel.port1.close();
+                channel.port2.close();
+              } catch {}
             };
-            const fallbackTimer = setTimeout(finish, 150);
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                clearTimeout(fallbackTimer);
-                finish();
-              });
-            });
-          };
 
-          scheduleShellPainted(() => {
-            const shellPaintedMs = Math.round(
-              performance.timeOrigin + performance.now(),
-            );
+            timer = setTimeout(() => {
+              cleanup();
+              const now = performance.now();
+              onResponsive(
+                Math.round(performance.timeOrigin + now),
+                Math.round(now - start),
+              );
+            }, maxWaitMs);
 
-            // Disentangle interactive from shellPainted via real main-thread event-loop pings:
-            // Require 3 consecutive low-latency MessageChannel round-trips (< 5ms dispatch latency)
-            const measureResponsiveness = (
-              onResponsive: (
-                interactiveMs: number,
-                responsivenessWaitMs: number,
-              ) => void,
-            ) => {
-              const start = performance.now();
-              const maxWaitMs = 1500;
-              const targetConsecutive = 3;
-              const maxPingLatencyMs = 5;
-              let consecutive = 0;
+            channel.port1.onmessage = (event: MessageEvent<number>) => {
+              const pingStart = event.data;
+              const latency = performance.now() - pingStart;
+              const now = performance.now();
 
-              const channel = new MessageChannel();
-              let timer: ReturnType<typeof setTimeout> | null = null;
-
-              const cleanup = () => {
-                if (timer) clearTimeout(timer);
-                try {
-                  channel.port1.close();
-                  channel.port2.close();
-                } catch {}
-              };
-
-              timer = setTimeout(() => {
-                cleanup();
-                const now = performance.now();
-                onResponsive(
-                  Math.round(performance.timeOrigin + now),
-                  Math.round(now - start),
-                );
-              }, maxWaitMs);
-
-              channel.port1.onmessage = (event: MessageEvent<number>) => {
-                const pingStart = event.data;
-                const latency = performance.now() - pingStart;
-                const now = performance.now();
-
-                if (latency < maxPingLatencyMs) {
-                  consecutive++;
-                  if (consecutive >= targetConsecutive) {
-                    cleanup();
-                    onResponsive(
-                      Math.round(performance.timeOrigin + now),
-                      Math.round(now - start),
-                    );
-                    return;
-                  }
-                } else {
-                  consecutive = 0;
+              if (latency < maxPingLatencyMs) {
+                consecutive++;
+                if (consecutive >= targetConsecutive) {
+                  cleanup();
+                  onResponsive(
+                    Math.round(performance.timeOrigin + now),
+                    Math.round(now - start),
+                  );
+                  return;
                 }
-
-                channel.port2.postMessage(performance.now());
-              };
+              } else {
+                consecutive = 0;
+              }
 
               channel.port2.postMessage(performance.now());
             };
 
-            measureResponsiveness(async (interactiveMs, quiescenceWaitMs) => {
-              void markInteractive();
-              try {
-                window.focus();
-              } catch {}
+            channel.port2.postMessage(performance.now());
+          };
 
-              const documentVisibilityState = document.visibilityState;
-              const documentHasFocus = document.hasFocus();
+          measureResponsiveness(async (interactiveMs, quiescenceWaitMs) => {
+            void markInteractive();
+            try {
+              window.focus();
+            } catch {}
 
-              // Real interactive milestone measured via MessageChannel responsiveness
-              const interactiveUs = interactiveMs;
+            const documentVisibilityState = document.visibilityState;
+            const documentHasFocus = document.hasFocus();
 
-              // Schedule idle warming of lazy workers and filter cache after reaching interactive
-              warmBackgroundWorkersAndCachesAtIdle();
+            // Real interactive milestone measured via MessageChannel responsiveness
+            const interactiveUs = interactiveMs;
 
-              void recordFrontendLaunchMilestones({
-                navigationStartMs,
-                domContentLoadedMs,
-                appMountedMs,
-                shellPaintedMs,
-                interactiveUs,
-                quiescenceWaitMs,
-                documentVisibilityState,
-                documentHasFocus,
-                appNapDisabled: true,
-              })
-                .then(() => getColdStartReport())
-                .then((report) => {
-                  const totalSpans = report.spans.length;
-                  const waitedMs = report.spans.reduce(
-                    (sum, s) => sum + s.waitedByInteractiveUs / 1000,
-                    0,
-                  );
-                  console.info(
-                    `[ColdStart] ${totalSpans} spans, ${waitedMs.toFixed(1)} ms interactive wait total`,
-                    report,
-                  );
-                })
-                .catch((err) => {
-                  console.warn(
-                    "[ColdStart] Failed to record milestones / retrieve report:",
-                    err,
-                  );
-                });
+            // Schedule idle warming of lazy workers and filter cache after reaching interactive
+            warmBackgroundWorkersAndCachesAtIdle();
 
-              // Check if benchmark mode was requested
-              try {
-                const benchConfig = await getBenchRunConfig();
-                if (benchConfig.enabled) {
-                  if (runAutomatedBenchRef.current) {
-                    void runAutomatedBenchRef.current(benchConfig);
-                  } else {
-                    setPendingBenchConfig(benchConfig);
-                  }
-                }
-              } catch (benchErr) {
-                console.warn(
-                  "[BenchRunner] Error reading benchmark config:",
-                  benchErr,
+            void recordFrontendLaunchMilestones({
+              navigationStartMs,
+              domContentLoadedMs,
+              appMountedMs,
+              shellPaintedMs,
+              interactiveUs,
+              quiescenceWaitMs,
+              documentVisibilityState,
+              documentHasFocus,
+              appNapDisabled: true,
+            })
+              .then(() => getColdStartReport())
+              .then((report) => {
+                const totalSpans = report.spans.length;
+                const waitedMs = report.spans.reduce(
+                  (sum, s) => sum + s.waitedByInteractiveUs / 1000,
+                  0,
                 );
+                console.info(
+                  `[ColdStart] ${totalSpans} spans, ${waitedMs.toFixed(1)} ms interactive wait total`,
+                  report,
+                );
+              })
+              .catch((err) => {
+                console.warn(
+                  "[ColdStart] Failed to record milestones / retrieve report:",
+                  err,
+                );
+              });
+
+            // Check if benchmark mode was requested
+            try {
+              const benchConfig = await getBenchRunConfig();
+              if (benchConfig.enabled) {
+                if (runAutomatedBenchRef.current) {
+                  void runAutomatedBenchRef.current(benchConfig);
+                } else {
+                  setPendingBenchConfig(benchConfig);
+                }
               }
-            });
+            } catch (benchErr) {
+              console.warn(
+                "[BenchRunner] Error reading benchmark config:",
+                benchErr,
+              );
+            }
           });
+        });
       } catch (error) {
         console.error("Failed to initialize app:", error);
       } finally {
@@ -359,36 +360,7 @@ const App = () => {
   }, []);
   // ───────────────────────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    if (import.meta.env.DEV || !platform.isTauri()) return;
-
-    const onContextMenu = (event: MouseEvent) => {
-      event.preventDefault();
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      const isMetaOrCtrl = event.metaKey || event.ctrlKey;
-      const isDevtoolsCombo =
-        isMetaOrCtrl &&
-        event.shiftKey &&
-        (key === "i" || key === "j" || key === "c");
-      const isInspectorKey = key === "f12";
-
-      if (isDevtoolsCombo || isInspectorKey) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-
-    window.addEventListener("contextmenu", onContextMenu, true);
-    window.addEventListener("keydown", onKeyDown, true);
-
-    return () => {
-      window.removeEventListener("contextmenu", onContextMenu, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, []);
+  useEffect(() => installProductionEventSuppressors(), []);
 
   const handleCreateProject = (
     name: string,
@@ -1196,9 +1168,15 @@ const App = () => {
     return (
       <div className="w-full h-full flex items-center justify-center bg-surface-app">
         <div className="flex flex-col items-center gap-4">
-          <img src="/clypra.svg" alt="Clypra" className="w-10 h-10 opacity-70" />
+          <img
+            src="/clypra.svg"
+            alt="Clypra"
+            className="w-10 h-10 opacity-70"
+          />
           <div className="animate-spin rounded-full h-7 w-7 border-t-2 border-b-2 border-accent-primary" />
-          <p className="text-xs text-text-muted">{t("common.status.loading")}</p>
+          <p className="text-xs text-text-muted">
+            {t("common.status.loading")}
+          </p>
         </div>
       </div>
     );
