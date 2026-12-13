@@ -175,9 +175,13 @@ pub fn parse_level_spec(spec: &str) -> Vec<(DevLogCategory, DevLogLevel)> {
                 DevLogLevel::from_name(lvl_str),
             ) {
                 out.push((cat, lvl));
+            } else {
+                eprintln!("[dev_log] warning: unknown category or level in CLYPRA_DEVLOG token: {token}");
             }
         } else if let Some(cat) = DevLogCategory::from_name(token) {
             out.push((cat, cat.default_level()));
+        } else {
+            eprintln!("[dev_log] warning: unknown category in CLYPRA_DEVLOG token: {token}");
         }
     }
     out
@@ -272,7 +276,10 @@ pub fn ensure_started() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let dev_logs_root = base_dir.join("dev_logs");
+    let dev_logs_root = match std::env::var("CLYPRA_DEVLOG_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
+        _ => base_dir.join("dev_logs"),
+    };
     let session_name = format!("session-{epoch_ms}");
     let session_dir = dev_logs_root.join(&session_name);
 
@@ -304,6 +311,9 @@ pub fn ensure_started() -> Result<(), String> {
         "type": "header",
         "t": now_ns(),
         "commit": option_env!("CLYPRA_GIT_COMMIT").unwrap_or("unknown"),
+        "dirty": std::env::var("CLYPRA_GIT_DIRTY").ok().as_deref() == Some("1"),
+        "mediaHash": std::env::var("CLYPRA_MEDIA_HASH").ok(),
+        "projectHash": std::env::var("CLYPRA_PROJECT_HASH").ok(),
         "profile": build_profile_name(),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
