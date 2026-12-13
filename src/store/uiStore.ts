@@ -50,6 +50,7 @@ interface UIStore {
   showNewProjectModal: boolean;
   showSettingsModal: boolean;
   showTransferModal: boolean;
+  pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
   overlayDismissNonce: number;
   settingsInitialTab:
@@ -86,6 +87,9 @@ interface UIStore {
   sourceTextPreset: any | null;
   sourceInPoint: number | null;
   sourceOutPoint: number | null;
+  programInPoint: number | null;
+  programOutPoint: number | null;
+  programLoopEnabled: boolean;
 
   selectClip: (clipId: string | null) => void;
   toggleClipSelection: (clipId: string) => void;
@@ -101,6 +105,7 @@ interface UIStore {
   toggleSettingsModal: () => void;
   toggleTransferModal: () => void;
   setTransferModal: (open: boolean) => void;
+  setPasteAttributesDialogOpen: (open: boolean) => void;
   registerOverlay: (id: string) => void;
   unregisterOverlay: (id: string) => void;
   dismissAllOverlaysForPlayback: () => void;
@@ -121,6 +126,9 @@ interface UIStore {
   exitSourceMode: () => void;
   markSourceIn: (time: number | null) => void;
   markSourceOut: (time: number | null) => void;
+  markProgramIn: (time: number | null) => void;
+  markProgramOut: (time: number | null) => void;
+  setProgramLoopEnabled: (enabled: boolean) => void;
 }
 
 // const PREVIEW_ZOOM_MIN = 0.1;
@@ -138,6 +146,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showNewProjectModal: false,
   showSettingsModal: false,
   showTransferModal: false,
+  pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
   overlayDismissNonce: 0,
   settingsInitialTab: null,
@@ -149,6 +158,9 @@ export const useUIStore = create<UIStore>((set, get) => ({
   sourceTextPreset: null,
   sourceInPoint: null,
   sourceOutPoint: null,
+  programInPoint: null,
+  programOutPoint: null,
+  programLoopEnabled: false,
 
   selectClip: (clipId) => {
     set({
@@ -256,6 +268,10 @@ export const useUIStore = create<UIStore>((set, get) => ({
     set({
       showTransferModal: open,
     });
+  },
+
+  setPasteAttributesDialogOpen: (open) => {
+    set({ pasteAttributesDialogOpen: open });
   },
 
   registerOverlay: (id: string) => {
@@ -366,5 +382,17 @@ export const useUIStore = create<UIStore>((set, get) => ({
 
   markSourceOut: (time) => {
     set({ sourceOutPoint: time });
+  },
+
+  markProgramIn: (time) => {
+    set({ programInPoint: time });
+  },
+
+  markProgramOut: (time) => {
+    set({ programOutPoint: time });
+  },
+
+  setProgramLoopEnabled: (enabled) => {
+    set({ programLoopEnabled: enabled });
   },
 }));

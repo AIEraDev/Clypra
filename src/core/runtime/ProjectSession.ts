@@ -264,6 +264,11 @@ export class ProjectSession {
     return this._sourceContext;
   }
 
+  /** Program playback context for timeline-monitor-only controls such as loop marks. */
+  get programContext(): ProgramPlaybackContext | null {
+    return this._programContext;
+  }
+
   /** Shared native preview asset bridge for session initialization and playback. */
   get nativeRasterBridge():
     | import("@/core/render/nativeRasterBridge").NativeRasterBridge

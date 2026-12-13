@@ -225,6 +225,8 @@ export type TrackType =
   | "body-effect"
   | "animated-overlay";
 
+export type TrackHeightPreset = "small" | "medium" | "large";
+
 export interface Track {
   id: string;
   type: TrackType;
@@ -233,6 +235,8 @@ export interface Track {
   locked: boolean;
   visible: boolean;
   height: number;
+  /** Optional user-selected timeline row height preset. */
+  heightPreset?: TrackHeightPreset;
   /** Optional track volume multiplier (0.0 to 2.0, default 1.0) */
   volume?: number;
   /** Solo silences all non-solo tracks without changing their mute state. */

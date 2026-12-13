@@ -6,8 +6,8 @@
 
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
-import type { Track, Clip } from "@/types";
-import { getSafeTrackInsertionIndex, resolvePrimaryVideoTrackId } from "@/lib/timeline/trackTypeConfig";
+import type { Track, TrackHeightPreset, Clip } from "@/types";
+import { getSafeTrackInsertionIndex, resolvePrimaryVideoTrackId, TRACK_HEIGHT_PRESETS } from "@/lib/timeline/trackTypeConfig";
 
 interface TimelineState {
   tracks: Track[];
@@ -220,5 +220,86 @@ export class ToggleTrackPropertyCommand implements Command {
 
   static fromJSON(data: Record<string, any>): ToggleTrackPropertyCommand {
     return new ToggleTrackPropertyCommand(data.trackId, data.property);
+  }
+}
+
+/** Set a persisted small/medium/large row height for one track. */
+export class SetTrackHeightCommand implements Command {
+  readonly id: string;
+  readonly label: string;
+  readonly timestamp: number;
+  readonly undoable = true;
+
+  private previousHeight: number | null = null;
+  private previousPreset: TrackHeightPreset | undefined;
+
+  constructor(
+    private readonly trackId: string,
+    private readonly preset: TrackHeightPreset,
+  ) {
+    this.id = generateCommandId();
+    this.label = `Set Track Height: ${preset.charAt(0).toUpperCase()}${preset.slice(1)}`;
+    this.timestamp = Date.now();
+  }
+
+  apply(state: TimelineState): TimelineState {
+    const track = state.tracks.find((candidate) => candidate.id === this.trackId);
+    if (track) {
+      this.previousHeight = track.height;
+      this.previousPreset = track.heightPreset;
+    }
+
+    return {
+      ...state,
+      tracks: state.tracks.map((candidate) =>
+        candidate.id === this.trackId
+          ? { ...candidate, height: TRACK_HEIGHT_PRESETS[this.preset], heightPreset: this.preset }
+          : candidate,
+      ),
+      epoch: state.epoch + 1,
+    };
+  }
+
+  invert(): Command {
+    return new RestoreTrackHeightCommand(
+      this.trackId,
+      this.previousHeight,
+      this.previousPreset,
+    );
+  }
+
+  toJSON(): Record<string, unknown> {
+    return { type: "SetTrackHeight", trackId: this.trackId, preset: this.preset };
+  }
+}
+
+class RestoreTrackHeightCommand implements Command {
+  readonly id = generateCommandId();
+  readonly label = "Restore Track Height";
+  readonly timestamp = Date.now();
+  readonly undoable = true;
+
+  constructor(
+    private readonly trackId: string,
+    private readonly height: number | null,
+    private readonly preset: TrackHeightPreset | undefined,
+  ) {}
+
+  apply(state: TimelineState): TimelineState {
+    const height = this.height;
+    if (height === null) return state;
+    return {
+      ...state,
+      tracks: state.tracks.map((track) =>
+        track.id === this.trackId
+          ? { ...track, height, heightPreset: this.preset }
+          : track,
+      ),
+      epoch: state.epoch + 1,
+    };
+  }
+
+  invert(): Command {
+    throw new Error("RestoreTrackHeightCommand is an internal history inverse");
   }
 }

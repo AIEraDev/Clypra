@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Expand, Shrink, Activity } from "lucide-react";
+import { Expand, Shrink, Activity, Repeat, X } from "lucide-react";
 import { VideoScopesModal } from "../scopes/VideoScopesModal";
 import {
   usePlaybackClock,
@@ -477,6 +477,13 @@ interface ConnectedProgramTransportProps {
   setVolume: React.Dispatch<React.SetStateAction<number>>;
   scopesOpen: boolean;
   setScopesOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  programInPoint: number | null;
+  programOutPoint: number | null;
+  programLoopEnabled: boolean;
+  onMarkIn: () => void;
+  onMarkOut: () => void;
+  onClearMarks: () => void;
+  onToggleLoop: () => void;
 }
 
 /**
@@ -522,6 +529,7 @@ function useAuthoritativeProgramTransportClock() {
 
 const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
   React.memo((props) => {
+    const { t } = useI18n();
     const clockState = useAuthoritativeProgramTransportClock();
     return (
       <PreviewTransport
@@ -536,6 +544,8 @@ const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
         onScrubUpdate={props.onScrubUpdate}
         onScrubEnd={props.onScrubEnd}
         formatTime={props.formatTime}
+        inPoint={props.programInPoint}
+        outPoint={props.programOutPoint}
         onStepBack={() => props.onStepBack(clockState.time)}
         onStepForward={() => props.onStepForward(clockState.time)}
         leftActions={
@@ -550,6 +560,48 @@ const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
         }
         rightActions={
           <>
+            <button
+              type="button"
+              onClick={props.onMarkIn}
+              disabled={props.disabled}
+              title={t("preview.transport.markIn")}
+              aria-label={t("preview.transport.markIn")}
+              className="px-1.5 @[320px]:px-2 h-6 rounded text-[10px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t("preview.transport.inShort")}
+            </button>
+            <button
+              type="button"
+              onClick={props.onMarkOut}
+              disabled={props.disabled}
+              title={t("preview.transport.markOut")}
+              aria-label={t("preview.transport.markOut")}
+              className="px-1.5 @[320px]:px-2 h-6 rounded text-[10px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t("preview.transport.outShort")}
+            </button>
+            <button
+              type="button"
+              onClick={props.onToggleLoop}
+              disabled={props.disabled || props.programInPoint == null || props.programOutPoint == null || props.programOutPoint <= props.programInPoint}
+              title={t("preview.transport.loopRegion")}
+              aria-label={t("preview.transport.loopRegion")}
+              aria-pressed={props.programLoopEnabled}
+              className={`p-1.5 rounded transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${props.programLoopEnabled ? "bg-accent-primary text-white" : "text-text-muted hover:text-text-primary hover:bg-surface-hover"}`}
+            >
+              <Repeat className="w-3.5 h-3.5" />
+            </button>
+            {(props.programInPoint != null || props.programOutPoint != null) && (
+              <button
+                type="button"
+                onClick={props.onClearMarks}
+                title={t("preview.transport.clearMarks")}
+                aria-label={t("preview.transport.clearMarks")}
+                className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
             <PreviewZoomControl />
 
             <button
@@ -606,6 +658,12 @@ export const NativeProgramPreview: React.FC = () => {
   const selectedClipIds = useUIStore((s) => s.selectedClipIds);
   const selectedTransitionId = useUIStore((s) => s.selectedTransitionId);
   const selectedGapId = useUIStore((s) => s.selectedGapId);
+  const programInPoint = useUIStore((s) => s.programInPoint);
+  const programOutPoint = useUIStore((s) => s.programOutPoint);
+  const programLoopEnabled = useUIStore((s) => s.programLoopEnabled);
+  const markProgramIn = useUIStore((s) => s.markProgramIn);
+  const markProgramOut = useUIStore((s) => s.markProgramOut);
+  const setProgramLoopEnabled = useUIStore((s) => s.setProgramLoopEnabled);
   const showSettingsModal = useUIStore((s) => s.showSettingsModal);
   const showExportModal = useUIStore((s) => s.showExportModal);
   const showNewProjectModal = useUIStore((s) => s.showNewProjectModal);
@@ -6369,6 +6427,31 @@ export const NativeProgramPreview: React.FC = () => {
         duration={duration}
         frameRate={frameRate}
         disabled={clips.length === 0}
+        programInPoint={programInPoint}
+        programOutPoint={programOutPoint}
+        programLoopEnabled={programLoopEnabled}
+        onMarkIn={() => {
+          const time = clampAndSnapProgramTime(clock.time, duration, frameRate);
+          markProgramIn(time);
+          activeSession?.programContext?.setInPoint(time);
+        }}
+        onMarkOut={() => {
+          const time = clampAndSnapProgramTime(clock.time, duration, frameRate);
+          markProgramOut(time);
+          activeSession?.programContext?.setOutPoint(time);
+        }}
+        onClearMarks={() => {
+          markProgramIn(null);
+          markProgramOut(null);
+          setProgramLoopEnabled(false);
+          activeSession?.programContext?.clearMarks();
+          activeSession?.programContext?.setLoopPlayback(false);
+        }}
+        onToggleLoop={() => {
+          const next = !programLoopEnabled;
+          setProgramLoopEnabled(next);
+          activeSession?.programContext?.setLoopPlayback(next);
+        }}
         onPlayPause={() => {
           if (clips.length === 0) return;
           // INVESTIGATION ONLY — remove before Phase 6

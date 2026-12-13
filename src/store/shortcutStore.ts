@@ -233,6 +233,12 @@ const DEFAULT_SHORTCUTS: Omit<ShortcutAction, "binding">[] = [
     defaultBinding: { key: "v", ctrl: true },
   },
   {
+    id: "paste-attributes",
+    label: "Paste Attributes",
+    category: "Edit",
+    defaultBinding: { key: "v", ctrl: true, shift: true },
+  },
+  {
     id: "swap-clips",
     label: "Swap Clips",
     category: "Edit",

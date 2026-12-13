@@ -9,6 +9,7 @@ import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useGlobalSelectionDeselect } from "@/hooks/useGlobalSelectionDeselect";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
+import { PasteAttributesDialog } from "@/components/editor/timeline/PasteAttributesDialog";
 
 interface EditorScreenProps {
   onRequestClose?: () => void;
@@ -48,6 +49,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
         <div className="w-full h-full overflow-hidden">
           <EditorLayout onRequestClose={onRequestClose} />
         </div>
+        <PasteAttributesDialog />
       </DndProvider>
     </ErrorBoundary>
   );

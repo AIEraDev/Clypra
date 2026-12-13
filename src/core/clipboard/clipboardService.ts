@@ -15,6 +15,8 @@ import { toast } from "@/lib/toast";
 import type { Clip } from "@/types";
 import { DuplicateClipsCommand } from "@/core/history/commands/DuplicateClipCommand";
 import { AddClipCommand } from "@/core/history/commands";
+import { PasteAttributesCommand, type PasteAttributeCategory } from "@/core/history/commands/PasteAttributesCommand";
+import i18n from "@/i18n/i18nInstance";
 
 /**
  * A clipboard item preserves the complete clip model by default. Only the
@@ -160,6 +162,19 @@ export const clipboardService = {
     }
 
     return pastedClipIds;
+  },
+
+  /** Paste selected attribute groups from the first copied clip onto targets. */
+  pasteAttributes(targetClipIds: string[], categories: readonly PasteAttributeCategory[]): boolean {
+    if (clipboard.length === 0 || targetClipIds.length === 0 || categories.length === 0) return false;
+    const store = useTimelineStore.getState();
+    const source = materializeClip(clipboard[0], "attribute-source", 0, clipboard[0].trackId);
+    const targets = store.clips.filter((clip) => targetClipIds.includes(clip.id));
+    if (targets.length === 0) return false;
+
+    useHistoryStore.getState().execute(new PasteAttributesCommand(source, targets, categories));
+    toast.success(i18n.t("timeline.pasteAttributes.success"));
+    return true;
   },
 
   /** Duplicate selected clips immediately after their range */

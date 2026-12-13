@@ -31,6 +31,7 @@ import {
   Snowflake,
   FlipHorizontal2,
   RotateCcw,
+  Merge,
 } from "lucide-react";
 import type { ClipCommand, ClipCommandContext } from "./types";
 import type { PlaybackMapping } from "@/types";
@@ -45,6 +46,7 @@ import { useHistoryStore } from "@/store/historyStore";
 import { useProjectStore } from "@/store/projectStore";
 import { DetachAudioCommand } from "@/core/history/commands/DetachAudioCommand";
 import { SwapClipsCommand } from "@/core/history/commands/SwapClipsCommand";
+import { JoinClipsCommand } from "@/core/history/commands/JoinClipsCommand";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import { useMediaJobStore } from "@/store/mediaJobStore";
 import { validateGroupSelection } from "@/core/history/commands/CompoundClipCommands";
@@ -52,6 +54,7 @@ import { formatSplitMessage } from "@/lib/timeline/clipName";
 import { getClipDisplayName } from "@/lib/timeline/clipName";
 import { bakeClymatteClip } from "@/features/body-effects";
 import { assetHasAudio, clipHasAudio } from "@/core/media/mediaAudioDetection";
+import i18n from "@/i18n/i18nInstance";
 
 function getTargetClipIds(ctx: ClipCommandContext): string[] {
   if (ctx.selectedClipIds.length > 0) {
@@ -782,6 +785,30 @@ export const clipCommands: ClipCommand[] = [
       } else {
         toast.success("Swapped clips");
       }
+    },
+  },
+  {
+    id: "clip.join",
+    label: "Join Clips",
+    icon: Merge,
+    group: "organize",
+    isVisible: (ctx) => ctx.selectedClipIds.length === 2,
+    isEnabled: (ctx) => {
+      if (ctx.selectedClipIds.length !== 2) return false;
+      const [first, second] = ctx.selectedClipIds.map((id) => ctx.clips.find((clip) => clip.id === id));
+      const left = first && second && first.startTime <= second.startTime ? first : second;
+      const right = left === first ? second : first;
+      return !JoinClipsCommand.validate(
+        left,
+        right,
+        Boolean(left && ctx.tracks.find((track) => track.id === left.trackId)?.locked),
+      );
+    },
+    disabledReason: () => "Select two adjacent clips from the same source",
+    execute: (ctx) => {
+      const result = EditingActions.joinClips(ctx.selectedClipIds[0], ctx.selectedClipIds[1]);
+      if (result.error) toast.error(result.error);
+      else toast.success(i18n.t("timeline.join.success"));
     },
   },
   {

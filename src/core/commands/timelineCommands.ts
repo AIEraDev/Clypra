@@ -14,6 +14,7 @@ import {
   EyeOff,
   CheckSquare,
   Trash2,
+  Rows3,
 } from "lucide-react";
 import type { TimelineCommand } from "./types";
 import { clipboardService } from "@/core/clipboard/clipboardService";
@@ -23,6 +24,25 @@ import { toast } from "@/lib/toast";
 import { GapManager } from "@/lib/timeline/gapManager";
 import { toggleTrackPropertyWithHistory } from "@/core/history/trackPropertyActions";
 import { EditingActions } from "@/core/interactions";
+import { SetTrackHeightCommand } from "@/core/history/commands/TrackCommands";
+import { useHistoryStore } from "@/store/historyStore";
+import type { TrackHeightPreset } from "@/types";
+
+const trackHeightCommands: TimelineCommand[] = (["small", "medium", "large"] as const).map(
+  (preset: TrackHeightPreset) => ({
+    id: `timeline.trackHeight.${preset}`,
+    label: `Set Track Height: ${preset.charAt(0).toUpperCase()}${preset.slice(1)}`,
+    icon: Rows3,
+    group: "track",
+    isVisible: (ctx) => Boolean(ctx.clickedTrackId),
+    isEnabled: (ctx) => Boolean(ctx.clickedTrackId && ctx.tracks.some((track) => track.id === ctx.clickedTrackId)),
+    disabledReason: () => "No track selected",
+    execute: (ctx) => {
+      if (!ctx.clickedTrackId) return;
+      useHistoryStore.getState().execute(new SetTrackHeightCommand(ctx.clickedTrackId, preset));
+    },
+  } satisfies TimelineCommand),
+);
 
 export const timelineCommands: TimelineCommand[] = [
   // ─── Clipboard ──────────────────────────────────────────────────────────────
@@ -190,6 +210,8 @@ export const timelineCommands: TimelineCommand[] = [
       toast.info(track?.visible ? "Track visible" : "Track hidden");
     },
   },
+
+  ...trackHeightCommands,
 
   // ─── Track Clip Selection & Deletion ────────────────────────────────────────
   {
