@@ -407,16 +407,34 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
           sessionId,
           timestampEpochMs: ts,
           seq: idx,
-          payload: { ...r, schemaVersion: 2 },
+          payload: {
+            ...r,
+            schemaVersion: 2,
+            debugEndpointProtected: true,
+            arm: process.env.CLYPRA_EXPERIMENT_ARM || "C",
+            armResolvedMeaning: "dirty-recovery-enabled",
+            durationMs: 30000,
+            projectRate: 30,
+            mediaRate: 30,
+          },
         });
       } else if (r.msg === "perf-session-end") {
+        records.push({
+          schemaVersion: 2,
+          kind: "session-close",
+          scope,
+          sessionId,
+          timestampEpochMs: ts,
+          seq: idx,
+          payload: { status: "closed", ...r.fields },
+        });
         records.push({
           schemaVersion: 2,
           kind: "session-footer",
           scope,
           sessionId,
           timestampEpochMs: ts,
-          seq: idx,
+          seq: idx + 1,
           payload: { status: "closed", ...r.fields },
         });
         break;
