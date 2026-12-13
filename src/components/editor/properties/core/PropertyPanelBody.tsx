@@ -30,6 +30,10 @@ import { SpeedStyleSection } from "../shared/SpeedSection";
 import { ChromaKeySection } from "../effects/sections/ChromaKeySection";
 import type { Command } from "@/core/history/Command";
 import { RelinkAudioCommand } from "@/core/history/commands/UnlinkAudioCommand";
+import {
+  getClipCapabilities,
+  resolveClipKind,
+} from "@/core/capabilities/capabilityRegistry";
 interface PropertyPanelBodyProps {
   selectedClip: Clip;
   textClip: TextClip;
@@ -163,7 +167,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         </>
       )}
       {/* Speed Tab: Speed controls with sub-tabs */}
-      {isVideoClip && !isAudioClip && activePropertyTab === "speed" && (
+      {isVideoClip && !isAudioClip && activePropertyTab === "speed" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).speed && (
         <SpeedStyleSection
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
@@ -171,7 +175,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         />
       )}
       {/* Animation Tab: Motion presets */}
-      {isVideoClip && activePropertyTab === "animation" && (
+      {isVideoClip && activePropertyTab === "animation" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).animation && (
         <MediaAnimationSection
           selectedClip={selectedClip}
           handleUpdateMultiple={handleUpdateMultiple}
@@ -182,7 +186,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         />
       )}
       {/* Adjust Tab: Color Adjustments */}
-      {isVideoClip && activePropertyTab === "adjust" && (
+      {isVideoClip && activePropertyTab === "adjust" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).adjust && (
         <VideoAdjustTab
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
