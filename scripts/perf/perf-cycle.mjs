@@ -22,6 +22,7 @@ import { promisify } from "node:util";
 
 import { evaluateSession } from "./evaluate-acceptance.mjs";
 import { lintRecords } from "./clypra-perf.mjs";
+import { normalizeDevLogRecords } from "./devlog-parser.mjs";
 import { verifyManifest, generateMediaFixtures, generateProjectFixtures, generateManifest } from "./make-fixtures.mjs";
 
 const execFile = promisify(execFileCallback);
@@ -382,71 +383,8 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
     };
   }
   const rawContent = await readFile(sessionPath, "utf8");
-  const rawRecords = rawContent.split(/\r?\n/).filter(Boolean).map((l) => {
-    try { return JSON.parse(l); } catch { return null; }
-  }).filter(Boolean);
-
-  const isDevLog = rawRecords[0]?.type === "header";
   const sessionId = path.basename(path.dirname(sessionPath)) || "devlog-session";
-  const baseEpochMs = Date.now();
-  let records;
-  if (isDevLog) {
-    records = [];
-    let prevTs = baseEpochMs;
-    for (let idx = 0; idx < rawRecords.length; idx++) {
-      const r = rawRecords[idx];
-      const rawTs = typeof r.t === "number" ? baseEpochMs + Math.round(r.t / 1e6) : baseEpochMs + idx;
-      const ts = Math.max(prevTs, rawTs);
-      prevTs = ts;
-      const scope = r.cat || "general";
-      if (r.type === "header") {
-        records.push({
-          schemaVersion: 2,
-          kind: "session-header",
-          scope,
-          sessionId,
-          timestampEpochMs: ts,
-          seq: idx,
-          payload: {
-            ...r,
-            schemaVersion: 2,
-          },
-        });
-      } else if (r.msg === "perf-session-end") {
-        records.push({
-          schemaVersion: 2,
-          kind: "session-close",
-          scope,
-          sessionId,
-          timestampEpochMs: ts,
-          seq: idx,
-          payload: { status: "closed", ...r.fields },
-        });
-        records.push({
-          schemaVersion: 2,
-          kind: "session-footer",
-          scope,
-          sessionId,
-          timestampEpochMs: ts,
-          seq: idx + 1,
-          payload: { status: "closed", ...r.fields },
-        });
-        break;
-      } else {
-        records.push({
-          schemaVersion: 2,
-          kind: r.fields?.kind || r.msg || "devlog-event",
-          scope,
-          sessionId,
-          timestampEpochMs: ts,
-          seq: idx,
-          payload: r.fields ?? {},
-        });
-      }
-    }
-  } else {
-    records = rawRecords;
-  }
+  const records = normalizeDevLogRecords(rawContent, sessionId);
 
   const lintResult = lintRecords(records);
   const requireLookahead = !["project-text", "project-text-effect", "project-text-template", "project-image", "project-audio"].includes(spec.name ?? spec.scenario);
