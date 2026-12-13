@@ -80,6 +80,15 @@ export function resolveScenarioSpec(scenarioName, mediaDir = "tests/fixtures/per
       mediaFile: "clip_1080p30_gop1s.mp4",
       description: "30 fps steady-state video playback (30:25 repeat cadence check)",
     },
+    "immediate-playback-filmstrip": {
+      name: "immediate-playback-filmstrip",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-steady-30fps.json",
+      mediaFile: "clip_1080p30_gop1s.mp4",
+      settleMs: 0,
+      description: "Immediate playback on session open (0ms settle) to verify filmstrip tiles are not blocked",
+    },
     "playback-video-gop10s": {
       name: "playback-video-gop10s",
       tier: "tier1",
@@ -335,7 +344,7 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
     "--close-after-run",
     "--wait-for-footer", perfLogsDir,
     "--startup-timeout-ms", "120000",
-    "--settle-ms", "4000",
+    "--settle-ms", String(spec.settleMs ?? 4000),
     "--footer-timeout-ms", "45000",
   ];
 
