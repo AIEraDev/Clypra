@@ -536,6 +536,17 @@ pub async fn run_perf_scenario(
             emit_phase_marker(&app, action, action_index, "end");
             completed_actions += 1;
         }
+        #[cfg(feature = "devlog")]
+        if invalid_reason.is_none() {
+            crate::dlog_info!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::General,
+                "perf-session-end",
+                scenarioId = scenario.scenario_id.as_str(),
+                scenarioHash = scenario.scenario_hash.as_str(),
+                completedActions = completed_actions as u64
+            );
+            crate::diagnostics::dev_log::flush_on_exit();
+        }
         if scenario.close_after_run {
             // Quiesce in-flight preview decode operations before requesting close
             let _ = tokio::time::timeout(Duration::from_millis(500), async {
