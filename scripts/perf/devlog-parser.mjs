@@ -35,6 +35,13 @@ export function parseDevLogEvents(rawContent) {
   };
 }
 
+// Records the app writes straight to the dev log, by message name.
+const DIAGNOSTIC_MESSAGES = new Set(["perf.phase", "perf.sched-decision", "perf.first-frame"]);
+const TYPED_MESSAGES = {
+  "perf.engine-telemetry": "engine-telemetry",
+  "perf.playback-window": "perf-playback-window",
+};
+
 /**
  * Normalize raw `events.jsonl` text into the perf-v2 record array consumed by
  * both `clypra-perf.mjs` (lint) and `evaluate-acceptance.mjs` (acceptance).
@@ -49,77 +56,59 @@ export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session")
   const normalized = [];
   const baseEpochMs = Date.now();
   let prevTs = baseEpochMs;
+  const push = (record) => {
+    normalized.push({
+      schemaVersion: 2,
+      sessionId,
+      timestampEpochMs: prevTs,
+      seq: normalized.length,
+      ...record,
+    });
+  };
 
   for (let idx = 0; idx < rawRecords.length; idx++) {
     const r = rawRecords[idx];
     const rawTs = typeof r.t === "number" ? baseEpochMs + Math.round(r.t / 1e6) : baseEpochMs + idx;
-    const ts = Math.max(prevTs, rawTs);
-    prevTs = ts;
+    prevTs = Math.max(prevTs, rawTs);
     const scope = r.cat || "general";
 
     if (r.type === "header") {
-      normalized.push({
-        ...r,
-        schemaVersion: 2,
-        kind: "session-header",
-        scope,
-        sessionId,
-        timestampEpochMs: ts,
-        seq: idx,
-        payload: { ...r, schemaVersion: 2 },
-      });
+      const header = { ...r, schemaVersion: 2, sessionId };
+      push({ ...header, kind: "session-header", scope, payload: header });
     } else if (r.msg === "perf-session-end") {
-      normalized.push({
-        schemaVersion: 2,
-        kind: "session-close",
-        scope,
-        sessionId,
-        timestampEpochMs: ts,
-        seq: idx,
-        status: "closed",
-        ...r.fields,
-        payload: { status: "closed", ...r.fields },
-      });
-      normalized.push({
-        schemaVersion: 2,
-        kind: "session-footer",
-        scope,
-        sessionId,
-        timestampEpochMs: ts,
-        seq: idx + 1,
-        status: "closed",
-        ...r.fields,
-        payload: { status: "closed", ...r.fields },
-      });
+      // Lint needs a close marker and a terminal footer.
+      push({ kind: "native-diagnostic", scope, payload: { marker: "session-close" } });
+      const payload = { status: "closed", ...r.fields };
+      push({ kind: "session-footer", scope, status: "closed", payload });
       break;
-    } else if (
-      typeof r.msg === "string" &&
-      r.msg.startsWith("[native-diagnostic]") &&
-      Array.isArray(r.fields?.args) &&
-      r.fields.args[0] &&
-      typeof r.fields.args[0] === "object"
-    ) {
-      normalized.push({
-        schemaVersion: 2,
-        kind: "native-diagnostic",
-        scope,
-        sessionId,
-        timestampEpochMs: ts,
-        seq: idx,
-        payload: r.fields.args[0],
-      });
+    } else if (DIAGNOSTIC_MESSAGES.has(r.msg)) {
+      push({ kind: "native-diagnostic", scope, payload: r.fields ?? {} });
+    } else if (TYPED_MESSAGES[r.msg]) {
+      push({ kind: TYPED_MESSAGES[r.msg], scope, payload: r.fields ?? {} });
     } else {
-      normalized.push({
-        schemaVersion: 2,
+      // Frontend diagnostic events nest their body under `fields.payload`.
+      const nested = r.msg === "frontend.diagnostic_event" ? r.fields?.payload : undefined;
+      push({
         kind: r.fields?.kind || r.msg || "devlog-event",
         scope,
-        sessionId,
-        timestampEpochMs: ts,
-        seq: idx,
-        payload: r.fields ?? {},
+        payload: nested ?? r.fields ?? {},
       });
     }
   }
 
   return normalized;
+}
+
+/**
+ * Load either a dev log or an already-normalized NDJSON session. Lint and
+ * acceptance both go through this so they can never read different records.
+ */
+export function loadSessionRecords(rawContent, sessionId) {
+  const { records, parseErrors } = parseDevLogEvents(rawContent);
+  const isDevLog = records[0]?.type === "header";
+  return {
+    records: isDevLog ? normalizeDevLogRecords(rawContent, sessionId) : records,
+    parseErrors,
+    isDevLog,
+  };
 }

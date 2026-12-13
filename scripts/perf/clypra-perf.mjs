@@ -8,6 +8,7 @@
  * untrusted session instead.
  */
 
+import { loadSessionRecords } from "./devlog-parser.mjs";
 import fs from "node:fs/promises";
 import childProcess from "node:child_process";
 import path from "node:path";
@@ -555,12 +556,11 @@ export function lintRecords(records, options = {}) {
 
 export async function readNdjson(filePath, options = {}) {
   const raw = await fs.readFile(filePath, "utf8");
-  const records = [];
   const parseErrors = [];
   raw.split(/\r?\n/).forEach((line, index) => {
     if (!line.trim()) return;
     try {
-      records.push(JSON.parse(line));
+      JSON.parse(line);
     } catch (error) {
       parseErrors.push({
         severity: "error",
@@ -570,6 +570,7 @@ export async function readNdjson(filePath, options = {}) {
       });
     }
   });
+  const { records } = loadSessionRecords(raw, path.basename(path.dirname(path.resolve(filePath))));
   const report = lintRecords(records, options);
   report.errors.unshift(...parseErrors);
   if (parseErrors.length > 0) {

@@ -14,6 +14,155 @@ use tauri::AppHandle;
 #[cfg(feature = "perf-driver")]
 use tauri::{Emitter, Manager};
 
+/// Playback presentations observed inside one scenario play window.
+#[cfg_attr(not(feature = "perf-driver"), allow(dead_code))]
+struct PlaybackWindow {
+    phase_id: String,
+    start_secs: f64,
+    opened_at: std::time::Instant,
+    /// Timeline frame index to milliseconds after the window opened, keeping
+    /// only the first presentation of each frame.
+    presented: std::collections::BTreeMap<u64, f64>,
+}
+
+static PLAYBACK_WINDOW: std::sync::Mutex<Option<PlaybackWindow>> = std::sync::Mutex::new(None);
+static WINDOW_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PROJECT_FPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[cfg_attr(not(feature = "perf-driver"), allow(dead_code))]
+const MAX_MISSED_FRAMES_LOGGED: usize = 200;
+
+/// Called for every visible continuous-playback presentation.
+pub(crate) fn record_window_presentation(frame_index: u64, project_fps: u32) {
+    use std::sync::atomic::Ordering;
+    PROJECT_FPS.store(project_fps, Ordering::Release);
+    if !WINDOW_OPEN.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut window) = PLAYBACK_WINDOW.lock() {
+        if let Some(window) = window.as_mut() {
+            let at_ms = window.opened_at.elapsed().as_secs_f64() * 1000.0;
+            window.presented.entry(frame_index).or_insert(at_ms);
+        }
+    }
+}
+
+/// Expected frames come from the playhead range; presented frames are unique
+/// timeline frames inside that range. Returns `None` when either is unknown.
+#[cfg_attr(not(feature = "perf-driver"), allow(dead_code))]
+fn summarize_window(
+    phase_id: &str,
+    fps: u32,
+    start_secs: f64,
+    end_secs: f64,
+    window_ms: f64,
+    presented: &std::collections::BTreeMap<u64, f64>,
+) -> Option<serde_json::Value> {
+    if fps == 0 || end_secs <= start_secs {
+        return None;
+    }
+    let first = (start_secs * f64::from(fps)).round() as u64;
+    let end = (end_secs * f64::from(fps)).round() as u64;
+    if end <= first {
+        return None;
+    }
+    let expected = end - first;
+    let shown = presented.range(first..end).count() as u64;
+    let missed: Vec<u64> = (first..end)
+        .filter(|frame| !presented.contains_key(frame))
+        .take(MAX_MISSED_FRAMES_LOGGED)
+        .collect();
+
+    // Gaps include the lead-in and the tail so a total stall cannot hide.
+    let mut times: Vec<f64> = presented.range(first..end).map(|(_, at)| *at).collect();
+    times.push(0.0);
+    times.push(window_ms);
+    times.sort_by(f64::total_cmp);
+    let mut gaps: Vec<f64> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    gaps.sort_by(f64::total_cmp);
+    let longest = gaps.last().copied().unwrap_or(window_ms);
+    let p99_rank = ((gaps.len() as f64 * 0.99).ceil() as usize).clamp(1, gaps.len());
+
+    Some(serde_json::json!({
+        "phaseId": phase_id,
+        "fps": fps,
+        "startFrame": first,
+        "endFrame": end,
+        "expectedFrames": expected,
+        "presentedFrames": shown,
+        "droppedFrames": expected - shown,
+        "missedFrames": missed,
+        "longestGapMs": longest,
+        "p99GapMs": gaps.get(p99_rank - 1).copied().unwrap_or(longest),
+    }))
+}
+
+#[cfg(feature = "perf-driver")]
+fn audio_position_secs(app: &AppHandle) -> Option<f64> {
+    let time = crate::commands::native_playback::audio_clock_time(app, true, false).ok()?;
+    Some(time.ticks as f64 / f64::from(time.timescale.max(1)))
+}
+
+#[cfg(feature = "perf-driver")]
+fn open_playback_window(app: &AppHandle, phase_id: &str) {
+    let Some(start_secs) = audio_position_secs(app) else {
+        return;
+    };
+    if let Ok(mut window) = PLAYBACK_WINDOW.lock() {
+        *window = Some(PlaybackWindow {
+            phase_id: phase_id.to_string(),
+            start_secs,
+            opened_at: Instant::now(),
+            presented: Default::default(),
+        });
+        WINDOW_OPEN.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+#[cfg(feature = "perf-driver")]
+fn close_playback_window(end_secs: Option<f64>) {
+    use std::sync::atomic::Ordering;
+    WINDOW_OPEN.store(false, Ordering::Release);
+    let Some(window) = PLAYBACK_WINDOW.lock().ok().and_then(|mut slot| slot.take()) else {
+        return;
+    };
+    let Some(end_secs) = end_secs else {
+        return;
+    };
+    if let Some(summary) = summarize_window(
+        &window.phase_id,
+        PROJECT_FPS.load(Ordering::Acquire),
+        window.start_secs,
+        end_secs,
+        window.opened_at.elapsed().as_secs_f64() * 1000.0,
+        &window.presented,
+    ) {
+        write_perf_record("perf.playback-window", summary);
+    }
+}
+
+#[cfg(feature = "perf-driver")]
+fn write_perf_record(msg: &'static str, fields: serde_json::Value) {
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::General,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        msg,
+        fields,
+    );
+}
+
+/// Persist the engine counters, tagged with the phase boundary they belong to.
+#[cfg(feature = "perf-driver")]
+fn write_engine_snapshot(phase_id: &str, event: &str) {
+    let Ok(mut snapshot) = serde_json::to_value(crate::engine::ENGINE_TELEMETRY.snapshot()) else {
+        return;
+    };
+    if let Some(object) = snapshot.as_object_mut() {
+        object.insert("perfPhaseId".into(), phase_id.into());
+        object.insert("perfPhaseEvent".into(), event.into());
+    }
+    write_perf_record("perf.engine-telemetry", snapshot);
+}
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -158,6 +307,8 @@ fn emit_phase_marker_with_attempts(
     if event == "start" {
         set_active_phase_id(Some(phase_id));
     }
+    write_perf_record("perf.phase", payload.clone());
+    write_engine_snapshot(phase_id, event);
     let _ = app.emit("clypra://native-diagnostic", payload);
     let _ = app.emit(
         "clypra://engine-telemetry",
@@ -461,13 +612,16 @@ pub async fn run_perf_scenario(
                                 "start",
                                 Some(attempts),
                             );
+                            open_playback_window(&app, phase_id_for_action(action));
                             tokio::time::sleep(Duration::from_millis(
                                 duration_ms.saturating_sub(STARTUP_PHASE_DURATION_MS),
                             ))
                             .await;
                         } else {
+                            open_playback_window(&app, phase_id_for_action(action));
                             tokio::time::sleep(Duration::from_millis(duration_ms)).await;
                         }
+                        close_playback_window(audio_position_secs(&app));
                         let end_ticks =
                             crate::commands::native_playback::audio_clock_time(&app, true, false)
                                 .map_err(|_| "native-audio-position-unavailable".to_string())?
@@ -518,6 +672,7 @@ pub async fn run_perf_scenario(
             }
             .await;
             if let Err(error) = action_result {
+                close_playback_window(None);
                 if startup_phase {
                     emit_phase_marker_for_phase(
                         &app,
@@ -538,16 +693,19 @@ pub async fn run_perf_scenario(
         }
         #[cfg(feature = "devlog")]
         if invalid_reason.is_none() {
-            let expected_frames = match (transport_start_ticks, transport_end_ticks) {
-                (Some(s), Some(e)) if e > s => (((e - s) as f64 / 1000.0) * 30.0).round() as u64,
-                _ => 0,
-            };
+            // Let speculative decodes settle so the final counters reconcile.
+            let _ = tokio::time::timeout(Duration::from_millis(500), async {
+                while crate::engine::ENGINE_TELEMETRY.in_flight_decode_count() > 0 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await;
+            write_engine_snapshot("session", "final");
             crate::dlog!(
                 crate::diagnostics::dev_log_categories::DevLogCategory::General,
                 crate::diagnostics::dev_log_categories::DevLogLevel::Info,
                 "perf-session-end",
-                completedActions = completed_actions as u64,
-                expectedFrames = expected_frames
+                completedActions = completed_actions as u64
             );
             crate::diagnostics::dev_log::flush_on_exit();
         }
@@ -657,5 +815,39 @@ mod tests {
         let mut composite = value.actions[0].clone();
         composite.phase_id = Some("composite_playback".to_string());
         assert!(action_has_startup_phase(&composite));
+    }
+}
+
+#[cfg(test)]
+mod playback_window_tests {
+    use super::summarize_window;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn counts_unique_frames_inside_the_window() {
+        // Frames 30..40 are expected. Frame 33 is never shown, 29 is outside.
+        let presented: BTreeMap<u64, f64> = (29..40)
+            .filter(|frame| *frame != 33)
+            .map(|frame| (frame, (frame - 29) as f64 * 33.0))
+            .collect();
+        let summary =
+            summarize_window("steady_playback", 30, 1.0, 40.0 / 30.0, 363.0, &presented).unwrap();
+        assert_eq!(summary["expectedFrames"], 10);
+        assert_eq!(summary["presentedFrames"], 9);
+        assert_eq!(summary["droppedFrames"], 1);
+        assert_eq!(summary["missedFrames"], serde_json::json!([33]));
+    }
+
+    #[test]
+    fn a_total_stall_reports_the_whole_window_as_one_gap() {
+        let summary =
+            summarize_window("steady_playback", 30, 0.0, 1.0, 1000.0, &BTreeMap::new()).unwrap();
+        assert_eq!(summary["presentedFrames"], 0);
+        assert_eq!(summary["longestGapMs"], 1000.0);
+    }
+
+    #[test]
+    fn unknown_frame_rate_produces_no_summary() {
+        assert!(summarize_window("p", 0, 0.0, 1.0, 1000.0, &BTreeMap::new()).is_none());
     }
 }

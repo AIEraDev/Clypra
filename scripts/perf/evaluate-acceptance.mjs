@@ -17,6 +17,7 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { loadSessionRecords } from "./devlog-parser.mjs";
 
 function valueAfter(args, flag, fallback = null) {
   const index = args.indexOf(flag);
@@ -26,17 +27,10 @@ function valueAfter(args, flag, fallback = null) {
 export async function evaluateSession(filePath, options = {}) {
   const { requireLookahead = true } = options;
   const rawContent = await readFile(filePath, "utf8");
-  const lines = rawContent.split(/\r?\n/).filter(Boolean);
-  const records = [];
-  let parseErrors = 0;
-
-  for (const line of lines) {
-    try {
-      records.push(JSON.parse(line));
-    } catch {
-      parseErrors++;
-    }
-  }
+  const { records, parseErrors, isDevLog } = loadSessionRecords(
+    rawContent,
+    path.basename(path.dirname(path.resolve(filePath))),
+  );
 
   const headerRecord = records.find((r) => r.kind === "session-header");
   const footerRecord = records.filter((r) => r.kind === "session-footer").at(-1);
@@ -91,6 +85,12 @@ export async function evaluateSession(filePath, options = {}) {
     };
   }
 
+  const playbackWindows = new Map(
+    records
+      .filter((r) => r.kind === "perf-playback-window")
+      .map((r) => [r.payload.phaseId, r.payload]),
+  );
+
   // Aggregate phase frame metrics
   const phaseStats = {};
   for (const span of phaseSpans) {
@@ -121,8 +121,13 @@ export async function evaluateSession(filePath, options = {}) {
         finalSnap = postEndSnap;
       }
     }
-    const presented = Math.max(0, finalSnap.completedFrames - baseline.completedFrames);
-    const dropped = Math.max(0, finalSnap.droppedFrames - baseline.droppedFrames);
+    const window = playbackWindows.get(span.phaseId);
+    const presented = window
+      ? Number(window.presentedFrames)
+      : Math.max(0, finalSnap.completedFrames - baseline.completedFrames);
+    const dropped = window
+      ? Number(window.droppedFrames)
+      : Math.max(0, finalSnap.droppedFrames - baseline.droppedFrames);
     let dirtyRecoveries = Math.max(0, finalSnap.dirtyRecoveries - baseline.dirtyRecoveries);
 
     // If no telemetry record was emitted at the start boundary of this phase,
@@ -166,7 +171,8 @@ export async function evaluateSession(filePath, options = {}) {
   // Session totals
   const totalFramesPresented = Number(finalEngine.totalFramesPresented ?? playback.presented_on_time_count ?? 0);
   const totalFramesDropped = Number(finalEngine.totalFramesDropped ?? playback.dropped_count ?? 0);
-  const steadyStats = phaseStats["composite_playback"] ?? phaseStats["steady_playback"] ?? {
+  const noData = { presented: 0, dropped: 0, total: 0, presentationRatio: null };
+  const steadyStats = phaseStats["composite_playback"] ?? phaseStats["steady_playback"] ?? (isDevLog ? noData : {
     presented: totalFramesPresented,
     dropped: totalFramesDropped,
     total: totalFramesPresented + totalFramesDropped,
@@ -176,7 +182,7 @@ export async function evaluateSession(filePath, options = {}) {
         : null,
     dirtyRecoveries: Number(concurrency.dirtyRecoveries ?? 0),
     playback: finalEngine.playback ?? null,
-  };
+  });
 
   const totalDirtyRecoveries = Number(concurrency.dirtyRecoveries ?? 0);
   const steadyDirtyRecoveries = steadyStats.dirtyRecoveries ?? totalDirtyRecoveries;
@@ -194,6 +200,8 @@ export async function evaluateSession(filePath, options = {}) {
   const projectFps = Number(header.projectFrameRate ?? 25) || 25;
   const frameIntervalMs = 1000 / projectFps;
   const steadyPlayback = steadyStats.playback ?? playback;
+  const steadyWindow =
+    playbackWindows.get("composite_playback") ?? playbackWindows.get("steady_playback") ?? null;
   const longestFreezeMs = Number(steadyPlayback.max_frame_ms ?? playback.max_frame_ms ?? 0);
   const rawP99FrameMs = Number(steadyPlayback.p99_frame_ms ?? playback.p99_frame_ms ?? 0);
 
@@ -297,7 +305,13 @@ export async function evaluateSession(filePath, options = {}) {
   const phaseMarkerWithAttempts = records.find(
     (r) => r.kind === "native-diagnostic" && r.payload?.marker === "perf-phase" && r.payload?.playStartAttempts !== undefined
   );
-  const playStartAttempts = header.playStartAttempts ?? phaseMarkerWithAttempts?.payload?.playStartAttempts ?? 1;
+  const playStartAttempts = header.playStartAttempts ?? phaseMarkerWithAttempts?.payload?.playStartAttempts ?? (isDevLog ? null : 1);
+
+  // Fail closed: a criterion without its data must not pass.
+  const hasDirtyData = engineTelemetries.length > 0;
+  const hasZeroCopyData = typeof transfers.zero_copy_guard_violations === "number";
+  // Video playback scenarios must contain a steady phase; scrub/seek need not.
+  const needsSteadyPhase = requireLookahead && !isScrubOrSeek;
 
   // Steady phase lookahead tracking (Flag 3)
   const steadySchedRecords = records.filter((r) => {
@@ -341,6 +355,13 @@ export async function evaluateSession(filePath, options = {}) {
   const seekSpanRecords = records.filter((r) => r.kind === "seek-span");
 
   // Criteria checks
+  if (isDevLog && steadyWindow) {
+    effectiveLongestFreezeMs = Number(steadyWindow.longestGapMs);
+    effectiveP99InterPresentMs = Number(steadyWindow.p99GapMs);
+  }
+  const missingSteady = !hasSteadyPhase && (needsSteadyPhase || (isDevLog && !isScrubOrSeek));
+  const missingWindow = isDevLog && hasSteadyPhase && !steadyWindow;
+
   const criteria = {
     c1_debugEndpointProtected: {
       description: "Debug endpoint protected (perfDriverEnabled true)",
@@ -402,14 +423,16 @@ export async function evaluateSession(filePath, options = {}) {
         ? "Dirty recoveries <= 1 during scrub/seek"
         : "Dirty recoveries <= 1 during steady_playback",
       target: "<= 1",
-      actual: `${steadyDirtyRecoveries} (steady delta, ${totalDirtyRecoveries} total)`,
-      pass: isScrubOrSeek ? true : steadyDirtyRecoveries <= 1,
+      actual: hasDirtyData
+        ? `${steadyDirtyRecoveries} (steady delta, ${totalDirtyRecoveries} total)`
+        : "missing (no engine telemetry)",
+      pass: hasDirtyData && (isScrubOrSeek ? true : steadyDirtyRecoveries <= 1),
     },
     c7_zeroCopyGuards: {
       description: "Zero-copy violations == 0",
       target: 0,
-      actual: zeroCopyViolations,
-      pass: zeroCopyViolations === 0,
+      actual: hasZeroCopyData ? zeroCopyViolations : "missing (no engine telemetry)",
+      pass: hasZeroCopyData && zeroCopyViolations === 0,
     },
     c8_footerClosed: {
       description: "Session footer closed and lint trusted",
@@ -430,32 +453,38 @@ export async function evaluateSession(filePath, options = {}) {
     c10_playStartAttempts: {
       description: "Play transport start attempts <= 1 (no retry masking)",
       target: "<= 1",
-      actual: `${playStartAttempts}${playStartAttempts > 1 ? " (WARNING: harness retries masked transport start failure)" : ""}`,
-      pass: playStartAttempts <= 1,
+      actual: playStartAttempts === null
+        ? (isScrubOrSeek ? "n/a (no play action)" : "missing")
+        : `${playStartAttempts}${playStartAttempts > 1 ? " (WARNING: harness retries masked transport start failure)" : ""}`,
+      pass: playStartAttempts === null ? isScrubOrSeek : playStartAttempts <= 1,
     },
     c11_longestFreeze: {
       description: "Longest freeze <= 200ms",
       target: "<= 200ms",
-      actual: !hasSteadyPhase || isScrubOrSeek
+      actual: missingSteady || missingWindow
+        ? "missing (no playback window)"
+        : !hasSteadyPhase || isScrubOrSeek
         ? `${effectiveLongestFreezeMs.toFixed(2)}ms`
         : steadyStats.presented < 2 && steadyStats.total > 0
           ? `insufficient presents (${steadyStats.presented}/${steadyStats.total}) to establish cadence (stall: ${effectiveLongestFreezeMs.toFixed(0)}ms)`
           : `${effectiveLongestFreezeMs.toFixed(2)}ms (consecutive misses: ${maxConsecutiveMisses}, max frame: ${longestFreezeMs.toFixed(2)}ms)`,
-      pass: (!hasSteadyPhase || isScrubOrSeek || (steadyStats.presented >= 2 || steadyStats.total === 0)) && effectiveLongestFreezeMs <= 200,
+      pass: !missingSteady && !missingWindow && (!hasSteadyPhase || isScrubOrSeek || (steadyStats.presented >= 2 || steadyStats.total === 0)) && effectiveLongestFreezeMs <= 200,
     },
     c12_p99InterPresent: {
       description: "p99 inter-present interval <= 60ms",
       target: "<= 60ms",
       actual: isScrubOrSeek
         ? "n/a (scrub/seek scenario)"
-        : !hasSteadyPhase
+        : missingSteady || missingWindow
+          ? "missing (no playback window)"
+          : !hasSteadyPhase
           ? "n/a (no steady phase)"
           : steadyStats.presented < 2 && steadyStats.total > 0
             ? `insufficient presents (${steadyStats.presented}/${steadyStats.total}) to establish cadence`
             : effectiveP99InterPresentMs !== null
               ? `${effectiveP99InterPresentMs.toFixed(2)}ms`
               : "missing",
-      pass: isScrubOrSeek || !hasSteadyPhase || (steadyStats.presented >= 2 && effectiveP99InterPresentMs !== null && effectiveP99InterPresentMs <= 60),
+      pass: isScrubOrSeek || (!missingSteady && !missingWindow && (!hasSteadyPhase || (steadyStats.presented >= 2 && effectiveP99InterPresentMs !== null && effectiveP99InterPresentMs <= 60))),
     },
     c13_timeToFirstFrame: {
       description: "Time to first frame presented <= 1000ms",
@@ -482,12 +511,12 @@ export async function evaluateSession(filePath, options = {}) {
           ? (lookaheadDataMissing
               ? "lookahead data missing (0 samples)"
               : `min=${minLookaheadDepth}, avg=${avgLookaheadDepth.toFixed(2)}, samples=${lookaheadDepths.length}`)
-          : "n/a",
+          : (isScrubOrSeek ? "n/a" : "missing (no steady phase)"),
       pass: !requireLookahead
         ? true
         : hasSteadyPhase
           ? (!lookaheadDataMissing && minLookaheadDepth >= 2)
-          : true,
+          : isScrubOrSeek,
     },
   };
 
@@ -499,6 +528,7 @@ export async function evaluateSession(filePath, options = {}) {
     allPassed,
     criteria,
     phases: phaseStats,
+    playbackWindows: [...playbackWindows.values()],
     rawEngine: {
       totalFramesPresented,
       totalFramesDropped,
@@ -537,6 +567,12 @@ async function main() {
         : "n/a";
     console.log(
       `  - ${phase} (${stats.phaseKind}): presented=${stats.presented}, dropped=${stats.dropped}, ratio=${ratioStr}`
+    );
+  }
+
+  for (const window of result.playbackWindows) {
+    console.log(
+      `  - window ${window.phaseId}: expected=${window.expectedFrames}, missed frames=${JSON.stringify(window.missedFrames)}`
     );
   }
 

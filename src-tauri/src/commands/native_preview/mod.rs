@@ -3752,9 +3752,7 @@ fn trace_lookahead_scheduler_decision(
     let previous_resync_at_ms = LAST_LOOKAHEAD_RESYNC_AT_MS.load(Ordering::Acquire);
     let (frames_ahead, frames_behind) =
         lookahead_frame_distances(current_audio_frame, target_end_frame);
-    let _ = app.emit(
-        "clypra://native-diagnostic",
-        serde_json::json!({
+    let decision = serde_json::json!({
             "marker": "sched.decision",
             "action": action_name,
             "reason": reason,
@@ -3772,8 +3770,14 @@ fn trace_lookahead_scheduler_decision(
             "targetPts": target_end_frame as f64 / fps,
             "playheadPts": current_audio_secs,
             "generation": generation,
-        }),
+        });
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::General,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "perf.sched-decision",
+        decision.clone(),
     );
+    let _ = app.emit("clypra://native-diagnostic", decision);
     if reason == "resync_behind" {
         LAST_LOOKAHEAD_RESYNC_AT_MS.store(now_ms, Ordering::Release);
         PENDING_LOOKAHEAD_RESYNC_AT_MS.store(now_ms, Ordering::Release);

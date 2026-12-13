@@ -1604,6 +1604,7 @@ impl NativeRenderSession {
                     }
 
                     playback_submissions += 1;
+                    let project_fps = request.project.frame_rate;
                     if let Some(presentation) = self.render_one(
                         &app,
                         request,
@@ -1618,6 +1619,10 @@ impl NativeRenderSession {
                             crate::commands::native_preview::record_playback_presentation(
                                 &app,
                                 presentation.frame_index,
+                            );
+                            crate::commands::perf_driver::record_window_presentation(
+                                presentation.frame_index,
+                                project_fps,
                             );
                             let _ = app.emit(
                                 "clypra://native-playback-progress",
@@ -1883,6 +1888,16 @@ impl NativeRenderSession {
                             false,
                         );
                         let ready_after_us = self.ready_after_us.load(Ordering::Acquire);
+                        crate::diagnostics::dev_log::push_json(
+                            crate::diagnostics::dev_log_categories::DevLogCategory::General,
+                            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                            "perf.first-frame",
+                            serde_json::json!({
+                                "marker": "native-playback-startup",
+                                "stage": "first-native-frame-presented",
+                                "elapsedUs": elapsed_us,
+                            }),
+                        );
                         let _ = app.emit(
                             "clypra://native-playback-startup",
                             NativePlaybackStartupMilestone {

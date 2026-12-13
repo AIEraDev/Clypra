@@ -79,10 +79,23 @@ pub struct DynamicRec {
     pub line: u32,
 }
 
+/// Low-frequency structured record (phase markers, engine snapshots) whose
+/// fields do not fit the four scalar slots of `DevLogRec`.
+#[derive(Debug)]
+pub struct JsonRec {
+    pub t: u64,
+    pub thr: u16,
+    pub cat: u8,
+    pub lvl: u8,
+    pub msg: &'static str,
+    pub fields: serde_json::Value,
+}
+
 #[derive(Debug)]
 enum QueueItem {
     Static(DevLogRec),
     Dynamic(Box<DynamicRec>),
+    Json(Box<JsonRec>),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -252,6 +265,10 @@ fn build_profile_name() -> &'static str {
     }
 }
 
+fn env_number(name: &str) -> Option<f64> {
+    std::env::var(name).ok()?.trim().parse().ok()
+}
+
 fn levels_snapshot() -> [u8; NUM_CATEGORIES] {
     let mut out = [0u8; NUM_CATEGORIES];
     for (i, slot) in CATEGORY_LEVELS.iter().enumerate() {
@@ -315,9 +332,14 @@ pub fn ensure_started() -> Result<(), String> {
         "type": "header",
         "t": now_ns(),
         "commit": option_env!("CLYPRA_GIT_COMMIT").unwrap_or("unknown"),
-        "dirty": std::env::var("CLYPRA_GIT_DIRTY").ok().as_deref() == Some("1"),
+        "dirty": option_env!("CLYPRA_GIT_DIRTY") == Some("true"),
         "mediaHash": std::env::var("CLYPRA_MEDIA_HASH").ok(),
         "projectHash": std::env::var("CLYPRA_PROJECT_HASH").ok(),
+        "scenarioHash": std::env::var("CLYPRA_SCENARIO_HASH").ok(),
+        // Measured by the scenario runner from the project file and ffprobe.
+        "projectComputedDuration": env_number("CLYPRA_PROJECT_COMPUTED_DURATION"),
+        "projectFrameRate": env_number("CLYPRA_PROJECT_FRAME_RATE"),
+        "mediaFrameRate": env_number("CLYPRA_MEDIA_FRAME_RATE"),
         "experimentArmMeaning": if disable_dirty_recovery { "dirty-recovery-disabled" } else { "dirty-recovery-enabled" },
         "resolvedFlags": {
             "CLYPRA_DEBUG_DISABLE_DIRTY_RECOVERY": disable_dirty_recovery,
@@ -474,6 +496,31 @@ pub fn push_dynamic(
     handle_send_result(res, t);
 }
 
+/// Queue a structured record. Never call this per frame on a render hot path.
+pub fn push_json(
+    cat: DevLogCategory,
+    lvl: DevLogLevel,
+    msg: &'static str,
+    fields: serde_json::Value,
+) {
+    if !is_enabled(cat, lvl) {
+        return;
+    }
+    let Some(rt) = RUNTIME.get() else {
+        return;
+    };
+    let t = now_ns();
+    let item = QueueItem::Json(Box::new(JsonRec {
+        t,
+        thr: current_thread_num(),
+        cat: cat as u8,
+        lvl: lvl as u8,
+        msg,
+        fields,
+    }));
+    handle_send_result(rt.normal_tx.try_send(item), t);
+}
+
 #[inline]
 fn handle_send_result(res: Result<(), TrySendError<QueueItem>>, t: u64) {
     match res {
@@ -553,6 +600,21 @@ fn format_item_json(item: &QueueItem, buf: &mut String) {
                 rec.site.line,
             );
         }
+        QueueItem::Json(rec) => {
+            let cat_name = CATEGORY_NAMES.get(rec.cat as usize).copied().unwrap_or("general");
+            let line = serde_json::json!({
+                "t": rec.t,
+                "src": "rs",
+                "thr": rec.thr,
+                "cat": cat_name,
+                "lvl": DevLogLevel::from_u8(rec.lvl).as_str(),
+                "msg": rec.msg,
+                "fields": rec.fields,
+                "flow": 0,
+                "seq": seq,
+            });
+            let _ = writeln!(buf, "{line}");
+        }
         QueueItem::Dynamic(rec) => {
             let cat_name = CATEGORY_NAMES.get(rec.cat as usize).copied().unwrap_or("general");
             let lvl_name = DevLogLevel::from_u8(rec.lvl).as_str();
@@ -587,6 +649,7 @@ fn drain_into_writer(
         let item_t = match &item {
             QueueItem::Static(r) => r.t,
             QueueItem::Dynamic(r) => r.t,
+            QueueItem::Json(r) => r.t,
         };
         max_lag_ns = max_lag_ns.max(now.saturating_sub(item_t));
         line_buf.clear();
@@ -599,6 +662,7 @@ fn drain_into_writer(
         let item_t = match &item {
             QueueItem::Static(r) => r.t,
             QueueItem::Dynamic(r) => r.t,
+            QueueItem::Json(r) => r.t,
         };
         max_lag_ns = max_lag_ns.max(now.saturating_sub(item_t));
         line_buf.clear();
