@@ -844,5 +844,8 @@
   "Toggle Track Mute": "切換軌道靜音",
   "Toggle Track Visibility": "切換軌道可見性",
   "Select All Clips in Track": "選取軌道中所有片段",
+  "Delete All Clips in Track": "刪除軌道中所有片段",
+  "Speed": "速度",
+  "Audio": "音訊",
   "Delete All Clips in Track": "刪除軌道中所有片段"
 }

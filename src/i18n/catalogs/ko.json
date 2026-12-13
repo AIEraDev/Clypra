@@ -844,5 +844,8 @@
   "Toggle Track Mute": "트랙 음소거 전환",
   "Toggle Track Visibility": "트랙 가시성 전환",
   "Select All Clips in Track": "트랙의 모든 클립 선택",
+  "Delete All Clips in Track": "트랙의 모든 클립 삭제",
+  "Speed": "속도",
+  "Audio": "오디오",
   "Delete All Clips in Track": "트랙의 모든 클립 삭제"
 }
