@@ -314,6 +314,9 @@ pub fn ensure_started() -> Result<(), String> {
         "dirty": std::env::var("CLYPRA_GIT_DIRTY").ok().as_deref() == Some("1"),
         "mediaHash": std::env::var("CLYPRA_MEDIA_HASH").ok(),
         "projectHash": std::env::var("CLYPRA_PROJECT_HASH").ok(),
+        "build": {
+            "perfDriverEnabled": cfg!(feature = "perf-driver"),
+        },
         "profile": build_profile_name(),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,

@@ -410,12 +410,6 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
           payload: {
             ...r,
             schemaVersion: 2,
-            debugEndpointProtected: true,
-            arm: process.env.CLYPRA_EXPERIMENT_ARM || "C",
-            armResolvedMeaning: "dirty-recovery-enabled",
-            durationMs: 30000,
-            projectRate: 30,
-            mediaRate: 30,
           },
         });
       } else if (r.msg === "perf-session-end") {

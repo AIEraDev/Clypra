@@ -538,11 +538,16 @@ pub async fn run_perf_scenario(
         }
         #[cfg(feature = "devlog")]
         if invalid_reason.is_none() {
+            let expected_frames = match (transport_start_ticks, transport_end_ticks) {
+                (Some(s), Some(e)) if e > s => (((e - s) as f64 / 1000.0) * 30.0).round() as u64,
+                _ => 0,
+            };
             crate::dlog!(
                 crate::diagnostics::dev_log_categories::DevLogCategory::General,
                 crate::diagnostics::dev_log_categories::DevLogLevel::Info,
                 "perf-session-end",
-                completedActions = completed_actions as u64
+                completedActions = completed_actions as u64,
+                expectedFrames = expected_frames
             );
             crate::diagnostics::dev_log::flush_on_exit();
         }
