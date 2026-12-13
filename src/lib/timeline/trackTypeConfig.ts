@@ -13,7 +13,7 @@
  * └─────────────────────────────────────────────────────────────────────────┘
  */
 
-import type { Clip, Track, TrackType } from "@/types";
+import type { Clip, Track, TrackHeightPreset, TrackType } from "@/types";
 
 // ─── Value types ─────────────────────────────────────────────────────────────
 
@@ -70,6 +70,13 @@ export interface TrackVisualSpec {
   opacity: number;
   tone: "primary" | "secondary" | "audio" | "auxiliary";
 }
+
+/** Explicit row heights selected from the track context menu. */
+export const TRACK_HEIGHT_PRESETS: Record<TrackHeightPreset, number> = {
+  small: 40,
+  medium: 80,
+  large: 120,
+};
 
 // ─── Registry ────────────────────────────────────────────────────────────────
 
@@ -178,7 +185,7 @@ export function resolvePrimaryVideoTrackId(
  * fallback for older or partially hydrated projects.
  */
 export function getTrackVisualSpec(
-  track: Pick<Track, "id" | "type">,
+  track: Pick<Track, "id" | "type" | "heightPreset">,
   tracks: Array<Pick<Track, "id" | "type">>,
   mainVideoTrackId?: string | null,
 ): TrackVisualSpec {
@@ -186,16 +193,18 @@ export function getTrackVisualSpec(
     const primaryVideoId = resolvePrimaryVideoTrackId(tracks, mainVideoTrackId);
     const isARoll = primaryVideoId !== null && track.id === primaryVideoId;
 
+    const defaultHeight = isARoll
+      ? (TRACK_TYPE_CONFIG.video.primaryHeight ?? TRACK_TYPE_CONFIG.video.height)
+      : (TRACK_TYPE_CONFIG.video.secondaryHeight ?? TRACK_TYPE_CONFIG.video.height);
+
     return {
       role: isARoll ? "a-roll" : "b-roll",
       label: isARoll ? "A-Roll (Main)" : "B-Roll",
       // Keep the main A-roll readable while keeping secondary video rows compact.
       // ClipFilmstrip derives its canvas height from this row height.
-      height: isARoll
-        ? (TRACK_TYPE_CONFIG.video.primaryHeight ??
-          TRACK_TYPE_CONFIG.video.height)
-        : (TRACK_TYPE_CONFIG.video.secondaryHeight ??
-          TRACK_TYPE_CONFIG.video.height),
+      height: track.heightPreset
+        ? TRACK_HEIGHT_PRESETS[track.heightPreset]
+        : defaultHeight,
       opacity: 1,
       tone: isARoll ? "primary" : "secondary",
     };
@@ -215,7 +224,7 @@ export function getTrackVisualSpec(
   return {
     role: track.type,
     label: labels[track.type],
-    height: config.height,
+    height: track.heightPreset ? TRACK_HEIGHT_PRESETS[track.heightPreset] : config.height,
     opacity: 1,
     tone: track.type === "audio" ? "audio" : "auxiliary",
   };

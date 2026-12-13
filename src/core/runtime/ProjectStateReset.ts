@@ -222,11 +222,15 @@ export async function resetAllProjectState(options: ResetOptions = {}): Promise<
         showExportModal: false,
         showNewProjectModal: false, // SC-BUG-006 fix
         showSettingsModal: false,
+        pasteAttributesDialogOpen: false,
         previewMode: "program",
         sourceAsset: null,
         sourceTextPreset: null,
         sourceInPoint: null,
         sourceOutPoint: null,
+        programInPoint: null,
+        programOutPoint: null,
+        programLoopEnabled: false,
         expandedKeyframeClipIds: [],
         activeCurveEditor: null,
       });

@@ -18,6 +18,9 @@ describe("uiStore — Ephemeral UI Interaction State", () => {
       sourceTextPreset: null,
       sourceInPoint: null,
       sourceOutPoint: null,
+      programInPoint: null,
+      programOutPoint: null,
+      programLoopEnabled: false,
     });
   });
 
@@ -91,5 +94,23 @@ describe("uiStore — Ephemeral UI Interaction State", () => {
     exitSourceMode();
     expect(useUIStore.getState().previewMode).toBe("program");
     expect(useUIStore.getState().sourceAsset).toBeNull();
+  });
+
+  it("stores program loop marks independently from source preview marks", () => {
+    const { markSourceIn, markSourceOut, markProgramIn, markProgramOut, setProgramLoopEnabled } = useUIStore.getState();
+
+    markSourceIn(1);
+    markSourceOut(3);
+    markProgramIn(4);
+    markProgramOut(6);
+    setProgramLoopEnabled(true);
+
+    expect(useUIStore.getState()).toMatchObject({
+      sourceInPoint: 1,
+      sourceOutPoint: 3,
+      programInPoint: 4,
+      programOutPoint: 6,
+      programLoopEnabled: true,
+    });
   });
 });

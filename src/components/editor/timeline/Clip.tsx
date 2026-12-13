@@ -23,6 +23,8 @@ import {
   type PreviewInteractionToken,
 } from "@/core/interactions";
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
+import { useI18n } from "@/i18n";
+import { toast } from "@/lib/toast";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
 import { SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
@@ -133,6 +135,7 @@ const ClipInner: React.FC<ClipProps> = ({
   isBeingShifted = false,
   dragState,
 }) => {
+  const { t } = useI18n();
   const selectClip = useUIStore((s) => s.selectClip);
   const toggleClipSelection = useUIStore((s) => s.toggleClipSelection);
   const isKeyframeExpanded = useUIStore(
@@ -297,6 +300,11 @@ const ClipInner: React.FC<ClipProps> = ({
             newStartTime,
           ),
         );
+      toast.info(
+        t("timeline.nudge.delta", {
+          delta: `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}s`,
+        }),
+      );
       return;
     }
   };
@@ -847,6 +855,13 @@ const ClipInner: React.FC<ClipProps> = ({
     return `00:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:00`;
   };
 
+  const trimDeltaSeconds =
+    isResizing && resizeStartRef.current
+      ? isResizing === "left"
+        ? clip.startTime - resizeStartRef.current.startTime
+        : clip.duration - resizeStartRef.current.duration
+      : 0;
+
   const inferredKind =
     clip.kind ??
     ("text" in clip || clip.id.startsWith("text-clip-")
@@ -992,6 +1007,13 @@ const ClipInner: React.FC<ClipProps> = ({
           : "none",
       }}
     >
+      {isResizing && (
+        <div className="absolute left-1/2 top-1 z-40 -translate-x-1/2 rounded bg-surface-floating/95 px-2 py-0.5 text-[10px] font-semibold text-text-primary shadow-lg pointer-events-none whitespace-nowrap">
+          {t("timeline.trim.delta", {
+            delta: `${trimDeltaSeconds >= 0 ? "+" : ""}${trimDeltaSeconds.toFixed(2)}s`,
+          })}
+        </div>
+      )}
       {/* Left trim handle — positioned outside the clip boundary so it straddles the left edge */}
       <div
         data-testid={`clip-${clip.id}-resize-left`}

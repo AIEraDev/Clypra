@@ -13,7 +13,7 @@ export { TrimClipCommand } from "./TrimClipCommand";
 export { TimelineTrimCommand } from "./TimelineTrimCommand";
 export { SplitClipCommand } from "./SplitClipCommand";
 export { UpdateClipCommand } from "./UpdateClipCommand";
-export { AddTrackCommand, DeleteTrackCommand, ToggleTrackPropertyCommand } from "./TrackCommands";
+export { AddTrackCommand, DeleteTrackCommand, ToggleTrackPropertyCommand, SetTrackHeightCommand } from "./TrackCommands";
 export { TransformClipCommand } from "./TransformCommand";
 export { InsertGapCommand, RemoveGapCommand, ResizeGapCommand, ToggleGapProtectionCommand } from "./GapCommands";
 export { AddTransitionCommand, DeleteTransitionCommand } from "./TransitionCommands";
@@ -41,3 +41,6 @@ export {
 export { SlipClipCommand } from "./SlipClipCommand";
 export { SlideClipCommand } from "./SlideClipCommand";
 export { RollClipCommand } from "./RollClipCommand";
+export { PasteAttributesCommand } from "./PasteAttributesCommand";
+export type { PasteAttributeCategory } from "./PasteAttributesCommand";
+export { JoinClipsCommand } from "./JoinClipsCommand";

@@ -23,7 +23,7 @@ export const useKeyboardShortcuts = () => {
   const { play, pause, seek, setSpeed, setActiveContext, togglePlayback } = useTransportControls();
   const { time: transportTime } = useTransportSnapshot();
   const { addMarker } = useTimelineStore();
-  const { selectedClipIds, selectClip, selectTrack, previewMode, exitSourceMode, markSourceIn, markSourceOut } = useUIStore();
+  const { selectedClipIds, selectClip, selectTrack, previewMode, exitSourceMode, markSourceIn, markSourceOut, markProgramIn, markProgramOut } = useUIStore();
   const { project } = useProjectStore();
   const { undo, redo } = useHistoryStore();
   const { zoomByStep, fitSequence } = useAnchoredTimelineZoom();
@@ -385,6 +385,24 @@ export const useKeyboardShortcuts = () => {
 
       // ─── Program mode shortcuts ──────────────────────────────────────────
 
+      if (e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        const programClock = getPlaybackClock();
+        const time = Math.max(0, Math.min(programClock.duration || project?.duration || Infinity, programClock.time));
+        markProgramIn(time);
+        getActiveSessionOrNull()?.programContext?.setInPoint(time);
+        return;
+      }
+
+      if (e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        const programClock = getPlaybackClock();
+        const time = Math.max(0, Math.min(programClock.duration || project?.duration || Infinity, programClock.time));
+        markProgramOut(time);
+        getActiveSessionOrNull()?.programContext?.setOutPoint(time);
+        return;
+      }
+
       const action = useShortcutStore.getState().getMatchingAction(e);
 
       if (action === "group-clips") {
@@ -457,6 +475,15 @@ export const useKeyboardShortcuts = () => {
       if (isMeta && !e.shiftKey && (e.key.toLowerCase() === "v" || e.code === "KeyV")) {
         e.preventDefault();
         clipboardService.pasteClips(transportTime);
+        return;
+      }
+
+      // Cmd/Ctrl+Shift+V: choose clip attributes to paste onto selected clips
+      if (isMeta && e.shiftKey && (e.key.toLowerCase() === "v" || e.code === "KeyV")) {
+        e.preventDefault();
+        if (clipboardService.hasClips() && selectedClipIds.length > 0) {
+          useUIStore.getState().setPasteAttributesDialogOpen(true);
+        }
         return;
       }
 
@@ -813,7 +840,7 @@ export const useKeyboardShortcuts = () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [transportTime, frameRate, selectedClipIds, previewMode, togglePlayback, play, pause, seek, setSpeed, setActiveContext, zoomByStep, fitSequence, selectClip, selectTrack, exitSourceMode, markSourceIn, markSourceOut, addMarker, undo, redo]);
+  }, [transportTime, frameRate, selectedClipIds, previewMode, togglePlayback, play, pause, seek, setSpeed, setActiveContext, zoomByStep, fitSequence, selectClip, selectTrack, exitSourceMode, markSourceIn, markSourceOut, markProgramIn, markProgramOut, addMarker, undo, redo]);
 
   // Listen for native desktop application menu events ("menu-undo", "menu-redo").
   // On macOS, native menu bar accelerators (Cmd+Z / Shift+Cmd+Z) trigger menu events.

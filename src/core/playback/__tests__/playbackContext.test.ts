@@ -63,6 +63,44 @@ describe("Playback Context System", () => {
       expect(mockClock.subscribe).toHaveBeenCalled();
       expect(listener).toHaveBeenCalledWith({ time: 5.2, state: "playing", duration: 10.0, speed: 1.0 });
     });
+
+    it("loops a marked program region by seeking seamlessly to its in point", () => {
+      let rafCallback: FrameRequestCallback | null = null;
+      const originalRaf = globalThis.requestAnimationFrame;
+      const originalCaf = globalThis.cancelAnimationFrame;
+      globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+        rafCallback = cb;
+        return 1;
+      };
+      globalThis.cancelAnimationFrame = vi.fn();
+
+      context.setInPoint(2);
+      context.setOutPoint(4);
+      context.setLoopPlayback(true);
+      context.play();
+
+      expect(rafCallback).not.toBeNull();
+      (mockClock as { time: number }).time = 4.1;
+      rafCallback!(performance.now());
+
+      expect(mockClock.seek).toHaveBeenCalledWith(2, { keepPlaying: true });
+      expect(rafCallback).not.toBeNull();
+
+      context.pause();
+      expect(globalThis.cancelAnimationFrame).toHaveBeenCalled();
+
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCaf;
+    });
+
+    it("does not loop an invalid or incomplete marked region", () => {
+      context.setInPoint(4);
+      context.setOutPoint(2);
+      context.playMarkedRegion();
+
+      expect(mockClock.seek).not.toHaveBeenCalled();
+      expect(mockClock.play).not.toHaveBeenCalled();
+    });
   });
 
   describe("SourcePlaybackContext", () => {

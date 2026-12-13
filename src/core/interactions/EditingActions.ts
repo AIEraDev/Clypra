@@ -38,6 +38,7 @@ import {
   SlipClipCommand,
   SlideClipCommand,
   RollClipCommand,
+  JoinClipsCommand,
   validateGroupSelection,
 } from "../history/commands";
 import type { Clip } from "@/types";
@@ -55,7 +56,7 @@ import { perfLogService } from "@/services/perfLogService";
 // Timeline edit telemetry types
 // ---------------------------------------------------------------------------
 
-export type TimelineEditOperation = "split" | "move" | "trim" | "slip" | "slide" | "roll";
+export type TimelineEditOperation = "split" | "move" | "trim" | "slip" | "slide" | "roll" | "join";
 
 export interface TimelineEditTelemetry {
   operation: TimelineEditOperation;
@@ -763,6 +764,34 @@ export class EditingActions {
       time,
       source: "click",
     });
+  }
+
+  /** Join two adjacent split clips back into one history-backed clip. */
+  static joinClips(leftClipId: string, rightClipId: string): { success: boolean; error?: string; clipId?: string } {
+    const timeline = useTimelineStore.getState();
+    const leftCandidate = timeline.clips.find((clip) => clip.id === leftClipId);
+    const rightCandidate = timeline.clips.find((clip) => clip.id === rightClipId);
+    const [left, right] = leftCandidate && rightCandidate && leftCandidate.startTime <= rightCandidate.startTime
+      ? [leftCandidate, rightCandidate]
+      : [rightCandidate, leftCandidate];
+    const trackLocked = Boolean(left && timeline.tracks.find((track) => track.id === left.trackId)?.locked);
+    const validationError = JoinClipsCommand.validate(left, right, trackLocked);
+    if (validationError || !left || !right) {
+      return { success: false, error: validationError ?? "Selected clips not found" };
+    }
+
+    const insertIndex = timeline.clips.findIndex((clip) => clip.id === left.id);
+    useHistoryStore.getState().execute(new JoinClipsCommand(left, right, insertIndex));
+    useUIStore.getState().selectClip(left.id);
+    this.recordTimelineEdit({
+      operation: "join",
+      clipId: left.id,
+      secondaryClipId: right.id,
+      trimClipCount: 2,
+      success: true,
+      durationMs: 0,
+    });
+    return { success: true, clipId: left.id };
   }
 
   /**
