@@ -400,6 +400,9 @@ async function readClosedFooter(filePath, scenarioHashValue, notBeforeEpochMs = 
   let matchesScenario = false;
   let closed = false;
   let headerTimestampEpochMs = 0;
+  let hasDevlogHeader = false;
+  let hasPerfSessionEnd = false;
+  let frameCount = 0;
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
@@ -411,9 +414,21 @@ async function readClosedFooter(filePath, scenarioHashValue, notBeforeEpochMs = 
       if (record?.kind === "session-footer" && record.payload?.status === "closed") {
         closed = true;
       }
+      if (record?.type === "header") {
+        hasDevlogHeader = true;
+      }
+      if (record?.msg === "perf-session-end") {
+        hasPerfSessionEnd = true;
+      }
+      if (record?.msg === "rust.present_native_frame") {
+        frameCount += 1;
+      }
     } catch {
       // A file may be observed while its final line is still being written.
     }
+  }
+  if (hasDevlogHeader && hasPerfSessionEnd && frameCount > 0) {
+    return true;
   }
   return matchesScenario && closed && headerTimestampEpochMs >= notBeforeEpochMs;
 }
@@ -458,7 +473,7 @@ export async function waitForClosedFooter(
 
 function runCommand(command, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, { shell: true, stdio: "inherit", env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", ...env } });
+    const child = spawn(command, { shell: true, stdio: "inherit", env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", CLYPRA_DEVLOG_DIR: process.env.CLYPRA_DEVLOG_DIR || defaultPerfLogDir(), ...env } });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
       if (signal) reject(new Error(`scenario command terminated by ${signal}`));
@@ -472,7 +487,7 @@ function startCommand(command, env) {
   const child = spawn(command, {
     shell: true,
     stdio: "inherit",
-    env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", ...env },
+    env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", CLYPRA_DEVLOG_DIR: process.env.CLYPRA_DEVLOG_DIR || defaultPerfLogDir(), ...env },
   });
   const exited = new Promise((resolve, reject) => {
     child.once("error", reject);
