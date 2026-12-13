@@ -458,7 +458,7 @@ export async function waitForClosedFooter(
 
 function runCommand(command, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, { shell: true, stdio: "inherit", env: { ...process.env, CLYPRA_DEVLOG: "info", ...env } });
+    const child = spawn(command, { shell: true, stdio: "inherit", env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", ...env } });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
       if (signal) reject(new Error(`scenario command terminated by ${signal}`));
@@ -472,7 +472,7 @@ function startCommand(command, env) {
   const child = spawn(command, {
     shell: true,
     stdio: "inherit",
-    env: { ...process.env, CLYPRA_DEVLOG: "info", ...env },
+    env: { ...process.env, CLYPRA_DEVLOG: "preview:info,decode:info,general:info,devlog:info", ...env },
   });
   const exited = new Promise((resolve, reject) => {
     child.once("error", reject);
