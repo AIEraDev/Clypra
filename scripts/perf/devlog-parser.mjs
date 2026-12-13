@@ -59,6 +59,7 @@ export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session")
 
     if (r.type === "header") {
       normalized.push({
+        ...r,
         schemaVersion: 2,
         kind: "session-header",
         scope,
@@ -75,6 +76,8 @@ export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session")
         sessionId,
         timestampEpochMs: ts,
         seq: idx,
+        status: "closed",
+        ...r.fields,
         payload: { status: "closed", ...r.fields },
       });
       normalized.push({
@@ -84,6 +87,8 @@ export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session")
         sessionId,
         timestampEpochMs: ts,
         seq: idx + 1,
+        status: "closed",
+        ...r.fields,
         payload: { status: "closed", ...r.fields },
       });
       break;
