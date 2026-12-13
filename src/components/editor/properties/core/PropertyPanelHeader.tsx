@@ -9,7 +9,7 @@ import {
   ImagePropertyTab,
   AudioPropertyTab,
 } from "../types";
-import { TEXT_TABS, VIDEO_TABS, IMAGE_TABS, AUDIO_TABS } from "../data";
+import { getVisiblePropertyTabs } from "@/core/capabilities/capabilityRegistry";
 interface PropertyPanelHeaderType {
   collapsed: boolean;
   clipKind: ClipKind | undefined;
@@ -37,19 +37,9 @@ const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
   setActivePropertyTab,
   hasAudioTrack = true,
 }) => {
-  const isText = clipKind === "text" || clipKind === "text-template";
-  const allTabs: PropertyTabsType[] =
-    isText
-      ? TEXT_TABS
-      : clipKind === "video"
-        ? VIDEO_TABS
-        : clipKind === "image"
-          ? IMAGE_TABS
-          : clipKind === "audio"
-            ? AUDIO_TABS
-            : [];
-  // Filter out audio tab if video has no audio track
-  const tabs = allTabs.filter((tab) => tab.id !== "audio" || hasAudioTrack);
+  const tabs: PropertyTabsType[] = getVisiblePropertyTabs(clipKind, {
+    hasAudioTrack,
+  });
   const { t } = useI18n();
   // Reset active tab whenever the clip kind changes
   useEffect(() => {
