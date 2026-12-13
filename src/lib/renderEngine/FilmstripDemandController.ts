@@ -42,6 +42,7 @@ export class FilmstripDemandController {
     { demand: FilmstripDemand; timer: ReturnType<typeof setTimeout> }
   >();
   private readonly lastDispatchedSignature = new Map<string, string>();
+  private readonly lastKnownDemand = new Map<string, FilmstripDemand>();
   private readonly settleDelayMs: number;
 
   constructor(private readonly options: FilmstripDemandControllerOptions) {
@@ -64,15 +65,20 @@ export class FilmstripDemandController {
   cancel(clipId: string): void {
     this.cancelPending(clipId);
     this.lastDispatchedSignature.delete(clipId);
+    this.lastKnownDemand.delete(clipId);
   }
 
   /**
-   * Lets the cache report that P0 preview work interrupted its batch. The
-   * controller never retries by itself; it simply permits the next external
-   * settled viewport submission to resume the missing tiles.
+   * Lets the cache report that P0 preview work interrupted its batch.
+   * Schedules a bounded deferred retry so tiles resume without waiting
+   * for a manual pause or zoom interaction.
    */
   forgetDispatchedDemand(clipId: string): void {
     this.lastDispatchedSignature.delete(clipId);
+    const known = this.lastKnownDemand.get(clipId);
+    if (known && !this.pending.has(clipId)) {
+      this.defer(known);
+    }
   }
 
   private cancelPending(clipId: string): void {
@@ -102,6 +108,7 @@ export class FilmstripDemandController {
   }
 
   private dispatchIfChanged(demand: FilmstripDemand): void {
+    this.lastKnownDemand.set(demand.clipId, demand);
     const signature = [
       demand.videoPath,
       demand.trimIn,
