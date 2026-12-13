@@ -29,7 +29,8 @@ export function getInitialLanguage(): string {
   if (nav.startsWith("de")) return "de";
   if (nav.startsWith("fr")) return "fr";
   if (nav.startsWith("ko")) return "ko";
-  if (nav === "zh-cn" || nav.startsWith("zh-cn-") || nav.startsWith("zh-sg")) return "zh-CN";
+  if (nav === "zh-cn" || nav.startsWith("zh-cn-") || nav.startsWith("zh-sg"))
+    return "zh-CN";
   if (nav.startsWith("zh")) return "zh-TW";
   return "en";
 }
@@ -39,6 +40,12 @@ if (!i18n.isInitialized) {
     resources,
     lng: getInitialLanguage(),
     fallbackLng: "en",
+    // Disable the default '.' key-separator so labels like "Relink Media..."
+    // are looked up as flat keys rather than parsed as nested paths.
+    // Required for correctness with i18next < v23 and as explicit documentation
+    // of this catalog's flat-key design.
+    keySeparator: false,
+    nsSeparator: false,
     interpolation: {
       escapeValue: false, // React already escapes values
     },
