@@ -318,7 +318,7 @@ export async function materializeProject(projectPath, targetDir, mediaDir) {
  */
 export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataDir, options = {}) {
   const mediaDir = options.mediaDir || "tests/fixtures/perf";
-  const perfLogsDir = path.join(isolatedDataDir, "perf_logs");
+  const perfLogsDir = path.join(isolatedDataDir, "dev_logs");
   await mkdir(perfLogsDir, { recursive: true });
 
   const materializedProject = await materializeProject(spec.projectPath, isolatedDataDir, mediaDir);
@@ -341,6 +341,7 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
   const env = {
     ...process.env,
     CLYPRA_DATA_DIR: isolatedDataDir,
+    CLYPRA_DEVLOG_DIR: perfLogsDir,
     CLYPRA_BENCH_PROJECT: materializedProject,
     RUST_LOG: "info",
   };
@@ -361,19 +362,25 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
 
   const exitCode = await new Promise((resolve) => child.on("close", resolve));
 
-  // Find newly generated session NDJSON file
-  const files = await readdir(perfLogsDir).catch(() => []);
-  const sessionFile = files.filter((f) => f.endsWith(".ndjson")).sort().at(-1);
+  // Find newly generated dev_logs session-*/events.jsonl (or legacy *.ndjson)
+  const entries = await readdir(perfLogsDir, { withFileTypes: true }).catch(() => []);
+  const sessionDirs = entries
+    .filter((e) => e.isDirectory() && e.name.startsWith("session-"))
+    .map((e) => path.join(perfLogsDir, e.name, "events.jsonl"))
+    .sort();
+  const ndjsonFiles = entries
+    .filter((e) => e.isFile() && e.name.endsWith(".ndjson"))
+    .map((e) => path.join(perfLogsDir, e.name))
+    .sort();
+  const sessionPath = sessionDirs.at(-1) || ndjsonFiles.at(-1);
 
-  if (!sessionFile) {
+  if (!sessionPath || !(await fileExists(sessionPath))) {
     return {
       pass: false,
       exitCode,
-      error: `No session ndjson file generated in ${perfLogsDir}. Stderr: ${stderr.slice(-1000)}. Stdout: ${stdout.slice(-2000)}`,
+      error: `No dev_logs events.jsonl generated in ${perfLogsDir}. Stderr: ${stderr.slice(-1000)}. Stdout: ${stdout.slice(-2000)}`,
     };
   }
-
-  const sessionPath = path.join(perfLogsDir, sessionFile);
   const rawContent = await readFile(sessionPath, "utf8");
   const records = rawContent.split(/\r?\n/).filter(Boolean).map((l) => {
     try { return JSON.parse(l); } catch { return null; }
