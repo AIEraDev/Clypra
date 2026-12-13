@@ -27,6 +27,7 @@ interface FilmstripDemandControllerOptions {
   publishRetained: (demand: FilmstripDemand) => void;
   dispatch: (demand: FilmstripDemand) => void;
   settleDelayMs?: number;
+  maxDeferMs?: number;
 }
 
 /**
@@ -39,13 +40,16 @@ import { filmstripTelemetry } from "../filmstrip/filmstripTelemetry";
 export class FilmstripDemandController {
   private readonly pending = new Map<
     string,
-    { demand: FilmstripDemand; timer: ReturnType<typeof setTimeout> }
+    { demand: FilmstripDemand; timer: ReturnType<typeof setTimeout>; firstDeferredAt: number }
   >();
   private readonly lastDispatchedSignature = new Map<string, string>();
+  private readonly lastKnownDemand = new Map<string, FilmstripDemand>();
   private readonly settleDelayMs: number;
+  private readonly maxDeferMs: number;
 
   constructor(private readonly options: FilmstripDemandControllerOptions) {
     this.settleDelayMs = options.settleDelayMs ?? 80;
+    this.maxDeferMs = options.maxDeferMs ?? 400;
   }
 
   submit(demand: FilmstripDemand): void {
@@ -64,15 +68,20 @@ export class FilmstripDemandController {
   cancel(clipId: string): void {
     this.cancelPending(clipId);
     this.lastDispatchedSignature.delete(clipId);
+    this.lastKnownDemand.delete(clipId);
   }
 
   /**
-   * Lets the cache report that P0 preview work interrupted its batch. The
-   * controller never retries by itself; it simply permits the next external
-   * settled viewport submission to resume the missing tiles.
+   * Lets the cache report that P0 preview work interrupted its batch.
+   * Schedules a bounded deferred retry so tiles resume without waiting
+   * for a manual pause or zoom interaction.
    */
   forgetDispatchedDemand(clipId: string): void {
     this.lastDispatchedSignature.delete(clipId);
+    const known = this.lastKnownDemand.get(clipId);
+    if (known && !this.pending.has(clipId)) {
+      this.defer(known);
+    }
   }
 
   private cancelPending(clipId: string): void {
@@ -86,22 +95,26 @@ export class FilmstripDemandController {
     for (const clipId of this.pending.keys()) this.cancel(clipId);
   }
 
-  private defer(demand: FilmstripDemand): void {
+  private defer(demand: FilmstripDemand, firstDeferredAt = Date.now()): void {
     this.cancelPending(demand.clipId);
     const timer = setTimeout(() => {
       const pending = this.pending.get(demand.clipId);
       if (!pending) return;
       this.pending.delete(demand.clipId);
-      if (this.options.isInteractionActive()) {
-        this.defer(pending.demand);
+      if (
+        this.options.isInteractionActive() &&
+        Date.now() - pending.firstDeferredAt < this.maxDeferMs
+      ) {
+        this.defer(pending.demand, pending.firstDeferredAt);
         return;
       }
       this.dispatchIfChanged(pending.demand);
     }, this.settleDelayMs);
-    this.pending.set(demand.clipId, { demand, timer });
+    this.pending.set(demand.clipId, { demand, timer, firstDeferredAt });
   }
 
   private dispatchIfChanged(demand: FilmstripDemand): void {
+    this.lastKnownDemand.set(demand.clipId, demand);
     const signature = [
       demand.videoPath,
       demand.trimIn,

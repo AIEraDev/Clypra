@@ -864,8 +864,11 @@ export class FilmstripCache {
           return;
         }
 
-        // Epoch and spatialTier are same, but layout/addresses changed: cancel the old request now
-        existing.cancelFn?.();
+        // Epoch and spatialTier are same, but layout/addresses changed: cancel the old request
+        // only on zoom changes so viewport/playback-autoscroll updates let in-flight tiles finish.
+        if (requestReason === "zoom") {
+          existing.cancelFn?.();
+        }
 
         // Separate artifacts to prevent memory leak and reuse valid ones
         const disposedArtifacts: TransportArtifact[] = [];
