@@ -306,6 +306,10 @@ pub fn ensure_started() -> Result<(), String> {
     };
 
     let mut bw = BufWriter::with_capacity(64 * 1024, file);
+    let disable_dirty_recovery = std::env::var("CLYPRA_DEBUG_DISABLE_DIRTY_RECOVERY")
+        .ok()
+        .as_deref()
+        == Some("1");
     let header = serde_json::json!({
         "schemaVersion": DEVLOG_SCHEMA_VERSION,
         "type": "header",
@@ -314,6 +318,10 @@ pub fn ensure_started() -> Result<(), String> {
         "dirty": std::env::var("CLYPRA_GIT_DIRTY").ok().as_deref() == Some("1"),
         "mediaHash": std::env::var("CLYPRA_MEDIA_HASH").ok(),
         "projectHash": std::env::var("CLYPRA_PROJECT_HASH").ok(),
+        "experimentArmMeaning": if disable_dirty_recovery { "dirty-recovery-disabled" } else { "dirty-recovery-enabled" },
+        "resolvedFlags": {
+            "CLYPRA_DEBUG_DISABLE_DIRTY_RECOVERY": disable_dirty_recovery,
+        },
         "build": {
             "perfDriverEnabled": cfg!(feature = "perf-driver"),
         },
