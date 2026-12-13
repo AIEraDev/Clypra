@@ -436,12 +436,15 @@ export async function runPerfCycle(options = {}) {
 
   // 2. Binary check or build
   if (!(await fileExists(binaryPath))) {
-    console.log(`Building standalone release binary with perf-driver feature...`);
+    const devlogBuildEnv = { ...process.env, CLYPRA_DEVLOG_BUILD: "1" };
+    console.log(`Building frontend dist/ with CLYPRA_DEVLOG_BUILD=1...`);
+    await execFile("npm", ["run", "build"], { env: devlogBuildEnv });
+    console.log(`Building standalone release binary with perf-driver,custom-protocol,devlog features...`);
     await execFile("npx", [
       "tauri", "build",
       "--no-bundle",
-      "--features", "perf-driver",
-    ]);
+      "--features", "perf-driver,custom-protocol,devlog",
+    ], { env: devlogBuildEnv });
   }
 
   // 3. Plan scenarios
@@ -540,7 +543,11 @@ export async function runPerfCycle(options = {}) {
           }
         }
       } finally {
-        await rm(isolatedDataDir, { recursive: true, force: true });
+        if (!process.env.CLYPRA_KEEP_PERF_TEMP) {
+          await rm(isolatedDataDir, { recursive: true, force: true });
+        } else {
+          console.log(`Preserved isolated temp dir: ${isolatedDataDir}`);
+        }
       }
 
       if (r < repeats && cooldownMs > 0) {
