@@ -34,3 +34,71 @@ export function parseDevLogEvents(rawContent) {
     presentSpans,
   };
 }
+
+/**
+ * Normalize raw `events.jsonl` text into the perf-v2 record array consumed by
+ * both `clypra-perf.mjs` (lint) and `evaluate-acceptance.mjs` (acceptance).
+ * Never invents default values: missing fields stay undefined.
+ */
+export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session") {
+  const { records: rawRecords } = parseDevLogEvents(rawContent);
+  if (rawRecords.length === 0 || rawRecords[0]?.type !== "header") {
+    return rawRecords;
+  }
+
+  const normalized = [];
+  const baseEpochMs = Date.now();
+  let prevTs = baseEpochMs;
+
+  for (let idx = 0; idx < rawRecords.length; idx++) {
+    const r = rawRecords[idx];
+    const rawTs = typeof r.t === "number" ? baseEpochMs + Math.round(r.t / 1e6) : baseEpochMs + idx;
+    const ts = Math.max(prevTs, rawTs);
+    prevTs = ts;
+    const scope = r.cat || "general";
+
+    if (r.type === "header") {
+      normalized.push({
+        schemaVersion: 2,
+        kind: "session-header",
+        scope,
+        sessionId,
+        timestampEpochMs: ts,
+        seq: idx,
+        payload: { ...r, schemaVersion: 2 },
+      });
+    } else if (r.msg === "perf-session-end") {
+      normalized.push({
+        schemaVersion: 2,
+        kind: "session-close",
+        scope,
+        sessionId,
+        timestampEpochMs: ts,
+        seq: idx,
+        payload: { status: "closed", ...r.fields },
+      });
+      normalized.push({
+        schemaVersion: 2,
+        kind: "session-footer",
+        scope,
+        sessionId,
+        timestampEpochMs: ts,
+        seq: idx + 1,
+        payload: { status: "closed", ...r.fields },
+      });
+      break;
+    } else {
+      normalized.push({
+        schemaVersion: 2,
+        kind: r.fields?.kind || r.msg || "devlog-event",
+        scope,
+        sessionId,
+        timestampEpochMs: ts,
+        seq: idx,
+        payload: r.fields ?? {},
+      });
+    }
+  }
+
+  return normalized;
+}
