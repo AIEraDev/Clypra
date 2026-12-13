@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T16:43:40.253Z",
+  "generatedAt": "2026-12-13T19:19:39.563Z",
   "media": {
     "audio_beeps_48k_35s.m4a": {
       "filename": "audio_beeps_48k_35s.m4a",
@@ -20,7 +20,7 @@
     },
     "failed-session.ndjson": {
       "filename": "failed-session.ndjson",
-      "sha256": "916439efdedb5117ba0adff830bfc8e5b51048cdea702d7422299344e1ba4bcd"
+      "sha256": "13bbf018bf9654b145fea941c90fc03a4c53854d9d51b72e3a081e5e6dadce26"
     },
     "image_corner_markers_1080p.png": {
       "filename": "image_corner_markers_1080p.png",
@@ -28,7 +28,7 @@
     },
     "last-session.ndjson": {
       "filename": "last-session.ndjson",
-      "sha256": "916439efdedb5117ba0adff830bfc8e5b51048cdea702d7422299344e1ba4bcd"
+      "sha256": "e7388375f4ce47c1268e0fc727e0151a9068a4605673f335095d7c4a7ad27706"
     },
     "sync_test.mp4": {
       "filename": "sync_test.mp4",
@@ -41,7 +41,7 @@
       "projectId": "project-audio",
       "frameRate": 25,
       "duration": 35,
-      "sha256": "aaeeadb8f23841d7d5c5908dd5b9c380e50c8ed6c18972f2f050b561bfd67832",
+      "sha256": "916224d852ffd87fb623cb1df4fba85fb3a7dfff350b0c1a699c603669f7c866",
       "requiredMedia": [
         "audio_beeps_48k_35s.m4a"
       ]
@@ -51,7 +51,7 @@
       "projectId": "project-composite-25fps",
       "frameRate": 25,
       "duration": 60,
-      "sha256": "59df4b89c3374f6976dbc8ed94857352337552bf112c1aa5bbc823acf0807fae",
+      "sha256": "4635309f233be574ab2abb804d53463252907025edc380399e04faa5deba929d",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4",
         "sync_test.mp4",
@@ -64,7 +64,7 @@
       "projectId": "project-composite-30fps",
       "frameRate": 30,
       "duration": 35,
-      "sha256": "15695747844e7ab94201654f1b9f8cff04b307e545e2628a9cd39a5f0b7f362c",
+      "sha256": "db281f6e0c22c49fdcfb7e50c602388a8c442ed03b91751d4044598c6e4883ce",
       "requiredMedia": [
         "clip_1080p30_gop1s.mp4",
         "sync_test.mp4",
@@ -77,7 +77,7 @@
       "projectId": "project-image",
       "frameRate": 25,
       "duration": 30,
-      "sha256": "9ca630f3469eb4e4f30dd4075a171e5d6d84b891dba368ea880ce34dc4469569",
+      "sha256": "c3d5f0773a3f6a425ad8835e5b681942e0f32e5de8ad6d6be5f759d624f884c4",
       "requiredMedia": [
         "image_corner_markers_1080p.png"
       ]
@@ -87,7 +87,7 @@
       "projectId": "project-stacked-2",
       "frameRate": 25,
       "duration": 35,
-      "sha256": "e7a6993c969f1f85b919bc84178c3ac8e874ca2bad79531d49b7783d45d1666f",
+      "sha256": "13d1ca2ec42c58b59498b50f0f189f1856deedb442ca0cf716067803c9055ae0",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4"
       ]
@@ -97,7 +97,7 @@
       "projectId": "project-stacked-4",
       "frameRate": 25,
       "duration": 35,
-      "sha256": "01d7b21706070a28612f73d2265a9ac0bfaf43bb2a9203c8c5cdd6ef5946b7f6",
+      "sha256": "347c5f550cc560e4f22fdb907336a9924a683f5bf9ced15f24b2a68a2c9c2a0b",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4"
       ]
@@ -107,7 +107,7 @@
       "projectId": "project-stacked-6",
       "frameRate": 25,
       "duration": 35,
-      "sha256": "9fd35ba30e558fc13fd10ffd6bbe2f2fa0e23cfe37cc6065e3427ac8eaefabd3",
+      "sha256": "208fa2d07222d54a83cc566a9eb3b4afef5e937947ba639f9f860f3387f7ac93",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4"
       ]
@@ -117,7 +117,7 @@
       "projectId": "project-stacked-8",
       "frameRate": 25,
       "duration": 35,
-      "sha256": "b08ffb78a5d9d87a68af585690020fd03f15a6cd0a2c0d020a8d8c11ff48213d",
+      "sha256": "86c2116c23461f1085af131b63f416462131c173c7da7e9e4518d8dd75545d5b",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4"
       ]
@@ -127,7 +127,7 @@
       "projectId": "project-steady-25fps",
       "frameRate": 25,
       "duration": 60,
-      "sha256": "f8fffbff9ebdbb67a3b83d84fcbdcfa02f18a620407a594e2276d8d763b60f9f",
+      "sha256": "877eb3205de7b8b16c08a21ff9e54837b182d661fd749cca9990af03ca0fcc3d",
       "requiredMedia": [
         "clip_1440p25_gop1s.mp4"
       ]
@@ -137,7 +137,7 @@
       "projectId": "project-steady-30fps",
       "frameRate": 30,
       "duration": 35,
-      "sha256": "e7cbd125d53b9009200074c8d279903182dbc343b209a01148b577995c3d1cb2",
+      "sha256": "95eb2879028aaf337dcfefd4b48181d9872787c0a3962f8cfdb7dfac9096dba5",
       "requiredMedia": [
         "clip_1080p30_gop1s.mp4"
       ]
@@ -171,7 +171,7 @@
       "projectId": "project-video-gop10s",
       "frameRate": 25,
       "duration": 60,
-      "sha256": "e350cffeb7e19b52f6544116a38039e68b8b350ff097bf53eb1f6f729dfda094",
+      "sha256": "2a81cb9fc71ec3e91575cfe97e83e0c03d4e6f28aa5fff52a53072a7356aa8af",
       "requiredMedia": [
         "clip_1440p25_gop10s.mp4"
       ]
