@@ -92,6 +92,22 @@ export function normalizeDevLogRecords(rawContent, sessionId = "devlog-session")
         payload: { status: "closed", ...r.fields },
       });
       break;
+    } else if (
+      typeof r.msg === "string" &&
+      r.msg.startsWith("[native-diagnostic]") &&
+      Array.isArray(r.fields?.args) &&
+      r.fields.args[0] &&
+      typeof r.fields.args[0] === "object"
+    ) {
+      normalized.push({
+        schemaVersion: 2,
+        kind: "native-diagnostic",
+        scope,
+        sessionId,
+        timestampEpochMs: ts,
+        seq: idx,
+        payload: r.fields.args[0],
+      });
     } else {
       normalized.push({
         schemaVersion: 2,
