@@ -538,11 +538,10 @@ pub async fn run_perf_scenario(
         }
         #[cfg(feature = "devlog")]
         if invalid_reason.is_none() {
-            crate::dlog_info!(
+            crate::dlog!(
                 crate::diagnostics::dev_log_categories::DevLogCategory::General,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Info,
                 "perf-session-end",
-                scenarioId = scenario.scenario_id.as_str(),
-                scenarioHash = scenario.scenario_hash.as_str(),
                 completedActions = completed_actions as u64
             );
             crate::diagnostics::dev_log::flush_on_exit();
