@@ -382,9 +382,46 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
     };
   }
   const rawContent = await readFile(sessionPath, "utf8");
-  const records = rawContent.split(/\r?\n/).filter(Boolean).map((l) => {
+  const rawRecords = rawContent.split(/\r?\n/).filter(Boolean).map((l) => {
     try { return JSON.parse(l); } catch { return null; }
   }).filter(Boolean);
+
+  const isDevLog = rawRecords[0]?.type === "header";
+  const sessionId = path.basename(path.dirname(sessionPath)) || "devlog-session";
+  const baseEpochMs = Date.now();
+  const records = isDevLog
+    ? rawRecords.map((r, idx) => {
+        const ts = typeof r.t === "number" ? baseEpochMs + Math.round(r.t / 1e6) : baseEpochMs + idx;
+        if (r.type === "header") {
+          return {
+            schemaVersion: 2,
+            kind: "session-header",
+            sessionId,
+            timestampEpochMs: ts,
+            seq: idx,
+            payload: { ...r, schemaVersion: 2 },
+          };
+        }
+        if (r.msg === "perf-session-end") {
+          return {
+            schemaVersion: 2,
+            kind: "session-footer",
+            sessionId,
+            timestampEpochMs: ts,
+            seq: idx,
+            payload: { status: "closed", ...r.fields },
+          };
+        }
+        return {
+          schemaVersion: 2,
+          kind: r.fields?.kind || r.msg || "devlog-event",
+          sessionId,
+          timestampEpochMs: ts,
+          seq: idx,
+          payload: r.fields ?? {},
+        };
+      })
+    : rawRecords;
 
   const lintResult = lintRecords(records);
   const requireLookahead = !["project-text", "project-text-effect", "project-text-template", "project-image", "project-audio"].includes(spec.name ?? spec.scenario);
