@@ -8,7 +8,6 @@ import {
   PanelRight,
   Smartphone,
   ChevronDown,
-  Image as ImageIcon,
   Video as VideoIcon,
 } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -29,13 +28,6 @@ import { useI18n } from "@/i18n";
 // Lazy load ExportDialog
 const ExportDialog = lazy(() =>
   import("../ui/ExportDialog").then((m) => ({ default: m.ExportDialog })),
-);
-
-// Lazy load ThumbnailWorkspace
-const ThumbnailWorkspace = lazy(() =>
-  import("@/features/creator-thumbnails/ThumbnailWorkspace").then((m) => ({
-    default: m.ThumbnailWorkspace,
-  })),
 );
 
 interface TopBarProps {
@@ -59,7 +51,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
     (s) => s.setPropertiesPanelCollapsed,
   );
   const [showExportDialog, setShowExportDialog] = useState(false);
-  const [showThumbnailWorkspace, setShowThumbnailWorkspace] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [exportMenuPos, setExportMenuPos] = useState<{
     top: number;
@@ -92,7 +83,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
 
   const hasLocalTopBarOverlay = Boolean(
     showExportDialog ||
-    showThumbnailWorkspace ||
     showExportMenu,
   );
 
@@ -100,7 +90,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   useEffect(() => {
     if (overlayDismissNonce > 0) {
       setShowExportDialog(false);
-      setShowThumbnailWorkspace(false);
       setShowExportMenu(false);
     }
   }, [overlayDismissNonce]);
@@ -368,27 +357,27 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                     </div>
                   </button>
 
-                  <button
+                  {/* <button
                     type="button"
-                    onClick={() => {
-                      closeExportMenu();
-                      setShowThumbnailWorkspace(true);
-                    }}
-                    className="w-full flex items-start gap-2.5 p-2 rounded-lg text-left text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
+                    disabled
+                    title={t("common.comingSoon")}
+                    aria-disabled="true"
+                    className="w-full flex items-start gap-2.5 p-2 rounded-lg text-left text-text-muted opacity-55 cursor-not-allowed"
                   >
-                    <ImageIcon className="w-4 h-4 text-status-warning mt-0.5 flex-shrink-0" />
-                    <div className="flex flex-col">
-                      <span className="text-xs font-medium text-text-primary flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-text-muted mt-0.5 flex-shrink-0" />
+                    <div className="flex flex-col flex-1 min-w-0">
+                      <span className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
                         {t("export.menu.thumbTitle")}
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-status-warning/15 text-status-warning font-mono font-bold">
-                          {t("common.labels.new")}
+                        <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-surface-elevated text-text-muted font-medium">
+                          {t("common.comingSoon")}
                         </span>
                       </span>
                       <span className="text-[10px] text-text-muted leading-tight mt-0.5">
                         {t("export.menu.thumbDesc")}
                       </span>
                     </div>
-                  </button>
+                  </button> */}
                 </div>
               </>,
               document.body,
@@ -403,16 +392,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           <ExportDialog
             isOpen={showExportDialog}
             onClose={() => setShowExportDialog(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* Thumbnail Generator Workspace */}
-      {showThumbnailWorkspace && (
-        <Suspense fallback={null}>
-          <ThumbnailWorkspace
-            isOpen={showThumbnailWorkspace}
-            onClose={() => setShowThumbnailWorkspace(false)}
           />
         </Suspense>
       )}

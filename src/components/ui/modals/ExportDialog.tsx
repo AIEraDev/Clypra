@@ -231,6 +231,27 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     [addExportHistoryEntry, project],
   );
 
+  const embedProjectCoverArt = useCallback(
+    async (videoPath: string) => {
+      const thumbnailDataUrl = project?.thumbnail;
+      if (
+        !platform.isTauri() ||
+        !thumbnailDataUrl?.startsWith("data:image/") ||
+        !/\.mp4$/i.test(videoPath)
+      ) {
+        return;
+      }
+      const thumbnailOutputPath = videoPath.replace(/\.mp4$/i, "-thumbnail.jpg");
+      const { embedVideoCoverArt } = await import("@/lib/platform/tauri");
+      await embedVideoCoverArt({
+        videoPath,
+        thumbnailDataUrl,
+        thumbnailOutputPath,
+      });
+    },
+    [project?.thumbnail],
+  );
+
   // Dynamically resolve export dimensions using project aspect ratio and quality tier
   const projectW = project?.canvasWidth || 1920;
   const projectH = project?.canvasHeight || 1080;
@@ -574,6 +595,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
             if (!isMountedRef.current) return;
 
             if (!nativeResult.cancelled) {
+              try {
+                await embedProjectCoverArt(outputPath);
+              } catch (coverArtError) {
+                console.warn("[ExportDialog] Cover art embedding failed:", coverArtError);
+              }
               const completedResult = {
                 totalFrames: nativeResult.completedFrames,
                 totalTimeMs: nativeResult.totalTimeMs,
@@ -631,6 +657,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         if (!isMountedRef.current) return;
 
         if (!exportResult.cancelled) {
+          try {
+            await embedProjectCoverArt(outputPath);
+          } catch (coverArtError) {
+            console.warn("[ExportDialog] Cover art embedding failed:", coverArtError);
+          }
           const completedResult = {
             totalFrames: exportResult.totalFrames,
             totalTimeMs: exportResult.totalTimeMs,
@@ -690,6 +721,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       safeSetResult,
       safeSetProgress,
       recordCompletedExport,
+      embedProjectCoverArt,
     ],
   );
 

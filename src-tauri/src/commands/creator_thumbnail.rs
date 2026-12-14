@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +33,129 @@ pub struct ExportThumbnailResult {
     pub width: u32,
     pub height: u32,
     pub format: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbedVideoCoverArtRequest {
+    pub video_path: String,
+    pub thumbnail_data_url: String,
+    pub thumbnail_output_path: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbedVideoCoverArtResult {
+    pub video_path: String,
+    pub thumbnail_path: String,
+}
+
+fn cover_art_temp_path(video_path: &Path) -> Result<PathBuf, String> {
+    let parent = video_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .ok_or_else(|| "Video output path has no parent directory".to_string())?;
+    let stem = video_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("export");
+    Ok(parent.join(format!(".{stem}.clypra-cover-{}.tmp.mp4", uuid::Uuid::new_v4())))
+}
+
+/// Save a JPEG thumbnail beside an MP4 and atomically attach it as cover art.
+#[tauri::command]
+pub async fn embed_video_cover_art(
+    request: EmbedVideoCoverArtRequest,
+) -> Result<EmbedVideoCoverArtResult, String> {
+    let video_path = Path::new(&request.video_path);
+    if video_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        != Some("mp4")
+    {
+        return Err("Cover art embedding requires an MP4 output".to_string());
+    }
+    if request.thumbnail_data_url.trim().is_empty() {
+        return Err("Thumbnail data is required".to_string());
+    }
+    let thumbnail_path = Path::new(&request.thumbnail_output_path);
+    if thumbnail_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        != Some("jpg")
+    {
+        return Err("Cover art image must use a .jpg extension".to_string());
+    }
+
+    export_creator_thumbnail(ExportThumbnailPayload {
+        data_url: Some(request.thumbnail_data_url),
+        rgba_bytes: None,
+        width: None,
+        height: None,
+        output_path: request.thumbnail_output_path.clone(),
+        format: Some("jpeg".to_string()),
+        quality: Some(95),
+    })
+    .await?;
+
+    let temporary_path = cover_art_temp_path(video_path)?;
+    let temporary_path_string = temporary_path.to_string_lossy().to_string();
+    let output = crate::commands::binary_resolver::create_async_command("ffmpeg")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            request.video_path.as_str(),
+            "-i",
+            request.thumbnail_output_path.as_str(),
+            "-map",
+            "0",
+            "-map",
+            "1:v:0",
+            "-c",
+            "copy",
+            "-disposition:v:1",
+            "attached_pic",
+            "-metadata:s:v:1",
+            "mimetype=image/jpeg",
+            "-movflags",
+            "+faststart",
+            temporary_path_string.as_str(),
+        ])
+        .output()
+        .await
+        .map_err(|error| format!("Failed to start cover art mux: {error}"))?;
+    if !output.status.success() {
+        let _ = tokio::fs::remove_file(&temporary_path).await;
+        return Err("FFmpeg cover art mux failed".to_string());
+    }
+    tokio::fs::rename(&temporary_path, video_path)
+        .await
+        .map_err(|error| format!("Failed to finalize cover art export: {error}"))?;
+    Ok(EmbedVideoCoverArtResult {
+        video_path: request.video_path,
+        thumbnail_path: request.thumbnail_output_path,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cover_art_temp_path;
+    use std::path::Path;
+
+    #[test]
+    fn cover_art_temp_stays_next_to_the_mp4() {
+        let temporary = cover_art_temp_path(Path::new("/exports/final.mp4")).expect("temp path");
+        assert_eq!(temporary.parent(), Some(Path::new("/exports")));
+        assert!(temporary.file_name().unwrap().to_string_lossy().starts_with(".final.clypra-cover-"));
+        assert_eq!(temporary.extension().and_then(|value| value.to_str()), Some("mp4"));
+    }
 }
 
 /// Export and save a creator thumbnail to the filesystem.

@@ -162,8 +162,10 @@ describe("Timeline click behavior", () => {
       }) as DOMRect;
 
     fireEvent.click(scroller, { clientX: 210, clientY: 20 });
+    const expectedSnappedTime =
+      Math.round(((250 - TIMELINE_CLIP_START_OFFSET_PX) / 100) * 30) / 30;
     expect(seekMock).toHaveBeenCalledWith(
-      2.3,
+      expect.closeTo(expectedSnappedTime, 6),
       expect.objectContaining({ source: "timeline-click-seek" })
     );
   });

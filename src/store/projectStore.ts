@@ -1711,6 +1711,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         recentProjects: updatedRecent,
       };
     });
+    get().scheduleAutoSave();
   },
 
   addCreatorThumbnail: (thumbnail) => {

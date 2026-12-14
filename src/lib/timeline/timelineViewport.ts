@@ -17,8 +17,8 @@ export {
 };
 
 export const TIMELINE_TRACK_LABEL_WIDTH_PX = 160;
-/** Deliberate breathing room between the sticky track labels and t=0. */
-export const TIMELINE_CLIP_START_OFFSET_PX = 20;
+/** Deliberate breathing room between the sticky track labels and t=0 (also hosts the A-Roll Cover button). */
+export const TIMELINE_CLIP_START_OFFSET_PX = 68;
 
 export function getTimelineLabelColumnWidth(hasClips: boolean): number {
   return hasClips ? TIMELINE_TRACK_LABEL_WIDTH_PX : 0;

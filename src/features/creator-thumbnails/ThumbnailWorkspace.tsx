@@ -8,6 +8,7 @@ import { ThumbnailVariantList } from "./ThumbnailVariantList";
 import {
   X,
   Download,
+  Upload,
   Eye,
   Layers,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   AlertCircle,
   Loader2,
 } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 interface ThumbnailWorkspaceProps {
   isOpen: boolean;
@@ -25,6 +27,7 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t } = useI18n();
   const {
     project,
     activeVariant,
@@ -39,6 +42,8 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
     isExporting,
     exportMessage,
     setTimestamp,
+    setSourceImage,
+    applyProjectThumbnail,
     syncToCurrentPlayhead,
     setPlatformPreset,
     addOverlayLayer,
@@ -51,6 +56,17 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
 
   const [activeTab, setActiveTab] = useState<"compose" | "feed">("compose");
   const [exportFormat, setExportFormat] = useState<"png" | "jpeg">("png");
+
+  const handleSourceImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setSourceImage(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Handle ESC key to close
   useEffect(() => {
@@ -69,7 +85,11 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
     activeVariant.platformPreset.width < activeVariant.platformPreset.height;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 sm:p-6 select-none animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 sm:p-6 select-none animate-in fade-in duration-200"
+    >
       <div className="relative flex flex-col w-full max-w-6xl h-[90vh] bg-neutral-950 border border-neutral-800/80 rounded-2xl shadow-2xl overflow-hidden">
         {/* Modal Top Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-neutral-800/80 bg-neutral-900/50">
@@ -198,6 +218,27 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
                     onSyncPlayhead={syncToCurrentPlayhead}
                     isRendering={isRenderingFrame}
                   />
+                  <div className="flex items-center justify-end gap-2 mt-2">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md bg-neutral-800 text-neutral-300 hover:bg-neutral-700 border border-neutral-700 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      {t("thumbnail.uploadImage")}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={handleSourceImageChange}
+                      />
+                    </label>
+                    {activeVariant.sourceImageDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setSourceImage(undefined)}
+                        className="px-2.5 py-1.5 text-xs rounded-md bg-neutral-800 text-neutral-300 hover:bg-neutral-700 border border-neutral-700"
+                      >
+                        {t("thumbnail.useVideoFrame")}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -262,6 +303,14 @@ export const ThumbnailWorkspace: React.FC<ThumbnailWorkspaceProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={!previewDataUrl}
+              onClick={applyProjectThumbnail}
+              className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-neutral-200 font-semibold text-xs border border-neutral-700"
+            >
+              {t("thumbnail.setProjectThumbnail")}
+            </button>
             {/* Format Picker */}
             <div className="flex items-center bg-neutral-800 rounded-lg p-0.5 border border-neutral-700">
               <button

@@ -236,6 +236,27 @@ describe("Thumbnail Generator (Creator Thumbnails)", () => {
       expect(updated?.timestampMs).toBe(12000);
     });
 
+    it("persists an uploaded source image and allows the project thumbnail to be set", () => {
+      const sampleThumb: CreatorThumbnail = {
+        id: "thumb-upload",
+        label: "Uploaded Source",
+        timestampMs: 0,
+        platformPreset: PLATFORM_PRESETS[0],
+        overlayLayers: [],
+        sourceImageDataUrl: "data:image/png;base64,uploaded",
+        createdAt: 1000,
+        updatedAt: 1000,
+      };
+
+      useProjectStore.getState().addCreatorThumbnail(sampleThumb);
+      useProjectStore.getState().setProjectThumbnail("data:image/png;base64,composited");
+
+      expect(useProjectStore.getState().project?.creatorThumbnails?.[0].sourceImageDataUrl)
+        .toBe("data:image/png;base64,uploaded");
+      expect(useProjectStore.getState().project?.thumbnail)
+        .toBe("data:image/png;base64,composited");
+    });
+
     it("removes a creator thumbnail variant by id", () => {
       const thumb1: CreatorThumbnail = {
         id: "thumb-1",

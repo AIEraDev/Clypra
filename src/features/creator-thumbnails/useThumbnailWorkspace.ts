@@ -22,6 +22,7 @@ export function useThumbnailWorkspace() {
   const addCreatorThumbnail = useProjectStore((s) => s.addCreatorThumbnail);
   const updateCreatorThumbnail = useProjectStore((s) => s.updateCreatorThumbnail);
   const removeCreatorThumbnail = useProjectStore((s) => s.removeCreatorThumbnail);
+  const setProjectThumbnail = useProjectStore((s) => s.setProjectThumbnail);
 
   const tracks = useTimelineStore((s) => s.tracks);
   const clips = useTimelineStore((s) => s.clips);
@@ -101,6 +102,7 @@ export function useThumbnailWorkspace() {
   const fetchBaseFrame = useCallback(
     async (timestampSec: number) => {
       if (!project) return;
+      if (activeVariant.sourceImageDataUrl) return;
       const reqId = ++renderRequestIdRef.current;
       setIsRenderingFrame(true);
 
@@ -125,16 +127,38 @@ export function useThumbnailWorkspace() {
         }
       }
     },
-    [project, tracks, clips, transitions],
+    [activeVariant.sourceImageDataUrl, project, tracks, clips, transitions],
   );
 
   // Debounced trigger for base frame fetching
   useEffect(() => {
+    if (activeVariant.sourceImageDataUrl) return;
     const timer = setTimeout(() => {
       fetchBaseFrame(activeVariant.timestampMs / 1000);
     }, 60);
     return () => clearTimeout(timer);
-  }, [activeVariant.timestampMs, fetchBaseFrame]);
+  }, [activeVariant.sourceImageDataUrl, activeVariant.timestampMs, fetchBaseFrame]);
+
+  useEffect(() => {
+    const source = activeVariant.sourceImageDataUrl;
+    if (!source) return;
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      setBaseCanvas(canvas);
+    };
+    image.src = source;
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVariant.sourceImageDataUrl]);
 
   // Generate subject cutout canvas whenever baseCanvas changes or behindSubject layers are present
   const hasBehindSubject = activeVariant.overlayLayers.some((l) => Boolean(l.behindSubject));
@@ -212,6 +236,21 @@ export function useThumbnailWorkspace() {
     },
     [activeVariant, persistVariant],
   );
+
+  const setSourceImage = useCallback(
+    (sourceImageDataUrl: string | undefined) => {
+      persistVariant({
+        ...activeVariant,
+        sourceImageDataUrl,
+        updatedAt: Date.now(),
+      });
+    },
+    [activeVariant, persistVariant],
+  );
+
+  const applyProjectThumbnail = useCallback(() => {
+    if (previewDataUrl) setProjectThumbnail(previewDataUrl);
+  }, [previewDataUrl, setProjectThumbnail]);
 
   const syncToCurrentPlayhead = useCallback(() => {
     try {
@@ -395,6 +434,8 @@ export function useThumbnailWorkspace() {
     isExporting,
     exportMessage,
     setTimestamp,
+    setSourceImage,
+    applyProjectThumbnail,
     syncToCurrentPlayhead,
     setPlatformPreset,
     addOverlayLayer,
