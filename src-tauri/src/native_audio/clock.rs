@@ -586,7 +586,21 @@ impl NativeAudioClock {
             .pitch_cache_generation
             .fetch_add(1, Ordering::AcqRel);
 
-        if tempo_milli == 1_000 {
+        let needs_pitch_cache = {
+            let tempo = tempo_milli as f32 / 1_000.0;
+            self.inner
+                .mixer
+                .read()
+                .map(|mixer| {
+                    mixer.clips.iter().any(|clip| {
+                        let effective = tempo * clip.clip_speed.max(0.001);
+                        clip.preserve_pitch && (effective - 1.0).abs() > 0.001
+                    })
+                })
+                .unwrap_or(false)
+        };
+
+        if !needs_pitch_cache {
             if let Ok(mut mixer) = self.inner.mixer.write() {
                 mixer.clear_pitch_cache();
             }
@@ -608,53 +622,62 @@ impl NativeAudioClock {
                 loop {
                     let job_generation = current_generation.load(Ordering::Acquire);
                     let job_tempo_milli = current_speed.load(Ordering::Acquire);
-                    if job_tempo_milli == 1_000 {
-                        if let Ok(mut mixer) = mixer.write() {
-                            mixer.clear_pitch_cache();
-                        }
-                    } else {
-                        let clips = mixer
-                            .read()
-                            .map(|mixer| mixer.clips.clone())
-                            .unwrap_or_default();
-                        let mut prepared = HashMap::new();
-                        let mut used_bytes = 0usize;
-                        let tempo = job_tempo_milli as f32 / 1_000.0;
+                    let clips = mixer
+                        .read()
+                        .map(|mixer| mixer.clips.clone())
+                        .unwrap_or_default();
+                    let tempo = job_tempo_milli as f32 / 1_000.0;
+                    let mut prepared = HashMap::new();
+                    let mut used_bytes = 0usize;
 
-                        for clip in clips.into_iter().filter(|clip| clip.preserve_pitch) {
-                            if current_generation.load(Ordering::Acquire) != job_generation {
-                                break;
-                            }
-                            if clip.sample_rate == 0
-                                || clip.channels == 0
-                                || clip.samples.is_empty()
-                            {
-                                continue;
-                            }
-                            let Ok(samples) = wsola::stretch(
-                                &clip.samples,
-                                clip.sample_rate,
-                                clip.channels,
-                                tempo,
-                            ) else {
-                                continue;
-                            };
-                            let bytes = samples.len().saturating_mul(std::mem::size_of::<f32>());
-                            if used_bytes.saturating_add(bytes) > MAX_PITCH_CACHE_BYTES {
-                                continue;
-                            }
-                            used_bytes = used_bytes.saturating_add(bytes);
-                            prepared.insert(clip.id, Arc::<[f32]>::from(samples));
+                    for clip in clips.into_iter().filter(|clip| clip.preserve_pitch) {
+                        if current_generation.load(Ordering::Acquire) != job_generation {
+                            break;
                         }
-
-                        if current_speed.load(Ordering::Acquire) == job_tempo_milli
-                            && current_generation.load(Ordering::Acquire) == job_generation
+                        let effective_tempo = tempo * clip.clip_speed.max(0.001);
+                        if (effective_tempo - 1.0).abs() <= 0.001 {
+                            continue;
+                        }
+                        if clip.sample_rate == 0
+                            || clip.channels == 0
+                            || clip.samples.is_empty()
                         {
-                            if let Ok(mut mixer) = mixer.write() {
-                                if current_speed.load(Ordering::Acquire) == job_tempo_milli
-                                    && current_generation.load(Ordering::Acquire) == job_generation
-                                {
-                                    mixer.install_pitch_cache(job_tempo_milli, prepared);
+                            continue;
+                        }
+                        let Ok(samples) = wsola::stretch(
+                            &clip.samples,
+                            clip.sample_rate,
+                            clip.channels,
+                            effective_tempo,
+                        ) else {
+                            continue;
+                        };
+                        let bytes = samples.len().saturating_mul(std::mem::size_of::<f32>());
+                        if used_bytes.saturating_add(bytes) > MAX_PITCH_CACHE_BYTES {
+                            continue;
+                        }
+                        used_bytes = used_bytes.saturating_add(bytes);
+                        let clip_tempo_milli = (effective_tempo * 1_000.0).round() as u32;
+                        prepared.insert(
+                            clip.id,
+                            super::mixer::PitchCache {
+                                tempo_milli: clip_tempo_milli,
+                                samples: Arc::<[f32]>::from(samples),
+                            },
+                        );
+                    }
+
+                    if current_speed.load(Ordering::Acquire) == job_tempo_milli
+                        && current_generation.load(Ordering::Acquire) == job_generation
+                    {
+                        if let Ok(mut mixer) = mixer.write() {
+                            if current_speed.load(Ordering::Acquire) == job_tempo_milli
+                                && current_generation.load(Ordering::Acquire) == job_generation
+                            {
+                                if prepared.is_empty() {
+                                    mixer.clear_pitch_cache();
+                                } else {
+                                    mixer.install_pitch_cache_entries(prepared);
                                 }
                             }
                         }

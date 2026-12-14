@@ -10,6 +10,7 @@ import {
   getActiveAudioClips,
   type ExportAudioClipConfig,
 } from "@/core/timeline/audioClips";
+import { toNativePath } from "@/lib/platform/pathConversion";
 import {
   replaceNativeAudioClips,
   startNativeAudio,
@@ -182,4 +183,107 @@ function toNativeAudioTimelineClip(
 
 function secondsToTicks(seconds: number): number {
   return Math.max(0, Math.round(seconds * NATIVE_AUDIO_TIME_SCALE));
+}
+
+export interface SourceAudioWindow {
+  start: number;
+  end: number;
+}
+
+export const SOURCE_AUDIO_WINDOW_SECONDS = 60;
+export const SOURCE_AUDIO_LOOKBACK_SECONDS = 2;
+export const SOURCE_AUDIO_PREFETCH_MARGIN_SECONDS = 12;
+
+export function computeSourceAudioWindow(
+  centerTime: number,
+  duration: number,
+  windowSeconds = SOURCE_AUDIO_WINDOW_SECONDS,
+  lookbackSeconds = SOURCE_AUDIO_LOOKBACK_SECONDS,
+): SourceAudioWindow {
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  if (safeDuration <= 0) {
+    return { start: 0, end: 0 };
+  }
+  const safeCenter = Number.isFinite(centerTime)
+    ? Math.max(0, Math.min(centerTime, safeDuration))
+    : 0;
+  const start = Math.max(0, Math.floor(safeCenter - lookbackSeconds));
+  const end = Math.min(safeDuration, start + Math.max(1, windowSeconds));
+  return { start, end };
+}
+
+export function shouldRefreshSourceAudioWindow(
+  currentTime: number,
+  loadedWindow: SourceAudioWindow | null,
+  duration: number,
+  marginSeconds = SOURCE_AUDIO_PREFETCH_MARGIN_SECONDS,
+): boolean {
+  if (duration <= 0) return false;
+  if (!loadedWindow || loadedWindow.end <= loadedWindow.start) return true;
+  if (currentTime < loadedWindow.start) return true;
+  if (currentTime >= loadedWindow.end) return true;
+  return (
+    loadedWindow.end < duration &&
+    currentTime + marginSeconds >= loadedWindow.end
+  );
+}
+
+export function buildSourceWindowAudioTimeline(
+  asset: Pick<MediaAsset, "id" | "path">,
+  windowStart: number,
+  windowEnd: number,
+  options: { volume?: number; clipId?: string } = {},
+): NativeAudioTimelineSnapshot {
+  const safeStart = Math.max(0, Number.isFinite(windowStart) ? windowStart : 0);
+  const safeEnd = Math.max(
+    safeStart,
+    Number.isFinite(windowEnd) ? windowEnd : safeStart,
+  );
+  const duration = safeEnd - safeStart;
+  const nativePath = asset.path ? toNativePath(asset.path) : "";
+  if (!nativePath || duration <= 0) {
+    return { startTime: safeStart, endTime: safeEnd, clips: [] };
+  }
+
+  return {
+    startTime: safeStart,
+    endTime: safeEnd,
+    clips: [
+      {
+        clipId: options.clipId ?? `source-preview-${asset.id}`,
+        path: nativePath,
+        timelineStartTicks: secondsToTicks(safeStart),
+        sourceStartTicks: secondsToTicks(safeStart),
+        durationTicks: secondsToTicks(duration),
+        gain: options.volume ?? 1,
+        pan: 0,
+        fadeInTicks: 0,
+        fadeOutTicks: 0,
+        fadeInCurve: "linear",
+        fadeOutCurve: "linear",
+        volumeKeyframes: [],
+        channelMode: "auto",
+        downmix: "auto",
+        preservePitch: true,
+        clipSpeed: 1.0,
+      },
+    ],
+  };
+}
+
+export async function syncSourceWindowAudio(
+  asset: Pick<MediaAsset, "id" | "path">,
+  windowStart: number,
+  windowEnd: number,
+  options: { volume?: number; clipId?: string } = {},
+): Promise<NativeAudioTimelineSyncResult> {
+  const snapshot = buildSourceWindowAudioTimeline(
+    asset,
+    windowStart,
+    windowEnd,
+    options,
+  );
+  await startNativeAudio();
+  const installed = await replaceNativeAudioClips(snapshot.clips);
+  return { snapshot, installed };
 }

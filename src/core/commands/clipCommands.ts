@@ -32,6 +32,7 @@ import {
   FlipHorizontal2,
   RotateCcw,
   Merge,
+  Download,
 } from "lucide-react";
 import type { ClipCommand, ClipCommandContext } from "./types";
 import type { PlaybackMapping } from "@/types";
@@ -55,6 +56,14 @@ import { getClipDisplayName } from "@/lib/timeline/clipName";
 import { bakeClymatteClip } from "@/features/body-effects";
 import { assetHasAudio, clipHasAudio } from "@/core/media/mediaAudioDetection";
 import i18n from "@/i18n/i18nInstance";
+import { exportAudioClip } from "@/lib/platform/tauri";
+import { measureAudioLoudness } from "@/lib/platform/tauri";
+import { getActiveAudioClips } from "@/core/timeline/audioClips";
+import {
+  computeLoudnessNormalizationGainDb,
+  DEFAULT_LOUDNESS_TRUE_PEAK_DBTP,
+} from "@/core/audio/effectiveAudioState";
+import { getClipAudioProperties } from "@/types/audio";
 
 function getTargetClipIds(ctx: ClipCommandContext): string[] {
   if (ctx.selectedClipIds.length > 0) {
@@ -126,6 +135,105 @@ function targetClipIsRelinkable(ctx: ClipCommandContext): boolean {
   if (clip.id.startsWith("text-clip-")) return false;
   if (clip.kind === undefined) return true;
   return RELINKABLE_KINDS.has(clip.kind);
+}
+
+function getAudioExportTarget(ctx: ClipCommandContext) {
+  const ids = getTargetClipIds(ctx);
+  if (ids.length !== 1) return null;
+  const clip = ctx.clips.find((candidate) => candidate.id === ids[0]);
+  if (!clip || !targetsIncludeAudioCapableClip(ctx)) return null;
+
+  const assets = useProjectStore.getState().mediaAssets;
+  const asset = assets.find((candidate) => candidate.id === clip.mediaId);
+  if (!asset || !clipHasAudio(clip, asset)) return null;
+
+  const playbackMapping = clip.playbackMapping;
+  if (playbackMapping && playbackMapping.kind !== "normal") return null;
+
+  const audioConfig = getActiveAudioClips(
+    [clip],
+    ctx.tracks,
+    assets,
+    clip.startTime,
+    clip.startTime + clip.duration,
+  )[0];
+  if (!audioConfig?.path) return null;
+
+  const streamIndex = asset.streams?.find((stream) => stream.type === "audio")?.index ?? 0;
+  const speed = audioConfig.speed ?? 1;
+  return {
+    clip,
+    audioConfig,
+    streamIndex,
+    sourceDurationSeconds: audioConfig.duration * speed,
+  };
+}
+
+function getLoudnessTarget(ctx: ClipCommandContext) {
+  const target = getAudioExportTarget(ctx);
+  if (!target) return null;
+  const audio = getClipAudioProperties(target.clip);
+  return { ...target, audio };
+}
+
+function createLoudnessCommand(targetLufs: -14 | -16): ClipCommand {
+  const label = targetLufs === -14
+    ? "timeline.normalizeAudio.web"
+    : "timeline.normalizeAudio.podcast";
+  return {
+    id: targetLufs === -14 ? "clip.normalizeAudioWeb" : "clip.normalizeAudioPodcast",
+    label,
+    icon: Gauge,
+    group: "audio",
+    isVisible: (ctx) => getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
+    isEnabled: (ctx) => Boolean(getLoudnessTarget(ctx)),
+    disabledReason: (ctx) => getTargetClipIds(ctx).length === 1
+      ? "timeline.exportAudio.noAudio"
+      : "timeline.exportAudio.selectOne",
+    execute: (ctx) => {
+      const target = getLoudnessTarget(ctx);
+      if (!target) return;
+      void (async () => {
+        try {
+          const result = await measureAudioLoudness({
+            sourcePath: target.audioConfig.path,
+            sourceStreamIndex: target.streamIndex,
+            trimStartSeconds: target.audioConfig.trimIn,
+            durationSeconds: target.sourceDurationSeconds,
+          });
+          const truePeakDbtp = DEFAULT_LOUDNESS_TRUE_PEAK_DBTP;
+          const appliedGainDb = computeLoudnessNormalizationGainDb(
+            result.integratedLufs,
+            result.truePeakDbtp,
+            targetLufs,
+            truePeakDbtp,
+          );
+          const nextEffects = {
+            ...(target.audio.effects ?? {}),
+            loudnessNormalization: {
+              enabled: true,
+              targetLufs,
+              truePeakDbtp,
+              measuredLufs: result.integratedLufs,
+              measuredTruePeakDbtp: result.truePeakDbtp,
+              appliedGainDb,
+            },
+          };
+          useHistoryStore.getState().execute(
+            new UpdateClipCommand(
+              target.clip.id,
+              { audioFX: target.clip.audioFX },
+              { audioFX: nextEffects },
+            ),
+          );
+          toast.success(i18n.t("timeline.exportAudio.success"));
+        } catch (error) {
+          console.error("[clipCommands] Loudness analysis failed", error);
+          toast.error(i18n.t("timeline.exportAudio.failed"));
+        }
+      })();
+    },
+  };
 }
 
 /**
@@ -787,6 +895,65 @@ export const clipCommands: ClipCommand[] = [
       }
     },
   },
+  {
+    id: "clip.exportAudio",
+    label: "timeline.exportAudio.label",
+    icon: Download,
+    group: "audio",
+    isVisible: (ctx) => getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
+    isEnabled: (ctx) => Boolean(getAudioExportTarget(ctx)),
+    disabledReason: (ctx) => {
+      const ids = getTargetClipIds(ctx);
+      if (ids.length !== 1) return "timeline.exportAudio.selectOne";
+      const clip = ctx.clips.find((candidate) => candidate.id === ids[0]);
+      if (clip?.playbackMapping && clip.playbackMapping.kind !== "normal") {
+        return "timeline.exportAudio.unsupportedSpeed";
+      }
+      const asset = useProjectStore.getState().mediaAssets.find((candidate) => candidate.id === clip?.mediaId);
+      return asset?.path
+        ? "timeline.exportAudio.noAudio"
+        : "timeline.exportAudio.loading";
+    },
+    execute: (ctx) => {
+      const target = getAudioExportTarget(ctx);
+      if (!target) return;
+
+      void (async () => {
+        try {
+          const { save } = await import("@tauri-apps/plugin-dialog");
+          const { withNativeDialogGuard } = await import("@/core/interactions");
+          const defaultName = `${getClipDisplayName(target.clip)}.m4a`;
+          const outputPath = await withNativeDialogGuard(() =>
+            save({
+              defaultPath: defaultName,
+              filters: [
+                { name: i18n.t("timeline.exportAudio.m4a"), extensions: ["m4a"] },
+                { name: i18n.t("timeline.exportAudio.wav"), extensions: ["wav"] },
+              ],
+            }),
+          );
+          if (!outputPath) return;
+
+          await exportAudioClip({
+            sourcePath: target.audioConfig.path,
+            sourceStreamIndex: target.streamIndex,
+            outputPath,
+            trimStartSeconds: target.audioConfig.trimIn,
+            sourceDurationSeconds: target.sourceDurationSeconds,
+            speed: target.audioConfig.speed ?? 1,
+            volume: target.audioConfig.volume,
+            truePeakDbtp: target.audioConfig.truePeakDbtp,
+          });
+          toast.success(i18n.t("timeline.exportAudio.success"));
+        } catch (error) {
+          console.error("[clipCommands] Audio export failed", error);
+          toast.error(i18n.t("timeline.exportAudio.failed"));
+        }
+      })();
+    },
+  },
+  createLoudnessCommand(-14),
+  createLoudnessCommand(-16),
   {
     id: "clip.join",
     label: "Join Clips",

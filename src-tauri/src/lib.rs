@@ -668,6 +668,8 @@ pub fn run() {
             extract_poster_frame,
             extract_audio_artwork,
             extract_audio_track,
+            export_audio_clip,
+            measure_audio_loudness,
             get_or_create_preview_video,
             probe_media_streams,
             start_audio_extraction,
@@ -795,6 +797,7 @@ pub fn run() {
             get_ffmpeg_version,
             get_media_runtime_status,
             export_creator_thumbnail,
+            embed_video_cover_art,
             // Whisper model management & local AI caption commands
             download_whisper_model,
             delete_whisper_model,

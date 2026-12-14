@@ -71,6 +71,30 @@ export interface AudioExtractionRequest {
   outputContainer?: string;
 }
 
+export interface AudioClipExportRequest {
+  sourcePath: string;
+  sourceStreamIndex: number;
+  outputPath: string;
+  trimStartSeconds: number;
+  sourceDurationSeconds: number;
+  speed: number;
+  volume: number;
+  loudnessGainDb?: number;
+  truePeakDbtp?: number;
+}
+
+export interface AudioLoudnessRequest {
+  sourcePath: string;
+  sourceStreamIndex: number;
+  trimStartSeconds: number;
+  durationSeconds: number;
+}
+
+export interface AudioLoudnessResult {
+  integratedLufs: number;
+  truePeakDbtp: number;
+}
+
 export interface MediaJobUpdate {
   jobId: string;
   operation: string;
@@ -115,6 +139,58 @@ export async function startAudioExtraction(
   if (!isTauriRuntime())
     throw new Error("Audio extraction requires the Tauri runtime");
   return invoke<string>("start_audio_extraction", {
+    request: { ...request, sourcePath: toNativePath(request.sourcePath) },
+  });
+}
+
+export async function exportAudioClip(
+  request: AudioClipExportRequest,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Audio export requires the Tauri runtime");
+  }
+  return invoke<string>("export_audio_clip", {
+    request: {
+      ...request,
+      sourcePath: toNativePath(request.sourcePath),
+      outputPath: toNativePath(request.outputPath),
+    },
+  });
+}
+
+export interface EmbedVideoCoverArtRequest {
+  videoPath: string;
+  thumbnailDataUrl: string;
+  thumbnailOutputPath: string;
+}
+
+export interface EmbedVideoCoverArtResult {
+  videoPath: string;
+  thumbnailPath: string;
+}
+
+export async function embedVideoCoverArt(
+  request: EmbedVideoCoverArtRequest,
+): Promise<EmbedVideoCoverArtResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Cover art embedding requires the Tauri runtime");
+  }
+  return invoke<EmbedVideoCoverArtResult>("embed_video_cover_art", {
+    request: {
+      ...request,
+      videoPath: toNativePath(request.videoPath),
+      thumbnailOutputPath: toNativePath(request.thumbnailOutputPath),
+    },
+  });
+}
+
+export async function measureAudioLoudness(
+  request: AudioLoudnessRequest,
+): Promise<AudioLoudnessResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Loudness analysis requires the Tauri runtime");
+  }
+  return invoke<AudioLoudnessResult>("measure_audio_loudness", {
     request: { ...request, sourcePath: toNativePath(request.sourcePath) },
   });
 }
@@ -1577,6 +1653,7 @@ export async function loadNativeAudioClip(options: {
   downmix?: "auto" | "mono" | "stereo";
   channelMap?: number[];
   preservePitch?: boolean;
+  clipSpeed?: number;
 }): Promise<NativeAudioClipStatus> {
   if (!isTauriRuntime())
     throw new Error("loadNativeAudioClip requires the Tauri runtime");
@@ -1597,6 +1674,7 @@ export async function loadNativeAudioClip(options: {
     downmix: options.downmix ?? "auto",
     channelMap: options.channelMap ?? null,
     preservePitch: options.preservePitch ?? false,
+    clipSpeed: options.clipSpeed ?? 1,
   });
 }
 
@@ -1623,6 +1701,7 @@ export async function replaceNativeAudioClips(
       downmix: clip.downmix ?? "auto",
       channelMap: clip.channelMap ?? null,
       preservePitch: clip.preservePitch ?? false,
+      clipSpeed: clip.clipSpeed ?? 1,
     })),
   });
 }

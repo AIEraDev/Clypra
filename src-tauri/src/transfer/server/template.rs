@@ -367,6 +367,101 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
     renderSelectedFiles();
   });
 
+  // ── Resumable upload (survives screen lock) ───────────────────────────
+  // A locked phone can suspend this page and kill an in-flight request. Files
+  // are sent in chunks; after any failure we ask the laptop how many bytes it
+  // already stored and continue from there, so nothing is re-sent or lost.
+  const UPLOAD_CHUNK = 4 * 1024 * 1024;
+  let uploadActive = false;
+  let wakeLock = null;
+  let resumeWaiters = [];
+
+  async function acquireWakeLock() {
+    // Only available on HTTPS; a harmless no-op on plain local addresses.
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+  }
+  function releaseWakeLock() {
+    try { if (wakeLock) wakeLock.release(); } catch(e) {}
+    wakeLock = null;
+  }
+  function wakeUploads() { resumeWaiters.splice(0).forEach(fn => fn()); }
+  function waitOrWake(ms) {
+    return new Promise(resolve => {
+      const t = setTimeout(done, ms);
+      function done() { clearTimeout(t); resolve(); }
+      resumeWaiters.push(done);
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (uploadActive) acquireWakeLock();
+      wakeUploads();
+    }
+  });
+  window.addEventListener('online', wakeUploads);
+  window.addEventListener('pageshow', wakeUploads);
+
+  class FatalUpload extends Error {}
+
+  async function uploadFileResumable(f, sessionId, fileId, token, label, onSent) {
+    const q = `sessionId=${encodeURIComponent(sessionId)}&fileId=${encodeURIComponent(fileId)}&token=${encodeURIComponent(token)}`;
+    let offset = 0;
+    let failures = 0;
+
+    async function askServer() {
+      const r = await fetch('/api/localsend/v2/upload-status?' + q);
+      if (r.status === 403 || r.status === 404) throw new FatalUpload('Transfer is no longer valid (' + r.status + ')');
+      if (!r.ok) throw new Error('status ' + r.status);
+      return (await r.json()).received;
+    }
+
+    while (true) {
+      try {
+        const end = Math.min(offset + UPLOAD_CHUNK, f.size);
+        const r = await fetch('/api/localsend/v2/upload?' + q + '&offset=' + offset, {
+          method: 'POST',
+          body: f.slice(offset, end),
+          headers: { 'Content-Type': 'application/octet-stream' }
+        });
+        if (r.status === 204) { onSent(f.size); return; }
+        if (r.status === 403 || r.status === 404 || r.status === 413) {
+          throw new FatalUpload('Upload rejected (' + r.status + ')');
+        }
+        if (r.ok) {
+          offset = (await r.json()).received;
+          failures = 0;
+          onSent(offset);
+          continue;
+        }
+        if (r.status === 409) {
+          // Offset disagreed or another request is still finishing: trust the laptop.
+          await waitOrWake(300);
+          offset = await askServer();
+          if (offset >= f.size) { onSent(f.size); return; }
+          continue;
+        }
+        throw new Error('server ' + r.status);
+      } catch(e) {
+        if (e instanceof FatalUpload) throw e;
+        // Connection lost (screen lock, Wi-Fi blip): wait, then resume from what the laptop has.
+        failures++;
+        if (document.visibilityState === 'visible' && failures > 30) {
+          throw new Error('connection lost');
+        }
+        statusText.className = 'status-text';
+        statusText.textContent = 'Paused — waiting for the connection. Resumes automatically. ' + label;
+        await waitOrWake(Math.min(1000 * failures, 5000));
+        try {
+          offset = await askServer();
+          if (offset >= f.size) { onSent(f.size); return; }
+          statusText.textContent = label;
+        } catch(e2) {
+          if (e2 instanceof FatalUpload) throw e2;
+        }
+      }
+    }
+  }
+
   sendBtn.addEventListener('click', async () => {
     if (!selectedFiles.length) return;
     sendBtn.disabled = true;
@@ -418,35 +513,33 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
     const { sessionId, files: tokens } = await prepResp.json();
     progressWrap.style.display = 'block';
 
-    let totalBytes = selectedFiles.reduce((s, f) => s + f.size, 0);
-    let uploadedBytes = 0;
+    const totalBytes = selectedFiles.reduce((s, f) => s + f.size, 0);
+    let doneBytes = 0;
+    uploadActive = true;
+    acquireWakeLock();
 
-    for (let i = 0; i < selectedFiles.length; i++) {
-      const f = selectedFiles[i];
-      const fileId = 'file-' + i;
-      const token = tokens[fileId];
-      statusText.textContent = `Uploading ${f.name}… (${i + 1}/${selectedFiles.length})`;
-
-      try {
-        const upResp = await fetch(`/api/localsend/v2/upload?sessionId=${sessionId}&fileId=${fileId}&token=${encodeURIComponent(token)}`, {
-          method: 'POST',
-          body: f,
-          headers: {
-            'Content-Type': f.type || 'application/octet-stream',
-            'Content-Length': f.size
-          }
+    try {
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const f = selectedFiles[i];
+        const fileId = 'file-' + i;
+        const label = `Uploading ${f.name}… (${i + 1}/${selectedFiles.length})`;
+        statusText.className = 'status-text';
+        statusText.textContent = label;
+        const base = doneBytes;
+        await uploadFileResumable(f, sessionId, fileId, tokens[fileId], label, (sent) => {
+          const pct = Math.round(((base + sent) / Math.max(totalBytes, 1)) * 100);
+          progressBar.style.width = pct + '%';
         });
-        if (!upResp.ok) throw new Error('Upload error: ' + upResp.status);
-      } catch(e) {
-        statusText.className = 'status-text error';
-        statusText.textContent = 'Failed: ' + e.message;
-        sendBtn.disabled = false;
-        return;
+        doneBytes += f.size;
       }
-
-      uploadedBytes += f.size;
-      const pct = Math.round((uploadedBytes / totalBytes) * 100);
-      progressBar.style.width = pct + '%';
+    } catch(e) {
+      statusText.className = 'status-text error';
+      statusText.textContent = 'Failed: ' + e.message;
+      sendBtn.disabled = false;
+      return;
+    } finally {
+      uploadActive = false;
+      releaseWakeLock();
     }
 
     statusText.className = 'status-text success';

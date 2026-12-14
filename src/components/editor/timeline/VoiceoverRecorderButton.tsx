@@ -23,11 +23,7 @@ const LiveVuMeter: React.FC<{ level: number }> = ({ level }) => (
     {VU_BAR_THRESHOLDS.map((threshold, idx) => {
       const active = level >= threshold;
       const colorClass =
-        idx >= 4
-          ? "bg-red-400"
-          : idx >= 3
-            ? "bg-amber-400"
-            : "bg-emerald-400";
+        idx >= 4 ? "bg-red-400" : idx >= 3 ? "bg-amber-400" : "bg-emerald-400";
       return (
         <span
           key={threshold}
@@ -62,7 +58,9 @@ export const VoiceoverRecorderButton: React.FC = () => {
   } = useRecordingStore();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [audioInputs, setAudioInputs] = useState<Array<{ id: string; label: string }>>([]);
+  const [audioInputs, setAudioInputs] = useState<
+    Array<{ id: string; label: string }>
+  >([]);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -96,7 +94,10 @@ export const VoiceoverRecorderButton: React.FC = () => {
         .catch(() => undefined);
     }
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
         setMenuOpen(false);
       }
     };
@@ -109,16 +110,16 @@ export const VoiceoverRecorderButton: React.FC = () => {
 
   if (voiceoverCountdown !== null) {
     return (
-      <div className="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 select-none">
-        <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+      <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 select-none">
+        {/* <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-ping" /> */}
         <span className="tabular-nums">Starting in {voiceoverCountdown}…</span>
-        <LiveVuMeter level={voiceoverInputLevel} />
+        {/* <LiveVuMeter level={voiceoverInputLevel} /> */}
         <button
           type="button"
           onClick={cancelVoiceover}
           title="Cancel (Esc)"
           aria-label="Cancel voiceover countdown"
-          className="p-0.5 rounded hover:bg-white/10 text-amber-200/80 hover:text-white cursor-pointer"
+          className="text-amber-200/80 cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -128,28 +129,27 @@ export const VoiceoverRecorderButton: React.FC = () => {
 
   if (voiceoverActive) {
     return (
-      <div className="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold rounded-md border border-red-500/50 bg-red-500/15 text-red-300 shadow-[0_0_12px_rgba(239,68,68,0.28)] select-none">
-        <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+      <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border border-red-500/50 bg-red-500/15 text-red-300 select-none">
+        {/* <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" /> */}
         <span className="font-mono tabular-nums text-[11px] text-red-200">
           {formatElapsed(voiceoverElapsedSec)}
         </span>
-        <LiveVuMeter level={voiceoverInputLevel} />
+        {/* <LiveVuMeter level={voiceoverInputLevel} /> */}
         <button
           type="button"
           onClick={stopVoiceover}
           title="Stop & Save Voiceover"
           aria-label="Stop and save voiceover"
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/30 hover:bg-red-500/45 text-white text-[11px] cursor-pointer transition-colors"
+          className="text-white cursor-pointer"
         >
           <Square className="w-2.5 h-2.5 fill-current" />
-          <span>Stop</span>
         </button>
         <button
           type="button"
           onClick={cancelVoiceover}
           title="Discard Take (Esc)"
           aria-label="Discard voiceover recording"
-          className="p-0.5 rounded hover:bg-white/10 text-red-200/80 hover:text-white cursor-pointer"
+          className="text-red-200/80 cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -192,7 +192,9 @@ export const VoiceoverRecorderButton: React.FC = () => {
             </label>
             <select
               value={voiceoverSelectedDeviceId ?? ""}
-              onChange={(e) => setVoiceoverSelectedDeviceId(e.target.value || null)}
+              onChange={(e) =>
+                setVoiceoverSelectedDeviceId(e.target.value || null)
+              }
               className="w-full rounded border border-border-default bg-surface-input px-2 py-1 text-[11px] text-text-primary outline-none focus:border-accent-primary"
             >
               <option value="">System Default Microphone</option>
@@ -222,7 +224,9 @@ export const VoiceoverRecorderButton: React.FC = () => {
           </label>
 
           <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-            <span className="text-[11px] text-text-secondary">3s countdown pre-roll</span>
+            <span className="text-[11px] text-text-secondary">
+              3s countdown pre-roll
+            </span>
             <input
               type="checkbox"
               checked={voiceoverCountdownEnabled}

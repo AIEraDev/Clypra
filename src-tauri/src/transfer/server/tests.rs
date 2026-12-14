@@ -124,6 +124,18 @@ fn test_session_bounding_and_pruning() {
 }
 
 #[test]
+fn test_upload_page_resumes_uploads_after_screen_lock() {
+    // The phone page must upload in offset chunks, ask the laptop for progress,
+    // and retry when it becomes visible again, rather than send one long request.
+    let page = super::template::UPLOAD_PAGE;
+    assert!(page.contains("/api/localsend/v2/upload-status"));
+    assert!(page.contains("&offset="));
+    assert!(page.contains("visibilitychange"));
+    assert!(page.contains("f.slice(offset, end)"));
+    assert!(!page.contains("body: f,"));
+}
+
+#[test]
 fn test_socket_peer_ip_extraction_prevents_ssrf() {
     use std::net::SocketAddr;
     let genuine_socket: SocketAddr = "192.168.1.42:54321".parse().unwrap();

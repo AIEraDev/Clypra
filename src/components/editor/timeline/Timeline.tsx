@@ -5,12 +5,17 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { Film, ArrowLeft } from "lucide-react";
+import { Film, ArrowLeft, Pencil } from "lucide-react";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import { useRecordingStore } from "@/store/recordingStore";
+import { useI18n } from "@/i18n";
 import { GapManager } from "@/lib/timeline/gapManager";
-import { EditingActions } from "@/core/interactions";
+import {
+  EditingActions,
+  isDialogBlockingEditorShortcuts,
+} from "@/core/interactions";
 import { usePreviewMode } from "@/hooks/usePreviewMode";
 import {
   usePlaybackStatus,
@@ -71,11 +76,16 @@ import { TrackContextMenu } from "./TrackContextMenu";
 import { AudioStreamPicker } from "./AudioStreamPicker";
 import { MediaJobIndicator } from "./MediaJobIndicator";
 import { RenameClipDialog } from "./RenameClipDialog";
+import { LiveVoiceoverWaveform } from "./LiveVoiceoverWaveform";
+import { SelectCoverModal } from "../../ui/modals/SelectCoverModal";
 import type { Gap } from "@/types/gap";
 
 const TIMELINE_RULER_HEIGHT = 24;
 
 export const Timeline: React.FC = () => {
+  const { t } = useI18n();
+  const projectThumbnail = useProjectStore((s) => s.project?.thumbnail);
+  const [showSelectCoverModal, setShowSelectCoverModal] = useState(false);
   const tracks = useTimelineStore((s) => s.tracks);
   const mainVideoTrackId = useTimelineStore((s) => s.mainVideoTrackId);
   const clips = useTimelineStore((s) => s.clips);
@@ -134,16 +144,20 @@ export const Timeline: React.FC = () => {
 
   const anyTimelineContextMenuOpen = Boolean(
     clipContextMenu ||
-      trackLabelContextMenu ||
-      emptySpaceContextMenu ||
-      gapContextMenu ||
-      renameClipId,
+    trackLabelContextMenu ||
+    emptySpaceContextMenu ||
+    gapContextMenu ||
+    renameClipId,
   );
 
   const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
   const voiceoverActive = useRecordingStore((s) => s.voiceoverActive);
-  const voiceoverTargetTrackId = useRecordingStore((s) => s.voiceoverTargetTrackId);
-  const voiceoverStartTimelineTime = useRecordingStore((s) => s.voiceoverStartTimelineTime);
+  const voiceoverTargetTrackId = useRecordingStore(
+    (s) => s.voiceoverTargetTrackId,
+  );
+  const voiceoverStartTimelineTime = useRecordingStore(
+    (s) => s.voiceoverStartTimelineTime,
+  );
   const voiceoverElapsedSec = useRecordingStore((s) => s.voiceoverElapsedSec);
   useEffect(() => {
     if (overlayDismissNonce > 0) {
@@ -253,11 +267,7 @@ export const Timeline: React.FC = () => {
   );
 
   // Consume extracted hooks
-  useTimelineZoom(
-    containerRef,
-    hasTimelineContent,
-    hasClips ? duration : 0,
-  );
+  useTimelineZoom(containerRef, hasTimelineContent, hasClips ? duration : 0);
   const { isDraggingOver, isDraggingMedia } =
     useTimelineTauriDrop(containerRef);
   const {
@@ -588,6 +598,10 @@ export const Timeline: React.FC = () => {
         target.tagName === "TEXTAREA" ||
         target.isContentEditable
       ) {
+        return;
+      }
+
+      if (isDialogBlockingEditorShortcuts()) {
         return;
       }
 
@@ -1061,21 +1075,53 @@ export const Timeline: React.FC = () => {
                           onGapContextMenu={handleGapContextMenu}
                           dragState={trackDragState}
                         />
-                        {voiceoverActive && voiceoverTargetTrackId === track.id && (
-                          <div
-                            data-testid="voiceover-live-recording-clip"
-                            className="pointer-events-none absolute top-1 bottom-1 rounded-md border border-red-400/80 bg-red-500/30 flex items-center px-2 overflow-hidden z-30"
-                            style={{
-                              left: `${timelineTimeToPixel(voiceoverStartTimelineTime, pixelsPerSecond)}px`,
-                              width: `${Math.max(8, Math.round(voiceoverElapsedSec * pixelsPerSecond))}px`,
+                        {visualSpec.role === "a-roll" && (
+                          <button
+                            type="button"
+                            data-testid="a-roll-cover-button"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShowSelectCoverModal(true);
                             }}
+                            aria-label={t("timeline.cover.ariaLabel")}
+                            title={t("timeline.cover.ariaLabel")}
+                            className="group/cover absolute left-2 top-1/2 -translate-y-1/2 w-[52px] h-11 rounded-md border border-dashed border-border-default bg-surface-elevated/80 hover:border-accent-primary hover:bg-surface-hover flex flex-col items-center justify-center gap-0.5 overflow-hidden transition-colors cursor-pointer z-20"
                           >
-                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse mr-1.5 shrink-0" />
-                            <span className="text-[10px] font-semibold text-red-100 truncate">
-                              Recording Voiceover…
-                            </span>
-                          </div>
+                            {projectThumbnail?.startsWith("data:image/") ? (
+                              <>
+                                <img
+                                  src={projectThumbnail}
+                                  alt={t("timeline.cover.button")}
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute inset-x-0 bottom-0 bg-black/65 text-[9px] font-medium text-white leading-tight py-0.5 text-center">
+                                  {t("timeline.cover.button")}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Pencil className="w-3.5 h-3.5 text-text-secondary group-hover/cover:text-text-primary" />
+                                <span className="text-[10px] font-medium text-text-secondary group-hover/cover:text-text-primary leading-none">
+                                  {t("timeline.cover.button")}
+                                </span>
+                              </>
+                            )}
+                          </button>
                         )}
+                        {voiceoverActive &&
+                          voiceoverTargetTrackId === track.id && (
+                            <div
+                              data-testid="voiceover-live-recording-clip"
+                              className="pointer-events-none absolute top-1 bottom-1 border border-red-400/80 bg-red-500/30 flex items-center px-2 overflow-hidden z-30"
+                              style={{
+                                left: `${timelineTimeToPixel(voiceoverStartTimelineTime, pixelsPerSecond)}px`,
+                                width: `${Math.max(8, Math.round(voiceoverElapsedSec * pixelsPerSecond))}px`,
+                              }}
+                            >
+                              <LiveVoiceoverWaveform />
+                            </div>
+                          )}
                       </div>
 
                       {/* Between-track indicator */}
@@ -1159,16 +1205,16 @@ export const Timeline: React.FC = () => {
                   guide.type === "keyframe"
                     ? "var(--color-accent)"
                     : guide.type === "marker"
-                    ? "var(--color-marker-snap, #d946ef)"
-                    : guide.type === "transition"
-                    ? "var(--color-transition-snap, #f59e0b)"
-                    : guide.type === "sequence-boundary"
-                    ? "var(--color-boundary-snap, #ef4444)"
-                    : guide.type === "cut"
-                    ? "var(--color-snap-guide-clip, #00f0ff)"
-                    : guide.type === "playhead"
-                    ? "var(--color-timeline-drop-indicator)"
-                    : "var(--color-snap-guide-clip)";
+                      ? "var(--color-marker-snap, #d946ef)"
+                      : guide.type === "transition"
+                        ? "var(--color-transition-snap, #f59e0b)"
+                        : guide.type === "sequence-boundary"
+                          ? "var(--color-boundary-snap, #ef4444)"
+                          : guide.type === "cut"
+                            ? "var(--color-snap-guide-clip, #00f0ff)"
+                            : guide.type === "playhead"
+                              ? "var(--color-timeline-drop-indicator)"
+                              : "var(--color-snap-guide-clip)";
 
                 return (
                   <div
@@ -1231,6 +1277,12 @@ export const Timeline: React.FC = () => {
       />
       <AudioStreamPicker />
       <MediaJobIndicator />
+      {showSelectCoverModal && (
+        <SelectCoverModal
+          isOpen={showSelectCoverModal}
+          onClose={() => setShowSelectCoverModal(false)}
+        />
+      )}
     </div>
   );
 };

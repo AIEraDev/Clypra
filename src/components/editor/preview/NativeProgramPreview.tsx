@@ -6273,7 +6273,7 @@ export const NativeProgramPreview: React.FC = () => {
 
   if (!project) return null;
 
-  const duration = project.duration || 0;
+  const duration = clock.duration > 0 ? clock.duration : (project.duration || 0);
   const frameRate = project.frameRate ?? 30;
   const step = 1 / Math.max(1, frameRate);
 

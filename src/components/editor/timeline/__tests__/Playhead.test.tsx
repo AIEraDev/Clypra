@@ -7,6 +7,7 @@ import {
   getPlayheadFrameCellLayout,
 } from "../Playhead";
 import { getFrameIndexAtTime } from "@/lib/utils/frameTime";
+import { TIMELINE_CLIP_START_OFFSET_PX } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 
@@ -276,14 +277,14 @@ describe("Playhead Component", () => {
 
       // Screenshot 1: 6000 pps at 30fps = 200 px/frame (max zoom)
       // Clock mock is at 2.5s (frame 75).
-      // frameLeft = Math.round(75 * 6000 / 30) + 20 = 15020px
+      // frameLeft = Math.round(75 * 6000 / 30) + TIMELINE_CLIP_START_OFFSET_PX
       // frameWidth = 200px
       const { container: c2 } = render(
         <Playhead pixelsPerSecond={6000} duration={30} containerRef={containerRef} />,
       );
       const cell2 = c2.querySelector("[data-playhead-frame-cell='true']") as HTMLElement;
       expect(cell2).not.toBeNull();
-      expect(cell2.style.left).toBe("15020px");
+      expect(cell2.style.left).toBe(`${15000 + TIMELINE_CLIP_START_OFFSET_PX}px`);
       expect(cell2.style.width).toBe("200px");
       expect(cell2.style.height).toBe("24px");
     });

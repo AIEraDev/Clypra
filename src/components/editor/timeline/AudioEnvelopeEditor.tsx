@@ -3,8 +3,9 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
-import type { Clip } from "@/types";
+import type { AudioKeyframe, Clip } from "@/types";
 import { synchronizeClipAudioProperties } from "@/types/audio";
+import { generateId } from "@/lib/utils/id";
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
 import {
   getPreviewInteractionCoordinator,
@@ -38,6 +39,13 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
   } | null>(null);
   const fadeDragTargetRef = useRef<HTMLElement | null>(null);
   const fadeValueRef = useRef<number | null>(null);
+  const keyframeDragRef = useRef<{
+    keyframeId: string;
+    initialKeyframes: AudioKeyframe[];
+    initialKeyframe: AudioKeyframe;
+    currentKeyframes: AudioKeyframe[];
+    pointerId: number;
+  } | null>(null);
   // PERF (0-B extended / 8-B): RAF coalescing refs.
   // onPointerMove fires at raw device polling rate (120–240Hz). We stash the
   // latest event and process it in a single RAF callback per display frame.
@@ -225,6 +233,10 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
   // polling rate (120–240Hz). updateClip and setDragValue are called at most once
   // per frame instead of on every raw event.
   const applyEnvelopeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (keyframeDragRef.current) {
+      updateKeyframeFromPointer(e);
+      return;
+    }
     if (updateFadeFromPointer(e)) {
       // Fade drag: flush latest fadeValueRef to React state for tooltip display
       const latest = fadeValueRef.current;
@@ -318,6 +330,17 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    if (keyframeDragRef.current) {
+      if (envelopeRafRef.current !== null) {
+        cancelAnimationFrame(envelopeRafRef.current);
+        envelopeRafRef.current = null;
+      }
+      const pendingMove = pendingEnvelopeMoveRef.current;
+      pendingEnvelopeMoveRef.current = null;
+      if (pendingMove) applyEnvelopeMove(pendingMove);
+      finishKeyframeDrag(e.pointerId);
+      return;
+    }
     if (fadeDragRef.current) {
       finishFadeDrag(e.pointerId);
       return;
@@ -337,6 +360,105 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
   // ── Keyframes ─────────────────────────────────────────────────────────────
 
   const keyframes = clip.volumeKeyframes || [];
+
+  const getKeyframeFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const lane = volumeLaneRef.current;
+    if (!lane) return null;
+    const rect = lane.getBoundingClientRect();
+    const localX = Math.max(0, Math.min(clipWidthPx, e.clientX - rect.left));
+    const localY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    const yPercent = rect.height > 0 ? (localY / rect.height) * 100 : 80;
+    return {
+      time: Math.max(0, Math.min(clip.duration, pixelToTime(localX, pixelsPerSecond))),
+      gain: Math.max(0, Math.min(1, (80 - yPercent) / 30)),
+    };
+  };
+
+  const handleLaneDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    e.stopPropagation();
+    const lane = volumeLaneRef.current;
+    if (!lane) return;
+    const rect = lane.getBoundingClientRect();
+    const localX = Math.max(0, Math.min(clipWidthPx, e.clientX - rect.left));
+    const localY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    const yPercent = rect.height > 0 ? (localY / rect.height) * 100 : 80;
+    const nextKeyframe: AudioKeyframe = {
+      id: generateId("akf"),
+      time: Math.max(0, Math.min(clip.duration, pixelToTime(localX, pixelsPerSecond))),
+      gain: Math.max(0, Math.min(1, (80 - yPercent) / 30)),
+      easing: "linear",
+    };
+    const existingIndex = keyframes.findIndex(
+      (keyframe) => Math.abs(keyframe.time - nextKeyframe.time) < 0.001,
+    );
+    const nextKeyframes = [...keyframes];
+    if (existingIndex >= 0) {
+      nextKeyframes[existingIndex] = {
+        ...nextKeyframes[existingIndex],
+        gain: nextKeyframe.gain,
+        easing: nextKeyframe.easing,
+      };
+    } else {
+      nextKeyframes.push(nextKeyframe);
+    }
+    nextKeyframes.sort((a, b) => a.time - b.time);
+    execute(new UpdateClipCommand(clip.id, { volumeKeyframes: keyframes }, { volumeKeyframes: nextKeyframes }));
+  };
+
+  const handleKeyframeDragStart = (
+    e: React.PointerEvent<HTMLDivElement>,
+    keyframe: AudioKeyframe,
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    keyframeDragRef.current = {
+      keyframeId: keyframe.id,
+      initialKeyframes: [...keyframes],
+      initialKeyframe: { ...keyframe },
+      currentKeyframes: [...keyframes],
+      pointerId: e.pointerId,
+    };
+    previewInteractionRef.current = previewInteractionCoordinator.begin("audio-envelope");
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const updateKeyframeFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = keyframeDragRef.current;
+    const point = getKeyframeFromPointer(e);
+    if (!drag || !point) return false;
+    const nextKeyframes = drag.initialKeyframes
+      .map((keyframe) =>
+        keyframe.id === drag.keyframeId ? { ...keyframe, ...point } : keyframe,
+      )
+      .sort((a, b) => a.time - b.time);
+    drag.currentKeyframes = nextKeyframes;
+    const syncedPatch = synchronizeClipAudioProperties(clip, {
+      volumeKeyframes: nextKeyframes,
+    });
+    updateClip(clip.id, {
+      ...syncedPatch,
+      _skipEpochIncrement: true,
+    } as Parameters<typeof updateClip>[1]);
+    return true;
+  };
+
+  const finishKeyframeDrag = (pointerId?: number) => {
+    const drag = keyframeDragRef.current;
+    if (!drag) return;
+    const finalKeyframe = drag.currentKeyframes.find((keyframe) => keyframe.id === drag.keyframeId);
+    keyframeDragRef.current = null;
+    if (pointerId !== undefined && dragTargetRef.current?.hasPointerCapture(pointerId)) {
+      dragTargetRef.current.releasePointerCapture(pointerId);
+    }
+    if (finalKeyframe && (finalKeyframe.time !== drag.initialKeyframe.time || finalKeyframe.gain !== drag.initialKeyframe.gain)) {
+      execute(new UpdateClipCommand(clip.id, { volumeKeyframes: drag.initialKeyframes }, { volumeKeyframes: drag.currentKeyframes }));
+    }
+    if (previewInteractionRef.current) {
+      previewInteractionCoordinator.commit(previewInteractionRef.current);
+      previewInteractionRef.current = null;
+    }
+  };
 
   function getTooltipPoint(x: number, y: number, rect: DOMRect) {
     const halfTooltipWidth = 28;
@@ -364,7 +486,11 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
       className="absolute inset-0 z-40 pointer-events-none select-none overflow-hidden"
     >
       {/*  waveform-lane envelope overlay. */}
-      <div ref={volumeLaneRef} className="absolute inset-0 pointer-events-none">
+      <div
+        ref={volumeLaneRef}
+        className="absolute inset-0 pointer-events-auto"
+        onDoubleClick={handleLaneDoubleClick}
+      >
         {/* Fade shading and curved envelope guides. */}
         <svg
           className="absolute inset-0 z-[45] h-full w-full pointer-events-none"
@@ -480,6 +606,10 @@ export const AudioEnvelopeEditor: React.FC<AudioEnvelopeEditorProps> = ({
                 backgroundColor: "var(--clypra-clip-keyframe-bg)",
                 borderColor: "var(--clypra-clip-keyframe-border)",
                 boxShadow: "var(--clypra-clip-keyframe-shadow)",
+              }}
+              onPointerDown={(event) => {
+                dragTargetRef.current = event.currentTarget;
+                handleKeyframeDragStart(event, kf);
               }}
               onContextMenu={(e) => {
                 e.preventDefault();

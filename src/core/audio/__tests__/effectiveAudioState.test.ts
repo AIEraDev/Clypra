@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, Track } from "@/types";
 import { normalizeClipAudioProperties } from "@/types/audio";
-import { buildAudioAutomationSlice, evaluateEffectiveAudioState, isTrackAudible } from "../effectiveAudioState";
+import { buildAudioAutomationSlice, buildAutomaticDuckingKeyframes, computeLoudnessNormalizationGainDb, evaluateEffectiveAudioState, isTrackAudible } from "../effectiveAudioState";
 
 const track: Track = { id: "audio", type: "audio", name: "Audio", muted: false, locked: false, visible: true, height: 52, volume: 0.5 };
 const clip: Clip = {
@@ -68,5 +68,82 @@ describe("effective audio state", () => {
       clip.startTime,
       { preserveTransportPitch: true },
     ).preservePitch).toBe(true);
+  });
+
+  it("uses the smaller loudness or true-peak correction to prevent clipping", () => {
+    expect(computeLoudnessNormalizationGainDb(-20, -3, -14, -1)).toBeCloseTo(2, 5);
+    expect(computeLoudnessNormalizationGainDb(-10, -0.2, -14, -1)).toBeCloseTo(-4, 5);
+    expect(computeLoudnessNormalizationGainDb(-200, -30, -14, -1)).toBe(24);
+  });
+
+  it("applies stored loudness normalization in the shared preview gain", () => {
+    const normalized = {
+      ...clip,
+      audio: normalizeClipAudioProperties({
+        kind: "audio",
+        audio: {
+          gainDb: 0,
+          effects: {
+            loudnessNormalization: {
+              enabled: true,
+              targetLufs: -14,
+              truePeakDbtp: -1,
+              measuredLufs: -20,
+              measuredTruePeakDbtp: -6,
+              appliedGainDb: 4,
+            },
+          },
+        },
+      }),
+    };
+    expect(evaluateEffectiveAudioState(normalized, { ...track, volume: 1 }, clip.startTime).staticGain).toBeCloseTo(1.5849, 3);
+  });
+
+  it("builds a -12 dB ducking envelope under recorded voiceover with attack and release", () => {
+    const music: Clip = {
+      ...clip,
+      id: "music",
+      startTime: 0,
+      duration: 5,
+      trimOut: 5,
+      audio: normalizeClipAudioProperties({ kind: "audio" }),
+    };
+    const voiceover: Clip = {
+      ...clip,
+      id: "voiceover",
+      startTime: 2,
+      duration: 1,
+      trimOut: 1,
+      audio: normalizeClipAudioProperties({
+        kind: "audio",
+        audio: { origin: "recorded" },
+      }),
+    };
+    const points = buildAutomaticDuckingKeyframes(music, [music, voiceover], [track]);
+
+    expect(points).toEqual(expect.arrayContaining([
+      expect.objectContaining({ time: 1.85, gain: 1 }),
+      expect.objectContaining({ time: 2, gain: 1 }),
+      expect.objectContaining({ time: 2.15, gain: expect.closeTo(0.251, 2) }),
+      expect.objectContaining({ time: 2.65, gain: expect.closeTo(0.251, 2) }),
+      expect.objectContaining({ time: 3, gain: 1 }),
+    ]));
+  });
+
+  it("allows an explicit ducking disable on a standalone music clip", () => {
+    const music: Clip = {
+      ...clip,
+      audio: normalizeClipAudioProperties({
+        kind: "audio",
+        audio: { effects: { ducking: { enabled: false, duckingAmount: -18, threshold: -30 } } },
+      }),
+    };
+    const voiceover: Clip = {
+      ...clip,
+      id: "voiceover",
+      audio: normalizeClipAudioProperties({ kind: "audio", audio: { origin: "recorded" } }),
+    };
+
+    expect(buildAutomaticDuckingKeyframes(music, [music, voiceover], [track])).toEqual([]);
   });
 });

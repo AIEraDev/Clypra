@@ -130,12 +130,20 @@ pub async fn decode_native_audio_clip(
     sample_rate: u32,
     channels: u16,
 ) -> Result<NativePcmClip, String> {
+    let effective_speed = clip_speed.max(0.001);
+    let source_duration_ticks = if duration_ticks > 0 {
+        ((duration_ticks as f64) * (effective_speed as f64))
+            .round()
+            .max(1.0) as i64
+    } else {
+        duration_ticks
+    };
     let config = AudioClipConfig {
         id: clip_id.clone(),
         path: path.to_string_lossy().to_string(),
         timeline_start_ticks,
         source_start_ticks,
-        duration_ticks,
+        duration_ticks: source_duration_ticks,
         gain: gain.clamp(0.0, 4.0),
         fade_in_ticks: fade_in_ticks.max(0),
         fade_out_ticks: fade_out_ticks.max(0),
@@ -164,6 +172,7 @@ pub async fn decode_native_audio_clip(
             error.to_string()
         })?;
     let mut native: NativePcmClip = decoded.into();
+    native.duration_ticks = duration_ticks;
     native.pan = pan.clamp(-1.0, 1.0);
     native.fade_in_curve = fade_in_curve;
     native.fade_out_curve = fade_out_curve;

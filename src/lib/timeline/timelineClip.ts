@@ -21,15 +21,38 @@ export function isClipActiveAtTime(
   return clip.startTime <= time && time < end;
 }
 
+/**
+ * Canonical timeline duration of a clip (in seconds).
+ * Uses `clip.duration` when present (authoritative for speed, freeze, speed_ramp,
+ * and trimmed/still clips), falling back to `(trimOut - trimIn) / speed` when
+ * `duration` is absent on partial clip objects.
+ */
 export function getClipVisibleDuration(
-  clip: Pick<Clip, "trimIn" | "trimOut">,
+  clip: Partial<Pick<Clip, "duration" | "trimIn" | "trimOut" | "speed" | "playbackMapping">>,
 ): number {
+  if (
+    typeof clip.duration === "number" &&
+    Number.isFinite(clip.duration) &&
+    clip.duration >= 0
+  ) {
+    return clip.duration;
+  }
   const trimIn =
     typeof clip.trimIn === "number" && !isNaN(clip.trimIn) ? clip.trimIn : 0;
   const trimOut =
     typeof clip.trimOut === "number" && !isNaN(clip.trimOut) ? clip.trimOut : 0;
   const diff = trimOut - trimIn;
-  return isNaN(diff) || diff < 0 ? 0 : diff;
+  if (isNaN(diff) || diff < 0) return 0;
+  const mapping = clip.playbackMapping;
+  const rawSpeed =
+    mapping?.kind === "normal" || mapping?.kind === "reverse"
+      ? mapping.speed
+      : clip.speed;
+  const effectiveSpeed =
+    typeof rawSpeed === "number" && Number.isFinite(rawSpeed) && rawSpeed > 0
+      ? Math.max(0.001, rawSpeed)
+      : 1;
+  return diff / effectiveSpeed;
 }
 
 export function normalizeClipTiming(clip: Clip, asset?: MediaAsset): Clip {
@@ -60,8 +83,28 @@ export function normalizeClipTiming(clip: Clip, asset?: MediaAsset): Clip {
   const trimIn = Math.max(0, Math.min(rawTrimIn, sourceDuration));
   const trimOut = Math.max(trimIn, Math.min(rawTrimOut, sourceDuration));
 
-  // Calculate new duration
-  const duration = Math.max(0, trimOut - trimIn);
+  // Calculate timeline duration respecting speed / playbackMapping
+  const sourceSpan = Math.max(0, trimOut - trimIn);
+  const mapping = clip.playbackMapping;
+  let duration: number;
+  if (mapping?.kind === "freeze" || mapping?.kind === "speed_ramp") {
+    duration =
+      typeof clip.duration === "number" &&
+      Number.isFinite(clip.duration) &&
+      clip.duration > 0
+        ? clip.duration
+        : sourceSpan;
+  } else {
+    const rawSpeed =
+      mapping?.kind === "normal" || mapping?.kind === "reverse"
+        ? mapping.speed
+        : clip.speed;
+    const effectiveSpeed =
+      typeof rawSpeed === "number" && Number.isFinite(rawSpeed) && rawSpeed > 0
+        ? Math.max(0.001, rawSpeed)
+        : 1;
+    duration = sourceSpan / effectiveSpeed;
+  }
 
   return {
     ...clip,
@@ -73,7 +116,7 @@ export function normalizeClipTiming(clip: Clip, asset?: MediaAsset): Clip {
 }
 
 export function getClipEndTime(
-  clip: Pick<Clip, "startTime" | "trimIn" | "trimOut">,
+  clip: Partial<Pick<Clip, "startTime" | "duration" | "trimIn" | "trimOut" | "speed" | "playbackMapping">>,
 ): number {
   const visibleDuration = getClipVisibleDuration(clip);
   const startTime =
@@ -84,7 +127,7 @@ export function getClipEndTime(
 }
 
 export function getTimelineContentEnd(
-  clips: Pick<Clip, "startTime" | "trimIn" | "trimOut">[],
+  clips: Partial<Pick<Clip, "startTime" | "duration" | "trimIn" | "trimOut" | "speed" | "playbackMapping">>[],
 ): number {
   if (!clips || clips.length === 0) return 0;
   const ends = clips

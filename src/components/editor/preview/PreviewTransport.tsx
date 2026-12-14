@@ -28,6 +28,7 @@ interface PreviewTransportProps {
 
   // Slot for left-side extras (speed menu, etc.)
   leftActions?: React.ReactNode;
+  alwaysShowLeftActions?: boolean;
 
   // Slot for right-side extras (IN/OUT/Add, aspect/volume, etc.)
   rightActions?: React.ReactNode;
@@ -51,6 +52,7 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
   onStepBack,
   onStepForward,
   leftActions,
+  alwaysShowLeftActions = false,
   rightActions,
   disabled = false,
   frameRate = 30,
@@ -239,7 +241,9 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
             </span>
           </div>
           {!disabled && leftActions && (
-            <div className="hidden @[460px]:block shrink-0">{leftActions}</div>
+            <div className={alwaysShowLeftActions ? "shrink-0" : "hidden @[460px]:block shrink-0"}>
+              {leftActions}
+            </div>
           )}
         </div>
 

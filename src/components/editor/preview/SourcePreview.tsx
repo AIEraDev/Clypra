@@ -28,6 +28,7 @@ import { TimelinePlacementEngine } from "@/lib/timeline/placementEngine";
 import type { MediaAsset } from "@/types";
 import { formatTime } from "@/lib/utils/timeFormatting";
 import { PreviewTransport } from "./PreviewTransport";
+import { PlaybackSpeedSelector } from "./PlaybackSpeedSelector";
 import {
   createTextClip,
   resolveTextEffectDefinition,
@@ -35,6 +36,10 @@ import {
 import { TextSourcePreview } from "./TextSourcePreview";
 import { useStickersStore } from "@/features/stickers/store/stickersStore";
 import { VideoSourcePreview } from "./VideoSourcePreview";
+import {
+  SourceNativeVideoPreview,
+  type SourceNativeVideoHandle,
+} from "./SourceNativeVideoPreview";
 import { AudioSourcePreview } from "./AudioSourcePreview";
 import { ImageSourcePreview } from "./ImageSourcePreview";
 import {
@@ -43,6 +48,11 @@ import {
 } from "./StickerSourcePreview";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
+import { isTauriRuntime } from "@/lib/platform/tauri";
+import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
+
+const SOURCE_PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2, 3];
+const formatSourceSpeed = (speed: number) => (speed === 1 ? "1.0x" : `${speed}x`);
 
 const isExternalOrDataUrl = (value: string) =>
   value.startsWith("data:") ||
@@ -77,12 +87,16 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
   const { project, updateProject, addMediaAsset } = useProjectStore();
   const frameRate = project?.frameRate ?? 30;
   const videoRef = useRef<HTMLVideoElement>(null);
+  const nativeVideoRef = useRef<SourceNativeVideoHandle>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const lottiePlayerRef = useRef<StickerSourcePreviewHandle>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [sourceVideoError, setSourceVideoError] = useState(false);
+  const [videoRetryKey, setVideoRetryKey] = useState(0);
   const sourceCtxRef = useRef<SourcePlaybackContext | null>(null);
 
   const isImage = Boolean(
@@ -99,6 +113,13 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       sourceAsset.path?.endsWith(".json")),
   );
   const isStillImage = isImage && !isLottie;
+  const useNativeSourceVideo = Boolean(
+    isTauriRuntime() &&
+    !EMBEDDED_PREVIEW_ONLY &&
+    !isImage &&
+    sourceAsset?.type === "video" &&
+    sourceAsset?.path,
+  );
 
   const rawExt =
     (sourceAsset?.path || "")
@@ -123,10 +144,13 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
   const [lottieData, setLottieData] = useState<object | null>(null);
   const [lottieError, setLottieError] = useState<string | null>(null);
 
-  // Ensure native program preview surface is hidden while source preview is active
+  // Ensure native program preview surface is hidden when source preview is
+  // displaying a non-native asset (images, Lottie, text, audio, or web fallback).
   useEffect(() => {
-    void hideNativeSurfaceWhenIdle().catch(() => undefined);
-  }, []);
+    if (!useNativeSourceVideo) {
+      void hideNativeSurfaceWhenIdle().catch(() => undefined);
+    }
+  }, [useNativeSourceVideo]);
 
   // Get source context from active session and bind media element
   useEffect(() => {
@@ -158,6 +182,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       setCurrentTime(snapshot.time);
       setDuration(snapshot.duration);
       setIsPlaying(snapshot.state === "playing");
+      setPlaybackSpeed(snapshot.speed);
     });
 
     return () => {
@@ -178,7 +203,12 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
         : 0,
     );
 
-    if (!isImage && sourceAsset?.type === "video" && sourceAsset.path) {
+    if (
+      !useNativeSourceVideo &&
+      !isImage &&
+      sourceAsset?.type === "video" &&
+      sourceAsset.path
+    ) {
       if (
         needsRemux &&
         !(sourceAsset as any).previewPath &&
@@ -202,6 +232,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                 });
               }
               setSourceVideoError(false);
+              setVideoRetryKey((k) => k + 1);
             }
           })
           .catch((err) => {
@@ -240,7 +271,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
           setIsPlaying(false);
           return 3.0;
         }
-        const next = prev + 0.016; // ~16ms steps
+        const next = prev + 0.016 * playbackSpeed; // ~16ms steps
         if (next >= 3.0) {
           setIsPlaying(false);
           return 3.0;
@@ -250,7 +281,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     }, 16);
 
     return () => clearInterval(timer);
-  }, [isPlaying, sourceAsset?.type]);
+  }, [isPlaying, sourceAsset?.type, playbackSpeed]);
 
   // Load Lottie JSON from cache on demand
   useEffect(() => {
@@ -364,6 +395,10 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
         }
         return;
       }
+      if (useNativeSourceVideo) {
+        nativeVideoRef.current?.seek(time);
+        return;
+      }
       sourceCtxRef.current?.seek(time);
     },
     [
@@ -372,6 +407,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       sourceAsset?.stickerFormat,
       duration,
       lottieData,
+      useNativeSourceVideo,
     ],
   );
 
@@ -407,6 +443,16 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       });
       return;
     }
+    if (useNativeSourceVideo) {
+      const nv = nativeVideoRef.current;
+      if (!nv) return;
+      if (nv.getState() === "playing") {
+        nv.pause();
+      } else {
+        nv.play();
+      }
+      return;
+    }
     const ctx = sourceCtxRef.current;
     if (!ctx) return;
     const state = ctx.getState();
@@ -421,12 +467,29 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     sourceAsset?.stickerFormat,
     currentTime,
     duration,
+    useNativeSourceVideo,
   ]);
 
   const handlePlayMarkedRegion = useCallback(() => {
     getActiveSessionOrNull()?.transportAuthority?.setActiveContext("source");
+    if (useNativeSourceVideo) {
+      nativeVideoRef.current?.playMarkedRegion();
+      return;
+    }
     sourceCtxRef.current?.playMarkedRegion();
-  }, []);
+  }, [useNativeSourceVideo]);
+
+  const handleSetSpeed = useCallback(
+    (speed: number) => {
+      setPlaybackSpeed(speed);
+      if (useNativeSourceVideo) {
+        nativeVideoRef.current?.setSpeed(speed);
+        return;
+      }
+      sourceCtxRef.current?.setSpeed(speed);
+    },
+    [useNativeSourceVideo],
+  );
 
   const handleClearMarks = useCallback(() => {
     markSourceIn(null);
@@ -436,20 +499,24 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
 
   // SP-4 fix: Fallback to local currentTime when sourceCtxRef is not bound (e.g. for procedural text or stickers)
   const handleMarkIn = useCallback(() => {
-    const t = sourceCtxRef.current
-      ? sourceCtxRef.current.getTime()
-      : currentTime;
+    const t = useNativeSourceVideo
+      ? (nativeVideoRef.current?.getTime() ?? currentTime)
+      : sourceCtxRef.current
+        ? sourceCtxRef.current.getTime()
+        : currentTime;
     markSourceIn(t);
     sourceCtxRef.current?.setInPoint(t);
-  }, [markSourceIn, currentTime]);
+  }, [markSourceIn, currentTime, useNativeSourceVideo]);
 
   const handleMarkOut = useCallback(() => {
-    const t = sourceCtxRef.current
-      ? sourceCtxRef.current.getTime()
-      : currentTime;
+    const t = useNativeSourceVideo
+      ? (nativeVideoRef.current?.getTime() ?? currentTime)
+      : sourceCtxRef.current
+        ? sourceCtxRef.current.getTime()
+        : currentTime;
     markSourceOut(t);
     sourceCtxRef.current?.setOutPoint(t);
-  }, [markSourceOut, currentTime]);
+  }, [markSourceOut, currentTime, useNativeSourceVideo]);
 
   if (!sourceAsset) return null;
 
@@ -570,6 +637,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
               });
             }
             setSourceVideoError(false);
+            setVideoRetryKey((k) => k + 1);
             telemetryCollector.recordSourcePreviewDiagnostic({
               status: "recovery_success",
               assetId: sourceAsset.id,
@@ -730,7 +798,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                   lottieData={lottieData}
                   isPlaying={isPlaying}
                   loop={true}
-                  speed={1}
+                  speed={playbackSpeed}
                   onFrameChange={(frame, total) => {
                     if (total > 0 && lottieDuration > 0) {
                       setCurrentTime((frame / total) * lottieDuration);
@@ -749,7 +817,26 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
             )
           ) : sourceAsset.type === "video" ? (
             <div className="relative w-full h-full flex items-center justify-center">
-              {sourceVideoError && (sourceAsset as any).posterFrame ? (
+              {useNativeSourceVideo ? (
+                <SourceNativeVideoPreview
+                  ref={nativeVideoRef}
+                  asset={sourceAsset}
+                  frameRate={frameRate}
+                  duration={duration}
+                  inPoint={sourceInPoint}
+                  outPoint={sourceOutPoint}
+                  playbackSpeed={playbackSpeed}
+                  overlayOpen={speedMenuOpen}
+                  onStateChange={(snapshot) => {
+                    setCurrentTime(snapshot.time);
+                    if (snapshot.duration > 0) {
+                      setDuration(snapshot.duration);
+                    }
+                    setIsPlaying(snapshot.isPlaying);
+                    setPlaybackSpeed(snapshot.speed);
+                  }}
+                />
+              ) : sourceVideoError && (sourceAsset as any).posterFrame ? (
                 <div className="relative w-full h-full flex items-center justify-center">
                   <img
                     src={(sourceAsset as any).posterFrame}
@@ -764,6 +851,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                 </div>
               ) : (
                 <VideoSourcePreview
+                  key={videoRetryKey}
                   videoRef={videoRef}
                   src={sourcePath}
                   onLoadedMetadata={(event) => {
@@ -888,6 +976,17 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
           formatTime={formatTC}
           inPoint={sourceInPoint}
           outPoint={sourceOutPoint}
+          alwaysShowLeftActions
+          leftActions={
+            <PlaybackSpeedSelector
+              playbackSpeed={playbackSpeed}
+              speedMenuOpen={speedMenuOpen}
+              setSpeedMenuOpen={setSpeedMenuOpen}
+              setSpeed={handleSetSpeed}
+              speeds={SOURCE_PLAYBACK_SPEEDS}
+              formatSpeed={formatSourceSpeed}
+            />
+          }
           rightActions={
             <>
               <button

@@ -1,5 +1,68 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { installTauriMock } from "./mocks/tauriMock";
+
+async function setupTimelineWithClip(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New Project" }).click();
+
+  await page.waitForFunction(
+    async () => {
+      const { useProjectStore } = await import("/src/store/projectStore.ts");
+      const state = useProjectStore.getState();
+      return Boolean(state.project && !state.projectInitialization);
+    },
+    { timeout: 15_000 },
+  );
+
+  await page.evaluate(async () => {
+    const { useTimelineStore } = await import("/src/store/timelineStore.ts");
+    const { useProjectStore } = await import("/src/store/projectStore.ts");
+
+    useProjectStore.getState().addMediaAsset({
+      id: "zoom-asset-1",
+      name: "zoom_test.mp4",
+      path: "/mock/media/zoom_test.mp4",
+      type: "video",
+      duration: 30,
+      size: 1024 * 1024,
+      audioChannels: 2,
+      hasAudio: true,
+      streams: [
+        { type: "video", codec: "h264", width: 1920, height: 1080 },
+        { type: "audio", codec: "aac", channels: 2, sampleRate: 48000 },
+      ],
+    } as any);
+
+    const track = useTimelineStore.getState().tracks[0] || {
+      id: "track-v1",
+      name: "Video 1",
+      type: "video",
+      locked: false,
+      muted: false,
+      visible: true,
+      volume: 1,
+      height: 64,
+    };
+
+    useTimelineStore.getState().addClip({
+      id: "e2e-zoom-clip-1",
+      kind: "video",
+      trackId: track.id,
+      mediaId: "zoom-asset-1",
+      startTime: 0,
+      duration: 15,
+      trimIn: 0,
+      trimOut: 15,
+      x: 0,
+      y: 0,
+      width: 1920,
+      height: 1080,
+      opacity: 1,
+      rotation: 0,
+      aspectRatioLocked: true,
+    } as any);
+  });
+}
 
 test.describe("Timeline Zoom, Ruler Cadence & Playhead Frame Cell Parity (E2E)", () => {
   test.beforeEach(async ({ page }) => {
@@ -10,8 +73,7 @@ test.describe("Timeline Zoom, Ruler Cadence & Playhead Frame Cell Parity (E2E)",
   });
 
   test("TL-ZOOM-01: Timeline ruler mounts with active ticks and ruler scale", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "New Project" }).click();
+    await setupTimelineWithClip(page);
 
     const ruler = page.locator('[data-timeline-ruler="true"]');
     await expect(ruler).toBeVisible({ timeout: 10_000 });
@@ -22,8 +84,7 @@ test.describe("Timeline Zoom, Ruler Cadence & Playhead Frame Cell Parity (E2E)",
   });
 
   test("TL-ZOOM-02: Playhead frame cell indicator activates when zoom crosses frame threshold", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "New Project" }).click();
+    await setupTimelineWithClip(page);
 
     const ruler = page.locator('[data-timeline-ruler="true"]');
     await expect(ruler).toBeVisible({ timeout: 10_000 });
@@ -34,36 +95,16 @@ test.describe("Timeline Zoom, Ruler Cadence & Playhead Frame Cell Parity (E2E)",
     await expect(frameCell).toHaveCount(0);
 
     // Zoom in via store to frame tier (2400 px/s = 80 px/frame at 30fps)
-    await page.evaluate(() => {
-      const store = (window as any).__TIMELINE_STORE__;
-      if (store) {
-        store.getState().setPixelsPerSecond(2400);
-      } else {
-        // Fallback: dispatch wheel events over ruler
-        const rulerEl = document.querySelector('[data-timeline-ruler="true"]');
-        if (rulerEl) {
-          for (let i = 0; i < 7; i++) {
-            rulerEl.dispatchEvent(
-              new WheelEvent("wheel", { deltaY: -120, deltaMode: 0, bubbles: true }),
-            );
-          }
-        }
-      }
+    await page.evaluate(async () => {
+      const { useTimelineStore } = await import("/src/store/timelineStore.ts");
+      useTimelineStore.getState().setPixelsPerSecond(2400);
     });
 
-    // Wait for frame cell or zoom state update
-    // If store is not directly exposed on window, check if wheel events triggered zoom
-    const isFrameCellMounted = await page
-      .locator('[data-playhead-frame-cell="true"]')
-      .count();
-    if (isFrameCellMounted > 0) {
-      await expect(frameCell).toBeVisible();
-    }
+    await expect(frameCell).toBeVisible({ timeout: 5_000 });
   });
 
   test("TL-ZOOM-03: Discrete wheel zoom on ruler does not produce layout exceptions or overflow", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "New Project" }).click();
+    await setupTimelineWithClip(page);
 
     const ruler = page.locator('[data-timeline-ruler="true"]');
     await expect(ruler).toBeVisible({ timeout: 10_000 });

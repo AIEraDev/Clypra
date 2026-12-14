@@ -48,6 +48,9 @@ pub struct UploadQuery {
     #[serde(rename = "fileId")]
     pub file_id: String,
     pub token: String,
+    /// Byte offset of this chunk for resumable uploads. Absent = legacy whole-file upload.
+    #[serde(default)]
+    pub offset: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]

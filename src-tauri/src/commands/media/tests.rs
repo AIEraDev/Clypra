@@ -1,6 +1,6 @@
 use super::asset::{
     can_stream_copy_video, is_browser_playable_audio, is_browser_playable_video,
-    probe_video_codec,
+    is_valid_cached_preview_codec, probe_video_codec,
 };
 use super::probe::decode_image_rgba_bytes;
 
@@ -60,6 +60,13 @@ fn test_browser_video_playability_rules() {
     }
     assert!(can_stream_copy_video(Some("h264")));
     assert!(!can_stream_copy_video(Some("mpeg4")));
+}
+
+#[test]
+fn cached_preview_validation_rejects_unprobed_corrupt_mp4() {
+    assert!(!is_valid_cached_preview_codec(None));
+    assert!(is_valid_cached_preview_codec(Some("h264")));
+    assert!(!is_valid_cached_preview_codec(Some("mpeg4")));
 }
 
 #[tokio::test]

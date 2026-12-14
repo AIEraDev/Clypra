@@ -210,6 +210,8 @@ export interface CreatorThumbnail {
   timestampMs: number;
   platformPreset: ThumbnailPlatformPreset;
   overlayLayers: ThumbnailOverlayLayer[];
+  /** Optional user-uploaded source image replacing the selected video frame. */
+  sourceImageDataUrl?: string;
   exportedDataUrl?: string;
   createdAt: number;
   updatedAt: number;

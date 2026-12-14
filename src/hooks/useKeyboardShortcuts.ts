@@ -7,7 +7,11 @@ import { useUIStore } from "@/store/uiStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { useShortcutStore } from "@/store/shortcutStore";
-import { EditingActions } from "@/core/interactions";
+import {
+  EditingActions,
+  isDialogBlockingEditorShortcuts,
+  isNativeDialogOrUnfocused,
+} from "@/core/interactions";
 import { generateId } from "@/lib/utils/id";
 import { useAnchoredTimelineZoom } from "./timeline/useAnchoredTimelineZoom";
 import { toast } from "@/lib/toast";
@@ -81,6 +85,7 @@ export const useKeyboardShortcuts = () => {
       const isTyping = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
 
       if (isTyping) return;
+      if (isDialogBlockingEditorShortcuts()) return;
 
       const isMeta = e.ctrlKey || e.metaKey;
 
@@ -854,6 +859,8 @@ export const useKeyboardShortcuts = () => {
         const { listen } = await import("@tauri-apps/api/event");
         if (disposed) return;
         const uUndo = await listen("menu-undo", () => {
+          if (isNativeDialogOrUnfocused()) return;
+
           const target = document.activeElement as HTMLElement | null;
           const isTyping =
             target &&
@@ -866,6 +873,8 @@ export const useKeyboardShortcuts = () => {
             return;
           }
 
+          if (isDialogBlockingEditorShortcuts()) return;
+
           useHistoryStore.getState().undo();
         });
 
@@ -876,6 +885,8 @@ export const useKeyboardShortcuts = () => {
         unlistenUndo = uUndo;
 
         const uRedo = await listen("menu-redo", () => {
+          if (isNativeDialogOrUnfocused()) return;
+
           const target = document.activeElement as HTMLElement | null;
           const isTyping =
             target &&
@@ -887,6 +898,8 @@ export const useKeyboardShortcuts = () => {
             document.execCommand("redo");
             return;
           }
+
+          if (isDialogBlockingEditorShortcuts()) return;
 
           useHistoryStore.getState().redo();
         });

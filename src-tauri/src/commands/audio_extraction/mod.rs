@@ -1,4 +1,6 @@
 mod executor;
+mod export;
+mod loudness;
 mod job_commands;
 mod models;
 mod probe;
@@ -16,8 +18,11 @@ use tokio::sync::Mutex;
 static MEDIA_JOBS: Lazy<Arc<Mutex<HashMap<String, JobRecord>>>> =
     Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
 
+pub use export::export_audio_clip;
+pub use loudness::{measure_audio_loudness, AudioLoudnessRequest, AudioLoudnessResult};
 pub use job_commands::{cancel_media_job, get_media_job_result, start_audio_extraction};
 pub use models::{
-    AudioExtractionRequest, ExtractedMediaAsset, MediaJobResult, MediaJobUpdate, MediaStreamInfo,
+    AudioClipExportRequest, AudioExtractionRequest, ExtractedMediaAsset, MediaJobResult,
+    MediaJobUpdate, MediaStreamInfo,
 };
 pub use probe::probe_media_streams;

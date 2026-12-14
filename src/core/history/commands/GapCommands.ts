@@ -8,7 +8,9 @@
 import type { Command } from "../Command";
 import { generateCommandId } from "../Command";
 import type { Gap } from "@/types/gap";
-import type { Clip } from "@/types";
+import type { Clip, Track } from "@/types";
+import { followMainTrack, removedBefore, resyncTrackGaps } from "@/lib/timeline/followMainTrack";
+import { resolvePrimaryVideoTrackId } from "@/lib/timeline/trackTypeConfig";
 import { insertGapWithRipple, createGap, removeGapWithRipple, resizeGap } from "@/lib/timeline/gapEngine";
 
 interface TimelineState {
@@ -218,19 +220,47 @@ export class RemoveGapCommand implements Command {
         return cloneGapSnapshot(g);
       });
 
-    // Remove gap and shift affected clips only
+    // Remove gap and shift affected clips
+    let nextClips = state.clips.map((c) => {
+      if (result.affectedClipIds!.includes(c.id)) {
+        return {
+          ...cloneClipSnapshot(c),
+          startTime: c.startTime - gap.duration,
+        };
+      }
+      return cloneClipSnapshot(c);
+    });
+    let nextGaps = updatedGaps;
+
+    // Closing a gap on the main video track moves the other tracks with it.
+    const tracks = (state as TimelineState & { tracks?: Track[] }).tracks ?? [];
+    const mainTrackId = resolvePrimaryVideoTrackId(
+      tracks,
+      (state as TimelineState & { mainVideoTrackId?: string | null }).mainVideoTrackId,
+    );
+    if (mainTrackId === gap.trackId) {
+      const boundary = state.gaps
+        .filter((g) => g.trackId === mainTrackId && g.protected && g.id !== gap.id && g.startTime >= gapEnd - 0.001)
+        .reduce((earliest, g) => Math.min(earliest, g.startTime), Number.POSITIVE_INFINITY);
+      const followed = followMainTrack({
+        tracks,
+        clips: nextClips,
+        gaps: nextGaps,
+        mainTrackId,
+        shiftFor: (clip) =>
+          clip.startTime < boundary
+            ? removedBefore([{ start: gap.startTime, end: gapEnd }], clip.startTime)
+            : 0,
+      });
+      nextClips = followed.clips;
+      nextGaps = followed.gaps;
+      this.shiftedClips = [...this.shiftedClips, ...followed.moved];
+    }
+
     return {
       ...state,
-      gaps: updatedGaps,
-      clips: state.clips.map((c) => {
-        if (result.affectedClipIds!.includes(c.id)) {
-          return {
-            ...cloneClipSnapshot(c),
-            startTime: c.startTime - gap.duration,
-          };
-        }
-        return cloneClipSnapshot(c);
-      }),
+      gaps: nextGaps,
+      clips: nextClips,
       epoch: state.epoch + 1,
     };
   }
@@ -312,9 +342,16 @@ class RestoreGapCommand implements Command {
     });
     updatedGaps.push(restoredGap);
 
+    // Tracks that followed the main track need their gaps recomputed.
+    const followerTrackIds = new Set(
+      clipsWithRestoredPositions
+        .filter((c) => c.trackId !== this.gap.trackId && this.originalPositions.some((p) => p.id === c.id))
+        .map((c) => c.trackId),
+    );
+
     return {
       ...state,
-      gaps: updatedGaps,
+      gaps: resyncTrackGaps(clipsWithRestoredPositions, updatedGaps, followerTrackIds),
       clips: clipsWithRestoredPositions,
       epoch: state.epoch + 1,
     };

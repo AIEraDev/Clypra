@@ -20,4 +20,20 @@ describe("recordingStore — Voiceover Timeline Recording State", () => {
     setVoiceoverActive(false);
     expect(useRecordingStore.getState().voiceoverActive).toBe(false);
   });
+
+  it("keeps live waveform telemetry bounded and resets it with the take", () => {
+    const { setVoiceoverActive, setVoiceoverTelemetry } = useRecordingStore.getState();
+    setVoiceoverActive(true, 4);
+    for (let index = 0; index < 300; index += 1) {
+      setVoiceoverTelemetry(index / 300, index / 60);
+    }
+
+    const waveform = useRecordingStore.getState().voiceoverWaveform;
+    expect(waveform).toHaveLength(240);
+    expect(waveform[0]).toBeCloseTo(60 / 300);
+    expect(waveform[waveform.length - 1]).toBeCloseTo(299 / 300);
+
+    setVoiceoverActive(false);
+    expect(useRecordingStore.getState().voiceoverWaveform).toEqual([]);
+  });
 });

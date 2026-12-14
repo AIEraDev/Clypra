@@ -147,8 +147,8 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
             variant="ghost"
             size="icon-sm"
             onClick={onOpenSettings}
-            title={t("settings.title") || "Settings"}
-            aria-label={t("settings.title") || "Settings"}
+            title={t("settings.modal.title") || "Settings"}
+            aria-label={t("settings.modal.title") || "Settings"}
             className="cursor-pointer text-text-muted hover:text-text-primary rounded-xl border border-border-subtle hover:border-border-default hover:bg-surface-elevated"
           >
             <Settings className="w-4 h-4" />

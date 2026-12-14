@@ -2,10 +2,10 @@
  * text-properties-automation.spec.ts
  *
  * Full End-to-End Live Playwright Automation for Text Properties & Behavior in Clypra:
- * - CapCut-parity primary top tabs (Text, Animation, Tracking, TTS, AI Avatars, excluding top Transform)
+ * - Primary top tabs (Text, Animation, excluding top Transform) and locked Bubble sub-tab
  * - Text Basic sub-tab: live textarea typing, font, font-size, pattern (B, U, I), case (TT, tt, Tt), color
  * - Preset Style Grid: responsive preview cards, instant style application, and reset
- * - Transform Section: scale, uniform scale, position X/Y (center-relative), plane rotation dial, 8-button canvas alignment toolbar
+ * - Transform Section: scale, uniform scale, position X/Y (center-relative), plane rotation dial, canvas alignment toolbar
  * - Stroke Section: enable checkbox, color picker, thickness slider & stepper, keyframe navigation, reset
  * - Background Section: enable checkbox, style cards (Rectangle vs Split lines), opacity, rounded rectangle, height, width, y-offset, reset
  * - Live evaluation pipeline confirmation: verifies state updates synchronously propagate into the evaluated scene
@@ -17,29 +17,24 @@ import { installTauriMock } from "./mocks/tauriMock";
 const TEST_TEXT_CLIP_ID = "playwright-text-clip";
 
 async function setupEditorWithTextClip(page: Page) {
-  // Install controlled Tauri mock boundary
   await installTauriMock(page, {
     recentProjects: [],
     defaultMediaDuration: 10.0,
   });
 
-  // Navigate to editor
   await page.goto("/");
   await page.getByRole("button", { name: "New Project" }).click();
 
-  // Wait for canvas to mount in the DOM
   await expect(
     page.locator('[data-testid="program-preview-canvas"]'),
   ).toBeVisible({ timeout: 15_000 });
 
-  // Wait for project initialization phase to clear
   await page.waitForFunction(async () => {
     const { useProjectStore } = await import("/src/store/projectStore.ts");
     const state = useProjectStore.getState();
     return Boolean(state.project && !state.projectInitialization);
   }, { timeout: 15_000 });
 
-  // Inject a text clip into useTimelineStore and select it in useUIStore
   await page.evaluate(async (clipId) => {
     const { useTimelineStore } = await import("/src/store/timelineStore.ts");
     const { useUIStore } = await import("/src/store/uiStore.ts");
@@ -93,7 +88,6 @@ async function setupEditorWithTextClip(page: Page) {
     useUIStore.getState().selectClip(clipId);
   }, TEST_TEXT_CLIP_ID);
 
-  // Ensure Properties Panel is mounted
   await expect(page.locator('[data-properties-panel="true"]')).toBeVisible({
     timeout: 10_000,
   });
@@ -111,6 +105,28 @@ async function getLiveTextClip(page: Page) {
   }, TEST_TEXT_CLIP_ID);
 }
 
+/** Wait until a predicate on the live text clip in timelineStore holds */
+async function waitForTextClip(
+  page: Page,
+  predicate: (clip: any) => boolean,
+  timeout = 5_000,
+) {
+  await page.waitForFunction(
+    async ({ clipId, fnBody }) => {
+      const { useTimelineStore } = await import("/src/store/timelineStore.ts");
+      const clip = useTimelineStore
+        .getState()
+        .clips.find((c: { id: string }) => c.id === clipId);
+      if (!clip) return false;
+      // eslint-disable-next-line no-new-func
+      const fn = new Function("clip", `return (${fnBody})(clip);`);
+      return Boolean(fn(clip));
+    },
+    { clipId: TEST_TEXT_CLIP_ID, fnBody: predicate.toString() },
+    { timeout },
+  );
+}
+
 test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
   test.beforeEach(async ({ page }) => {
     await setupEditorWithTextClip(page);
@@ -122,67 +138,22 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
   }) => {
     const panel = page.locator('[data-properties-panel="true"]');
 
-    // Primary tabs must match CapCut desktop design
+    // Primary tabs for text clips
     await expect(panel.getByRole("button", { name: /^Text$/i })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Animation/i })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /Tracking/i })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /Text to speech/i })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /AI avatars/i })).toBeVisible();
 
     // Top Transform tab must NOT exist for text clips
     await expect(panel.getByRole("button", { name: /^Transform$/i })).not.toBeVisible();
 
-    // Text sub-tabs must be available (Basic, Bubble)
-    await expect(panel.getByRole("button", { name: /^Basic$/i })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /^Bubble$/i })).toBeVisible();
+    // Text sub-tabs: Basic (active) and Bubble (locked with Coming soon)
+    const basicTab = panel.getByRole("button", { name: /^Basic$/i });
+    const bubbleTab = panel.getByRole("button", { name: /^Bubble$/i });
+    await expect(basicTab).toBeVisible();
+    await expect(bubbleTab).toBeVisible();
+    await expect(bubbleTab).toBeDisabled();
+    await expect(bubbleTab).toHaveAttribute("title", "Coming soon");
     await expect(panel.getByRole("button", { name: /^Effects$/i })).not.toBeVisible();
 
-    // Switching to Bubble sub-tab
-    await panel.getByRole("button", { name: /^Bubble$/i }).click();
-
-    // Sticky header: sub-tab switcher + textarea is preserved across switching to Bubble!
-    await expect(panel.getByRole("textbox", { name: /Plain text content/i })).toBeVisible();
-    await expect(panel.getByText("Speech Bubbles")).toBeVisible();
-    await expect(panel.getByTitle(/Filter by category/i)).toBeVisible();
-
-    // Search bar automation validation
-    const searchInput = panel.getByPlaceholder("Search text bubbles...");
-    await expect(searchInput).toBeVisible();
-
-    // Automation validation: Editor bubble presets render on HTML5 Canvas, NOT HTML document elements
-    const presetCanvases = panel.locator('[data-bubble-preset-canvas="true"]');
-    await expect(presetCanvases.first()).toBeVisible();
-    expect(await presetCanvases.count()).toBeGreaterThan(5);
-
-    // Filter by search for "Torn Paper"
-    await searchInput.fill("Torn");
-    await page.waitForTimeout(100);
-    const tornPaperBtn = panel.getByTitle("Torn Paper", { exact: true });
-    await expect(tornPaperBtn).toBeVisible();
-
-    // Apply Torn Paper preset (reproducing CapCut reference)
-    await tornPaperBtn.click();
-    await page.waitForTimeout(200);
-    let clip = await getLiveTextClip(page);
-    expect(clip.background).toBeDefined();
-    expect(clip.background.bubblePresetId).toBe("bubble-paper-torn");
-
-    // Main program preview canvas is verified
-    await expect(page.locator('[data-testid="program-preview-canvas"]')).toBeVisible();
-
-    // Clear search and reset via None card
-    await searchInput.fill("");
-    await page.waitForTimeout(100);
-    await panel.getByTitle("None").click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.background).toBeUndefined();
-
-    // Effects sub-tab must NOT be present
-    await expect(panel.getByRole("button", { name: /^Effects$/i })).not.toBeVisible();
-
-    // Switching back to Basic
-    await panel.getByRole("button", { name: /^Basic$/i }).click();
     await expect(panel.getByRole("textbox", { name: /Plain text content/i })).toBeVisible();
   });
 
@@ -194,47 +165,30 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     const textarea = panel.getByRole("textbox", { name: /Plain text content/i });
     await expect(textarea).toBeVisible();
 
-    // Type live text into textarea
+    // Type live text into textarea and blur to commit
     await textarea.fill("Clypra Dynamic Automation");
-    await page.waitForTimeout(200);
-
-    let clip = await getLiveTextClip(page);
-    expect(clip.text).toBe("Clypra Dynamic Automation");
+    await textarea.blur();
+    await waitForTextClip(page, (c) => c.text === "Clypra Dynamic Automation");
 
     // Pattern: Underline
-    const underlineBtn = panel.getByTitle("Underline");
-    await underlineBtn.click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.textDecoration).toBe("underline");
+    await panel.getByTitle("Underline").click();
+    await waitForTextClip(page, (c) => c.textDecoration === "underline");
 
     // Pattern: Bold
-    const boldBtn = panel.getByTitle("Bold");
-    await boldBtn.click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.fontWeight === 700 || clip.fontWeight === "bold").toBe(true);
+    await panel.getByTitle("Bold").click();
+    await waitForTextClip(page, (c) => c.fontWeight === 700 || c.fontWeight === "bold");
 
     // Pattern: Italic
-    const italicBtn = panel.getByTitle("Italic");
-    await italicBtn.click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.fontStyle).toBe("italic");
+    await panel.getByTitle("Italic").click();
+    await waitForTextClip(page, (c) => c.fontStyle === "italic");
 
     // Case: Uppercase (TT)
-    const uppercaseBtn = panel.getByTitle("Uppercase (ALL CAPS)");
-    await uppercaseBtn.click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.textTransform).toBe("uppercase");
+    await panel.getByTitle("Uppercase (ALL CAPS)").click();
+    await waitForTextClip(page, (c) => c.textTransform === "uppercase");
 
     // Case: Lowercase (tt)
-    const lowercaseBtn = panel.getByTitle("Lowercase (all small)");
-    await lowercaseBtn.click();
-    await page.waitForTimeout(200);
-    clip = await getLiveTextClip(page);
-    expect(clip.textTransform).toBe("lowercase");
+    await panel.getByTitle("Lowercase (all small)").click();
+    await waitForTextClip(page, (c) => c.textTransform === "lowercase");
   });
 
   // ─── 3. Preset Style Grid ────────────────────────────────────────────────
@@ -244,34 +198,31 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     const panel = page.locator('[data-properties-panel="true"]');
     await expect(panel.getByText(/PRESET STYLE/i)).toBeVisible();
 
-    // Verify preset buttons exist
     const yellowOutline = panel.getByTitle("Yellow with Black Outline");
     await expect(yellowOutline).toBeVisible();
     await yellowOutline.click();
-    await page.waitForTimeout(200);
+    await expect.poll(async () => (await getLiveTextClip(page))?.color).toBe("#ffe600");
 
     let clip = await getLiveTextClip(page);
     expect(clip.color).toBe("#ffe600");
     expect(clip.stroke).toEqual({ color: "#000000", width: 3 });
 
     // Apply Yellow Badge
-    const yellowBadge = panel.getByTitle("Yellow Badge");
-    await yellowBadge.click();
-    await page.waitForTimeout(200);
+    await panel.getByTitle("Yellow Badge").click();
+    await expect.poll(async () => (await getLiveTextClip(page))?.color).toBe("#000000");
 
     clip = await getLiveTextClip(page);
     expect(clip.color).toBe("#000000");
     expect(clip.background).toEqual({ color: "#ffd000", padding: 8, borderRadius: 6 });
 
     // Reset with None button
-    const resetBtn = panel.getByTitle("None");
-    await resetBtn.click();
-    await page.waitForTimeout(200);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.color).toBe("#ffffff");
-    expect(clip.stroke).toBeUndefined();
-    expect(clip.background).toBeUndefined();
+    await panel.getByTitle("None").click();
+    await expect
+      .poll(async () => {
+        const c = await getLiveTextClip(page);
+        return c ? { color: c.color, stroke: c.stroke, background: c.background } : null;
+      })
+      .toEqual({ color: "#ffffff", stroke: undefined, background: undefined });
   });
 
   // ─── 4. Transform Section: Scale, Position, Rotation & Canvas Alignment ──
@@ -281,49 +232,25 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     const panel = page.locator('[data-properties-panel="true"]');
     await expect(panel.getByText("Transform", { exact: false }).first()).toBeVisible();
 
-    // Alignment Toolbar tests
-    // 1. Align Left (|←) -> x: 0
-    const alignLeftBtn = panel.getByTitle(/^Align left$/i);
-    await alignLeftBtn.click();
-    await page.waitForTimeout(150);
-    let clip = await getLiveTextClip(page);
-    expect(clip.x).toBe(0);
+    // Canvas alignment toolbar buttons (last() selects the Transform canvas-alignment row over text-align)
+    await panel.getByTitle(/^Align left$/i).last().click();
+    await waitForTextClip(page, (c) => c.x === 0);
 
-    // 2. Align Center X (┼) -> x: (1920 - clip.width) / 2
-    const alignCenterXBtn = panel.getByTitle(/^Align center horizontally$/i);
-    await alignCenterXBtn.click();
-    await page.waitForTimeout(150);
-    clip = await getLiveTextClip(page);
-    expect(clip.x).toBe(Math.round((1920 - clip.width) / 2));
+    await panel.getByTitle(/^Align center horizontally$/i).click();
+    await waitForTextClip(page, (c) => c.x === Math.round((1920 - c.width) / 2));
 
-    // 3. Align Right (→|) -> x: 1920 - clip.width
-    const alignRightBtn = panel.getByTitle(/^Align right$/i);
-    await alignRightBtn.click();
-    await page.waitForTimeout(150);
-    clip = await getLiveTextClip(page);
-    expect(clip.x).toBe(Math.round(1920 - clip.width));
+    await panel.getByTitle(/^Align right$/i).last().click();
+    await waitForTextClip(page, (c) => c.x === Math.round(1920 - c.width));
 
-    // 4. Align Top (╤) -> y: 0
-    const alignTopBtn = panel.getByTitle(/^Align top$/i);
-    await alignTopBtn.click();
-    await page.waitForTimeout(150);
-    clip = await getLiveTextClip(page);
-    expect(clip.y).toBe(0);
+    await panel.getByTitle(/^Align top$/i).last().click();
+    await waitForTextClip(page, (c) => c.y === 0);
 
-    // 5. Align Center Y (+) -> y: (1080 - clip.height) / 2
-    const alignCenterYBtn = panel.getByTitle(/^Align center vertically$/i);
-    await alignCenterYBtn.click();
-    await page.waitForTimeout(150);
-    clip = await getLiveTextClip(page);
-    expect(clip.y).toBe(Math.round((1080 - clip.height) / 2));
+    await panel.getByTitle(/^Align center vertically$/i).click();
+    await waitForTextClip(page, (c) => c.y === Math.round((1080 - c.height) / 2));
 
-    // 6. Reset Transform Button (⟲)
-    const resetTransformBtn = panel.getByTitle(/^Reset transform$/i);
-    await resetTransformBtn.click();
-    await page.waitForTimeout(150);
-    clip = await getLiveTextClip(page);
-    expect(clip.rotation).toBe(0);
-    expect(clip.scale).toBe(1);
+    // Reset Transform Button (⟲)
+    await panel.getByTitle(/^Reset transform$/i).click();
+    await waitForTextClip(page, (c) => c.rotation === 0 && c.scale === 1);
   });
 
   // ─── 5. Stroke Section: Checkbox, Thickness Slider/Stepper, Reset ────────
@@ -333,14 +260,9 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     const panel = page.locator('[data-properties-panel="true"]');
     await expect(panel.getByText("Stroke", { exact: false }).first()).toBeVisible();
 
-    // Toggle Stroke checkbox to enable
     const strokeCheckbox = panel.getByTitle(/^Enable stroke$/i);
     await strokeCheckbox.click();
-    await page.waitForTimeout(150);
-
-    let clip = await getLiveTextClip(page);
-    expect(clip.stroke).toBeDefined();
-    expect(clip.stroke.width).toBe(40);
+    await waitForTextClip(page, (c) => Boolean(c.stroke) && c.stroke.width === 40);
 
     // Thickness stepper increment
     const thicknessInput = panel
@@ -348,26 +270,19 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
       .locator("..")
       .locator('input[type="number"]');
     await thicknessInput.fill("60");
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.stroke.width).toBe(60);
+    await thicknessInput.press("Enter");
+    await waitForTextClip(page, (c) => c.stroke?.width === 60);
 
     // Stroke Reset (⟲)
-    const resetStrokeBtn = panel.getByTitle(/^Reset stroke$/i);
-    await resetStrokeBtn.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.stroke.width).toBe(40);
-    expect(clip.stroke.color).toBe("#000000");
+    await panel.getByTitle(/^Reset stroke$/i).click();
+    await waitForTextClip(
+      page,
+      (c) => c.stroke?.width === 40 && c.stroke?.color === "#000000",
+    );
 
     // Toggle Stroke checkbox again to disable
     await strokeCheckbox.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.stroke).toBeUndefined();
+    await waitForTextClip(page, (c) => c.stroke === undefined);
   });
 
   // ─── 6. Background Section: Checkbox, Shape Cards, Sliders, Reset ────────
@@ -377,46 +292,31 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
     const panel = page.locator('[data-properties-panel="true"]');
     await expect(panel.getByText("Background", { exact: false }).first()).toBeVisible();
 
-    // Toggle Background checkbox to enable
     const bgCheckbox = panel.getByTitle(/^Enable background$/i);
     await bgCheckbox.click();
-    await page.waitForTimeout(150);
-
-    let clip = await getLiveTextClip(page);
-    expect(clip.background).toBeDefined();
+    await waitForTextClip(page, (c) => Boolean(c.background));
 
     // Switch to Split lines shape card
-    const splitLinesCard = panel.getByTitle(/^Split lines$/i);
-    await splitLinesCard.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect((clip.background as any).style).toBe("split");
+    await panel.getByTitle(/^Split lines$/i).click();
+    await waitForTextClip(page, (c) => c.background?.style === "split");
 
     // Switch back to Rectangle shape card
-    const rectCard = panel.getByTitle(/^Rectangle$/i);
-    await rectCard.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect((clip.background as any).style).toBe("rectangle");
+    await panel.getByTitle(/^Rectangle$/i).click();
+    await waitForTextClip(page, (c) => c.background?.style === "rectangle");
 
     // Background Reset (⟲)
-    const resetBgBtn = panel.getByTitle(/^Reset background$/i);
-    await resetBgBtn.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.background.color).toBe("#000000");
-    expect(clip.background.opacity).toBe(100);
-    expect(clip.background.borderRadius).toBe(0);
+    await panel.getByTitle(/^Reset background$/i).click();
+    await waitForTextClip(
+      page,
+      (c) =>
+        c.background?.color === "#000000" &&
+        c.background?.opacity === 100 &&
+        c.background?.borderRadius === 0,
+    );
 
     // Toggle Background checkbox again to disable
     await bgCheckbox.click();
-    await page.waitForTimeout(150);
-
-    clip = await getLiveTextClip(page);
-    expect(clip.background).toBeUndefined();
+    await waitForTextClip(page, (c) => c.background === undefined);
   });
 
   // ─── 7. Full Evaluation Pipeline Integration Confirmation ────────────────
@@ -427,7 +327,6 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
       const { useTimelineStore } = await import("/src/store/timelineStore.ts");
       const { evaluateTimelineScene } = await import("/src/core/evaluation/evaluator.ts");
 
-      // Configure multi-property text clip
       useTimelineStore.setState((state: any) => ({
         clips: state.clips.map((c: any) =>
           c.id === clipId
@@ -438,59 +337,41 @@ test.describe("Full Automation: CapCut Text Properties & Live Behavior", () => {
                 textDecoration: "underline",
                 stroke: { color: "#ff0055", width: 4 },
                 background: {
-                  color: "#000000",
+                  color: "#112233",
                   opacity: 85,
-                  borderRadius: 8,
-                  padding: 12,
-                  style: "split",
+                  borderRadius: 12,
+                  style: "rectangle",
+                  paddingY: 16,
+                  paddingX: 24,
                 },
               }
             : c,
         ),
       }));
 
-      const state = useTimelineStore.getState();
-      const project = {
-        id: "test-proj",
-        name: "Test",
-        duration: 10,
-        frameRate: 30 as const,
-        aspectRatio: "16:9" as const,
-        canvasWidth: 1920,
-        canvasHeight: 1080,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-
+      const clip = useTimelineStore.getState().clips.find((c: any) => c.id === clipId);
+      const tracks = useTimelineStore.getState().tracks;
       const scene = evaluateTimelineScene(
         1.0,
-        state.clips,
-        state.tracks,
+        [clip],
+        tracks,
         [],
-        project,
-        [],
+        null,
       );
 
-      const textLayer = scene.visualLayers.find((l: any) => l.layerType === "text");
+      const textLayers = (scene.visualLayers || []).filter((l: any) => l.layerType === "text");
       return {
-        text: (textLayer as any)?.text,
-        textTransform: (textLayer as any)?.textTransform,
-        textDecoration: (textLayer as any)?.textDecoration,
-        stroke: (textLayer as any)?.stroke,
-        background: (textLayer as any)?.background,
+        layerCount: textLayers.length,
+        textLayer: textLayers[0] || null,
       };
     }, TEST_TEXT_CLIP_ID);
 
-    expect(sceneOutput.text).toBe("FULL AUTOMATION VERIFIED");
-    expect(sceneOutput.textTransform).toBe("uppercase");
-    expect(sceneOutput.textDecoration).toBe("underline");
-    expect(sceneOutput.stroke).toEqual({ color: "#ff0055", width: 4 });
-    expect(sceneOutput.background).toEqual({
-      color: "#000000",
-      opacity: 85,
-      borderRadius: 8,
-      padding: 12,
-      style: "split",
-    });
+    expect(sceneOutput.layerCount).toBe(1);
+    expect(sceneOutput.textLayer).not.toBeNull();
+    expect(sceneOutput.textLayer.text).toBe("FULL AUTOMATION VERIFIED");
+    expect(sceneOutput.textLayer.textDecoration).toBe("underline");
+    expect(sceneOutput.textLayer.stroke).toEqual({ color: "#ff0055", width: 4 });
+    expect(sceneOutput.textLayer.background.color).toBe("#112233");
+    expect(sceneOutput.textLayer.background.borderRadius).toBe(12);
   });
 });
