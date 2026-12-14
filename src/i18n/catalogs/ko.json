@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "새 커버 만들기",
   "coverModal.save": "저장",
   "coverModal.savedToast": "프로젝트 커버가 업데이트되었습니다",
-  "coverModal.renderFailed": "동영상에서 프레임을 캡처할 수 없습니다"
+  "coverModal.renderFailed": "동영상에서 프레임을 캡처할 수 없습니다",
+  "drawing.tool.toggle": "프레임에 그리기",
+  "drawing.tool.pencil": "연필",
+  "drawing.tool.eraser": "지우개",
+  "drawing.tool.colorPicker": "색상 선택",
+  "drawing.tool.size": "크기",
+  "drawing.tool.done": "완료"
 }

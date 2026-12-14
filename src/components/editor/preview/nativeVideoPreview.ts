@@ -1,4 +1,5 @@
 import type {
+  EvaluatedDrawingLayer,
   EvaluatedMediaLayer,
   EvaluatedScene,
   EvaluatedTextLayer,
@@ -267,6 +268,18 @@ function hasNativeImageRasterAsset(
     asset.assetId ===
       buildNativeImageAssetId(layer.sourcePath, sourceWidth, sourceHeight) ||
     asset.assetId.startsWith(`native-image:${layer.layerId}:`)
+  );
+}
+
+function hasNativeDrawingRasterAsset(
+  layer: EvaluatedDrawingLayer,
+  rasterLayers: NativeRasterLayerSnapshot[],
+): boolean {
+  if (layer.opacity <= 0 || layer.strokes.length === 0) return true;
+  return rasterLayers.some(
+    (asset) =>
+      !asset.isMask &&
+      asset.assetId.startsWith(`native-drawing:${layer.layerId}:`),
   );
 }
 
@@ -2041,7 +2054,10 @@ export function buildNativeVideoProjectRequest(
 
   if (
     visualLayers.some(
-      (layer) => layer.layerType !== "media" && layer.layerType !== "text",
+      (layer) =>
+        layer.layerType !== "media" &&
+        layer.layerType !== "text" &&
+        layer.layerType !== "drawing",
     )
   )
     return null;
@@ -2051,6 +2067,15 @@ export function buildNativeVideoProjectRequest(
   const textLayers = visualLayers.filter(
     (layer): layer is EvaluatedTextLayer => layer.layerType === "text",
   );
+  const drawingLayers = visualLayers.filter(
+    (layer): layer is EvaluatedDrawingLayer => layer.layerType === "drawing",
+  );
+  if (
+    drawingLayers.some(
+      (layer) => !hasNativeDrawingRasterAsset(layer, rasterLayers),
+    )
+  )
+    return null;
   const allMediaLayers = visualLayers.filter(
     (layer): layer is EvaluatedMediaLayer => layer.layerType === "media",
   );
@@ -2350,7 +2375,10 @@ export function getNativePreviewBlockers(
   };
   if (
     scene.visualLayers.some(
-      (layer) => layer.layerType !== "media" && layer.layerType !== "text",
+      (layer) =>
+        layer.layerType !== "media" &&
+        layer.layerType !== "text" &&
+        layer.layerType !== "drawing",
     )
   ) {
     add(
@@ -2456,6 +2484,16 @@ export function getNativePreviewBlockers(
     ) {
       add(
         `Still image ${layer.layerId} is waiting for its alpha-preserving native raster frame.`,
+      );
+    }
+  }
+  const drawingLayers = scene.visualLayers.filter(
+    (layer): layer is EvaluatedDrawingLayer => layer.layerType === "drawing",
+  );
+  for (const layer of drawingLayers) {
+    if (!hasNativeDrawingRasterAsset(layer, rasterLayers)) {
+      add(
+        `Drawing layer ${layer.layerId} is waiting for its native raster frame.`,
       );
     }
   }

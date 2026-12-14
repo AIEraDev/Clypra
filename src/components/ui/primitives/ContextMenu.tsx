@@ -141,7 +141,7 @@ const SubMenu: React.FC<SubMenuProps> = ({
       role="menu"
       aria-label="Submenu"
       data-testid="context-submenu"
-      className="fixed z-[1001] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded-xl shadow-2xl min-w-48 max-w-64 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto overscroll-contain scrollbar-thin"
+      className="fixed z-[1001] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded shadow-2xl min-w-48 max-w-64 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto overscroll-contain scrollbar-thin"
       style={style}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
@@ -468,7 +468,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             item.onClick();
             onClose();
           }}
-          className={`w-full px-3 py-1.5 text-left flex items-center justify-between text-xs rounded transition-colors cursor-pointer select-none focus:outline-none focus:bg-surface-hover ${
+          className={`w-full px-1.5 py-1.5 text-left flex items-center justify-between text-xs rounded transition-colors cursor-pointer select-none focus:outline-none focus:bg-surface-hover ${
             isDisabled
               ? "opacity-40 cursor-not-allowed hover:bg-transparent text-text-muted"
               : item.danger
@@ -517,7 +517,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       aria-label="Context menu"
       data-testid="context-menu"
       tabIndex={-1}
-      className="fixed z-[1000] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded-xl shadow-2xl min-w-52 max-w-72 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto overscroll-contain scrollbar-thin focus:outline-none"
+      className="fixed z-[1000] bg-surface-floating/95 backdrop-blur-md border border-border-default rounded shadow-2xl min-w-36 max-w-56 py-1 px-1 text-xs animate-in fade-in zoom-in-95 duration-100 ring-1 ring-border-strong/15 overflow-y-auto overscroll-contain scrollbar-thin focus:outline-none"
       style={{
         left: `${menuStyle.left}px`,
         top: `${menuStyle.top}px`,

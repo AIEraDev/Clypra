@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "Créer une couverture",
   "coverModal.save": "Enregistrer",
   "coverModal.savedToast": "Couverture du projet mise à jour",
-  "coverModal.renderFailed": "Impossible de capturer l'image de la vidéo"
+  "coverModal.renderFailed": "Impossible de capturer l'image de la vidéo",
+  "drawing.tool.toggle": "Dessiner sur l'image",
+  "drawing.tool.pencil": "Crayon",
+  "drawing.tool.eraser": "Gomme",
+  "drawing.tool.colorPicker": "Choisir la couleur",
+  "drawing.tool.size": "Taille",
+  "drawing.tool.done": "Terminé"
 }

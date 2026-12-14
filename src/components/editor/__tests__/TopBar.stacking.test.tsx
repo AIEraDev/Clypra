@@ -15,7 +15,16 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
+
+const mockPause = vi.fn();
+let mockClockState: "playing" | "paused" = "paused";
+vi.mock("@/core/playback/PlaybackClock", () => ({
+  getPlaybackClock: () => ({
+    state: mockClockState,
+    pause: mockPause,
+  }),
+}));
 
 // ─── Mock stores ─────────────────────────────────────────────────────────
 
@@ -100,6 +109,7 @@ import { TopBar } from "../TopBar";
 describe("TopBar stacking context elevation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClockState = "paused";
   });
 
   it("applies the z-topbar design token to the root container", () => {
@@ -131,5 +141,13 @@ describe("TopBar stacking context elevation", () => {
     const exportButton = screen.getByLabelText("export.video");
     expect(exportButton).toBeInTheDocument();
     expect(topbar.contains(exportButton)).toBe(true);
+  });
+
+  it("pauses playback when the Export button is clicked while playing", () => {
+    mockClockState = "playing";
+    render(<TopBar />);
+
+    fireEvent.click(screen.getByLabelText("export.video"));
+    expect(mockPause).toHaveBeenCalledTimes(1);
   });
 });

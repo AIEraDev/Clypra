@@ -18,7 +18,6 @@ import {
   ArrowLeftRight,
   CheckSquare,
   Square,
-  SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
   AudioLines,
@@ -159,7 +158,8 @@ function getAudioExportTarget(ctx: ClipCommandContext) {
   )[0];
   if (!audioConfig?.path) return null;
 
-  const streamIndex = asset.streams?.find((stream) => stream.type === "audio")?.index ?? 0;
+  const streamIndex =
+    asset.streams?.find((stream) => stream.type === "audio")?.index ?? 0;
   const speed = audioConfig.speed ?? 1;
   return {
     clip,
@@ -177,19 +177,25 @@ function getLoudnessTarget(ctx: ClipCommandContext) {
 }
 
 function createLoudnessCommand(targetLufs: -14 | -16): ClipCommand {
-  const label = targetLufs === -14
-    ? "timeline.normalizeAudio.web"
-    : "timeline.normalizeAudio.podcast";
+  const label =
+    targetLufs === -14
+      ? "timeline.normalizeAudio.web"
+      : "timeline.normalizeAudio.podcast";
   return {
-    id: targetLufs === -14 ? "clip.normalizeAudioWeb" : "clip.normalizeAudioPodcast",
+    id:
+      targetLufs === -14
+        ? "clip.normalizeAudioWeb"
+        : "clip.normalizeAudioPodcast",
     label,
     icon: Gauge,
     group: "audio",
-    isVisible: (ctx) => getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
+    isVisible: (ctx) =>
+      getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
     isEnabled: (ctx) => Boolean(getLoudnessTarget(ctx)),
-    disabledReason: (ctx) => getTargetClipIds(ctx).length === 1
-      ? "timeline.exportAudio.noAudio"
-      : "timeline.exportAudio.selectOne",
+    disabledReason: (ctx) =>
+      getTargetClipIds(ctx).length === 1
+        ? "timeline.exportAudio.noAudio"
+        : "timeline.exportAudio.selectOne",
     execute: (ctx) => {
       const target = getLoudnessTarget(ctx);
       if (!target) return;
@@ -219,13 +225,15 @@ function createLoudnessCommand(targetLufs: -14 | -16): ClipCommand {
               appliedGainDb,
             },
           };
-          useHistoryStore.getState().execute(
-            new UpdateClipCommand(
-              target.clip.id,
-              { audioFX: target.clip.audioFX },
-              { audioFX: nextEffects },
-            ),
-          );
+          useHistoryStore
+            .getState()
+            .execute(
+              new UpdateClipCommand(
+                target.clip.id,
+                { audioFX: target.clip.audioFX },
+                { audioFX: nextEffects },
+              ),
+            );
           toast.success(i18n.t("timeline.exportAudio.success"));
         } catch (error) {
           console.error("[clipCommands] Loudness analysis failed", error);
@@ -900,7 +908,8 @@ export const clipCommands: ClipCommand[] = [
     label: "timeline.exportAudio.label",
     icon: Download,
     group: "audio",
-    isVisible: (ctx) => getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
+    isVisible: (ctx) =>
+      getTargetClipIds(ctx).length === 1 && targetsIncludeAudioCapableClip(ctx),
     isEnabled: (ctx) => Boolean(getAudioExportTarget(ctx)),
     disabledReason: (ctx) => {
       const ids = getTargetClipIds(ctx);
@@ -909,7 +918,9 @@ export const clipCommands: ClipCommand[] = [
       if (clip?.playbackMapping && clip.playbackMapping.kind !== "normal") {
         return "timeline.exportAudio.unsupportedSpeed";
       }
-      const asset = useProjectStore.getState().mediaAssets.find((candidate) => candidate.id === clip?.mediaId);
+      const asset = useProjectStore
+        .getState()
+        .mediaAssets.find((candidate) => candidate.id === clip?.mediaId);
       return asset?.path
         ? "timeline.exportAudio.noAudio"
         : "timeline.exportAudio.loading";
@@ -927,8 +938,14 @@ export const clipCommands: ClipCommand[] = [
             save({
               defaultPath: defaultName,
               filters: [
-                { name: i18n.t("timeline.exportAudio.m4a"), extensions: ["m4a"] },
-                { name: i18n.t("timeline.exportAudio.wav"), extensions: ["wav"] },
+                {
+                  name: i18n.t("timeline.exportAudio.m4a"),
+                  extensions: ["m4a"],
+                },
+                {
+                  name: i18n.t("timeline.exportAudio.wav"),
+                  extensions: ["wav"],
+                },
               ],
             }),
           );
@@ -962,18 +979,26 @@ export const clipCommands: ClipCommand[] = [
     isVisible: (ctx) => ctx.selectedClipIds.length === 2,
     isEnabled: (ctx) => {
       if (ctx.selectedClipIds.length !== 2) return false;
-      const [first, second] = ctx.selectedClipIds.map((id) => ctx.clips.find((clip) => clip.id === id));
-      const left = first && second && first.startTime <= second.startTime ? first : second;
+      const [first, second] = ctx.selectedClipIds.map((id) =>
+        ctx.clips.find((clip) => clip.id === id),
+      );
+      const left =
+        first && second && first.startTime <= second.startTime ? first : second;
       const right = left === first ? second : first;
       return !JoinClipsCommand.validate(
         left,
         right,
-        Boolean(left && ctx.tracks.find((track) => track.id === left.trackId)?.locked),
+        Boolean(
+          left && ctx.tracks.find((track) => track.id === left.trackId)?.locked,
+        ),
       );
     },
     disabledReason: () => "Select two adjacent clips from the same source",
     execute: (ctx) => {
-      const result = EditingActions.joinClips(ctx.selectedClipIds[0], ctx.selectedClipIds[1]);
+      const result = EditingActions.joinClips(
+        ctx.selectedClipIds[0],
+        ctx.selectedClipIds[1],
+      );
       if (result.error) toast.error(result.error);
       else toast.success(i18n.t("timeline.join.success"));
     },
@@ -1011,89 +1036,71 @@ export const clipCommands: ClipCommand[] = [
   },
 
   // ─── Media Management ───────────────────────────────────────────────────────
-  {
-    id: "clip.relinkMedia",
-    label: "Relink Media...",
-    icon: Link2,
-    group: "media",
-    // Positive per-kind gate: only file-backed media clips can relink. Effect
-    // presets, overlays and text payloads in mediaId are not filesystem paths.
-    isVisible: (ctx) => targetClipIsRelinkable(ctx),
-    isEnabled: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      return !!clip?.mediaId;
-    },
-    execute: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      if (clip?.mediaId) {
-        void useProjectStore.getState().promptRelinkMedia(clip.mediaId);
-      }
-    },
-  },
-  {
-    id: "clip.bakeSubjectMask",
-    label: "Bake Subject Mask (Render in Place)",
-    icon: Sparkles,
-    group: "media",
-    isVisible: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      if (ids.length !== 1) return false;
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      if (!clip) return false;
-      return (
-        clip.kind === "video" ||
-        (!clip.id.startsWith("text-clip-") &&
-          clip.kind !== "text" &&
-          clip.kind !== "filter" &&
-          clip.kind !== "audio")
-      );
-    },
-    isEnabled: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      return !!clip && (clip.kind === "video" || !!clip.mediaId);
-    },
-    execute: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      const clip = ctx.clips.find((c) => c.id === ids[0]);
-      if (clip) {
-        const asset = clip.mediaId
-          ? useProjectStore
-              .getState()
-              .mediaAssets.find((candidate) => candidate.id === clip.mediaId)
-          : undefined;
-        const videoPath =
-          (asset as any)?.path ||
-          (asset as any)?.url ||
-          clip.mediaId ||
-          clip.id;
-        void bakeClymatteClip({
-          clipId: clip.id,
-          videoPath,
-        });
-      }
-    },
-  },
-
-  // ─── Info & Inspector ───────────────────────────────────────────────────────
-  {
-    id: "clip.inspectProperties",
-    label: "Inspect Properties",
-    icon: SlidersHorizontal,
-    group: "info",
-    isVisible: (ctx) => ctx.selectedClipIds.length <= 1,
-    isEnabled: (ctx) => getTargetClipIds(ctx).length > 0,
-    disabledReason: () => "No clip selected",
-    execute: (ctx) => {
-      const ids = getTargetClipIds(ctx);
-      if (ids[0]) {
-        useUIStore.getState().selectClip(ids[0]);
-        useUIStore.getState().setActivePanel("properties");
-      }
-    },
-  },
+  // {
+  //   id: "clip.relinkMedia",
+  //   label: "Relink Media...",
+  //   icon: Link2,
+  //   group: "media",
+  //   // Positive per-kind gate: only file-backed media clips can relink. Effect
+  //   // presets, overlays and text payloads in mediaId are not filesystem paths.
+  //   isVisible: (ctx) => targetClipIsRelinkable(ctx),
+  //   isEnabled: (ctx) => {
+  //     const ids = getTargetClipIds(ctx);
+  //     const clip = ctx.clips.find((c) => c.id === ids[0]);
+  //     return !!clip?.mediaId;
+  //   },
+  //   execute: (ctx) => {
+  //     const ids = getTargetClipIds(ctx);
+  //     const clip = ctx.clips.find((c) => c.id === ids[0]);
+  //     if (clip?.mediaId) {
+  //       void useProjectStore.getState().promptRelinkMedia(clip.mediaId);
+  //     }
+  //   },
+  // },
+  // {
+  //   id: "clip.bakeSubjectMask",
+  //   label: "Bake Subject Mask (Render in Place)",
+  //   icon: Sparkles,
+  //   group: "media",
+  //   isVisible: (ctx) => {
+  //     const ids = getTargetClipIds(ctx);
+  //     if (ids.length !== 1) return false;
+  //     const clip = ctx.clips.find((c) => c.id === ids[0]);
+  //     if (!clip) return false;
+  //     return (
+  //       clip.kind === "video" ||
+  //       (!clip.id.startsWith("text-clip-") &&
+  //         clip.kind !== "text" &&
+  //         clip.kind !== "filter" &&
+  //         clip.kind !== "audio")
+  //     );
+  //   },
+  //   isEnabled: (ctx) => {
+  //     const ids = getTargetClipIds(ctx);
+  //     const clip = ctx.clips.find((c) => c.id === ids[0]);
+  //     return !!clip && (clip.kind === "video" || !!clip.mediaId);
+  //   },
+  //   execute: (ctx) => {
+  //     const ids = getTargetClipIds(ctx);
+  //     const clip = ctx.clips.find((c) => c.id === ids[0]);
+  //     if (clip) {
+  //       const asset = clip.mediaId
+  //         ? useProjectStore
+  //             .getState()
+  //             .mediaAssets.find((candidate) => candidate.id === clip.mediaId)
+  //         : undefined;
+  //       const videoPath =
+  //         (asset as any)?.path ||
+  //         (asset as any)?.url ||
+  //         clip.mediaId ||
+  //         clip.id;
+  //       void bakeClymatteClip({
+  //         clipId: clip.id,
+  //         videoPath,
+  //       });
+  //     }
+  //   },
+  // },
 
   // ─── Speed & Playback ────────────────────────────────────────────────────────
   {

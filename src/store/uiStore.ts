@@ -37,6 +37,7 @@ import { create } from "zustand";
 import type { MediaAsset } from "@/types";
 import { useTimelineStore } from "@/store/timelineStore";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
+import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 
 interface UIStore {
   selectedClipIds: string[]; // Multi-select support
@@ -52,6 +53,7 @@ interface UIStore {
   showTransferModal: boolean;
   pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
+  drawingMode: boolean;
   overlayDismissNonce: number;
   settingsInitialTab:
     | "appearance"
@@ -104,6 +106,8 @@ interface UIStore {
   toggleNewProjectModal: () => void;
   toggleSettingsModal: () => void;
   toggleTransferModal: () => void;
+  setDrawingMode: (enabled: boolean) => void;
+  toggleDrawingMode: () => void;
   setTransferModal: (open: boolean) => void;
   setPasteAttributesDialogOpen: (open: boolean) => void;
   registerOverlay: (id: string) => void;
@@ -148,6 +152,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showTransferModal: false,
   pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
+  drawingMode: false,
   overlayDismissNonce: 0,
   settingsInitialTab: null,
   expandedKeyframeClipIds: [],
@@ -231,9 +236,17 @@ export const useUIStore = create<UIStore>((set, get) => ({
   },
 
   toggleExportModal: () => {
-    set((state) => ({
-      showExportModal: !state.showExportModal,
-    }));
+    set((state) => {
+      const next = !state.showExportModal;
+      if (next) {
+        const clock = getPlaybackClock();
+        if (clock.state === "playing") {
+          clock.pause();
+        }
+        void hideNativeSurfaceWhenIdle().catch(() => undefined);
+      }
+      return { showExportModal: next };
+    });
   },
 
   toggleNewProjectModal: () => {
@@ -269,6 +282,17 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showTransferModal: open,
     });
   },
+  setDrawingMode: (enabled: boolean) => {
+    if (enabled) void hideNativeSurfaceWhenIdle().catch(() => undefined);
+    set({ drawingMode: enabled });
+  },
+  toggleDrawingMode: () => {
+    set((state) => {
+      const next = !state.drawingMode;
+      if (next) void hideNativeSurfaceWhenIdle().catch(() => undefined);
+      return { drawingMode: next };
+    });
+  },
 
   setPasteAttributesDialogOpen: (open) => {
     set({ pasteAttributesDialogOpen: open });
@@ -299,6 +323,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showTransferModal: false,
       activeCurveEditor: null,
       activeOverlayIds: [],
+  drawingMode: false,
       overlayDismissNonce: state.overlayDismissNonce + 1,
     }));
   },

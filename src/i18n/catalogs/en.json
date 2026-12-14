@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "Create new cover",
   "coverModal.save": "Save",
   "coverModal.savedToast": "Project cover updated",
-  "coverModal.renderFailed": "Could not capture frame from video"
+  "coverModal.renderFailed": "Could not capture frame from video",
+  "drawing.tool.toggle": "Draw on frame",
+  "drawing.tool.pencil": "Pencil",
+  "drawing.tool.eraser": "Eraser",
+  "drawing.tool.colorPicker": "Pick color",
+  "drawing.tool.size": "Size",
+  "drawing.tool.done": "Done"
 }

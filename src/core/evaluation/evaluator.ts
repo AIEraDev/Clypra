@@ -30,6 +30,7 @@ import type {
   EvaluatedVisualLayer,
   EvaluatedMediaLayer,
   EvaluatedTextLayer,
+  EvaluatedDrawingLayer,
   EvaluatedAudioLayer,
   EvaluatedTransition,
   SceneMetadata,
@@ -716,6 +717,30 @@ export function evaluateTimelineScene(
 
       visualLayers.push(textLayer);
 
+      continue;
+    }
+
+    // ── Vector Drawing layers (Release 4) ─────────────────────────────────────
+    if (clip.kind === "drawing") {
+      const drawingLayer: EvaluatedDrawingLayer = {
+        layerId: clip.id,
+        clipId: clip.id,
+        role: clip.role,
+        clipKind: clip.kind,
+        zIndex: i,
+        trackIndex: clip.trackIndex,
+        layerType: "drawing",
+        x: clip.x ?? 0,
+        y: clip.y ?? 0,
+        width: Math.max(1, clip.width || (project?.canvasWidth ?? 1920)),
+        height: Math.max(1, clip.height || (project?.canvasHeight ?? 1080)),
+        rotation: clip.rotation ?? 0,
+        opacity: Math.max(0, Math.min(1, clip.opacity ?? 1)),
+        blendMode: "normal",
+        inTransition: false,
+        strokes: clip.drawingStrokes ?? [],
+      };
+      visualLayers.push(drawingLayer);
       continue;
     }
 

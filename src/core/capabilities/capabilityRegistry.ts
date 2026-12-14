@@ -169,6 +169,18 @@ export const CLIP_CAPABILITY_MATRIX: Record<ClipKind, ClipCapabilities> = {
     text: false,
     duration: true,
   },
+  drawing: {
+    transform: true,
+    opacity: true,
+    effects: false,
+    animation: false,
+    audio: false,
+    masks: false,
+    speed: false,
+    adjust: false,
+    text: false,
+    duration: true,
+  },
   compound: {
     transform: true,
     opacity: true,

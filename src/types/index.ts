@@ -361,6 +361,7 @@ export type ClipKind =
   | "body-effect"
   | "animated-overlay"
   | "smart-overlay"
+  | "drawing"
   | "compound";
 /** Semantic participation of a clip in the compositor. */
 export type ClipRole =
@@ -377,6 +378,7 @@ export type {
   SmartOverlayStyle,
   SmartOverlayPreset,
 } from "./smartOverlay";
+export * from "./drawing";
 
 // ─── Per-clip time remapping ──────────────────────────────────────────────────
 //
@@ -456,6 +458,8 @@ export interface Clip {
   height: number;
   opacity: number;
   rotation: number;
+  /** Vector drawing strokes stored normalized to the frame (kind === "drawing"). */
+  drawingStrokes?: import("./drawing").DrawingStroke[];
 
   // ── Time remapping ─────────────────────────────────────────────────────────
   /**
@@ -690,6 +694,11 @@ export interface StickerClip extends Clip {
   kind: "sticker";
 }
 
+export interface DrawingClip extends Clip {
+  kind: "drawing";
+  drawingStrokes: import("./drawing").DrawingStroke[];
+}
+
 export interface FilterClip extends Clip {
   kind: "filter";
   name: string;
@@ -873,6 +882,8 @@ export interface TimelineTransform {
   height: number;
   opacity: number;
   rotation: number;
+  /** Vector drawing strokes stored normalized to the frame (kind === "drawing"). */
+  drawingStrokes?: import("./drawing").DrawingStroke[];
   aspectRatioLocked?: boolean;
   sourceAspectRatio?: number;
   fitMode?: Clip["fitMode"];

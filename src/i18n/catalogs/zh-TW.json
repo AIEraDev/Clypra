@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "建立新封面",
   "coverModal.save": "儲存",
   "coverModal.savedToast": "專案封面已更新",
-  "coverModal.renderFailed": "無法從影片擷取影格"
+  "coverModal.renderFailed": "無法從影片擷取影格",
+  "drawing.tool.toggle": "在畫面上繪製",
+  "drawing.tool.pencil": "畫筆",
+  "drawing.tool.eraser": "橡皮擦",
+  "drawing.tool.colorPicker": "選擇顏色",
+  "drawing.tool.size": "粗細",
+  "drawing.tool.done": "完成"
 }
