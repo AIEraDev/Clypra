@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "新しいカバーを作成",
   "coverModal.save": "保存",
   "coverModal.savedToast": "プロジェクトのカバーを更新しました",
-  "coverModal.renderFailed": "動画からフレームを取得できませんでした"
+  "coverModal.renderFailed": "動画からフレームを取得できませんでした",
+  "drawing.tool.toggle": "フレームに描画",
+  "drawing.tool.pencil": "ペン",
+  "drawing.tool.eraser": "消しゴム",
+  "drawing.tool.colorPicker": "色を選択",
+  "drawing.tool.size": "サイズ",
+  "drawing.tool.done": "完了"
 }

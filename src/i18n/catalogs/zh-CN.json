@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "新建封面",
   "coverModal.save": "保存",
   "coverModal.savedToast": "项目封面已更新",
-  "coverModal.renderFailed": "无法从视频截取帧"
+  "coverModal.renderFailed": "无法从视频截取帧",
+  "drawing.tool.toggle": "在画面上绘制",
+  "drawing.tool.pencil": "画笔",
+  "drawing.tool.eraser": "橡皮擦",
+  "drawing.tool.colorPicker": "选择颜色",
+  "drawing.tool.size": "粗细",
+  "drawing.tool.done": "完成"
 }

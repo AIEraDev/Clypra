@@ -10,9 +10,14 @@
  */
 
 import type {
+  EvaluatedDrawingLayer,
   EvaluatedMediaLayer,
   EvaluatedScene,
 } from "@/core/evaluation/types";
+import {
+  hashDrawingStrokes,
+  renderDrawingStrokesToCanvas,
+} from "@/core/drawing/drawingGeometry";
 import { drawCanvasBackground } from "@/core/render/canvasBackground";
 import { SmartOverlayRenderer } from "@/features/smart-overlays/renderer/SmartOverlayRenderer";
 import type { SmartOverlayClip } from "@/types/smartOverlay";
@@ -356,7 +361,7 @@ export class NativeRasterBridge {
     // Keep those pixels intact and let native own only final composition; the
     // native SDF path remains a compatibility fallback for frames that cannot
     // be rasterized in the WebView.
-    const [text, background, animatedStickers, images] = await Promise.all([
+    const [text, background, animatedStickers, images, drawings] = await Promise.all([
       hasVisualLayers
         ? this.rasterizeText(
             scene,
@@ -383,8 +388,11 @@ export class NativeRasterBridge {
             options.nonBlockingImages ?? options.nonBlockingText ?? false,
           )
         : Promise.resolve([]),
+      hasVisualLayers
+        ? this.rasterizeDrawings(scene, options.rasterScale)
+        : Promise.resolve([]),
     ]);
-    return [...background, ...text, ...animatedStickers, ...images];
+    return [...background, ...text, ...animatedStickers, ...images, ...drawings];
   }
 
   /**
@@ -506,6 +514,85 @@ export class NativeRasterBridge {
     };
     await this.register(asset);
     return [snapshot(asset)];
+  }
+
+  /**
+   * Rasterize normalized vector drawing layers at the requested output scale
+   * using the shared `renderDrawingStrokesToCanvas` geometry renderer.
+   */
+  private async rasterizeDrawings(
+    scene: EvaluatedScene,
+    rasterScale?: number,
+  ): Promise<NativeRasterLayerSnapshot[]> {
+    if (!isTauriRuntime() || typeof document === "undefined") return [];
+    const drawingLayers = (scene.visualLayers ?? []).filter(
+      (layer): layer is EvaluatedDrawingLayer =>
+        layer.layerType === "drawing" &&
+        layer.opacity > 0 &&
+        layer.strokes.length > 0,
+    );
+    if (drawingLayers.length === 0) return [];
+
+    const scale =
+      typeof rasterScale === "number" && Number.isFinite(rasterScale) && rasterScale > 0
+        ? rasterScale
+        : 1;
+
+    const results: NativeRasterLayerSnapshot[] = [];
+    for (const layer of drawingLayers) {
+      const displayW = Math.max(1, layer.width || scene.metadata?.canvasWidth || 1920);
+      const displayH = Math.max(1, layer.height || scene.metadata?.canvasHeight || 1080);
+      const rasterW = Math.max(1, Math.round(displayW * scale));
+      const rasterH = Math.max(1, Math.round(displayH * scale));
+      const hash = hashDrawingStrokes(layer.strokes);
+      const assetId = `native-drawing:${layer.layerId}:${rasterW}x${rasterH}:${hash}`;
+      const existing = this.assetsById.get(assetId);
+      if (existing) {
+        const updated: UploadableNativeRaster = {
+          ...existing,
+          layerId: layer.layerId,
+          ...(rasterW !== displayW ? { displayWidth: displayW } : { displayWidth: undefined }),
+          ...(rasterH !== displayH ? { displayHeight: displayH } : { displayHeight: undefined }),
+          x: layer.x,
+          y: layer.y,
+          rotation: layer.rotation,
+          opacity: layer.opacity,
+          zIndex: layer.zIndex,
+        };
+        await this.register(updated);
+        results.push(snapshot(updated));
+        continue;
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = rasterW;
+      canvas.height = rasterH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.clearRect(0, 0, rasterW, rasterH);
+      renderDrawingStrokesToCanvas(ctx, layer.strokes, rasterW, rasterH, 1);
+
+      const rgba = ctx.getImageData(0, 0, rasterW, rasterH).data;
+      const asset: UploadableNativeRaster = {
+        layerId: layer.layerId,
+        assetId,
+        rgba,
+        width: rasterW,
+        height: rasterH,
+        ...(rasterW !== displayW ? { displayWidth: displayW } : {}),
+        ...(rasterH !== displayH ? { displayHeight: displayH } : {}),
+        x: layer.x,
+        y: layer.y,
+        rotation: layer.rotation,
+        opacity: layer.opacity,
+        zIndex: layer.zIndex,
+        blendMode: "normal",
+        isText: false,
+      };
+      await this.register(asset);
+      results.push(snapshot(asset));
+    }
+    return results;
   }
 
   /** Re-upload request assets after native device/cache recovery. */

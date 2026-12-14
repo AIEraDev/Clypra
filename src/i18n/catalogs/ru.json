@@ -902,5 +902,11 @@
   "coverModal.createNewCover": "Создать обложку",
   "coverModal.save": "Сохранить",
   "coverModal.savedToast": "Обложка проекта обновлена",
-  "coverModal.renderFailed": "Не удалось захватить кадр из видео"
+  "coverModal.renderFailed": "Не удалось захватить кадр из видео",
+  "drawing.tool.toggle": "Рисовать на кадре",
+  "drawing.tool.pencil": "Карандаш",
+  "drawing.tool.eraser": "Ластик",
+  "drawing.tool.colorPicker": "Выбрать цвет",
+  "drawing.tool.size": "Размер",
+  "drawing.tool.done": "Готово"
 }

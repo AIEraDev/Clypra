@@ -39,7 +39,7 @@ interface BaseVisualLayer {
   readonly trackIndex?: number;
 
   /** Layer type discriminator */
-  readonly layerType: "media" | "text";
+  readonly layerType: "media" | "text" | "drawing";
 
   // ─── Transform ────────────────────────────────────────────────────────────
 
@@ -326,11 +326,21 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly customization?: any;
 }
 
+export interface EvaluatedDrawingLayer extends BaseVisualLayer {
+  readonly layerType: "drawing";
+
+  /** Vector strokes stored normalized to the frame [0..1] */
+  readonly strokes: readonly import("@/types/drawing").DrawingStroke[];
+}
+
 /**
  * Union type for all visual layers.
- * Renderer uses this to handle both media and text uniformly.
+ * Renderer uses this to handle media, text, and vector drawings uniformly.
  */
-export type EvaluatedVisualLayer = EvaluatedMediaLayer | EvaluatedTextLayer;
+export type EvaluatedVisualLayer =
+  | EvaluatedMediaLayer
+  | EvaluatedTextLayer
+  | EvaluatedDrawingLayer;
 
 /**
  * Evaluated audio layer at a specific time.

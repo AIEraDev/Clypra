@@ -406,7 +406,7 @@ export function resolveTrackTypeForClip(
 
   // 2. Direct clip.kind
   if (clip.kind === "text" || clip.kind === "text-template") return "text";
-  if (clip.kind === "sticker") return "sticker";
+  if (clip.kind === "sticker" || clip.kind === "drawing") return "sticker";
   if (clip.kind === "filter") return "filter";
   if (clip.kind === "video-effect") return "video-effect";
   if (clip.kind === "body-effect") return "body-effect";

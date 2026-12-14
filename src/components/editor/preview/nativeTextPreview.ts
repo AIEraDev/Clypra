@@ -2,6 +2,7 @@ import type {
   EvaluatedScene,
   EvaluatedTextLayer,
   EvaluatedMediaLayer,
+  EvaluatedDrawingLayer,
 } from "@/core/evaluation/types";
 import {
   resolveTextTemplateArtifact,
@@ -18,6 +19,7 @@ import {
   normalizeFontSize,
 } from "@/lib/utils/fixedSizing";
 import { rasterizeTextLayer } from "@/core/render/textRasterizer";
+import { renderDrawingLayerToCanvas } from "@/core/drawing/drawingGeometry";
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
 import {
@@ -303,6 +305,10 @@ export async function paintTextLayersToCanvas(
         Boolean(layer.stickerFormat) ||
         Boolean(layer.stickerSourceId)),
   );
+  const drawingLayers = scene.visualLayers.filter(
+    (layer): layer is EvaluatedDrawingLayer =>
+      layer.layerType === "drawing" && layer.opacity > 0,
+  );
 
   const activeLayerIds = new Set(textLayers.map((layer) => layer.layerId));
   for (const layerId of browserTextAssetByLayerId.keys()) {
@@ -434,12 +440,26 @@ export async function paintTextLayersToCanvas(
 
   if (options.shouldPaint && !options.shouldPaint()) return;
 
-  const allVisibleLayers = [...textLayers, ...mediaLayers].sort(
+  const allVisibleLayers = [...textLayers, ...mediaLayers, ...drawingLayers].sort(
     (a, b) => a.zIndex - b.zIndex,
   );
 
   for (const layer of allVisibleLayers) {
     if (options.shouldPaint && !options.shouldPaint()) return;
+
+    if (layer.layerType === "drawing") {
+      renderDrawingLayerToCanvas(
+        ctx,
+        layer.strokes,
+        layer.x,
+        layer.y,
+        layer.width,
+        layer.height,
+        layer.rotation,
+        layer.opacity,
+      );
+      continue;
+    }
 
     if (layer.layerType === "text") {
       const asset = textResultsByLayerId.get(layer.layerId);

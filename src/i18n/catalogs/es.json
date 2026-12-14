@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "Crear nueva portada",
   "coverModal.save": "Guardar",
   "coverModal.savedToast": "Portada del proyecto actualizada",
-  "coverModal.renderFailed": "No se pudo capturar el fotograma del video"
+  "coverModal.renderFailed": "No se pudo capturar el fotograma del video",
+  "drawing.tool.toggle": "Dibujar en el fotograma",
+  "drawing.tool.pencil": "Lápiz",
+  "drawing.tool.eraser": "Borrador",
+  "drawing.tool.colorPicker": "Elegir color",
+  "drawing.tool.size": "Tamaño",
+  "drawing.tool.done": "Listo"
 }

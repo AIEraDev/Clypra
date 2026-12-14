@@ -898,5 +898,11 @@
   "coverModal.createNewCover": "Neues Cover erstellen",
   "coverModal.save": "Speichern",
   "coverModal.savedToast": "Projekt-Cover aktualisiert",
-  "coverModal.renderFailed": "Frame konnte nicht aus dem Video erfasst werden"
+  "coverModal.renderFailed": "Frame konnte nicht aus dem Video erfasst werden",
+  "drawing.tool.toggle": "Auf Frame zeichnen",
+  "drawing.tool.pencil": "Stift",
+  "drawing.tool.eraser": "Radiergummi",
+  "drawing.tool.colorPicker": "Farbe wählen",
+  "drawing.tool.size": "Größe",
+  "drawing.tool.done": "Fertig"
 }

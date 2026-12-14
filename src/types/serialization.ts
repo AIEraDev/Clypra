@@ -578,7 +578,8 @@ export function fromRustClip(rust: RustClip): Clip {
     kind !== "video-effect" &&
     kind !== "body-effect" &&
     kind !== "animated-overlay" &&
-    kind !== "smart-overlay";
+    kind !== "smart-overlay" &&
+    kind !== "drawing";
   const clip = {
     ...baseClip,
     ...rust,
