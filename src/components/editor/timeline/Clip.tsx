@@ -193,12 +193,13 @@ const ClipInner: React.FC<ClipProps> = ({
   const width = right - left;
   const hasAudio = clipHasAudio(clip, mediaAsset);
   const isVideo = clip.kind === "video" || mediaAsset?.type === "video";
-  // Video/image clips use floating pill badges over the filmstrip so the strip
-  // gets the full track height (minus the 16px audio lane).
+  // Video/image clips have a dedicated 16px header bar above the filmstrip
+  // (CapCut style) so metadata badges never cover the filmstrip tiles.
+  const clipHeaderHeightPx = 16;
   const clipAudioRowHeightPx = isVideo ? 16 : hasAudio ? 16 : 0;
   const clipFilmstripHeightPx = Math.max(
     1,
-    trackHeightPx - clipAudioRowHeightPx,
+    trackHeightPx - clipHeaderHeightPx - clipAudioRowHeightPx,
   );
   // Scale trim handle hit targets on narrow clips so the center remains draggable.
   const isMicroClip = width < 28;
@@ -1326,19 +1327,22 @@ const ClipInner: React.FC<ClipProps> = ({
           </div>
         ) : (
           <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
-            {/* Floating pill metadata overlay (consistent with audio clips; maximizes filmstrip height) */}
-            <div className="pointer-events-none absolute top-1 left-1.5 z-30 flex max-w-[calc(100%-12px)] items-center gap-1 select-none">
+            {/* Dedicated top header bar (sits above filmstrip, never overlaps tiles) */}
+            <div
+              data-testid="clip-header-bar"
+              className="pointer-events-none flex h-4 shrink-0 items-center gap-1 px-1.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
+            >
               {hasCustomSpeed && (
                 <span
                   data-testid="clip-speed-badge"
-                  className="shrink-0 flex items-center gap-1 rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-0.5 text-[9px] font-semibold text-timeline-clip-text border border-clypra-clip-metadata-border shadow-xs backdrop-blur-xs"
+                  className="shrink-0 flex items-center gap-1 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-px text-[9px] font-semibold text-timeline-clip-text border border-clypra-clip-metadata-border"
                 >
                   <Gauge className="w-2.5 h-2.5 text-accent-soft" />
                   <span>{clipSpeedLabel}</span>
                 </span>
               )}
 
-              <span className="min-w-0 truncate rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.01em] text-timeline-clip-text border border-clypra-clip-metadata-border shadow-xs backdrop-blur-xs">
+              <span className="min-w-0 truncate rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-px text-[9px] font-semibold tracking-[0.01em] text-timeline-clip-text">
                 {mediaAsset?.name || "Clip"}
               </span>
               {mediaAsset?.isMissing && (
@@ -1350,7 +1354,7 @@ const ClipInner: React.FC<ClipProps> = ({
                   Offline
                 </span>
               )}
-              <span className="shrink-0 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-0.5 text-[8px] font-medium text-timeline-clip-duration border border-clypra-clip-metadata-border backdrop-blur-xs">
+              <span className="shrink-0 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-px text-[8px] font-medium text-timeline-clip-duration">
                 {formatDuration(clip.duration)}
               </span>
               {hasKeyframes && (
