@@ -9,6 +9,7 @@ import {
   Smartphone,
   ChevronDown,
   Video as VideoIcon,
+  User,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { useProjectStore } from "@/store/projectStore";
@@ -41,6 +42,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const closeProject = useProjectStore((s) => s.closeProject);
   const toggleSettingsModal = useUIStore((s) => s.toggleSettingsModal);
   const toggleTransferModal = useUIStore((s) => s.toggleTransferModal);
+  const toggleAccountModal = useUIStore((s) => s.toggleAccountModal);
   const registerOverlay = useUIStore((s) => s.registerOverlay);
   const unregisterOverlay = useUIStore((s) => s.unregisterOverlay);
   const sidebarCollapsed = useSettingsStore((s) => s.sidebarCollapsed);
@@ -59,6 +61,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   } | null>(null);
   const showSettingsModal = useUIStore((s) => s.showSettingsModal);
   const showTransferModal = useUIStore((s) => s.showTransferModal);
+  const showAccountModal = useUIStore((s) => s.showAccountModal);
   const exportButtonGroupRef = useRef<HTMLDivElement>(null);
   const exportMenuPanelRef = useRef<HTMLDivElement>(null);
 
@@ -118,7 +121,8 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const hasOpenTopBarOverlay = Boolean(
     hasLocalTopBarOverlay ||
     showSettingsModal ||
-    showTransferModal,
+    showTransferModal ||
+    showAccountModal,
   );
 
   useEffect(() => {
@@ -267,6 +271,23 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             }
           >
             <Smartphone className="w-3.5 h-3.5" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleAccountModal}
+            title={t("account.modal.title")}
+            aria-label={t("account.modal.title")}
+            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            style={
+              {
+                WebkitAppRegion: "no-drag",
+                cursor: "pointer",
+              } as React.CSSProperties
+            }
+          >
+            <User className="w-3.5 h-3.5" />
           </Button>
 
           <Button
