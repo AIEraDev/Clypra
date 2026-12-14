@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Maximize2, Zap } from "lucide-react";
+import { ArrowLeftRight, Maximize2, Pencil, Repeat, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ToolbarUndoIcon,
@@ -27,6 +27,8 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { useProjectStore } from "@/store/projectStore";
+import { useUIStore } from "@/store/uiStore";
+import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import { DEFAULT_SRP_CONFIG, SpatialTier } from "@/lib/renderEngine/types";
 import {
   clampTimelineZoom,
@@ -77,6 +79,15 @@ const TimelineToolbarComponent: React.FC = () => {
   const historyState = useHistoryStore((s) => s.state);
   const undo = useHistoryStore((s) => s.undo);
   const redo = useHistoryStore((s) => s.redo);
+
+  const drawingMode = useUIStore((s) => s.drawingMode);
+  const toggleDrawingMode = useUIStore((s) => s.toggleDrawingMode);
+  const programInPoint = useUIStore((s) => s.programInPoint);
+  const programOutPoint = useUIStore((s) => s.programOutPoint);
+  const programLoopEnabled = useUIStore((s) => s.programLoopEnabled);
+  const markProgramIn = useUIStore((s) => s.markProgramIn);
+  const markProgramOut = useUIStore((s) => s.markProgramOut);
+  const setProgramLoopEnabled = useUIStore((s) => s.setProgramLoopEnabled);
 
   const proxyEditingEnabled = useSettingsStore((s) => s.proxyEditingEnabled);
   const {
@@ -538,6 +549,84 @@ const TimelineToolbarComponent: React.FC = () => {
               </>
             )}
           </div>
+
+          <div className="flex items-center gap-0.5 border-r border-border-default/60 pr-2 mr-1">
+            <Tool label={t("preview.transport.markIn")}>
+              <button
+                type="button"
+                onClick={() => markProgramIn(getPlaybackClock().time)}
+                disabled={!hasTimelineContent}
+                aria-label={t("preview.transport.markIn")}
+                className="px-1.5 h-6 rounded text-[10px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                {t("preview.transport.inShort")}
+              </button>
+            </Tool>
+            <Tool label={t("preview.transport.markOut")}>
+              <button
+                type="button"
+                onClick={() => markProgramOut(getPlaybackClock().time)}
+                disabled={!hasTimelineContent}
+                aria-label={t("preview.transport.markOut")}
+                className="px-1.5 h-6 rounded text-[10px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                {t("preview.transport.outShort")}
+              </button>
+            </Tool>
+            <Tool label={t("preview.transport.loopRegion")}>
+              <button
+                type="button"
+                onClick={() => setProgramLoopEnabled(!programLoopEnabled)}
+                disabled={
+                  !hasTimelineContent ||
+                  programInPoint == null ||
+                  programOutPoint == null ||
+                  programOutPoint <= programInPoint
+                }
+                aria-label={t("preview.transport.loopRegion")}
+                aria-pressed={programLoopEnabled}
+                className={`p-1.5 rounded transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer ${
+                  programLoopEnabled
+                    ? "bg-accent-primary text-white"
+                    : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
+                }`}
+              >
+                <Repeat className="w-3.5 h-3.5" />
+              </button>
+            </Tool>
+            {(programInPoint != null || programOutPoint != null) && (
+              <Tool label={t("preview.transport.clearMarks")}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    markProgramIn(null);
+                    markProgramOut(null);
+                    setProgramLoopEnabled(false);
+                  }}
+                  aria-label={t("preview.transport.clearMarks")}
+                  className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </Tool>
+            )}
+          </div>
+
+          <Tool label={t("drawing.tool.toggle")}>
+            <button
+              type="button"
+              data-testid="preview-draw-toggle"
+              onClick={toggleDrawingMode}
+              disabled={!hasTimelineContent}
+              aria-pressed={drawingMode}
+              aria-label={t("drawing.tool.toggle")}
+              className={`flex justify-center items-center py-1 px-2 ${toolButton} rounded-(--ds-radius-sm) ${
+                drawingMode ? "bg-accent-primary text-white" : ""
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          </Tool>
 
           <VoiceoverRecorderButton />
 

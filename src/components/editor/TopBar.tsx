@@ -18,6 +18,7 @@ import { platform } from "@/core/platform";
 import { isMacOSPlatform } from "@/lib/platform/windowPlatform";
 import { LayoutPresetMenu } from "./layout/LayoutPresetMenu";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
+import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import {
   forceRepaintNativeProgramPreview,
   wakeNativeProgramPreviewRenderLoop,
@@ -60,6 +61,15 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const showTransferModal = useUIStore((s) => s.showTransferModal);
   const exportButtonGroupRef = useRef<HTMLDivElement>(null);
   const exportMenuPanelRef = useRef<HTMLDivElement>(null);
+
+  const openExportDialog = useCallback(() => {
+    const clock = getPlaybackClock();
+    if (clock.state === "playing") {
+      clock.pause();
+    }
+    void hideNativeSurfaceWhenIdle().catch(() => undefined);
+    setShowExportDialog(true);
+  }, []);
 
   const openExportMenu = useCallback(() => {
     if (exportButtonGroupRef.current) {
@@ -285,7 +295,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => setShowExportDialog(true)}
+                onClick={openExportDialog}
                 className="text-xs h-6 px-2.5 rounded-none bg-accent-primary hover:bg-accent-primary/90 text-white font-medium"
                 style={
                   {
@@ -342,7 +352,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                     type="button"
                     onClick={() => {
                       closeExportMenu();
-                      setShowExportDialog(true);
+                      openExportDialog();
                     }}
                     className="w-full flex items-start gap-2.5 p-2 rounded-lg text-left text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
                   >
