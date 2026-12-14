@@ -255,7 +255,7 @@ test.describe("Property Panels: Locked Tabs Integrity Suite", () => {
 
     const speedStandard = panel.getByRole("button", { name: /^Standard$/i });
     const speedCurve = panel.getByRole("button", { name: /^Curve$/i });
-    const speedVelocity = panel.getByRole("button", { name: /^Velocity effects$/i });
+    const speedVelocity = panel.getByRole("button", { name: /^Velocity$/i });
 
     await expect(speedStandard).toBeVisible();
     await expect(speedCurve).toBeVisible();
