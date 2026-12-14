@@ -120,6 +120,7 @@ impl NativeAudioMixer {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn install_pitch_cache(&mut self, tempo_milli: u32, values: HashMap<String, Arc<[f32]>>) {
         self.pitch_cache = values
             .into_iter()
@@ -133,6 +134,10 @@ impl NativeAudioMixer {
                 )
             })
             .collect();
+    }
+
+    pub(crate) fn install_pitch_cache_entries(&mut self, values: HashMap<String, PitchCache>) {
+        self.pitch_cache = values;
     }
 
     pub(crate) fn clear_pitch_cache(&mut self) {
@@ -476,12 +481,14 @@ pub(crate) fn sample_at_with_cache(
     };
     let interpolate_channel =
         |position: f64, channel: usize| interpolate(&clip.samples, position, channel);
+    let effective_speed =
+        (playback_speed.clamp(0.1, 4.0) as f64) * (clip.clip_speed.max(0.001) as f64);
     let pitch_preserved_channel = |source_channel: usize| {
-        // Granular overlap-add time stretch: grain centers advance at transport
-        // speed while samples inside each grain remain at their native rate.
-        // That keeps perceived pitch stable without allocating or locking in the
-        // real-time mixer callback.
-        let speed = playback_speed.clamp(0.1, 4.0) as f64;
+        // Granular overlap-add time stretch: grain centers advance at the
+        // combined transport + clip speed while samples inside each grain
+        // remain at their native rate. That keeps perceived pitch stable
+        // without allocating or locking in the real-time mixer callback.
+        let speed = effective_speed;
         let synthesis_position = source_position / speed;
         let grain_size = ((clip_sample_rate as f64 * 0.04).round() as i64).max(64);
         let hop = (grain_size / 4).max(1);
@@ -508,19 +515,19 @@ pub(crate) fn sample_at_with_cache(
             None
         }
     };
-    let cache_matches_speed = pitch_cache.is_some_and(|cache| {
-        cache.tempo_milli == (playback_speed.clamp(0.1, 4.0) * 1_000.0).round() as u32
-    });
+    let expected_tempo_milli = (effective_speed * 1_000.0).round() as u32;
+    let cache_matches_speed =
+        pitch_cache.is_some_and(|cache| cache.tempo_milli == expected_tempo_milli);
     let sample_channel = |source_channel: usize| {
-        if clip.preserve_pitch && (playback_speed - 1.0).abs() > 0.001 {
+        if clip.preserve_pitch && (effective_speed - 1.0).abs() > 0.001 {
             if cache_matches_speed {
-                // WSOLA output is indexed in wall-clock time. The timeline is
-                // already moving at `playback_speed`, so divide back to obtain
-                // the prepared output position.
+                // WSOLA output is indexed in wall-clock time. `source_position`
+                // already includes both `playback_speed` and `clip_speed`, so
+                // divide by `effective_speed` to obtain the prepared position.
                 let cache = pitch_cache.expect("cache_matches_speed requires a cache");
                 return interpolate(
                     &cache.samples,
-                    source_position / playback_speed.clamp(0.1, 4.0) as f64,
+                    source_position / effective_speed,
                     source_channel,
                 );
             }

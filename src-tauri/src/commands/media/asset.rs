@@ -1,7 +1,50 @@
 use base64::Engine;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use super::path::normalize_file_path;
 
 const PREVIEW_CACHE_VERSION: &str = "v5";
+
+static PREVIEW_PROXY_LOCKS: OnceLock<tokio::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
+    OnceLock::new();
+static PREVIEW_TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+async fn acquire_preview_proxy_lock(output_path: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    let map = PREVIEW_PROXY_LOCKS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().await;
+    Arc::clone(
+        guard
+            .entry(output_path.to_path_buf())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+    )
+}
+
+pub(crate) fn is_valid_cached_preview_codec(cached_vcodec: Option<&str>) -> bool {
+    cached_vcodec.is_some() && is_browser_playable_video(cached_vcodec, "mp4")
+}
+
+fn finalize_temp_preview(temp_path: &Path, output_path: &Path) -> bool {
+    if !temp_path.exists() {
+        return false;
+    }
+    let len = std::fs::metadata(temp_path).map(|m| m.len()).unwrap_or(0);
+    if len <= 1024 {
+        let _ = std::fs::remove_file(temp_path);
+        return false;
+    }
+    if std::fs::rename(temp_path, output_path).is_ok() {
+        return true;
+    }
+    // Windows/cross-FS fallback: remove existing target and retry rename.
+    let _ = std::fs::remove_file(output_path);
+    if std::fs::rename(temp_path, output_path).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(temp_path);
+    false
+}
 
 #[tauri::command]
 pub async fn extract_poster_frame(path: String, time: f64) -> Result<String, String> {
@@ -336,17 +379,23 @@ pub async fn get_or_create_preview_video(
     );
     let out_str = output_path.to_string_lossy().to_string();
 
+    // Single-flight per output path: prevent concurrent FFmpeg processes from
+    // racing on the same proxy file and leaving a truncated moov-less MP4.
+    let proxy_lock = acquire_preview_proxy_lock(&output_path).await;
+    let _proxy_guard = proxy_lock.lock().await;
+
     if !force && output_path.exists() {
         if let Ok(m) = std::fs::metadata(&output_path) {
             if m.len() > 1024 {
-                // Defensive verification: verify the cached file's video stream is actually browser-playable on this OS.
+                // Defensive verification: a corrupt/half-written MP4 yields None from
+                // ffprobe, so cached_vcodec must be Some(...) to count as a valid hit.
                 let cached_vcodec = probe_video_codec(&out_str).await;
-                if is_browser_playable_video(cached_vcodec.as_deref(), "mp4") {
+                if is_valid_cached_preview_codec(cached_vcodec.as_deref()) {
                     cache_mgr.record_hit();
                     return Ok(out_str);
                 } else {
                     log::warn!(
-                        "🦀 [get_or_create_preview_video] Existing cache {:?} has non-playable video codec {:?}; removing and regenerating",
+                        "🦀 [get_or_create_preview_video] Existing cache {:?} is unreadable or non-playable (codec {:?}); removing and regenerating",
                         output_path, cached_vcodec
                     );
                     let _ = std::fs::remove_file(&output_path);
@@ -358,6 +407,9 @@ pub async fn get_or_create_preview_video(
     }
     cache_mgr.record_miss();
 
+    let temp_seq = PREVIEW_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp_path = output_path.with_extension(format!("tmp.{}.{}.mp4", std::process::id(), temp_seq));
+    let temp_str = temp_path.to_string_lossy().to_string();
     let is_hevc = matches!(codec_ref, Some("hevc" | "hvc1"));
 
     if !force && can_stream_copy_video(codec_ref) {
@@ -367,7 +419,7 @@ pub async fn get_or_create_preview_video(
             if is_hevc {
                 stage1_args.extend(["-tag:v", "hvc1"]);
             }
-            stage1_args.extend(["-movflags", "+faststart", &out_str]);
+            stage1_args.extend(["-movflags", "+faststart", &temp_str]);
 
             let stage1_status = crate::commands::binary_resolver::create_async_command("ffmpeg")
                 .args(&stage1_args)
@@ -375,19 +427,16 @@ pub async fn get_or_create_preview_video(
                 .await;
 
             if let Ok(ref output) = stage1_status {
-                if output.status.success() && output_path.exists() {
-                    if let Ok(m) = std::fs::metadata(&output_path) {
-                        if m.len() > 1024 {
-                            log::debug!(
-                                "🦀 [get_or_create_preview_video] Stage 1 (stream copy) succeeded for {}",
-                                path
-                            );
-                            let _ = cache_mgr.prune_if_needed().await;
-                            return Ok(out_str);
-                        }
-                    }
+                if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
+                    log::debug!(
+                        "🦀 [get_or_create_preview_video] Stage 1 (stream copy) succeeded for {}",
+                        path
+                    );
+                    let _ = cache_mgr.prune_if_needed().await;
+                    return Ok(out_str);
                 }
             }
+            let _ = std::fs::remove_file(&temp_path);
         } else {
             log::debug!(
                 "🦀 [get_or_create_preview_video] Audio codec {:?} is not browser playable; skipping Stage 1 stream copy to re-encode audio to AAC in Stage 2",
@@ -402,7 +451,7 @@ pub async fn get_or_create_preview_video(
         if is_hevc {
             stage2_args.extend(["-tag:v", "hvc1"]);
         }
-        stage2_args.extend(["-movflags", "+faststart", &out_str]);
+        stage2_args.extend(["-movflags", "+faststart", &temp_str]);
 
         let stage2_status = crate::commands::binary_resolver::create_async_command("ffmpeg")
             .args(&stage2_args)
@@ -410,16 +459,13 @@ pub async fn get_or_create_preview_video(
             .await;
 
         if let Ok(ref output) = stage2_status {
-            if output.status.success() && output_path.exists() {
-                if let Ok(m) = std::fs::metadata(&output_path) {
-                    if m.len() > 1024 {
-                        log::debug!("🦀 [get_or_create_preview_video] Stage 2 (video copy + aac) succeeded for {}", path);
-                        let _ = cache_mgr.prune_if_needed().await;
-                        return Ok(out_str);
-                    }
-                }
+            if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
+                log::debug!("🦀 [get_or_create_preview_video] Stage 2 (video copy + aac) succeeded for {}", path);
+                let _ = cache_mgr.prune_if_needed().await;
+                return Ok(out_str);
             }
         }
+        let _ = std::fs::remove_file(&temp_path);
     } else {
         log::debug!(
             "🦀 [get_or_create_preview_video] Video codec {:?} cannot be stream copied for browser preview (force={}); jumping to Stage 3 transcode for {}",
@@ -448,24 +494,32 @@ pub async fn get_or_create_preview_video(
             "-sn",
             "-movflags",
             "+faststart",
-            &out_str,
+            &temp_str,
         ])
         .output()
         .await;
 
     match stage3_status {
         Ok(output) if output.status.success() => {
-            log::debug!(
-                "🦀 [get_or_create_preview_video] Stage 3 (ultrafast proxy) succeeded for {}",
-                path
-            );
-            let _ = cache_mgr.prune_if_needed().await;
-            Ok(out_str)
+            if finalize_temp_preview(&temp_path, &output_path) {
+                log::debug!(
+                    "🦀 [get_or_create_preview_video] Stage 3 (ultrafast proxy) succeeded for {}",
+                    path
+                );
+                let _ = cache_mgr.prune_if_needed().await;
+                Ok(out_str)
+            } else {
+                Err("FFmpeg preview creation produced an empty or un-renamable file".to_string())
+            }
         }
         Ok(output) => {
+            let _ = std::fs::remove_file(&temp_path);
             let stderr = String::from_utf8_lossy(&output.stderr);
             Err(format!("FFmpeg preview creation failed: {}", stderr))
         }
-        Err(e) => Err(format!("Failed to execute FFmpeg: {}", e)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp_path);
+            Err(format!("Failed to execute FFmpeg: {}", e))
+        }
     }
 }

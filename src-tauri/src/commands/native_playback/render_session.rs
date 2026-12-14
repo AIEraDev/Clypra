@@ -1888,6 +1888,7 @@ impl NativeRenderSession {
                             false,
                         );
                         let ready_after_us = self.ready_after_us.load(Ordering::Acquire);
+                        #[cfg(any(debug_assertions, feature = "devlog"))]
                         crate::diagnostics::dev_log::push_json(
                             crate::diagnostics::dev_log_categories::DevLogCategory::General,
                             crate::diagnostics::dev_log_categories::DevLogLevel::Info,

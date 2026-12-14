@@ -7,10 +7,26 @@ import type { PlaybackState } from "./PlaybackClock";
  * Wraps an HTMLMediaElement (video or audio) to provide a unified
  * PlaybackContext interface. This is the "source monitor" context in NLE terminology.
  */
+export interface SourcePlaybackDelegate {
+  play: () => void;
+  pause: () => void;
+  seek: (time: number) => void;
+  setSpeed: (speed: number) => void;
+  getTime: () => number;
+  getDuration: () => number;
+  getState: () => PlaybackState;
+  getSpeed: () => number;
+  playMarkedRegion: () => void;
+  setInPoint?: (time: number | null) => void;
+  setOutPoint?: (time: number | null) => void;
+  clearMarks?: () => void;
+}
+
 export class SourcePlaybackContext implements PlaybackContext {
   readonly type: PlaybackContextType = "source";
 
   private _mediaElement: HTMLMediaElement | null = null;
+  private _externalDelegate: SourcePlaybackDelegate | null = null;
   private _listeners = new Set<PlaybackContextListener>();
   private _cleanupMediaListeners: (() => void) | null = null;
   private _speed: number = 1;
@@ -78,9 +94,22 @@ export class SourcePlaybackContext implements PlaybackContext {
     this._notifyListeners();
   }
 
+  setExternalDelegate(delegate: SourcePlaybackDelegate | null): void {
+    this._externalDelegate = delegate;
+    this._notifyListeners();
+  }
+
+  notifyExternalState(): void {
+    this._notifyListeners();
+  }
+
   // ─── Transport Control ─────────────────────────────────────────────────
 
   play(): void {
+    if (this._externalDelegate) {
+      this._externalDelegate.play();
+      return;
+    }
     if (!this._mediaElement) return;
 
     if (this._outPoint !== null && this.getTime() >= this._outPoint) {
@@ -102,6 +131,10 @@ export class SourcePlaybackContext implements PlaybackContext {
   }
 
   pause(): void {
+    if (this._externalDelegate) {
+      this._externalDelegate.pause();
+      return;
+    }
     if (!this._mediaElement) return;
     this._mediaElement.pause();
     this._stopOutPointCheck();
@@ -114,6 +147,10 @@ export class SourcePlaybackContext implements PlaybackContext {
   }
 
   seek(time: number): void {
+    if (this._externalDelegate) {
+      this._externalDelegate.seek(time);
+      return;
+    }
     if (!this._mediaElement) return;
     const dur = this._mediaElement.duration || 0;
     this._mediaElement.currentTime = Math.max(0, Math.min(time, dur));
@@ -121,6 +158,12 @@ export class SourcePlaybackContext implements PlaybackContext {
   }
 
   setSpeed(speed: number): void {
+    if (this._externalDelegate) {
+      this._speed = Math.max(0.1, Math.min(4, speed));
+      this._externalDelegate.setSpeed(this._speed);
+      this._notifyListeners();
+      return;
+    }
     this._speed = Math.max(0.1, Math.min(4, speed));
     if (this._mediaElement) {
       this._mediaElement.playbackRate = this._speed;
@@ -131,11 +174,17 @@ export class SourcePlaybackContext implements PlaybackContext {
   // ─── State Queries ───────────────────────────────────────────────────────
 
   getTime(): number {
+    if (this._externalDelegate) {
+      return this._externalDelegate.getTime();
+    }
     const time = this._mediaElement?.currentTime ?? 0;
     return Number.isFinite(time) && time >= 0 ? time : 0;
   }
 
   getDuration(): number {
+    if (this._externalDelegate) {
+      return this._externalDelegate.getDuration();
+    }
     const duration = this._mediaElement?.duration ?? 0;
     return Number.isFinite(duration) && duration > 0 ? duration : 0;
   }
@@ -146,12 +195,18 @@ export class SourcePlaybackContext implements PlaybackContext {
    * Reporting "stopped" instead of "paused" is the correct NLE behavior.
    */
   getState(): PlaybackState {
+    if (this._externalDelegate) {
+      return this._externalDelegate.getState();
+    }
     if (!this._mediaElement) return "stopped";
     if (this._mediaElement.ended) return "stopped";
     return this._mediaElement.paused ? "paused" : "playing";
   }
 
   getSpeed(): number {
+    if (this._externalDelegate) {
+      return this._externalDelegate.getSpeed();
+    }
     return this._speed;
   }
 
@@ -188,6 +243,10 @@ export class SourcePlaybackContext implements PlaybackContext {
   }
 
   playMarkedRegion(): void {
+    if (this._externalDelegate) {
+      this._externalDelegate.playMarkedRegion();
+      return;
+    }
     if (this._inPoint === null || this._outPoint === null) return;
     this.seek(this._inPoint);
     this.play();
@@ -244,6 +303,7 @@ export class SourcePlaybackContext implements PlaybackContext {
       this._cleanupMediaListeners = null;
     }
     this._mediaElement = null;
+    this._externalDelegate = null;
     this._listeners.clear();
   }
 }

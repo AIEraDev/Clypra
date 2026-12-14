@@ -531,6 +531,73 @@ mod tests {
     }
 
     #[test]
+    fn mixer_uses_prepared_wsola_samples_for_clip_speed_at_unity_transport_speed() {
+        let clip = NativePcmClip {
+            id: "prepared-clip-speed".to_string(),
+            sample_rate: 4,
+            channels: 1,
+            samples: vec![0.1; 8].into(),
+            timeline_start_ticks: 0,
+            duration_ticks: TICKS_PER_SECOND,
+            gain: 1.0,
+            pan: 0.0,
+            fade_in_ticks: 0,
+            fade_out_ticks: 0,
+            fade_in_curve: "linear".to_string(),
+            fade_out_curve: "linear".to_string(),
+            volume_keyframes: Vec::new(),
+            channel_mode: "auto".to_string(),
+            downmix: "auto".to_string(),
+            channel_map: None,
+            preserve_pitch: true,
+            clip_speed: 2.0,
+        };
+        let mut mixer = NativeAudioMixer::default();
+        mixer.install_clip(clip).unwrap();
+        mixer.install_pitch_cache(
+            2_000,
+            HashMap::from([(
+                "prepared-clip-speed".to_string(),
+                Arc::<[f32]>::from(vec![0.8; 4]),
+            )]),
+        );
+
+        let mut output = [0.0_f32; 4];
+        mixer.mix_into(&mut output, 1, 4, 0, 1.0, 1.0);
+        assert_eq!(output, [0.8, 0.8, 0.8, 0.8]);
+    }
+
+    #[test]
+    fn mixer_pitch_preservation_keeps_a_constant_signal_audible_at_clip_speed() {
+        let mut mixer = NativeAudioMixer::default();
+        mixer
+            .install_clip(NativePcmClip {
+                id: "pitch-clip-speed".to_string(),
+                sample_rate: 100,
+                channels: 1,
+                samples: vec![0.75; 200].into(),
+                timeline_start_ticks: 0,
+                duration_ticks: TICKS_PER_SECOND,
+                gain: 1.0,
+                pan: 0.0,
+                fade_in_ticks: 0,
+                fade_out_ticks: 0,
+                fade_in_curve: "linear".to_string(),
+                fade_out_curve: "linear".to_string(),
+                volume_keyframes: Vec::new(),
+                channel_mode: "auto".to_string(),
+                downmix: "auto".to_string(),
+                channel_map: None,
+                preserve_pitch: true,
+                clip_speed: 2.0,
+            })
+            .unwrap();
+        let mut output = [0.0_f32; 20];
+        mixer.mix_into(&mut output, 1, 100, 0, 1.0, 1.0);
+        assert!(output.iter().all(|sample| (*sample - 0.75).abs() < 0.001));
+    }
+
+    #[test]
     fn mixer_is_silent_before_and_after_clip_bounds() {
         let mut mixer = NativeAudioMixer::default();
         mixer

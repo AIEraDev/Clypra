@@ -16,6 +16,8 @@ import { InlineKeyframeLane } from "./InlineKeyframeLane";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useHistoryStore } from "@/store/historyStore";
 import { TimelineTrimCommand } from "@/core/history/commands/TimelineTrimCommand";
+import { followRippleTrim } from "@/lib/timeline/followMainTrack";
+import { resolvePrimaryVideoTrackId } from "@/lib/timeline/trackTypeConfig";
 import { MoveClipCommand } from "@/core/history/commands/MoveClipCommand";
 import { EditingActions } from "@/core/interactions/EditingActions";
 import {
@@ -165,6 +167,8 @@ const ClipInner: React.FC<ClipProps> = ({
     beforeGaps: import("@/types/gap").Gap[];
     /** Timestamp when trim gesture started, for telemetry. */
     trimStartedAtMs: number;
+    /** Set once the gesture has rippled, so other tracks follow on release. */
+    didRipple?: boolean;
   } | null>(null);
   const [isRippleResize, setIsRippleResize] = useState(false);
   const clipRef = useRef<HTMLDivElement>(null);
@@ -581,6 +585,7 @@ const ClipInner: React.FC<ClipProps> = ({
       if (isRippleActive) {
         // RIPPLE MODE: Shift downstream clips
         rippleTrimClip(clipId, isResizing, deltaTime);
+        resizeStart.didRipple = true;
 
         // Update resizeStart to track cumulative changes
         resizeStartRef.current = {
@@ -755,14 +760,27 @@ const ClipInner: React.FC<ClipProps> = ({
         beforeClip.trimIn !== afterClip.trimIn ||
         beforeClip.trimOut !== afterClip.trimOut;
       if (clipsChanged) {
+        let { clips: finalClips, gaps: finalGaps } = afterResize;
+        const mainTrackId = resolvePrimaryVideoTrackId(afterResize.tracks, afterResize.mainVideoTrackId);
+        if (initialResizeStart.didRipple && trackId === mainTrackId && beforeClip && afterClip) {
+          ({ clips: finalClips, gaps: finalGaps } = followRippleTrim({
+            tracks: afterResize.tracks,
+            clips: finalClips,
+            gaps: finalGaps,
+            mainTrackId,
+            before: beforeClip,
+            after: afterClip,
+            side: isResizing,
+          }));
+        }
         useHistoryStore
           .getState()
           .execute(
             new TimelineTrimCommand(
               initialResizeStart.beforeClips,
-              afterResize.clips,
+              finalClips,
               initialResizeStart.beforeGaps,
-              afterResize.gaps,
+              finalGaps,
             ),
           );
         // Record trim telemetry — count affected clips as the number that

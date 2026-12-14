@@ -3,6 +3,7 @@ import { generateCommandId } from "../Command";
 import type { Clip, Track } from "@/types";
 import type { Gap } from "@/types/gap";
 import { shouldAutoPruneTrack, resolvePrimaryVideoTrackId } from "@/lib/timeline/trackTypeConfig";
+import { followMainTrack, removedBefore } from "@/lib/timeline/followMainTrack";
 
 interface TimelineState {
   tracks: Track[];
@@ -58,6 +59,7 @@ class RestoreTimelineSnapshotCommand implements Command {
 
 /**
  * Removes one or more clips and closes only their occupied time on each track.
+ * Removing from the main video track also moves the other tracks with it.
  * Calculating one shift per survivor avoids the repeated/double shifts produced
  * by executing one ripple command per selected clip.
  */
@@ -102,7 +104,42 @@ export class RippleDeleteRangeCommand implements Command {
           : cloneClipSnapshot(clip);
       });
 
-    const occupiedTrackIds = new Set(clips.map((clip) => clip.trackId));
+    let nextClips = clips;
+    let nextGaps = state.gaps;
+    const mainTrackId = resolvePrimaryVideoTrackId(state.tracks, state.mainVideoTrackId);
+    const removedFromMain = mainTrackId ? deletedByTrack.get(mainTrackId) : undefined;
+    if (mainTrackId && removedFromMain) {
+      // Spans that may close up for a clip at `time`: nothing crosses a protected gap.
+      const spansFor = (trackId: string, time: number) => {
+        const barrier = state.gaps
+          .filter((gap) => gap.trackId === trackId && gap.protected && gap.startTime + gap.duration <= time + 0.0005)
+          .reduce((latest, gap) => Math.max(latest, gap.startTime + gap.duration), 0);
+        return (deletedByTrack.get(trackId) ?? [])
+          .filter((deletedClip) => deletedClip.startTime >= barrier - 0.0005)
+          .map((deletedClip) => ({ start: deletedClip.startTime, end: deletedClip.startTime + deletedClip.duration }));
+      };
+      const followed = followMainTrack({
+        tracks: state.tracks,
+        clips: state.clips.filter((clip) => !actuallyDeleted.has(clip.id)),
+        gaps: state.gaps,
+        mainTrackId,
+        // A union, so a track with its own deletions is not shifted twice.
+        shiftFor: (clip) =>
+          removedBefore(
+            [...spansFor(mainTrackId, clip.startTime), ...spansFor(clip.trackId, clip.startTime)],
+            clip.startTime,
+          ),
+      });
+      const followedStarts = new Map(
+        followed.moved.map(({ id }) => [id, followed.clips.find((clip) => clip.id === id)!.startTime]),
+      );
+      nextClips = clips.map((clip) =>
+        followedStarts.has(clip.id) ? { ...clip, startTime: followedStarts.get(clip.id)! } : clip,
+      );
+      nextGaps = followed.gaps;
+    }
+
+    const occupiedTrackIds = new Set(nextClips.map((clip) => clip.trackId));
     // Keep a track if it still has clips OR if its type is non-prunable (autoPrune: false).
     // This is driven purely by TRACK_TYPE_CONFIG — no hardcoded type strings here.
     const tracks = state.tracks.filter(
@@ -118,8 +155,8 @@ export class RippleDeleteRangeCommand implements Command {
     return {
       ...state,
       tracks,
-      clips,
-      gaps: state.gaps.filter((gap) => !deletedTrackIds.has(gap.trackId)),
+      clips: nextClips,
+      gaps: nextGaps.filter((gap) => !deletedTrackIds.has(gap.trackId)),
       mainVideoTrackId,
       epoch: state.epoch + 1,
     };

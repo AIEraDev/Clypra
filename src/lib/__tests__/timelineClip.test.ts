@@ -21,6 +21,38 @@ describe("timelineClip timing helpers", () => {
       const clip = { trimIn: 5, trimOut: 5 };
       expect(getClipVisibleDuration(clip)).toBe(0);
     });
+
+    it("uses authored clip.duration and speed when present so transport matches sped-up clips", () => {
+      expect(
+        getClipVisibleDuration({
+          trimIn: 0,
+          trimOut: 79.04,
+          duration: 39.52,
+          playbackMapping: { kind: "normal", speed: 2 },
+        }),
+      ).toBeCloseTo(39.52, 5);
+
+      expect(
+        getTimelineContentEnd([
+          {
+            startTime: 0,
+            trimIn: 0,
+            trimOut: 79.04,
+            duration: 39.52,
+            speed: 2,
+          },
+        ]),
+      ).toBeCloseTo(39.52, 5);
+
+      // Partial clip without duration still respects playbackMapping speed
+      expect(
+        getClipVisibleDuration({
+          trimIn: 0,
+          trimOut: 80,
+          playbackMapping: { kind: "normal", speed: 2 },
+        }),
+      ).toBe(40);
+    });
   });
 
   describe("getClipEndTime", () => {
@@ -114,6 +146,60 @@ describe("timelineClip timing helpers", () => {
       expect(normalized.duration).toBe(5);
       expect(normalized.trimIn).toBe(0);
       expect(normalized.trimOut).toBe(5);
+    });
+
+    it("preserves speed-adjusted duration for playbackMapping and legacy speed on reopen", () => {
+      const asset: MediaAsset = {
+        id: "media-speed",
+        name: "clip.mp4",
+        path: "/tmp/clip.mp4",
+        type: "video",
+        duration: 80,
+        size: 1024,
+      };
+      const spedUp: Clip = {
+        id: "clip-2x",
+        trackId: "track-1",
+        mediaId: "media-speed",
+        startTime: 0,
+        duration: 39.52,
+        trimIn: 0,
+        trimOut: 79.04,
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        opacity: 1,
+        rotation: 0,
+        speed: 2,
+        playbackMapping: { kind: "normal", speed: 2 },
+      };
+
+      const normalized = normalizeClipTiming(spedUp, asset);
+      expect(normalized.trimIn).toBe(0);
+      expect(normalized.trimOut).toBe(79.04);
+      expect(normalized.duration).toBeCloseTo(39.52, 5);
+
+      const slowedLegacy: Clip = {
+        ...spedUp,
+        id: "clip-0.5x",
+        duration: 20,
+        trimIn: 0,
+        trimOut: 10,
+        speed: 0.5,
+        playbackMapping: undefined,
+      };
+      expect(normalizeClipTiming(slowedLegacy, asset).duration).toBeCloseTo(20, 5);
+
+      const frozen: Clip = {
+        ...spedUp,
+        id: "clip-freeze",
+        duration: 12,
+        trimIn: 0,
+        trimOut: 10,
+        playbackMapping: { kind: "freeze", atSourceTime: 4 },
+      };
+      expect(normalizeClipTiming(frozen, asset).duration).toBe(12);
     });
 
     it("repairs duration from trimIn/trimOut", () => {

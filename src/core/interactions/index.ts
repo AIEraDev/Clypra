@@ -17,6 +17,11 @@ export {
 export { ViewportController, getViewportController, resetViewportController, type Viewport, type ViewportListener } from "./ViewportController";
 
 export { EditingActions } from "./EditingActions";
+export {
+  isDialogBlockingEditorShortcuts,
+  isNativeDialogOrUnfocused,
+  withNativeDialogGuard,
+} from "./dialogShortcutGuard";
 
 export {
   PreviewInteractionCoordinator,

@@ -681,6 +681,11 @@ export class EditingActions {
     const results: TrimAtPlayheadResult[] = [];
 
     try {
+      const trimmedByTrack = new Map<
+        string,
+        { targetStart: number; shift: number; afterThreshold: number; trimmedIds: Set<string> }
+      >();
+
       for (const clip of candidates) {
         const clipEnd = clip.startTime + clip.duration;
         if (currentTime <= clip.startTime || currentTime >= clipEnd) {
@@ -688,15 +693,39 @@ export class EditingActions {
         }
 
         if (side === "left") {
-          const newStartTime = currentTime;
-          const consumedDuration = newStartTime - clip.startTime;
+          const consumedDuration = currentTime - clip.startTime;
           const newTrimIn = clip.trimIn + consumedDuration;
-          const newDuration = clipEnd - newStartTime;
-          const newProperties = {
-            startTime: newStartTime,
-            trimIn: newTrimIn,
-            duration: newDuration,
-          };
+          const newDuration = clipEnd - currentTime;
+
+          // Close the space left of the cut to the closest earlier clip on this track, or 0.
+          const closestPrevEnd = timelineState.clips
+            .filter(
+              (other) =>
+                other.id !== clip.id &&
+                other.trackId === clip.trackId &&
+                other.startTime + other.duration <= clip.startTime + 1e-6,
+            )
+            .reduce(
+              (maxEnd, other) => Math.max(maxEnd, other.startTime + other.duration),
+              0,
+            );
+          const targetStart = Math.max(0, closestPrevEnd);
+          const shift = Math.max(0, currentTime - targetStart);
+
+          const trackEntry = trimmedByTrack.get(clip.trackId);
+          if (!trackEntry) {
+            trimmedByTrack.set(clip.trackId, {
+              targetStart,
+              shift,
+              afterThreshold: clipEnd,
+              trimmedIds: new Set([clip.id]),
+            });
+          } else {
+            trackEntry.trimmedIds.add(clip.id);
+            trackEntry.targetStart = Math.min(trackEntry.targetStart, targetStart);
+            trackEntry.shift = Math.max(trackEntry.shift, shift);
+            trackEntry.afterThreshold = Math.max(trackEntry.afterThreshold, clipEnd);
+          }
 
           history.execute(
             new UpdateClipCommand(
@@ -706,7 +735,11 @@ export class EditingActions {
                 trimIn: clip.trimIn,
                 duration: clip.duration,
               },
-              newProperties,
+              {
+                startTime: targetStart,
+                trimIn: newTrimIn,
+                duration: newDuration,
+              },
             ),
           );
         } else {
@@ -732,12 +765,54 @@ export class EditingActions {
         results.push({ success: true, clipId: clip.id });
       }
 
+      if (side === "left") {
+        for (const [trackId, info] of trimmedByTrack.entries()) {
+          if (info.shift <= 1e-6) continue;
+          const trailingClips = timelineState.clips
+            .filter(
+              (other) =>
+                other.trackId === trackId &&
+                !info.trimmedIds.has(other.id) &&
+                other.startTime >= info.afterThreshold - 1e-6,
+            )
+            .sort((a, b) => a.startTime - b.startTime);
+
+          for (const trailing of trailingClips) {
+            const nextStart = Math.max(info.targetStart, trailing.startTime - info.shift);
+            if (Math.abs(nextStart - trailing.startTime) <= 1e-6) continue;
+            history.execute(
+              new UpdateClipCommand(
+                trailing.id,
+                { startTime: trailing.startTime },
+                { startTime: nextStart },
+              ),
+            );
+          }
+        }
+      }
+
       if (results.length === 0) {
         history.rollbackTransaction();
         return [];
       }
 
       history.commitTransaction();
+
+      if (side === "left" && trimmedByTrack.size > 0) {
+        for (const trackId of trimmedByTrack.keys()) {
+          useTimelineStore.getState().detectAndSyncGaps(trackId);
+        }
+        const seekTime = Math.min(
+          ...Array.from(trimmedByTrack.values()).map((entry) => entry.targetStart),
+        );
+        const session = getActiveSessionOrNull();
+        if (session?.transportAuthority) {
+          session.transportAuthority.seek(seekTime);
+        } else {
+          getPlaybackClock().seek(seekTime);
+        }
+      }
+
       return results;
     } catch (error) {
       history.rollbackTransaction();

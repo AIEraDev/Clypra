@@ -2,12 +2,18 @@ import React, { useRef } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useClickOutside } from "@/hooks";
+import { useI18n } from "@/i18n";
+
+const DEFAULT_PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const defaultFormatSpeed = (speed: number) => `${speed}x`;
 
 interface PlaybackSpeedSelectorProps {
   playbackSpeed: number;
   speedMenuOpen: boolean;
   setSpeedMenuOpen: (open: boolean) => void;
   setSpeed: (speed: number) => void;
+  speeds?: number[];
+  formatSpeed?: (speed: number) => string;
 }
 
 export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
@@ -15,16 +21,22 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
   speedMenuOpen,
   setSpeedMenuOpen,
   setSpeed,
+  speeds = DEFAULT_PLAYBACK_SPEEDS,
+  formatSpeed = defaultFormatSpeed,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(containerRef, () => setSpeedMenuOpen(false), {
     enabled: speedMenuOpen,
   });
 
+  const speedLabel = t("playback.speed");
+
   return (
     <div className="relative" ref={containerRef}>
       <button
+        type="button"
         onClick={() => setSpeedMenuOpen(!speedMenuOpen)}
         className={cn(
           "flex items-center gap-1 px-2 h-6 rounded text-[10px] font-medium transition-colors cursor-pointer",
@@ -32,11 +44,12 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
             ? "bg-accent/15 text-accent"
             : "text-text-muted hover:text-text-primary hover:bg-surface-hover",
         )}
-        title="Playback speed"
+        title={speedLabel}
+        aria-label={speedLabel}
         aria-expanded={speedMenuOpen}
         aria-haspopup="listbox"
       >
-        <span className="max-w-18 truncate">{playbackSpeed}x</span>
+        <span className="max-w-18 truncate">{formatSpeed(playbackSpeed)}</span>
         <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {speedMenuOpen && (
@@ -45,7 +58,7 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
           role="listbox"
         >
           <div className="px-1 space-y-0.5">
-            {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
+            {speeds.map((speed) => (
               <button
                 key={speed}
                 type="button"
@@ -66,7 +79,7 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
                     <Check className="h-3.5 w-3.5 text-accent" />
                   ) : null}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{speed}x</span>
+                <span className="min-w-0 flex-1 truncate">{formatSpeed(speed)}</span>
               </button>
             ))}
           </div>

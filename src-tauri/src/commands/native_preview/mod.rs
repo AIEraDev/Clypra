@@ -3771,6 +3771,7 @@ fn trace_lookahead_scheduler_decision(
             "playheadPts": current_audio_secs,
             "generation": generation,
         });
+    #[cfg(any(debug_assertions, feature = "devlog"))]
     crate::diagnostics::dev_log::push_json(
         crate::diagnostics::dev_log_categories::DevLogCategory::General,
         crate::diagnostics::dev_log_categories::DevLogLevel::Info,

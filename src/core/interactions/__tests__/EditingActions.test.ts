@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { EditingActions } from "../EditingActions";
+import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import { useHistoryStore } from "@/store/historyStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -175,5 +176,62 @@ describe("EditingActions split interactions", () => {
     const restored = useTimelineStore.getState();
     expect(restored.clips.map((clip) => clip.id)).toEqual(["left", "middle", "right"]);
     expect(restored.gaps).toEqual([]);
+  });
+
+  it("deleteLeftAtPlayhead closes the space to the beginning when there is no earlier clip on the track and ripples later clips", () => {
+    useTimelineStore.setState({
+      clips: [
+        makeClip({ id: "clip-a", startTime: 0, duration: 10, trimIn: 0, trimOut: 10 }),
+        makeClip({ id: "clip-b", startTime: 10, duration: 5, trimIn: 0, trimOut: 5 }),
+      ],
+    });
+    getPlaybackClock().setDuration(30);
+    getPlaybackClock().seek(4);
+
+    const results = EditingActions.deleteLeftAtPlayhead();
+    expect(results).toEqual([{ success: true, clipId: "clip-a" }]);
+
+    const state = useTimelineStore.getState();
+    const clipA = state.clips.find((c) => c.id === "clip-a");
+    const clipB = state.clips.find((c) => c.id === "clip-b");
+    expect(clipA).toMatchObject({ startTime: 0, trimIn: 4, duration: 6 });
+    expect(clipB).toMatchObject({ startTime: 6 });
+    expect(getPlaybackClock().time).toBeCloseTo(0, 3);
+
+    useHistoryStore.getState().undo();
+    const restored = useTimelineStore.getState();
+    expect(restored.clips.find((c) => c.id === "clip-a")).toMatchObject({
+      startTime: 0,
+      trimIn: 0,
+      duration: 10,
+    });
+    expect(restored.clips.find((c) => c.id === "clip-b")).toMatchObject({
+      startTime: 10,
+    });
+  });
+
+  it("deleteLeftAtPlayhead closes the space to the closest earlier clip on the same track", () => {
+    useTimelineStore.setState({
+      clips: [
+        makeClip({ id: "left", startTime: 0, duration: 2, trimIn: 0, trimOut: 2 }),
+        makeClip({ id: "target", startTime: 3, duration: 10, trimIn: 0, trimOut: 10 }),
+        makeClip({ id: "after", startTime: 13, duration: 4, trimIn: 0, trimOut: 4 }),
+      ],
+    });
+    getPlaybackClock().setDuration(30);
+    getPlaybackClock().seek(6);
+
+    const results = EditingActions.deleteLeftAtPlayhead();
+    expect(results).toEqual([{ success: true, clipId: "target" }]);
+
+    const state = useTimelineStore.getState();
+    expect(state.clips.find((c) => c.id === "left")).toMatchObject({ startTime: 0, duration: 2 });
+    expect(state.clips.find((c) => c.id === "target")).toMatchObject({
+      startTime: 2,
+      trimIn: 3,
+      duration: 7,
+    });
+    expect(state.clips.find((c) => c.id === "after")).toMatchObject({ startTime: 9 });
+    expect(getPlaybackClock().time).toBeCloseTo(2, 3);
   });
 });
