@@ -60,6 +60,23 @@ pub struct AudioExtractionRequest {
     pub output_container: Option<String>,
 }
 
+/// Request to render one timeline clip's audio to a user-selected local file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioClipExportRequest {
+    pub source_path: String,
+    pub source_stream_index: u32,
+    pub output_path: String,
+    pub trim_start_seconds: f64,
+    pub source_duration_seconds: f64,
+    pub speed: f64,
+    pub volume: f64,
+    #[serde(default)]
+    pub loudness_gain_db: Option<f64>,
+    #[serde(default)]
+    pub true_peak_dbtp: Option<f64>,
+}
+
 fn default_mode() -> String {
     "auto".to_string()
 }

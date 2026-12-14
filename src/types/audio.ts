@@ -91,6 +91,14 @@ export interface AudioFXConfig {
     duckingAmount: number;
     threshold: number;
   };
+  loudnessNormalization?: {
+    enabled: boolean;
+    targetLufs: -14 | -16;
+    truePeakDbtp: number;
+    measuredLufs: number;
+    measuredTruePeakDbtp: number;
+    appliedGainDb: number;
+  };
 }
 
 export interface LegacyAudioClipFields {

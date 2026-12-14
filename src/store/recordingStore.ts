@@ -23,6 +23,8 @@ export interface RecordingState {
   voiceoverAudioBlob: Blob | null;
   voiceoverCountdown: number | null;
   voiceoverInputLevel: number;
+  /** Bounded recent amplitude history used by the live recording waveform. */
+  voiceoverWaveform: number[];
   voiceoverElapsedSec: number;
   voiceoverMuteProjectAudio: boolean;
   voiceoverCountdownEnabled: boolean;
@@ -59,6 +61,7 @@ export const useRecordingStore = create<RecordingState>((set) => ({
   voiceoverAudioBlob: null,
   voiceoverCountdown: null,
   voiceoverInputLevel: 0,
+  voiceoverWaveform: [],
   voiceoverElapsedSec: 0,
   voiceoverMuteProjectAudio: true,
   voiceoverCountdownEnabled: true,
@@ -79,12 +82,26 @@ export const useRecordingStore = create<RecordingState>((set) => ({
     set({
       voiceoverActive: v,
       voiceoverStartTimelineTime: startTimelineTime,
-      ...(v ? {} : { voiceoverInputLevel: 0, voiceoverElapsedSec: 0, voiceoverTargetTrackId: null }),
+      ...(v
+        ? { voiceoverWaveform: [] }
+        : {
+            voiceoverInputLevel: 0,
+            voiceoverWaveform: [],
+            voiceoverElapsedSec: 0,
+            voiceoverTargetTrackId: null,
+          }),
     }),
   setVoiceoverAudioBlob: (blob) => set({ voiceoverAudioBlob: blob }),
   setVoiceoverCountdown: (count) => set({ voiceoverCountdown: count }),
   setVoiceoverTelemetry: (inputLevel, elapsedSec) =>
-    set({ voiceoverInputLevel: inputLevel, voiceoverElapsedSec: elapsedSec }),
+    set((state) => ({
+      voiceoverInputLevel: inputLevel,
+      voiceoverElapsedSec: elapsedSec,
+      voiceoverWaveform: [
+        ...state.voiceoverWaveform,
+        Math.max(0, Math.min(1, Number.isFinite(inputLevel) ? inputLevel : 0)),
+      ].slice(-240),
+    })),
   setVoiceoverMuteProjectAudio: (mute) => set({ voiceoverMuteProjectAudio: mute }),
   setVoiceoverCountdownEnabled: (enabled) => set({ voiceoverCountdownEnabled: enabled }),
   setVoiceoverSelectedDeviceId: (deviceId) => set({ voiceoverSelectedDeviceId: deviceId }),
@@ -102,6 +119,7 @@ export const useRecordingStore = create<RecordingState>((set) => ({
       voiceoverAudioBlob: null,
       voiceoverCountdown: null,
       voiceoverInputLevel: 0,
+      voiceoverWaveform: [],
       voiceoverElapsedSec: 0,
       voiceoverTargetTrackId: null,
     }),

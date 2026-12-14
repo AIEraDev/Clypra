@@ -21,12 +21,35 @@ import { toNativePath } from "@/lib/platform/pathConversion";
 import { expandCompoundClips } from "./compoundClips";
 import {
   buildAudioAutomationSlice,
+  buildAutomaticDuckingKeyframes,
+  evaluateAudioKeyframes,
   evaluateEffectiveAudioState,
   isTrackAudible,
 } from "@/core/audio/effectiveAudioState";
 import { getClipAudioProperties } from "@/types/audio";
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { resolveClipSourceTime } from "./sourceTime";
+
+function mergeDuckingIntoVolumeKeyframes(
+  keyframes: AudioKeyframe[],
+  duckingKeyframes: AudioKeyframe[],
+  duration: number,
+): AudioKeyframe[] {
+  if (duckingKeyframes.length === 0) return keyframes;
+  const times = new Set<number>([0, Math.max(0, duration)]);
+  keyframes.forEach((point) => times.add(point.time));
+  duckingKeyframes.forEach((point) => times.add(point.time));
+  return [...times]
+    .sort((a, b) => a - b)
+    .map((time, index) => ({
+      id: `ducked-${index}`,
+      time,
+      gain:
+        evaluateAudioKeyframes(keyframes, time, 1, true) *
+        evaluateAudioKeyframes(duckingKeyframes, time, 1, true),
+      easing: "linear" as const,
+    }));
+}
 
 export interface ExportAudioClipConfig {
   /** Stable timeline clip identity used by native mixer replacement. */
@@ -67,6 +90,7 @@ export interface ExportAudioClipConfig {
   downmix: AudioDownmixMode;
   channelMap?: number[];
   preservePitch: boolean;
+  truePeakDbtp?: number;
 }
 
 /**
@@ -186,6 +210,16 @@ export function getActiveAudioClips(
           overlapStart - clipStart,
           relativeDuration,
         );
+        const duckingKeyframes = buildAutomaticDuckingKeyframes(
+          clip,
+          clips,
+          tracks,
+        );
+        const mergedVolumeKeyframes = mergeDuckingIntoVolumeKeyframes(
+          volumeKeyframes,
+          duckingKeyframes,
+          relativeDuration,
+        );
 
         const effectiveClipSpeed = (() => {
           const pm = clip.playbackMapping;
@@ -233,11 +267,14 @@ export function getActiveAudioClips(
           eqMid: audio.effects?.eq?.mid,
           eqHigh: audio.effects?.eq?.high,
           noiseSuppression: audio.effects?.noiseSuppression,
-          volumeKeyframes,
+          volumeKeyframes: mergedVolumeKeyframes,
           channelMode: audio.channelConfig.mode,
           downmix: audio.channelConfig.downmix,
           channelMap: audio.channelConfig.channelMap,
           preservePitch: audio.speed.preservePitch,
+          truePeakDbtp: audio.effects?.loudnessNormalization?.enabled
+            ? audio.effects.loudnessNormalization.truePeakDbtp
+            : undefined,
         };
       })
       // A clip whose asset hasn't loaded yet passes clipHasAudio() (unprobed

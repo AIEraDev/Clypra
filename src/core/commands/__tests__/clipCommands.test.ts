@@ -5,7 +5,8 @@ import { clipboardService } from "@/core/clipboard/clipboardService";
 import { EditingActions } from "@/core/interactions";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
-import type { Clip, Track } from "@/types";
+import { useProjectStore } from "@/store/projectStore";
+import type { Clip, MediaAsset, Track } from "@/types";
 
 vi.mock("@/lib/toast", () => ({
   toast: {
@@ -363,5 +364,71 @@ describe("clipCommands registry", () => {
     expect(duplicated.kind).toBe("compound");
     expect(new Set(duplicatedTreeIds).size).toBe(duplicatedTreeIds.length);
     expect(duplicatedTreeIds.every((id) => !sourceIds.includes(id))).toBe(true);
+  });
+});
+
+describe("clip.exportAudio", () => {
+  const exportCommand = clipCommands.find((command) => command.id === "clip.exportAudio")!;
+  const audioTrack: Track = {
+    id: "track-audio",
+    type: "video",
+    name: "Audio Video",
+    muted: false,
+    locked: false,
+    visible: true,
+    height: 80,
+  };
+  const audioClip: Clip = {
+    id: "clip-audio",
+    trackId: audioTrack.id,
+    mediaId: "asset-1",
+    startTime: 2,
+    duration: 10,
+    trimIn: 4,
+    trimOut: 14,
+    x: 0,
+    y: 0,
+    width: 1920,
+    height: 1080,
+    opacity: 1,
+    rotation: 0,
+    volume: 1,
+  };
+  const audioAsset: MediaAsset = {
+    id: "asset-1",
+    name: "Source video",
+    path: "/media/source.mp4",
+    type: "video",
+    duration: 30,
+    size: 100,
+    streams: [{ index: 0, type: "audio", codec: "aac" }],
+  };
+
+  const context: ClipCommandContext = {
+    selectedClipIds: [audioClip.id],
+    clickedClipId: audioClip.id,
+    playheadTime: 5,
+    clips: [audioClip],
+    tracks: [audioTrack],
+  };
+
+  beforeEach(() => {
+    useProjectStore.setState({ mediaAssets: [audioAsset] });
+  });
+
+  it("enables export for one audio-capable constant-speed clip", () => {
+    expect(exportCommand.isVisible(context)).toBe(true);
+    expect(exportCommand.isEnabled(context)).toBe(true);
+  });
+
+  it("disables export for reverse and variable-speed mappings", () => {
+    const reverseContext = {
+      ...context,
+      clips: [{ ...audioClip, playbackMapping: { kind: "reverse", speed: 1 } }],
+    } satisfies ClipCommandContext;
+    expect(exportCommand.isEnabled(reverseContext)).toBe(false);
+    expect(exportCommand.disabledReason?.(reverseContext)).toBe(
+      "timeline.exportAudio.unsupportedSpeed",
+    );
   });
 });

@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import type { Clip } from "@/types";
 import { AudioEnvelopeEditor } from "../AudioEnvelopeEditor";
 
@@ -21,7 +22,11 @@ vi.mock("@/store/historyStore", () => ({
   useHistoryStore: () => ({ execute: mocks.execute }),
 }));
 
-const createClip = (volume = 1, fades: Partial<Pick<Clip, "fadeIn" | "fadeOut">> = {}): Clip =>
+const createClip = (
+  volume = 1,
+  fades: Partial<Pick<Clip, "fadeIn" | "fadeOut">> = {},
+  volumeKeyframes?: Clip["volumeKeyframes"],
+): Clip =>
   ({
     id: "clip-1",
     trackId: "track-1",
@@ -37,6 +42,7 @@ const createClip = (volume = 1, fades: Partial<Pick<Clip, "fadeIn" | "fadeOut">>
     opacity: 1,
     rotation: 0,
     volume,
+    volumeKeyframes,
     ...fades,
   }) as Clip;
 
@@ -195,6 +201,60 @@ describe("AudioEnvelopeEditor volume interaction", () => {
 
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.execute.mock.calls[0][0]).toBeInstanceOf(TransformClipCommand);
+  });
+
+  it("adds a volume keyframe at the double-clicked waveform position", () => {
+    render(
+      <AudioEnvelopeEditor
+        clip={createClip()}
+        clipWidthPx={400}
+        pixelsPerSecond={40}
+      />,
+    );
+    const slider = screen.getByRole("slider", { name: "Clip volume" });
+    const lane = slider.parentElement;
+    if (!lane) throw new Error("Audio envelope lane was not rendered");
+    setRect(lane, { width: 400, height: 80 });
+
+    fireEvent.doubleClick(lane, { clientX: 120, clientY: 40 });
+
+    const command = mocks.execute.mock.calls[0]?.[0] as UpdateClipCommand & {
+      newProperties?: { volumeKeyframes?: Clip["volumeKeyframes"] };
+    };
+    expect(command).toBeInstanceOf(UpdateClipCommand);
+    expect((command as unknown as { newProperties: { volumeKeyframes: Clip["volumeKeyframes"] } }).newProperties.volumeKeyframes).toEqual([
+      expect.objectContaining({ time: 3, gain: 1, easing: "linear" }),
+    ]);
+  });
+
+  it("drags a keyframe in time and gain and records one undoable edit", () => {
+    render(
+      <AudioEnvelopeEditor
+        clip={createClip(1, {}, [{ id: "akf-1", time: 2, gain: 0.5, easing: "linear" }])}
+        clipWidthPx={400}
+        pixelsPerSecond={40}
+      />,
+    );
+    const keyframe = screen.getByTitle(/Keyframe: 50%/);
+    const lane = keyframe.parentElement;
+    if (!lane) throw new Error("Audio envelope lane was not rendered");
+    setRect(lane, { width: 400, height: 80 });
+    Object.defineProperty(keyframe, "setPointerCapture", { configurable: true, value: vi.fn() });
+    Object.defineProperty(keyframe, "releasePointerCapture", { configurable: true, value: vi.fn() });
+    Object.defineProperty(keyframe, "hasPointerCapture", { configurable: true, value: vi.fn(() => true) });
+
+    fireEvent.pointerDown(keyframe, { pointerId: 2, clientX: 80, clientY: 68 });
+    fireEvent.pointerMove(keyframe, { pointerId: 2, clientX: 200, clientY: 40 });
+    fireEvent.pointerUp(keyframe, { pointerId: 2, clientX: 200, clientY: 40 });
+
+    expect(mocks.updateClip).toHaveBeenCalledWith(
+      "clip-1",
+      expect.objectContaining({
+        volumeKeyframes: [expect.objectContaining({ id: "akf-1", time: 5, gain: 1 })],
+      }),
+    );
+    const command = mocks.execute.mock.calls[0]?.[0];
+    expect(command).toBeInstanceOf(UpdateClipCommand);
   });
 
   it("keeps full-height fade handles at their clip positions", () => {
