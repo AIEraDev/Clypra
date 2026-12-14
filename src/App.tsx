@@ -14,6 +14,9 @@ import { AddClipCommand } from "@/core/history/commands";
 import { platform } from "@/core/platform";
 import { installProductionEventSuppressors } from "@/lib/productionEventSuppressor";
 import { SettingsModal } from "./components/ui/SettingsModal";
+import { AccountModal } from "./components/ui/modals/AccountModal";
+import { useAccountStore } from "./store/accountStore";
+import { usePrivateLibraryStore } from "./store/privateLibraryStore";
 import { ClosingProjectModal } from "./components/ui/ClosingProjectModal";
 import { CrashRecoveryDialog } from "./components/ui/CrashRecoveryDialog";
 import { UnsavedChangesDialog } from "@/components/ui/modals";
@@ -64,6 +67,8 @@ const App = () => {
     toggleSettingsModal,
     showTransferModal,
     setTransferModal,
+    showAccountModal,
+    toggleAccountModal,
   } = useUIStore();
   const uiTheme = useSettingsStore((state) => state.uiTheme);
   const settingsWasOpenRef = useRef(showSettingsModal);
@@ -120,6 +125,18 @@ const App = () => {
       getPreviewInteractionCoordinator().requestPause();
     }
   }, [project, showSettingsModal]);
+
+  // Flush offline-queued private library creations whenever the app comes online while signed in
+  useEffect(() => {
+    const triggerSync = () => {
+      if (useAccountStore.getState().token) {
+        void usePrivateLibraryStore.getState().syncNow();
+      }
+    };
+    triggerSync();
+    window.addEventListener("online", triggerSync);
+    return () => window.removeEventListener("online", triggerSync);
+  }, []);
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -1220,6 +1237,7 @@ const App = () => {
         </TooltipProvider>
       )}
       <SettingsModal isOpen={showSettingsModal} onClose={toggleSettingsModal} />
+      <AccountModal isOpen={showAccountModal} onClose={toggleAccountModal} />
       <TransferPanel
         isOpen={showTransferModal}
         onClose={() => setTransferModal(false)}
