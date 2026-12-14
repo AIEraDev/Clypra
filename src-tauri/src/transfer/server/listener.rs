@@ -51,6 +51,7 @@ pub async fn start(service: Arc<TransferService>, app_handle: AppHandle) -> Resu
             post(post_prepare_upload),
         )
         .route("/api/localsend/v2/upload", post(post_upload))
+        .route("/api/localsend/v2/upload-status", get(get_upload_status))
         .route("/api/localsend/v2/cancel", post(post_cancel))
         // Web Hub file download endpoints (Laptop -> Phone)
         .route("/api/transfer/files", get(get_staged_files))

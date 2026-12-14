@@ -46,6 +46,12 @@ pub struct TransferService {
     pub consent_senders: Arc<DashMap<String, tokio::sync::oneshot::Sender<bool>>>,
     /// Per-file upload tokens; key = "{session_id}:{file_id}".
     pub file_tokens: Arc<DashMap<String, String>>,
+    /// Partially received uploads kept for resume; key = "{session_id}:{file_id}".
+    pub partial_uploads: Arc<DashMap<String, PathBuf>>,
+    /// Fully received uploads, so a lost final response can be answered on resume.
+    pub completed_uploads: Arc<DashMap<String, ()>>,
+    /// Upload requests currently writing; prevents two writers on one file.
+    pub uploads_in_flight: Arc<DashMap<String, ()>>,
     /// This device's LocalSend identity (alias, fingerprint, …).
     pub device_info: DeviceInfo,
     /// Active directory on disk where incoming files are saved.
@@ -90,6 +96,9 @@ impl TransferService {
             server_running: Arc::new(AtomicBool::new(false)),
             consent_senders: Arc::new(DashMap::new()),
             file_tokens: Arc::new(DashMap::new()),
+            partial_uploads: Arc::new(DashMap::new()),
+            completed_uploads: Arc::new(DashMap::new()),
+            uploads_in_flight: Arc::new(DashMap::new()),
             device_info: DeviceInfo::new(fingerprint, port),
             inbox_dir: Arc::new(parking_lot::RwLock::new(PathBuf::new())),
             theme_colors: Arc::new(parking_lot::RwLock::new(default_theme)),
@@ -130,6 +139,7 @@ impl TransferService {
             self.sessions.remove(&id);
             self.consent_senders.remove(&id);
             self.file_tokens.retain(|key, _| !key.starts_with(&id));
+            self.discard_partials(&id);
         }
 
         if self.sessions.len() >= max_sessions {
@@ -138,8 +148,23 @@ impl TransferService {
                 self.sessions.remove(&id);
                 self.consent_senders.remove(&id);
                 self.file_tokens.retain(|key, _| !key.starts_with(&id));
+                self.discard_partials(&id);
             }
         }
+    }
+
+    /// Deletes unfinished resumable uploads belonging to an ended session.
+    fn discard_partials(&self, session_id: &str) {
+        let prefix = format!("{session_id}:");
+        self.completed_uploads.retain(|key, _| !key.starts_with(&prefix));
+        self.partial_uploads.retain(|key, path| {
+            if key.starts_with(&prefix) {
+                let _ = std::fs::remove_file(path);
+                false
+            } else {
+                true
+            }
+        });
     }
 
     /// Gets the current save directory for incoming transfers.

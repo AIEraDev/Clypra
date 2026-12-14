@@ -1,23 +1,24 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::io::SeekFrom;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tauri::Emitter;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 use crate::transfer::device::DiscoveredDevice;
 use crate::transfer::session::{IncomingFile, SessionState, TransferSession};
 
-use super::network::{get_non_colliding_path, sanitize_filename, unix_secs};
+use super::network::{sanitize_filename, unix_secs};
 use super::template::render_upload_page;
+use super::upload::{receive_upload_chunk, upload_status, ChunkOutcome, UploadError};
 use super::types::{
     AppState, CancelledEventPayload, CompleteEventPayload, IncomingEventPayload, IncomingFileBrief,
     PrepareUploadRequest, ProgressEventPayload, SessionQuery, StagedFileDto, StagedFileQuery,
@@ -99,6 +100,34 @@ fn is_authorized(headers: &HeaderMap, query_token: Option<&str>, service: &crate
     service.is_token_valid(token)
 }
 
+fn parse_single_range(value: &str, size: u64) -> Option<(u64, u64)> {
+    let value = value.strip_prefix("bytes=")?.trim();
+    if value.contains(',') || size == 0 {
+        return None;
+    }
+    let (start, end) = value.split_once('-')?;
+    if start.is_empty() {
+        let suffix = end.parse::<u64>().ok()?.min(size);
+        if suffix == 0 {
+            return None;
+        }
+        return Some((size - suffix, size - 1));
+    }
+    let start = start.parse::<u64>().ok()?;
+    if start >= size {
+        return None;
+    }
+    let end = if end.is_empty() {
+        size - 1
+    } else {
+        end.parse::<u64>().ok()?.min(size - 1)
+    };
+    if end < start {
+        return None;
+    }
+    Some((start, end))
+}
+
 /// Returns list of files staged on laptop for mobile download (internal file paths redacted).
 pub async fn get_staged_files(
     State(state): State<AppState>,
@@ -149,6 +178,23 @@ pub async fn download_staged_file(
         return (StatusCode::NOT_FOUND, "File missing from disk").into_response();
     }
 
+    let metadata = match tokio::fs::metadata(&path).await {
+        Ok(metadata) => metadata,
+        Err(_) => return (StatusCode::NOT_FOUND, "File missing from disk").into_response(),
+    };
+    let file_size = metadata.len();
+    let requested_range = headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| parse_single_range(value, file_size));
+    if headers.get(header::RANGE).is_some() && requested_range.is_none() {
+        return Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{file_size}"))
+            .body(Body::empty())
+            .unwrap_or_else(|_| StatusCode::RANGE_NOT_SATISFIABLE.into_response());
+    }
+
     let opened = match tokio::fs::File::open(&path).await {
         Ok(f) => f,
         Err(e) => {
@@ -157,8 +203,16 @@ pub async fn download_staged_file(
         }
     };
 
-    let stream = ReaderStream::new(opened);
-    let body = Body::from_stream(stream);
+    let (status, content_length, content_range, body) = if let Some((start, end)) = requested_range {
+        let length = end - start + 1;
+        let mut file = opened;
+        if file.seek(SeekFrom::Start(start)).await.is_err() {
+            return (StatusCode::INTERNAL_SERVER_ERROR, "Cannot seek file").into_response();
+        }
+        (StatusCode::PARTIAL_CONTENT, length, Some(format!("bytes {start}-{end}/{file_size}")), Body::from_stream(ReaderStream::new(file.take(length))))
+    } else {
+        (StatusCode::OK, file_size, None, Body::from_stream(ReaderStream::new(opened)))
+    };
 
     let mime = if file.mime_type.is_empty() {
         "application/octet-stream".to_string()
@@ -171,14 +225,16 @@ pub async fn download_staged_file(
         file.file_name.replace('"', "")
     );
 
-    Response::builder()
-        .status(StatusCode::OK)
+    let mut builder = Response::builder()
+        .status(status)
         .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_DISPOSITION, filename_header)
-        .header(header::CONTENT_LENGTH, file.size.to_string())
-        .header(header::ACCEPT_RANGES, "bytes")
-        .body(body)
-        .unwrap_or_else(|_| {
+        .header(header::CONTENT_LENGTH, content_length.to_string())
+        .header(header::ACCEPT_RANGES, "bytes");
+    if let Some(content_range) = content_range {
+        builder = builder.header(header::CONTENT_RANGE, content_range);
+    }
+    builder.body(body).unwrap_or_else(|_| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Response construction failed",
@@ -241,6 +297,27 @@ pub async fn view_staged_file(
             )
                 .into_response()
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_single_range;
+
+    #[test]
+    fn parses_open_ended_and_suffix_ranges() {
+        assert_eq!(parse_single_range("bytes=10-", 100), Some((10, 99)));
+        assert_eq!(parse_single_range("bytes=10-19", 100), Some((10, 19)));
+        assert_eq!(parse_single_range("bytes=-8", 100), Some((92, 99)));
+    }
+
+    #[test]
+    fn rejects_invalid_or_multi_ranges() {
+        assert_eq!(parse_single_range("bytes=100-", 100), None);
+        assert_eq!(parse_single_range("bytes=20-10", 100), None);
+        assert_eq!(parse_single_range("bytes=1-2,4-5", 100), None);
+        assert_eq!(parse_single_range("bytes=-0", 100), None);
+        assert_eq!(parse_single_range("bytes=0-0", 0), None);
+    }
 }
 
 pub async fn post_prepare_upload(
@@ -363,173 +440,82 @@ pub async fn post_prepare_upload(
         .into_response()
 }
 
+fn upload_error_response(err: UploadError) -> Response {
+    match err {
+        UploadError::Forbidden => (StatusCode::FORBIDDEN, "Invalid token").into_response(),
+        UploadError::NotFound(m) => (StatusCode::NOT_FOUND, m).into_response(),
+        UploadError::Conflict { received } => {
+            (StatusCode::CONFLICT, Json(json!({ "received": received }))).into_response()
+        }
+        UploadError::InFlight => {
+            (StatusCode::CONFLICT, "Upload already in progress").into_response()
+        }
+        UploadError::TooLarge => (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Upload body exceeded declared file size",
+        )
+            .into_response(),
+        UploadError::BadBody => (StatusCode::BAD_REQUEST, "Body read error").into_response(),
+        UploadError::Io(m) => (StatusCode::INTERNAL_SERVER_ERROR, m).into_response(),
+    }
+}
+
+/// Reports how many bytes of a file the laptop already persisted so a phone can resume.
+pub async fn get_upload_status(
+    State(state): State<AppState>,
+    Query(params): Query<UploadQuery>,
+) -> Response {
+    match upload_status(&state.service, &params).await {
+        Ok((received, total)) => Json(json!({ "received": received, "total": total })).into_response(),
+        Err(e) => upload_error_response(e),
+    }
+}
+
 pub async fn post_upload(
     State(state): State<AppState>,
     Query(params): Query<UploadQuery>,
     req: axum::extract::Request,
 ) -> Response {
-    let session_id = &params.session_id;
-    let file_id = &params.file_id;
-    let provided_token = &params.token;
-
-    let stored_token_key = format!("{}:{}", session_id, file_id);
-    let valid = state
-        .service
-        .file_tokens
-        .get(&stored_token_key)
-        .map(|t| t.value().as_str() == provided_token.as_str())
-        .unwrap_or(false);
-
-    if !valid {
-        return (StatusCode::FORBIDDEN, "Invalid token").into_response();
-    }
-
-    let (file_name, total_file_bytes) = {
-        let session = match state.service.sessions.get(session_id) {
-            Some(s) => s,
-            None => return (StatusCode::NOT_FOUND, "Session not found").into_response(),
-        };
-        let file_info = match session.files.iter().find(|f| &f.id == file_id) {
-            Some(f) => (f.file_name.clone(), f.size),
-            None => return (StatusCode::NOT_FOUND, "File not found in session").into_response(),
-        };
-        file_info
-    };
-
-    if let Some(mut s) = state.service.sessions.get_mut(session_id) {
-        s.state = SessionState::InProgress;
-    }
-
-    let dest_dir = state.service.get_inbox_dir();
-    if let Err(e) = tokio::fs::create_dir_all(&dest_dir).await {
-        log::error!(
-            "[Transfer] Failed to create destination dir {:?}: {e}",
-            dest_dir
-        );
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Cannot create destination directory",
-        )
-            .into_response();
-    }
-    let dest_path = get_non_colliding_path(&dest_dir, &file_name);
-    if !dest_path.starts_with(&dest_dir) {
-        log::error!(
-            "[Transfer] Path traversal rejected: {:?} is not within inbox {:?}",
-            dest_path,
-            dest_dir
-        );
-        return (StatusCode::BAD_REQUEST, "Invalid file destination").into_response();
-    }
-
-    let mut file = match tokio::fs::File::create(&dest_path).await {
-        Ok(f) => f,
-        Err(e) => {
-            log::error!("[Transfer] Failed to create file {:?}: {e}", dest_path);
-            return (StatusCode::INTERNAL_SERVER_ERROR, "Cannot create file").into_response();
-        }
-    };
-
-    let mut stream = req.into_body().into_data_stream();
-    let mut bytes_received: u64 = 0;
     let app = state.app_handle.clone();
-    let sid = session_id.clone();
-    let fid = file_id.clone();
+    let sid = params.session_id.clone();
+    let fid = params.file_id.clone();
+    let stream = req.into_body().into_data_stream();
 
-    while let Some(chunk) = stream.next().await {
-        match chunk {
-            Ok(data) => {
-                if bytes_received + data.len() as u64 > total_file_bytes {
-                    log::error!(
-                        "[Transfer] Upload size exceeded declared size: {} > {}",
-                        bytes_received + data.len() as u64,
-                        total_file_bytes
-                    );
-                    drop(file);
-                    let _ = tokio::fs::remove_file(&dest_path).await;
-                    return (
-                        StatusCode::PAYLOAD_TOO_LARGE,
-                        "Upload body exceeded declared file size",
-                    )
-                        .into_response();
-                }
+    let outcome = receive_upload_chunk(&state.service, &params, stream, |received, total| {
+        let _ = app.emit(
+            "clypra://transfer-progress",
+            ProgressEventPayload {
+                session_id: sid.clone(),
+                file_id: fid.clone(),
+                bytes_received: received,
+                total_bytes: total,
+            },
+        );
+    })
+    .await;
 
-                if let Err(e) = file.write_all(&data).await {
-                    log::error!("[Transfer] Write error: {e}");
-                    drop(file);
-                    let _ = tokio::fs::remove_file(&dest_path).await;
-                    return (StatusCode::INTERNAL_SERVER_ERROR, "Write failed").into_response();
-                }
-                bytes_received += data.len() as u64;
-
-                if let Some(mut s) = state.service.sessions.get_mut(&sid) {
-                    s.bytes_received += data.len() as u64;
-                }
-
-                let _ = app.emit(
-                    "clypra://transfer-progress",
-                    ProgressEventPayload {
-                        session_id: sid.clone(),
-                        file_id: fid.clone(),
-                        bytes_received,
-                        total_bytes: total_file_bytes,
+    match outcome {
+        Ok(ChunkOutcome::Partial { received }) => {
+            Json(json!({ "received": received })).into_response()
+        }
+        Ok(ChunkOutcome::Complete { session_complete, all_paths }) => {
+            if session_complete {
+                state.service.prune_stale_sessions();
+                let _ = state.app_handle.emit(
+                    "clypra://transfer-complete",
+                    CompleteEventPayload {
+                        session_id: params.session_id.clone(),
+                        file_paths: all_paths,
                     },
                 );
             }
-            Err(e) => {
-                log::error!("[Transfer] Body read error: {e}");
-                drop(file);
-                let _ = tokio::fs::remove_file(&dest_path).await;
-                return (StatusCode::BAD_REQUEST, "Body read error").into_response();
-            }
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => {
+            log::warn!("[Transfer] Upload chunk rejected: {e:?}");
+            upload_error_response(e)
         }
     }
-
-    if bytes_received != total_file_bytes {
-        log::error!(
-            "[Transfer] Incomplete upload: received {} bytes, expected {}",
-            bytes_received,
-            total_file_bytes
-        );
-        drop(file);
-        let _ = tokio::fs::remove_file(&dest_path).await;
-        return (StatusCode::BAD_REQUEST, "Incomplete upload body").into_response();
-    }
-
-    if let Err(e) = file.flush().await {
-        log::error!("[Transfer] Flush error: {e}");
-    }
-
-    let dest_str = dest_path.to_string_lossy().to_string();
-
-    let (session_complete, all_paths) = {
-        if let Some(mut s) = state.service.sessions.get_mut(&sid) {
-            s.received_files.push(dest_str.clone());
-            let done = s.received_files.len() >= s.files.len();
-            let paths = s.received_files.clone();
-            (done, paths)
-        } else {
-            (false, vec![])
-        }
-    };
-
-    state.service.file_tokens.remove(&stored_token_key);
-
-    if session_complete {
-        if let Some(mut s) = state.service.sessions.get_mut(&sid) {
-            s.state = SessionState::Complete;
-        }
-        state.service.prune_stale_sessions();
-        let _ = state.app_handle.emit(
-            "clypra://transfer-complete",
-            CompleteEventPayload {
-                session_id: sid.clone(),
-                file_paths: all_paths,
-            },
-        );
-    }
-
-    StatusCode::NO_CONTENT.into_response()
 }
 
 pub async fn post_cancel(

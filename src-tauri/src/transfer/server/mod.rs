@@ -3,6 +3,7 @@ pub mod network;
 pub mod routes;
 pub mod template;
 pub mod types;
+pub mod upload;
 
 #[cfg(test)]
 mod tests;
