@@ -11,7 +11,10 @@ import {
   getNativePreviewBlockers,
 } from "@/components/editor/preview/nativeVideoPreview";
 import { buildDragPreviewRequest } from "@/components/editor/preview/dragPreviewDemand";
-import { getHitTestCandidates } from "@/lib/transform/transformUtils";
+import {
+  getHitTestCandidates,
+  resolveClipVisualBounds,
+} from "@/lib/transform/transformUtils";
 import type { DrawingClip, Track, VideoClip } from "@/types";
 
 describe("drawing pipeline integration", () => {
@@ -111,10 +114,17 @@ describe("drawing pipeline integration", () => {
   });
 
   it("preserves drawingStrokes across save/reopen serialization without audio model", () => {
-    const raw = JSON.parse(JSON.stringify(drawingClip));
+    const tightClip: DrawingClip = {
+      ...drawingClip,
+      x: 380,
+      y: 210,
+      width: 400,
+      height: 300,
+    };
+    const raw = JSON.parse(JSON.stringify(tightClip));
     const restored = fromRustClip(raw);
     expect(restored.kind).toBe("drawing");
-    expect(restored.drawingStrokes).toEqual(drawingClip.drawingStrokes);
+    expect(restored.drawingStrokes).toEqual(tightClip.drawingStrokes);
     expect(restored.audio).toBeUndefined();
   });
 
@@ -244,5 +254,30 @@ describe("drawing pipeline integration", () => {
     expect(updatedLayer?.displayWidth).toBe(300);
     expect(updatedLayer?.displayHeight).toBe(225);
     expect(updatedLayer?.rotation).toBe(15);
+  });
+
+  it("does not assign conform or expand drawing bounds to full canvas on save/reopen or visual bounds resolution", () => {
+    const tightClip: DrawingClip = {
+      ...drawingClip,
+      x: 420,
+      y: 260,
+      width: 320,
+      height: 180,
+    };
+    const raw = JSON.parse(JSON.stringify(tightClip));
+    const restored = fromRustClip(raw);
+    expect(restored.conform).toBeUndefined();
+    expect(resolveClipVisualBounds(restored, 1920, 1080)).toEqual({
+      x: 420,
+      y: 260,
+      width: 320,
+      height: 180,
+    });
+
+    // Legacy full-frame drawing clip is also tightened on load
+    const legacyRaw = JSON.parse(JSON.stringify(drawingClip));
+    const legacyRestored = fromRustClip(legacyRaw);
+    expect(legacyRestored.width).toBeLessThan(1920);
+    expect(legacyRestored.height).toBeLessThan(1080);
   });
 });

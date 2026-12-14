@@ -13,6 +13,7 @@ import { calculateOptimalTemplateLayout } from "@/core/render/templateScale";
 import { toCompositorClip } from "@/core/timeline/adapter";
 import { compareCompositorClips } from "@/core/compositor/ordering";
 import { evaluateVisualPropertyKeyframes } from "@/core/evaluation/animation";
+import { fitDrawingStrokesToBounds } from "@/core/drawing/drawingGeometry";
 import { hitTestClip, type ViewportTransform } from "@/lib/utils/coordinateSystem";
 import { canvasToScreen } from "@/lib/utils/coordinateSystem";
 import type { Clip, TextClip, Track, TransformHandle, TransformState } from "@/types";
@@ -268,6 +269,29 @@ export function resolveClipVisualBounds(
       const centerY = clip.y + clip.height / 2;
       y = centerY - height / 2;
     }
+  }
+
+  if (clip.kind === "drawing") {
+    if (
+      canvasWidth &&
+      canvasHeight &&
+      x === 0 &&
+      y === 0 &&
+      width >= canvasWidth &&
+      height >= canvasHeight &&
+      Array.isArray(clip.drawingStrokes) &&
+      clip.drawingStrokes.length > 0
+    ) {
+      const fitted = fitDrawingStrokesToBounds(
+        clip.drawingStrokes,
+        { x, y, width, height },
+        [],
+        canvasWidth,
+        canvasHeight,
+      );
+      return fitted.bounds;
+    }
+    return { x, y, width, height };
   }
 
   if (

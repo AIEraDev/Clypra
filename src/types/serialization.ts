@@ -34,6 +34,7 @@ import type {
 } from "./index";
 import type { Gap } from "./gap";
 import { resolveTrackTypeForClip } from "@/lib/timeline/trackTypeConfig";
+import { fitDrawingStrokesToBounds } from "@/core/drawing/drawingGeometry";
 import { isValidFrameRate } from "@/store/settingsTypes";
 import {
   migrateLegacyStickerRef,
@@ -516,11 +517,12 @@ export function fromRustClip(rust: RustClip): Clip {
   }
 
   // Professional Conform System migration: construct default conform from legacy fitMode
-  let conform = rust.conform;
+  let conform = kind === "drawing" ? undefined : rust.conform;
   if (
     !conform &&
     kind !== "audio" &&
     kind !== "text" &&
+    kind !== "drawing" &&
     kind !== "filter" &&
     kind !== "video-effect" &&
     kind !== "body-effect"
@@ -603,6 +605,30 @@ export function fromRustClip(rust: RustClip): Clip {
 
   if ((rust as any).text_role && !(clip as any).textRole) {
     (clip as any).textRole = (rust as any).text_role;
+  }
+
+  if (
+    kind === "drawing" &&
+    Array.isArray(clip.drawingStrokes) &&
+    clip.drawingStrokes.length > 0 &&
+    clip.x === 0 &&
+    clip.y === 0 &&
+    clip.width >= 1280 &&
+    clip.height >= 720 &&
+    Math.abs(clip.rotation ?? 0) < 0.01
+  ) {
+    const fitted = fitDrawingStrokesToBounds(
+      clip.drawingStrokes,
+      { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
+      [],
+      clip.width,
+      clip.height,
+    );
+    clip.x = fitted.bounds.x;
+    clip.y = fitted.bounds.y;
+    clip.width = fitted.bounds.width;
+    clip.height = fitted.bounds.height;
+    clip.drawingStrokes = fitted.strokes;
   }
 
   return clip as Clip;
