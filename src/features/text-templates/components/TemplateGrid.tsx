@@ -14,6 +14,8 @@ import { TemplateCard } from "@/components/ui/TemplateCard";
 import { TemplateDefinition, TEMPLATE_CATEGORIES } from "../types";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { usePrivateLibraryStore } from "@/store/privateLibraryStore";
+import { useAccountStore } from "@/store/accountStore";
 import { getApiBaseUrl } from "@/lib/api";
 
 // Pretty-print a category slug
@@ -150,6 +152,65 @@ export function TemplateGrid({
 
   const { favorites, downloadedTemplates, downloadingIds, toggleFavorite } =
     useFavoritesStore();
+
+  const privateLibraryItems = usePrivateLibraryStore((s) => s.items);
+  const savePrivateItem = usePrivateLibraryStore((s) => s.saveItem);
+  const deletePrivateItem = usePrivateLibraryStore((s) => s.deleteItem);
+  const accountToken = useAccountStore((s) => s.token);
+  const [bookmarkingIds, setBookmarkingIds] = useState<Set<string>>(new Set());
+
+  const isTemplateBookmarked = useCallback(
+    (id: string) =>
+      privateLibraryItems.some(
+        (item) =>
+          item.kind === "text-template" &&
+          item.id === id &&
+          item.deletedAt === null,
+      ),
+    [privateLibraryItems],
+  );
+
+  const handleToggleBookmark = async (
+    template: TemplateDefinition,
+    e: React.MouseEvent,
+  ) => {
+    e.stopPropagation();
+    const itemId = template.id;
+    if (bookmarkingIds.has(itemId)) return;
+
+    if (isTemplateBookmarked(itemId)) {
+      await deletePrivateItem("text-template", itemId);
+      return;
+    }
+
+    setBookmarkingIds((prev) => new Set([...prev, itemId]));
+    try {
+      const data =
+        template.templateData ??
+        (await TextEffectsApi.getTemplateData(template.category, itemId, {
+          ...(template.revisionId ? { revisionId: template.revisionId } : {}),
+        }));
+      const artifact = (data &&
+      typeof data === "object" &&
+      "lottieData" in data &&
+      (data as any).lottieData
+        ? (data as any).lottieData
+        : data) as Record<string, unknown>;
+      await savePrivateItem({
+        kind: "text-template",
+        payload: artifact,
+        syncMode: accountToken ? "cloud-sync" : "device-only",
+      });
+    } catch (err) {
+      console.error("[TemplateGrid] Failed to bookmark template:", err);
+    } finally {
+      setBookmarkingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  };
 
   const fetchCategory = useCallback(async (category: string, force = false) => {
     const cacheKey = getCategoryCacheKey(category);
@@ -346,6 +407,7 @@ export function TemplateGrid({
                 key={template.id}
                 template={template}
                 isFavorite={favorites.includes(template.id)}
+                isBookmarked={isTemplateBookmarked(template.id)}
                 isDownloading={downloadingIds.includes(template.id)}
                 isDownloaded={downloadedTemplates.includes(template.id)}
                 isApplying={applyingIds?.has(template.id) ?? false}
@@ -353,6 +415,7 @@ export function TemplateGrid({
                   e.stopPropagation();
                   toggleFavorite(template.id);
                 }}
+                onBookmark={(e) => void handleToggleBookmark(template, e)}
                 onApply={(e) => onApply(template, e)}
                 onPreview={() => onPreview(template)}
               />

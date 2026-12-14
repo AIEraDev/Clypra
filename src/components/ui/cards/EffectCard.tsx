@@ -1,29 +1,33 @@
 import { useState, useCallback, useEffect } from "react";
-import { Download, Star, Plus } from "lucide-react";
+import { Download, Plus, Bookmark } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { renderTextEffect } from "@/features/text-effects/renderer";
 import type { TextEffectDefinition } from "@/features/text-effects/types/types";
 
 interface EffectCardProps {
   effect: TextEffectDefinition;
-  isFavorite: boolean;
+  isFavorite?: boolean;
+  isBookmarked?: boolean;
   isDownloading: boolean;
   isDownloaded?: boolean;
   isApplying?: boolean;
-  onFavorite: (e: React.MouseEvent) => void;
+  onFavorite?: (e: React.MouseEvent) => void;
+  onBookmark?: (e: React.MouseEvent) => void;
   onApply: (e: React.MouseEvent) => void;
   onPreview: () => void;
 }
 
 export const EffectCard: React.FC<EffectCardProps> = ({
   effect,
-  isFavorite,
+  isBookmarked = false,
   isDownloading,
   isDownloaded = false,
   isApplying = false,
-  onFavorite,
+  onBookmark,
   onApply,
   onPreview,
 }) => {
+  const { t } = useTranslation();
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const canvasRef = useCallback((node: HTMLCanvasElement | null) => {
@@ -79,15 +83,29 @@ export const EffectCard: React.FC<EffectCardProps> = ({
         </div>
       )}
 
-      {/* Favorite Star (hover show or active) */}
-      <button
-        onClick={onFavorite}
-        className={`absolute top-1 right-1 p-1 cursor-pointer rounded-full bg-surface/40 hover:bg-surface/60 border border-border/50 text-text-muted hover:text-text-primary transition-all duration-200 z-10 ${isFavorite ? "opacity-100 text-yellow-400!" : "opacity-0 group-hover:opacity-100 group-hover:translate-y-0 translate-y-2"}`}
-      >
-        <Star
-          className={`w-3 h-3 ${isFavorite ? "fill-yellow-400 text-yellow-400!" : ""}`}
-        />
-      </button>
+      {/* Private Library Bookmark (top-right, hover show or active) */}
+      {onBookmark && (
+        <button
+          type="button"
+          onClick={onBookmark}
+          title={
+            isBookmarked
+              ? t("account.library.removeBookmark")
+              : t("account.library.bookmark")
+          }
+          aria-label={
+            isBookmarked
+              ? t("account.library.removeBookmark")
+              : t("account.library.bookmark")
+          }
+          aria-pressed={isBookmarked}
+          className={`absolute top-1 right-1 p-1 cursor-pointer rounded-full bg-surface/40 hover:bg-surface/60 border border-border/50 text-text-muted hover:text-text-primary transition-all duration-200 z-10 ${isBookmarked ? "opacity-100 text-accent!" : "opacity-0 group-hover:opacity-100 group-hover:translate-y-0 translate-y-2"}`}
+        >
+          <Bookmark
+            className={`w-3 h-3 ${isBookmarked ? "fill-accent text-accent!" : ""}`}
+          />
+        </button>
+      )}
 
       {/* Preview Content: Image Thumbnail or Canvas Fallback */}
       <div className="flex-1 flex items-center justify-center w-full select-none relative overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05]">

@@ -4,6 +4,8 @@ import { EffectCard } from "@/components/ui/EffectCard";
 import { TextEffectsApi, TEXT_EFFECT_CATEGORIES } from "../api/textEffectsApi";
 import type { TextEffectDefinition } from "../types/types";
 import { useFavoritesStore } from "@/store/favoritesStore";
+import { usePrivateLibraryStore } from "@/store/privateLibraryStore";
+import { useAccountStore } from "@/store/accountStore";
 import { useUIStore } from "@/store/uiStore";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 
@@ -34,6 +36,60 @@ export function TextEffectGrid({
     completeDownload,
     cancelDownload,
   } = useFavoritesStore();
+
+  const privateLibraryItems = usePrivateLibraryStore((s) => s.items);
+  const savePrivateItem = usePrivateLibraryStore((s) => s.saveItem);
+  const deletePrivateItem = usePrivateLibraryStore((s) => s.deleteItem);
+  const accountToken = useAccountStore((s) => s.token);
+  const [bookmarkingIds, setBookmarkingIds] = useState<Set<string>>(new Set());
+
+  const isEffectBookmarked = useCallback(
+    (id: string) =>
+      privateLibraryItems.some(
+        (item) =>
+          item.kind === "text-effect" &&
+          item.id === id &&
+          item.deletedAt === null,
+      ),
+    [privateLibraryItems],
+  );
+
+  const handleToggleBookmark = async (effect: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const itemId = effect.id;
+    if (bookmarkingIds.has(itemId)) return;
+
+    if (isEffectBookmarked(itemId)) {
+      await deletePrivateItem("text-effect", itemId);
+      return;
+    }
+
+    setBookmarkingIds((prev) => new Set([...prev, itemId]));
+    try {
+      const cached = useEffectsStore.getState().definitions[itemId];
+      const fullEffect =
+        cached ??
+        (await TextEffectsApi.getFullEffect(
+          effect.category,
+          itemId,
+          effect.revisionId ? { revisionId: effect.revisionId } : {},
+        ));
+      const payload = (fullEffect || effect) as unknown as Record<string, unknown>;
+      await savePrivateItem({
+        kind: "text-effect",
+        payload,
+        syncMode: accountToken ? "cloud-sync" : "device-only",
+      });
+    } catch (err) {
+      console.error("[TextEffectGrid] Failed to bookmark effect:", err);
+    } finally {
+      setBookmarkingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  };
 
   // Track which effect IDs are currently being applied (in-flight guard).
   const [applyingIds, setApplyingIds] = useState<Set<string>>(new Set());
@@ -313,10 +369,12 @@ export function TextEffectGrid({
                 key={effect.id}
                 effect={convertToEffectDefinition(effect)}
                 isFavorite={favorites.includes(effect.id)}
+                isBookmarked={isEffectBookmarked(effect.id)}
                 isDownloading={downloadingIds.includes(effect.id)}
                 isDownloaded={downloadedEffects.includes(effect.id)}
                 isApplying={applyingIds.has(effect.id)}
                 onFavorite={(e) => handleToggleFavorite(effect.id, e)}
+                onBookmark={(e) => void handleToggleBookmark(effect, e)}
                 onApply={(e) => handleDownloadAndApply(effect, e)}
                 onPreview={() => handlePreview(effect)}
               />

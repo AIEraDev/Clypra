@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { TemplateDefinition } from "@/features/text-templates/types";
-import { Star, Download, Plus } from "lucide-react";
+import { Download, Plus, Bookmark } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   TemplatePreviewPlayer,
   type TemplatePreviewPlayerHandle,
@@ -10,27 +11,30 @@ import { resolveCatalogMediaUrl } from "@/lib/api/catalogMedia";
 
 interface TemplateCardProps {
   template: TemplateDefinition;
-  isFavorite: boolean;
+  isFavorite?: boolean;
+  isBookmarked?: boolean;
   isDownloading: boolean;
   isDownloaded?: boolean;
   isApplying?: boolean;
   loop?: boolean;
-  onFavorite: (e: React.MouseEvent) => void;
+  onFavorite?: (e: React.MouseEvent) => void;
+  onBookmark?: (e: React.MouseEvent) => void;
   onApply: (e: React.MouseEvent) => void;
   onPreview: () => void;
 }
 
 export const TemplateCard: React.FC<TemplateCardProps> = ({
   template,
-  isFavorite,
+  isBookmarked = false,
   isDownloading,
   isDownloaded = false,
   isApplying = false,
   loop = true,
-  onFavorite,
+  onBookmark,
   onApply,
   onPreview,
 }) => {
+  const { t } = useTranslation();
   const lottieRef = useRef<TemplatePreviewPlayerHandle>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
@@ -131,19 +135,33 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
         </div>
       )}
 
-      {/* Favorite Star — top-right, appears on hover */}
-      <button
-        onClick={onFavorite}
-        className={`absolute top-1 right-1 p-1 cursor-pointer rounded-full bg-surface/40 hover:bg-surface/60 border border-border/50 text-text-muted hover:text-text-primary transition-all duration-200 z-10 ${
-          isFavorite
-            ? "opacity-100 text-yellow-400!"
-            : "opacity-0 group-hover:opacity-100 group-hover:translate-y-0 translate-y-2"
-        }`}
-      >
-        <Star
-          className={`w-3 h-3 ${isFavorite ? "fill-yellow-400 text-yellow-400!" : ""}`}
-        />
-      </button>
+      {/* Private Library Bookmark — top-right, appears on hover or active */}
+      {onBookmark && (
+        <button
+          type="button"
+          onClick={onBookmark}
+          title={
+            isBookmarked
+              ? t("account.library.removeBookmark")
+              : t("account.library.bookmark")
+          }
+          aria-label={
+            isBookmarked
+              ? t("account.library.removeBookmark")
+              : t("account.library.bookmark")
+          }
+          aria-pressed={isBookmarked}
+          className={`absolute top-1 right-1 p-1 cursor-pointer rounded-full bg-surface/40 hover:bg-surface/60 border border-border/50 text-text-muted hover:text-text-primary transition-all duration-200 z-10 ${
+            isBookmarked
+              ? "opacity-100 text-accent!"
+              : "opacity-0 group-hover:opacity-100 group-hover:translate-y-0 translate-y-2"
+          }`}
+        >
+          <Bookmark
+            className={`w-3 h-3 ${isBookmarked ? "fill-accent text-accent!" : ""}`}
+          />
+        </button>
+      )}
 
       {/* Preview area — static thumbnail with a lazy canonical canvas preview */}
       <div className="flex-1 flex items-center justify-center w-full select-none relative overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.05]">

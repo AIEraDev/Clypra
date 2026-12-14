@@ -51,6 +51,7 @@ interface UIStore {
   showNewProjectModal: boolean;
   showSettingsModal: boolean;
   showTransferModal: boolean;
+  showAccountModal: boolean;
   pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
   drawingMode: boolean;
@@ -106,6 +107,7 @@ interface UIStore {
   toggleNewProjectModal: () => void;
   toggleSettingsModal: () => void;
   toggleTransferModal: () => void;
+  toggleAccountModal: () => void;
   setDrawingMode: (enabled: boolean) => void;
   toggleDrawingMode: () => void;
   setTransferModal: (open: boolean) => void;
@@ -150,6 +152,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showNewProjectModal: false,
   showSettingsModal: false,
   showTransferModal: false,
+  showAccountModal: false,
   pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
   drawingMode: false,
@@ -276,6 +279,14 @@ export const useUIStore = create<UIStore>((set, get) => ({
     });
   },
 
+  toggleAccountModal: () => {
+    set((state) => {
+      const next = !state.showAccountModal;
+      if (next) void hideNativeSurfaceWhenIdle().catch(() => undefined);
+      return { showAccountModal: next };
+    });
+  },
+
   setTransferModal: (open: boolean) => {
     if (open) void hideNativeSurfaceWhenIdle().catch(() => undefined);
     set({
@@ -321,6 +332,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showNewProjectModal: false,
       showSettingsModal: false,
       showTransferModal: false,
+      showAccountModal: false,
       activeCurveEditor: null,
       activeOverlayIds: [],
   drawingMode: false,

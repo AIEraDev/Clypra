@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Search, Settings, Moon, Sun } from "lucide-react";
+import { Search, Settings, Moon, Sun, User } from "lucide-react";
+import { useUIStore } from "@/store/uiStore";
 import { Button } from "@/components/ui/Button";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -78,15 +79,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
               <span className="text-base font-bold text-text-primary tracking-tight">
                 Clypra
               </span>
-              {displayVersion && (
-                <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-md bg-surface-elevated text-text-muted border border-border-subtle">
-                  {displayVersion}
-                </span>
-              )}
             </div>
-            <span className="text-[11px] text-text-muted">
-              Desktop Non-Linear Video Editor
-            </span>
           </div>
         </div>
 
@@ -141,6 +134,18 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
               <Sun className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Account & Private Library */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => useUIStore.getState().toggleAccountModal()}
+            title={t("account.modal.title")}
+            aria-label={t("account.modal.title")}
+            className="cursor-pointer text-text-muted hover:text-text-primary rounded-xl border border-border-subtle hover:border-border-default hover:bg-surface-elevated"
+          >
+            <User className="w-4 h-4" />
+          </Button>
 
           {/* Settings Modal Launcher */}
           <Button
