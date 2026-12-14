@@ -88,24 +88,14 @@ describe("EffectCard Component", () => {
     expect(defaultProps.onPreview).toHaveBeenCalledTimes(1);
   });
 
-  it("calls onFavorite when the favorite star button is clicked", () => {
-    render(<EffectCard {...defaultProps} />);
-    
-    const buttons = screen.getAllByRole("button");
-    const starBtn = buttons[0];
-    fireEvent.click(starBtn);
-    
-    expect(defaultProps.onFavorite).toHaveBeenCalledTimes(1);
-  });
-
   it("calls onApply when the download button is clicked", () => {
     render(<EffectCard {...defaultProps} />);
-    
-    // Click the second button, which is the download/apply button
-    const buttons = screen.getAllByRole("button");
-    const downloadBtn = buttons[1];
+
+    const downloadBtn = screen.getByRole("button", {
+      name: "Download and add text effect to timeline",
+    });
     fireEvent.click(downloadBtn);
-    
+
     expect(defaultProps.onApply).toHaveBeenCalledTimes(1);
   });
 
@@ -122,5 +112,17 @@ describe("EffectCard Component", () => {
     expect(applyButton.className).toContain("bg-accent");
     fireEvent.click(applyButton);
     expect(defaultProps.onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onBookmark when the private library bookmark button is clicked", () => {
+    const onBookmark = vi.fn();
+    render(<EffectCard {...defaultProps} isBookmarked={false} onBookmark={onBookmark} />);
+
+    const bookmarkBtn = screen.getByRole("button", {
+      name: /save to private library|account\.library\.bookmark/i,
+    });
+    expect(bookmarkBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(bookmarkBtn);
+    expect(onBookmark).toHaveBeenCalledTimes(1);
   });
 });

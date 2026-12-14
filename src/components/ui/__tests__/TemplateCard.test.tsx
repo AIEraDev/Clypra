@@ -140,21 +140,11 @@ describe("TemplateCard Component", () => {
     expect(defaultProps.onPreview).toHaveBeenCalledTimes(1);
   });
 
-  it("calls onFavorite when favorite star is clicked", () => {
-    render(<TemplateCard {...defaultProps} />);
-
-    const buttons = screen.getAllByRole("button");
-    const starBtn = buttons[0];
-    fireEvent.click(starBtn);
-
-    expect(defaultProps.onFavorite).toHaveBeenCalledTimes(1);
-  });
-
   it("calls onApply when the apply/download button is clicked", () => {
     render(<TemplateCard {...defaultProps} />);
 
     const buttons = screen.getAllByRole("button");
-    const downloadBtn = buttons[1];
+    const downloadBtn = buttons[0];
     fireEvent.click(downloadBtn);
 
     expect(defaultProps.onApply).toHaveBeenCalledTimes(1);
@@ -163,5 +153,17 @@ describe("TemplateCard Component", () => {
   it("renders download overlay when isDownloading is true", () => {
     render(<TemplateCard {...defaultProps} isDownloading={true} />);
     expect(screen.getByText("Downloading...")).toBeInTheDocument();
+  });
+
+  it("calls onBookmark when the private library bookmark button is clicked", () => {
+    const onBookmark = vi.fn();
+    render(<TemplateCard {...defaultProps} isBookmarked={true} onBookmark={onBookmark} />);
+
+    const bookmarkBtn = screen.getByRole("button", {
+      name: /remove from private library|account\.library\.removeBookmark/i,
+    });
+    expect(bookmarkBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(bookmarkBtn);
+    expect(onBookmark).toHaveBeenCalledTimes(1);
   });
 });
