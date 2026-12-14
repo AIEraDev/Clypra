@@ -27,6 +27,21 @@ export function formatTime(seconds: number): string {
 }
 
 /**
+ * Always format seconds as HH:MM:SS (hours, minutes, seconds — seconds last, no frames).
+ * Used for consistent clip duration badges across the timeline (e.g. "00:00:39").
+ */
+export function formatDurationHMS(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0 || isNaN(seconds)) {
+    seconds = 0;
+  }
+  const totalSeconds = Math.floor(seconds);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+/**
  * Format seconds as HH:MM:SS:FF (timecode with frames)
  * Used for precise timeline displays
  */

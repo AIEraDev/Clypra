@@ -8,6 +8,7 @@ import {
 } from "../frameTime";
 import { 
   formatTime, 
+  formatDurationHMS,
   formatTimecode, 
   formatTimeWithDeciseconds 
 } from "../timeFormatting";
@@ -45,6 +46,14 @@ describe("Time & Frame Utilities", () => {
       expect(formatTime(45)).toBe("00:45");
       expect(formatTime(125)).toBe("02:05");
       expect(formatTime(3665)).toBe("01:01:05");
+    });
+
+    it("formats durations consistently as HH:MM:SS with seconds last", () => {
+      expect(formatDurationHMS(0)).toBe("00:00:00");
+      expect(formatDurationHMS(39)).toBe("00:00:39");
+      expect(formatDurationHMS(125)).toBe("00:02:05");
+      expect(formatDurationHMS(3665)).toBe("01:01:05");
+      expect(formatDurationHMS(-5)).toBe("00:00:00");
     });
 
     it("should format precise timecode as HH:MM:SS:FF or MM:SS:FF", () => {
