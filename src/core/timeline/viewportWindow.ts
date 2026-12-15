@@ -27,7 +27,6 @@ import {
   TimelineIntervalTree,
   type TimelineIntervalItem,
 } from "@/core/evaluation/spatialIndex";
-import { viewportTelemetry } from "./viewportTelemetry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -122,7 +121,6 @@ export function filterClipsInWindow<C extends ClipBounds>(
 
   // Fast path: window covers everything (e.g. short project, wide viewport)
   if (windowStart <= 0 && windowEnd === Infinity) {
-    viewportTelemetry.recordWindowComputation(clips.length, clips.length);
     return clips;
   }
 
@@ -130,7 +128,6 @@ export function filterClipsInWindow<C extends ClipBounds>(
     ? (tree.queryRange(windowStart, windowEnd) as C[])
     : clips.filter((c) => c.startTime < windowEnd && c.startTime + c.duration > windowStart);
 
-  viewportTelemetry.recordWindowComputation(clips.length, result.length);
   return result;
 }
 

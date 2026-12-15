@@ -1,5 +1,6 @@
 import React from "react";
-import { Sparkles, Scissors, RefreshCw, AlertTriangle } from "lucide-react";
+import { Sparkles, RefreshCw, AlertTriangle } from "lucide-react";
+import { CutIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import type { TextEffectDefinition } from "@/features/text-effects/types/types";
@@ -59,7 +60,7 @@ export const EffectStylePanel: React.FC<EffectStylePanelProps> = ({
             title={t("properties.effects.detachEffect")}
             className="p-1.5 rounded hover:bg-red-500/10 text-text-muted hover:text-red-400 transition-all duration-150 flex items-center justify-center"
           >
-            <Scissors className="w-3.5 h-3.5" />
+            <CutIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

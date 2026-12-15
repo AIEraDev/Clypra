@@ -6,10 +6,8 @@
  */
 
 import {
-  Scissors,
   ScissorsLineDashed,
   Copy,
-  ClipboardPaste,
   CopyPlus,
   Trash2,
   Volume2,
@@ -34,6 +32,7 @@ import {
   Download,
 } from "lucide-react";
 import type { ClipCommand, ClipCommandContext } from "./types";
+import { ClipboardPasteIcon, CutIcon } from "@/components/ui/icons";
 import type { PlaybackMapping } from "@/types";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
@@ -413,7 +412,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Cut",
     shortcutId: "cut-clips",
     shortcutLabel: "⌘X",
-    icon: Scissors,
+    icon: CutIcon,
     group: "clipboard",
     isVisible: (ctx) => getTargetClipIds(ctx).length > 0,
     isEnabled: (ctx) => {
@@ -450,7 +449,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Paste at Playhead",
     shortcutId: "paste-clips",
     shortcutLabel: "⌘V",
-    icon: ClipboardPaste,
+    icon: ClipboardPasteIcon,
     group: "clipboard",
     isVisible: () => true,
     isEnabled: () => clipboardService.hasClips(),

@@ -1665,6 +1665,37 @@ export const StickersTabIcon: React.FC<IconProps> = ({
 );
 
 /**
+ * Cut Icon — scissors with crossing blades and finger loops.
+ * Custom Clypra icon for the clipboard cut action and effect detach.
+ */
+export const CutIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* finger loops */}
+    <circle cx="7" cy="18" r="3" />
+    <circle cx="17" cy="18" r="3" />
+    {/* crossing blades */}
+    <path d="M9 15.5L16 4M15 15.5L8 4" />
+  </svg>
+);
+
+/**
  * Clipboard Paste Icon — clipboard with a drop-in arrow accent.
  * Custom Clypra icon replacing the Lucide ClipboardPaste in context menus.
  */

@@ -22,8 +22,6 @@ import { clipboardService } from "@/core/clipboard/clipboardService";
 import { MoveClipCommand } from "@/core/history/commands/MoveClipCommand";
 import { toggleTrackPropertyWithHistory } from "@/core/history/trackPropertyActions";
 import { useSettingsStore } from "@/store/settingsStore";
-import { EditorFeatureTelemetry } from "@/services/editorFeatureTelemetry";
-
 export const useKeyboardShortcuts = () => {
   const { play, pause, seek, setSpeed, setActiveContext, togglePlayback } = useTransportControls();
   const { time: transportTime } = useTransportSnapshot();
@@ -72,12 +70,6 @@ export const useKeyboardShortcuts = () => {
           allowKeyframeApprox: false,
         });
       }
-      EditorFeatureTelemetry.recordShuttle({
-        action: "jog-step",
-        direction: direction > 0 ? "step-forward" : "step-backward",
-        frameRate,
-        playheadTime: target,
-      });
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -107,17 +99,8 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault();
         kPressedRef.current = true;
         const clock = getPlaybackClock();
-        const prevSpeed = clock.speed;
         pause();
         setSpeed(1.0);
-        EditorFeatureTelemetry.recordShuttle({
-          action: "shuttle-speed",
-          fromSpeed: prevSpeed,
-          toSpeed: 0,
-          direction: "pause",
-          frameRate,
-          playheadTime: clock.time,
-        });
         return;
       }
 
@@ -133,14 +116,6 @@ export const useKeyboardShortcuts = () => {
         if (!isPlaying) {
           setSpeed(1.0);
           play();
-          EditorFeatureTelemetry.recordShuttle({
-            action: "shuttle-speed",
-            fromSpeed: 0,
-            toSpeed: 1.0,
-            direction: "forward",
-            frameRate,
-            playheadTime: clock.time,
-          });
         } else {
           const currentSpeed = clock.speed;
           if (currentSpeed < 0) {
@@ -152,14 +127,6 @@ export const useKeyboardShortcuts = () => {
               pause();
               setSpeed(1.0);
             }
-            EditorFeatureTelemetry.recordShuttle({
-              action: "shuttle-speed",
-              fromSpeed: currentSpeed,
-              toSpeed: clock.speed,
-              direction: clock.state === "playing" ? "reverse" : "pause",
-              frameRate,
-              playheadTime: clock.time,
-            });
             return;
           }
           let targetSpeed = 1.0;
@@ -173,14 +140,6 @@ export const useKeyboardShortcuts = () => {
             targetSpeed = currentSpeed;
           }
           setSpeed(targetSpeed);
-          EditorFeatureTelemetry.recordShuttle({
-            action: "shuttle-speed",
-            fromSpeed: currentSpeed,
-            toSpeed: targetSpeed,
-            direction: "forward",
-            frameRate,
-            playheadTime: clock.time,
-          });
         }
         return;
       }
@@ -198,52 +157,24 @@ export const useKeyboardShortcuts = () => {
 
         if (isPlaying) {
           const currentSpeed = clock.speed;
-          let targetSpeed = 1.0;
-          let direction: "forward" | "reverse" | "pause" =
-            currentSpeed < 0 ? "reverse" : "forward";
 
           if (reverseAllowed && currentSpeed < 0) {
             if (currentSpeed > -2.0) {
-              targetSpeed = -2.0;
               setSpeed(-2.0);
             } else if (currentSpeed > -4.0) {
-              targetSpeed = -4.0;
               setSpeed(-4.0);
-            } else {
-              targetSpeed = currentSpeed;
             }
-            direction = "reverse";
           } else if (currentSpeed > 2.0) {
-            targetSpeed = 2.0;
             setSpeed(2.0);
           } else if (currentSpeed > 1.0) {
-            targetSpeed = 1.0;
             setSpeed(1.0);
           } else {
             pause();
             setSpeed(1.0);
-            targetSpeed = 0;
-            direction = "pause";
           }
-          EditorFeatureTelemetry.recordShuttle({
-            action: "shuttle-speed",
-            fromSpeed: currentSpeed,
-            toSpeed: targetSpeed,
-            direction,
-            frameRate,
-            playheadTime: clock.time,
-          });
         } else if (reverseAllowed) {
           setSpeed(-1.0);
           play();
-          EditorFeatureTelemetry.recordShuttle({
-            action: "shuttle-speed",
-            fromSpeed: 0,
-            toSpeed: -1.0,
-            direction: "reverse",
-            frameRate,
-            playheadTime: clock.time,
-          });
         } else {
           stepFrame(-1);
         }
