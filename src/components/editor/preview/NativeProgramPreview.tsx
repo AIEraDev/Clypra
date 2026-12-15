@@ -5,9 +5,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Expand, Shrink, Repeat, X, Pencil, Columns2 } from "lucide-react";
-import { DrawingOverlay } from "./DrawingOverlay";
-import { CompareWipeOverlay } from "./CompareWipeOverlay";
+import {
+  CANVAS_DIMENSIONS,
+  drawNativeFrameToCanvas,
+  resetSmoothPlaybackTracking,
+  onFramePresentedOrPainted,
+  registerGlobalPreviewWakeFn,
+  clearGlobalPreviewWakeFnIfMatch,
+  wakeNativeProgramPreviewRenderLoop,
+  getWebViewReadbackLimit,
+  capWebViewRenderTarget,
+  clampReadbackRequest,
+} from "./programReadbackCanvas";
+export { wakeNativeProgramPreviewRenderLoop };
+import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
+import { NativeProgramPreviewStage } from "./NativeProgramPreviewStage";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
   usePlaybackClock,
@@ -34,10 +46,7 @@ import {
 } from "@/core/interactions";
 import { useViewportState } from "@/hooks/useViewportController";
 import { useRecordingStore } from "@/store/recordingStore";
-import { PreviewTransport } from "./PreviewTransport";
-import { PreviewZoomControl } from "./PreviewZoomControl";
 import { useNativeSurfaceController } from "./useNativeSurfaceController";
-import { NativeInteractionOverlay } from "../transform/NativeInteractionOverlay";
 import {
   beginOrUpdateDragPreview,
   createDragPreviewSessionState,
@@ -46,10 +55,7 @@ import {
 } from "./dragPreviewGeometry";
 import {
   setActiveProgramPreviewPresenter,
-  getActiveProgramPreviewPresenter,
 } from "./programPreviewPresenterState";
-import { SafeOverlay } from "../viewport/SafeOverlay";
-import { PreviewZoomMinimap } from "./PreviewZoomMinimap";
 import {
   useViewportKeyboardShortcuts,
   useViewportWheelZoom,
@@ -80,9 +86,6 @@ import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
 
-import { AspectSelector } from "./AspectSelector";
-import { PlaybackSpeedSelector } from "./PlaybackSpeedSelector";
-import { VolumeControl } from "./VolumeControl";
 import { getCanvasBackgroundLayer } from "./canvasBackground";
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
@@ -238,376 +241,9 @@ import {
   presentOnNativeSurface,
 } from "@/core/runtime/nativeSurfaceLifecycle";
 
-const CANVAS_DIMENSIONS: Record<
-  Exclude<AspectRatio, "original">,
-  { width: number; height: number }
-> = {
-  "16:9": { width: 1920, height: 1080 },
-  "9:16": { width: 1080, height: 1920 },
-  "1:1": { width: 1080, height: 1080 },
-  "4:5": { width: 1080, height: 1350 },
-  "21:9": { width: 2520, height: 1080 },
-  "4:3": { width: 1440, height: 1080 },
-};
-
-function drawNativeFrameToCanvas(
-  canvas: HTMLCanvasElement,
-  frame: { rgba: ArrayBuffer; width: number; height: number },
-): boolean {
-  if (
-    frame.width <= 0 ||
-    frame.height <= 0 ||
-    frame.rgba.byteLength !== frame.width * frame.height * 4
-  ) {
-    return false;
-  }
-
-  if (canvas.width !== frame.width) canvas.width = frame.width;
-  if (canvas.height !== frame.height) canvas.height = frame.height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) return false;
-
-  const image = getReusableCanvasImageData(
-    canvas,
-    context,
-    frame.width,
-    frame.height,
-  );
-  image.data.set(new Uint8ClampedArray(frame.rgba));
-  context.putImageData(image, 0, 0);
-  return true;
-}
-
-const reusableCanvasImages = new WeakMap<
-  HTMLCanvasElement,
-  { width: number; height: number; image: ImageData }
->();
-
-function getReusableCanvasImageData(
-  canvas: HTMLCanvasElement,
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-): ImageData {
-  const cached = reusableCanvasImages.get(canvas);
-  if (cached?.width === width && cached.height === height) return cached.image;
-  const image = context.createImageData(width, height);
-  reusableCanvasImages.set(canvas, { width, height, image });
-  return image;
-}
-
-let hasRecordedFirstFramePainted = false;
 let hasRecordedTimelineEvaluate = false;
 let hasRecordedFirstFrameRequest = false;
 let hasRecordedFirstFrameReceived = false;
-let hasRecordedSmoothPlayback = false;
-const smoothPlaybackTimestamps: number[] = [];
-let lastSmoothFrameKey: string | number | null = null;
-
-function resetSmoothPlaybackTracking(): void {
-  smoothPlaybackTimestamps.length = 0;
-  lastSmoothFrameKey = null;
-}
-
-function onFramePresentedOrPainted(
-  isPlaying: boolean,
-  targetFps: number = 30,
-  frameKey?: string | number,
-): void {
-  const now = performance.now();
-  if (!hasRecordedFirstFramePainted) {
-    hasRecordedFirstFramePainted = true;
-    (window as any).__clypraFirstFramePainted = true;
-    void markFirstFramePainted();
-    requestAnimationFrame(() => {
-      const firstFramePaintedMs = Math.round(
-        performance.timeOrigin + performance.now(),
-      );
-      const openWallMs = (window as any).__clypraProjectOpenRequestedWallMs;
-      const firstFramePaintedFromOpenMs = openWallMs
-        ? Math.max(0, firstFramePaintedMs - openWallMs)
-        : undefined;
-      void recordFrontendLaunchMilestones({
-        firstFramePaintedMs,
-        firstFramePaintedFromOpenMs,
-      });
-      // Warm idle caches and workers after first frame paint
-      warmBackgroundWorkersAndCachesAtIdle();
-      performance.mark("clypra:first_frame_painted");
-      if (openWallMs) {
-        void recordColdStartSpan(
-          "s2_first_frame_painted",
-          Math.round(performance.now() * 1000),
-          0,
-          0,
-          false,
-          true,
-          "preview",
-        );
-      }
-    });
-  }
-
-  if (!hasRecordedSmoothPlayback) {
-    if (!isPlaying) {
-      resetSmoothPlaybackTracking();
-      return;
-    }
-    if (frameKey !== undefined && frameKey !== null) {
-      if (frameKey === lastSmoothFrameKey) {
-        return;
-      }
-      lastSmoothFrameKey = frameKey;
-    }
-    smoothPlaybackTimestamps.push(now);
-    while (
-      smoothPlaybackTimestamps.length > 0 &&
-      now - smoothPlaybackTimestamps[0] > 1100
-    ) {
-      smoothPlaybackTimestamps.shift();
-    }
-    if (smoothPlaybackTimestamps.length >= 2) {
-      const windowDurationMs = now - smoothPlaybackTimestamps[0];
-      if (windowDurationMs >= 980) {
-        const frameCount = smoothPlaybackTimestamps.length;
-        const currentFps = (frameCount * 1000) / windowDurationMs;
-        const threshold = Math.max(15, targetFps * 0.9);
-        if (currentFps >= threshold) {
-          hasRecordedSmoothPlayback = true;
-          const smoothPlaybackAtUs = Math.round(performance.timeOrigin + now);
-          void recordFrontendLaunchMilestones({
-            smoothPlaybackAtUs,
-            smoothPlaybackTargetFps: Math.round(targetFps),
-          });
-        }
-      }
-    }
-  }
-}
-
-/**
- * Module-level registry for the active program preview render-loop wakeup fn.
- *
- * External callers (TopBar, modal overlays) that call `hideNativeSurfaceWhenIdle`
- * must also call `wakeNativeProgramPreviewRenderLoop()` when they are done, so
- * the WebView canvas is repainted with a fresh frame instead of staying black.
- *
- * The function is a no-op when the preview is not mounted or is actively playing
- * (the RAF loop is already running in that case).
- */
-let _globalPreviewWakeFn: (() => void) | null = null;
-
-export function wakeNativeProgramPreviewRenderLoop(): void {
-  _globalPreviewWakeFn?.();
-}
-
-/**
- * WebView readback is a fallback/qualification path, not a full-resolution
- * export path. Keep the transfer bounded even when a large editor viewport or
- * DPR would otherwise make every RGBA frame expensive.
- */
-function getWebViewReadbackLimit(): number {
-  return defaultEmbeddedReadbackLimit();
-}
-
-function capWebViewRenderTarget(
-  target: {
-    width: number;
-    height: number;
-    quality: NativeFrameRequest["quality"];
-  },
-  maxDimension = getWebViewReadbackLimit(),
-): typeof target {
-  const largest = Math.max(target.width, target.height);
-  const limit = maxDimension;
-  if (largest <= limit) return target;
-  const scale = limit / largest;
-  return {
-    ...target,
-    width: Math.max(1, Math.floor(target.width * scale)),
-    height: Math.max(1, Math.floor(target.height * scale)),
-  };
-}
-
-const MAX_READBACK_WIDTH = 1920;
-const MAX_READBACK_HEIGHT = 1080;
-
-function clampReadbackRequest(request: NativeFrameRequest): NativeFrameRequest {
-  if (
-    request.outputWidth <= MAX_READBACK_WIDTH &&
-    request.outputHeight <= MAX_READBACK_HEIGHT
-  ) {
-    return request;
-  }
-  const scale = Math.min(
-    MAX_READBACK_WIDTH / request.outputWidth,
-    MAX_READBACK_HEIGHT / request.outputHeight,
-  );
-  return {
-    ...request,
-    outputWidth: Math.max(1, Math.round(request.outputWidth * scale)),
-    outputHeight: Math.max(1, Math.round(request.outputHeight * scale)),
-  };
-}
-
-interface ConnectedProgramTransportProps {
-  duration: number;
-  frameRate: number;
-  disabled: boolean;
-  onPlayPause: () => void;
-  onSeek: (time: number) => void;
-  onScrubStart?: (time: number) => void;
-  onScrubUpdate?: (time: number) => void;
-  onScrubEnd?: (time: number) => void;
-  formatTime: (seconds: number) => string;
-  onStepBack: (currentTime: number) => void;
-  onStepForward: (currentTime: number) => void;
-  speedMenuRef: React.RefObject<HTMLDivElement | null>;
-  speedMenuOpen: boolean;
-  setSpeedMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  transportSetSpeed: (speed: number) => void;
-  aspectMenuRef: React.RefObject<HTMLDivElement | null>;
-  aspectMenuOpen: boolean;
-  setAspectMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  previewAspectPreset: AspectRatio;
-  selectAspectPreset: (preset: AspectRatio) => void;
-  canvasWidth: number;
-  canvasHeight: number;
-  isMuted: boolean;
-  setIsMuted: React.Dispatch<React.SetStateAction<boolean>>;
-  volume: number;
-  setVolume: React.Dispatch<React.SetStateAction<number>>;
-  programInPoint: number | null;
-  programOutPoint: number | null;
-  programLoopEnabled: boolean;
-  onMarkIn: () => void;
-  onMarkOut: () => void;
-  onClearMarks: () => void;
-  onToggleLoop: () => void;
-}
-
-/**
- * Program transport is a live readout, not a render dependency. Read the
- * same singleton used by the timeline playhead on animation frames so a React
- * subscription or project-lifecycle transition can never leave the controls
- * displaying an obsolete clock snapshot.
- */
-function useAuthoritativeProgramTransportClock() {
-  const [snapshot, setSnapshot] = useState(() => getPlaybackClock().getState());
-
-  useEffect(() => {
-    let rafId = 0;
-    let lastPublishedAt = -Infinity;
-    const tick = (now: number) => {
-      const next = getPlaybackClock().getState();
-      // 30Hz is visually smooth for the scrub bar but confines React work to
-      // this small transport leaf. State transitions publish immediately.
-      if (now - lastPublishedAt >= 1000 / 30) {
-        lastPublishedAt = now;
-        setSnapshot((previous) => {
-          if (
-            previous.state === next.state &&
-            previous.speed === next.speed &&
-            previous.duration === next.duration &&
-            Math.abs(previous.time - next.time) < 1 / 120
-          ) {
-            return previous;
-          }
-          return next;
-        });
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-    // The singleton is intentionally resolved inside tick().
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return snapshot;
-}
-
-const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
-  React.memo((props) => {
-    const { t } = useI18n();
-    const clockState = useAuthoritativeProgramTransportClock();
-    const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
-    const toggleCompareWipe = useUIStore((s) => s.toggleCompareWipe);
-    return (
-      <PreviewTransport
-        currentTime={clockState.time}
-        duration={props.duration || clockState.duration}
-        isPlaying={clockState.state === "playing"}
-        disabled={props.disabled}
-        frameRate={props.frameRate}
-        onPlayPause={props.onPlayPause}
-        onSeek={props.onSeek}
-        onScrubStart={props.onScrubStart}
-        onScrubUpdate={props.onScrubUpdate}
-        onScrubEnd={props.onScrubEnd}
-        formatTime={props.formatTime}
-        inPoint={props.programInPoint}
-        outPoint={props.programOutPoint}
-        onStepBack={() => props.onStepBack(clockState.time)}
-        onStepForward={() => props.onStepForward(clockState.time)}
-        leftActions={
-          <div className="relative" ref={props.speedMenuRef}>
-            <PlaybackSpeedSelector
-              playbackSpeed={clockState.speed}
-              speedMenuOpen={props.speedMenuOpen}
-              setSpeedMenuOpen={props.setSpeedMenuOpen}
-              setSpeed={props.transportSetSpeed}
-            />
-          </div>
-        }
-        rightActions={
-          <>
-            <PreviewZoomControl />
-
-            <button
-              type="button"
-              onClick={toggleCompareWipe}
-              disabled={clockState.state === "playing"}
-              aria-pressed={compareWipeEnabled}
-              title={
-                clockState.state === "playing"
-                  ? "Pause playback to use Before / After Compare Wipe"
-                  : "Before / After Compare Wipe"
-              }
-              className={`p-1.5 rounded-lg transition-colors flex items-center justify-center ${
-                clockState.state === "playing"
-                  ? "text-text-muted/40 cursor-not-allowed"
-                  : compareWipeEnabled
-                    ? "bg-accent text-white shadow-sm"
-                    : "text-text-muted hover:text-text-primary hover:bg-white/5"
-              }`}
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="relative shrink-0" ref={props.aspectMenuRef}>
-              <AspectSelector
-                aspectMenuOpen={props.aspectMenuOpen}
-                setAspectMenuOpen={props.setAspectMenuOpen}
-                previewAspectPreset={props.previewAspectPreset}
-                selectAspectPreset={props.selectAspectPreset}
-                canvasWidth={props.canvasWidth}
-                canvasHeight={props.canvasHeight}
-              />
-            </div>
-
-            <div className="hidden @[360px]:block w-px h-4 bg-white/10 mx-0.5" />
-            <VolumeControl
-              isMuted={props.isMuted}
-              setIsMuted={props.setIsMuted}
-              volume={props.volume}
-              setVolume={props.setVolume}
-            />
-          </>
-        }
-      />
-    );
-  });
 
 export const NativeProgramPreview: React.FC = () => {
   const { t } = useI18n();
@@ -3463,7 +3099,7 @@ export const NativeProgramPreview: React.FC = () => {
     wakeNativeRenderLoopRef.current = scheduleNextFrame;
     // Publish to the module-level registry so external callers (TopBar, modals)
     // can force a canvas repaint after hiding the native surface.
-    _globalPreviewWakeFn = scheduleNextFrame;
+    registerGlobalPreviewWakeFn(scheduleNextFrame);
     // Register with previewRepaintCoordinator so external callers (TopBar, modals, overlays)
     // can force a canvas repaint after hiding the native surface.
     const unregisterRepaintHandler = registerPreviewRepaintHandler(() => {
@@ -6216,9 +5852,7 @@ export const NativeProgramPreview: React.FC = () => {
         wakeNativeRenderLoopRef.current = null;
       }
       // Clear module-level registry if this instance still owns it.
-      if (_globalPreviewWakeFn === scheduleNextFrame) {
-        _globalPreviewWakeFn = null;
-      }
+      clearGlobalPreviewWakeFnIfMatch(scheduleNextFrame);
       unregisterRepaintHandler();
       unregisterWakeHandler();
       if (rafId !== null) cancelAnimationFrame(rafId);
@@ -6311,158 +5945,36 @@ export const NativeProgramPreview: React.FC = () => {
       data-preview-space="program"
       className="flex-1 bg-surface-workspace flex flex-col min-h-0 min-w-0 overflow-hidden border-l border-t border-border-default/60"
     >
-      <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
-        {import.meta.env.DEV && nativeSurfaceError && (
-          <div className="absolute top-3 left-3 z-40 px-2.5 py-1 rounded bg-danger/20 border border-danger/40 text-[11px] text-danger font-medium pointer-events-none">
-            Preview surface unavailable: {nativeSurfaceError}
-          </div>
-        )}
-        <div
-          ref={previewContainerCallback}
-          onPointerDownCapture={handlePreviewPointerDownCapture}
-          className={cn(
-            "w-full h-full flex items-center justify-center relative z-10 overflow-hidden",
-            isPanning && "cursor-grabbing",
-            spacePressed && !isPanning && "cursor-grab",
-          )}
-        >
-          {dimensions.width > 0 && dimensions.height > 0 ? (
-            <div
-              ref={nativeSurfaceTargetCallback}
-              data-testid="program-preview-viewport"
-              className="relative flex shrink-0 items-center justify-center overflow-visible bg-black ring-1 ring-border-default/50 shadow-2xl"
-              style={{
-                width: displayWidth,
-                height: displayHeight,
-                transform:
-                  viewport.panX !== 0 || viewport.panY !== 0
-                    ? `translate3d(${Math.round(viewport.panX)}px, ${Math.round(viewport.panY)}px, 0)`
-                    : undefined,
-              }}
-            >
-              <>
-                {previewBackgroundLayer && (
-                  <div
-                    data-testid="program-preview-background"
-                    className={cn(
-                      "absolute inset-0 z-0 pointer-events-none overflow-hidden",
-                      previewBackgroundLayer.className,
-                    )}
-                    style={previewBackgroundLayer.style}
-                  />
-                )}
-                <canvas
-                  ref={canvasRef}
-                  data-testid="program-preview-canvas"
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    width: displayWidth,
-                    height: displayHeight,
-                    imageRendering: "auto",
-                    background: "transparent",
-                  }}
-                />
-                <canvas
-                  ref={smartOverlayCanvasRef}
-                  data-testid="program-preview-smart-overlay-canvas"
-                  width={displayWidth}
-                  height={displayHeight}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    zIndex: 2,
-                    pointerEvents: "none",
-                    width: displayWidth,
-                    height: displayHeight,
-                    background: "transparent",
-                  }}
-                />
-
-                <NativeInteractionOverlay
-                  canvasWidth={canvasWidth}
-                  canvasHeight={canvasHeight}
-                  scale={scale}
-                  zoom={viewport.zoom}
-                  displayWidth={displayWidth}
-                  displayHeight={displayHeight}
-                  currentTime={clock.time}
-                  visible={clock.state !== "playing" && !isAnyModalOpen}
-                  disabled={isPanning || spacePressed}
-                />
-                {drawingMode && (
-                  <DrawingOverlay
-                    displayWidth={displayWidth}
-                    displayHeight={displayHeight}
-                  />
-                )}
-                {compareWipeEnabled && (
-                  <CompareWipeOverlay
-                    displayWidth={displayWidth}
-                    displayHeight={displayHeight}
-                  />
-                )}
-
-                <SafeOverlay
-                  visible={
-                    showSafeOverlay &&
-                    getActiveProgramPreviewPresenter() !== "native-surface"
-                  }
-                  displayWidth={displayWidth}
-                  displayHeight={displayHeight}
-                  displayOffset={{ x: offsetX, y: offsetY }}
-                />
-                {karaokeOverlayEnabled && <KaraokeCaptions />}
-                {playbackStats && clock.state === "playing" && (
-                  <div className="absolute top-3 left-3 z-30 pointer-events-none flex items-center gap-2 px-2.5 py-1 rounded-md bg-surface-floating/90 backdrop-blur-md border border-border-default text-[11px] font-mono text-text-primary shadow-lg select-none">
-                    <span className="inline-block w-2 h-2 rounded-full bg-status-success animate-pulse" />
-                    <span>{playbackStats.fps} fps</span>
-                    <span className="text-text-muted">•</span>
-                    <span>{playbackStats.avgTotalMs.toFixed(1)}ms</span>
-                    <span className="text-text-muted">•</span>
-                    <span className="text-status-success">
-                      {playbackStats.hitRatePercent.toFixed(0)}% cached
-                    </span>
-                    {playbackStats.stackedStreams > 1 && (
-                      <>
-                        <span className="text-text-muted">•</span>
-                        <span className="text-status-warning">
-                          {playbackStats.stackedStreams} streams
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </>
-            </div>
-          ) : (
-            <div className="text-text-muted">Loading preview...</div>
-          )}
-        </div>
-
-        {/* {clips.length === 0 && (
-          <div
-            className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none mx-auto"
-            style={{ width: displayWidth, height: displayHeight }}
-          >
-            <div className="text-center space-y-3">
-              <div className="text-sm font-medium text-text-muted">
-                No clips in sequence
-              </div>
-              <div className="text-xs text-text-muted/80 space-y-1 font-mono">
-                <div>
-                  {canvasWidth}×{canvasHeight} • {frameRate}fps
-                </div>
-                <div className="text-text-muted/60">Rec.709</div>
-              </div>
-            </div>
-          </div>
-        )} */}
-        <PreviewZoomMinimap
-          displayWidth={displayWidth}
-          displayHeight={displayHeight}
-        />
-      </div>
+      <NativeProgramPreviewStage
+        nativeSurfaceError={nativeSurfaceError}
+        previewContainerCallback={previewContainerCallback}
+        handlePreviewPointerDownCapture={handlePreviewPointerDownCapture}
+        isPanning={isPanning}
+        spacePressed={spacePressed}
+        dimensions={dimensions}
+        nativeSurfaceTargetCallback={nativeSurfaceTargetCallback}
+        displayWidth={displayWidth}
+        displayHeight={displayHeight}
+        panX={viewport.panX}
+        panY={viewport.panY}
+        previewBackgroundLayer={previewBackgroundLayer}
+        canvasRef={canvasRef}
+        smartOverlayCanvasRef={smartOverlayCanvasRef}
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+        scale={scale}
+        zoom={viewport.zoom}
+        currentTime={clock.time}
+        isPlaying={clock.state === "playing"}
+        isAnyModalOpen={isAnyModalOpen}
+        drawingMode={drawingMode}
+        compareWipeEnabled={compareWipeEnabled}
+        showSafeOverlay={showSafeOverlay}
+        offsetX={offsetX}
+        offsetY={offsetY}
+        karaokeOverlayEnabled={karaokeOverlayEnabled}
+        playbackStats={playbackStats}
+      />
 
       <ConnectedProgramTransport
         duration={duration}
