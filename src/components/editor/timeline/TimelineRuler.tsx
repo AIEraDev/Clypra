@@ -18,6 +18,7 @@ import {
   getTimelineRulerScale,
 } from "@/lib/timeline/rulerScale";
 import { timelineZoomTelemetry } from "@/lib/timeline/timelineZoomTelemetry";
+import { TimelineCacheBar } from "./TimelineCacheBar";
 
 import type { TimelineMarker } from "@/types";
 
@@ -522,6 +523,14 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({
       onDoubleClick={handleDoubleClick}
       onClick={handleBackgroundClick}
     >
+      {/* ── Cache / heavy-section status strip ── */}
+      <TimelineCacheBar
+        pixelsPerSecond={pixelsPerSecond}
+        scrollLeft={scrollLeft}
+        startOffset={startOffset}
+        viewportWidthPx={viewportWidthPx ?? internalViewportWidth}
+      />
+
       {/* ── Tick marks ── */}
       {ticks.map(({ time, isMajor, x }) => {
         return (

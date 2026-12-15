@@ -1074,6 +1074,7 @@ fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolu
         requested_at_ms: None,
         is_scrubbing: None,
         allow_keyframe_approx: None,
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };
@@ -1179,6 +1180,7 @@ fn test_cly_bug_010_video_crop_margins_preserved_in_request_conversion() {
         requested_at_ms: None,
         is_scrubbing: None,
         allow_keyframe_approx: None,
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };

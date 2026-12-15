@@ -55,6 +55,8 @@ struct ColorGradeUniforms {
     whites: f32,             // Hard clip ceiling
     blacks: f32,             // Hard clip floor
     fade: f32,               // Mix towards mid-gray [0.0, 1.0]
+    compare_wipe_px: f32,    // Screen-space X threshold (< 0 disables before/after wipe)
+    _pad_wipe: f32,          // 4-byte alignment padding before vec4<f32>
     channel_mix: vec4<f32>, // RGB weights + enabled flag
     duotone_dark: vec4<f32>, // RGB + enabled flag
     duotone_light: vec4<f32>, // RGB + padding
@@ -384,6 +386,20 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     if (in.uv.x < crop.x || in.uv.x > (1.0 - crop.z) ||
         in.uv.y < crop.y || in.uv.y > (1.0 - crop.w)) {
         discard;
+    }
+
+    // 1a. Before/After Compare Wipe (preview-only): pixels left of compare_wipe_px
+    // render the raw ungraded/uneffected source frame.
+    if (layer.color_grade.compare_wipe_px >= 0.0 && in.clip_position.x < layer.color_grade.compare_wipe_px) {
+        let raw_sample = textureSampleLevel(t_diffuse, s_diffuse, in.uv, 0.0);
+        if (raw_sample.a <= 0.0001) {
+            discard;
+        }
+        let out_alpha = raw_sample.a * layer.opacity;
+        if (out_alpha <= 0.0001) {
+            discard;
+        }
+        return vec4<f32>(raw_sample.rgb, out_alpha);
     }
 
     var sample_uv = in.uv;

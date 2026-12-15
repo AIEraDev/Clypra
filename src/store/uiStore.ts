@@ -55,6 +55,8 @@ interface UIStore {
   pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
   drawingMode: boolean;
+  compareWipeEnabled: boolean;
+  compareWipePosition: number;
   overlayDismissNonce: number;
   settingsInitialTab:
     | "appearance"
@@ -110,6 +112,8 @@ interface UIStore {
   toggleAccountModal: () => void;
   setDrawingMode: (enabled: boolean) => void;
   toggleDrawingMode: () => void;
+  toggleCompareWipe: () => void;
+  setCompareWipePosition: (position: number) => void;
   setTransferModal: (open: boolean) => void;
   setPasteAttributesDialogOpen: (open: boolean) => void;
   registerOverlay: (id: string) => void;
@@ -156,6 +160,8 @@ export const useUIStore = create<UIStore>((set, get) => ({
   pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
   drawingMode: false,
+  compareWipeEnabled: false,
+  compareWipePosition: 0.5,
   overlayDismissNonce: 0,
   settingsInitialTab: null,
   expandedKeyframeClipIds: [],
@@ -287,6 +293,15 @@ export const useUIStore = create<UIStore>((set, get) => ({
     });
   },
 
+  toggleCompareWipe: () => {
+    set((state) => ({ compareWipeEnabled: !state.compareWipeEnabled }));
+  },
+
+  setCompareWipePosition: (position: number) => {
+    const clamped = Math.min(0.95, Math.max(0.05, Number.isFinite(position) ? position : 0.5));
+    set({ compareWipePosition: clamped });
+  },
+
   setTransferModal: (open: boolean) => {
     if (open) void hideNativeSurfaceWhenIdle().catch(() => undefined);
     set({
@@ -335,7 +350,8 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showAccountModal: false,
       activeCurveEditor: null,
       activeOverlayIds: [],
-  drawingMode: false,
+      drawingMode: false,
+      compareWipeEnabled: false,
       overlayDismissNonce: state.overlayDismissNonce + 1,
     }));
   },

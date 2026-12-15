@@ -1039,6 +1039,8 @@ export interface NativeFrameRequest {
   requestedAtMs?: number;
   isScrubbing?: boolean;
   allowKeyframeApprox?: boolean;
+  /** Optional normalized [0..1] screen-X threshold for preview-only before/after wipe. */
+  compareWipeX?: number;
   /** Optional dev-only correlation ID for devlog request-to-paint spans. */
   devlogFlow?: number;
 }

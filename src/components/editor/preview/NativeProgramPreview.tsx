@@ -5,9 +5,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Expand, Shrink, Activity, Repeat, X, Pencil } from "lucide-react";
+import { Expand, Shrink, Repeat, X, Pencil, Columns2 } from "lucide-react";
 import { DrawingOverlay } from "./DrawingOverlay";
-import { VideoScopesModal } from "../scopes/VideoScopesModal";
+import { CompareWipeOverlay } from "./CompareWipeOverlay";
+import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
   usePlaybackClock,
   usePlaybackStatus,
@@ -476,8 +477,6 @@ interface ConnectedProgramTransportProps {
   setIsMuted: React.Dispatch<React.SetStateAction<boolean>>;
   volume: number;
   setVolume: React.Dispatch<React.SetStateAction<number>>;
-  scopesOpen: boolean;
-  setScopesOpen: React.Dispatch<React.SetStateAction<boolean>>;
   programInPoint: number | null;
   programOutPoint: number | null;
   programLoopEnabled: boolean;
@@ -532,6 +531,8 @@ const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
   React.memo((props) => {
     const { t } = useI18n();
     const clockState = useAuthoritativeProgramTransportClock();
+    const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
+    const toggleCompareWipe = useUIStore((s) => s.toggleCompareWipe);
     return (
       <PreviewTransport
         currentTime={clockState.time}
@@ -565,15 +566,23 @@ const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
 
             <button
               type="button"
-              onClick={() => props.setScopesOpen((prev) => !prev)}
-              title="Toggle Video Scopes (Waveform, Parade, Vectorscope, Histogram)"
+              onClick={toggleCompareWipe}
+              disabled={clockState.state === "playing"}
+              aria-pressed={compareWipeEnabled}
+              title={
+                clockState.state === "playing"
+                  ? "Pause playback to use Before / After Compare Wipe"
+                  : "Before / After Compare Wipe"
+              }
               className={`p-1.5 rounded-lg transition-colors flex items-center justify-center ${
-                props.scopesOpen
-                  ? "bg-accent text-white shadow-sm"
-                  : "text-text-muted hover:text-text-primary hover:bg-white/5"
+                clockState.state === "playing"
+                  ? "text-text-muted/40 cursor-not-allowed"
+                  : compareWipeEnabled
+                    ? "bg-accent text-white shadow-sm"
+                    : "text-text-muted hover:text-text-primary hover:bg-white/5"
               }`}
             >
-              <Activity className="w-3.5 h-3.5" />
+              <Columns2 className="w-3.5 h-3.5" />
             </button>
 
             <div className="relative shrink-0" ref={props.aspectMenuRef}>
@@ -604,6 +613,8 @@ export const NativeProgramPreview: React.FC = () => {
   const { t } = useI18n();
   const drawingMode = useUIStore((s) => s.drawingMode);
   const toggleDrawingMode = useUIStore((s) => s.toggleDrawingMode);
+  const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
+  const compareWipePosition = useUIStore((s) => s.compareWipePosition);
   const karaokeOverlayEnabled = useCaptionStore((s) => s.karaokeOverlayEnabled);
   const project = useProjectStore((s) => s.project);
   const projectInitializing = useProjectStore(
@@ -734,11 +745,10 @@ export const NativeProgramPreview: React.FC = () => {
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
   const [showSafeOverlay, setShowSafeOverlay] = useState(false);
-  const [scopesOpen, setScopesOpen] = useState(false);
   const nativeOnlyBlockersKeyRef = useRef("");
 
   const anyPreviewMenuOpen =
-    aspectMenuOpen || speedMenuOpen || qualityMenuOpen || scopesOpen;
+    aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
 
   const pausedOverlayStateRef = useRef({
     hasSelectedClip: false,
@@ -748,6 +758,7 @@ export const NativeProgramPreview: React.FC = () => {
     karaokeOverlayVisible: false,
     previewMenuOpen: false,
     isAnyModalOpen: false,
+    compareWipeEnabled: false,
   });
   pausedOverlayStateRef.current = {
     hasSelectedClip: selectedClipIds.length > 0,
@@ -757,6 +768,7 @@ export const NativeProgramPreview: React.FC = () => {
     karaokeOverlayVisible: karaokeOverlayEnabled,
     previewMenuOpen: anyPreviewMenuOpen,
     isAnyModalOpen,
+    compareWipeEnabled,
   };
 
   // Handover effect moved below canvasEl declaration so it can synchronously
@@ -774,6 +786,8 @@ export const NativeProgramPreview: React.FC = () => {
     showSafeOverlay,
     karaokeOverlayEnabled,
     isAnyModalOpen,
+    compareWipeEnabled,
+    compareWipePosition,
   ]);
 
   const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
@@ -791,6 +805,8 @@ export const NativeProgramPreview: React.FC = () => {
       if (isNowPlaying && !wasPlaying) {
         setSpeedMenuOpen(false);
         setAspectMenuOpen(false);
+        nativeDisplayedFrameRef.current = null;
+        lastPaintedFrameRef.current = null;
         useUIStore.getState().dismissAllOverlaysForPlayback();
       }
       wasPlaying = isNowPlaying;
@@ -818,7 +834,7 @@ export const NativeProgramPreview: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (anyPreviewMenuOpen || isAnyModalOpen) {
+    if ((anyPreviewMenuOpen || isAnyModalOpen) && !compareWipeEnabled) {
       if (
         canvasEl &&
         nativeDisplayedFrameRef.current &&
@@ -838,7 +854,7 @@ export const NativeProgramPreview: React.FC = () => {
     } else {
       forceRepaintNativeProgramPreview();
     }
-  }, [anyPreviewMenuOpen, isAnyModalOpen, canvasEl]);
+  }, [anyPreviewMenuOpen, isAnyModalOpen, compareWipeEnabled, canvasEl]);
 
   const [smartOverlayCanvasEl, setSmartOverlayCanvasEl] =
     useState<HTMLCanvasElement | null>(null);
@@ -951,6 +967,10 @@ export const NativeProgramPreview: React.FC = () => {
   const wakeNativeRenderLoopRef = useRef<(() => void) | null>(null);
   const [playbackStats, setPlaybackStats] =
     useState<NativePlaybackStatsPayload | null>(null);
+
+  useEffect(() => {
+    wakeNativeRenderLoopRef.current?.();
+  }, [compareWipeEnabled, compareWipePosition]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -2665,9 +2685,16 @@ export const NativeProgramPreview: React.FC = () => {
             { frame: request.frameTime.frameIndex },
             flowId,
           );
+          const { compareWipeEnabled: wipeOn, compareWipePosition: wipePos } =
+            useUIStore.getState();
+          const enrichedRequest: NativeFrameRequest = wipeOn
+            ? { ...request, compareWipeX: wipePos }
+            : request;
           try {
             const res = await renderNativeFrame(
-              flowId > 0 ? { ...request, devlogFlow: flowId } : request,
+              flowId > 0
+                ? { ...enrichedRequest, devlogFlow: flowId }
+                : enrichedRequest,
             );
             if (
               !hasRecordedFirstFrameReceived &&
@@ -2841,14 +2868,25 @@ export const NativeProgramPreview: React.FC = () => {
       isPlaying: boolean,
     ) => {
       const startedAt = performance.now();
-      const present = () => presentNativeFrame(request);
+      const { compareWipeEnabled: wipeOn, compareWipePosition: wipePos } =
+        useUIStore.getState();
+      const enrichedRequest: NativeFrameRequest = wipeOn
+        ? { ...request, compareWipeX: wipePos }
+        : request;
+      const present = () => presentNativeFrame(enrichedRequest);
       try {
-        await ensureNativeRequestFonts(request);
+        await ensureNativeRequestFonts(enrichedRequest);
         // The native surface is process-global and its window can be hidden or
         // reconfigured by the lifecycle effect. Keep presentation in the same
         // operation lane as hide/resize so a stale cleanup cannot hide the
         // surface immediately after this frame is submitted.
         const result = await presentOnNativeSurface(project.id, present);
+        useTimelineCacheStore
+          .getState()
+          .recordFrameStatus(
+            request.frameTime.frameIndex / (project.frameRate ?? 30),
+            Boolean(result?.dropped),
+          );
         onFramePresentedOrPainted(
           isPlaying,
           project.frameRate ?? 30,
@@ -2858,6 +2896,12 @@ export const NativeProgramPreview: React.FC = () => {
       } catch (error) {
         if (!(await reRegisterTextAssetsForRequest(request))) throw error;
         const result = await presentOnNativeSurface(project.id, present);
+        useTimelineCacheStore
+          .getState()
+          .recordFrameStatus(
+            request.frameTime.frameIndex / (project.frameRate ?? 30),
+            Boolean(result?.dropped),
+          );
         onFramePresentedOrPainted(
           isPlaying,
           project.frameRate ?? 30,
@@ -3978,7 +4022,7 @@ export const NativeProgramPreview: React.FC = () => {
                 ),
               ]
             : undefined;
-        const nativeRequest = buildNativeFrameRequest(
+        const rawNativeRequest = buildNativeFrameRequest(
           scene,
           `${state.project?.id ?? "unknown-project"}:${state.epoch}`,
           frameIndex,
@@ -3991,6 +4035,12 @@ export const NativeProgramPreview: React.FC = () => {
             ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
           },
         );
+        const { compareWipeEnabled: wipeActive, compareWipePosition: wipeRatio } =
+          useUIStore.getState();
+        const nativeRequest =
+          rawNativeRequest && wipeActive
+            ? { ...rawNativeRequest, compareWipeX: wipeRatio }
+            : rawNativeRequest;
         if (nativeRequest && !dragPreviewState.clipId) {
           lastNativeFrameRequest = nativeRequest;
         } else if (
@@ -4269,7 +4319,8 @@ export const NativeProgramPreview: React.FC = () => {
           nativeSurfaceUsable &&
           Boolean(nativeRequest) &&
           (nativePlaybackPath || pausedNativeSurfaceEligible) &&
-          !qualificationForcesWebView;
+          !qualificationForcesWebView &&
+          !pausedOverlayStateRef.current.compareWipeEnabled;
         setActiveProgramPreviewPresenter(
           nativeDirectSurfacePath ? "native-surface" : "dom-canvas",
         );
@@ -4612,8 +4663,10 @@ export const NativeProgramPreview: React.FC = () => {
                 nativePlaybackRenderFailed = false;
               }
 
+              const isReversePlayback = isPlaying && clock.speed < 0;
               const persistentNativePlaybackEligible =
                 isPlaying &&
+                !isReversePlayback &&
                 nativeSurfaceUsable &&
                 !qualificationForcesWebView &&
                 !nativePlaybackRenderFailed;
@@ -4955,8 +5008,15 @@ export const NativeProgramPreview: React.FC = () => {
                   //     nativeSurfaceGeometrySettledRef.current,
                   // });
                 }
+                const baseDirectRequest = isReversePlayback
+                  ? {
+                      ...requestToPresent,
+                      mode: "scrub" as const,
+                      isScrubbing: true,
+                    }
+                  : requestToPresent;
                 const directOperationRequest = createDemandOperationRequest(
-                  requestToPresent,
+                  baseDirectRequest,
                   targetGeneration,
                 );
                 const frontendSpan = nativePerfCollector.isEnabled()
@@ -5237,6 +5297,7 @@ export const NativeProgramPreview: React.FC = () => {
                         });
                       const canRetainPresentedSurface =
                         isActive &&
+                        !pausedOverlayStateRef.current.compareWipeEnabled &&
                         nativeSurfaceGeometrySettledRef.current &&
                         current.project?.id === state.project?.id &&
                         current.epoch === state.epoch &&
@@ -5744,27 +5805,26 @@ export const NativeProgramPreview: React.FC = () => {
                   state.project?.frameRate ?? 30,
                   timeToRender,
                 );
-
-                // Handover complete: The DOM canvas has painted the current paused frame.
-                // It is now safe to hide the native child surface without any stale frame flash.
-                if (
-                  pendingHandoverSurfaceHide ||
-                  (nativeSurfaceShown && !nativeDirectSurfacePath)
-                ) {
-                  if (handoverSafetyTimer !== null) {
-                    window.clearTimeout(handoverSafetyTimer);
-                    handoverSafetyTimer = null;
-                  }
-                  pendingHandoverSurfaceHide = false;
-                  nativeSurfaceShown = false;
-                  lastNativePlaybackRequestKey = "";
-                  tracePlayback("native-pause-handover-canvas-painted", {
-                    frameIndex,
-                  });
-                  void hideNativeSurfaceWhenIdle().catch(() => undefined);
-                }
               } else {
                 canvasPaintMs = 0;
+              }
+              // Handover complete: The DOM canvas has the current paused frame.
+              // Ensure the native child surface is hidden whenever DOM canvas owns presentation.
+              if (
+                pendingHandoverSurfaceHide ||
+                (nativeSurfaceShown && !nativeDirectSurfacePath)
+              ) {
+                if (handoverSafetyTimer !== null) {
+                  window.clearTimeout(handoverSafetyTimer);
+                  handoverSafetyTimer = null;
+                }
+                pendingHandoverSurfaceHide = false;
+                nativeSurfaceShown = false;
+                lastNativePlaybackRequestKey = "";
+                tracePlayback("native-pause-handover-canvas-painted", {
+                  frameIndex,
+                });
+                void hideNativeSurfaceWhenIdle().catch(() => undefined);
               }
               if (
                 latestSeekIntent?.scrubSpanId &&
@@ -6336,6 +6396,12 @@ export const NativeProgramPreview: React.FC = () => {
                     displayHeight={displayHeight}
                   />
                 )}
+                {compareWipeEnabled && (
+                  <CompareWipeOverlay
+                    displayWidth={displayWidth}
+                    displayHeight={displayHeight}
+                  />
+                )}
 
                 <SafeOverlay
                   visible={
@@ -6498,13 +6564,6 @@ export const NativeProgramPreview: React.FC = () => {
         setIsMuted={setIsMuted}
         volume={volume}
         setVolume={setVolume}
-        scopesOpen={scopesOpen}
-        setScopesOpen={setScopesOpen}
-      />
-
-      <VideoScopesModal
-        isOpen={scopesOpen}
-        onClose={() => setScopesOpen(false)}
       />
     </div>
   );

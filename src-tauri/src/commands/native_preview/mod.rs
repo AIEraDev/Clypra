@@ -2378,6 +2378,10 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         })
         .map(|(layer, view)| (layer.asset_id.as_str(), view))
         .collect();
+    let compare_wipe_px = request
+        .compare_wipe_x
+        .map(|x| x.clamp(0.0, 1.0) * (canvas_width.max(1.0)))
+        .unwrap_or(-1.0);
     for (layer, view) in request.layers.iter().zip(views.iter()) {
         let source_rotation_deg = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
             Ok(d) => d.lock().await.rotation(),
@@ -2402,7 +2406,10 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             z_index: layer.z_index,
             blend_mode: &layer.blend_mode,
             crop: crop_margins_from_snapshot(layer.crop.as_ref()),
-            color_grade: color_grade_from_snapshot(layer.color_grade.as_ref()),
+            color_grade: ColorGradeUniforms {
+                compare_wipe_px,
+                ..color_grade_from_snapshot(layer.color_grade.as_ref())
+            },
             mask_view: layer
                 .body_effect
                 .as_ref()
@@ -2429,7 +2436,10 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         .filter(|(layer, _)| !layer.is_mask)
         .zip(raster_luts.iter())
     {
-        let raster_color_grade = color_grade_from_snapshot(layer.color_grade.as_ref());
+        let raster_color_grade = ColorGradeUniforms {
+            compare_wipe_px,
+            ..color_grade_from_snapshot(layer.color_grade.as_ref())
+        };
         specs.push(NativeLayerSpec {
             view,
             x: layer.x,
@@ -4419,14 +4429,26 @@ fn apply_effect_packs_to_source_textures(
     textures: &mut Vec<Arc<wgpu::Texture>>,
     views: &mut [wgpu::TextureView],
 ) -> (u64, u64) {
+    if request.effect_packs.is_empty() {
+        return (0, 0);
+    }
     let mut applied = 0u64;
     let mut skipped = 0u64;
     let mut apply_for_layer = |layer_id: &str, texture_index: usize| {
+        if !request
+            .effect_packs
+            .iter()
+            .any(|pack| pack.layer_id == layer_id)
+        {
+            return;
+        }
+        let Some(mut current) = textures.get(texture_index).cloned() else {
+            return;
+        };
         let packs = request
             .effect_packs
             .iter()
             .filter(|pack| pack.layer_id == layer_id);
-        let mut current = textures[texture_index].clone();
         let mut changed = false;
         for pack in packs {
             let size = current.size();
@@ -4493,17 +4515,23 @@ fn apply_effect_packs_to_source_textures(
             changed = true;
         }
         if changed {
-            views[texture_index] = current.create_view(&wgpu::TextureViewDescriptor::default());
-            textures[texture_index] = current;
+            if let Some(view_slot) = views.get_mut(texture_index) {
+                *view_slot = current.create_view(&wgpu::TextureViewDescriptor::default());
+            }
+            if let Some(tex_slot) = textures.get_mut(texture_index) {
+                *tex_slot = current;
+            }
         }
     };
 
     for (index, layer) in request.layers.iter().enumerate() {
         apply_for_layer(&layer.layer_id, index);
     }
-    for (index, layer) in request.raster_layers.iter().enumerate() {
+    let mut raster_tex_idx = request.layers.len();
+    for layer in &request.raster_layers {
         if !layer.is_mask {
-            apply_for_layer(&layer.layer_id, request.layers.len() + index);
+            apply_for_layer(&layer.layer_id, raster_tex_idx);
+            raster_tex_idx += 1;
         }
     }
     if applied > 0 || skipped > 0 {
@@ -4636,15 +4664,20 @@ pub(crate) async fn present_native_frame_internal(
             // wall-clock presentation deadline.
             q.discard_expired(presentation_started);
             q.discard_discontinuity(request.frame_time.frame_index, 16);
-            if let Some(frame) = q.take(&queued_key) {
+            if let Some(frame) = q
+                .take(&queued_key)
+                .filter(|f| f.decoded_frames.len() == legacy_request.layers.len())
+            {
                 Some(frame)
             } else if is_playback_mode {
                 // A presentation tick is a deadline, not a decode request.
                 // Never wait for in-flight lookahead and never start a second
                 // foreground decode here: either use a recent completed frame
-                // or explicitly drop this tick. The worker keeps decoding the
-                // latest demand and will refill the queue for the next tick.
-                let frame = q.take_matching_or_closest(&queued_key, request.frame_time.frame_index);
+                // with matching layer count or explicitly drop this tick so
+                // lookahead refills with the new multi-layer graph.
+                let frame = q
+                    .take_matching_or_closest(&queued_key, request.frame_time.frame_index)
+                    .filter(|f| f.decoded_frames.len() == legacy_request.layers.len());
                 playback_lookahead_miss = frame.is_none();
                 frame
             } else {
@@ -5558,6 +5591,10 @@ pub(crate) async fn present_native_frame_internal(
     // should not pollute cold-start diagnostics.
     let cold_start_init_us = (!compositor_was_warm || session_lock_wait_us >= 1_000)
         .then_some(session_lock_wait_us.saturating_add(compositor_init_us));
+    let compare_wipe_px = request
+        .compare_wipe_x
+        .map(|x| x.clamp(0.0, 1.0) * (request.output_width.max(1) as f32))
+        .unwrap_or(-1.0);
     let mut specs = Vec::with_capacity(
         legacy_request.layers.len()
             + legacy_request.raster_layers.len()
@@ -5594,7 +5631,10 @@ pub(crate) async fn present_native_frame_internal(
             z_index: layer.z_index,
             blend_mode: &layer.blend_mode,
             crop: crop_margins_from_snapshot(layer.crop.as_ref()),
-            color_grade: color_grade_from_snapshot(layer.color_grade.as_ref()),
+            color_grade: ColorGradeUniforms {
+                compare_wipe_px,
+                ..color_grade_from_snapshot(layer.color_grade.as_ref())
+            },
             mask_view: layer
                 .body_effect
                 .as_ref()
@@ -5621,7 +5661,10 @@ pub(crate) async fn present_native_frame_internal(
         .filter(|(layer, _)| !layer.is_mask)
         .zip(raster_luts.iter())
     {
-        let raster_color_grade = color_grade_from_snapshot(layer.color_grade.as_ref());
+        let raster_color_grade = ColorGradeUniforms {
+            compare_wipe_px,
+            ..color_grade_from_snapshot(layer.color_grade.as_ref())
+        };
         specs.push(NativeLayerSpec {
             view,
             x: layer.x,
@@ -6017,6 +6060,7 @@ pub async fn render_native_frame(
             }
         }
     }
+    if request.compare_wipe_x.is_none() {
     if let Some(cache) = app.try_state::<tokio::sync::Mutex<NativeFrameService>>() {
         let mut cache = cache.lock().await;
 
@@ -6200,6 +6244,7 @@ pub async fn render_native_frame(
             record_successful_readback_metrics(&app, &request);
             return Ok(tauri::ipc::Response::new(packet.data));
         }
+    }
     }
 
     let legacy_request = match to_video_project_request(&request) {
