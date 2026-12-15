@@ -2,7 +2,6 @@ import React, { useState, useCallback, useMemo } from "react";
 import {
   CloudUpload,
   AlertTriangle,
-  Smartphone,
   Trash2,
   FolderOpen,
   Link2,
@@ -229,15 +228,6 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
         >
           <CloudUpload className="w-4 h-4" />
           {isLoading ? "Importing..." : "Import Media"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="border-dashed cursor-pointer text-accent-primary hover:bg-accent-primary/10 px-2.5 shrink-0"
-          onClick={() => useUIStore.getState().setTransferModal(true)}
-          title="Transfer from Phone (Local WiFi)"
-        >
-          <Smartphone className="w-4 h-4" />
         </Button>
       </div>
 

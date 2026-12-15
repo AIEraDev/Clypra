@@ -155,11 +155,7 @@ export const LayoutPresetMenu: React.FC = () => {
       <button
         ref={buttonRef}
         onClick={() => (isOpen ? setIsOpen(false) : openMenu())}
-        className={`flex items-center gap-1.5 h-6 px-2 text-xs rounded font-medium border transition-colors cursor-pointer ${
-          isOpen
-            ? "bg-accent-primary/20 border-accent-primary/40 text-accent-primary"
-            : "bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-border-hover hover:bg-surface-hover"
-        }`}
+        className="flex items-center gap-1.5 h-6 px-2 text-xs rounded font-medium transition-colors cursor-pointer"
         title={t("layout.presets.switchWorkspace")}
         aria-label={t("layout.presets.switchWorkspace")}
       >
@@ -181,19 +177,19 @@ export const LayoutPresetMenu: React.FC = () => {
             {/* Fixed-position dropdown — escapes all parent overflow:hidden stacking contexts */}
             <div
               ref={dropdownRef}
-              className="fixed z-dropdown-panel w-80 max-h-[85vh] overflow-y-auto scrollbar-thin rounded-xl bg-surface-floating border border-border-default shadow-2xl backdrop-blur-xl p-2 animate-in fade-in zoom-in-95 duration-150"
+              className="fixed z-dropdown-panel w-64 max-h-[85vh] overflow-y-auto scrollbar-thin rounded-md bg-surface-floating border border-border-default shadow-2xl backdrop-blur-xl p-1 animate-in fade-in zoom-in-95 duration-150"
               style={{ top: dropdownPos.top, right: dropdownPos.right }}
             >
-              <div className="px-2 py-1.5 border-b border-border-default/60 mb-1">
+              {/* <div className="px-2 py-1.5 border-b border-border-default/60 mb-1">
                 <div className="text-[11px] font-semibold text-text-primary uppercase tracking-wider">
                   {t("layout.presets.title")}
                 </div>
                 <div className="text-[10px] text-text-muted">
                   {t("layout.presets.subtitle")}
                 </div>
-              </div>
+              </div> */}
 
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {presets.map((preset) => {
                   const isSelected = layoutPreset === preset.id;
                   return (
@@ -203,13 +199,13 @@ export const LayoutPresetMenu: React.FC = () => {
                         setLayoutPreset(preset.id);
                         setIsOpen(false);
                       }}
-                      className={`w-full flex items-center gap-3 px-2 py-1.5 rounded-lg text-left transition-all cursor-pointer ${
+                      className={`w-full flex items-center gap-3 px-2 py-1.5 rounded-md text-left transition-all cursor-pointer ${
                         isSelected
                           ? "bg-accent-primary/10 border border-accent-primary/30 text-accent-primary"
                           : "hover:bg-surface-hover text-text-primary border border-transparent"
                       }`}
                     >
-                      <div className="shrink-0">{preset.renderIcon()}</div>
+                      {/* <div className="shrink-0">{preset.renderIcon()}</div> */}
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-semibold flex items-center justify-between">
                           <span

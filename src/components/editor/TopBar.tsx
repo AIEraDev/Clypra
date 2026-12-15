@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  lazy,
+  Suspense,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   Upload,
@@ -6,7 +13,6 @@ import {
   Settings,
   PanelLeft,
   PanelRight,
-  Smartphone,
   ChevronDown,
   Video as VideoIcon,
   User,
@@ -94,10 +100,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
     enabled: showExportMenu,
   });
 
-  const hasLocalTopBarOverlay = Boolean(
-    showExportDialog ||
-    showExportMenu,
-  );
+  const hasLocalTopBarOverlay = Boolean(showExportDialog || showExportMenu);
 
   const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
   useEffect(() => {
@@ -259,23 +262,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={toggleTransferModal}
-            title={t("topbar.phoneTransfer")}
-            aria-label={t("topbar.phoneTransfer")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
-            style={
-              {
-                WebkitAppRegion: "no-drag",
-                cursor: "pointer",
-              } as React.CSSProperties
-            }
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="icon-sm"
             onClick={toggleAccountModal}
             title={t("account.modal.title")}
             aria-label={t("account.modal.title")}
@@ -308,10 +294,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           </Button>
 
           {/* Export & Thumbnail Dropdown */}
-          <div
-            className="inline-flex items-center"
-            ref={exportButtonGroupRef}
-          >
+          <div className="inline-flex items-center" ref={exportButtonGroupRef}>
             <div className="flex items-center rounded-lg bg-accent-primary text-white shadow-xs overflow-hidden">
               <Button
                 variant="default"
@@ -333,7 +316,9 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               <Button
                 variant="default"
                 size="icon-sm"
-                onClick={() => (showExportMenu ? closeExportMenu() : openExportMenu())}
+                onClick={() =>
+                  showExportMenu ? closeExportMenu() : openExportMenu()
+                }
                 className="h-6 w-5 px-0 rounded-none bg-accent-primary hover:bg-accent-primary/90 text-white border-l border-white/20"
                 style={
                   {
@@ -350,7 +335,9 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           </div>
 
           {/* Export menu portal — renders above native GPU surface */}
-          {showExportMenu && exportMenuPos && typeof document !== "undefined" &&
+          {showExportMenu &&
+            exportMenuPos &&
+            typeof document !== "undefined" &&
             createPortal(
               <>
                 {/* Backdrop to catch outside clicks */}
@@ -363,11 +350,13 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 <div
                   ref={exportMenuPanelRef}
                   className="fixed z-dropdown-panel w-60 rounded-xl bg-surface-floating border border-border-default shadow-2xl p-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150"
-                  style={{
-                    top: exportMenuPos.top,
-                    right: exportMenuPos.right,
-                    WebkitAppRegion: "no-drag",
-                  } as React.CSSProperties}
+                  style={
+                    {
+                      top: exportMenuPos.top,
+                      right: exportMenuPos.right,
+                      WebkitAppRegion: "no-drag",
+                    } as React.CSSProperties
+                  }
                 >
                   <button
                     type="button"
@@ -412,8 +401,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 </div>
               </>,
               document.body,
-            )
-          }
+            )}
         </div>
       </div>
 

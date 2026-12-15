@@ -1258,7 +1258,7 @@ const ClipInner: React.FC<ClipProps> = ({
             {/* Dedicated top header bar (sits above waveform, never overlaps audio lane) */}
             <div
               data-testid="audio-clip-header-bar"
-              className="pointer-events-none flex h-4 shrink-0 items-center gap-1 px-1.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
+              className="pointer-events-none flex h-4 shrink-0 items-center gap-1 p-0.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
             >
               <span
                 data-testid="audio-clip-name-badge"
@@ -1372,19 +1372,19 @@ const ClipInner: React.FC<ClipProps> = ({
             {/* Dedicated top header bar (sits above filmstrip, never overlaps tiles) */}
             <div
               data-testid="clip-header-bar"
-              className="pointer-events-none flex h-4 shrink-0 items-center gap-1 px-1.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
+              className="pointer-events-none flex h-4 shrink-0 items-center gap-1 p-0.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
             >
               {hasCustomSpeed && (
                 <span
                   data-testid="clip-speed-badge"
-                  className="shrink-0 flex items-center gap-1 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-px text-[9px] font-semibold text-timeline-clip-text border border-clypra-clip-metadata-border"
+                  className="shrink-0 flex items-center gap-0.5 rounded-xs bg-clypra-clip-badge-bg p-px px-0.5 text-[7px] font-semibold text-timeline-clip-text"
                 >
-                  <Gauge className="w-2.5 h-2.5 text-accent-soft" />
+                  <Gauge className="w-2 h-2 text-accent-soft" />
                   <span>{clipSpeedLabel}</span>
                 </span>
               )}
 
-              <span className="min-w-0 truncate rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-px text-[9px] font-semibold tracking-[0.01em] text-timeline-clip-text">
+              <span className="min-w-0 truncate rounded-xs bg-clypra-clip-badge-bg p-px px-0.5 text-[7px] font-semibold tracking-[0.01em] text-timeline-clip-text">
                 {mediaAsset?.name || "Clip"}
               </span>
               {mediaAsset?.isMissing && (
@@ -1396,7 +1396,7 @@ const ClipInner: React.FC<ClipProps> = ({
                   Offline
                 </span>
               )}
-              <span className="shrink-0 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-px text-[8px] font-medium text-timeline-clip-duration">
+              <span className="shrink-0 rounded-xs bg-clypra-clip-badge-bg p-px px-0.5 text-[7px] font-medium text-timeline-clip-duration">
                 {formatDuration(clip.duration)}
               </span>
               {hasKeyframes && (
