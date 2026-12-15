@@ -22,26 +22,17 @@ import { SliderTrack } from "../../primitives/SliderTrack";
 import { getPlaybackClock, usePlaybackClock } from "@/hooks/usePlaybackClock";
 import { useUIStore } from "@/store/uiStore";
 import { KeyframeNavControls } from "../../primitives/KeyframeNavControls";
-import { propertyEditTelemetry } from "@/lib/properties/propertyEditTelemetry";
 import { evaluateVisualPropertyKeyframes } from "@/core/evaluation/animation";
 import { useDragTransformOverride } from "@/hooks/useDragTransformOverride";
 
 function evaluateTransformKeyframes(
-  property: "width" | "height" | "x" | "y" | "rotation",
+  _property: "width" | "height" | "x" | "y" | "rotation",
   keyframes: NonNullable<Clip["visualKeyframes"]>["x"],
   timeSeconds: number,
   fallback: number,
   duration: number,
 ): number {
-  const value = evaluateVisualPropertyKeyframes(keyframes ?? [], timeSeconds, fallback, duration);
-  const exact = keyframes?.some((keyframe) => Math.abs(keyframe.time - timeSeconds) < 0.0001);
-  propertyEditTelemetry.recordKeyframeEvaluation({
-    category: "video",
-    property,
-    timeSeconds,
-    source: exact ? "exact" : keyframes?.length ? "interpolated" : "default",
-  });
-  return value;
+  return evaluateVisualPropertyKeyframes(keyframes ?? [], timeSeconds, fallback, duration);
 }
 
 interface VideoTransformControlsProps {
@@ -195,12 +186,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
                 easing: "easeInOut" as const,
               },
             ].sort((a, b) => a.time - b.time);
-      propertyEditTelemetry.recordKeyframeAction({
-        category: "video",
-        property: prop,
-        action: existingIdx >= 0 ? "remove" : "add",
-        timeSeconds: localTime,
-      });
       handleUpdate("visualKeyframes", {
         ...(selectedClip.visualKeyframes || {}),
         [prop]: nextKfs,
@@ -414,12 +399,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
       const nextYKfs = currentYKfs.filter(
         (kf) => Math.abs(kf.time - localTime) >= 0.08,
       );
-      propertyEditTelemetry.recordKeyframeAction({
-        category: "video",
-        property: "position",
-        action: "remove",
-        timeSeconds: localTime,
-      });
       handleUpdateMultiple({
         visualKeyframes: {
           ...(selectedClip.visualKeyframes || {}),
@@ -448,13 +427,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
           easing: "easeInOut" as const,
         },
       ].sort((a, b) => a.time - b.time);
-
-      propertyEditTelemetry.recordKeyframeAction({
-        category: "video",
-        property: "position",
-        action: "add",
-        timeSeconds: localTime,
-      });
 
       handleUpdateMultiple({
         visualKeyframes: {
@@ -837,12 +809,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
       );
 
       if (existingIdx >= 0) {
-        propertyEditTelemetry.recordKeyframeAction({
-          category: "video",
-          property: prop,
-          action: "update",
-          timeSeconds: localTime,
-        });
         const nextKfs = [...currentKfs];
         nextKfs[existingIdx] = {
           ...nextKfs[existingIdx],
@@ -856,12 +822,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
           },
         });
       } else if (currentKfs.length > 0) {
-        propertyEditTelemetry.recordKeyframeAction({
-          category: "video",
-          property: prop,
-          action: "add",
-          timeSeconds: localTime,
-        });
         const nextKfs = [
           ...currentKfs,
           {
@@ -892,20 +852,10 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
 
   // ── Alignment Handlers (respects keyframes) ──────────────────────────────
   const handleAlignLeft = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-left",
-      category: "video",
-      property: "x",
-    });
     handleUpdatePropertyWithKeyframe("x", 0);
   }, [handleUpdatePropertyWithKeyframe]);
 
   const handleAlignCenterX = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-center-x",
-      category: "video",
-      property: "x",
-    });
     handleUpdatePropertyWithKeyframe(
       "x",
       Math.round((canvasWidth - currentWidth) / 2),
@@ -913,11 +863,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
   }, [canvasWidth, currentWidth, handleUpdatePropertyWithKeyframe]);
 
   const handleAlignRight = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-right",
-      category: "video",
-      property: "x",
-    });
     handleUpdatePropertyWithKeyframe(
       "x",
       Math.round(canvasWidth - currentWidth),
@@ -925,20 +870,10 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
   }, [canvasWidth, currentWidth, handleUpdatePropertyWithKeyframe]);
 
   const handleAlignTop = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-top",
-      category: "video",
-      property: "y",
-    });
     handleUpdatePropertyWithKeyframe("y", 0);
   }, [handleUpdatePropertyWithKeyframe]);
 
   const handleAlignCenterY = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-center-y",
-      category: "video",
-      property: "y",
-    });
     handleUpdatePropertyWithKeyframe(
       "y",
       Math.round((canvasHeight - currentHeight) / 2),
@@ -946,11 +881,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
   }, [canvasHeight, currentHeight, handleUpdatePropertyWithKeyframe]);
 
   const handleAlignBottom = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "align-bottom",
-      category: "video",
-      property: "y",
-    });
     handleUpdatePropertyWithKeyframe(
       "y",
       Math.round(canvasHeight - currentHeight),
@@ -959,11 +889,6 @@ export const VideoTransformControls: React.FC<VideoTransformControlsProps> = ({
 
   // ── Reset Handler (Scale to 100%, center position, 0 rotation) ────────────
   const handleReset = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "reset-transform",
-      category: "video",
-      property: "transform",
-    });
     const defaultX = Math.round((canvasWidth - baseWidth) / 2);
     const defaultY = Math.round((canvasHeight - baseHeight) / 2);
     handleUpdateMultiple({

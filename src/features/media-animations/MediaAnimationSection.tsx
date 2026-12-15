@@ -28,8 +28,6 @@ import {
 import { mediaAnimationCacheManager } from "./cache/mediaAnimationCache";
 import { useI18n } from "@/i18n";
 import CategoryGrid, { type CategoryFilter } from "./CategoryGrid";
-import { MediaAnimationTelemetry } from "./telemetry/mediaAnimationTelemetry";
-import { mediaAnimationRollup } from "./telemetry/mediaAnimationRollup";
 import { toast } from "@/lib/toast";
 import { selectAutomaticMotion } from "@/core/animation/animationAutomation";
 
@@ -186,31 +184,12 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
           return m ?? p;
         });
         const currentClip = latestSelectedClipRef.current;
-        const t0Download = performance.now();
         const recompiledKeyframes = compileClipMotionKeyframes(
           currentClip,
           currentMotion,
           canvasWidth,
           canvasHeight,
           freshCatalog,
-        );
-        const evalDurationMsDownload = Math.round(
-          performance.now() - t0Download,
-        );
-        const downloadTrackCount = Object.keys(recompiledKeyframes).length;
-        const downloadKeyframeCount = Object.values(
-          recompiledKeyframes as Record<string, unknown[]>,
-        ).reduce((sum, kfs) => sum + (Array.isArray(kfs) ? kfs.length : 0), 0);
-        MediaAnimationTelemetry.recordAnimationEval({
-          durationMs: evalDurationMsDownload,
-          clipType: currentClip.kind ?? "unknown",
-          presetId: currentMotion.inPreset ?? currentMotion.outPreset,
-          trackCount: downloadTrackCount,
-          keyframeCount: downloadKeyframeCount,
-        });
-        mediaAnimationRollup.recordAnimationEval(
-          evalDurationMsDownload,
-          downloadTrackCount,
         );
         handleUpdateMultiple({
           motion: currentMotion,
@@ -247,7 +226,6 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
         return merged ?? p;
       });
       const currentClip = latestSelectedClipRef.current;
-      const t0 = performance.now();
       const compiledKeyframes = compileClipMotionKeyframes(
         currentClip,
         nextMotion,
@@ -255,19 +233,6 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
         canvasHeight,
         mergedCatalog,
       );
-      const evalDurationMs = Math.round(performance.now() - t0);
-      const trackCount = Object.keys(compiledKeyframes).length;
-      const keyframeCount = Object.values(
-        compiledKeyframes as Record<string, unknown[]>,
-      ).reduce((sum, kfs) => sum + (Array.isArray(kfs) ? kfs.length : 0), 0);
-      MediaAnimationTelemetry.recordAnimationEval({
-        durationMs: evalDurationMs,
-        clipType: currentClip.kind ?? "unknown",
-        presetId: nextMotion.inPreset ?? nextMotion.outPreset,
-        trackCount,
-        keyframeCount,
-      });
-      mediaAnimationRollup.recordAnimationEval(evalDurationMs, trackCount);
       handleUpdateMultiple({
         motion: nextMotion,
         visualKeyframes: compiledKeyframes,

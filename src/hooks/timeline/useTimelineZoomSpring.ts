@@ -1,5 +1,4 @@
-import { filmstripTelemetry } from "@/lib/filmstrip/filmstripTelemetry";
-import { timelineZoomTelemetry } from "@/lib/timeline/timelineZoomTelemetry";
+import { setFilmstripZoomGestureActive } from "@/lib/renderEngine/FilmstripCache";
 import { getAnchoredZoomScrollLeft } from "@/lib/timeline/timelineViewport";
 import { clampTimelinePixelsPerSecond } from "@/lib/timeline/timelineZoom";
 import { hasZoomSettled, stepZoomSpring } from "@/lib/timeline/zoomSpringMath";
@@ -64,17 +63,9 @@ export class TimelineZoomSpring {
         // External zoom change (e.g. toolbar button, slider, keyboard shortcut)
         if (this.mode !== "idle") {
           this.cancelScheduledFrame();
-          if (timelineZoomTelemetry.isEnabled()) {
-            const now = performance.now();
-            const duration = this.animationStartTime !== null ? now - this.animationStartTime : 0;
-            timelineZoomTelemetry.recordSettle(duration, duration > 2000);
-            timelineZoomTelemetry.endGesture(state.pixelsPerSecond);
-          }
-          this.animationStartTime = null;
-          this.lastTickTime = null;
           this.lastTickMs = 0;
           this.mode = "idle";
-          filmstripTelemetry.endZoomGesture();
+          setFilmstripZoomGestureActive(false);
         }
         this.currentPps = state.pixelsPerSecond;
         this.targetPps = state.pixelsPerSecond;
@@ -113,7 +104,7 @@ export class TimelineZoomSpring {
     anchor: ZoomAnchor,
     allowOverviewFloor = false,
   ): void {
-    filmstripTelemetry.beginZoomGesture();
+    setFilmstripZoomGestureActive(true);
     // Sync from store when starting from rest so we animate from the actual current position.
     if (this.mode === "idle") {
       this.currentPps = useTimelineStore.getState().pixelsPerSecond;
@@ -129,9 +120,6 @@ export class TimelineZoomSpring {
     this.inertiaVelocity = 0;
     this.mode = "spring";
     this.lastTickMs = 0;
-    if (timelineZoomTelemetry.isEnabled() && this.animationStartTime === null) {
-      this.animationStartTime = performance.now();
-    }
     this.scheduleIfNeeded();
   }
 
@@ -141,7 +129,7 @@ export class TimelineZoomSpring {
    */
   startInertia(velocity: number, anchor: ZoomAnchor): void {
     if (Math.abs(velocity) < INERTIA_MIN_VELOCITY) return;
-    filmstripTelemetry.beginZoomGesture();
+    setFilmstripZoomGestureActive(true);
     // Sync to current store value so inertia starts from where the pinch left off.
     this.currentPps = useTimelineStore.getState().pixelsPerSecond;
     this.targetPps = this.currentPps;
@@ -149,25 +137,14 @@ export class TimelineZoomSpring {
     this.inertiaVelocity = velocity;
     this.anchor = anchor;
     this.mode = "inertia";
-    if (timelineZoomTelemetry.isEnabled() && this.animationStartTime === null) {
-      this.animationStartTime = performance.now();
-    }
     this.scheduleIfNeeded();
   }
 
   dispose(): void {
     this.cancelScheduledFrame();
     if (this.mode !== "idle") {
-      if (timelineZoomTelemetry.isEnabled()) {
-        const now = performance.now();
-        const duration = this.animationStartTime !== null ? now - this.animationStartTime : 0;
-        timelineZoomTelemetry.recordSettle(duration, duration > 2000);
-        timelineZoomTelemetry.endGesture(this.currentPps);
-      }
-      filmstripTelemetry.endZoomGesture();
+      setFilmstripZoomGestureActive(false);
     }
-    this.animationStartTime = null;
-    this.lastTickTime = null;
     this.lastTickMs = 0;
     this.mode = "idle";
     this.unsubscribeStore();
@@ -196,16 +173,6 @@ export class TimelineZoomSpring {
     this.rafId = null;
     if (!this.anchor || this.mode === "idle") return;
 
-    const isTelemetryActive = timelineZoomTelemetry.isEnabled();
-    let now = 0;
-    if (isTelemetryActive) {
-      now = performance.now();
-      if (this.lastTickTime !== null) {
-        timelineZoomTelemetry.recordFrame(now - this.lastTickTime);
-      }
-      this.lastTickTime = now;
-    }
-
     if (this.mode === "spring") {
       // Time-based log-space spring: frame-rate independent, relative settle criterion.
       const nowMs = performance.now();
@@ -218,14 +185,7 @@ export class TimelineZoomSpring {
         this.applyFrame();
         this.lastTickMs = 0;
         this.mode = "idle";
-        if (isTelemetryActive) {
-          const duration = this.animationStartTime !== null ? now - this.animationStartTime : 0;
-          this.animationStartTime = null;
-          this.lastTickTime = null;
-          timelineZoomTelemetry.recordSettle(duration, duration > 2000);
-          timelineZoomTelemetry.endGesture(this.currentPps);
-        }
-        filmstripTelemetry.endZoomGesture();
+        setFilmstripZoomGestureActive(false);
         return;
       }
       this.currentPps = stepZoomSpring(this.currentPps, this.targetPps, dtMs);
@@ -236,14 +196,7 @@ export class TimelineZoomSpring {
       this.inertiaVelocity *= INERTIA_FRICTION;
       if (Math.abs(this.inertiaVelocity) < INERTIA_MIN_VELOCITY) {
         this.mode = "idle";
-        if (isTelemetryActive) {
-          const duration = this.animationStartTime !== null ? now - this.animationStartTime : 0;
-          this.animationStartTime = null;
-          this.lastTickTime = null;
-          timelineZoomTelemetry.recordSettle(duration, duration > 2000);
-          timelineZoomTelemetry.endGesture(this.currentPps);
-        }
-        filmstripTelemetry.endZoomGesture();
+        setFilmstripZoomGestureActive(false);
         return;
       }
       const frameRate = useProjectStore.getState().project?.frameRate ?? 30;
@@ -255,14 +208,7 @@ export class TimelineZoomSpring {
       if (nextPps === this.currentPps) {
         // Hit PPS boundary — stop inertia.
         this.mode = "idle";
-        if (isTelemetryActive) {
-          const duration = this.animationStartTime !== null ? now - this.animationStartTime : 0;
-          this.animationStartTime = null;
-          this.lastTickTime = null;
-          timelineZoomTelemetry.recordSettle(duration, duration > 2000);
-          timelineZoomTelemetry.endGesture(this.currentPps);
-        }
-        filmstripTelemetry.endZoomGesture();
+        setFilmstripZoomGestureActive(false);
         return;
       }
       this.currentPps = nextPps;

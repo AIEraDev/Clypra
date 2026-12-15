@@ -22,7 +22,6 @@ import {
   type AnimationManifest,
   type MediaAnimationPreset,
 } from "./cache/mediaAnimationCache";
-import { MediaAnimationTelemetry } from "./telemetry/mediaAnimationTelemetry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -247,23 +246,7 @@ export async function fetchMediaAnimationCategory(
       presets.forEach((preset) => allPresets.set(`${preset.id}@${category}`, preset));
       loadedCategories.add(category);
       notifyCatalogListeners();
-      MediaAnimationTelemetry.recordCatalogFetch({
-        category,
-        durationMs: Math.round(performance.now() - t0),
-        presetCount: presets.length,
-        status: "success",
-        httpStatus: res.status,
-      });
       return presets;
-    } catch (error) {
-      MediaAnimationTelemetry.recordCatalogFetch({
-        category,
-        durationMs: Math.round(performance.now() - t0),
-        presetCount: 0,
-        status: "error",
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
     } finally {
       categoryRequests[category] = undefined;
     }

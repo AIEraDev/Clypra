@@ -39,10 +39,7 @@
  */
 
 import React, { useCallback, useRef, useState, useEffect } from "react";
-import {
-  propertyEditTelemetry,
-  type PropertyCategory,
-} from "@/lib/properties/propertyEditTelemetry";
+import type { PropertyCategory } from "./NumericControl";
 import { applySliderSnap, type SliderSnapTarget } from "@/lib/ui/sliderSnap";
 
 /** A single magnetic snap target on the slider track.
@@ -190,13 +187,6 @@ export const SliderTrack: React.FC<SliderTrackProps> = ({
 
   const handleMouseUp = useCallback(() => {
     if (isDragging) {
-      const durationMs = performance.now() - dragStartRef.current;
-      propertyEditTelemetry.recordSliderDrag({
-        property: propertyId || "slider",
-        category,
-        durationMs,
-        sampleCount: sampleCountRef.current,
-      });
       // Clear snap state on release so the tick doesn't stay highlighted
       if (isSnappedRef.current) {
         isSnappedRef.current = false;

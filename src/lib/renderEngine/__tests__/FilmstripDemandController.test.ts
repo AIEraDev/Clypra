@@ -3,7 +3,6 @@ import {
   FilmstripDemandController,
   type FilmstripDemand,
 } from "../FilmstripDemandController";
-import { filmstripTelemetry } from "../../filmstrip/filmstripTelemetry";
 
 const demand = (clipId: string, pixelsPerSecond: number): FilmstripDemand => ({
   clipId,
@@ -71,7 +70,6 @@ describe("FilmstripDemandController", () => {
   });
 
   it("does not redispatch an unchanged settled viewport that is already covered by fallbacks", () => {
-    filmstripTelemetry.clear();
     const dispatch = vi.fn();
     const controller = new FilmstripDemandController({
       isInteractionActive: () => false,
@@ -85,7 +83,6 @@ describe("FilmstripDemandController", () => {
 
     controller.submit(demand("clip-1", 61));
     expect(dispatch).toHaveBeenCalledTimes(2);
-    expect(filmstripTelemetry.getSummary().duplicateDemandsSuppressed).toBe(1);
     controller.dispose();
   });
 

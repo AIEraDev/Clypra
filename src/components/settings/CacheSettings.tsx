@@ -21,10 +21,6 @@ import { TextTemplatesCacheManager } from "@/features/text-templates/cache/cache
 import { useAudioLibraryStore } from "@/features/audio-library/store/audioLibraryStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { isTauriRuntime } from "@/lib/platform/tauri";
-import {
-  filmstripTelemetry,
-  type FilmstripSessionSummary,
-} from "@/lib/filmstrip/filmstripTelemetry";
 import { toast } from "@/lib/toast";
 import { useUnifiedCache, type IntegrityReport } from "@/hooks/useUnifiedCache";
 
@@ -104,18 +100,6 @@ export const CacheSettings: React.FC = () => {
   });
   const [isClearingAudio, setIsClearingAudio] = useState(false);
 
-  const [telemetrySummary, setTelemetrySummary] =
-    useState<FilmstripSessionSummary>(filmstripTelemetry.getSummary());
-
-  /** Refresh telemetry summary snapshot. */
-  const loadTelemetrySummary = useCallback(() => {
-    setTelemetrySummary(filmstripTelemetry.getSummary());
-  }, []);
-
-  useEffect(() => {
-    loadTelemetrySummary();
-  }, [loadTelemetrySummary]);
-
   // ---------------------------------------------------------------------------
   // Unified disk cache actions (replace old clear_disk_cache / set_cache_size_limit)
   // ---------------------------------------------------------------------------
@@ -124,8 +108,6 @@ export const CacheSettings: React.FC = () => {
     setIsClearingFilmstrip(true);
     try {
       await purgeUnified({ namespaces: ["thumbnails"] });
-      filmstripTelemetry.clear();
-      loadTelemetrySummary();
       const msg = "Filmstrip & media disk cache purged";
       setApiCacheStatus({ type: "success", message: msg });
       toast.success(msg);
@@ -979,13 +961,6 @@ export const CacheSettings: React.FC = () => {
               High-performance WebP atlases and persistent timeline frames.
             </p>
           </div>
-          <button
-            onClick={loadTelemetrySummary}
-            title="Refresh Filmstrip Stats"
-            className="p-1.5 rounded-lg hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer shrink-0"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
         </div>
 
         <div className="rounded-xl bg-surface-raised/40 border border-border-subtle p-3.5 space-y-3">
@@ -1018,16 +993,6 @@ export const CacheSettings: React.FC = () => {
                 {unifiedStats
                   ? `${unifiedStats.hitRatePct.toFixed(1)}%`
                   : "0.0%"}
-              </div>
-            </div>
-            <div className="bg-surface-raised/60 rounded-lg p-2.5 border border-border-subtle">
-              <div className="text-text-muted text-[10px] mb-1">
-                Avg Latency
-              </div>
-              <div className="text-green-400 font-semibold">
-                {telemetrySummary.avgTimeToVisibleMs > 0
-                  ? `${telemetrySummary.avgTimeToVisibleMs.toFixed(1)} ms`
-                  : "< 10 ms"}
               </div>
             </div>
           </div>

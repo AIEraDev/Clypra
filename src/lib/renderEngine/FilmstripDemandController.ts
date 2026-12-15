@@ -35,7 +35,6 @@ interface FilmstripDemandControllerOptions {
  * scrolling. It uses a bounded one-timer-per-clip design, so rapid input
  * cannot accumulate obsolete decode demand.
  */
-import { filmstripTelemetry } from "../filmstrip/filmstripTelemetry";
 
 export class FilmstripDemandController {
   private readonly pending = new Map<
@@ -60,7 +59,6 @@ export class FilmstripDemandController {
     }
 
     const latestDemand: FilmstripDemand = { ...demand, requestCause: "zoom" };
-    filmstripTelemetry.recordDemandOutcome("retained");
     this.options.publishRetained(latestDemand);
     this.defer(latestDemand);
   }
@@ -126,11 +124,9 @@ export class FilmstripDemandController {
       demand.pixelsPerSecond,
     ].join("|");
     if (this.lastDispatchedSignature.get(demand.clipId) === signature) {
-      filmstripTelemetry.recordDemandOutcome("duplicate-suppressed");
       return;
     }
     this.lastDispatchedSignature.set(demand.clipId, signature);
-    filmstripTelemetry.recordDemandOutcome("dispatched");
     this.options.dispatch(demand);
   }
 }

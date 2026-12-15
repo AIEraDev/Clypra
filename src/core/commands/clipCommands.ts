@@ -8,14 +8,12 @@
 import {
   ScissorsLineDashed,
   Copy,
-  CopyPlus,
   Trash2,
   Volume2,
   VolumeX,
   Sliders,
   ArrowLeftRight,
   CheckSquare,
-  Square,
   ChevronLeft,
   ChevronRight,
   AudioLines,
@@ -32,7 +30,12 @@ import {
   Download,
 } from "lucide-react";
 import type { ClipCommand, ClipCommandContext } from "./types";
-import { ClipboardPasteIcon, CutIcon } from "@/components/ui/icons";
+import {
+  ClipboardPasteIcon,
+  CutIcon,
+  DuplicateIcon,
+  DeselectAllIcon,
+} from "@/components/ui/icons";
 import type { PlaybackMapping } from "@/types";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
@@ -466,7 +469,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Duplicate",
     shortcutId: "duplicate-clips",
     shortcutLabel: "⌘D",
-    icon: CopyPlus,
+    icon: DuplicateIcon,
     group: "clipboard",
     isVisible: () => true,
     isEnabled: (ctx) => getTargetClipIds(ctx).length > 0,
@@ -1024,7 +1027,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Deselect All",
     shortcutId: "deselect-all",
     shortcutLabel: "⌘⇧D",
-    icon: Square,
+    icon: DeselectAllIcon,
     group: "organize",
     isVisible: (ctx) => ctx.selectedClipIds.length > 0,
     isEnabled: (ctx) => ctx.selectedClipIds.length > 0,
