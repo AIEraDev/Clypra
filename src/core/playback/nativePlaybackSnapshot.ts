@@ -28,6 +28,7 @@ function buildNativePlaybackIdentity(
     outputHeight: request.outputHeight,
     quality: request.quality,
     colorPolicy: request.colorPolicy,
+    compareWipeX: request.compareWipeX ?? null,
     project: {
       schemaVersion: project.schemaVersion,
       frameRate: project.frameRate,
@@ -40,6 +41,7 @@ function buildNativePlaybackIdentity(
           layerId: layer.layerId,
           assetId: layer.assetId,
           videoPath: layer.videoPath,
+          colorGrade: layer.colorGrade ?? null,
         })),
       transition: project.transition
         ? {

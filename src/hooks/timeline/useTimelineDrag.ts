@@ -663,6 +663,13 @@ export function useTimelineDrag(
           break;
         }
         if (
+          (resolvedType === "adjustment" && targetTrack.type !== "adjustment") ||
+          (targetTrack.type === "adjustment" && resolvedType !== "adjustment")
+        ) {
+          isTrackTypeMismatch = true;
+          break;
+        }
+        if (
           resolvedType !== "video" &&
           resolvedType !== "audio" &&
           targetTrack.type !== resolvedType

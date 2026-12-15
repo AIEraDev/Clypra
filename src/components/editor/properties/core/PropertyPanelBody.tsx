@@ -185,13 +185,16 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
           onTabChange={onAnimationSubTabChange as any}
         />
       )}
-      {/* Adjust Tab: Color Adjustments */}
-      {isVideoClip && activePropertyTab === "adjust" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).adjust && (
-        <VideoAdjustTab
-          selectedClip={selectedClip}
-          handleUpdate={handleUpdate}
-        />
-      )}
+      {/* Adjust Tab: Color Adjustments (video + adjustment layers) */}
+      {(isVideoClip || selectedClip.kind === "adjustment") &&
+        activePropertyTab === "adjust" &&
+        getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack })
+          .adjust && (
+          <VideoAdjustTab
+            selectedClip={selectedClip}
+            handleUpdate={handleUpdate}
+          />
+        )}
       {/* Image Tab: Dedicated ImageStyleSection — mirrors VideoStyleSection for image clips */}
       {isImageClip && activePropertyTab === "image" && (
         <ImageStyleSection

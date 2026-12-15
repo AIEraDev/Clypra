@@ -222,6 +222,19 @@ export class PlaybackClock {
     if (this._isSeeking) {
       return this._time;
     }
+    // Reverse shuttle (speed < 0) always extrapolates backward from wall-clock
+    // rather than forward-only CPAL hardware audio samples.
+    if (
+      this._state === "playing" &&
+      this._speed < 0
+    ) {
+      const elapsed = Math.max(0, performance.now() - this._playStartMs) / 1000;
+      return Math.max(
+        0,
+        Math.min(this._playStartClockTime + elapsed * this._speed, this._duration),
+      );
+    }
+
     // CPAL position available — extrapolate from the latest hardware sample
     // (highest accuracy, preferred path during live CPAL playback).
     if (
@@ -237,7 +250,7 @@ export class PlaybackClock {
       const computedTime =
         this._nativeClockPosition.time +
         elapsed * this._nativeClockPosition.speed;
-      return Math.min(computedTime, this._duration);
+      return Math.max(0, Math.min(computedTime, this._duration));
     }
 
     // Native clock authority is set but CPAL has not yet delivered its first
@@ -272,9 +285,12 @@ export class PlaybackClock {
         );
         return this._time;
       }
-      return Math.min(
-        this._playStartClockTime + elapsed * this._speed,
-        this._duration,
+      return Math.max(
+        0,
+        Math.min(
+          this._playStartClockTime + elapsed * this._speed,
+          this._duration,
+        ),
       );
     }
 
@@ -289,7 +305,10 @@ export class PlaybackClock {
         this._speed;
       const computedTime = this._playStartClockTime + elapsed;
 
-      // Clamp to duration if we've reached the end
+      // Clamp to [0, duration]
+      if (computedTime <= 0) {
+        return 0;
+      }
       if (computedTime >= this._duration) {
         return this._duration;
       }
@@ -517,7 +536,7 @@ export class PlaybackClock {
    * and post-stall drift recovery).
    */
   resyncNativeClockPosition(time: number, speed: number = this._speed): void {
-    if (!Number.isFinite(time)) return;
+    if (!Number.isFinite(time) || this._speed < 0) return;
     this._consecutiveBackwardPollCount = 0;
     const validSpeed = Number.isFinite(speed)
       ? Math.max(0.1, Math.min(4, speed))
@@ -601,18 +620,20 @@ export class PlaybackClock {
 
     const wasPlaying = this._state === "playing";
 
-    // Clamp to supported range
-    this._speed = Math.max(0.1, Math.min(4, speed));
+    // Clamp magnitude to [0.1, 4], preserving sign for reverse shuttle
+    const sign = speed < 0 ? -1 : 1;
+    const clampedMag = Math.max(0.1, Math.min(4, Math.abs(speed)));
+    this._speed = sign * clampedMag;
 
     if (wasPlaying) {
       // Re-anchor the clock at the current position WITHOUT emitting pause/play.
       // This keeps the state machine in "playing" and avoids a full native IPC reload.
       const now = this.time;
 
+      this._playStartMs = performance.now();
+      this._playStartClockTime = now;
       if (this._nativeClockAuthority) {
         // Update the native clock anchor so extrapolation uses the new speed from now.
-        this._playStartMs = performance.now();
-        this._playStartClockTime = now;
         if (this._nativeClockPosition) {
           this._nativeClockPosition = {
             time: now,
@@ -623,7 +644,6 @@ export class PlaybackClock {
       } else if (this._audioContext) {
         // Re-anchor AudioContext start references for the browser clock path.
         this._playStartAudioTime = this._audioContext.currentTime;
-        this._playStartClockTime = now;
       }
 
       this._time = now;
@@ -653,7 +673,7 @@ export class PlaybackClock {
     // Treat Play at the terminal playhead position as a restart. Without this,
     // the next RAF tick immediately reaches duration again and playback appears
     // to do nothing after a completed timeline.
-    if (this._duration > 0 && this._time >= this._duration) {
+    if (this._speed >= 0 && this._duration > 0 && this._time >= this._duration) {
       this._time = 0;
     }
 
@@ -677,6 +697,8 @@ export class PlaybackClock {
         speed: this._speed,
       };
     } else {
+      this._playStartMs = performance.now();
+      this._playStartClockTime = this._time;
       // Initialize AudioContext for high-precision browser timing.
       if (!this._audioContext) {
         this._audioContext = new AudioContext();
@@ -941,7 +963,11 @@ export class PlaybackClock {
     // Native samples drive the clock during Tauri program playback. Browser
     // preview uses AudioContext as its local high-precision time source.
     let newTime: number;
-    if (this._nativeClockAuthority || this._nativeClockPosition) {
+    if (
+      this._nativeClockAuthority ||
+      this._nativeClockPosition ||
+      this._speed < 0
+    ) {
       newTime = this.time;
     } else if (this._audioContext) {
       const elapsed =
@@ -954,6 +980,11 @@ export class PlaybackClock {
     }
 
     // Update time
+    if (this._speed < 0 && newTime <= 0) {
+      this._time = 0;
+      this.pause();
+      return;
+    }
     if (newTime >= this._duration) {
       this.complete();
       return;

@@ -201,6 +201,7 @@ fn test_4_versioned_frame_request_roundtrip_with_effect_layer() {
         requested_at_ms: None,
         is_scrubbing: Some(false),
         allow_keyframe_approx: Some(false),
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };
@@ -239,6 +240,7 @@ fn test_5_validation_rejects_invalid_effect_layers() {
             mode: None,
             is_scrubbing: None,
             allow_keyframe_approx: None,
+        compare_wipe_x: None,
             generation: None,
         }
     }
@@ -352,6 +354,7 @@ fn test_6_to_video_project_request_scales_effect_layers_proportionally() {
         requested_at_ms: None,
         is_scrubbing: None,
         allow_keyframe_approx: None,
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };
@@ -427,6 +430,7 @@ fn test_7_cache_key_behavior_invariance_and_sensitivity() {
         requested_at_ms: None,
         is_scrubbing: None,
         allow_keyframe_approx: None,
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };

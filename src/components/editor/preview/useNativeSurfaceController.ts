@@ -303,6 +303,9 @@ export function useNativeSurfaceController({
         ? new ResizeObserver(() => requestSync(true))
         : null;
     resizeObserver?.observe(initialTarget);
+    if (initialTarget.parentElement) {
+      resizeObserver?.observe(initialTarget.parentElement);
+    }
     window.addEventListener("resize", handleWindowResize);
     const unsubscribeClockSync = clock.subscribe((snapshot) => {
       if (snapshot.state === "playing") requestSync(true);

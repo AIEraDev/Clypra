@@ -763,7 +763,8 @@ export function toRustTrack(frontend: Track): RustTrack {
   if (
     frontend.type === "video-effect" ||
     frontend.type === "body-effect" ||
-    frontend.type === "animated-overlay"
+    frontend.type === "animated-overlay" ||
+    frontend.type === "adjustment"
   ) {
     rustType = "video"; // Map effect/overlay tracks to video type for Rust
   } else {

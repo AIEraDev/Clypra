@@ -146,6 +146,13 @@ export const TRACK_TYPE_CONFIG: Record<TrackType, TrackTypeConfig> = {
     autoPrune: true,
     displayName: "Overlays",
   },
+  adjustment: {
+    height: 30,
+    placement: "top",
+    reuseStrategy: "shared",
+    autoPrune: true,
+    displayName: "Adjustment",
+  },
 };
 
 /**
@@ -219,6 +226,7 @@ export function getTrackVisualSpec(
     "video-effect": "Video Effect",
     "body-effect": "Body Effect",
     "animated-overlay": "Animated Overlay",
+    adjustment: "Adjustment",
   };
 
   return {
@@ -411,6 +419,7 @@ export function resolveTrackTypeForClip(
   if (clip.kind === "video-effect") return "video-effect";
   if (clip.kind === "body-effect") return "body-effect";
   if (clip.kind === "animated-overlay") return "animated-overlay";
+  if (clip.kind === "adjustment") return "adjustment";
   if (clip.kind === "audio") return "audio";
   if (clip.kind === "video" || clip.kind === "image") return "video";
 

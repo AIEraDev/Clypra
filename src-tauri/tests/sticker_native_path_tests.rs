@@ -130,6 +130,7 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
         requested_at_ms: None,
         is_scrubbing: Some(false),
         allow_keyframe_approx: Some(false),
+        compare_wipe_x: None,
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };

@@ -949,6 +949,8 @@ pub struct FrameRequest {
     pub is_scrubbing: Option<bool>,
     #[serde(default)]
     pub allow_keyframe_approx: Option<bool>,
+    #[serde(default, rename = "compareWipeX")]
+    pub compare_wipe_x: Option<f32>,
     /// Effective lookahead depth chosen by [`deadline_aware_lookahead_count`]
     /// for this scheduling pass. Recorded on prefetch samples only. The frontend
     /// never sets this field; it is populated by the Rust lookahead scheduler.

@@ -83,4 +83,10 @@ export interface SettingsStore {
   // Local Transfer Save Directory
   transferSaveDirectory: string | null;
   setTransferSaveDirectory: (v: string | null) => void;
+  // Release 7 experimental feature flags
+  experimentalFlags: Partial<Record<"speedRamping" | "reversePlayback", boolean>>;
+  setExperimentalFlag: (
+    key: "speedRamping" | "reversePlayback",
+    enabled: boolean,
+  ) => void;
 }

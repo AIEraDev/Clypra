@@ -14,6 +14,7 @@ export interface PausedNativeSurfaceEligibilityInput {
   previewMenuOpen: boolean;
   isAnyModalOpen?: boolean;
   nativeOverlaySupported?: boolean;
+  compareWipeEnabled?: boolean;
 }
 
 /**
@@ -32,7 +33,8 @@ export function canPresentPausedFrameOnNativeSurface(
     !input.surfaceUsable ||
     input.qualificationForcesWebView ||
     input.previewMenuOpen ||
-    input.isAnyModalOpen
+    input.isAnyModalOpen ||
+    input.compareWipeEnabled
   ) {
     return false;
   }

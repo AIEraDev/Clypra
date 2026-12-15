@@ -38,15 +38,7 @@ export function resolveTargetTrackType(asset: {
   type: MediaAsset["type"];
   id?: string;
   trackType?: TrackType;
-}):
-  | "video"
-  | "audio"
-  | "sticker"
-  | "text"
-  | "filter"
-  | "video-effect"
-  | "body-effect"
-  | "animated-overlay" {
+}): TrackType {
   // Allow explicit track type override (for text, filter, effect, and overlay clips)
   if (asset.trackType) return asset.trackType;
   if (asset.id?.startsWith("sticker-")) return "sticker";
@@ -101,15 +93,7 @@ interface ResolveAddPlacementParams {
 
 interface AddPlacementDecision {
   intent: AddPlacementIntent;
-  trackType:
-    | "video"
-    | "audio"
-    | "sticker"
-    | "text"
-    | "filter"
-    | "video-effect"
-    | "body-effect"
-    | "animated-overlay";
+  trackType: TrackType;
   startTime: number;
   targetTrackId: string | null;
   shouldCreateTrack: boolean;

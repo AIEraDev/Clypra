@@ -233,6 +233,7 @@ mod tests {
             requested_at_ms: None,
             is_scrubbing: None,
             allow_keyframe_approx: None,
+            compare_wipe_x: None,
             lookahead_horizon_frames: None,
             lookahead_clamp_reason: None,
             project: crate::native_core::ProjectSnapshot {

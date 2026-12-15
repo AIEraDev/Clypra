@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { useKeyboardShortcuts } from "../useKeyboardShortcuts";
 import { useUIStore } from "@/store/uiStore";
 import { useProjectStore } from "@/store/projectStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import * as PlaybackClockModule from "@/hooks/usePlaybackClock";
 
 describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
@@ -20,6 +21,7 @@ describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
 
     mockPlay = vi.fn(() => {
       mockClock.state = "playing";
@@ -56,8 +58,18 @@ describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
     } as any);
 
     vi.spyOn(PlaybackClockModule, "getPlaybackClock").mockReturnValue(mockClock as any);
-    useUIStore.setState({ previewMode: "program" });
+    useUIStore.setState({
+      previewMode: "program",
+      showAccountModal: false,
+      showSettingsModal: false,
+      showExportModal: false,
+      showNewProjectModal: false,
+      showTransferModal: false,
+      pasteAttributesDialogOpen: false,
+      activeOverlayIds: [],
+    });
     useProjectStore.setState({ project: { id: "p1", name: "Test", frameRate: 30, duration: 100 } as any });
+    useSettingsStore.setState({ experimentalFlags: {} });
   });
 
   afterEach(() => {
@@ -120,7 +132,27 @@ describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
     expect(mockSetSpeed).toHaveBeenCalledWith(1.0);
   });
 
-  it("pressing J while paused steps backward 1 frame", () => {
+  it("pressing J while paused starts reverse shuttle (-1x -> -2x -> -4x) when reversePlayback is enabled", () => {
+    mockClock.state = "paused";
+    mockClock.time = 10.0;
+    renderHook(() => useKeyboardShortcuts());
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ", bubbles: true }));
+    expect(mockSetSpeed).toHaveBeenCalledWith(-1.0);
+    expect(mockPlay).toHaveBeenCalledTimes(1);
+
+    mockClock.state = "playing";
+    mockClock.speed = -1.0;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ", bubbles: true }));
+    expect(mockSetSpeed).toHaveBeenCalledWith(-2.0);
+
+    mockClock.speed = -2.0;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ", bubbles: true }));
+    expect(mockSetSpeed).toHaveBeenCalledWith(-4.0);
+  });
+
+  it("pressing J while paused steps backward 1 frame when reversePlayback flag is off", () => {
+    useSettingsStore.getState().setExperimentalFlag("reversePlayback", false);
     mockClock.state = "paused";
     mockClock.time = 10.0;
     renderHook(() => useKeyboardShortcuts());

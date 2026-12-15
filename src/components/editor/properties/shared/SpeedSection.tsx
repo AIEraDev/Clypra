@@ -9,9 +9,81 @@ import { SpeedSliderTrack } from "../primitives/SpeedSliderTrack";
 import { NumericControl } from "../primitives/NumericControl";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
+import { useFeatureFlag } from "@/core/config/featureFlags";
 import type { Command } from "@/core/history/Command";
 
 type SpeedSubTab = "standard" | "curve" | "velocity";
+
+const SPEED_RAMP_PRESETS: Array<{
+  id: string;
+  labelKey: string;
+  points: Array<{ tNorm: number; speed: number }>;
+}> = [
+  {
+    id: "montage",
+    labelKey: "properties.speed.presets.montage",
+    points: [
+      { tNorm: 0, speed: 2.5 },
+      { tNorm: 0.4, speed: 0.5 },
+      { tNorm: 0.75, speed: 0.5 },
+      { tNorm: 1, speed: 2.5 },
+    ],
+  },
+  {
+    id: "hero",
+    labelKey: "properties.speed.presets.hero",
+    points: [
+      { tNorm: 0, speed: 1.0 },
+      { tNorm: 0.35, speed: 3.0 },
+      { tNorm: 0.65, speed: 0.35 },
+      { tNorm: 1, speed: 1.5 },
+    ],
+  },
+  {
+    id: "bullet",
+    labelKey: "properties.speed.presets.bullet",
+    points: [
+      { tNorm: 0, speed: 3.0 },
+      { tNorm: 0.25, speed: 0.25 },
+      { tNorm: 0.75, speed: 0.25 },
+      { tNorm: 1, speed: 3.0 },
+    ],
+  },
+  {
+    id: "jump-cut",
+    labelKey: "properties.speed.presets.jumpCut",
+    points: [
+      { tNorm: 0, speed: 1.0 },
+      { tNorm: 0.45, speed: 3.5 },
+      { tNorm: 0.55, speed: 3.5 },
+      { tNorm: 1, speed: 1.0 },
+    ],
+  },
+];
+
+function computeRampDurationAndKeyframes(
+  sourceDuration: number,
+  points: Array<{ tNorm: number; speed: number }>,
+) {
+  const sorted = [...points].sort((a, b) => a.tNorm - b.tNorm);
+  if (sorted.length < 2) {
+    return { duration: Math.max(0.1, sourceDuration), avgSpeed: 1, keyframes: [] };
+  }
+  // Average speed over normalized [0, 1] by trapezoidal integration
+  let area = 0;
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const dt = Math.max(0, sorted[i + 1].tNorm - sorted[i].tNorm);
+    area += 0.5 * (sorted[i].speed + sorted[i + 1].speed) * dt;
+  }
+  const avgSpeed = Math.max(0.1, area || 1);
+  const duration = Math.max(0.1, sourceDuration / avgSpeed);
+  const keyframes = sorted.map((p) => ({
+    time: Number((p.tNorm * duration).toFixed(3)),
+    speed: Number(Math.max(0.25, Math.min(4.0, p.speed)).toFixed(2)),
+    easing: [0.42, 0, 0.58, 1] as [number, number, number, number],
+  }));
+  return { duration, avgSpeed, keyframes };
+}
 
 interface SpeedStyleSectionProps {
   selectedClip: Clip;
@@ -54,6 +126,8 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
 }) => {
   const { t } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<SpeedSubTab>("standard");
+  const speedRampingEnabled = useFeatureFlag("speedRamping");
+  const reversePlaybackEnabled = useFeatureFlag("reversePlayback");
 
   const kind = selectedClip.playbackMapping?.kind ?? "normal";
   const isReversed = kind === "reverse";
@@ -202,7 +276,8 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["standard", "curve", "velocity"] as const).map((tab) => {
-            const isLocked = tab !== "standard";
+            const isLocked =
+              tab === "velocity" || (tab === "curve" && !speedRampingEnabled);
             const labels = {
               standard: t("properties.speed.standard"),
               curve: t("properties.speed.curve"),
@@ -339,11 +414,17 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
               {/* Reverse toggle */}
               <button
                 type="button"
-                title={isReversed ? t("properties.speed.unreverseClip") : t("properties.speed.reverseClip")}
+                title={
+                  !reversePlaybackEnabled
+                    ? t("properties.speed.reverseDisabledByFlag")
+                    : isReversed
+                      ? t("properties.speed.unreverseClip")
+                      : t("properties.speed.reverseClip")
+                }
                 aria-label={isReversed ? t("properties.speed.unreverseClip") : t("properties.speed.reverseClip")}
                 onClick={handleToggleReverse}
-                disabled={isFrozen}
-                className={iconBtn(isReversed, isFrozen)}
+                disabled={isFrozen || !reversePlaybackEnabled}
+                className={iconBtn(isReversed, isFrozen || !reversePlaybackEnabled)}
               >
                 <FlipHorizontal2 className="w-3.5 h-3.5" />
               </button>
@@ -405,11 +486,131 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
         </div>
       )}
 
-      {activeSubTab === "curve" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.speed.curveComingSoon")}
-        </div>
-      )}
+      {activeSubTab === "curve" && speedRampingEnabled && (() => {
+        const sourceDuration = Math.max(0.1, selectedClip.trimOut - selectedClip.trimIn);
+        const currentDuration = Math.max(0.1, selectedClip.duration);
+        const activeKeyframes =
+          selectedClip.playbackMapping?.kind === "speed_ramp" &&
+          selectedClip.playbackMapping.keyframes.length >= 2
+            ? selectedClip.playbackMapping.keyframes
+            : [
+                { time: 0, speed: 1.0, easing: [0.42, 0, 0.58, 1] as [number, number, number, number] },
+                { time: currentDuration, speed: 1.0, easing: [0.42, 0, 0.58, 1] as [number, number, number, number] },
+              ];
+
+        const applyPoints = (points: Array<{ tNorm: number; speed: number }>) => {
+          const { duration, avgSpeed, keyframes } = computeRampDurationAndKeyframes(
+            sourceDuration,
+            points,
+          );
+          dispatchCommand(
+            new UpdateClipCommand(
+              selectedClip.id,
+              {
+                playbackMapping: selectedClip.playbackMapping,
+                speed: selectedClip.speed,
+                duration: selectedClip.duration,
+              },
+              {
+                playbackMapping: { kind: "speed_ramp", keyframes },
+                speed: avgSpeed,
+                duration,
+              },
+            ),
+          );
+        };
+
+        const svgPoints = activeKeyframes
+          .map((kf) => {
+            const x = Math.max(0, Math.min(1, kf.time / currentDuration)) * 180;
+            const y = 52 - ((Math.max(0.25, Math.min(4, kf.speed)) - 0.25) / 3.75) * 44;
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          })
+          .join(" ");
+
+        return (
+          <div className="space-y-3 pt-1" data-testid="speed-ramp-editor">
+            <div className="flex flex-wrap gap-1">
+              {SPEED_RAMP_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPoints(preset.points)}
+                  className="px-2 py-1 text-[10px] rounded border border-border-default bg-surface-elevated hover:bg-surface-hover text-text-secondary hover:text-text-primary cursor-pointer"
+                >
+                  {t(preset.labelKey)}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  applyMapping({ kind: "normal", speed: 1.0 }, 1.0)
+                }
+                className="px-2 py-1 text-[10px] rounded border border-border-default bg-surface-elevated hover:bg-surface-hover text-text-muted hover:text-text-primary cursor-pointer"
+              >
+                {t("properties.speed.reset")}
+              </button>
+            </div>
+
+            {/* Curve SVG visualization */}
+            <div className="rounded-md border border-border-default bg-surface-elevated/60 p-2">
+              <svg viewBox="0 0 180 56" className="w-full h-14 overflow-visible">
+                <line x1="0" y1="43" x2="180" y2="43" stroke="currentColor" strokeOpacity="0.15" strokeDasharray="3 3" />
+                <polyline
+                  fill="none"
+                  stroke="var(--color-accent-primary, #38bdf8)"
+                  strokeWidth="2"
+                  points={svgPoints}
+                />
+                {activeKeyframes.map((kf, idx) => {
+                  const cx = Math.max(0, Math.min(1, kf.time / currentDuration)) * 180;
+                  const cy = 52 - ((Math.max(0.25, Math.min(4, kf.speed)) - 0.25) / 3.75) * 44;
+                  return (
+                    <circle
+                      key={idx}
+                      cx={cx}
+                      cy={cy}
+                      r="3"
+                      fill="var(--color-accent-primary, #38bdf8)"
+                    />
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* Keyframe speed controls */}
+            <div className="space-y-1.5">
+              {activeKeyframes.map((kf, idx) => (
+                <div key={idx} className="flex items-center gap-2 text-[11px]">
+                  <span className="w-10 text-text-muted tabular-nums">
+                    {kf.time.toFixed(1)}s
+                  </span>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={4.0}
+                    step={0.05}
+                    value={kf.speed}
+                    aria-label={`${t("properties.speed.keyframeSpeed")} ${idx + 1}`}
+                    onChange={(e) => {
+                      const nextSpeed = Number(e.target.value);
+                      const points = activeKeyframes.map((k, kIdx) => ({
+                        tNorm: currentDuration > 0 ? k.time / currentDuration : kIdx / Math.max(1, activeKeyframes.length - 1),
+                        speed: kIdx === idx ? nextSpeed : k.speed,
+                      }));
+                      applyPoints(points);
+                    }}
+                    className="flex-1 accent-accent-primary cursor-pointer"
+                  />
+                  <span className="w-10 text-right tabular-nums text-text-primary">
+                    {kf.speed.toFixed(2)}×
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {activeSubTab === "velocity" && (
         <div className="p-4 text-center text-text-muted text-sm">

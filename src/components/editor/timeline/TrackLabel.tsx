@@ -46,6 +46,7 @@ const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof Video> = {
   "video-effect": Sparkles,
   "body-effect": UserRound,
   "animated-overlay": Layers,
+  adjustment: Layers,
 };
 
 /**

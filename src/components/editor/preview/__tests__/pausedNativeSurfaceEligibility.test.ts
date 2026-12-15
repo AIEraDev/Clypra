@@ -28,6 +28,7 @@ describe("paused native surface eligibility", () => {
     "safeOverlayVisible",
     "karaokeOverlayVisible",
     "previewMenuOpen",
+    "compareWipeEnabled",
   ] as const)("keeps the canvas path when %s needs DOM layering", (field) => {
     expect(
       canPresentPausedFrameOnNativeSurface({ ...cleanMonitor, [field]: true }),

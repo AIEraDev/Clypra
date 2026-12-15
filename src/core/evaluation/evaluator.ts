@@ -268,6 +268,11 @@ export function evaluateTimelineScene(
   // ─── 3. Evaluate Visual Layers ────────────────────────────────────────────
 
   const visualLayers: EvaluatedVisualLayer[] = [];
+  const activeAdjustmentClips: Array<{
+    clip: CompositorClip;
+    offset: number;
+    opacity: number;
+  }> = [];
 
   for (let i = 0; i < sortedClips.length; i++) {
     const clip = sortedClips[i];
@@ -744,6 +749,17 @@ export function evaluateTimelineScene(
       continue;
     }
 
+    // ── Adjustment layers (Release 7) ─────────────────────────────────────────
+    // Collected here and applied in a post-pass to all visual media layers on
+    // tracks below it (higher trackIndex) once all visual layers are emitted.
+    if (clip.kind === "adjustment") {
+      const adjOpacity = Math.max(0, Math.min(1, evalOpacity));
+      if (adjOpacity > 0) {
+        activeAdjustmentClips.push({ clip, offset, opacity: adjOpacity });
+      }
+      continue;
+    }
+
     // ── Media layers ──────────────────────────────────────────────────────────
     let asset = assetMap.get(clip.mediaId);
     if (
@@ -985,6 +1001,76 @@ export function evaluateTimelineScene(
           ...allVisual[idx],
           zIndex: idx,
         });
+      }
+    }
+  }
+
+  // Apply active adjustment layers to visual media layers on tracks below them
+  // (higher trackIndex = lower in the timeline stack).
+  if (activeAdjustmentClips.length > 0) {
+    activeAdjustmentClips.sort(
+      (a, b) => b.clip.trackIndex - a.clip.trackIndex,
+    );
+    for (const { clip: adjClip, offset, opacity: adjOpacity } of activeAdjustmentClips) {
+      const adjValues = adjClip.adjustments as
+        | Record<string, unknown>
+        | undefined;
+      const adjEffects = (adjClip.effects || []).map((fx) => ({
+        effectId: fx.effectId || fx.id,
+        type: "video_effect" as const,
+        renderer: fx.renderer || fx.effectId || fx.id,
+        parameters: { ...(fx.params || {}), name: fx.name },
+        intensity: normalizeEffectIntensity(fx.intensity) * adjOpacity,
+        localTime: Math.max(0, offset - (fx.startTime || 0)),
+      }));
+
+      for (let lIdx = 0; lIdx < visualLayers.length; lIdx++) {
+        const layer = visualLayers[lIdx];
+        if (layer.layerType !== "media") continue;
+        if (
+          layer.trackIndex !== undefined &&
+          layer.trackIndex <= adjClip.trackIndex
+        )
+          continue;
+
+        let nextAdjustments = layer.adjustments;
+        if (adjValues) {
+          const merged: Record<string, unknown> = {
+            ...((layer.adjustments as Record<string, unknown> | undefined) ??
+              {}),
+          };
+          for (const [key, rawVal] of Object.entries(adjValues)) {
+            if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+              const prevVal =
+                typeof merged[key] === "number" && Number.isFinite(merged[key])
+                  ? (merged[key] as number)
+                  : 0;
+              merged[key] = prevVal + rawVal * adjOpacity;
+            } else if (merged[key] === undefined && rawVal !== undefined) {
+              merged[key] = rawVal;
+            }
+          }
+          nextAdjustments = merged as EvaluatedMediaLayer["adjustments"];
+        }
+        const nextColorGrade = adjClip.colorGrade
+          ? {
+              ...(layer.colorGrade ?? {}),
+              ...adjClip.colorGrade,
+              ...(typeof adjClip.colorGrade.lutIntensity === "number"
+                ? { lutIntensity: adjClip.colorGrade.lutIntensity * adjOpacity }
+                : {}),
+            }
+          : layer.colorGrade;
+        const nextEffects =
+          adjEffects.length > 0
+            ? [...(layer.effects ?? []), ...adjEffects]
+            : layer.effects;
+        visualLayers[lIdx] = {
+          ...layer,
+          adjustments: nextAdjustments,
+          colorGrade: nextColorGrade,
+          effects: nextEffects,
+        };
       }
     }
   }
