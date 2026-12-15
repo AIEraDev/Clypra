@@ -28,6 +28,10 @@ import {
   reRegisterNativeBridgeAssets,
 } from "./programAssetHelpers";
 import { createProgramBodyMaskPipeline } from "./programBodyMaskPipeline";
+import {
+  createProgramLookaheadPrefetch,
+  LOOKAHEAD_PRIME_FRAMES,
+} from "./programLookaheadPrefetch";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
   usePlaybackClock,
@@ -113,7 +117,6 @@ import {
   submitNativePlaybackPushFrame,
   acknowledgeNativePlaybackPushFrame,
   closeNativePlaybackPushStream,
-  queueNativeFrame,
   listenForNativePlaybackProgress,
   listenForPerfDriverTransport,
   listenForPerfDriverProbe,
@@ -836,19 +839,6 @@ export const NativeProgramPreview: React.FC = () => {
     const adaptiveReadbackPolicy = new AdaptiveReadbackPolicy(
       getWebViewReadbackLimit(),
     );
-    const nativeTextPrefetchInFlight =
-      nativePrefetchStateRef.current.textInFlight;
-    const nativeTextPrefetchCompleted =
-      nativePrefetchStateRef.current.textCompleted;
-    const nativeTextPrefetchFailedAt =
-      nativePrefetchStateRef.current.textFailedAt;
-    const nativeVideoPrefetchInFlight =
-      nativePrefetchStateRef.current.videoInFlight;
-    const nativeVideoPrefetchCompleted =
-      nativePrefetchStateRef.current.videoCompleted;
-    const nativeVideoPrefetchFailedAt =
-      nativePrefetchStateRef.current.videoFailedAt;
-    let nativeTextPrefetchTimer: number | null = null;
 
     let nativeSurfaceShown = false;
     const nativePlaybackWatchdog = new NativePlaybackWatchdog();
@@ -1718,438 +1708,20 @@ export const NativeProgramPreview: React.FC = () => {
      * that path several seconds before a text boundary so it never competes
      * with the first visible text frame.
      */
-    const prefetchUpcomingNativeText = (currentFrame: number): void => {
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project || !isTauriRuntime()) {
-        return;
-      }
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const currentTime = getFrameStartTime(
-        currentFrame / frameRate,
-        frameRate,
-      );
-      const durationFrames = Math.max(
-        1,
-        Math.ceil(state.clock.duration * frameRate),
-      );
-      const horizonTime = currentTime + 8;
-      const assetMap = new Map(state.mediaAssets.map((a) => [a.id, a]));
-      const isRasterClip = (clip: (typeof state.clips)[number]) => {
-        if (
-          clip.kind === "text" ||
-          clip.kind === "text-template" ||
-          clip.kind === "image" ||
-          clip.kind === "sticker" ||
-          clip.kind === "drawing"
-        )
-          return true;
-        const asset = assetMap.get(clip.mediaId);
-        return (
-          asset?.type === "image" ||
-          (clip.mediaId && clip.mediaId.startsWith("sticker-"))
-        );
-      };
-      const upcomingRasterClip = state.clips
-        .filter(
-          (clip) =>
-            isRasterClip(clip) &&
-            clip.startTime + clip.duration > currentTime &&
-            clip.startTime <= horizonTime,
-        )
-        .sort((left, right) => left.startTime - right.startTime)[0];
-      if (!upcomingRasterClip) return;
-
-      const targetFrame = Math.min(
-        durationFrames - 1,
-        Math.max(
-          currentFrame,
-          Math.ceil(upcomingRasterClip.startTime * frameRate),
-        ),
-      );
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      const key = `${revision}:${targetFrame}`;
-      if (
-        nativeTextPrefetchCompleted.has(key) ||
-        nativeTextPrefetchInFlight.has(key)
-      ) {
-        return;
-      }
-      const previousFailureAt = nativeTextPrefetchFailedAt.get(key) ?? 0;
-      if (performance.now() - previousFailureAt < 1000) return;
-
-      const task = (async () => {
-        const time = getFrameStartTime(targetFrame / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        const textLayers = scene.visualLayers.filter(
-          (layer) => layer.layerType === "text",
-        );
-        const imageLayers = scene.visualLayers.filter(
-          (layer) =>
-            layer.layerType === "media" &&
-            layer.mediaType === "image" &&
-            layer.stickerFormat !== "gif" &&
-            layer.stickerFormat !== "lottie",
-        );
-        const stickerLayers = scene.visualLayers.filter(
-          (layer) =>
-            layer.layerType === "media" &&
-            layer.clipKind === "sticker" &&
-            layer.stickerFormat === "lottie",
-        );
-        if (
-          textLayers.length === 0 &&
-          imageLayers.length === 0 &&
-          stickerLayers.length === 0
-        )
-          return;
-
-        await Promise.all([
-          textLayers.length > 0
-            ? nativeRasterBridge.prewarmTextAssets(scene, "text-prefetch")
-            : Promise.resolve(),
-          textLayers.length > 0
-            ? ensureNativeFontsRegistered(
-                textLayers.map((layer) => layer.fontFamily),
-              )
-            : Promise.resolve(),
-          imageLayers.length > 0
-            ? nativeRasterBridge.prewarmImageAssets(scene)
-            : Promise.resolve(),
-          stickerLayers.length > 0
-            ? nativeRasterBridge.prewarmStickerAssets(scene, "sticker-prefetch")
-            : Promise.resolve(),
-        ]);
-
-        const current = renderStateRef.current;
-        if (
-          !isActive ||
-          current.project?.id !== project.id ||
-          current.epoch !== state.epoch
-        ) {
-          return;
-        }
-        nativeTextPrefetchCompleted.add(key);
-        while (nativeTextPrefetchCompleted.size > 128) {
-          const oldestKey = nativeTextPrefetchCompleted.values().next().value;
-          if (oldestKey === undefined) break;
-          nativeTextPrefetchCompleted.delete(oldestKey);
-        }
-        nativeTextPrefetchFailedAt.delete(key);
-      })()
-        .catch((error) => {
-          nativeTextPrefetchFailedAt.set(key, performance.now());
-          console.error("[native-preview] text-prefetch-failed", {
-            frameIndex: targetFrame,
-            revision,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        })
-        .finally(() => {
-          nativeTextPrefetchInFlight.delete(key);
-        });
-
-      nativeTextPrefetchInFlight.set(key, task);
-    };
-
-    /**
-     * Cross-clip lookahead pre-seeding:
-     * When active playback approaches an upcoming video clip boundary (within 1.5 seconds),
-     * evaluate the upcoming clip's initial frame and submit a low-priority background
-     * prefetch via queueNativeFrame. This warms the stream decoder actor, primes its forward
-     * cache, and deposits the opening frame into NativePreviewFrameQueue so crossing the
-     * clip transition hits the cache at ~100% instead of dropping to 0%.
-     */
-    const prefetchUpcomingNativeVideo = (currentFrame: number): void => {
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project || !isTauriRuntime() || state.clock.state !== "playing") {
-        return;
-      }
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const currentTime = getFrameStartTime(
-        currentFrame / frameRate,
-        frameRate,
-      );
-      const horizonTime = currentTime + 1.5;
-      const assetMap = new Map(state.mediaAssets.map((a) => [a.id, a]));
-      const isVideoClip = (clip: (typeof state.clips)[number]) => {
-        if (clip.kind === "video") return true;
-        const asset = assetMap.get(clip.mediaId);
-        return asset?.type === "video";
-      };
-
-      const upcomingVideoClip = state.clips
-        .filter(
-          (clip) =>
-            isVideoClip(clip) &&
-            clip.startTime > currentTime &&
-            clip.startTime <= horizonTime,
-        )
-        .sort((left, right) => left.startTime - right.startTime)[0];
-
-      if (!upcomingVideoClip) return;
-
-      const targetFrame = Math.ceil(upcomingVideoClip.startTime * frameRate);
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      const baseKey = `${revision}:video:${upcomingVideoClip.id}:${targetFrame}`;
-      let key = baseKey;
-
-      const task = (async () => {
-        const time = getFrameStartTime(targetFrame / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-
-        const hasVideo = scene.visualLayers.some(
-          (layer) => layer.layerType === "media",
-        );
-        if (!hasVideo) return;
-
-        const baseRenderTarget = getNativeRenderTarget(state, false);
-        const testEffectOverlay =
-          typeof window !== "undefined" &&
-          (window as any).__CLYPRA_ENABLE_TEST_EFFECT_OVERLAY__
-            ? [
-                buildTestEffectLayer(
-                  targetFrame,
-                  frameRate,
-                  (window as any).__CLYPRA_TEST_EFFECT_FIXTURE_PATH__,
-                ),
-              ]
-            : undefined;
-        const prefetchRequest = buildNativeFrameRequest(
-          scene,
-          revision,
-          targetFrame,
-          frameRate,
-          baseRenderTarget.width,
-          baseRenderTarget.height,
-          [],
-          {
-            mode: "prefetch",
-            generation: visibleRequestGeneration,
-            ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
-          },
-        );
-
-        if (
-          !prefetchRequest ||
-          prefetchRequest.project.videoLayers.length === 0
-        ) {
-          return;
-        }
-
-        key = `${baseKey}:${getNativeFrameRequestKey(prefetchRequest)}`;
-        if (
-          nativeVideoPrefetchCompleted.has(key) ||
-          nativeVideoPrefetchInFlight.has(key)
-        ) {
-          return;
-        }
-        const previousFailureAt = nativeVideoPrefetchFailedAt.get(key) ?? 0;
-        if (performance.now() - previousFailureAt < 1000) return;
-
-        await queueNativeFrame(prefetchRequest);
-
-        const current = renderStateRef.current;
-        if (
-          !isActive ||
-          current.project?.id !== project.id ||
-          current.epoch !== state.epoch
-        ) {
-          return;
-        }
-        nativeVideoPrefetchCompleted.add(key);
-        while (nativeVideoPrefetchCompleted.size > 64) {
-          const oldestKey = nativeVideoPrefetchCompleted.values().next().value;
-          if (oldestKey === undefined) break;
-          nativeVideoPrefetchCompleted.delete(oldestKey);
-        }
-        nativeVideoPrefetchFailedAt.delete(key);
-      })()
-        .catch((error) => {
-          nativeVideoPrefetchFailedAt.set(key, performance.now());
-          console.warn("[native-preview] video-prefetch-failed", {
-            frameIndex: targetFrame,
-            clipId: upcomingVideoClip.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        })
-        .finally(() => {
-          nativeVideoPrefetchInFlight.delete(key);
-        });
-
-      nativeVideoPrefetchInFlight.set(key, task);
-    };
-
-    // Matches PrefetchPolicy::playback_window=200ms at 30fps.
-    const LOOKAHEAD_PRIME_FRAMES = 6;
-    // Keep the frontend primer from fan-out submitting excessive decode
-    // requests at once. Priming 6 frames ensures full initial lookahead depth.
-    const MAX_CONCURRENT_LOOKAHEAD_PRIME_REQUESTS = 6;
-
-    /**
-     * Cold-start lookahead primer (Bug 13 fix).
-     *
-     * Fires queueNativeFrame for `frameCount` frames starting at `currentFrame`
-     * while the clock is still paused so the Rust WorkPlanner has decoded frames
-     * ready before the first play demand arrives.
-     *
-     * MUST live inside the useEffect closure to share closure-local variables:
-     * nativePlaybackRenderSnapshotKey, nativeVideoPrefetchCompleted,
-     * nativeVideoPrefetchInFlight, nativeVideoPrefetchFailedAt, visibleRequestGeneration.
-     */
-    const primeNativeLookahead = (
-      currentFrame: number,
-      frameCount: number,
-      primeTriggeredBy: string,
-    ): void => {
-      if (!isTauriRuntime() || !isActive) return;
-      if (nativePlaybackRenderSnapshotKey === "") return;
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project) return;
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      let queuedCount = 0;
-
-      const boundedFrameCount = Math.min(
-        frameCount,
-        MAX_CONCURRENT_LOOKAHEAD_PRIME_REQUESTS,
-      );
-      for (let i = 0; i < boundedFrameCount; i++) {
-        const frameIdx = currentFrame + i;
-        const time = getFrameStartTime(frameIdx / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        const hasVideo = scene.visualLayers.some(
-          (layer) => layer.layerType === "media",
-        );
-        if (!hasVideo) continue;
-
-        const baseRenderTarget = getNativeRenderTarget(state, false);
-        const primePrefetchRequest = buildNativeFrameRequest(
-          scene,
-          revision,
-          frameIdx,
-          frameRate,
-          baseRenderTarget.width,
-          baseRenderTarget.height,
-          [],
-          { mode: "prefetch", generation: visibleRequestGeneration },
-        );
-        if (
-          !primePrefetchRequest ||
-          primePrefetchRequest.project.videoLayers.length === 0
-        ) {
-          continue;
-        }
-
-        const cacheKey = `${revision}:video:prime:${frameIdx}:${getNativeFrameRequestKey(primePrefetchRequest)}`;
-        if (
-          nativeVideoPrefetchCompleted.has(cacheKey) ||
-          nativeVideoPrefetchInFlight.has(cacheKey)
-        ) {
-          continue;
-        }
-
-        const task = queueNativeFrame(primePrefetchRequest)
-          .then(() => {
-            const current = renderStateRef.current;
-            if (
-              !isActive ||
-              current.project?.id !== project.id ||
-              current.epoch !== state.epoch
-            ) {
-              return;
-            }
-            nativeVideoPrefetchCompleted.add(cacheKey);
-            while (nativeVideoPrefetchCompleted.size > 64) {
-              const oldest = nativeVideoPrefetchCompleted.values().next().value;
-              if (oldest === undefined) break;
-              nativeVideoPrefetchCompleted.delete(oldest);
-            }
-            nativeVideoPrefetchFailedAt.delete(cacheKey);
-          })
-          .catch((error) => {
-            nativeVideoPrefetchFailedAt.set(cacheKey, performance.now());
-            console.warn("[native-preview] lookahead-prime-failed", {
-              frameIndex: frameIdx,
-              primeTriggeredBy,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          })
-          .finally(() => {
-            nativeVideoPrefetchInFlight.delete(cacheKey);
-          });
-        nativeVideoPrefetchInFlight.set(cacheKey, task);
-        queuedCount++;
-      }
-
-      if (queuedCount > 0) {
-        try {
-          perfLogService.enqueue({
-            kind: "playback-trace",
-            sessionId: perfLogService.getSessionId() ?? "unknown",
-            timestampEpochMs: Date.now(),
-            payload: {
-              event: "lookahead-prime",
-              frameIndex: currentFrame,
-              frameCount: boundedFrameCount,
-              primeTriggeredBy,
-            },
-          });
-        } catch {
-          // Telemetry must never throw
-        }
-      }
-    };
-
-    // Never start text/video prefetch preparation in the same turn as the first play intent.
-    // Give the first native frame and audio clock a head start, then warm upcoming
-    // boundaries from an idle timer.
-    const scheduleUpcomingNativeTextPrefetch = (): void => {
-      if (nativeTextPrefetchTimer !== null) return;
-      nativeTextPrefetchTimer = window.setTimeout(() => {
-        nativeTextPrefetchTimer = null;
-        const current = renderStateRef.current;
-        if (!current.project) return;
-        const currentFrame = getFrameIndexAtTime(
-          current.clock.time,
-          current.clock.frameRate,
-        );
-        prefetchUpcomingNativeText(currentFrame);
-        prefetchUpcomingNativeVideo(currentFrame);
-      }, 100);
-    };
+    const {
+      primeNativeLookahead,
+      scheduleUpcomingNativeTextPrefetch,
+      clearScheduledPrefetch,
+    } = createProgramLookaheadPrefetch({
+      isActive: () => isActive,
+      getRenderState: () => renderStateRef.current,
+      getNativeRenderTarget,
+      nativeRasterBridge,
+      prefetchState: nativePrefetchStateRef.current,
+      getNativePlaybackRenderSnapshotKey: () =>
+        nativePlaybackRenderSnapshotKey,
+      getVisibleRequestGeneration: () => visibleRequestGeneration,
+    });
 
     const scheduleNextFrame = () => {
       if (!isActive || frameScheduled) return;
@@ -4907,10 +4479,7 @@ export const NativeProgramPreview: React.FC = () => {
       playbackPushBridge?.stop();
       if (pushBridgeReady)
         void closeNativePlaybackPushStream().catch(() => undefined);
-      if (nativeTextPrefetchTimer !== null) {
-        window.clearTimeout(nativeTextPrefetchTimer);
-        nativeTextPrefetchTimer = null;
-      }
+      clearScheduledPrefetch();
       if (wakeNativeRenderLoopRef.current === scheduleNextFrame) {
         wakeNativeRenderLoopRef.current = null;
       }
