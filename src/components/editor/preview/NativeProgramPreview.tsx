@@ -22,6 +22,11 @@ import { NativeProgramPreviewStage } from "./NativeProgramPreviewStage";
 import { useProgramAspectAndLayout } from "./useProgramAspectAndLayout";
 import { useProgramStageInteractions } from "./useProgramStageInteractions";
 import { useProgramBrowserFallback } from "./useProgramBrowserFallback";
+import { useProgramTelemetryAndMetrics } from "./useProgramTelemetryAndMetrics";
+import {
+  ensureNativeRequestFonts,
+  reRegisterNativeBridgeAssets,
+} from "./programAssetHelpers";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
   usePlaybackClock,
@@ -101,11 +106,6 @@ import {
   updateNativePlaybackRender,
   submitNativePlaybackDemand,
   abandonNativePlaybackDemand,
-  getNativeFrameServiceStats,
-  getNativeFrameServiceSamples,
-  getNativeSyncMetricsSnapshot,
-  getNativeGpuStatus,
-  getPlaybackPolicy,
   registerNativeRasterAsset,
   renderNativeFrame,
   openNativePlaybackPushStream,
@@ -113,23 +113,20 @@ import {
   acknowledgeNativePlaybackPushFrame,
   closeNativePlaybackPushStream,
   queueNativeFrame,
-  listenForNativePlaybackStats,
   listenForNativePlaybackProgress,
   listenForPerfDriverTransport,
   listenForPerfDriverProbe,
   emitNativeDiagnostic,
   getRuntimeFlagProfile,
   listenForNativeDiagnostics,
+  listenForNativePlaybackStats,
   listenForNativePlaybackStartup,
   listenForNativePlaybackDemandPresented,
   listenForNativePlaybackDemandTerminal,
-  listenForEngineQoSDecision,
   listenForNativeMaskEviction,
   listenForNativeRasterEviction,
   recordFrontendLaunchMilestones,
   recordColdStartSpan,
-  markFirstFramePainted,
-  type NativePlaybackStatsPayload,
   type RuntimeFlagProfile,
 } from "@/lib/platform/tauri";
 import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
@@ -534,10 +531,6 @@ export const NativeProgramPreview: React.FC = () => {
   });
   const previewContextIdRef = useRef(0);
   const lastPreviewContextFingerprintRef = useRef("");
-  // Native telemetry is read through the service's bounded sequence cursor.
-  // This preserves every retained observation between polls without creating
-  // a measurement when the editor is idle.
-  const lastNativeSampleSequenceRef = useRef(0);
   const nativeGpuAdapterNameRef = useRef<string | null>(null);
   const nativeGpuDeviceTypeRef = useRef<string | null>(null);
   const previewPerformancePolicyRef = useRef(
@@ -586,196 +579,17 @@ export const NativeProgramPreview: React.FC = () => {
   // use this wake-up hook to request exactly one new frame instead of keeping
   // an idle RAF loop alive.
   const wakeNativeRenderLoopRef = useRef<(() => void) | null>(null);
-  const [playbackStats, setPlaybackStats] =
-    useState<NativePlaybackStatsPayload | null>(null);
+  const { playbackStats } = useProgramTelemetryAndMetrics({
+    renderStateRef,
+    previewTelemetryContextRef,
+    previewPerformancePolicyRef,
+    nativeGpuAdapterNameRef,
+    nativeGpuDeviceTypeRef,
+  });
 
   useEffect(() => {
     wakeNativeRenderLoopRef.current?.();
   }, [compareWipeEnabled, compareWipePosition]);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listenForNativePlaybackStats((stats) => {
-      setPlaybackStats(stats);
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => undefined);
-
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, []);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listenForEngineQoSDecision(() => {
-      getPlaybackPolicy()
-        .then((policy) => {
-          previewPerformancePolicyRef.current.updateFromNativeSnapshot(policy);
-          forceRepaintNativeProgramPreview();
-        })
-        .catch(() => {});
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => undefined);
-
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, []);
-
-  useEffect(() => {
-    // Probe native GPU status for accurate hardware telemetry
-    if (isTauriRuntime()) {
-      getNativeGpuStatus()
-        .then((status) => {
-          if (status) {
-            nativeGpuAdapterNameRef.current = status.adapterName;
-            nativeGpuDeviceTypeRef.current = status.deviceType ?? null;
-            telemetryCollector.updateFromNativeGpu({
-              adapterName: status.adapterName,
-              backend: status.backend,
-              deviceType: status.deviceType,
-              vendorId: status.vendorId,
-              deviceId: status.deviceId,
-              driver: status.driver,
-              driverInfo: status.driverInfo,
-              isSoftwareAdapter: status.isSoftwareAdapter,
-            });
-            forceRepaintNativeProgramPreview();
-          }
-        })
-        .catch(() => {});
-
-      getPlaybackPolicy()
-        .then((policy) => {
-          previewPerformancePolicyRef.current.updateFromNativeSnapshot(policy);
-          forceRepaintNativeProgramPreview();
-        })
-        .catch(() => {});
-    }
-
-    let active = true;
-    const flushMetrics = async () => {
-      const afterSequence = lastNativeSampleSequenceRef.current;
-      const [nativeSync, nativeRender, nativeSampleBatch] = await Promise.all([
-        getNativeSyncMetricsSnapshot().catch(() => null),
-        getNativeFrameServiceStats().catch(() => null),
-        getNativeFrameServiceSamples(afterSequence, 256).catch(() => null),
-      ]);
-      if (!active) return;
-
-      // A project reset starts the native sequence over. Do not let the old
-      // cursor suppress all samples from the new project.
-      if (
-        nativeSampleBatch &&
-        nativeSampleBatch.latestSequence < lastNativeSampleSequenceRef.current
-      ) {
-        lastNativeSampleSequenceRef.current = 0;
-      }
-
-      // Extract current video profile
-      const videoAsset = renderStateRef.current.mediaAssets.find(
-        (a) => a.type === "video",
-      );
-
-      const profile = {
-        width:
-          videoAsset?.width ||
-          renderStateRef.current.project?.canvasWidth ||
-          3840,
-        height:
-          videoAsset?.height ||
-          renderStateRef.current.project?.canvasHeight ||
-          2160,
-        nominalFps: renderStateRef.current.project?.frameRate || 60,
-      };
-
-      const samples = nativeSampleBatch?.samples ?? [];
-      if (nativeSampleBatch) {
-        for (let index = 0; index < samples.length; index += 1) {
-          const sample = samples[index];
-          // A "lookahead-miss", "cancelled", or "stale" sample is a queue scheduling
-          // or transport event (e.g. seeking or scrubbing faster than pre-decode),
-          // NOT a GPU or compositor overload. Observing them as dropped causes
-          // false backpressure escalation.
-          const isTransportDrop =
-            sample.dropReason === "lookahead-miss" ||
-            sample.dropReason === "cancelled" ||
-            sample.dropReason === "stale";
-          if (!isTransportDrop) {
-            previewPerformancePolicyRef.current.observe(
-              {
-                totalTimeUs: sample.totalTimeUs,
-                dropped: sample.dropped === true,
-              },
-              nativeGpuAdapterNameRef.current,
-              nativeGpuDeviceTypeRef.current,
-            );
-          }
-          const sequence = nativeSampleBatch.firstSequence + index;
-          telemetryCollector.recordNativeSyncSnapshot(
-            nativeSync,
-            { ...(nativeRender ?? {}), lastSample: sample },
-            profile,
-            previewTelemetryContextRef.current,
-            `sequence:${sequence}:${sample.requestId}:${sample.frameIndex}`,
-            previewPerformancePolicyRef.current.policyFor(
-              nativeGpuAdapterNameRef.current,
-              renderStateRef.current.canvasWidth,
-              renderStateRef.current.canvasHeight,
-              profile.width,
-              profile.height,
-              nativeGpuDeviceTypeRef.current,
-            ).capabilityPolicy,
-          );
-        }
-        lastNativeSampleSequenceRef.current = nativeSampleBatch.nextSequence;
-      } else {
-        // Compatibility fallback for older desktop binaries that do not yet
-        // expose the cursor command. It remains cursor-protected.
-        const lastNativeSample = nativeRender?.lastSample;
-        const nativeSampleCursor =
-          lastNativeSample && nativeRender?.lastSampleSequence !== undefined
-            ? `sequence:${nativeRender.lastSampleSequence}:${lastNativeSample.requestId}:${lastNativeSample.frameIndex}`
-            : null;
-        if (
-          nativeSampleCursor &&
-          nativeRender?.lastSampleSequence !== undefined &&
-          nativeRender.lastSampleSequence > afterSequence
-        ) {
-          lastNativeSampleSequenceRef.current = nativeRender.lastSampleSequence;
-          telemetryCollector.recordNativeSyncSnapshot(
-            nativeSync,
-            nativeRender,
-            profile,
-            previewTelemetryContextRef.current,
-            nativeSampleCursor,
-            previewPerformancePolicyRef.current.policyFor(
-              nativeGpuAdapterNameRef.current,
-              renderStateRef.current.canvasWidth,
-              renderStateRef.current.canvasHeight,
-              profile.width,
-              profile.height,
-              nativeGpuDeviceTypeRef.current,
-            ).capabilityPolicy,
-          );
-        }
-      }
-    };
-
-    void flushMetrics();
-    const interval = window.setInterval(() => void flushMetrics(), 1000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      lastNativeSampleSequenceRef.current = 0;
-    };
-  }, []);
   renderStateRef.current.clips = clips;
   renderStateRef.current.tracks = tracks;
   renderStateRef.current.transitions = transitions;
@@ -2023,42 +1837,8 @@ export const NativeProgramPreview: React.FC = () => {
       return assets;
     };
 
-    const reRegisterTextAssetsForRequest = async (
-      request: NativeFrameRequest,
-    ): Promise<boolean> => {
-      const references = request.project.rasterLayers ?? [];
-      if (references.length === 0) return false;
-      const bridgeReferences = references.filter(
-        (reference) =>
-          reference.isText ||
-          reference.assetId.startsWith("native-text:") ||
-          reference.assetId.startsWith("native-background:") ||
-          reference.assetId.startsWith("native-image:") ||
-          reference.assetId.startsWith("native-sticker:") ||
-          reference.assetId.startsWith("native-drawing:") ||
-          reference.assetId.startsWith("native-smart-overlay:"),
-      );
-      if (bridgeReferences.length === 0) return false;
-      return nativeRasterBridge.reregister(bridgeReferences);
-    };
-
-    const ensureNativeRequestFonts = async (
-      request: NativeFrameRequest,
-    ): Promise<void> => {
-      const fontIds = (request.project.textLayers ?? []).map(
-        (layer) => layer.fontId,
-      );
-      if (fontIds.length === 0) return;
-      try {
-        await ensureNativeFontsRegistered(fontIds);
-      } catch (error) {
-        console.error("[native-preview] font-registration-failed", {
-          fontIds,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        throw error;
-      }
-    };
+    const reRegisterTextAssetsForRequest = (request: NativeFrameRequest) =>
+      reRegisterNativeBridgeAssets(request, nativeRasterBridge);
 
     const nativePreviewScheduler = new NativePreviewFrameScheduler({
       maxCacheEntries: 12,
