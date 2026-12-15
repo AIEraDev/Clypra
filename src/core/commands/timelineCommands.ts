@@ -11,12 +11,11 @@ import {
   Lock,
   VolumeX,
   EyeOff,
-  CheckSquare,
   Trash2,
   Rows3,
 } from "lucide-react";
 import type { TimelineCommand } from "./types";
-import { ClipboardPasteIcon } from "@/components/ui/icons";
+import { ClipboardPasteIcon, SelectAllIcon } from "@/components/ui/icons";
 import { clipboardService } from "@/core/clipboard/clipboardService";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
@@ -227,7 +226,7 @@ export const timelineCommands: TimelineCommand[] = [
     id: "track.selectAllClips",
     label: "Select All Clips in Track",
     shortcutLabel: "⌘A",
-    icon: CheckSquare,
+    icon: SelectAllIcon,
     group: "track",
     isVisible: (ctx) => Boolean(ctx.clickedTrackId),
     isEnabled: (ctx) => {

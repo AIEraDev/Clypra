@@ -1665,6 +1665,33 @@ export const StickersTabIcon: React.FC<IconProps> = ({
 );
 
 /**
+ * Select All Icon — selection marquee with two content lines inside.
+ * Custom Clypra icon for select all commands.
+ */
+export const SelectAllIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M3 8V6a2 2 0 0 1 2-2h3M16 4h3a2 2 0 0 1 2 2v2M3 16v2a2 2 0 0 0 2 2h3M21 16v2a2 2 0 0 1-2 2h-3" />
+    <path d="M7 10h7M10 14h7" />
+  </svg>
+);
+/**
  * Rename Icon — pencil writing a name with a baseline.
  * Custom Clypra icon for rename actions.
  */

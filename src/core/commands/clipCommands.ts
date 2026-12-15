@@ -6,14 +6,11 @@
  */
 
 import {
-  ScissorsLineDashed,
-  Copy,
   Trash2,
   Volume2,
   VolumeX,
   Sliders,
   ArrowLeftRight,
-  CheckSquare,
   ChevronLeft,
   ChevronRight,
   AudioLines,
@@ -35,6 +32,10 @@ import {
   DuplicateIcon,
   DeselectAllIcon,
   RenameIcon,
+  SelectAllIcon,
+  CopyIcon,
+  TrashIcon,
+  ToolbarSplitIcon,
 } from "@/components/ui/icons";
 import type { PlaybackMapping } from "@/types";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
@@ -437,7 +438,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Copy",
     shortcutId: "copy-clips",
     shortcutLabel: "⌘C",
-    icon: Copy,
+    icon: CopyIcon,
     group: "clipboard",
     isVisible: () => true,
     isEnabled: (ctx) => getTargetClipIds(ctx).length > 0,
@@ -485,7 +486,7 @@ export const clipCommands: ClipCommand[] = [
     id: "clip.splitAllAtPlayhead",
     label: "Split All at Playhead",
     shortcutLabel: "S",
-    icon: ScissorsLineDashed,
+    icon: ToolbarSplitIcon,
     group: "trim",
     isVisible: () => true,
     isEnabled: (ctx) =>
@@ -507,7 +508,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Split at Playhead",
     shortcutId: "split-selected-at-playhead",
     shortcutLabel: "⌘K",
-    icon: ScissorsLineDashed,
+    icon: ToolbarSplitIcon,
     group: "trim",
     isVisible: () => true,
     isEnabled: (ctx) => {
@@ -660,7 +661,7 @@ export const clipCommands: ClipCommand[] = [
     id: "clip.delete",
     label: "Delete / Lift (Leave Gap)",
     shortcutLabel: "⌥⌫",
-    icon: Trash2,
+    icon: TrashIcon,
     group: "trim",
     danger: true,
     isVisible: () => true,
@@ -1010,7 +1011,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Select All Clips",
     shortcutId: "select-all",
     shortcutLabel: "⌘A",
-    icon: CheckSquare,
+    icon: SelectAllIcon,
     group: "organize",
     isVisible: () => true,
     isEnabled: (ctx) => ctx.clips.length > 0,
