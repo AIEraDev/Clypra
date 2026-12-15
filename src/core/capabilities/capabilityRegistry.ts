@@ -181,6 +181,18 @@ export const CLIP_CAPABILITY_MATRIX: Record<ClipKind, ClipCapabilities> = {
     text: false,
     duration: true,
   },
+  adjustment: {
+    transform: false,
+    opacity: true,
+    effects: true,
+    animation: false,
+    audio: false,
+    masks: true,
+    speed: false,
+    adjust: true,
+    text: false,
+    duration: true,
+  },
   compound: {
     transform: true,
     opacity: true,
@@ -269,6 +281,9 @@ export function getVisiblePropertyTabs(
   }
   if (clipKind === "video" || clipKind === "compound") {
     return VIDEO_TABS.filter((tab) => tab.id !== "audio" || caps.audio);
+  }
+  if (clipKind === "adjustment") {
+    return VIDEO_TABS.filter((tab) => tab.id === "adjust");
   }
   if (
     clipKind === "image" ||

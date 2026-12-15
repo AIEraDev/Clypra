@@ -528,7 +528,7 @@ const ClipInner: React.FC<ClipProps> = ({
       let snappedTime: number | null = null;
       let snapGuides: Array<{
         time: number;
-        type: "clip-start" | "clip-end" | "playhead";
+        type: "clip-start" | "clip-end" | "playhead" | "marker";
       }> = [];
 
       if (snapEnabled) {
@@ -541,7 +541,7 @@ const ClipInner: React.FC<ClipProps> = ({
         // Build snap candidates
         const snapCandidates: Array<{
           time: number;
-          type: "clip-start" | "clip-end" | "playhead";
+          type: "clip-start" | "clip-end" | "playhead" | "marker";
         }> = [];
 
         // Read playhead time imperatively (no subscription - only read when actually needed during resize)
@@ -551,6 +551,11 @@ const ClipInner: React.FC<ClipProps> = ({
 
         // Add playhead position as snap candidate
         snapCandidates.push({ time: currentTime, type: "playhead" });
+
+        // Add timeline markers (including beat markers) as snap candidates
+        for (const marker of useTimelineStore.getState().markers) {
+          snapCandidates.push({ time: marker.time, type: "marker" });
+        }
 
         // Add all other clip edges (across all tracks for professional alignment)
         for (const c of allClips) {
@@ -913,6 +918,7 @@ const ClipInner: React.FC<ClipProps> = ({
   const isClipBodyEffect = inferredKind === "body-effect";
   const isClipAnimatedOverlay = inferredKind === "animated-overlay";
   const isClipDrawing = inferredKind === "drawing";
+  const isClipAdjustment = inferredKind === "adjustment";
   const isCompound = inferredKind === "compound";
 
   const clipSpeed = (() => {
@@ -970,7 +976,8 @@ const ClipInner: React.FC<ClipProps> = ({
       isClipFilter ||
       isClipVideoEffect ||
       isClipBodyEffect ||
-      isClipAnimatedOverlay
+      isClipAnimatedOverlay ||
+      isClipAdjustment
     )
       return "clip-kind-effect";
     if (isSticker) return "clip-kind-sticker";
@@ -1097,6 +1104,19 @@ const ClipInner: React.FC<ClipProps> = ({
             <div className="shrink-0 rounded bg-clypra-clip-overlay px-1.5 py-0.5 text-[10px]">
               {clip.compoundChildren?.length ?? 0}
             </div>
+          </div>
+        ) : isClipAdjustment ? (
+          <div
+            data-testid="adjustment-clip-content"
+            className="relative flex h-full w-full items-center gap-1.5 px-2 select-none pointer-events-none"
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0 text-clypra-clip-fg" />
+            <span className="min-w-0 truncate text-[11px] font-semibold text-clypra-clip-fg">
+              {clip.name || "Adjustment"}
+            </span>
+            <span className="shrink-0 rounded-[3px] bg-clypra-clip-badge-bg px-1 py-px text-[8px] font-medium text-timeline-clip-duration">
+              {formatDuration(clip.duration)}
+            </span>
           </div>
         ) : isClipDrawing ? (
           <div

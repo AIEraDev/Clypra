@@ -125,7 +125,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const isTimelineEffectClip =
     isFilter ||
     selectedClip?.kind === "video-effect" ||
-    selectedClip?.kind === "body-effect";
+    selectedClip?.kind === "body-effect" ||
+    selectedClip?.kind === "adjustment";
   // ── Coordinator & handlers — must be unconditional (Rules of Hooks) ─────
   const coordinator = usePropertyEditCoordinator(!!isTextClip);
   const handlers = useClipPropertyHandlers({

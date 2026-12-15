@@ -20,6 +20,8 @@ const ALL_CLIP_KINDS: ClipKind[] = [
   "body-effect",
   "animated-overlay",
   "smart-overlay",
+  "drawing",
+  "adjustment",
   "compound",
 ];
 
@@ -127,5 +129,20 @@ describe("capabilityRegistry", () => {
       ),
     ).toBe("image");
     expect(resolveClipKind(null)).toBeUndefined();
+  });
+
+  it("supports adjust, effects, opacity, masks, and duration for adjustment layers", () => {
+    const caps = getClipCapabilities("adjustment");
+    expect(caps.adjust).toBe(true);
+    expect(caps.effects).toBe(true);
+    expect(caps.opacity).toBe(true);
+    expect(caps.masks).toBe(true);
+    expect(caps.duration).toBe(true);
+    expect(caps.audio).toBe(false);
+    expect(caps.speed).toBe(false);
+    expect(caps.text).toBe(false);
+
+    const tabs = getVisiblePropertyTabs("adjustment");
+    expect(tabs.map((t) => t.id)).toEqual(["adjust"]);
   });
 });

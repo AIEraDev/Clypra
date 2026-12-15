@@ -225,7 +225,8 @@ export type TrackType =
   | "filter"
   | "video-effect"
   | "body-effect"
-  | "animated-overlay";
+  | "animated-overlay"
+  | "adjustment";
 
 export type TrackHeightPreset = "small" | "medium" | "large";
 
@@ -362,6 +363,7 @@ export type ClipKind =
   | "animated-overlay"
   | "smart-overlay"
   | "drawing"
+  | "adjustment"
   | "compound";
 /** Semantic participation of a clip in the compositor. */
 export type ClipRole =

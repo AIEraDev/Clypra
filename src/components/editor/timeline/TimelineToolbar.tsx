@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Maximize2, Pencil, Repeat, X, Zap } from "lucide-react";
+import { ArrowLeftRight, Layers, Maximize2, Music2, Pencil, Repeat, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ToolbarUndoIcon,
@@ -52,6 +52,12 @@ import {
 import type { TimelineZoomAnchor } from "@/hooks/timeline/useAnchoredTimelineZoom";
 import { VoiceoverRecorderButton } from "./VoiceoverRecorderButton";
 import { timelineZoomTelemetry } from "@/lib/timeline/timelineZoomTelemetry";
+import { AddClipCommand } from "@/core/history/commands/DeleteClipCommand";
+import { platform } from "@/core/platform";
+import {
+  detectBeatsFromAudioUrl,
+  mapSourceBeatsToTimeline,
+} from "@/core/audio/beatDetection";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
@@ -82,6 +88,87 @@ const TimelineToolbarComponent: React.FC = () => {
 
   const drawingMode = useUIStore((s) => s.drawingMode);
   const toggleDrawingMode = useUIStore((s) => s.toggleDrawingMode);
+  const selectClip = useUIStore((s) => s.selectClip);
+  const selectedClipIds = useUIStore((s) => s.selectedClipIds);
+  const [detectingBeats, setDetectingBeats] = useState(false);
+
+  const handleAddAdjustmentLayer = () => {
+    const state = useTimelineStore.getState();
+    const project = useProjectStore.getState().project;
+    const existingAdjustmentTrack = state.tracks.find(
+      (t) => t.type === "adjustment" && !t.locked,
+    );
+    const trackId =
+      existingAdjustmentTrack?.id ?? state.insertTrackAt("adjustment", 0);
+    const startTime = Math.max(0, getPlaybackClock().time);
+    const duration = 5;
+    const newClipId = `adjustment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    useHistoryStore.getState().execute(
+      new AddClipCommand({
+        id: newClipId,
+        name: t("timeline.tools.adjustmentLayer"),
+        kind: "adjustment",
+        role: "effect",
+        trackId,
+        mediaId: "",
+        startTime,
+        duration,
+        trimIn: 0,
+        trimOut: duration,
+        x: 0,
+        y: 0,
+        width: project?.canvasWidth ?? 1920,
+        height: project?.canvasHeight ?? 1080,
+        opacity: 1,
+        rotation: 0,
+      }),
+    );
+    selectClip(newClipId);
+  };
+
+  const handleDetectBeats = async () => {
+    if (detectingBeats) return;
+    const tl = useTimelineStore.getState();
+    const assets = useProjectStore.getState().mediaAssets;
+    const selectedClip = tl.clips.find((c) => selectedClipIds.includes(c.id));
+    const targetClip =
+      selectedClip ??
+      tl.clips.find((c) => c.kind === "audio" || c.kind === "video");
+    if (!targetClip) return;
+
+    const asset = assets.find((a) => a.id === targetClip.mediaId);
+    const rawPath = targetClip.audioPath || asset?.path;
+    const url = rawPath ? platform.convertFileSrc(rawPath) : "";
+    if (!url) return;
+
+    setDetectingBeats(true);
+    try {
+      const { beats } = await detectBeatsFromAudioUrl(url);
+      const speed =
+        typeof targetClip.speed === "number" && targetClip.speed > 0
+          ? targetClip.speed
+          : 1;
+      const timelineBeats = mapSourceBeatsToTimeline(
+        beats,
+        targetClip.startTime,
+        targetClip.trimIn,
+        targetClip.duration,
+        speed,
+      );
+      const existing = tl.markers;
+      for (const beatTime of timelineBeats) {
+        const duplicate = existing.some((m) => Math.abs(m.time - beatTime) < 0.05);
+        if (!duplicate) {
+          tl.addMarker(beatTime, "Beat", "purple");
+        }
+      }
+    } catch (err) {
+      console.warn("[TimelineToolbar] Beat detection failed:", err);
+    } finally {
+      setDetectingBeats(false);
+    }
+  };
   const programInPoint = useUIStore((s) => s.programInPoint);
   const programOutPoint = useUIStore((s) => s.programOutPoint);
   const programLoopEnabled = useUIStore((s) => s.programLoopEnabled);
@@ -625,6 +712,34 @@ const TimelineToolbarComponent: React.FC = () => {
               }`}
             >
               <Pencil className="w-3.5 h-3.5" />
+            </button>
+          </Tool>
+
+          <Tool label={t("timeline.tools.adjustmentLayer")}>
+            <button
+              type="button"
+              data-testid="timeline-add-adjustment"
+              onClick={handleAddAdjustmentLayer}
+              disabled={!hasTimelineContent}
+              aria-label={t("timeline.tools.adjustmentLayer")}
+              className={`flex justify-center items-center py-1 px-2 ${toolButton} rounded-(--ds-radius-sm)`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
+          </Tool>
+
+          <Tool label={t("timeline.tools.detectBeats")}>
+            <button
+              type="button"
+              data-testid="timeline-detect-beats"
+              onClick={() => void handleDetectBeats()}
+              disabled={!hasTimelineContent || detectingBeats}
+              aria-label={t("timeline.tools.detectBeats")}
+              className={`flex justify-center items-center py-1 px-2 ${toolButton} rounded-(--ds-radius-sm) ${
+                detectingBeats ? "opacity-60 cursor-wait" : ""
+              }`}
+            >
+              <Music2 className="w-3.5 h-3.5" />
             </button>
           </Tool>
 
