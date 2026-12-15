@@ -168,17 +168,10 @@ vi.mock("@/store/settingsStore", () => ({
     light: { name: "Light", description: "Light palette" },
   },
   FONT_META: {
-    inter: { name: "Inter", stack: "Inter, sans-serif" },
-    montserrat: { name: "Montserrat", stack: "Montserrat, sans-serif" },
-    geist: { name: "Geist", stack: "Geist, sans-serif" },
-    outfit: { name: "Outfit", stack: "Outfit, sans-serif" },
-    roboto: { name: "Roboto", stack: "Roboto, sans-serif" },
-    "space-grotesk": {
-      name: "Space Grotesk",
-      stack: "Space Grotesk, sans-serif",
+    "google-sans-flex": {
+      name: "Google Sans Flex",
+      stack: '"Google Sans Flex", sans-serif',
     },
-    system: { name: "System", stack: "system-ui, sans-serif" },
-    mono: { name: "Mono", stack: "ui-monospace, monospace" },
   },
   getThemeColors: vi.fn(() => ({
     "--color-bg": "#1a1a1a",

@@ -28,7 +28,7 @@ export const useSettingsStore = create<SettingsStore>()(
       uiTheme: "dark",
       clipPalette: "dark",
       theme: "dark",
-      fontFamily: "inter",
+      fontFamily: "google-sans-flex",
       customTheme: null,
       snapToGrid: true,
       autoSave: true,
@@ -98,9 +98,9 @@ export const useSettingsStore = create<SettingsStore>()(
         void syncThemeToTransferService();
       },
 
-      setFontFamily: (fontFamily) => {
-        set({ fontFamily });
-        applyFontFamily(fontFamily);
+      setFontFamily: (_fontFamily) => {
+        set({ fontFamily: "google-sans-flex" });
+        applyFontFamily("google-sans-flex");
         void syncThemeToTransferService();
       },
 
@@ -212,6 +212,7 @@ export const useSettingsStore = create<SettingsStore>()(
           uiTheme,
           clipPalette,
           theme: legacyTheme === "custom" ? "custom" : uiTheme,
+          fontFamily: "google-sans-flex",
         };
       },
       onRehydrateStorage: () => (state) => {

@@ -3,26 +3,25 @@ import { useSettingsStore, applyFontFamily, type FontFamily } from "../settingsS
 
 describe("SettingsStore Font Family Application", () => {
   beforeEach(() => {
-    useSettingsStore.setState({ fontFamily: "inter" });
+    useSettingsStore.setState({ fontFamily: "google-sans-flex" });
   });
 
-  it("updates fontFamily state when setFontFamily is called", () => {
-    useSettingsStore.getState().setFontFamily("outfit");
-    expect(useSettingsStore.getState().fontFamily).toBe("outfit");
+  it("locks fontFamily state to google-sans-flex", () => {
+    useSettingsStore.getState().setFontFamily("inter" as unknown as FontFamily);
+    expect(useSettingsStore.getState().fontFamily).toBe("google-sans-flex");
   });
 
-  it("applies font family to document root and body when applyFontFamily is invoked", () => {
-    applyFontFamily("montserrat");
+  it("applies Google Sans Flex to document root and body when applyFontFamily is invoked", () => {
+    applyFontFamily("google-sans-flex");
     const rootFont = document.documentElement.style.getPropertyValue("--font-sans");
-    expect(rootFont).toContain("Montserrat Variable");
-    expect(document.body.style.fontFamily).toContain("Montserrat Variable");
+    expect(rootFont).toContain("Google Sans Flex");
+    expect(document.body.style.fontFamily).toContain("Google Sans Flex");
   });
 
-  it("supports switching to system and mono fonts", () => {
-    applyFontFamily("mono");
-    expect(document.documentElement.style.getPropertyValue("--font-sans")).toContain("JetBrains Mono");
-
-    applyFontFamily("system");
-    expect(document.documentElement.style.getPropertyValue("--font-sans")).toContain("apple-system");
+  it("falls back to Google Sans Flex even if a legacy font key is passed", () => {
+    applyFontFamily("montserrat" as unknown as FontFamily);
+    expect(document.documentElement.style.getPropertyValue("--font-sans")).toContain(
+      "Google Sans Flex",
+    );
   });
 });
