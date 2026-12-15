@@ -722,6 +722,7 @@ fn test_11_cache_key_invariance_decision_2() {
         mode: None,
         is_scrubbing: None,
         allow_keyframe_approx: None,
+        compare_wipe_x: None,
         generation: None,
         target_generation: None,
         scrub_velocity_px_per_second: None,
