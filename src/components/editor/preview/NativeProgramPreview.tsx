@@ -6,7 +6,6 @@ import React, {
   useState,
 } from "react";
 import {
-  CANVAS_DIMENSIONS,
   drawNativeFrameToCanvas,
   resetSmoothPlaybackTracking,
   onFramePresentedOrPainted,
@@ -20,6 +19,9 @@ import {
 export { wakeNativeProgramPreviewRenderLoop };
 import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
 import { NativeProgramPreviewStage } from "./NativeProgramPreviewStage";
+import { useProgramAspectAndLayout } from "./useProgramAspectAndLayout";
+import { useProgramStageInteractions } from "./useProgramStageInteractions";
+import { useProgramBrowserFallback } from "./useProgramBrowserFallback";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
   usePlaybackClock,
@@ -38,7 +40,6 @@ import {
   type ProjectSession,
 } from "@/core/runtime/ProjectSession";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
-import { isProtectedInteractiveElement } from "@/core/selection/selectionCoordinator";
 import {
   getPreviewInteractionCoordinator,
   getTransformController,
@@ -57,13 +58,6 @@ import {
   setActiveProgramPreviewPresenter,
 } from "./programPreviewPresenterState";
 import {
-  useViewportKeyboardShortcuts,
-  useViewportWheelZoom,
-  useViewportPan,
-} from "../viewport/ViewportControls";
-import { calculateDisplayTransform } from "@/lib/utils/coordinateSystem";
-import { PreviewLayoutManager } from "@/core/preview/PreviewLayoutManager";
-import {
   registerPreviewRepaintHandler,
   registerPreviewWakeHandler,
   forceRepaintNativeProgramPreview,
@@ -78,15 +72,13 @@ import {
   PreviewPerformancePolicyController,
 } from "./previewHardwarePolicy";
 import { cn } from "@/lib/utils";
-import { AspectRatio, type Clip } from "@/types";
+import { type Clip } from "@/types";
 import { formatTime } from "@/lib/utils/timeFormatting";
-import { refitClipsForCanvasChange } from "@/lib/timeline/refitClips";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
 
-import { getCanvasBackgroundLayer } from "./canvasBackground";
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
 import {
@@ -375,8 +367,6 @@ export const NativeProgramPreview: React.FC = () => {
   });
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
-  const [previewAspectPreset, setPreviewAspectPreset] =
-    useState<AspectRatio>("original");
   const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
@@ -553,11 +543,6 @@ export const NativeProgramPreview: React.FC = () => {
   const previewPerformancePolicyRef = useRef(
     new PreviewPerformancePolicyController(),
   );
-  const originalCanvasDimsRef = useRef<{
-    projectId: string;
-    width: number;
-    height: number;
-  } | null>(null);
   const prevDurationRef = useRef<number>(0);
   const prevFrameRateRef = useRef<number>(0);
   const isMutedRef = useRef(isMuted);
@@ -812,140 +797,37 @@ export const NativeProgramPreview: React.FC = () => {
     ),
   };
 
-  const canvasWidth = project?.canvasWidth ?? 1920;
-  const canvasHeight = project?.canvasHeight ?? 1080;
-
-  useViewportKeyboardShortcuts(
+  const {
     canvasWidth,
     canvasHeight,
-    dimensions.width,
-    dimensions.height,
-    previewContainerRef as React.RefObject<HTMLElement>,
-  );
-  useViewportWheelZoom(previewContainerRef as React.RefObject<HTMLElement>);
-  const displayTransform = useMemo(() => {
-    return PreviewLayoutManager.compute({
-      canvasWidth,
-      canvasHeight,
-      containerWidth: dimensions.width,
-      containerHeight: dimensions.height,
-      mode: "fit",
-      padding: 16,
-      zoom: viewport.zoom,
-      panX: viewport.panX,
-      panY: viewport.panY,
-    });
-  }, [
-    canvasWidth,
-    canvasHeight,
-    viewport.panX,
-    viewport.panY,
-    viewport.zoom,
-    dimensions.width,
-    dimensions.height,
-  ]);
+    scale,
+    offsetX,
+    offsetY,
+    displayWidth,
+    displayHeight,
+    isPanning,
+    spacePressed,
+    nativeSurfaceViewportReady,
+    previewBackgroundLayer,
+    previewAspectPreset,
+    selectAspectPreset,
+  } = useProgramAspectAndLayout({
+    project,
+    updateProject,
+    dimensions,
+    viewport,
+    previewContainerRef,
+    setAspectMenuOpen,
+  });
 
-  const { scale, offsetX, offsetY, displayWidth, displayHeight } =
-    displayTransform;
-  const { isPanning, spacePressed } = useViewportPan(
-    previewContainerRef as React.RefObject<HTMLElement>,
-    { displayWidth, displayHeight },
-  );
-  const nativeSurfaceViewportReady = displayWidth > 0 && displayHeight > 0;
-
-  // Browser fallback for localhost/editor testing. Tauri continues through
-  // the native surface loop below; browser text uses the same timeline
-  // evaluator and package-owned renderer, instead of silently showing an
-  // empty canvas when no native surface exists.
-  useEffect(() => {
-    if (isTauriRuntime() || !canvasEl || !project || projectInitializing)
-      return;
-
-    let disposed = false;
-    let rafId: number | null = null;
-    let renderInFlight = false;
-    let renderQueued = true;
-    let requestVersion = 0;
-
-    const schedule = () => {
-      renderQueued = true;
-      requestVersion += 1;
-      if (renderInFlight) return;
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        void render();
-      });
-    };
-
-    const render = async () => {
-      if (disposed || renderInFlight) return;
-      renderInFlight = true;
-      const versionAtStart = requestVersion;
-      renderQueued = false;
-      try {
-        const state = renderStateRef.current;
-        const frameRate = state.project?.frameRate ?? 30;
-        const renderTime = getFrameStartTime(
-          state.clock.getState().time,
-          frameRate,
-        );
-        const scene = evaluateTimelineSceneCached(
-          renderTime,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          state.project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        // Resizing a canvas reallocates its backing store and clears all
-        // drawing state. It is a layout event, not a frame event.
-        if (canvasEl.width !== state.canvasWidth)
-          canvasEl.width = state.canvasWidth;
-        if (canvasEl.height !== state.canvasHeight)
-          canvasEl.height = state.canvasHeight;
-        if (
-          scene.visualLayers.some(
-            (layer) =>
-              layer.layerType === "text" ||
-              layer.layerType === "media" ||
-              layer.layerType === "drawing",
-          )
-        ) {
-          await paintTextLayersToCanvas(
-            canvasEl,
-            scene,
-            state.clock.state === "playing"
-              ? "visible-playback"
-              : "interactive-preview",
-            {
-              shouldPaint: () => !disposed && versionAtStart === requestVersion,
-            },
-          );
-        } else if (!disposed && versionAtStart === requestVersion) {
-          canvasEl
-            .getContext("2d")
-            ?.clearRect(0, 0, canvasEl.width, canvasEl.height);
-        }
-      } catch (error) {
-        console.error("[browser-preview] text-render-failed", error);
-      } finally {
-        renderInFlight = false;
-        if ((renderQueued || versionAtStart !== requestVersion) && !disposed)
-          schedule();
-      }
-    };
-
-    const unsubscribe = clock.subscribe(() => schedule());
-    schedule();
-    return () => {
-      disposed = true;
-      unsubscribe();
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [canvasEl, project?.id, projectInitializing, epoch]);
+  useProgramBrowserFallback({
+    canvasEl,
+    projectId: project?.id,
+    projectInitializing,
+    epoch,
+    clock,
+    renderStateRef,
+  });
 
   const nativeSurface = useNativeSurfaceController({
     projectId: project?.id,
@@ -963,9 +845,6 @@ export const NativeProgramPreview: React.FC = () => {
     geometrySettledRef: nativeSurfaceGeometrySettledRef,
     readyRevisionRef: nativeSurfaceReadyRevisionRef,
   } = nativeSurface;
-  const previewBackgroundLayer = useMemo(() => {
-    return getCanvasBackgroundLayer(project?.canvasBackground);
-  }, [project?.canvasBackground]);
 
   renderStateRef.current.displayWidth = displayWidth;
   renderStateRef.current.displayHeight = displayHeight;
@@ -978,108 +857,11 @@ export const NativeProgramPreview: React.FC = () => {
   renderStateRef.current.offsetX = offsetX;
   renderStateRef.current.offsetY = offsetY;
 
-  const handlePreviewPointerDownCapture = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      if (isPanning || spacePressed) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      // tracePlayback("preview-pointer-capture", {
-      //   pointer: { clientX: e.clientX, clientY: e.clientY },
-      //   target: {
-      //     tagName: target.tagName,
-      //     id: target.id || null,
-      //     testId: target.getAttribute("data-testid"),
-      //     transformOverlay: Boolean(target.closest("[data-transform-overlay]")),
-      //     viewport: Boolean(
-      //       target.closest("[data-testid='program-preview-viewport']"),
-      //     ),
-      //   },
-      //   playbackState: clock.state,
-      //   currentTime: Number(clock.time.toFixed(3)),
-      //   nativeSurfaceReady,
-      //   selectedClipIds: useUIStore.getState().selectedClipIds,
-      // });
-      if (isProtectedInteractiveElement(target)) return;
-      clearSelection();
-    },
-    [clearSelection, isPanning, spacePressed, clock, nativeSurfaceReady],
-  );
-
-  const selectAspectPreset = useCallback(
-    (p: AspectRatio) => {
-      setPreviewAspectPreset(p);
-      setAspectMenuOpen(false);
-
-      if (!project) return;
-
-      if (p === "original") {
-        if (originalCanvasDimsRef.current) {
-          updateProject({
-            canvasWidth: originalCanvasDimsRef.current.width,
-            canvasHeight: originalCanvasDimsRef.current.height,
-            aspectRatio: "original",
-          });
-          refitClipsForCanvasChange(
-            originalCanvasDimsRef.current.width,
-            originalCanvasDimsRef.current.height,
-            project.canvasWidth,
-            project.canvasHeight,
-          );
-        }
-      } else {
-        const dims = CANVAS_DIMENSIONS[p];
-        updateProject({
-          canvasWidth: dims.width,
-          canvasHeight: dims.height,
-          aspectRatio: p,
-        });
-        refitClipsForCanvasChange(
-          dims.width,
-          dims.height,
-          project.canvasWidth,
-          project.canvasHeight,
-        );
-      }
-    },
-    [project, updateProject],
-  );
-
-  // guard on projectId instead of truthiness so the ref is always
-  // refreshed when the user switches to a different project without unmounting.
-  useEffect(() => {
-    if (!project) return;
-    if (originalCanvasDimsRef.current?.projectId !== project.id) {
-      originalCanvasDimsRef.current = {
-        projectId: project.id,
-        width: project.canvasWidth,
-        height: project.canvasHeight,
-      };
-    }
-  }, [project?.id]);
-
-  useEffect(() => {
-    if (!project || !originalCanvasDimsRef.current) return;
-    if (project.aspectRatio === "original") {
-      // include projectId so the stored value is always project-scoped.
-      originalCanvasDimsRef.current = {
-        projectId: project.id,
-        width: project.canvasWidth,
-        height: project.canvasHeight,
-      };
-    }
-  }, [
-    project?.canvasWidth,
-    project?.canvasHeight,
-    project?.aspectRatio,
-    project?.id,
-  ]);
-
-  useEffect(() => {
-    if (project?.aspectRatio) {
-      setPreviewAspectPreset(project.aspectRatio);
-    }
-  }, [project?.id, project?.aspectRatio]);
+  const { handlePreviewPointerDownCapture } = useProgramStageInteractions({
+    isPanning,
+    spacePressed,
+    clearSelection,
+  });
 
   useEffect(() => {
     nativeDisplayedFrameRef.current = null;
