@@ -109,8 +109,6 @@ import {
   recordColdStartSpan,
 } from "@/lib/platform/tauri";
 import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
-import { telemetryCollector } from "@/services/telemetryCollector";
-import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
@@ -462,11 +460,9 @@ export const NativeProgramPreview: React.FC = () => {
     videoFailedAt: new Map<string, number>(),
   });
   const qualityManagerSigRef = useRef<string>("");
-  const previewTelemetryContextRef = useRef<TelemetryPreviewContext>({
-    view: "webview",
-    surface: "dom-canvas",
-    runtimeEnvironment: import.meta.env.DEV ? "development" : "production",
-  });
+  const previewSurfaceModeRef = useRef<"native-surface" | "dom-canvas">(
+    "dom-canvas",
+  );
   const previewContextIdRef = useRef(0);
   const lastPreviewContextFingerprintRef = useRef("");
   const nativeGpuAdapterNameRef = useRef<string | null>(null);
@@ -518,8 +514,6 @@ export const NativeProgramPreview: React.FC = () => {
   // an idle RAF loop alive.
   const wakeNativeRenderLoopRef = useRef<(() => void) | null>(null);
   const { playbackStats } = useProgramTelemetryAndMetrics({
-    renderStateRef,
-    previewTelemetryContextRef,
     previewPerformancePolicyRef,
     nativeGpuAdapterNameRef,
     nativeGpuDeviceTypeRef,
@@ -1051,10 +1045,7 @@ export const NativeProgramPreview: React.FC = () => {
           pending.frameIndex,
         );
         if (settlesCurrentSeek && clock.isSeeking) {
-          const seekLatencyMs = clock.completeSeek();
-          if (seekLatencyMs !== null) {
-            telemetryCollector.recordSeekSpan(seekLatencyMs, false);
-          }
+          clock.completeSeek();
         }
         if (!settlesCurrentSeek) {
           // A paced forward scrub may intentionally retain one older decode
@@ -2261,11 +2252,6 @@ export const NativeProgramPreview: React.FC = () => {
           const readinessKey = nativeReadinessBlockers.join("\n");
           if (nativeReadinessQueueKey !== readinessKey) {
             nativeReadinessQueueKey = readinessKey;
-            telemetryCollector.recordFallbackEvent(
-              "native-wgpu-preview",
-              "webview-canvas-readiness-queue",
-              "native-raster-asset-pending",
-            );
           }
           window.setTimeout(() => {
             if (isActive) scheduleNextFrame();
@@ -2290,21 +2276,6 @@ export const NativeProgramPreview: React.FC = () => {
           if (nativeOnlyBlockersKeyRef.current !== blockerKey) {
             nativeOnlyBlockersKeyRef.current = blockerKey;
             if (blockers.length > 0) {
-              // Persist the renderer-path failure with the session. Blocker
-              // prose may include project-defined identifiers, so telemetry
-              // records only a stable subsystem category.
-              const blockedSubsystem = scene.visualLayers.some(
-                (layer) => layer.layerType === "media",
-              )
-                ? "media-or-composition"
-                : sceneTextLayers.length > 0
-                  ? "text"
-                  : "sticker-or-raster";
-              telemetryCollector.recordFallbackEvent(
-                "native-wgpu-preview",
-                "native-preview-blocked",
-                `${blockedSubsystem}-unsupported`,
-              );
               toast.error(["Native-only preview", ...blockers].join("\n"), {
                 id: "native-only-preview-blocked",
                 duration: 6000,
@@ -2415,51 +2386,10 @@ export const NativeProgramPreview: React.FC = () => {
                   : nativeContinuousBlockedRevision === nativeRevision
                     ? "device-lost"
                     : "unknown";
-        const telemetryScenario =
-          qualification.status === "running"
-            ? "qualification"
-            : isPlaying
-              ? "playback"
-              : clock.isSeeking
-                ? "seek"
-                : "paused-interaction";
-        const telemetryContextBase = {
-          sessionId: capturedSession.sessionId,
-          qualificationRunId:
-            qualification.status === "running"
-              ? (qualification.runId ?? undefined)
-              : undefined,
-          scenario: telemetryScenario as
-            | "playback"
-            | "seek"
-            | "paused-interaction"
-            | "qualification",
-          runtimeEnvironment: import.meta.env.DEV
-            ? ("development" as const)
-            : ("production" as const),
-        };
-        previewTelemetryContextRef.current = nativeDirectSurfacePath
-          ? {
-              view: outputAdapter.path,
-              surface: outputAdapter.surface,
-              presenterMode: "native-surface",
-              ...telemetryContextBase,
-            }
-          : {
-              view: outputAdapter.path,
-              surface: outputAdapter.surface,
-              presenterMode: "bridge",
-              presenterFallbackReason: nativeReadbackFallbackPath
-                ? presenterFallbackReason
-                : undefined,
-              ...telemetryContextBase,
-            };
+        previewSurfaceModeRef.current = nativeDirectSurfacePath
+          ? "native-surface"
+          : "dom-canvas";
         const visualLayers = scene.visualLayers;
-        const previewContext = previewTelemetryContextRef.current;
-        // Native preview stream telemetry keys decoders by clipId (the same
-        // identifier sent as `layer_id`), not by the shared media asset ID.
-        // Keep this join exact so the offline linter can reconcile frontend
-        // preview contexts with native frame samples.
         const streamKeys = visualLayers
           .flatMap((layer) =>
             layer.layerType === "media" && layer.mediaType === "video"
@@ -2468,10 +2398,13 @@ export const NativeProgramPreview: React.FC = () => {
           )
           .filter(Boolean)
           .sort();
+        const fallbackReasonForLog = nativeReadbackFallbackPath
+          ? presenterFallbackReason
+          : undefined;
         const previewContextFingerprint = JSON.stringify({
-          presenterMode: previewContext.presenterMode,
-          fallbackReason: previewContext.presenterFallbackReason,
-          surface: previewContext.surface,
+          presenterMode: nativeDirectSurfacePath ? "native-surface" : "bridge",
+          fallbackReason: fallbackReasonForLog,
+          surface: previewSurfaceModeRef.current,
           canvasWidth,
           canvasHeight,
           frameRate,
@@ -2513,39 +2446,9 @@ export const NativeProgramPreview: React.FC = () => {
             presenterMode: nativeDirectSurfacePath
               ? "native-surface"
               : "bridge",
-            fallbackReason: previewContext.presenterFallbackReason,
+            fallbackReason: fallbackReasonForLog,
           });
         }
-        // Capture composition complexity from the evaluated scene—not clip
-        // metadata—so hidden, transparent, and non-active layers never skew
-        // the media/multi-stack cohort that is persisted with this session.
-        const mediaLayers = visualLayers.filter(
-          (layer) => layer.layerType === "media",
-        );
-        const activeAudioClipCount = renderClips.filter(
-          (clip) =>
-            clip.kind === "audio" &&
-            clip.startTime < frameStartTime + 1 / frameRate &&
-            frameStartTime < clip.startTime + clip.duration,
-        ).length;
-        telemetryCollector.recordCompositionSample({
-          previewContext: previewTelemetryContextRef.current,
-          visualLayerCount: visualLayers.length,
-          mediaLayerCount: mediaLayers.length,
-          videoLayerCount: mediaLayers.filter(
-            (layer) => layer.mediaType === "video",
-          ).length,
-          imageLayerCount: mediaLayers.filter(
-            (layer) => layer.mediaType === "image",
-          ).length,
-          textLayerCount: visualLayers.filter(
-            (layer) => layer.layerType === "text",
-          ).length,
-          stickerLayerCount: mediaLayers.filter(
-            (layer) => layer.clipKind === "sticker",
-          ).length,
-          activeAudioClipCount,
-        });
         // A paused frame may stay on the child surface only for the clean
         // program monitor. Any DOM overlay takes the canvas bridge so it
         // remains visible above the native child surface.
@@ -2750,19 +2653,6 @@ export const NativeProgramPreview: React.FC = () => {
                     ...requestToPresent,
                     generation: targetGeneration,
                   };
-                  if (latestSeekIntent?.scrubSpanId) {
-                    const demandDelayUs = Math.max(
-                      0,
-                      Math.round(
-                        (performance.now() - latestSeekIntent.issuedAtMs) *
-                          1000,
-                      ),
-                    );
-                    telemetryCollector.recordScrubDemandDispatched(
-                      latestSeekIntent.scrubSpanId,
-                      demandDelayUs,
-                    );
-                  }
                   // Task 3: Prime the lookahead buffer on the first RAF after play
                   // starts so decoded frames are ready before frame deadlines arrive.
                   if (
@@ -2815,10 +2705,7 @@ export const NativeProgramPreview: React.FC = () => {
                   // The finally block still executes for tracing; its scheduleNextFrame()
                   // call is a no-op because frameScheduled is already true.
                   if (state.clock.isSeeking) {
-                    const seekLatencyMs = state.clock.completeSeek();
-                    if (seekLatencyMs !== null) {
-                      telemetryCollector.recordSeekSpan(seekLatencyMs, false);
-                    }
+                    state.clock.completeSeek();
                   }
                   lastRenderedClips = state.clips;
                   lastRenderedTracks = state.tracks;
@@ -3028,18 +2915,6 @@ export const NativeProgramPreview: React.FC = () => {
                   baseDirectRequest,
                   targetGeneration,
                 );
-                if (latestSeekIntent?.scrubSpanId) {
-                  const demandDelayUs = Math.max(
-                    0,
-                    Math.round(
-                      (performance.now() - latestSeekIntent.issuedAtMs) * 1000,
-                    ),
-                  );
-                  telemetryCollector.recordScrubDemandDispatched(
-                    latestSeekIntent.scrubSpanId,
-                    demandDelayUs,
-                  );
-                }
                 nativePlaybackInFlight = presentNativeSurfaceFrame(
                   directOperationRequest,
                   isPlaying,
@@ -3102,66 +2977,11 @@ export const NativeProgramPreview: React.FC = () => {
                       }
                     } else {
                       if (latestSeekIntent?.scrubSpanId) {
-                        const elapsedSinceInputUs = Math.max(
-                          0,
-                          Math.round(
-                            (performance.now() - latestSeekIntent.issuedAtMs) *
-                              1000,
-                          ),
-                        );
-                        if (latestSeekIntent.isScrubbing) {
-                          telemetryCollector.recordScrubProxyFramePresented(
-                            latestSeekIntent.scrubSpanId,
-                            elapsedSinceInputUs,
-                          );
-                        }
                         if (latestSeekIntent.isSettling) {
-                          let avErrorUs: number | undefined;
-                          if (
-                            typeof presentation.audioPositionTicks ===
-                              "number" &&
-                            presentation.audioPositionTicks > 0
-                          ) {
-                            const audioSecs =
-                              presentation.audioPositionTicks / 1_000_000;
-                            const frameSecs =
-                              requestToPresent.frameTime.ticks /
-                              requestToPresent.frameTime.timescale;
-                            avErrorUs = Math.round(
-                              Math.abs(frameSecs - audioSecs) * 1_000_000,
-                            );
-                          }
-                          telemetryCollector.finishScrubSpan(
-                            latestSeekIntent.scrubSpanId,
-                            {
-                              settledFrameUs: elapsedSinceInputUs,
-                              correct: true,
-                              avErrorUs,
-                            },
-                          );
                           latestSeekIntent.isSettling = false;
-                        }
-                        if (timings?.actorWaitUs) {
-                          telemetryCollector.recordScrubActorWait(
-                            latestSeekIntent.scrubSpanId,
-                            timings.actorWaitUs,
-                          );
                         }
                       }
                       if (activeTimelineEditStartedAt !== null) {
-                        const editTotalUs = Math.round(
-                          (performance.now() - activeTimelineEditStartedAt) *
-                            1000,
-                        );
-                        telemetryCollector.recordPreviewInteraction({
-                          interaction: {
-                            id: `timeline-edit-${Date.now()}`,
-                            name: "timeline-edit",
-                            outcome: "completed",
-                          },
-                          totalTimeUs: editTotalUs,
-                          previewContext: previewTelemetryContextRef.current,
-                        });
                         activeTimelineEditStartedAt = null;
                       }
                       const current = renderStateRef.current;
@@ -3250,18 +3070,6 @@ export const NativeProgramPreview: React.FC = () => {
               } else {
                 // Non-authoritative readback path used by native-surface
                 // recovery and by paused/seeking editor interaction.
-                if (latestSeekIntent?.scrubSpanId) {
-                  const demandDelayUs = Math.max(
-                    0,
-                    Math.round(
-                      (performance.now() - latestSeekIntent.issuedAtMs) * 1000,
-                    ),
-                  );
-                  telemetryCollector.recordScrubDemandDispatched(
-                    latestSeekIntent.scrubSpanId,
-                    demandDelayUs,
-                  );
-                }
                 const readbackRequest = clampReadbackRequest(
                   requestSource.request,
                 );
@@ -3406,12 +3214,7 @@ export const NativeProgramPreview: React.FC = () => {
             nativeSurfaceOwnsCurrentFrame ||
             nativeDirectSurfacePath;
           if (state.clock.isSeeking && nativeFrameReady) {
-            const seekLatencyMs = state.clock.completeSeek();
-            if (seekLatencyMs !== null) {
-              // The embedded canvas is the presentation boundary. This is
-              // input-to-visible-frame latency, not merely seek IPC time.
-              telemetryCollector.recordSeekSpan(seekLatencyMs, false);
-            }
+            state.clock.completeSeek();
           }
         }
 
@@ -3476,18 +3279,6 @@ export const NativeProgramPreview: React.FC = () => {
                   readbackTier: adaptiveReadbackPolicy.currentTier,
                   readbackCadenceFps: adaptiveReadbackPolicy.targetCadenceFps,
                 };
-                if (latestSeekIntent?.scrubSpanId) {
-                  const demandDelayUs = Math.max(
-                    0,
-                    Math.round(
-                      (performance.now() - latestSeekIntent.issuedAtMs) * 1000,
-                    ),
-                  );
-                  telemetryCollector.recordScrubDemandDispatched(
-                    latestSeekIntent.scrubSpanId,
-                    demandDelayUs,
-                  );
-                }
                 const loadedFrame =
                   await nativePreviewScheduler.requestVisible(visibleSource);
                 // A seek or play action may have happened while native decode
@@ -3616,21 +3407,6 @@ export const NativeProgramPreview: React.FC = () => {
                 lastNativePlaybackRequestKey = "";
                 void hideNativeSurfaceWhenIdle().catch(() => undefined);
               }
-              if (
-                latestSeekIntent?.scrubSpanId &&
-                latestSeekIntent.isScrubbing
-              ) {
-                const elapsedSinceInputUs = Math.max(
-                  0,
-                  Math.round(
-                    (performance.now() - latestSeekIntent.issuedAtMs) * 1000,
-                  ),
-                );
-                telemetryCollector.recordScrubProxyFramePresented(
-                  latestSeekIntent.scrubSpanId,
-                  elapsedSinceInputUs,
-                );
-              }
             }
             // Browser/local development has no retained native surface. Paint
             // evaluated text layers through the same package-backed raster
@@ -3662,43 +3438,10 @@ export const NativeProgramPreview: React.FC = () => {
               const paintedRequestKey =
                 nativeDisplayedFrameRequestKeyRef.current || nativeRequestKey;
               pushTimingsByRequestKey.delete(paintedRequestKey);
-              if (latestSeekIntent?.scrubSpanId) {
-                const elapsedSinceInputUs = Math.max(
-                  0,
-                  Math.round(
-                    (performance.now() - latestSeekIntent.issuedAtMs) * 1000,
-                  ),
-                );
-                if (latestSeekIntent.isScrubbing) {
-                  telemetryCollector.recordScrubProxyFramePresented(
-                    latestSeekIntent.scrubSpanId,
-                    elapsedSinceInputUs,
-                  );
-                }
-                if (latestSeekIntent.isSettling) {
-                  telemetryCollector.finishScrubSpan(
-                    latestSeekIntent.scrubSpanId,
-                    {
-                      settledFrameUs: elapsedSinceInputUs,
-                      correct: true,
-                    },
-                  );
-                  latestSeekIntent.isSettling = false;
-                }
+              if (latestSeekIntent?.scrubSpanId && latestSeekIntent.isSettling) {
+                latestSeekIntent.isSettling = false;
               }
               if (activeTimelineEditStartedAt !== null) {
-                const editTotalUs = Math.round(
-                  (performance.now() - activeTimelineEditStartedAt) * 1000,
-                );
-                telemetryCollector.recordPreviewInteraction({
-                  interaction: {
-                    id: `timeline-edit-${Date.now()}`,
-                    name: "timeline-edit",
-                    outcome: "completed",
-                  },
-                  totalTimeUs: editTotalUs,
-                  previewContext: previewTelemetryContextRef.current,
-                });
                 activeTimelineEditStartedAt = null;
               }
             }
@@ -3725,10 +3468,7 @@ export const NativeProgramPreview: React.FC = () => {
               isPlaying ||
               nativeSurfaceOwnsCurrentFrame;
             if (state.clock.isSeeking && nativeFrameReady) {
-              const seekLatencyMs = state.clock.completeSeek();
-              if (seekLatencyMs !== null) {
-                telemetryCollector.recordSeekSpan(seekLatencyMs, false);
-              }
+              state.clock.completeSeek();
             }
           } catch (error) {
             console.error("[native-preview] paused-frame-failed", {
@@ -4019,7 +3759,7 @@ export const NativeProgramPreview: React.FC = () => {
       ).__CLYPRA_PREVIEW_DEBUG__ = {
         getPlaybackState: () => clock.getState(),
         getPreviewOutputMode: () =>
-          previewTelemetryContextRef.current.surface === "native-surface"
+          previewSurfaceModeRef.current === "native-surface"
             ? "native-surface"
             : "dom-readback",
       };

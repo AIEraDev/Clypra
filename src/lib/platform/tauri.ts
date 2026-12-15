@@ -2,7 +2,7 @@ import { invoke, Channel } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AudioFadeCurve, DensityLevel, ThumbnailTile } from "../../types";
-import type { ColdStartReport } from "../../services/telemetryCollector";
+import type { ColdStartReport } from "./nativeCore";
 import { toNativePath } from "./pathConversion";
 import { dspan } from "@/lib/devLog";
 import type {

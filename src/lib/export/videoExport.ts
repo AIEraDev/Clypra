@@ -34,7 +34,6 @@ import {
   ExportBlockedError,
   type MissingTextEffect,
 } from "./exportPreflight";
-import { telemetryCollector } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
 
 /**
@@ -519,29 +518,6 @@ export async function exportVideo(
       if (inFlightWritePromise) {
         await inFlightWritePromise.catch(() => {});
       }
-      telemetryCollector.recordExportSpan({
-        exportDurationMs: Date.now() - startTimeMs,
-        mediaDurationMs: Math.max(1, (endTime - startTime) * 1000),
-        totalFrames: completedFrames,
-        exportFps: 0,
-        realTimeFactor: 0,
-        renderTimeUs: 0,
-        encodeTimeUs: 0,
-        peakRamMb: perfLogService.getPeakMemoryMb() || 1024,
-        success: false,
-        failureReason: error instanceof Error ? error.message : String(error),
-        videoProfile: {
-          width,
-          height,
-          nominalFps: frameRate,
-          codec:
-            codec === "h265"
-              ? "hevc"
-              : codec === "prores"
-                ? "prores422"
-                : "h264",
-        },
-      });
       // Try to cancel on error
       await invoke("cancel_video_export", { sessionId }).catch(() => {
         // Ignore errors during cancellation
@@ -562,42 +538,6 @@ export async function exportVideo(
   const totalTimeMs = Date.now() - startTimeMs;
   const avgTimePerFrameMs =
     completedFrames > 0 ? totalTimeMs / completedFrames : 0;
-  const mediaDurationMs = Math.max(1, (endTime - startTime) * 1000);
-  const realTimeFactor = totalTimeMs / mediaDurationMs;
-  const exportFps =
-    completedFrames > 0 && totalTimeMs > 0
-      ? completedFrames / (totalTimeMs / 1000)
-      : 0;
-
-  telemetryCollector.recordExportSpan({
-    exportDurationMs: totalTimeMs,
-    mediaDurationMs,
-    totalFrames: completedFrames,
-    exportFps,
-    realTimeFactor,
-    // Use real timing breakdown from Rust when available.
-    // renderTimeUs = total frame-write time (render → stdin pipe cost).
-    // encodeTimeUs = pure FFmpeg finalize time (stdin-close → process exit).
-    // Fallback to proportional estimates when finalize didn't return timings
-    // (e.g. export was cancelled before finalize was called).
-    renderTimeUs: exportTimings
-      ? Math.round(exportTimings.avgFrameWriteMs * completedFrames * 1000)
-      : Math.round(totalTimeMs * 600),
-    encodeTimeUs: exportTimings
-      ? Math.round(exportTimings.ffmpegFinalizeMs * 1000)
-      : Math.round(totalTimeMs * 400),
-    sourceEofFallbackFrames: exportTimings?.sourceEofFallbackFrames,
-    peakRamMb: perfLogService.getPeakMemoryMb() || 1024,
-    success: !cancelled,
-    failureReason: cancelled ? "User cancelled export" : undefined,
-    videoProfile: {
-      width,
-      height,
-      nominalFps: frameRate,
-      codec:
-        codec === "h265" ? "hevc" : codec === "prores" ? "prores422" : "h264",
-    },
-  });
 
   return {
     outputPath,

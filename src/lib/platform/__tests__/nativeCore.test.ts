@@ -223,7 +223,7 @@ describe("native core contracts", () => {
     // Forbidden keys that must NEVER appear due to privacy constraints
     const forbiddenKeys = ["path", "filePath", "fileSizeBytes", "exactBytes", "url", "uri"];
 
-    const mockColdReport: import("@/services/telemetryCollector").ColdStartReport = {
+    const mockColdReport: import("../nativeCore").ColdStartReport = {
       processEpochMs: 1727999999000,
       preMainMs: 42,
       systemUptimeSecs: 3600,

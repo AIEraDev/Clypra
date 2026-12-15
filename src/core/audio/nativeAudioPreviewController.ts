@@ -27,12 +27,17 @@ import {
   type NativeAudioTimelineSnapshot,
 } from "./nativeAudioTimeline";
 import { getActiveAudioClips } from "@/core/timeline/audioClips";
-import {
-  telemetryCollector,
-  type TelemetryInteraction,
-  type TelemetryInteractionName,
-  type TelemetryInteractionOutcome,
-} from "@/services/telemetryCollector";
+type TelemetryInteractionName = string;
+type TelemetryInteractionOutcome = "completed" | "superseded" | "failed";
+interface TelemetryInteraction {
+  id: string;
+  name: TelemetryInteractionName;
+  outcome: TelemetryInteractionOutcome;
+  queueWaitUs?: number;
+  audioSeekUs?: number;
+  audioTransportUs?: number;
+  inputToAudioUs?: number;
+}
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
 import type { TransportAuthority } from "@/core/playback/TransportAuthority";
@@ -821,7 +826,6 @@ export class NativeAudioPreviewController {
       this.lastHandledClockSeekRevision = this.clock.seekRevision;
       this.seekIntentRevision += 1;
       const seekIntentRevision = this.seekIntentRevision;
-      const activeScrubId = telemetryCollector.getActiveScrubSpanId();
       const currentSeek = getActiveSessionOrNull()
         ?.transportAuthority?.getSeekController()
         ?.getCurrent();
@@ -831,9 +835,7 @@ export class NativeAudioPreviewController {
           : currentSeek?.source === "keyboard-seek"
             ? "keyboard-seek"
             : "seek";
-      const interaction = activeScrubId
-        ? null
-        : this.beginInteraction(interactionName);
+      const interaction = this.beginInteraction(interactionName);
       this.enqueueTransport(async () => {
         const commandStartedAt = performance.now();
         if (
@@ -848,8 +850,6 @@ export class NativeAudioPreviewController {
           });
           if (interaction) {
             this.finishInteraction(interaction, commandStartedAt, "superseded");
-          } else if (activeScrubId) {
-            telemetryCollector.recordScrubSuperseded(activeScrubId);
           }
           return;
         }
@@ -861,9 +861,6 @@ export class NativeAudioPreviewController {
             generation: currentSeek?.generation,
           });
           const audioSeekUs = elapsedUs(seekStartedAt);
-          if (activeScrubId) {
-            telemetryCollector.recordScrubAudioSeek(activeScrubId, audioSeekUs);
-          }
           if (
             this.seekIntentRevision !== seekIntentRevision ||
             (!isPlayingJump && this.clock.state === "playing")
@@ -875,8 +872,6 @@ export class NativeAudioPreviewController {
                 commandStartedAt,
                 "superseded",
               );
-            } else if (activeScrubId) {
-              telemetryCollector.recordScrubSuperseded(activeScrubId);
             }
             return;
           }
@@ -1045,16 +1040,11 @@ export class NativeAudioPreviewController {
     commandStartedAt: number,
     outcome: TelemetryInteractionOutcome,
   ): void {
-    const totalTimeUs = elapsedUs(interaction.startedAt);
     interaction.telemetry.queueWaitUs = Math.max(
       0,
       Math.round((commandStartedAt - interaction.startedAt) * 1_000),
     );
     interaction.telemetry.outcome = outcome;
-    telemetryCollector.recordPreviewInteraction({
-      interaction: interaction.telemetry,
-      totalTimeUs,
-    });
   }
 
   private async pollNativeClock(): Promise<void> {
@@ -1320,10 +1310,10 @@ export class NativeAudioPreviewController {
 
   private finishStartupProbe(
     outcome: "audible" | "silent-timeout" | "failed" | "superseded",
-    diagnostics?: Awaited<ReturnType<typeof getNativeAudioDiagnostics>>,
-    callbackCountDelta = 0,
-    nonSilentFramesDelta = 0,
-    failureReason?: string,
+    _diagnostics?: Awaited<ReturnType<typeof getNativeAudioDiagnostics>>,
+    _callbackCountDelta = 0,
+    _nonSilentFramesDelta = 0,
+    _failureReason?: string,
   ): void {
     const probe = this.startupProbe;
     if (!probe) return;
@@ -1333,21 +1323,6 @@ export class NativeAudioPreviewController {
         this.clock.markNativeAudioUnavailable();
       }
     }
-    telemetryCollector.recordAudioStartup({
-      sessionId: getActiveSessionOrNull()?.sessionId ?? "audio-runtime",
-      metrics: {
-        outcome,
-        initializationUs: this.initializationUs,
-        playCommandUs: probe.playCommandUs,
-        firstAudibleUs:
-          outcome === "audible" ? elapsedUs(probe.startedAt) : undefined,
-        installedClipCount: probe.installedClipCount,
-        activeClipCount: diagnostics?.activeClipIds.length ?? 0,
-        callbackCountDelta,
-        nonSilentFramesDelta,
-        failureReason,
-      },
-    });
   }
 
   private enqueueTransport(

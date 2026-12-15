@@ -12,7 +12,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { StickerRasterizerWorkerClient } from "../stickerRasterizerWorkerClient";
 import type { EvaluatedMediaLayer } from "@/core/evaluation/types";
-import { telemetryCollector } from "@/services/telemetryCollector";
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -137,8 +136,7 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
     expect(await client.render(staticSticker)).toBeNull();
   });
 
-  it("renders a valid lottie frame via fallback and records render telemetry", async () => {
-    const recordSpy = vi.spyOn(telemetryCollector, "recordStickerRender");
+  it("renders a valid lottie frame via fallback", async () => {
     const layer = makeStickerLayer();
 
     const result = await client.render(layer, "visible-playback");
@@ -151,17 +149,6 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
     expect(result?.rgba).toBeInstanceOf(Uint8ClampedArray);
     expect(result?.rgba.length).toBe(200 * 200 * 4);
     expect(result?.isText).toBe(false);
-
-    expect(recordSpy).toHaveBeenCalledTimes(1);
-    expect(recordSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: "lottie",
-        rendererPath: "native-raster",
-        phase: "visible-playback",
-        operation: "render",
-        cacheHit: false,
-      }),
-    );
   });
 
   it("deduplicates concurrent render calls for the exact same frame", async () => {
@@ -189,8 +176,7 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
     expect(r1?.assetId).not.toBe(r2?.assetId);
   });
 
-  it("fast-path returns empty rgba and emits cache-hit telemetry for already registered frame", async () => {
-    const hitSpy = vi.spyOn(telemetryCollector, "recordStickerCacheHit");
+  it("fast-path returns empty rgba for already registered frame", async () => {
     const layer = makeStickerLayer();
 
     // 1st render registers frame
@@ -202,13 +188,6 @@ describe("StickerRasterizerWorkerClient — Fallback & Deduplication", () => {
     expect(r2).not.toBeNull();
     expect(r2?.assetId).toBe(r1?.assetId);
     expect(r2?.rgba).toEqual([]); // GPU resident payload fast-path
-    expect(hitSpy).toHaveBeenCalledTimes(1);
-    expect(hitSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: "lottie",
-        phase: "visible-playback",
-      }),
-    );
   });
 
   it("dispose() is idempotent and clears cached frames and fallback animations", async () => {
@@ -313,7 +292,6 @@ describe("StickerRasterizerWorkerClient — Worker Offscreen Protocol", () => {
   });
 
   it("dispatches RENDER_STICKER_FRAME to worker and resolves on STICKER_FRAME_READY", async () => {
-    const recordSpy = vi.spyOn(telemetryCollector, "recordStickerRender");
     const client = new StickerRasterizerWorkerClient();
     const layer = makeStickerLayer();
 
@@ -347,16 +325,6 @@ describe("StickerRasterizerWorkerClient — Worker Offscreen Protocol", () => {
     expect(result?.assetId).toBe("native-sticker:sticker-layer-test:15:200x200");
     expect(result?.rgba).toBeInstanceOf(Uint8ClampedArray);
     expect(result?.rgba.length).toBe(200 * 200 * 4);
-
-    expect(recordSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: "lottie",
-        rendererPath: "worker-offscreen",
-        phase: "visible-playback",
-        operation: "render",
-        cacheHit: false,
-      }),
-    );
 
     client.dispose();
   });

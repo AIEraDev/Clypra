@@ -3,13 +3,13 @@ import {
   CloudUpload,
   AlertTriangle,
   Smartphone,
-  Pencil,
   Trash2,
   FolderOpen,
   Link2,
   Plus,
   MinusCircle,
 } from "lucide-react";
+import { RenameIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
 import { useI18n } from "@/i18n";
 
@@ -132,13 +132,19 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                       );
                     });
 
-                  void import("@/lib/platform/tauri").then(({ isTauriRuntime, probeMediaStreams }) => {
-                    if (isTauriRuntime()) {
-                      void probeMediaStreams(filePath).then((streams) => {
-                        useProjectStore.getState().updateMediaAsset(asset.id, { streams });
-                      }).catch(() => {});
-                    }
-                  });
+                  void import("@/lib/platform/tauri").then(
+                    ({ isTauriRuntime, probeMediaStreams }) => {
+                      if (isTauriRuntime()) {
+                        void probeMediaStreams(filePath)
+                          .then((streams) => {
+                            useProjectStore
+                              .getState()
+                              .updateMediaAsset(asset.id, { streams });
+                          })
+                          .catch(() => {});
+                      }
+                    },
+                  );
 
                   const ext = filename.split(".").pop()?.toLowerCase() || "";
                   const needsRemux = [
@@ -295,117 +301,127 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
         )}
       </div>
 
-      {contextMenu && (() => {
-        const targetAsset = mediaAssets.find((a) => a.id === contextMenu.mediaId);
-        const canRevealInDir =
-          platform.isTauri() && Boolean(targetAsset?.path) && !targetAsset?.isMissing;
+      {contextMenu &&
+        (() => {
+          const targetAsset = mediaAssets.find(
+            (a) => a.id === contextMenu.mediaId,
+          );
+          const canRevealInDir =
+            platform.isTauri() &&
+            Boolean(targetAsset?.path) &&
+            !targetAsset?.isMissing;
 
-        return (
-          <ContextMenu
-            items={[
-              {
-                id: "media.rename",
-                label: t("common.actions.rename"),
-                icon: Pencil,
-                onClick: () => {
-                  if (!targetAsset) return;
-                  setRenameTarget({
-                    mediaId: targetAsset.id,
-                    name: targetAsset.name,
-                  });
-                },
-              },
-              usedMediaIds.has(contextMenu.mediaId)
-                ? {
-                    id: "media.removeFromTimeline",
-                    label: t("timeline.clips.removeFromTimeline"),
-                    icon: MinusCircle,
-                    onClick: () => {
-                      const {
-                        removeEmptyNonMainTracks,
-                        withBatch,
-                      } = useTimelineStore.getState();
-                      const { execute, beginTransaction, commitTransaction } =
-                        useHistoryStore.getState();
-                      const affectedTracks = new Set<string>();
-
-                      // Find all clips using this media asset
-                      const clipsToRemove = clips.filter(
-                        (c) => c.mediaId === contextMenu.mediaId,
-                      );
-
-                      // Use transaction to group all deletes into a single undo/redo unit
-                      beginTransaction("Remove from Timeline");
-
-                      // Remove all clips using this asset
-                      const { rippleEditEnabled } = useTimelineStore.getState();
-                      clipsToRemove.forEach((clip) => {
-                        affectedTracks.add(clip.trackId);
-                        // Use ripple delete if ripple mode is enabled, otherwise regular delete
-                        if (rippleEditEnabled) {
-                          execute(new RippleDeleteCommand(clip.id));
-                        } else {
-                          execute(new DeleteClipCommand(clip.id));
-                        }
-                      });
-
-                      commitTransaction();
-
-                      // Remove empty tracks after deletion (not part of undo/redo)
-                      withBatch(() => {
-                        removeEmptyNonMainTracks(Array.from(affectedTracks));
-                      });
-                    },
-                  }
-                : {
-                    id: "media.addToTrack",
-                    label: t("timeline.clips.addToTrack"),
-                    icon: Plus,
-                    onClick: () => {
-                      if (targetAsset) onAddToTimeline?.(targetAsset, "media");
-                    },
-                  },
-              {
-                id: "media.openFileLocation",
-                label: t("media.contextMenu.openFileLocation"),
-                icon: FolderOpen,
-                divider: true,
-                disabled: !canRevealInDir,
-                onClick: () => {
-                  if (!targetAsset?.path) return;
-                  void import("@tauri-apps/plugin-opener")
-                    .then(({ revealItemInDir }) => revealItemInDir(targetAsset.path))
-                    .catch((err) => {
-                      console.warn("[MediaTab] Failed to reveal media file:", err);
+          return (
+            <ContextMenu
+              items={[
+                {
+                  id: "media.rename",
+                  label: t("common.actions.rename"),
+                  icon: RenameIcon,
+                  onClick: () => {
+                    if (!targetAsset) return;
+                    setRenameTarget({
+                      mediaId: targetAsset.id,
+                      name: targetAsset.name,
                     });
+                  },
                 },
-              },
-              {
-                id: "media.relink",
-                label: t("media.contextMenu.relinkMedia"),
-                icon: Link2,
-                onClick: () => {
-                  const targetMediaId = contextMenu.mediaId;
-                  setContextMenu(null);
-                  void useProjectStore
-                    .getState()
-                    .promptRelinkMedia(targetMediaId);
+                usedMediaIds.has(contextMenu.mediaId)
+                  ? {
+                      id: "media.removeFromTimeline",
+                      label: t("timeline.clips.removeFromTimeline"),
+                      icon: MinusCircle,
+                      onClick: () => {
+                        const { removeEmptyNonMainTracks, withBatch } =
+                          useTimelineStore.getState();
+                        const { execute, beginTransaction, commitTransaction } =
+                          useHistoryStore.getState();
+                        const affectedTracks = new Set<string>();
+
+                        // Find all clips using this media asset
+                        const clipsToRemove = clips.filter(
+                          (c) => c.mediaId === contextMenu.mediaId,
+                        );
+
+                        // Use transaction to group all deletes into a single undo/redo unit
+                        beginTransaction("Remove from Timeline");
+
+                        // Remove all clips using this asset
+                        const { rippleEditEnabled } =
+                          useTimelineStore.getState();
+                        clipsToRemove.forEach((clip) => {
+                          affectedTracks.add(clip.trackId);
+                          // Use ripple delete if ripple mode is enabled, otherwise regular delete
+                          if (rippleEditEnabled) {
+                            execute(new RippleDeleteCommand(clip.id));
+                          } else {
+                            execute(new DeleteClipCommand(clip.id));
+                          }
+                        });
+
+                        commitTransaction();
+
+                        // Remove empty tracks after deletion (not part of undo/redo)
+                        withBatch(() => {
+                          removeEmptyNonMainTracks(Array.from(affectedTracks));
+                        });
+                      },
+                    }
+                  : {
+                      id: "media.addToTrack",
+                      label: t("timeline.clips.addToTrack"),
+                      icon: Plus,
+                      onClick: () => {
+                        if (targetAsset)
+                          onAddToTimeline?.(targetAsset, "media");
+                      },
+                    },
+                {
+                  id: "media.openFileLocation",
+                  label: t("media.contextMenu.openFileLocation"),
+                  icon: FolderOpen,
+                  divider: true,
+                  disabled: !canRevealInDir,
+                  onClick: () => {
+                    if (!targetAsset?.path) return;
+                    void import("@tauri-apps/plugin-opener")
+                      .then(({ revealItemInDir }) =>
+                        revealItemInDir(targetAsset.path),
+                      )
+                      .catch((err) => {
+                        console.warn(
+                          "[MediaTab] Failed to reveal media file:",
+                          err,
+                        );
+                      });
+                  },
                 },
-              },
-              {
-                id: "media.delete",
-                label: t("common.actions.delete"),
-                icon: Trash2,
-                divider: true,
-                onClick: () => removeMediaAsset(contextMenu.mediaId),
-                danger: true,
-              },
-            ]}
-            position={{ x: contextMenu.x, y: contextMenu.y }}
-            onClose={() => setContextMenu(null)}
-          />
-        );
-      })()}
+                {
+                  id: "media.relink",
+                  label: t("media.contextMenu.relinkMedia"),
+                  icon: Link2,
+                  onClick: () => {
+                    const targetMediaId = contextMenu.mediaId;
+                    setContextMenu(null);
+                    void useProjectStore
+                      .getState()
+                      .promptRelinkMedia(targetMediaId);
+                  },
+                },
+                {
+                  id: "media.delete",
+                  label: t("common.actions.delete"),
+                  icon: Trash2,
+                  divider: true,
+                  onClick: () => removeMediaAsset(contextMenu.mediaId),
+                  danger: true,
+                },
+              ]}
+              position={{ x: contextMenu.x, y: contextMenu.y }}
+              onClose={() => setContextMenu(null)}
+            />
+          );
+        })()}
 
       {renameTarget && (
         <div

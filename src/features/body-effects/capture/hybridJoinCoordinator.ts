@@ -6,7 +6,6 @@
  */
 
 import type { SkeletalPoseData } from "@clypra-studio/types";
-import { telemetryCollector } from "@/services/telemetryCollector";
 
 export interface SubjectCaptureState {
   lastValidMask: ImageData | null;
@@ -77,16 +76,9 @@ export async function joinHybridSubjectCapture(
 
   const isDegraded = maskSource === "stale" || poseSource === "stale";
 
-  // 3. Diagnostics & Telemetry
+  // 3. Diagnostics
   if (isDegraded) {
-    const maskAgeUs = targetTimestampUs - state.lastMaskTimestampUs;
-    const poseAgeUs = targetTimestampUs - state.lastPoseTimestampUs;
-
-    telemetryCollector.recordFallbackEvent(
-      "hybrid-subject-capture",
-      "stale-cache",
-      `Stale fallback triggered (maskAge: ${(maskAgeUs / 1000).toFixed(1)}ms, poseAge: ${(poseAgeUs / 1000).toFixed(1)}ms)`,
-    );
+    // Capture degraded; caller inspects returned state.
   }
 
   return {

@@ -19,7 +19,6 @@ import {
   AudioLines,
   Layers,
   Ungroup,
-  Pencil,
   Link2,
   Sparkles,
   Gauge,
@@ -35,6 +34,7 @@ import {
   CutIcon,
   DuplicateIcon,
   DeselectAllIcon,
+  RenameIcon,
 } from "@/components/ui/icons";
 import type { PlaybackMapping } from "@/types";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
@@ -318,7 +318,7 @@ export const clipCommands: ClipCommand[] = [
   {
     id: "clip.rename",
     label: "Rename Clip",
-    icon: Pencil,
+    icon: RenameIcon,
     group: "organize",
     isVisible: (ctx) => getTargetClipIds(ctx).length === 1,
     isEnabled: (ctx) => {

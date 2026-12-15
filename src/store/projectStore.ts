@@ -1038,22 +1038,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             (s) => s.type === "video",
           );
           if (videoStream) {
-            void import("@/services/telemetryCollector").then(
-              ({ telemetryCollector }) => {
-                telemetryCollector.setLastKnownVideoProfile({
-                  codec: (videoStream.codec?.toLowerCase() as any) || "hevc",
-                  width: videoStream.width || videoAsset?.width,
-                  height: videoStream.height || videoAsset?.height,
-                  pacingMode: videoStream.isVfr ? "vfr" : "cfr",
-                  isVfr: videoStream.isVfr,
-                  deviceOrigin: videoStream.deviceOrigin as any,
-                  deviceModel: videoStream.deviceModel,
-                  isHighRiskProfile: videoStream.isHighRisk,
-                  bottleneckRiskFactors: videoStream.riskFactors,
-                  bitDepth: videoStream.pixFmt?.includes("10") ? 10 : 8,
-                });
-              },
-            );
+            // Video stream metadata is stored on the asset.
           }
         } catch {}
         markSubSpan("s2_hydrate_phase2_assets_opfs", tPhase2);
@@ -1360,27 +1345,6 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         a.id === assetId ? { ...a, ...updates } : a,
       ),
     }));
-    if (updates.streams) {
-      const videoStream = updates.streams.find((s) => s.type === "video");
-      if (videoStream) {
-        void import("@/services/telemetryCollector").then(
-          ({ telemetryCollector }) => {
-            telemetryCollector.setLastKnownVideoProfile({
-              codec: (videoStream.codec?.toLowerCase() as any) || "hevc",
-              width: videoStream.width,
-              height: videoStream.height,
-              pacingMode: videoStream.isVfr ? "vfr" : "cfr",
-              isVfr: videoStream.isVfr,
-              deviceOrigin: videoStream.deviceOrigin as any,
-              deviceModel: videoStream.deviceModel,
-              isHighRiskProfile: videoStream.isHighRisk,
-              bottleneckRiskFactors: videoStream.riskFactors,
-              bitDepth: videoStream.pixFmt?.includes("10") ? 10 : 8,
-            });
-          },
-        );
-      }
-    }
     get().scheduleAutoSave();
   },
 

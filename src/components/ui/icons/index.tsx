@@ -1665,6 +1665,33 @@ export const StickersTabIcon: React.FC<IconProps> = ({
 );
 
 /**
+ * Rename Icon — pencil writing a name with a baseline.
+ * Custom Clypra icon for rename actions.
+ */
+export const RenameIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M5 17v-3L14 5l3 3-9 9zM11 8l3 3" />
+    <path d="M4 21h16" />
+  </svg>
+);
+/**
  * Deselect All Icon — selection marquee.
  * Custom Clypra icon for the deselect all command.
  */

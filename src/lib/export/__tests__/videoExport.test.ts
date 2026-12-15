@@ -85,12 +85,6 @@ vi.mock("@/core/render/nativeRasterBridge", () => {
   };
 });
 
-vi.mock("@/services/telemetryCollector", () => ({
-  telemetryCollector: {
-    recordExportSpan: vi.fn(),
-  },
-}));
-
 vi.mock("../platform/pathConversion", () => ({
   toNativePath: (p: string) => p,
 }));

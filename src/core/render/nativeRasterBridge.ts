@@ -42,7 +42,7 @@ export type TextRenderTracePhase =
   | "visible-playback"
   | "interactive-preview"
   | "export";
-import type { TelemetryStickerPhase } from "@/services/telemetryCollector";
+import type { TelemetryStickerPhase } from "@/components/editor/preview/nativeStickerPreview";
 import { LatestTextPreparationScheduler } from "@/core/render/latestTextPreparationScheduler";
 import type { NativeAnimatedStickerRaster } from "@/components/editor/preview/nativeStickerPreview";
 import { StickerRasterizerWorkerClient } from "@/core/render/stickerRasterizerWorkerClient";

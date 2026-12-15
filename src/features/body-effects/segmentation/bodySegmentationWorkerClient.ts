@@ -1,7 +1,6 @@
 import { bodyMaskCache } from "./maskCache";
 import { getBodySegmentationConfig } from "./segmentationConfig";
 import type { BodySegmentationOptions, BodySegmentationRequest, BodySegmentationResponse } from "./types";
-import { telemetryCollector } from "@/services/telemetryCollector";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
 
 const REQUEST_TIMEOUT_MS = 900;
@@ -103,24 +102,9 @@ function getWorker(): Worker | null {
           ? upscaleMask(response.mask, item.targetWidth, item.targetHeight)
           : response.mask;
 
-        telemetryCollector.recordAIInferenceSpan(
-          "body-segmentation",
-          durationMs,
-          1000 / Math.max(durationMs, 1),
-          1.0,
-          true,
-          response.runtimeUsed,
-          item.target,
-        );
-
         if (response.runtimeUsed === "fallback") {
           console.info(
             `[BodySegmentation] Runtime: fallback (heuristic). ${response.error ? `Reason: ${response.error}` : ""}`,
-          );
-          telemetryCollector.recordFallbackEvent(
-            "mediapipe",
-            "heuristic",
-            response.error || "fallback_to_heuristic",
           );
         } else {
           console.info(
@@ -138,16 +122,6 @@ function getWorker(): Worker | null {
         });
         item.resolve(finalMask);
       } else {
-        telemetryCollector.recordAIInferenceSpan(
-          "body-segmentation",
-          durationMs,
-          0,
-          0,
-          false,
-          response.runtimeUsed,
-          item.target,
-        );
-
         workerPerfCollector.recordError(
           "BodySegmentationWorker",
           response.error || "Inference failed",
@@ -212,15 +186,6 @@ export async function segmentBodyMask(
   const cacheKey = makeBodyMaskCacheKey(options);
   const cached = bodyMaskCache.get(cacheKey);
   if (cached) {
-    telemetryCollector.recordAIInferenceSpan(
-      "body-segmentation",
-      0.1,
-      60,
-      1.0,
-      true,
-      "cache",
-      options.renderer,
-    );
     return cached;
   }
 

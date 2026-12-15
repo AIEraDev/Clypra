@@ -17,10 +17,7 @@ import { useStickersStore } from "@/features/stickers/store/stickersStore";
 import { stickerCacheManager } from "@/features/stickers/cache/stickerCache";
 import { normalizeLottieAnimationData } from "@/features/stickers/lottieNormalize";
 import type { EvaluatedMediaLayer } from "@/core/evaluation/types";
-import {
-  telemetryCollector,
-  type TelemetryStickerPhase,
-} from "@/services/telemetryCollector";
+import type { TelemetryStickerPhase } from "@/components/editor/preview/nativeStickerPreview";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
 import type {
   WorkerStickerInboundMessage,
@@ -111,11 +108,6 @@ export class StickerRasterizerWorkerClient {
           "StickerRasterizerWorker",
           error.message || "Worker error occurred",
         );
-        telemetryCollector.recordFallbackEvent(
-          "sticker-worker-offscreen",
-          "sticker-main-thread-raster",
-          "sticker-worker-runtime-error",
-        );
         this.drainPendingWithError(new Error("Worker error occurred"));
       };
     } catch (err) {
@@ -130,11 +122,6 @@ export class StickerRasterizerWorkerClient {
         err instanceof Error ? err.message : String(err),
         "INITIALIZATION",
       );
-      telemetryCollector.recordFallbackEvent(
-        "sticker-worker-offscreen",
-        "sticker-main-thread-raster",
-        "sticker-worker-initialization-failed",
-      );
     }
   }
 
@@ -145,7 +132,6 @@ export class StickerRasterizerWorkerClient {
       this.pendingRequests.delete(msg.id);
 
       const totalMs = performance.now() - pending.startTime;
-      const transferMs = Math.max(0, totalMs - msg.workerRasterMs);
       const rgba = new Uint8ClampedArray(msg.buffer);
 
       this.recordRegisteredFrame(pending.assetId, rgba.byteLength);
@@ -157,18 +143,6 @@ export class StickerRasterizerWorkerClient {
         workerDurationMs: msg.workerRasterMs,
         itemsCount: msg.width * msg.height,
         overBudget: totalMs > 16.67,
-      });
-
-      telemetryCollector.recordStickerRender({
-        format: "lottie",
-        rendererPath: "worker-offscreen",
-        phase: pending.phase,
-        operation: "render",
-        rasterUs: Math.round(msg.workerRasterMs * 1000),
-        transferUs: Math.round(transferMs * 1000),
-        totalTimeUs: Math.round(totalMs * 1000),
-        outputPixels: msg.width * msg.height,
-        cacheHit: false,
       });
 
       const raster: NativeAnimatedStickerRaster = {
@@ -202,11 +176,6 @@ export class StickerRasterizerWorkerClient {
         msg.error,
       );
       this.workerFailed = true;
-      telemetryCollector.recordFallbackEvent(
-        "sticker-worker-offscreen",
-        "sticker-main-thread-raster",
-        "sticker-worker-frame-failed",
-      );
       this.renderFallback(
         pending.layer,
         pending.animationData,
@@ -331,12 +300,6 @@ export class StickerRasterizerWorkerClient {
 
     // Fast-path: if this frame has already been registered in the GPU texture cache
     if (!forcePixels && this.registeredFrames.has(assetId)) {
-      telemetryCollector.recordStickerCacheHit({
-        format: "lottie",
-        rendererPath: this.worker && !this.workerFailed ? "worker-offscreen" : "native-raster",
-        phase,
-      });
-
       return {
         assetId,
         rgba: [],
@@ -508,19 +471,6 @@ export class StickerRasterizerWorkerClient {
     const rgba = new Uint8ClampedArray(imageData.data);
 
     this.recordRegisteredFrame(assetId, rgba.byteLength);
-
-    const totalMs = performance.now() - startTime;
-    telemetryCollector.recordStickerRender({
-      format: "lottie",
-      rendererPath: "native-raster",
-      phase,
-      operation: "render",
-      rasterUs: Math.round(rasterMs * 1000),
-      transferUs: 0,
-      totalTimeUs: Math.round(totalMs * 1000),
-      outputPixels: width * height,
-      cacheHit: false,
-    });
 
     return {
       assetId,
