@@ -93,8 +93,9 @@ export class CommandJournal {
     // If in transaction, add to transaction instead of history
     if (this._activeTransaction) {
       try {
+        const nextState = command.apply(state) as T;
         this._activeTransaction.addCommand(command);
-        return command.apply(state) as T;
+        return nextState;
       } catch (err) {
         console.error("[CommandJournal] Command execution failed inside active transaction. Aborting transaction.", err);
         this.rollbackTransaction(state);

@@ -282,6 +282,7 @@ export function resetEvaluationCache(): void {
  */
 interface IntervalTreeCacheEntry {
   tree: TimelineIntervalTree<CompositorClip>;
+  compositorClips: CompositorClip[];
   /** clipVersion hash used to detect clip mutations */
   clipVersion: string;
   epoch: number;
@@ -318,11 +319,45 @@ export function getOrBuildIntervalTree(
   const tree = new TimelineIntervalTree<CompositorClip>(compositorClips);
   intervalTreeEntry = {
     tree,
+    compositorClips,
     clipVersion,
     epoch,
     builtAt: Date.now(),
   };
   return tree;
+}
+
+/**
+ * Lazy-builder variant of `getOrBuildIntervalTree` that avoids calling
+ * `expandCompoundClips` and `toCompositorClips` on every frame when the
+ * `(clipVersion, epoch)` entry is already cached.
+ */
+export function getOrBuildIntervalTreeBundle(
+  buildCompositorClips: () => CompositorClip[],
+  clipVersion: string,
+  epoch: number,
+): { tree: TimelineIntervalTree<CompositorClip>; compositorClips: CompositorClip[] } {
+  if (
+    intervalTreeEntry !== null &&
+    intervalTreeEntry.clipVersion === clipVersion &&
+    intervalTreeEntry.epoch === epoch
+  ) {
+    return {
+      tree: intervalTreeEntry.tree,
+      compositorClips: intervalTreeEntry.compositorClips,
+    };
+  }
+
+  const compositorClips = buildCompositorClips();
+  const tree = new TimelineIntervalTree<CompositorClip>(compositorClips);
+  intervalTreeEntry = {
+    tree,
+    compositorClips,
+    clipVersion,
+    epoch,
+    builtAt: Date.now(),
+  };
+  return { tree, compositorClips };
 }
 
 /**

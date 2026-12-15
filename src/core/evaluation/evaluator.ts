@@ -63,7 +63,7 @@ import {
   computeAssetsVersion,
   computeCanvasBackgroundVersion,
   computeEffectsStoreVersion,
-  getOrBuildIntervalTree,
+  getOrBuildIntervalTreeBundle,
   invalidateIntervalTree,
 } from "./cache";
 import { evaluateProperty, evaluateVisualPropertyKeyframes } from "./animation";
@@ -110,15 +110,17 @@ export function evaluateTimelineScene(
   project: Project | null,
   transitions: TransitionTimelineItem[] = [],
   prebuiltTree?: TimelineIntervalTree<CompositorClip> | null,
+  prebuiltCompositorClips?: CompositorClip[] | null,
 ): EvaluatedScene {
   const evalStartMs = performance.now();
   let keyframeEvaluationsCount = 0;
   let springEvaluationsCount = 0;
   let responsiveRetimesCount = 0;
 
-  clips = expandCompoundClips(clips);
-  // Convert to compositor clips (adds roles, priorities)
-  const compositorClips = toCompositorClips(clips, tracks);
+  // Convert to compositor clips only when not already built for this (clipVersion, epoch)
+  const compositorClips =
+    prebuiltCompositorClips ??
+    toCompositorClips(expandCompoundClips(clips), tracks);
 
   // Build lookup maps for performance
   const trackMap = new Map(tracks.map((track) => [track.id, track]));
@@ -145,11 +147,10 @@ export function evaluateTimelineScene(
 
   // ─── 1. Active Clip Resolution (Contract §1) ─────────────────────────────
 
-  const transitionWindows = resolveActiveTransitionWindows(
-    transitions,
-    compositorClips,
-    evalTime,
-  );
+  const transitionWindows =
+    transitions.length > 0
+      ? resolveActiveTransitionWindows(transitions, compositorClips, evalTime)
+      : [];
 
   const frameRate = project?.frameRate || 30;
   const frameDuration = 1 / frameRate;
@@ -169,17 +170,23 @@ export function evaluateTimelineScene(
 
     // Apply visibility filter + include any transition-participant clips missed by time bounds
     _scratchFilterClips.length = 0;  // reuse as "extra transition clips" accumulator
-    for (const clip of compositorClips) {
-      if (transitionClipIds.has(clip.id)) {
-        const track = trackMap.get(clip.trackId);
-        if (track?.visible ?? true) {
-          // Check it isn't already in tree results
-          let alreadyIncluded = false;
-          for (const hit of treeHits) {
-            if (hit.id === clip.id) { alreadyIncluded = true; break; }
-          }
-          if (!alreadyIncluded) {
-            _scratchFilterClips.push(clip);
+    if (transitionWindows.length > 0) {
+      for (const tw of transitionWindows) {
+        for (const clip of [tw.fromClip, tw.toClip]) {
+          const track = trackMap.get(clip.trackId);
+          if (track?.visible ?? true) {
+            let alreadyIncluded = false;
+            for (const hit of treeHits) {
+              if (hit.id === clip.id) { alreadyIncluded = true; break; }
+            }
+            if (!alreadyIncluded) {
+              for (const extra of _scratchFilterClips) {
+                if (extra.id === clip.id) { alreadyIncluded = true; break; }
+              }
+            }
+            if (!alreadyIncluded) {
+              _scratchFilterClips.push(clip as CompositorClip);
+            }
           }
         }
       }
@@ -1541,11 +1548,11 @@ export function evaluateTimelineSceneCached(
     computeEffectsStoreVersion(useEffectsStore.getState().definitions);
 
   // ── Interval Tree: build once per (clipVersion, epoch), reuse across RAF frames ──
-  // The expanded compositor clips are needed for tree construction; we build them
-  // here so the interval tree indexes the same set the evaluator will use.
-  const expandedClips = expandCompoundClips(clips);
-  const compositorClips = toCompositorClips(expandedClips, tracks);
-  const intervalTree = getOrBuildIntervalTree(compositorClips, clipVersion, epoch);
+  const { tree: intervalTree, compositorClips } = getOrBuildIntervalTreeBundle(
+    () => toCompositorClips(expandCompoundClips(clips), tracks),
+    clipVersion,
+    epoch,
+  );
 
   // O(1) maxEndTime from tree eliminates the O(N) reduce in the cached path.
   const maxEndTime = intervalTree.maxEndTime;
@@ -1575,7 +1582,7 @@ export function evaluateTimelineSceneCached(
     return cached;
   }
 
-  // Pass the pre-built interval tree to avoid rebuilding inside the evaluator.
+  // Pass the pre-built interval tree and compositor clips to avoid rebuilding inside the evaluator.
   const scene = evaluateTimelineScene(
     time,
     clips,
@@ -1584,6 +1591,7 @@ export function evaluateTimelineSceneCached(
     project,
     transitions,
     intervalTree,
+    compositorClips,
   );
   cache.set(cacheKey, scene);
   return scene;
