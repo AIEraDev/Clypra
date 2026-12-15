@@ -71,7 +71,7 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
   offsetX,
   offsetY,
   karaokeOverlayEnabled,
-  playbackStats,
+  playbackStats: _playbackStats,
 }) => {
   return (
     <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
@@ -176,26 +176,6 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
                 displayOffset={{ x: offsetX, y: offsetY }}
               />
               {karaokeOverlayEnabled && <KaraokeCaptions />}
-              {playbackStats && isPlaying && (
-                <div className="absolute top-3 left-3 z-30 pointer-events-none flex items-center gap-2 px-2.5 py-1 rounded-md bg-surface-floating/90 backdrop-blur-md border border-border-default text-[11px] font-mono text-text-primary shadow-lg select-none">
-                  <span className="inline-block w-2 h-2 rounded-full bg-status-success animate-pulse" />
-                  <span>{playbackStats.fps} fps</span>
-                  <span className="text-text-muted">•</span>
-                  <span>{playbackStats.avgTotalMs.toFixed(1)}ms</span>
-                  <span className="text-text-muted">•</span>
-                  <span className="text-status-success">
-                    {playbackStats.hitRatePercent.toFixed(0)}% cached
-                  </span>
-                  {playbackStats.stackedStreams > 1 && (
-                    <>
-                      <span className="text-text-muted">•</span>
-                      <span className="text-status-warning">
-                        {playbackStats.stackedStreams} streams
-                      </span>
-                    </>
-                  )}
-                </div>
-              )}
             </>
           </div>
         ) : (
