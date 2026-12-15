@@ -1,16 +1,33 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Expand, Shrink, Repeat, X, Pencil, Columns2 } from "lucide-react";
-import { DrawingOverlay } from "./DrawingOverlay";
-import { CompareWipeOverlay } from "./CompareWipeOverlay";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  drawNativeFrameToCanvas,
+  resetSmoothPlaybackTracking,
+  onFramePresentedOrPainted,
+  registerGlobalPreviewWakeFn,
+  clearGlobalPreviewWakeFnIfMatch,
+  wakeNativeProgramPreviewRenderLoop,
+  getWebViewReadbackLimit,
+  capWebViewRenderTarget,
+  clampReadbackRequest,
+} from "./programReadbackCanvas";
+export { wakeNativeProgramPreviewRenderLoop };
+import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
+import { NativeProgramPreviewStage } from "./NativeProgramPreviewStage";
+import { useProgramAspectAndLayout } from "./useProgramAspectAndLayout";
+import { useProgramStageInteractions } from "./useProgramStageInteractions";
+import { useProgramBrowserFallback } from "./useProgramBrowserFallback";
+import { useProgramTelemetryAndMetrics } from "./useProgramTelemetryAndMetrics";
+import {
+  ensureNativeRequestFonts,
+  reRegisterNativeBridgeAssets,
+} from "./programAssetHelpers";
+import { createProgramBodyMaskPipeline } from "./programBodyMaskPipeline";
+import {
+  createProgramLookaheadPrefetch,
+  LOOKAHEAD_PRIME_FRAMES,
+} from "./programLookaheadPrefetch";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
-  usePlaybackClock,
   usePlaybackStatus,
   usePlaybackControls,
   useTransportControls,
@@ -26,37 +43,20 @@ import {
   type ProjectSession,
 } from "@/core/runtime/ProjectSession";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
-import { isProtectedInteractiveElement } from "@/core/selection/selectionCoordinator";
 import {
   getPreviewInteractionCoordinator,
   getTransformController,
-  type DragGeometry,
 } from "@/core/interactions";
 import { useViewportState } from "@/hooks/useViewportController";
 import { useRecordingStore } from "@/store/recordingStore";
-import { PreviewTransport } from "./PreviewTransport";
-import { PreviewZoomControl } from "./PreviewZoomControl";
 import { useNativeSurfaceController } from "./useNativeSurfaceController";
-import { NativeInteractionOverlay } from "../transform/NativeInteractionOverlay";
 import {
   beginOrUpdateDragPreview,
   createDragPreviewSessionState,
   endDragPreview,
   resolveDragPreviewRenderClips,
 } from "./dragPreviewGeometry";
-import {
-  setActiveProgramPreviewPresenter,
-  getActiveProgramPreviewPresenter,
-} from "./programPreviewPresenterState";
-import { SafeOverlay } from "../viewport/SafeOverlay";
-import { PreviewZoomMinimap } from "./PreviewZoomMinimap";
-import {
-  useViewportKeyboardShortcuts,
-  useViewportWheelZoom,
-  useViewportPan,
-} from "../viewport/ViewportControls";
-import { calculateDisplayTransform } from "@/lib/utils/coordinateSystem";
-import { PreviewLayoutManager } from "@/core/preview/PreviewLayoutManager";
+import { setActiveProgramPreviewPresenter } from "./programPreviewPresenterState";
 import {
   registerPreviewRepaintHandler,
   registerPreviewWakeHandler,
@@ -71,19 +71,13 @@ import {
   applyPreviewHardwarePolicy,
   PreviewPerformancePolicyController,
 } from "./previewHardwarePolicy";
-import { cn } from "@/lib/utils";
-import { AspectRatio, type Clip } from "@/types";
+import { type Clip } from "@/types";
 import { formatTime } from "@/lib/utils/timeFormatting";
-import { refitClipsForCanvasChange } from "@/lib/timeline/refitClips";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
 
-import { AspectSelector } from "./AspectSelector";
-import { PlaybackSpeedSelector } from "./PlaybackSpeedSelector";
-import { VolumeControl } from "./VolumeControl";
-import { getCanvasBackgroundLayer } from "./canvasBackground";
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
 import {
@@ -106,62 +100,42 @@ import {
   updateNativePlaybackRender,
   submitNativePlaybackDemand,
   abandonNativePlaybackDemand,
-  getNativeFrameServiceStats,
-  getNativeFrameServiceSamples,
-  getNativeSyncMetricsSnapshot,
-  getNativeGpuStatus,
-  getPlaybackPolicy,
-  registerNativeRasterAsset,
   renderNativeFrame,
   openNativePlaybackPushStream,
   submitNativePlaybackPushFrame,
   acknowledgeNativePlaybackPushFrame,
   closeNativePlaybackPushStream,
-  queueNativeFrame,
-  listenForNativePlaybackStats,
   listenForNativePlaybackProgress,
   listenForPerfDriverTransport,
   listenForPerfDriverProbe,
   emitNativeDiagnostic,
   getRuntimeFlagProfile,
   listenForNativeDiagnostics,
+  listenForNativePlaybackStats,
   listenForNativePlaybackStartup,
   listenForNativePlaybackDemandPresented,
   listenForNativePlaybackDemandTerminal,
-  listenForEngineQoSDecision,
   listenForNativeMaskEviction,
   listenForNativeRasterEviction,
-  recordFrontendLaunchMilestones,
   recordColdStartSpan,
-  markFirstFramePainted,
-  type NativePlaybackStatsPayload,
-  type RuntimeFlagProfile,
 } from "@/lib/platform/tauri";
 import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
-import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
-import { KaraokeCaptions } from "@/components/captions/KaraokeCaptions";
 import { paintTextLayersToCanvas } from "./nativeTextPreview";
 import { useCaptionStore } from "@/store/captionStore";
-import type { EvaluatedScene } from "@/core/evaluation/types";
-import { makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
 import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import {
   canPresentPausedFrameOnNativeSurface,
   shouldRenderPausedCanvasDuringNativeHandover,
   shouldRetainNativeSurfaceForPausedCanvasHandover,
 } from "./pausedNativeSurfaceEligibility";
-import {
-  rasterizeNativeEditorOverlay,
-  NativeEditorOverlayManager,
-} from "./nativeEditorOverlay";
+import { NativeEditorOverlayManager } from "./nativeEditorOverlay";
 import {
   matchesPausedNativeDemand,
   PAUSED_NATIVE_DEMAND_ACK_TIMEOUT_MS,
@@ -196,16 +170,12 @@ import {
   type NativePreviewRequestSource,
 } from "./nativePreviewScheduler";
 import { PlaybackPushBridge } from "./playbackPushBridge";
-import {
-  AdaptiveReadbackPolicy,
-  defaultEmbeddedReadbackLimit,
-} from "./adaptiveReadbackPolicy";
+import { AdaptiveReadbackPolicy } from "./adaptiveReadbackPolicy";
 import { previewQualificationController } from "@/core/playback/previewPerformanceContract";
 import {
   NativeSurfaceOutput,
   WebViewCanvasOutput,
 } from "@/core/playback/previewOutputAdapters";
-import { ensureNativeFontsRegistered } from "@/core/fonts/nativeFontRegistry";
 import {
   decideNativeScrubDemandDispatch,
   type NativeScrubDemandPacingState,
@@ -226,7 +196,6 @@ import {
   NATIVE_PREVIEW_ONLY,
   createNativePlaybackFrameDemand,
   type NativeFrameRequest,
-  type NativeRasterLayerSnapshot,
   type NativeSurfacePresentation,
 } from "@/lib/platform/nativeCore";
 import {
@@ -238,381 +207,13 @@ import {
   presentOnNativeSurface,
 } from "@/core/runtime/nativeSurfaceLifecycle";
 
-const CANVAS_DIMENSIONS: Record<
-  Exclude<AspectRatio, "original">,
-  { width: number; height: number }
-> = {
-  "16:9": { width: 1920, height: 1080 },
-  "9:16": { width: 1080, height: 1920 },
-  "1:1": { width: 1080, height: 1080 },
-  "4:5": { width: 1080, height: 1350 },
-  "21:9": { width: 2520, height: 1080 },
-  "4:3": { width: 1440, height: 1080 },
-};
-
-function drawNativeFrameToCanvas(
-  canvas: HTMLCanvasElement,
-  frame: { rgba: ArrayBuffer; width: number; height: number },
-): boolean {
-  if (
-    frame.width <= 0 ||
-    frame.height <= 0 ||
-    frame.rgba.byteLength !== frame.width * frame.height * 4
-  ) {
-    return false;
-  }
-
-  if (canvas.width !== frame.width) canvas.width = frame.width;
-  if (canvas.height !== frame.height) canvas.height = frame.height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) return false;
-
-  const image = getReusableCanvasImageData(
-    canvas,
-    context,
-    frame.width,
-    frame.height,
-  );
-  image.data.set(new Uint8ClampedArray(frame.rgba));
-  context.putImageData(image, 0, 0);
-  return true;
-}
-
-const reusableCanvasImages = new WeakMap<
-  HTMLCanvasElement,
-  { width: number; height: number; image: ImageData }
->();
-
-function getReusableCanvasImageData(
-  canvas: HTMLCanvasElement,
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-): ImageData {
-  const cached = reusableCanvasImages.get(canvas);
-  if (cached?.width === width && cached.height === height) return cached.image;
-  const image = context.createImageData(width, height);
-  reusableCanvasImages.set(canvas, { width, height, image });
-  return image;
-}
-
-let hasRecordedFirstFramePainted = false;
 let hasRecordedTimelineEvaluate = false;
 let hasRecordedFirstFrameRequest = false;
 let hasRecordedFirstFrameReceived = false;
-let hasRecordedSmoothPlayback = false;
-const smoothPlaybackTimestamps: number[] = [];
-let lastSmoothFrameKey: string | number | null = null;
-
-function resetSmoothPlaybackTracking(): void {
-  smoothPlaybackTimestamps.length = 0;
-  lastSmoothFrameKey = null;
-}
-
-function onFramePresentedOrPainted(
-  isPlaying: boolean,
-  targetFps: number = 30,
-  frameKey?: string | number,
-): void {
-  const now = performance.now();
-  if (!hasRecordedFirstFramePainted) {
-    hasRecordedFirstFramePainted = true;
-    (window as any).__clypraFirstFramePainted = true;
-    void markFirstFramePainted();
-    requestAnimationFrame(() => {
-      const firstFramePaintedMs = Math.round(
-        performance.timeOrigin + performance.now(),
-      );
-      const openWallMs = (window as any).__clypraProjectOpenRequestedWallMs;
-      const firstFramePaintedFromOpenMs = openWallMs
-        ? Math.max(0, firstFramePaintedMs - openWallMs)
-        : undefined;
-      void recordFrontendLaunchMilestones({
-        firstFramePaintedMs,
-        firstFramePaintedFromOpenMs,
-      });
-      // Warm idle caches and workers after first frame paint
-      warmBackgroundWorkersAndCachesAtIdle();
-      performance.mark("clypra:first_frame_painted");
-      if (openWallMs) {
-        void recordColdStartSpan(
-          "s2_first_frame_painted",
-          Math.round(performance.now() * 1000),
-          0,
-          0,
-          false,
-          true,
-          "preview",
-        );
-      }
-    });
-  }
-
-  if (!hasRecordedSmoothPlayback) {
-    if (!isPlaying) {
-      resetSmoothPlaybackTracking();
-      return;
-    }
-    if (frameKey !== undefined && frameKey !== null) {
-      if (frameKey === lastSmoothFrameKey) {
-        return;
-      }
-      lastSmoothFrameKey = frameKey;
-    }
-    smoothPlaybackTimestamps.push(now);
-    while (
-      smoothPlaybackTimestamps.length > 0 &&
-      now - smoothPlaybackTimestamps[0] > 1100
-    ) {
-      smoothPlaybackTimestamps.shift();
-    }
-    if (smoothPlaybackTimestamps.length >= 2) {
-      const windowDurationMs = now - smoothPlaybackTimestamps[0];
-      if (windowDurationMs >= 980) {
-        const frameCount = smoothPlaybackTimestamps.length;
-        const currentFps = (frameCount * 1000) / windowDurationMs;
-        const threshold = Math.max(15, targetFps * 0.9);
-        if (currentFps >= threshold) {
-          hasRecordedSmoothPlayback = true;
-          const smoothPlaybackAtUs = Math.round(performance.timeOrigin + now);
-          void recordFrontendLaunchMilestones({
-            smoothPlaybackAtUs,
-            smoothPlaybackTargetFps: Math.round(targetFps),
-          });
-        }
-      }
-    }
-  }
-}
-
-/**
- * Module-level registry for the active program preview render-loop wakeup fn.
- *
- * External callers (TopBar, modal overlays) that call `hideNativeSurfaceWhenIdle`
- * must also call `wakeNativeProgramPreviewRenderLoop()` when they are done, so
- * the WebView canvas is repainted with a fresh frame instead of staying black.
- *
- * The function is a no-op when the preview is not mounted or is actively playing
- * (the RAF loop is already running in that case).
- */
-let _globalPreviewWakeFn: (() => void) | null = null;
-
-export function wakeNativeProgramPreviewRenderLoop(): void {
-  _globalPreviewWakeFn?.();
-}
-
-/**
- * WebView readback is a fallback/qualification path, not a full-resolution
- * export path. Keep the transfer bounded even when a large editor viewport or
- * DPR would otherwise make every RGBA frame expensive.
- */
-function getWebViewReadbackLimit(): number {
-  return defaultEmbeddedReadbackLimit();
-}
-
-function capWebViewRenderTarget(
-  target: {
-    width: number;
-    height: number;
-    quality: NativeFrameRequest["quality"];
-  },
-  maxDimension = getWebViewReadbackLimit(),
-): typeof target {
-  const largest = Math.max(target.width, target.height);
-  const limit = maxDimension;
-  if (largest <= limit) return target;
-  const scale = limit / largest;
-  return {
-    ...target,
-    width: Math.max(1, Math.floor(target.width * scale)),
-    height: Math.max(1, Math.floor(target.height * scale)),
-  };
-}
-
-const MAX_READBACK_WIDTH = 1920;
-const MAX_READBACK_HEIGHT = 1080;
-
-function clampReadbackRequest(request: NativeFrameRequest): NativeFrameRequest {
-  if (
-    request.outputWidth <= MAX_READBACK_WIDTH &&
-    request.outputHeight <= MAX_READBACK_HEIGHT
-  ) {
-    return request;
-  }
-  const scale = Math.min(
-    MAX_READBACK_WIDTH / request.outputWidth,
-    MAX_READBACK_HEIGHT / request.outputHeight,
-  );
-  return {
-    ...request,
-    outputWidth: Math.max(1, Math.round(request.outputWidth * scale)),
-    outputHeight: Math.max(1, Math.round(request.outputHeight * scale)),
-  };
-}
-
-interface ConnectedProgramTransportProps {
-  duration: number;
-  frameRate: number;
-  disabled: boolean;
-  onPlayPause: () => void;
-  onSeek: (time: number) => void;
-  onScrubStart?: (time: number) => void;
-  onScrubUpdate?: (time: number) => void;
-  onScrubEnd?: (time: number) => void;
-  formatTime: (seconds: number) => string;
-  onStepBack: (currentTime: number) => void;
-  onStepForward: (currentTime: number) => void;
-  speedMenuRef: React.RefObject<HTMLDivElement | null>;
-  speedMenuOpen: boolean;
-  setSpeedMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  transportSetSpeed: (speed: number) => void;
-  aspectMenuRef: React.RefObject<HTMLDivElement | null>;
-  aspectMenuOpen: boolean;
-  setAspectMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  previewAspectPreset: AspectRatio;
-  selectAspectPreset: (preset: AspectRatio) => void;
-  canvasWidth: number;
-  canvasHeight: number;
-  isMuted: boolean;
-  setIsMuted: React.Dispatch<React.SetStateAction<boolean>>;
-  volume: number;
-  setVolume: React.Dispatch<React.SetStateAction<number>>;
-  programInPoint: number | null;
-  programOutPoint: number | null;
-  programLoopEnabled: boolean;
-  onMarkIn: () => void;
-  onMarkOut: () => void;
-  onClearMarks: () => void;
-  onToggleLoop: () => void;
-}
-
-/**
- * Program transport is a live readout, not a render dependency. Read the
- * same singleton used by the timeline playhead on animation frames so a React
- * subscription or project-lifecycle transition can never leave the controls
- * displaying an obsolete clock snapshot.
- */
-function useAuthoritativeProgramTransportClock() {
-  const [snapshot, setSnapshot] = useState(() => getPlaybackClock().getState());
-
-  useEffect(() => {
-    let rafId = 0;
-    let lastPublishedAt = -Infinity;
-    const tick = (now: number) => {
-      const next = getPlaybackClock().getState();
-      // 30Hz is visually smooth for the scrub bar but confines React work to
-      // this small transport leaf. State transitions publish immediately.
-      if (now - lastPublishedAt >= 1000 / 30) {
-        lastPublishedAt = now;
-        setSnapshot((previous) => {
-          if (
-            previous.state === next.state &&
-            previous.speed === next.speed &&
-            previous.duration === next.duration &&
-            Math.abs(previous.time - next.time) < 1 / 120
-          ) {
-            return previous;
-          }
-          return next;
-        });
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-    // The singleton is intentionally resolved inside tick().
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return snapshot;
-}
-
-const ConnectedProgramTransport: React.FC<ConnectedProgramTransportProps> =
-  React.memo((props) => {
-    const { t } = useI18n();
-    const clockState = useAuthoritativeProgramTransportClock();
-    const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
-    const toggleCompareWipe = useUIStore((s) => s.toggleCompareWipe);
-    return (
-      <PreviewTransport
-        currentTime={clockState.time}
-        duration={props.duration || clockState.duration}
-        isPlaying={clockState.state === "playing"}
-        disabled={props.disabled}
-        frameRate={props.frameRate}
-        onPlayPause={props.onPlayPause}
-        onSeek={props.onSeek}
-        onScrubStart={props.onScrubStart}
-        onScrubUpdate={props.onScrubUpdate}
-        onScrubEnd={props.onScrubEnd}
-        formatTime={props.formatTime}
-        inPoint={props.programInPoint}
-        outPoint={props.programOutPoint}
-        onStepBack={() => props.onStepBack(clockState.time)}
-        onStepForward={() => props.onStepForward(clockState.time)}
-        leftActions={
-          <div className="relative" ref={props.speedMenuRef}>
-            <PlaybackSpeedSelector
-              playbackSpeed={clockState.speed}
-              speedMenuOpen={props.speedMenuOpen}
-              setSpeedMenuOpen={props.setSpeedMenuOpen}
-              setSpeed={props.transportSetSpeed}
-            />
-          </div>
-        }
-        rightActions={
-          <>
-            <PreviewZoomControl />
-
-            <button
-              type="button"
-              onClick={toggleCompareWipe}
-              disabled={clockState.state === "playing"}
-              aria-pressed={compareWipeEnabled}
-              title={
-                clockState.state === "playing"
-                  ? "Pause playback to use Before / After Compare Wipe"
-                  : "Before / After Compare Wipe"
-              }
-              className={`p-1.5 rounded-lg transition-colors flex items-center justify-center ${
-                clockState.state === "playing"
-                  ? "text-text-muted/40 cursor-not-allowed"
-                  : compareWipeEnabled
-                    ? "bg-accent text-white shadow-sm"
-                    : "text-text-muted hover:text-text-primary hover:bg-white/5"
-              }`}
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="relative shrink-0" ref={props.aspectMenuRef}>
-              <AspectSelector
-                aspectMenuOpen={props.aspectMenuOpen}
-                setAspectMenuOpen={props.setAspectMenuOpen}
-                previewAspectPreset={props.previewAspectPreset}
-                selectAspectPreset={props.selectAspectPreset}
-                canvasWidth={props.canvasWidth}
-                canvasHeight={props.canvasHeight}
-              />
-            </div>
-
-            <div className="hidden @[360px]:block w-px h-4 bg-white/10 mx-0.5" />
-            <VolumeControl
-              isMuted={props.isMuted}
-              setIsMuted={props.setIsMuted}
-              volume={props.volume}
-              setVolume={props.setVolume}
-            />
-          </>
-        }
-      />
-    );
-  });
 
 export const NativeProgramPreview: React.FC = () => {
   const { t } = useI18n();
   const drawingMode = useUIStore((s) => s.drawingMode);
-  const toggleDrawingMode = useUIStore((s) => s.toggleDrawingMode);
   const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
   const compareWipePosition = useUIStore((s) => s.compareWipePosition);
   const karaokeOverlayEnabled = useCaptionStore((s) => s.karaokeOverlayEnabled);
@@ -703,7 +304,9 @@ export const NativeProgramPreview: React.FC = () => {
     void listenForNativeDiagnostics((diagnostic) => {
       if (diagnostic.marker === "perf-phase") {
         setNativePerfPhaseId(
-          diagnostic.phaseEvent === "start" ? diagnostic.phaseId ?? null : null,
+          diagnostic.phaseEvent === "start"
+            ? (diagnostic.phaseId ?? null)
+            : null,
         );
       }
     }).then((cleanup) => {
@@ -739,16 +342,13 @@ export const NativeProgramPreview: React.FC = () => {
   });
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
-  const [previewAspectPreset, setPreviewAspectPreset] =
-    useState<AspectRatio>("original");
   const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
   const [showSafeOverlay, setShowSafeOverlay] = useState(false);
   const nativeOnlyBlockersKeyRef = useRef("");
 
-  const anyPreviewMenuOpen =
-    aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
+  const anyPreviewMenuOpen = aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
 
   const pausedOverlayStateRef = useRef({
     hasSelectedClip: false,
@@ -842,7 +442,9 @@ export const NativeProgramPreview: React.FC = () => {
           canvasEl.width !== nativeDisplayedFrameRef.current.width ||
           canvasEl.height !== nativeDisplayedFrameRef.current.height)
       ) {
-        if (drawNativeFrameToCanvas(canvasEl, nativeDisplayedFrameRef.current)) {
+        if (
+          drawNativeFrameToCanvas(canvasEl, nativeDisplayedFrameRef.current)
+        ) {
           lastPaintedFrameRef.current = nativeDisplayedFrameRef.current;
         }
       }
@@ -908,20 +510,11 @@ export const NativeProgramPreview: React.FC = () => {
   });
   const previewContextIdRef = useRef(0);
   const lastPreviewContextFingerprintRef = useRef("");
-  // Native telemetry is read through the service's bounded sequence cursor.
-  // This preserves every retained observation between polls without creating
-  // a measurement when the editor is idle.
-  const lastNativeSampleSequenceRef = useRef(0);
   const nativeGpuAdapterNameRef = useRef<string | null>(null);
   const nativeGpuDeviceTypeRef = useRef<string | null>(null);
   const previewPerformancePolicyRef = useRef(
     new PreviewPerformancePolicyController(),
   );
-  const originalCanvasDimsRef = useRef<{
-    projectId: string;
-    width: number;
-    height: number;
-  } | null>(null);
   const prevDurationRef = useRef<number>(0);
   const prevFrameRateRef = useRef<number>(0);
   const isMutedRef = useRef(isMuted);
@@ -965,196 +558,17 @@ export const NativeProgramPreview: React.FC = () => {
   // use this wake-up hook to request exactly one new frame instead of keeping
   // an idle RAF loop alive.
   const wakeNativeRenderLoopRef = useRef<(() => void) | null>(null);
-  const [playbackStats, setPlaybackStats] =
-    useState<NativePlaybackStatsPayload | null>(null);
+  const { playbackStats } = useProgramTelemetryAndMetrics({
+    renderStateRef,
+    previewTelemetryContextRef,
+    previewPerformancePolicyRef,
+    nativeGpuAdapterNameRef,
+    nativeGpuDeviceTypeRef,
+  });
 
   useEffect(() => {
     wakeNativeRenderLoopRef.current?.();
   }, [compareWipeEnabled, compareWipePosition]);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listenForNativePlaybackStats((stats) => {
-      setPlaybackStats(stats);
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => undefined);
-
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, []);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listenForEngineQoSDecision(() => {
-      getPlaybackPolicy()
-        .then((policy) => {
-          previewPerformancePolicyRef.current.updateFromNativeSnapshot(policy);
-          forceRepaintNativeProgramPreview();
-        })
-        .catch(() => {});
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => undefined);
-
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, []);
-
-  useEffect(() => {
-    // Probe native GPU status for accurate hardware telemetry
-    if (isTauriRuntime()) {
-      getNativeGpuStatus()
-        .then((status) => {
-          if (status) {
-            nativeGpuAdapterNameRef.current = status.adapterName;
-            nativeGpuDeviceTypeRef.current = status.deviceType ?? null;
-            telemetryCollector.updateFromNativeGpu({
-              adapterName: status.adapterName,
-              backend: status.backend,
-              deviceType: status.deviceType,
-              vendorId: status.vendorId,
-              deviceId: status.deviceId,
-              driver: status.driver,
-              driverInfo: status.driverInfo,
-              isSoftwareAdapter: status.isSoftwareAdapter,
-            });
-            forceRepaintNativeProgramPreview();
-          }
-        })
-        .catch(() => {});
-
-      getPlaybackPolicy()
-        .then((policy) => {
-          previewPerformancePolicyRef.current.updateFromNativeSnapshot(policy);
-          forceRepaintNativeProgramPreview();
-        })
-        .catch(() => {});
-    }
-
-    let active = true;
-    const flushMetrics = async () => {
-      const afterSequence = lastNativeSampleSequenceRef.current;
-      const [nativeSync, nativeRender, nativeSampleBatch] = await Promise.all([
-        getNativeSyncMetricsSnapshot().catch(() => null),
-        getNativeFrameServiceStats().catch(() => null),
-        getNativeFrameServiceSamples(afterSequence, 256).catch(() => null),
-      ]);
-      if (!active) return;
-
-      // A project reset starts the native sequence over. Do not let the old
-      // cursor suppress all samples from the new project.
-      if (
-        nativeSampleBatch &&
-        nativeSampleBatch.latestSequence < lastNativeSampleSequenceRef.current
-      ) {
-        lastNativeSampleSequenceRef.current = 0;
-      }
-
-      // Extract current video profile
-      const videoAsset = renderStateRef.current.mediaAssets.find(
-        (a) => a.type === "video",
-      );
-
-      const profile = {
-        width:
-          videoAsset?.width ||
-          renderStateRef.current.project?.canvasWidth ||
-          3840,
-        height:
-          videoAsset?.height ||
-          renderStateRef.current.project?.canvasHeight ||
-          2160,
-        nominalFps: renderStateRef.current.project?.frameRate || 60,
-      };
-
-      const samples = nativeSampleBatch?.samples ?? [];
-      if (nativeSampleBatch) {
-        for (let index = 0; index < samples.length; index += 1) {
-          const sample = samples[index];
-          // A "lookahead-miss", "cancelled", or "stale" sample is a queue scheduling
-          // or transport event (e.g. seeking or scrubbing faster than pre-decode),
-          // NOT a GPU or compositor overload. Observing them as dropped causes
-          // false backpressure escalation.
-          const isTransportDrop =
-            sample.dropReason === "lookahead-miss" ||
-            sample.dropReason === "cancelled" ||
-            sample.dropReason === "stale";
-          if (!isTransportDrop) {
-            previewPerformancePolicyRef.current.observe(
-              {
-                totalTimeUs: sample.totalTimeUs,
-                dropped: sample.dropped === true,
-              },
-              nativeGpuAdapterNameRef.current,
-              nativeGpuDeviceTypeRef.current,
-            );
-          }
-          const sequence = nativeSampleBatch.firstSequence + index;
-          telemetryCollector.recordNativeSyncSnapshot(
-            nativeSync,
-            { ...(nativeRender ?? {}), lastSample: sample },
-            profile,
-            previewTelemetryContextRef.current,
-            `sequence:${sequence}:${sample.requestId}:${sample.frameIndex}`,
-            previewPerformancePolicyRef.current.policyFor(
-              nativeGpuAdapterNameRef.current,
-              renderStateRef.current.canvasWidth,
-              renderStateRef.current.canvasHeight,
-              profile.width,
-              profile.height,
-              nativeGpuDeviceTypeRef.current,
-            ).capabilityPolicy,
-          );
-        }
-        lastNativeSampleSequenceRef.current = nativeSampleBatch.nextSequence;
-      } else {
-        // Compatibility fallback for older desktop binaries that do not yet
-        // expose the cursor command. It remains cursor-protected.
-        const lastNativeSample = nativeRender?.lastSample;
-        const nativeSampleCursor =
-          lastNativeSample && nativeRender?.lastSampleSequence !== undefined
-            ? `sequence:${nativeRender.lastSampleSequence}:${lastNativeSample.requestId}:${lastNativeSample.frameIndex}`
-            : null;
-        if (
-          nativeSampleCursor &&
-          nativeRender?.lastSampleSequence !== undefined &&
-          nativeRender.lastSampleSequence > afterSequence
-        ) {
-          lastNativeSampleSequenceRef.current = nativeRender.lastSampleSequence;
-          telemetryCollector.recordNativeSyncSnapshot(
-            nativeSync,
-            nativeRender,
-            profile,
-            previewTelemetryContextRef.current,
-            nativeSampleCursor,
-            previewPerformancePolicyRef.current.policyFor(
-              nativeGpuAdapterNameRef.current,
-              renderStateRef.current.canvasWidth,
-              renderStateRef.current.canvasHeight,
-              profile.width,
-              profile.height,
-              nativeGpuDeviceTypeRef.current,
-            ).capabilityPolicy,
-          );
-        }
-      }
-    };
-
-    void flushMetrics();
-    const interval = window.setInterval(() => void flushMetrics(), 1000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      lastNativeSampleSequenceRef.current = 0;
-    };
-  }, []);
   renderStateRef.current.clips = clips;
   renderStateRef.current.tracks = tracks;
   renderStateRef.current.transitions = transitions;
@@ -1176,140 +590,37 @@ export const NativeProgramPreview: React.FC = () => {
     ),
   };
 
-  const canvasWidth = project?.canvasWidth ?? 1920;
-  const canvasHeight = project?.canvasHeight ?? 1080;
-
-  useViewportKeyboardShortcuts(
+  const {
     canvasWidth,
     canvasHeight,
-    dimensions.width,
-    dimensions.height,
-    previewContainerRef as React.RefObject<HTMLElement>,
-  );
-  useViewportWheelZoom(previewContainerRef as React.RefObject<HTMLElement>);
-  const displayTransform = useMemo(() => {
-    return PreviewLayoutManager.compute({
-      canvasWidth,
-      canvasHeight,
-      containerWidth: dimensions.width,
-      containerHeight: dimensions.height,
-      mode: "fit",
-      padding: 16,
-      zoom: viewport.zoom,
-      panX: viewport.panX,
-      panY: viewport.panY,
-    });
-  }, [
-    canvasWidth,
-    canvasHeight,
-    viewport.panX,
-    viewport.panY,
-    viewport.zoom,
-    dimensions.width,
-    dimensions.height,
-  ]);
+    scale,
+    offsetX,
+    offsetY,
+    displayWidth,
+    displayHeight,
+    isPanning,
+    spacePressed,
+    nativeSurfaceViewportReady,
+    previewBackgroundLayer,
+    previewAspectPreset,
+    selectAspectPreset,
+  } = useProgramAspectAndLayout({
+    project,
+    updateProject,
+    dimensions,
+    viewport,
+    previewContainerRef,
+    setAspectMenuOpen,
+  });
 
-  const { scale, offsetX, offsetY, displayWidth, displayHeight } =
-    displayTransform;
-  const { isPanning, spacePressed } = useViewportPan(
-    previewContainerRef as React.RefObject<HTMLElement>,
-    { displayWidth, displayHeight },
-  );
-  const nativeSurfaceViewportReady = displayWidth > 0 && displayHeight > 0;
-
-  // Browser fallback for localhost/editor testing. Tauri continues through
-  // the native surface loop below; browser text uses the same timeline
-  // evaluator and package-owned renderer, instead of silently showing an
-  // empty canvas when no native surface exists.
-  useEffect(() => {
-    if (isTauriRuntime() || !canvasEl || !project || projectInitializing)
-      return;
-
-    let disposed = false;
-    let rafId: number | null = null;
-    let renderInFlight = false;
-    let renderQueued = true;
-    let requestVersion = 0;
-
-    const schedule = () => {
-      renderQueued = true;
-      requestVersion += 1;
-      if (renderInFlight) return;
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        void render();
-      });
-    };
-
-    const render = async () => {
-      if (disposed || renderInFlight) return;
-      renderInFlight = true;
-      const versionAtStart = requestVersion;
-      renderQueued = false;
-      try {
-        const state = renderStateRef.current;
-        const frameRate = state.project?.frameRate ?? 30;
-        const renderTime = getFrameStartTime(
-          state.clock.getState().time,
-          frameRate,
-        );
-        const scene = evaluateTimelineSceneCached(
-          renderTime,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          state.project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        // Resizing a canvas reallocates its backing store and clears all
-        // drawing state. It is a layout event, not a frame event.
-        if (canvasEl.width !== state.canvasWidth)
-          canvasEl.width = state.canvasWidth;
-        if (canvasEl.height !== state.canvasHeight)
-          canvasEl.height = state.canvasHeight;
-        if (
-          scene.visualLayers.some(
-            (layer) =>
-              layer.layerType === "text" ||
-              layer.layerType === "media" ||
-              layer.layerType === "drawing",
-          )
-        ) {
-          await paintTextLayersToCanvas(
-            canvasEl,
-            scene,
-            state.clock.state === "playing"
-              ? "visible-playback"
-              : "interactive-preview",
-            {
-              shouldPaint: () => !disposed && versionAtStart === requestVersion,
-            },
-          );
-        } else if (!disposed && versionAtStart === requestVersion) {
-          canvasEl
-            .getContext("2d")
-            ?.clearRect(0, 0, canvasEl.width, canvasEl.height);
-        }
-      } catch (error) {
-        console.error("[browser-preview] text-render-failed", error);
-      } finally {
-        renderInFlight = false;
-        if ((renderQueued || versionAtStart !== requestVersion) && !disposed)
-          schedule();
-      }
-    };
-
-    const unsubscribe = clock.subscribe(() => schedule());
-    schedule();
-    return () => {
-      disposed = true;
-      unsubscribe();
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [canvasEl, project?.id, projectInitializing, epoch]);
+  useProgramBrowserFallback({
+    canvasEl,
+    projectId: project?.id,
+    projectInitializing,
+    epoch,
+    clock,
+    renderStateRef,
+  });
 
   const nativeSurface = useNativeSurfaceController({
     projectId: project?.id,
@@ -1327,9 +638,6 @@ export const NativeProgramPreview: React.FC = () => {
     geometrySettledRef: nativeSurfaceGeometrySettledRef,
     readyRevisionRef: nativeSurfaceReadyRevisionRef,
   } = nativeSurface;
-  const previewBackgroundLayer = useMemo(() => {
-    return getCanvasBackgroundLayer(project?.canvasBackground);
-  }, [project?.canvasBackground]);
 
   renderStateRef.current.displayWidth = displayWidth;
   renderStateRef.current.displayHeight = displayHeight;
@@ -1342,108 +650,11 @@ export const NativeProgramPreview: React.FC = () => {
   renderStateRef.current.offsetX = offsetX;
   renderStateRef.current.offsetY = offsetY;
 
-  const handlePreviewPointerDownCapture = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      if (isPanning || spacePressed) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      // tracePlayback("preview-pointer-capture", {
-      //   pointer: { clientX: e.clientX, clientY: e.clientY },
-      //   target: {
-      //     tagName: target.tagName,
-      //     id: target.id || null,
-      //     testId: target.getAttribute("data-testid"),
-      //     transformOverlay: Boolean(target.closest("[data-transform-overlay]")),
-      //     viewport: Boolean(
-      //       target.closest("[data-testid='program-preview-viewport']"),
-      //     ),
-      //   },
-      //   playbackState: clock.state,
-      //   currentTime: Number(clock.time.toFixed(3)),
-      //   nativeSurfaceReady,
-      //   selectedClipIds: useUIStore.getState().selectedClipIds,
-      // });
-      if (isProtectedInteractiveElement(target)) return;
-      clearSelection();
-    },
-    [clearSelection, isPanning, spacePressed, clock, nativeSurfaceReady],
-  );
-
-  const selectAspectPreset = useCallback(
-    (p: AspectRatio) => {
-      setPreviewAspectPreset(p);
-      setAspectMenuOpen(false);
-
-      if (!project) return;
-
-      if (p === "original") {
-        if (originalCanvasDimsRef.current) {
-          updateProject({
-            canvasWidth: originalCanvasDimsRef.current.width,
-            canvasHeight: originalCanvasDimsRef.current.height,
-            aspectRatio: "original",
-          });
-          refitClipsForCanvasChange(
-            originalCanvasDimsRef.current.width,
-            originalCanvasDimsRef.current.height,
-            project.canvasWidth,
-            project.canvasHeight,
-          );
-        }
-      } else {
-        const dims = CANVAS_DIMENSIONS[p];
-        updateProject({
-          canvasWidth: dims.width,
-          canvasHeight: dims.height,
-          aspectRatio: p,
-        });
-        refitClipsForCanvasChange(
-          dims.width,
-          dims.height,
-          project.canvasWidth,
-          project.canvasHeight,
-        );
-      }
-    },
-    [project, updateProject],
-  );
-
-  // guard on projectId instead of truthiness so the ref is always
-  // refreshed when the user switches to a different project without unmounting.
-  useEffect(() => {
-    if (!project) return;
-    if (originalCanvasDimsRef.current?.projectId !== project.id) {
-      originalCanvasDimsRef.current = {
-        projectId: project.id,
-        width: project.canvasWidth,
-        height: project.canvasHeight,
-      };
-    }
-  }, [project?.id]);
-
-  useEffect(() => {
-    if (!project || !originalCanvasDimsRef.current) return;
-    if (project.aspectRatio === "original") {
-      // include projectId so the stored value is always project-scoped.
-      originalCanvasDimsRef.current = {
-        projectId: project.id,
-        width: project.canvasWidth,
-        height: project.canvasHeight,
-      };
-    }
-  }, [
-    project?.canvasWidth,
-    project?.canvasHeight,
-    project?.aspectRatio,
-    project?.id,
-  ]);
-
-  useEffect(() => {
-    if (project?.aspectRatio) {
-      setPreviewAspectPreset(project.aspectRatio);
-    }
-  }, [project?.id, project?.aspectRatio]);
+  const { handlePreviewPointerDownCapture } = useProgramStageInteractions({
+    isPanning,
+    spacePressed,
+    clearSelection,
+  });
 
   useEffect(() => {
     nativeDisplayedFrameRef.current = null;
@@ -1604,19 +815,6 @@ export const NativeProgramPreview: React.FC = () => {
     const adaptiveReadbackPolicy = new AdaptiveReadbackPolicy(
       getWebViewReadbackLimit(),
     );
-    const nativeTextPrefetchInFlight =
-      nativePrefetchStateRef.current.textInFlight;
-    const nativeTextPrefetchCompleted =
-      nativePrefetchStateRef.current.textCompleted;
-    const nativeTextPrefetchFailedAt =
-      nativePrefetchStateRef.current.textFailedAt;
-    const nativeVideoPrefetchInFlight =
-      nativePrefetchStateRef.current.videoInFlight;
-    const nativeVideoPrefetchCompleted =
-      nativePrefetchStateRef.current.videoCompleted;
-    const nativeVideoPrefetchFailedAt =
-      nativePrefetchStateRef.current.videoFailedAt;
-    let nativeTextPrefetchTimer: number | null = null;
 
     let nativeSurfaceShown = false;
     const nativePlaybackWatchdog = new NativePlaybackWatchdog();
@@ -1676,7 +874,10 @@ export const NativeProgramPreview: React.FC = () => {
     const nativeRasterBridge = sessionNativeRasterBridge;
     if (isTauriRuntime()) {
       void listenForNativePlaybackProgress(({ frameIndex }) => {
-        nativePlaybackWatchdog.recordPresentation(frameIndex, performance.now());
+        nativePlaybackWatchdog.recordPresentation(
+          frameIndex,
+          performance.now(),
+        );
         nativeSurfaceShown = true;
       }).then((fn) => {
         if (!isActive) fn();
@@ -1693,9 +894,13 @@ export const NativeProgramPreview: React.FC = () => {
           activeTransportAuthority?.pause();
         }
         if (clock.state === "playing") {
-          import("@tauri-apps/api/core").then(({ invoke }) => {
-            void invoke("notify_perf_driver_transport_state", { state: clock.state });
-          }).catch(() => {});
+          import("@tauri-apps/api/core")
+            .then(({ invoke }) => {
+              void invoke("notify_perf_driver_transport_state", {
+                state: clock.state,
+              });
+            })
+            .catch(() => {});
         }
         void emitNativeDiagnostic({
           marker: "perf-driver-transport-received",
@@ -1707,7 +912,8 @@ export const NativeProgramPreview: React.FC = () => {
           playbackTimeSeconds: clock.time,
           playbackDurationSeconds: clock.duration,
           transportTimeSeconds: activeTransportAuthority?.getTime() ?? null,
-          transportDurationSeconds: activeTransportAuthority?.getDuration() ?? null,
+          transportDurationSeconds:
+            activeTransportAuthority?.getDuration() ?? null,
         });
       }).then((fn) => {
         if (!isActive) fn();
@@ -1738,20 +944,6 @@ export const NativeProgramPreview: React.FC = () => {
       });
     }
     const nativeEditorOverlayManager = new NativeEditorOverlayManager();
-    // tracePlayback("playback-loop-start", {
-    //   projectId: project.id,
-    //   sessionId: capturedSession.sessionId,
-    //   surfaceReady: nativeSurfaceReadyRef.current,
-    //   surfaceError: nativeSurfaceErrorRef.current,
-    // });
-    const nativeBodyMaskInFlight = new Map<
-      string,
-      Promise<NativeRasterLayerSnapshot | null>
-    >();
-    const nativeBodyMaskAssetsById = new Map<
-      string,
-      NativeRasterLayerSnapshot
-    >();
     const nativeFrontendPerfSpans = new Map<string, NativePerfSpan>();
     let nativeDemandSequence = 0;
     let lastNativeFrameRequest: NativeFrameRequest | null = null;
@@ -2053,97 +1245,6 @@ export const NativeProgramPreview: React.FC = () => {
       { receivedAtMs: number; t8EpochUs: bigint }
     >();
 
-    const standaloneVideoCache = new Map<string, HTMLVideoElement>();
-    const standaloneImageCache = new Map<string, HTMLImageElement>();
-
-    const getOrCreateStandaloneVideo = (
-      clipId: string,
-      sourcePath: string,
-    ): HTMLVideoElement => {
-      let video = standaloneVideoCache.get(clipId);
-      if (!video) {
-        video = document.createElement("video");
-        video.crossOrigin = "anonymous";
-        video.preload = "auto";
-        video.muted = true;
-        video.volume = 0;
-        video.playsInline = true;
-        video.style.cssText =
-          "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;";
-        video.src = sourcePath;
-        document.body.appendChild(video);
-        video.load();
-        standaloneVideoCache.set(clipId, video);
-      } else if (video.src !== sourcePath) {
-        video.src = sourcePath;
-        video.load();
-      }
-      return video;
-    };
-
-    const getOrCreateStandaloneImage = (
-      sourcePath: string,
-    ): HTMLImageElement => {
-      let img = standaloneImageCache.get(sourcePath);
-      if (!img) {
-        img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = sourcePath;
-        standaloneImageCache.set(sourcePath, img);
-      }
-      return img;
-    };
-
-    const ensureVideoReady = async (
-      video: HTMLVideoElement,
-      targetTime: number,
-      timeoutMs = 120,
-    ): Promise<boolean> => {
-      if (
-        Number.isFinite(targetTime) &&
-        Math.abs(video.currentTime - targetTime) > 0.04
-      ) {
-        try {
-          video.currentTime = Math.max(0, targetTime);
-        } catch {
-          // ignore
-        }
-      }
-      if (
-        !video.seeking &&
-        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-      ) {
-        return true;
-      }
-      return new Promise<boolean>((resolve) => {
-        let settled = false;
-        const cleanup = () => {
-          video.removeEventListener("seeked", onReady);
-          video.removeEventListener("loadeddata", onReady);
-          video.removeEventListener("canplay", onReady);
-          clearTimeout(timer);
-        };
-        const onReady = () => {
-          if (settled) return;
-          if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-            settled = true;
-            cleanup();
-            resolve(true);
-          }
-        };
-        const timer = setTimeout(() => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          resolve(video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
-        }, timeoutMs);
-
-        video.addEventListener("seeked", onReady, { once: true });
-        video.addEventListener("loadeddata", onReady, { once: true });
-        video.addEventListener("canplay", onReady, { once: true });
-      });
-    };
-
     const getNativeRenderTarget = (
       state: typeof renderStateRef.current,
       isInteracting: boolean,
@@ -2195,452 +1296,18 @@ export const NativeProgramPreview: React.FC = () => {
       );
     };
 
-    const GLOBAL_MAX_BODY_MASKS = 16; // ~59MB at 3.68MB/mask — well under the shared 128MB Rust pool
+    const {
+      purgeMaskFromRegistry,
+      rasterizeNativeBodyMasks,
+      dispose: disposeBodyMaskPipeline,
+    } = createProgramBodyMaskPipeline({
+      isActive: () => isActive,
+      isPlaying: () => renderStateRef.current.clock.state === "playing",
+      scheduleNextFrame: () => scheduleNextFrame(),
+    });
 
-    // Insertion-ordered (JS Maps preserve insertion order), so delete+re-set = LRU touch.
-    const globalMaskRegistry = new Map<
-      string,
-      { baseAssetId: string; time: number }
-    >();
-    // Index only — never independently decides what to evict.
-    const maskIdsByBaseId = new Map<string, Set<string>>();
-
-    function extractMaskTime(assetId: string): number {
-      const parts = assetId.split(":");
-      return parseFloat(parts[parts.length - 2]) || 0;
-    }
-
-    function purgeMaskFromRegistry(assetId: string): void {
-      const entry = globalMaskRegistry.get(assetId);
-      if (!entry) return;
-      globalMaskRegistry.delete(assetId);
-      maskIdsByBaseId.get(entry.baseAssetId)?.delete(assetId);
-      nativeBodyMaskAssetsById.delete(assetId);
-    }
-
-    function touchGlobalMask(
-      assetId: string,
-      baseAssetId: string,
-      time: number,
-    ): void {
-      if (globalMaskRegistry.has(assetId)) {
-        globalMaskRegistry.delete(assetId); // bump recency
-      } else {
-        let ids = maskIdsByBaseId.get(baseAssetId);
-        if (!ids) {
-          ids = new Set();
-          maskIdsByBaseId.set(baseAssetId, ids);
-        }
-        ids.add(assetId);
-      }
-      globalMaskRegistry.set(assetId, { baseAssetId, time });
-
-      while (globalMaskRegistry.size > GLOBAL_MAX_BODY_MASKS) {
-        const oldestId = globalMaskRegistry.keys().next().value;
-        if (!oldestId) break;
-        purgeMaskFromRegistry(oldestId);
-      }
-    }
-
-    function findNewestMaskForClip(baseAssetId: string): string | null {
-      const ids = maskIdsByBaseId.get(baseAssetId);
-      if (!ids || ids.size === 0) return null;
-      let newestId: string | null = null;
-      let newestTime = -Infinity;
-      for (const id of ids) {
-        const entry = globalMaskRegistry.get(id);
-        if (entry && entry.time > newestTime) {
-          newestTime = entry.time;
-          newestId = id;
-        }
-      }
-      return newestId;
-    }
-
-    const ensureNativeBodyMaskAssetRegistered = async (
-      baseAssetId: string,
-      asset: NativeRasterLayerSnapshot & {
-        rgba: Uint8ClampedArray | number[];
-      },
-      force = false,
-    ): Promise<void> => {
-      if (!force && globalMaskRegistry.has(asset.assetId)) {
-        touchGlobalMask(
-          asset.assetId,
-          baseAssetId,
-          extractMaskTime(asset.assetId),
-        );
-        return;
-      }
-
-      try {
-        await registerNativeRasterAsset(asset);
-        // Discard massive 3.6MB raw rgba array; keep only ~120-byte metadata
-        nativeBodyMaskAssetsById.set(asset.assetId, {
-          ...asset,
-          rgba: undefined,
-        });
-        touchGlobalMask(
-          asset.assetId,
-          baseAssetId,
-          extractMaskTime(asset.assetId),
-        );
-      } catch (err) {
-        purgeMaskFromRegistry(asset.assetId);
-        throw err;
-      }
-    };
-
-    /**
-     * Promote completed WebView segmentation results into immutable native
-     * mask assets. Segmentation remains demand-driven and in-flight work is
-     * deduplicated, so a missing mask never blocks or thrashes the preview.
-     */
-    const rasterizeNativeBodyMasks = async (
-      scene: EvaluatedScene,
-      videoElements: Map<string, HTMLVideoElement>,
-    ): Promise<NativeRasterLayerSnapshot[]> => {
-      if (!isTauriRuntime()) return [];
-      const assets: NativeRasterLayerSnapshot[] = [];
-      const mediaLayers = scene.visualLayers.filter(
-        (
-          layer,
-        ): layer is import("@/core/evaluation/types").EvaluatedMediaLayer =>
-          layer.layerType === "media",
-      );
-
-      for (const layer of mediaLayers) {
-        const bodyEffects = (layer.effects ?? []).filter((effect) => {
-          const renderer = (effect.renderer || effect.effectId)
-            .replace(/^fx-/, "")
-            .replace(/-/g, "_")
-            .toLowerCase();
-          return (
-            effect.intensity > 0.001 &&
-            [
-              "body_outline",
-              "body_glow",
-              "body_segmentation_glow",
-              "body_particles",
-              "body_cutout",
-              "subject_cutout",
-            ].includes(renderer)
-          );
-        });
-        if (bodyEffects.length === 0) continue;
-
-        let source: CanvasImageSource | null = null;
-        let matchType: "exact" | "prefix" | "standalone" | "image" | "none" =
-          "none";
-
-        if (layer.mediaType === "image") {
-          const img = getOrCreateStandaloneImage(layer.sourcePath);
-          if (img.complete && img.naturalWidth > 0) {
-            source = img;
-            matchType = "image";
-          }
-        } else {
-          source =
-            videoElements.get(`${layer.clipId}-${layer.mediaId}`) ?? null;
-          if (source) {
-            matchType = "exact";
-          } else {
-            for (const [key, el] of videoElements.entries()) {
-              if (key === layer.clipId || key.startsWith(`${layer.clipId}-`)) {
-                source = el;
-                matchType = "prefix";
-                break;
-              }
-            }
-          }
-          if (!source && layer.sourcePath) {
-            source = getOrCreateStandaloneVideo(layer.clipId, layer.sourcePath);
-            matchType = "standalone";
-          }
-        }
-
-        if (!source) {
-          traceCutoutEvent(
-            "source",
-            `No media source element found for clip '${layer.clipId}' (media: '${layer.mediaId}', type: '${layer.mediaType}')`,
-            {
-              clipId: layer.clipId,
-              mediaId: layer.mediaId,
-              mediaType: layer.mediaType,
-              availableKeys: Array.from(videoElements.keys()),
-            },
-            "warn",
-          );
-          continue;
-        }
-
-        if (source instanceof HTMLVideoElement) {
-          const targetTime = Math.max(0, layer.sourceTime);
-          if (Math.abs(source.currentTime - targetTime) > 0.04) {
-            try {
-              source.currentTime = targetTime;
-            } catch {
-              // ignore
-            }
-          }
-
-          if (source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-            source.addEventListener(
-              "seeked",
-              () => {
-                if (isActive) scheduleNextFrame();
-              },
-              { once: true },
-            );
-            traceCutoutEvent(
-              "source",
-              `Video element for '${layer.clipId}' buffering frame (readyState: ${source.readyState}); using latest confirmed mask`,
-              {
-                clipId: layer.clipId,
-                readyState: source.readyState,
-                matchType,
-              },
-            );
-            for (const effect of bodyEffects) {
-              const baseAssetId = `${layer.layerId}_${effect.effectId}`;
-              const fallbackId = findNewestMaskForClip(baseAssetId);
-              const fallbackAsset = fallbackId
-                ? nativeBodyMaskAssetsById.get(fallbackId)
-                : null;
-              if (fallbackAsset) {
-                assets.push({ ...fallbackAsset });
-              }
-            }
-            continue;
-          }
-        } else if (source instanceof HTMLImageElement) {
-          if (!source.complete || source.naturalWidth === 0) {
-            traceCutoutEvent(
-              "source",
-              `Image element for '${layer.clipId}' not loaded yet`,
-              { clipId: layer.clipId, sourcePath: layer.sourcePath },
-              "warn",
-            );
-            continue;
-          }
-        }
-
-        const videoWidth =
-          source instanceof HTMLVideoElement
-            ? source.videoWidth
-            : (source as HTMLImageElement).naturalWidth;
-        const videoHeight =
-          source instanceof HTMLVideoElement
-            ? source.videoHeight
-            : (source as HTMLImageElement).naturalHeight;
-
-        traceCutoutEvent(
-          "source",
-          `Source element ready for '${layer.clipId}' (${videoWidth}x${videoHeight}, match: ${matchType})`,
-          {
-            clipId: layer.clipId,
-            mediaId: layer.mediaId,
-            width: videoWidth,
-            height: videoHeight,
-            matchType,
-          },
-        );
-
-        const width = Math.max(1, Math.floor(videoWidth || layer.width));
-        const height = Math.max(1, Math.floor(videoHeight || layer.height));
-
-        for (const effect of bodyEffects) {
-          const renderer = (effect.renderer || effect.effectId)
-            .replace(/^fx-/, "")
-            .replace(/-/g, "_")
-            .toLowerCase();
-          const maskKey = makeBodyMaskCacheKey({
-            clipId: layer.clipId,
-            effectId: effect.effectId,
-            renderer,
-            time: layer.sourceTime,
-            width,
-            height,
-          });
-          const baseAssetId = `${layer.layerId}_${effect.effectId}`;
-          const assetId = `${baseAssetId}:${maskKey}`;
-          const cachedAsset = nativeBodyMaskAssetsById.get(assetId);
-          if (cachedAsset) {
-            traceCutoutEvent("segment", `Mask cache HIT for '${assetId}'`, {
-              assetId,
-              width: cachedAsset.width,
-              height: cachedAsset.height,
-            });
-            touchGlobalMask(assetId, baseAssetId, extractMaskTime(assetId));
-            assets.push({ ...cachedAsset, rgba: undefined });
-            continue;
-          }
-
-          let pending = nativeBodyMaskInFlight.get(assetId);
-          if (!pending) {
-            traceCutoutEvent(
-              "segment",
-              `Dispatching AI segmentation for '${assetId}' at time ${layer.sourceTime.toFixed(2)}s`,
-              {
-                assetId,
-                clipId: layer.clipId,
-                width,
-                height,
-                time: layer.sourceTime,
-              },
-            );
-            pending = segmentBodyMask(source, {
-              clipId: layer.clipId,
-              effectId: effect.effectId,
-              renderer,
-              time: layer.sourceTime,
-              width,
-              height,
-            })
-              .then(async (mask) => {
-                if (!mask) {
-                  traceCutoutEvent(
-                    "segment",
-                    `Segmentation returned null mask for '${assetId}'`,
-                    { assetId },
-                    "warn",
-                  );
-                  return null;
-                }
-                // Compute subject pixel coverage
-                let nonZeroAlpha = 0;
-                const data = mask.data;
-                const step = Math.max(4, Math.floor(data.length / 10000) * 4);
-                let sampled = 0;
-                for (let i = 3; i < data.length; i += step) {
-                  sampled++;
-                  if (data[i] > 32) nonZeroAlpha++;
-                }
-                const coveragePercent =
-                  sampled > 0
-                    ? ((nonZeroAlpha / sampled) * 100).toFixed(1)
-                    : "0.0";
-                traceCutoutEvent(
-                  "segment",
-                  `Segmentation completed: ${mask.width}x${mask.height} (coverage: ${coveragePercent}%)`,
-                  {
-                    assetId,
-                    width: mask.width,
-                    height: mask.height,
-                    coveragePercent: Number(coveragePercent),
-                  },
-                );
-
-                const nativeAsset: NativeRasterLayerSnapshot & {
-                  rgba: Uint8ClampedArray | number[];
-                } = {
-                  assetId,
-                  rgba: mask.data,
-                  width: mask.width,
-                  height: mask.height,
-                  x: 0,
-                  y: 0,
-                  rotation: 0,
-                  opacity: 0,
-                  zIndex: -2147483648,
-                  blendMode: "normal",
-                  isMask: true,
-                };
-                const bridgeStart = performance.now();
-                await ensureNativeBodyMaskAssetRegistered(
-                  baseAssetId,
-                  nativeAsset,
-                );
-                traceCutoutEvent(
-                  "bridge",
-                  `Registered mask asset '${assetId}' (${(nativeAsset.rgba.length / 1024).toFixed(1)} KB) in ${(performance.now() - bridgeStart).toFixed(1)}ms`,
-                  {
-                    assetId,
-                    bytes: nativeAsset.rgba.length,
-                  },
-                );
-                return nativeAsset;
-              })
-              .catch((err) => {
-                traceCutoutEvent(
-                  "segment",
-                  `Segmentation error for '${assetId}': ${err instanceof Error ? err.message : String(err)}`,
-                  {
-                    assetId,
-                    error: String(err),
-                  },
-                  "error",
-                );
-                return null;
-              })
-              .finally(() => {
-                nativeBodyMaskInFlight.delete(assetId);
-              });
-            nativeBodyMaskInFlight.set(assetId, pending);
-            void pending.then(() => {
-              // Audit finding 3 fix: use scheduleNextFrame() instead of a raw
-              // window.requestAnimationFrame call. The raw call bypassed the
-              // frameScheduled guard (risking a concurrent render loop), skipped
-              // setting rafId (so unmount cleanup couldn't cancel it), and left
-              // frameScheduled in an inconsistent state for the rest of the loop's life.
-              if (
-                isActive &&
-                renderStateRef.current.clock.state !== "playing"
-              ) {
-                scheduleNextFrame();
-              }
-            });
-          }
-
-          // Fallback during playback or seeking: reuse newest confirmed mask for THIS clip
-          const fallbackId = findNewestMaskForClip(baseAssetId);
-          const fallbackAsset = fallbackId
-            ? nativeBodyMaskAssetsById.get(fallbackId)
-            : null;
-          if (fallbackAsset) {
-            assets.push({ ...fallbackAsset });
-          }
-        }
-      }
-      return assets;
-    };
-
-    const reRegisterTextAssetsForRequest = async (
-      request: NativeFrameRequest,
-    ): Promise<boolean> => {
-      const references = request.project.rasterLayers ?? [];
-      if (references.length === 0) return false;
-      const bridgeReferences = references.filter(
-        (reference) =>
-          reference.isText ||
-          reference.assetId.startsWith("native-text:") ||
-          reference.assetId.startsWith("native-background:") ||
-          reference.assetId.startsWith("native-image:") ||
-          reference.assetId.startsWith("native-sticker:") ||
-          reference.assetId.startsWith("native-drawing:") ||
-          reference.assetId.startsWith("native-smart-overlay:"),
-      );
-      if (bridgeReferences.length === 0) return false;
-      return nativeRasterBridge.reregister(bridgeReferences);
-    };
-
-    const ensureNativeRequestFonts = async (
-      request: NativeFrameRequest,
-    ): Promise<void> => {
-      const fontIds = (request.project.textLayers ?? []).map(
-        (layer) => layer.fontId,
-      );
-      if (fontIds.length === 0) return;
-      try {
-        await ensureNativeFontsRegistered(fontIds);
-      } catch (error) {
-        console.error("[native-preview] font-registration-failed", {
-          fontIds,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        throw error;
-      }
-    };
+    const reRegisterTextAssetsForRequest = (request: NativeFrameRequest) =>
+      reRegisterNativeBridgeAssets(request, nativeRasterBridge);
 
     const nativePreviewScheduler = new NativePreviewFrameScheduler({
       maxCacheEntries: 12,
@@ -3019,438 +1686,19 @@ export const NativeProgramPreview: React.FC = () => {
      * that path several seconds before a text boundary so it never competes
      * with the first visible text frame.
      */
-    const prefetchUpcomingNativeText = (currentFrame: number): void => {
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project || !isTauriRuntime()) {
-        return;
-      }
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const currentTime = getFrameStartTime(
-        currentFrame / frameRate,
-        frameRate,
-      );
-      const durationFrames = Math.max(
-        1,
-        Math.ceil(state.clock.duration * frameRate),
-      );
-      const horizonTime = currentTime + 8;
-      const assetMap = new Map(state.mediaAssets.map((a) => [a.id, a]));
-      const isRasterClip = (clip: (typeof state.clips)[number]) => {
-        if (
-          clip.kind === "text" ||
-          clip.kind === "text-template" ||
-          clip.kind === "image" ||
-          clip.kind === "sticker" ||
-          clip.kind === "drawing"
-        )
-          return true;
-        const asset = assetMap.get(clip.mediaId);
-        return (
-          asset?.type === "image" ||
-          (clip.mediaId && clip.mediaId.startsWith("sticker-"))
-        );
-      };
-      const upcomingRasterClip = state.clips
-        .filter(
-          (clip) =>
-            isRasterClip(clip) &&
-            clip.startTime + clip.duration > currentTime &&
-            clip.startTime <= horizonTime,
-        )
-        .sort((left, right) => left.startTime - right.startTime)[0];
-      if (!upcomingRasterClip) return;
-
-      const targetFrame = Math.min(
-        durationFrames - 1,
-        Math.max(
-          currentFrame,
-          Math.ceil(upcomingRasterClip.startTime * frameRate),
-        ),
-      );
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      const key = `${revision}:${targetFrame}`;
-      if (
-        nativeTextPrefetchCompleted.has(key) ||
-        nativeTextPrefetchInFlight.has(key)
-      ) {
-        return;
-      }
-      const previousFailureAt = nativeTextPrefetchFailedAt.get(key) ?? 0;
-      if (performance.now() - previousFailureAt < 1000) return;
-
-      const task = (async () => {
-        const time = getFrameStartTime(targetFrame / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        const textLayers = scene.visualLayers.filter(
-          (layer) => layer.layerType === "text",
-        );
-        const imageLayers = scene.visualLayers.filter(
-          (layer) =>
-            layer.layerType === "media" &&
-            layer.mediaType === "image" &&
-            layer.stickerFormat !== "gif" &&
-            layer.stickerFormat !== "lottie",
-        );
-        const stickerLayers = scene.visualLayers.filter(
-          (layer) =>
-            layer.layerType === "media" &&
-            layer.clipKind === "sticker" &&
-            layer.stickerFormat === "lottie",
-        );
-        if (
-          textLayers.length === 0 &&
-          imageLayers.length === 0 &&
-          stickerLayers.length === 0
-        )
-          return;
-
-        await Promise.all([
-          textLayers.length > 0
-            ? nativeRasterBridge.prewarmTextAssets(scene, "text-prefetch")
-            : Promise.resolve(),
-          textLayers.length > 0
-            ? ensureNativeFontsRegistered(
-                textLayers.map((layer) => layer.fontFamily),
-              )
-            : Promise.resolve(),
-          imageLayers.length > 0
-            ? nativeRasterBridge.prewarmImageAssets(scene)
-            : Promise.resolve(),
-          stickerLayers.length > 0
-            ? nativeRasterBridge.prewarmStickerAssets(scene, "sticker-prefetch")
-            : Promise.resolve(),
-        ]);
-
-        const current = renderStateRef.current;
-        if (
-          !isActive ||
-          current.project?.id !== project.id ||
-          current.epoch !== state.epoch
-        ) {
-          return;
-        }
-        nativeTextPrefetchCompleted.add(key);
-        while (nativeTextPrefetchCompleted.size > 128) {
-          const oldestKey = nativeTextPrefetchCompleted.values().next().value;
-          if (oldestKey === undefined) break;
-          nativeTextPrefetchCompleted.delete(oldestKey);
-        }
-        nativeTextPrefetchFailedAt.delete(key);
-      })()
-        .catch((error) => {
-          nativeTextPrefetchFailedAt.set(key, performance.now());
-          console.error("[native-preview] text-prefetch-failed", {
-            frameIndex: targetFrame,
-            revision,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        })
-        .finally(() => {
-          nativeTextPrefetchInFlight.delete(key);
-        });
-
-      nativeTextPrefetchInFlight.set(key, task);
-    };
-
-    /**
-     * Cross-clip lookahead pre-seeding:
-     * When active playback approaches an upcoming video clip boundary (within 1.5 seconds),
-     * evaluate the upcoming clip's initial frame and submit a low-priority background
-     * prefetch via queueNativeFrame. This warms the stream decoder actor, primes its forward
-     * cache, and deposits the opening frame into NativePreviewFrameQueue so crossing the
-     * clip transition hits the cache at ~100% instead of dropping to 0%.
-     */
-    const prefetchUpcomingNativeVideo = (currentFrame: number): void => {
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project || !isTauriRuntime() || state.clock.state !== "playing") {
-        return;
-      }
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const currentTime = getFrameStartTime(
-        currentFrame / frameRate,
-        frameRate,
-      );
-      const horizonTime = currentTime + 1.5;
-      const assetMap = new Map(state.mediaAssets.map((a) => [a.id, a]));
-      const isVideoClip = (clip: (typeof state.clips)[number]) => {
-        if (clip.kind === "video") return true;
-        const asset = assetMap.get(clip.mediaId);
-        return asset?.type === "video";
-      };
-
-      const upcomingVideoClip = state.clips
-        .filter(
-          (clip) =>
-            isVideoClip(clip) &&
-            clip.startTime > currentTime &&
-            clip.startTime <= horizonTime,
-        )
-        .sort((left, right) => left.startTime - right.startTime)[0];
-
-      if (!upcomingVideoClip) return;
-
-      const targetFrame = Math.ceil(upcomingVideoClip.startTime * frameRate);
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      const baseKey = `${revision}:video:${upcomingVideoClip.id}:${targetFrame}`;
-      let key = baseKey;
-
-      const task = (async () => {
-        const time = getFrameStartTime(targetFrame / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-
-        const hasVideo = scene.visualLayers.some(
-          (layer) => layer.layerType === "media",
-        );
-        if (!hasVideo) return;
-
-        const baseRenderTarget = getNativeRenderTarget(state, false);
-        const testEffectOverlay =
-          typeof window !== "undefined" &&
-          (window as any).__CLYPRA_ENABLE_TEST_EFFECT_OVERLAY__
-            ? [
-                buildTestEffectLayer(
-                  targetFrame,
-                  frameRate,
-                  (window as any).__CLYPRA_TEST_EFFECT_FIXTURE_PATH__,
-                ),
-              ]
-            : undefined;
-        const prefetchRequest = buildNativeFrameRequest(
-          scene,
-          revision,
-          targetFrame,
-          frameRate,
-          baseRenderTarget.width,
-          baseRenderTarget.height,
-          [],
-          {
-            mode: "prefetch",
-            generation: visibleRequestGeneration,
-            ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
-          },
-        );
-
-        if (
-          !prefetchRequest ||
-          prefetchRequest.project.videoLayers.length === 0
-        ) {
-          return;
-        }
-
-        key = `${baseKey}:${getNativeFrameRequestKey(prefetchRequest)}`;
-        if (
-          nativeVideoPrefetchCompleted.has(key) ||
-          nativeVideoPrefetchInFlight.has(key)
-        ) {
-          return;
-        }
-        const previousFailureAt = nativeVideoPrefetchFailedAt.get(key) ?? 0;
-        if (performance.now() - previousFailureAt < 1000) return;
-
-        await queueNativeFrame(prefetchRequest);
-
-        const current = renderStateRef.current;
-        if (
-          !isActive ||
-          current.project?.id !== project.id ||
-          current.epoch !== state.epoch
-        ) {
-          return;
-        }
-        nativeVideoPrefetchCompleted.add(key);
-        while (nativeVideoPrefetchCompleted.size > 64) {
-          const oldestKey = nativeVideoPrefetchCompleted.values().next().value;
-          if (oldestKey === undefined) break;
-          nativeVideoPrefetchCompleted.delete(oldestKey);
-        }
-        nativeVideoPrefetchFailedAt.delete(key);
-      })()
-        .catch((error) => {
-          nativeVideoPrefetchFailedAt.set(key, performance.now());
-          console.warn("[native-preview] video-prefetch-failed", {
-            frameIndex: targetFrame,
-            clipId: upcomingVideoClip.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        })
-        .finally(() => {
-          nativeVideoPrefetchInFlight.delete(key);
-        });
-
-      nativeVideoPrefetchInFlight.set(key, task);
-    };
-
-    // Matches PrefetchPolicy::playback_window=200ms at 30fps.
-    const LOOKAHEAD_PRIME_FRAMES = 6;
-    // Keep the frontend primer from fan-out submitting excessive decode
-    // requests at once. Priming 6 frames ensures full initial lookahead depth.
-    const MAX_CONCURRENT_LOOKAHEAD_PRIME_REQUESTS = 6;
-
-    /**
-     * Cold-start lookahead primer (Bug 13 fix).
-     *
-     * Fires queueNativeFrame for `frameCount` frames starting at `currentFrame`
-     * while the clock is still paused so the Rust WorkPlanner has decoded frames
-     * ready before the first play demand arrives.
-     *
-     * MUST live inside the useEffect closure to share closure-local variables:
-     * nativePlaybackRenderSnapshotKey, nativeVideoPrefetchCompleted,
-     * nativeVideoPrefetchInFlight, nativeVideoPrefetchFailedAt, visibleRequestGeneration.
-     */
-    const primeNativeLookahead = (
-      currentFrame: number,
-      frameCount: number,
-      primeTriggeredBy: string,
-    ): void => {
-      if (!isTauriRuntime() || !isActive) return;
-      if (nativePlaybackRenderSnapshotKey === "") return;
-      const state = renderStateRef.current;
-      const project = state.project;
-      if (!project) return;
-
-      const frameRate = Math.max(1, project.frameRate ?? 30);
-      const revision = `${project.id ?? "unknown-project"}:${state.epoch}`;
-      let queuedCount = 0;
-
-      const boundedFrameCount = Math.min(
-        frameCount,
-        MAX_CONCURRENT_LOOKAHEAD_PRIME_REQUESTS,
-      );
-      for (let i = 0; i < boundedFrameCount; i++) {
-        const frameIdx = currentFrame + i;
-        const time = getFrameStartTime(frameIdx / frameRate, frameRate);
-        const scene = evaluateTimelineSceneCached(
-          time,
-          state.clips,
-          state.tracks,
-          state.mediaAssets,
-          project,
-          state.epoch,
-          state.transitions,
-          state.sceneVersions,
-        );
-        const hasVideo = scene.visualLayers.some(
-          (layer) => layer.layerType === "media",
-        );
-        if (!hasVideo) continue;
-
-        const baseRenderTarget = getNativeRenderTarget(state, false);
-        const primePrefetchRequest = buildNativeFrameRequest(
-          scene,
-          revision,
-          frameIdx,
-          frameRate,
-          baseRenderTarget.width,
-          baseRenderTarget.height,
-          [],
-          { mode: "prefetch", generation: visibleRequestGeneration },
-        );
-        if (
-          !primePrefetchRequest ||
-          primePrefetchRequest.project.videoLayers.length === 0
-        ) {
-          continue;
-        }
-
-        const cacheKey = `${revision}:video:prime:${frameIdx}:${getNativeFrameRequestKey(primePrefetchRequest)}`;
-        if (
-          nativeVideoPrefetchCompleted.has(cacheKey) ||
-          nativeVideoPrefetchInFlight.has(cacheKey)
-        ) {
-          continue;
-        }
-
-        const task = queueNativeFrame(primePrefetchRequest)
-          .then(() => {
-            const current = renderStateRef.current;
-            if (
-              !isActive ||
-              current.project?.id !== project.id ||
-              current.epoch !== state.epoch
-            ) {
-              return;
-            }
-            nativeVideoPrefetchCompleted.add(cacheKey);
-            while (nativeVideoPrefetchCompleted.size > 64) {
-              const oldest = nativeVideoPrefetchCompleted.values().next().value;
-              if (oldest === undefined) break;
-              nativeVideoPrefetchCompleted.delete(oldest);
-            }
-            nativeVideoPrefetchFailedAt.delete(cacheKey);
-          })
-          .catch((error) => {
-            nativeVideoPrefetchFailedAt.set(cacheKey, performance.now());
-            console.warn("[native-preview] lookahead-prime-failed", {
-              frameIndex: frameIdx,
-              primeTriggeredBy,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          })
-          .finally(() => {
-            nativeVideoPrefetchInFlight.delete(cacheKey);
-          });
-        nativeVideoPrefetchInFlight.set(cacheKey, task);
-        queuedCount++;
-      }
-
-      if (queuedCount > 0) {
-        try {
-          perfLogService.enqueue({
-            kind: "playback-trace",
-            sessionId: perfLogService.getSessionId() ?? "unknown",
-            timestampEpochMs: Date.now(),
-            payload: {
-              event: "lookahead-prime",
-              frameIndex: currentFrame,
-              frameCount: boundedFrameCount,
-              primeTriggeredBy,
-            },
-          });
-        } catch {
-          // Telemetry must never throw
-        }
-      }
-    };
-
-    // Never start text/video prefetch preparation in the same turn as the first play intent.
-    // Give the first native frame and audio clock a head start, then warm upcoming
-    // boundaries from an idle timer.
-    const scheduleUpcomingNativeTextPrefetch = (): void => {
-      if (nativeTextPrefetchTimer !== null) return;
-      nativeTextPrefetchTimer = window.setTimeout(() => {
-        nativeTextPrefetchTimer = null;
-        const current = renderStateRef.current;
-        if (!current.project) return;
-        const currentFrame = getFrameIndexAtTime(
-          current.clock.time,
-          current.clock.frameRate,
-        );
-        prefetchUpcomingNativeText(currentFrame);
-        prefetchUpcomingNativeVideo(currentFrame);
-      }, 100);
-    };
+    const {
+      primeNativeLookahead,
+      scheduleUpcomingNativeTextPrefetch,
+      clearScheduledPrefetch,
+    } = createProgramLookaheadPrefetch({
+      isActive: () => isActive,
+      getRenderState: () => renderStateRef.current,
+      getNativeRenderTarget,
+      nativeRasterBridge,
+      prefetchState: nativePrefetchStateRef.current,
+      getNativePlaybackRenderSnapshotKey: () => nativePlaybackRenderSnapshotKey,
+      getVisibleRequestGeneration: () => visibleRequestGeneration,
+    });
 
     const scheduleNextFrame = () => {
       if (!isActive || frameScheduled) return;
@@ -3463,7 +1711,7 @@ export const NativeProgramPreview: React.FC = () => {
     wakeNativeRenderLoopRef.current = scheduleNextFrame;
     // Publish to the module-level registry so external callers (TopBar, modals)
     // can force a canvas repaint after hiding the native surface.
-    _globalPreviewWakeFn = scheduleNextFrame;
+    registerGlobalPreviewWakeFn(scheduleNextFrame);
     // Register with previewRepaintCoordinator so external callers (TopBar, modals, overlays)
     // can force a canvas repaint after hiding the native surface.
     const unregisterRepaintHandler = registerPreviewRepaintHandler(() => {
@@ -4035,8 +2283,10 @@ export const NativeProgramPreview: React.FC = () => {
             ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
           },
         );
-        const { compareWipeEnabled: wipeActive, compareWipePosition: wipeRatio } =
-          useUIStore.getState();
+        const {
+          compareWipeEnabled: wipeActive,
+          compareWipePosition: wipeRatio,
+        } = useUIStore.getState();
         const nativeRequest =
           rawNativeRequest && wipeActive
             ? { ...rawNativeRequest, compareWipeX: wipeRatio }
@@ -4377,7 +2627,10 @@ export const NativeProgramPreview: React.FC = () => {
               ? (qualification.runId ?? undefined)
               : undefined,
           scenario: telemetryScenario as
-            "playback" | "seek" | "paused-interaction" | "qualification",
+            | "playback"
+            | "seek"
+            | "paused-interaction"
+            | "qualification",
           runtimeEnvironment: import.meta.env.DEV
             ? ("development" as const)
             : ("production" as const),
@@ -4442,11 +2695,15 @@ export const NativeProgramPreview: React.FC = () => {
             surface: {
               width: canvasWidth,
               height: canvasHeight,
-              dpr:
-                typeof window !== "undefined" ? window.devicePixelRatio : 1,
+              dpr: typeof window !== "undefined" ? window.devicePixelRatio : 1,
             },
             pipeline: nativeDirectSurfacePath
-              ? ["hardware_decode", "native_import", "wgpu_compositor", "native_presenter"]
+              ? [
+                  "hardware_decode",
+                  "native_import",
+                  "wgpu_compositor",
+                  "native_presenter",
+                ]
               : ["cpu_download", "ipc_bridge", "dom_canvas"],
             fpsTarget: frameRate,
             streamKeys,
@@ -5080,60 +3337,10 @@ export const NativeProgramPreview: React.FC = () => {
                     });
                     const timings = presentation.timings;
                     if (timings && timings.totalUs >= 16_667) {
-                      // tracePlayback("native-present-stages", {
-                      //   projectId: state.project?.id ?? null,
-                      //   sessionId: capturedSession.sessionId,
-                      //   frameIndex: requestToPresent.frameTime.frameIndex,
-                      //   totalMs: Number((timings.totalUs / 1000).toFixed(2)),
-                      //   decodeMs: Number((timings.decodeUs / 1000).toFixed(2)),
-                      //   decoderWaitMs: Number(
-                      //     (timings.decoderMutexWaitUs / 1000).toFixed(2),
-                      //   ),
-                      //   conversionUploadMs: Number(
-                      //     (timings.conversionUploadUs / 1000).toFixed(2),
-                      //   ),
-                      //   composeMs: Number(
-                      //     (timings.composeUs / 1000).toFixed(2),
-                      //   ),
-                      //   surfaceAcquireMs: Number(
-                      //     (timings.surfaceAcquireUs / 1000).toFixed(2),
-                      //   ),
-                      //   submitPresentMs: Number(
-                      //     (timings.submitPresentUs / 1000).toFixed(2),
-                      //   ),
-                      //   queueHit: timings.queueHit,
-                      // });
                     }
                     if (tracePresentation) {
-                      // tracePlayback("native-present-result", {
-                      //   projectId: state.project?.id ?? null,
-                      //   sessionId: capturedSession.sessionId,
-                      //   frameIndex: requestToPresent.frameTime.frameIndex,
-                      //   requestKey,
-                      //   playbackState,
-                      //   presented: presentation.presented,
-                      //   dropped: presentation.dropped,
-                      //   stale: presentation.stale,
-                      //   frameAgeTicks: presentation.frameAgeTicks,
-                      //   audioPositionTicks: presentation.audioPositionTicks,
-                      // });
                     }
                     if (!presentation.presented) {
-                      // tracePlayback(
-                      //   presentation.stale
-                      //     ? "native-frame-stale"
-                      //     : "native-frame-dropped",
-                      //   {
-                      //     projectId: state.project?.id ?? null,
-                      //     sessionId: capturedSession.sessionId,
-                      //     frameIndex: requestToPresent.frameTime.frameIndex,
-                      //     playbackState,
-                      //     dropped: presentation.dropped,
-                      //     stale: presentation.stale,
-                      //     frameAgeTicks: presentation.frameAgeTicks,
-                      //     audioPositionTicks: presentation.audioPositionTicks,
-                      //   },
-                      // );
                       const droppedTextLayers =
                         requestToPresent.project.textLayers ?? [];
                       const droppedTextSignature = droppedTextLayers
@@ -6208,17 +4415,12 @@ export const NativeProgramPreview: React.FC = () => {
       playbackPushBridge?.stop();
       if (pushBridgeReady)
         void closeNativePlaybackPushStream().catch(() => undefined);
-      if (nativeTextPrefetchTimer !== null) {
-        window.clearTimeout(nativeTextPrefetchTimer);
-        nativeTextPrefetchTimer = null;
-      }
+      clearScheduledPrefetch();
       if (wakeNativeRenderLoopRef.current === scheduleNextFrame) {
         wakeNativeRenderLoopRef.current = null;
       }
       // Clear module-level registry if this instance still owns it.
-      if (_globalPreviewWakeFn === scheduleNextFrame) {
-        _globalPreviewWakeFn = null;
-      }
+      clearGlobalPreviewWakeFnIfMatch(scheduleNextFrame);
       unregisterRepaintHandler();
       unregisterWakeHandler();
       if (rafId !== null) cancelAnimationFrame(rafId);
@@ -6233,18 +4435,7 @@ export const NativeProgramPreview: React.FC = () => {
         nativeSurfaceShown = false;
         void hideNativeSurfaceWhenIdle().catch(() => undefined);
       }
-      standaloneVideoCache.forEach((video) => {
-        try {
-          video.pause();
-          video.removeAttribute("src");
-          video.load();
-          video.remove();
-        } catch {
-          // ignore
-        }
-      });
-      standaloneVideoCache.clear();
-      standaloneImageCache.clear();
+      disposeBodyMaskPipeline();
       abandonPausedNativeDemand("superseded", false);
       unlistenStartupMilestone?.();
       unlistenPlaybackStats?.();
@@ -6302,7 +4493,7 @@ export const NativeProgramPreview: React.FC = () => {
 
   if (!project) return null;
 
-  const duration = clock.duration > 0 ? clock.duration : (project.duration || 0);
+  const duration = clock.duration > 0 ? clock.duration : project.duration || 0;
   const frameRate = project.frameRate ?? 30;
   const step = 1 / Math.max(1, frameRate);
 
@@ -6311,158 +4502,36 @@ export const NativeProgramPreview: React.FC = () => {
       data-preview-space="program"
       className="flex-1 bg-surface-workspace flex flex-col min-h-0 min-w-0 overflow-hidden border-l border-t border-border-default/60"
     >
-      <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
-        {import.meta.env.DEV && nativeSurfaceError && (
-          <div className="absolute top-3 left-3 z-40 px-2.5 py-1 rounded bg-danger/20 border border-danger/40 text-[11px] text-danger font-medium pointer-events-none">
-            Preview surface unavailable: {nativeSurfaceError}
-          </div>
-        )}
-        <div
-          ref={previewContainerCallback}
-          onPointerDownCapture={handlePreviewPointerDownCapture}
-          className={cn(
-            "w-full h-full flex items-center justify-center relative z-10 overflow-hidden",
-            isPanning && "cursor-grabbing",
-            spacePressed && !isPanning && "cursor-grab",
-          )}
-        >
-          {dimensions.width > 0 && dimensions.height > 0 ? (
-            <div
-              ref={nativeSurfaceTargetCallback}
-              data-testid="program-preview-viewport"
-              className="relative flex shrink-0 items-center justify-center overflow-visible bg-black ring-1 ring-border-default/50 shadow-2xl"
-              style={{
-                width: displayWidth,
-                height: displayHeight,
-                transform:
-                  viewport.panX !== 0 || viewport.panY !== 0
-                    ? `translate3d(${Math.round(viewport.panX)}px, ${Math.round(viewport.panY)}px, 0)`
-                    : undefined,
-              }}
-            >
-              <>
-                {previewBackgroundLayer && (
-                  <div
-                    data-testid="program-preview-background"
-                    className={cn(
-                      "absolute inset-0 z-0 pointer-events-none overflow-hidden",
-                      previewBackgroundLayer.className,
-                    )}
-                    style={previewBackgroundLayer.style}
-                  />
-                )}
-                <canvas
-                  ref={canvasRef}
-                  data-testid="program-preview-canvas"
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    width: displayWidth,
-                    height: displayHeight,
-                    imageRendering: "auto",
-                    background: "transparent",
-                  }}
-                />
-                <canvas
-                  ref={smartOverlayCanvasRef}
-                  data-testid="program-preview-smart-overlay-canvas"
-                  width={displayWidth}
-                  height={displayHeight}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    zIndex: 2,
-                    pointerEvents: "none",
-                    width: displayWidth,
-                    height: displayHeight,
-                    background: "transparent",
-                  }}
-                />
-
-                <NativeInteractionOverlay
-                  canvasWidth={canvasWidth}
-                  canvasHeight={canvasHeight}
-                  scale={scale}
-                  zoom={viewport.zoom}
-                  displayWidth={displayWidth}
-                  displayHeight={displayHeight}
-                  currentTime={clock.time}
-                  visible={clock.state !== "playing" && !isAnyModalOpen}
-                  disabled={isPanning || spacePressed}
-                />
-                {drawingMode && (
-                  <DrawingOverlay
-                    displayWidth={displayWidth}
-                    displayHeight={displayHeight}
-                  />
-                )}
-                {compareWipeEnabled && (
-                  <CompareWipeOverlay
-                    displayWidth={displayWidth}
-                    displayHeight={displayHeight}
-                  />
-                )}
-
-                <SafeOverlay
-                  visible={
-                    showSafeOverlay &&
-                    getActiveProgramPreviewPresenter() !== "native-surface"
-                  }
-                  displayWidth={displayWidth}
-                  displayHeight={displayHeight}
-                  displayOffset={{ x: offsetX, y: offsetY }}
-                />
-                {karaokeOverlayEnabled && <KaraokeCaptions />}
-                {playbackStats && clock.state === "playing" && (
-                  <div className="absolute top-3 left-3 z-30 pointer-events-none flex items-center gap-2 px-2.5 py-1 rounded-md bg-surface-floating/90 backdrop-blur-md border border-border-default text-[11px] font-mono text-text-primary shadow-lg select-none">
-                    <span className="inline-block w-2 h-2 rounded-full bg-status-success animate-pulse" />
-                    <span>{playbackStats.fps} fps</span>
-                    <span className="text-text-muted">•</span>
-                    <span>{playbackStats.avgTotalMs.toFixed(1)}ms</span>
-                    <span className="text-text-muted">•</span>
-                    <span className="text-status-success">
-                      {playbackStats.hitRatePercent.toFixed(0)}% cached
-                    </span>
-                    {playbackStats.stackedStreams > 1 && (
-                      <>
-                        <span className="text-text-muted">•</span>
-                        <span className="text-status-warning">
-                          {playbackStats.stackedStreams} streams
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </>
-            </div>
-          ) : (
-            <div className="text-text-muted">Loading preview...</div>
-          )}
-        </div>
-
-        {/* {clips.length === 0 && (
-          <div
-            className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none mx-auto"
-            style={{ width: displayWidth, height: displayHeight }}
-          >
-            <div className="text-center space-y-3">
-              <div className="text-sm font-medium text-text-muted">
-                No clips in sequence
-              </div>
-              <div className="text-xs text-text-muted/80 space-y-1 font-mono">
-                <div>
-                  {canvasWidth}×{canvasHeight} • {frameRate}fps
-                </div>
-                <div className="text-text-muted/60">Rec.709</div>
-              </div>
-            </div>
-          </div>
-        )} */}
-        <PreviewZoomMinimap
-          displayWidth={displayWidth}
-          displayHeight={displayHeight}
-        />
-      </div>
+      <NativeProgramPreviewStage
+        nativeSurfaceError={nativeSurfaceError}
+        previewContainerCallback={previewContainerCallback}
+        handlePreviewPointerDownCapture={handlePreviewPointerDownCapture}
+        isPanning={isPanning}
+        spacePressed={spacePressed}
+        dimensions={dimensions}
+        nativeSurfaceTargetCallback={nativeSurfaceTargetCallback}
+        displayWidth={displayWidth}
+        displayHeight={displayHeight}
+        panX={viewport.panX}
+        panY={viewport.panY}
+        previewBackgroundLayer={previewBackgroundLayer}
+        canvasRef={canvasRef}
+        smartOverlayCanvasRef={smartOverlayCanvasRef}
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+        scale={scale}
+        zoom={viewport.zoom}
+        currentTime={clock.time}
+        isPlaying={clock.state === "playing"}
+        isAnyModalOpen={isAnyModalOpen}
+        drawingMode={drawingMode}
+        compareWipeEnabled={compareWipeEnabled}
+        showSafeOverlay={showSafeOverlay}
+        offsetX={offsetX}
+        offsetY={offsetY}
+        karaokeOverlayEnabled={karaokeOverlayEnabled}
+        playbackStats={playbackStats}
+      />
 
       <ConnectedProgramTransport
         duration={duration}
