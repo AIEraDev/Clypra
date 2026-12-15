@@ -218,6 +218,8 @@ pub struct NativeVideoProjectFrameRequest {
     #[serde(default)]
     pub quality: QualityTier,
     #[serde(default)]
+    pub compare_wipe_x: Option<f32>,
+    #[serde(default)]
     pub mode: Option<String>,
     #[serde(default)]
     pub is_scrubbing: Option<bool>,
@@ -662,5 +664,6 @@ pub fn to_video_project_request(
         is_scrubbing: request.is_scrubbing,
         allow_keyframe_approx: request.allow_keyframe_approx,
         generation: request.generation,
+        compare_wipe_x: request.compare_wipe_x,
     })
 }
