@@ -5,6 +5,7 @@ import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { refitClipsForCanvasChange } from "@/lib/timeline/refitClips";
 import { useI18n } from "@/i18n/I18nProvider";
+import { FEATURE_FLAGS, resolveFeatureFlag } from "@/core/config/featureFlags";
 import { SettingRow } from "./SettingRow";
 import { ToggleSwitch } from "./ToggleSwitch";
 
@@ -16,12 +17,14 @@ export const EditorTab: React.FC = () => {
     previewQuality,
     proxyEditingEnabled,
     autoClearCacheOnProjectClose,
+    experimentalFlags,
     setSnapToGrid,
     setAutoSave,
     setDefaultFrameRate,
     setPreviewQuality,
     setProxyEditingEnabled,
     setAutoClearCacheOnProjectClose,
+    setExperimentalFlag,
   } = useSettingsStore();
 
   const { snapEnabled, toggleSnapEnabled } = useTimelineStore();
@@ -243,6 +246,31 @@ export const EditorTab: React.FC = () => {
               ))}
             </select>
           </SettingRow>
+        </div>
+      </section>
+
+      {/* Experimental Motion Flags (Release 7 Gate) */}
+      <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
+          {t("settings.editor.flagsTitle")}
+        </h3>
+        <div className="divide-y divide-border-subtle/50">
+          {(Object.values(FEATURE_FLAGS)).map((flag) => {
+            const enabled = resolveFeatureFlag(flag.key, experimentalFlags);
+            return (
+              <SettingRow
+                key={flag.key}
+                label={t(flag.labelKey)}
+                description={t(flag.descriptionKey)}
+              >
+                <ToggleSwitch
+                  checked={enabled}
+                  onChange={(checked) => setExperimentalFlag(flag.key, checked)}
+                  aria-label={t(flag.labelKey)}
+                />
+              </SettingRow>
+            );
+          })}
         </div>
       </section>
     </div>

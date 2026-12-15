@@ -140,6 +140,14 @@ export const useSettingsStore = create<SettingsStore>()(
       setTimelineHeight: (timelineHeight) => set({ timelineHeight }),
       transferSaveDirectory: null,
       setTransferSaveDirectory: (transferSaveDirectory) => set({ transferSaveDirectory }),
+      experimentalFlags: {},
+      setExperimentalFlag: (key, enabled) =>
+        set((state) => ({
+          experimentalFlags: {
+            ...state.experimentalFlags,
+            [key]: enabled,
+          },
+        })),
     }),
     {
       name: "clypra-settings",
