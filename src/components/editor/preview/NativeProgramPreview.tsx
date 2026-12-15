@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   drawNativeFrameToCanvas,
   resetSmoothPlaybackTracking,
@@ -34,7 +28,6 @@ import {
 } from "./programLookaheadPrefetch";
 import { useTimelineCacheStore } from "@/core/playback/timelineCacheStatus";
 import {
-  usePlaybackClock,
   usePlaybackStatus,
   usePlaybackControls,
   useTransportControls,
@@ -53,7 +46,6 @@ import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator"
 import {
   getPreviewInteractionCoordinator,
   getTransformController,
-  type DragGeometry,
 } from "@/core/interactions";
 import { useViewportState } from "@/hooks/useViewportController";
 import { useRecordingStore } from "@/store/recordingStore";
@@ -64,9 +56,7 @@ import {
   endDragPreview,
   resolveDragPreviewRenderClips,
 } from "./dragPreviewGeometry";
-import {
-  setActiveProgramPreviewPresenter,
-} from "./programPreviewPresenterState";
+import { setActiveProgramPreviewPresenter } from "./programPreviewPresenterState";
 import {
   registerPreviewRepaintHandler,
   registerPreviewWakeHandler,
@@ -81,7 +71,6 @@ import {
   applyPreviewHardwarePolicy,
   PreviewPerformancePolicyController,
 } from "./previewHardwarePolicy";
-import { cn } from "@/lib/utils";
 import { type Clip } from "@/types";
 import { formatTime } from "@/lib/utils/timeFormatting";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
@@ -111,7 +100,6 @@ import {
   updateNativePlaybackRender,
   submitNativePlaybackDemand,
   abandonNativePlaybackDemand,
-  registerNativeRasterAsset,
   renderNativeFrame,
   openNativePlaybackPushStream,
   submitNativePlaybackPushFrame,
@@ -129,34 +117,25 @@ import {
   listenForNativePlaybackDemandTerminal,
   listenForNativeMaskEviction,
   listenForNativeRasterEviction,
-  recordFrontendLaunchMilestones,
   recordColdStartSpan,
-  type RuntimeFlagProfile,
 } from "@/lib/platform/tauri";
 import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { telemetryCollector } from "@/services/telemetryCollector";
 import type { TelemetryPreviewContext } from "@/services/telemetryCollector";
 import { perfLogService } from "@/services/perfLogService";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
-import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
-import { KaraokeCaptions } from "@/components/captions/KaraokeCaptions";
 import { paintTextLayersToCanvas } from "./nativeTextPreview";
 import { useCaptionStore } from "@/store/captionStore";
-import type { EvaluatedScene } from "@/core/evaluation/types";
 import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import {
   canPresentPausedFrameOnNativeSurface,
   shouldRenderPausedCanvasDuringNativeHandover,
   shouldRetainNativeSurfaceForPausedCanvasHandover,
 } from "./pausedNativeSurfaceEligibility";
-import {
-  rasterizeNativeEditorOverlay,
-  NativeEditorOverlayManager,
-} from "./nativeEditorOverlay";
+import { NativeEditorOverlayManager } from "./nativeEditorOverlay";
 import {
   matchesPausedNativeDemand,
   PAUSED_NATIVE_DEMAND_ACK_TIMEOUT_MS,
@@ -191,16 +170,12 @@ import {
   type NativePreviewRequestSource,
 } from "./nativePreviewScheduler";
 import { PlaybackPushBridge } from "./playbackPushBridge";
-import {
-  AdaptiveReadbackPolicy,
-  defaultEmbeddedReadbackLimit,
-} from "./adaptiveReadbackPolicy";
+import { AdaptiveReadbackPolicy } from "./adaptiveReadbackPolicy";
 import { previewQualificationController } from "@/core/playback/previewPerformanceContract";
 import {
   NativeSurfaceOutput,
   WebViewCanvasOutput,
 } from "@/core/playback/previewOutputAdapters";
-import { ensureNativeFontsRegistered } from "@/core/fonts/nativeFontRegistry";
 import {
   decideNativeScrubDemandDispatch,
   type NativeScrubDemandPacingState,
@@ -221,7 +196,6 @@ import {
   NATIVE_PREVIEW_ONLY,
   createNativePlaybackFrameDemand,
   type NativeFrameRequest,
-  type NativeRasterLayerSnapshot,
   type NativeSurfacePresentation,
 } from "@/lib/platform/nativeCore";
 import {
@@ -240,7 +214,6 @@ let hasRecordedFirstFrameReceived = false;
 export const NativeProgramPreview: React.FC = () => {
   const { t } = useI18n();
   const drawingMode = useUIStore((s) => s.drawingMode);
-  const toggleDrawingMode = useUIStore((s) => s.toggleDrawingMode);
   const compareWipeEnabled = useUIStore((s) => s.compareWipeEnabled);
   const compareWipePosition = useUIStore((s) => s.compareWipePosition);
   const karaokeOverlayEnabled = useCaptionStore((s) => s.karaokeOverlayEnabled);
@@ -331,7 +304,9 @@ export const NativeProgramPreview: React.FC = () => {
     void listenForNativeDiagnostics((diagnostic) => {
       if (diagnostic.marker === "perf-phase") {
         setNativePerfPhaseId(
-          diagnostic.phaseEvent === "start" ? diagnostic.phaseId ?? null : null,
+          diagnostic.phaseEvent === "start"
+            ? (diagnostic.phaseId ?? null)
+            : null,
         );
       }
     }).then((cleanup) => {
@@ -373,8 +348,7 @@ export const NativeProgramPreview: React.FC = () => {
   const [showSafeOverlay, setShowSafeOverlay] = useState(false);
   const nativeOnlyBlockersKeyRef = useRef("");
 
-  const anyPreviewMenuOpen =
-    aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
+  const anyPreviewMenuOpen = aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
 
   const pausedOverlayStateRef = useRef({
     hasSelectedClip: false,
@@ -468,7 +442,9 @@ export const NativeProgramPreview: React.FC = () => {
           canvasEl.width !== nativeDisplayedFrameRef.current.width ||
           canvasEl.height !== nativeDisplayedFrameRef.current.height)
       ) {
-        if (drawNativeFrameToCanvas(canvasEl, nativeDisplayedFrameRef.current)) {
+        if (
+          drawNativeFrameToCanvas(canvasEl, nativeDisplayedFrameRef.current)
+        ) {
           lastPaintedFrameRef.current = nativeDisplayedFrameRef.current;
         }
       }
@@ -898,7 +874,10 @@ export const NativeProgramPreview: React.FC = () => {
     const nativeRasterBridge = sessionNativeRasterBridge;
     if (isTauriRuntime()) {
       void listenForNativePlaybackProgress(({ frameIndex }) => {
-        nativePlaybackWatchdog.recordPresentation(frameIndex, performance.now());
+        nativePlaybackWatchdog.recordPresentation(
+          frameIndex,
+          performance.now(),
+        );
         nativeSurfaceShown = true;
       }).then((fn) => {
         if (!isActive) fn();
@@ -915,9 +894,13 @@ export const NativeProgramPreview: React.FC = () => {
           activeTransportAuthority?.pause();
         }
         if (clock.state === "playing") {
-          import("@tauri-apps/api/core").then(({ invoke }) => {
-            void invoke("notify_perf_driver_transport_state", { state: clock.state });
-          }).catch(() => {});
+          import("@tauri-apps/api/core")
+            .then(({ invoke }) => {
+              void invoke("notify_perf_driver_transport_state", {
+                state: clock.state,
+              });
+            })
+            .catch(() => {});
         }
         void emitNativeDiagnostic({
           marker: "perf-driver-transport-received",
@@ -929,7 +912,8 @@ export const NativeProgramPreview: React.FC = () => {
           playbackTimeSeconds: clock.time,
           playbackDurationSeconds: clock.duration,
           transportTimeSeconds: activeTransportAuthority?.getTime() ?? null,
-          transportDurationSeconds: activeTransportAuthority?.getDuration() ?? null,
+          transportDurationSeconds:
+            activeTransportAuthority?.getDuration() ?? null,
         });
       }).then((fn) => {
         if (!isActive) fn();
@@ -960,12 +944,6 @@ export const NativeProgramPreview: React.FC = () => {
       });
     }
     const nativeEditorOverlayManager = new NativeEditorOverlayManager();
-    // tracePlayback("playback-loop-start", {
-    //   projectId: project.id,
-    //   sessionId: capturedSession.sessionId,
-    //   surfaceReady: nativeSurfaceReadyRef.current,
-    //   surfaceError: nativeSurfaceErrorRef.current,
-    // });
     const nativeFrontendPerfSpans = new Map<string, NativePerfSpan>();
     let nativeDemandSequence = 0;
     let lastNativeFrameRequest: NativeFrameRequest | null = null;
@@ -1718,8 +1696,7 @@ export const NativeProgramPreview: React.FC = () => {
       getNativeRenderTarget,
       nativeRasterBridge,
       prefetchState: nativePrefetchStateRef.current,
-      getNativePlaybackRenderSnapshotKey: () =>
-        nativePlaybackRenderSnapshotKey,
+      getNativePlaybackRenderSnapshotKey: () => nativePlaybackRenderSnapshotKey,
       getVisibleRequestGeneration: () => visibleRequestGeneration,
     });
 
@@ -2306,8 +2283,10 @@ export const NativeProgramPreview: React.FC = () => {
             ...(testEffectOverlay ? { effectLayers: testEffectOverlay } : {}),
           },
         );
-        const { compareWipeEnabled: wipeActive, compareWipePosition: wipeRatio } =
-          useUIStore.getState();
+        const {
+          compareWipeEnabled: wipeActive,
+          compareWipePosition: wipeRatio,
+        } = useUIStore.getState();
         const nativeRequest =
           rawNativeRequest && wipeActive
             ? { ...rawNativeRequest, compareWipeX: wipeRatio }
@@ -2648,7 +2627,10 @@ export const NativeProgramPreview: React.FC = () => {
               ? (qualification.runId ?? undefined)
               : undefined,
           scenario: telemetryScenario as
-            "playback" | "seek" | "paused-interaction" | "qualification",
+            | "playback"
+            | "seek"
+            | "paused-interaction"
+            | "qualification",
           runtimeEnvironment: import.meta.env.DEV
             ? ("development" as const)
             : ("production" as const),
@@ -2713,11 +2695,15 @@ export const NativeProgramPreview: React.FC = () => {
             surface: {
               width: canvasWidth,
               height: canvasHeight,
-              dpr:
-                typeof window !== "undefined" ? window.devicePixelRatio : 1,
+              dpr: typeof window !== "undefined" ? window.devicePixelRatio : 1,
             },
             pipeline: nativeDirectSurfacePath
-              ? ["hardware_decode", "native_import", "wgpu_compositor", "native_presenter"]
+              ? [
+                  "hardware_decode",
+                  "native_import",
+                  "wgpu_compositor",
+                  "native_presenter",
+                ]
               : ["cpu_download", "ipc_bridge", "dom_canvas"],
             fpsTarget: frameRate,
             streamKeys,
@@ -3351,60 +3337,10 @@ export const NativeProgramPreview: React.FC = () => {
                     });
                     const timings = presentation.timings;
                     if (timings && timings.totalUs >= 16_667) {
-                      // tracePlayback("native-present-stages", {
-                      //   projectId: state.project?.id ?? null,
-                      //   sessionId: capturedSession.sessionId,
-                      //   frameIndex: requestToPresent.frameTime.frameIndex,
-                      //   totalMs: Number((timings.totalUs / 1000).toFixed(2)),
-                      //   decodeMs: Number((timings.decodeUs / 1000).toFixed(2)),
-                      //   decoderWaitMs: Number(
-                      //     (timings.decoderMutexWaitUs / 1000).toFixed(2),
-                      //   ),
-                      //   conversionUploadMs: Number(
-                      //     (timings.conversionUploadUs / 1000).toFixed(2),
-                      //   ),
-                      //   composeMs: Number(
-                      //     (timings.composeUs / 1000).toFixed(2),
-                      //   ),
-                      //   surfaceAcquireMs: Number(
-                      //     (timings.surfaceAcquireUs / 1000).toFixed(2),
-                      //   ),
-                      //   submitPresentMs: Number(
-                      //     (timings.submitPresentUs / 1000).toFixed(2),
-                      //   ),
-                      //   queueHit: timings.queueHit,
-                      // });
                     }
                     if (tracePresentation) {
-                      // tracePlayback("native-present-result", {
-                      //   projectId: state.project?.id ?? null,
-                      //   sessionId: capturedSession.sessionId,
-                      //   frameIndex: requestToPresent.frameTime.frameIndex,
-                      //   requestKey,
-                      //   playbackState,
-                      //   presented: presentation.presented,
-                      //   dropped: presentation.dropped,
-                      //   stale: presentation.stale,
-                      //   frameAgeTicks: presentation.frameAgeTicks,
-                      //   audioPositionTicks: presentation.audioPositionTicks,
-                      // });
                     }
                     if (!presentation.presented) {
-                      // tracePlayback(
-                      //   presentation.stale
-                      //     ? "native-frame-stale"
-                      //     : "native-frame-dropped",
-                      //   {
-                      //     projectId: state.project?.id ?? null,
-                      //     sessionId: capturedSession.sessionId,
-                      //     frameIndex: requestToPresent.frameTime.frameIndex,
-                      //     playbackState,
-                      //     dropped: presentation.dropped,
-                      //     stale: presentation.stale,
-                      //     frameAgeTicks: presentation.frameAgeTicks,
-                      //     audioPositionTicks: presentation.audioPositionTicks,
-                      //   },
-                      // );
                       const droppedTextLayers =
                         requestToPresent.project.textLayers ?? [];
                       const droppedTextSignature = droppedTextLayers
@@ -4557,7 +4493,7 @@ export const NativeProgramPreview: React.FC = () => {
 
   if (!project) return null;
 
-  const duration = clock.duration > 0 ? clock.duration : (project.duration || 0);
+  const duration = clock.duration > 0 ? clock.duration : project.duration || 0;
   const frameRate = project.frameRate ?? 30;
   const step = 1 / Math.max(1, frameRate);
 
