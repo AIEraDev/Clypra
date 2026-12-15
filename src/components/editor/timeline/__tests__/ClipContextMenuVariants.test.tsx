@@ -103,7 +103,6 @@ describe("ClipContextMenu Variant Filtering & Selection Awareness", () => {
     // Single-clip actions should be present
     expect(screen.getByText("Trim Start to Playhead")).toBeInTheDocument();
     expect(screen.getByText("Trim End to Playhead")).toBeInTheDocument();
-    expect(screen.getByText("Inspect Properties")).toBeInTheDocument();
     // Swap requires exactly 2 clips, so it should not be visible when 1 clip is selected
     expect(screen.queryByText("Swap Clips")).not.toBeInTheDocument();
   });

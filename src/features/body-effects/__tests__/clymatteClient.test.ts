@@ -156,20 +156,8 @@ describe("clymatteClient and Store", () => {
     expect(useClymatteStore.getState().bakedClips["clip-1"]).toBe(true);
   });
 
-  it("has clip.bakeSubjectMask registered in clipCommands with correct visibility", () => {
+  it("keeps clip.bakeSubjectMask removed from clipCommands", () => {
     const cmd = clipCommands.find((c) => c.id === "clip.bakeSubjectMask");
-    expect(cmd).toBeDefined();
-    expect(cmd?.label).toBe("Bake Subject Mask (Render in Place)");
-    expect(cmd?.group).toBe("media");
-
-    const dummyContext: any = {
-      selectedClipIds: ["c1"],
-      clickedClipId: "c1",
-      clips: [{ id: "c1", mediaId: "m1", kind: "video", duration: 5 }],
-      tracks: [{ id: "t1" }],
-    };
-
-    expect(cmd?.isVisible(dummyContext)).toBe(true);
-    expect(cmd?.isEnabled(dummyContext)).toBe(true);
+    expect(cmd).toBeUndefined();
   });
 });

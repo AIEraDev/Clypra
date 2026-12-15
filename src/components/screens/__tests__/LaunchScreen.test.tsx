@@ -109,7 +109,7 @@ describe("LaunchScreen — Redesigned Experience", () => {
     });
   });
 
-  it("renders the header brand, version, and search input", () => {
+  it("renders the header brand and search input", () => {
     render(
       <LaunchScreen
         onProjectCreate={mockOnProjectCreate}
@@ -118,7 +118,6 @@ describe("LaunchScreen — Redesigned Experience", () => {
     );
 
     expect(screen.getAllByText("Clypra").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(`v${APP_VERSION}`)).toBeDefined();
     expect(screen.getByPlaceholderText("Search projects...")).toBeDefined();
   });
 

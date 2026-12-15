@@ -182,7 +182,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(screen.queryByText("Curves feature coming soon")).not.toBeInTheDocument();
   });
 
-  it("SCN-LOCK-SPD-01: SpeedSection retains Curve and Velocity effects as locked tabs", () => {
+  it("SCN-LOCK-SPD-01: SpeedSection retains Velocity effects as locked tab while Curve is unlocked", () => {
     render(
       <SpeedStyleSection
         selectedClip={dummyVideoClip}
@@ -199,14 +199,12 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(velocityTab).toBeInTheDocument();
 
     expect(standardTab).not.toBeDisabled();
-    expect(curveTab).toBeDisabled();
-    expect(curveTab).toHaveAttribute("title", "Coming soon");
+    expect(curveTab).not.toBeDisabled();
     expect(velocityTab).toBeDisabled();
     expect(velocityTab).toHaveAttribute("title", "Coming soon");
 
-    // Clicking Curve does NOT switch tab
-    fireEvent.click(curveTab);
-    expect(screen.queryByText("Speed curve feature coming soon")).not.toBeInTheDocument();
+    // Clicking locked Velocity tab does NOT leave Standard controls
+    fireEvent.click(velocityTab);
     // Standard speed controls stay visible
     expect(screen.getByText("Speed")).toBeInTheDocument();
   });

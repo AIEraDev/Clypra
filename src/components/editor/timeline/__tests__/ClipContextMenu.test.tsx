@@ -95,7 +95,6 @@ describe("ClipContextMenu component", () => {
     expect(screen.getByText("Ripple Delete")).toBeInTheDocument();
     // Audio commands are now inside the Audio submenu — check the trigger
     expect(screen.getByTestId("submenu-trigger-audio")).toBeInTheDocument();
-    expect(screen.getByText("Inspect Properties")).toBeInTheDocument();
   });
 
   it("disables Split at Playhead when playhead is outside clicked clip bounds", () => {
@@ -138,10 +137,8 @@ describe("ClipContextMenu component", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("renders Relink Media... item and executes promptRelinkMedia on click", () => {
+  it("does not render Relink Media... item when disabled in clipCommands", () => {
     const onClose = vi.fn();
-    const promptRelinkSpy = vi.fn().mockResolvedValue(true);
-    (useProjectStore as any).setState({ promptRelinkMedia: promptRelinkSpy });
 
     render(
       <ClipContextMenu
@@ -152,10 +149,6 @@ describe("ClipContextMenu component", () => {
       />,
     );
 
-    const relinkBtn = screen.getByRole("menuitem", { name: /relink media/i });
-    expect(relinkBtn).toBeDefined();
-    fireEvent.click(relinkBtn);
-
-    expect(promptRelinkSpy).toHaveBeenCalledWith("asset-1");
+    expect(screen.queryByRole("menuitem", { name: /relink media/i })).not.toBeInTheDocument();
   });
 });

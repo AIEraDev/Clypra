@@ -97,12 +97,15 @@ describe("PlaybackClock — Deep Edge Cases & Frame Rate Precision", () => {
       expect(clock.speed).toBe(4.0);
     });
 
-    it("should clamp speeds outside [0.1, 4.0] to bounds", () => {
+    it("should clamp speeds outside [0.1, 4.0] magnitude to bounds (preserving reverse sign)", () => {
       clock.setSpeed(0);
       expect(clock.speed).toBe(0.1);
 
       clock.setSpeed(-2.0);
-      expect(clock.speed).toBe(0.1);
+      expect(clock.speed).toBe(-2.0);
+
+      clock.setSpeed(-16.0);
+      expect(clock.speed).toBe(-4.0);
 
       clock.setSpeed(16.0);
       expect(clock.speed).toBe(4.0);

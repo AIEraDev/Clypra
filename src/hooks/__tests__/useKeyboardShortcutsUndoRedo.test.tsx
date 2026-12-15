@@ -23,6 +23,7 @@ describe("useKeyboardShortcuts - Undo and Redo", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     undoSpy = vi.spyOn(useHistoryStore.getState(), "undo").mockImplementation(() => {});
     redoSpy = vi.spyOn(useHistoryStore.getState(), "redo").mockImplementation(() => {});
     useUIStore.setState({ previewMode: "program" });
@@ -31,6 +32,7 @@ describe("useKeyboardShortcuts - Undo and Redo", () => {
   afterEach(() => {
     undoSpy.mockRestore();
     redoSpy.mockRestore();
+    vi.restoreAllMocks();
   });
 
   it("triggers undo on Cmd+z (lowercase)", () => {

@@ -152,7 +152,7 @@ describe("Clip Component", () => {
       const clip = createMockClip({ duration: 125 }); // 2 minutes 5 seconds
       renderClip(clip);
 
-      expect(screen.getByText("00:02:05:00")).toBeInTheDocument();
+      expect(screen.getByText("00:02:05")).toBeInTheDocument();
     });
 
     it("shows video filmstrip canvas after rendering", async () => {
@@ -610,11 +610,11 @@ describe("Clip Component", () => {
 
     it("formats duration correctly for various times", () => {
       const testCases = [
-        { duration: 0, expected: "00:00:00:00" },
-        { duration: 59, expected: "00:00:59:00" },
-        { duration: 60, expected: "00:01:00:00" },
-        { duration: 125, expected: "00:02:05:00" },
-        { duration: 3661, expected: "00:61:01:00" },
+        { duration: 0, expected: "00:00:00" },
+        { duration: 59, expected: "00:00:59" },
+        { duration: 60, expected: "00:01:00" },
+        { duration: 125, expected: "00:02:05" },
+        { duration: 3661, expected: "01:01:01" },
       ];
 
       testCases.forEach(({ duration, expected }) => {
