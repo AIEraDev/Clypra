@@ -543,14 +543,14 @@ export class NativeAudioPreviewController {
       this.restartPolling(this.clock.state === "playing");
 
       await Promise.all([
-        setNativeAudioSpeed(this.clock.speed),
+        setNativeAudioSpeed(Math.max(0.1, this.clock.speed)),
         // Output may have been selected before asynchronous graph installation
         // completed; applying the retained value prevents first-play from
         // momentarily using stale mute/volume state.
         setNativeAudioOutput(this.outputVolume, this.outputMuted),
       ]);
       if (this.disposed) return false;
-      if (this.clock.state === "playing") {
+      if (this.clock.state === "playing" && this.clock.speed > 0) {
         await this.beginStartupProbe();
         // Bug 12 fix: Read the LIVE clock position (includes wall-clock extrapolation
         // since play() was called) immediately before starting CPAL. The old code read
@@ -692,7 +692,7 @@ export class NativeAudioPreviewController {
       });
     }
 
-    if (state.speed !== previous?.speed) {
+    if (state.speed !== previous?.speed && state.speed > 0) {
       this.enqueueTransport(
         () => setNativeAudioSpeed(state.speed),
         "set-speed",
@@ -700,7 +700,26 @@ export class NativeAudioPreviewController {
     }
     const transportEpoch = this.currentTransportEpoch();
 
-    if (state.state === "playing" && previous?.state !== "playing") {
+    // Reverse shuttle (speed < 0): CPAL is forward-only, so pause native audio
+    // instead of playing forward audio samples or overwriting the reverse clock.
+    if (
+      state.state === "playing" &&
+      state.speed < 0 &&
+      (previous?.speed === undefined || previous.speed >= 0 || previous?.state !== "playing")
+    ) {
+      this.enqueueTransport(async () => {
+        await nativePauseFromAudio().catch(() => undefined);
+        await pauseNativeAudio().catch(() => undefined);
+      }, "pause-for-reverse-shuttle");
+      return;
+    }
+
+    const startedPlayingForward =
+      state.state === "playing" &&
+      state.speed > 0 &&
+      (previous?.state !== "playing" || (previous?.speed ?? 1) < 0);
+
+    if (startedPlayingForward) {
       this.pendingPlayEpoch = transportEpoch;
       this.restartPolling(true);
       const interaction = this.beginInteraction("play");
@@ -1041,6 +1060,7 @@ export class NativeAudioPreviewController {
         (this.clock.isSeeking ||
           this.clock.seekRevision > this.lastHandledClockSeekRevision);
 
+      if (this.clock.speed < 0) return;
       const position = positionTicks / 1_000_000;
       if (
         !isStaleTerminalSample &&
@@ -1150,6 +1170,7 @@ export class NativeAudioPreviewController {
         (this.clock.isSeeking ||
           this.clock.seekRevision > this.lastHandledClockSeekRevision);
 
+      if (this.clock.speed < 0) return;
       const position = positionTicks / 1_000_000;
       if (
         !isStaleTerminalSample &&

@@ -107,6 +107,9 @@ pub(crate) fn build_export_audio_filter_complex(
                 chain.push_str(&format!(",asetrate={:.0},aresample=48000", 48000.0 * speed));
             }
         }
+        if clip.reverse.unwrap_or(false) {
+            chain.push_str(",areverse");
+        }
 
         let in_curve = match clip.fade_in_curve.as_deref() {
             Some("exponential") => ":curve=exp",

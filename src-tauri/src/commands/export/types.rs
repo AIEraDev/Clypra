@@ -74,6 +74,10 @@ pub struct ExportAudioClip {
     /// Whether to preserve pitch during speed change (default true)
     pub preserve_pitch: Option<bool>,
 
+    /// Whether to reverse audio samples in export (Release 7)
+    #[serde(default)]
+    pub reverse: Option<bool>,
+
     /// Volume multiplier (0.0-1.0)
     /// This prevents precision loss during serialization round-trips
     pub volume: f64,

@@ -109,6 +109,11 @@ export class AudioPreviewSyncEngine {
       });
       const shouldMute = effective.muted;
 
+      if (syncState.speed < 0) {
+        if (!el.paused) el.pause();
+        continue;
+      }
+
       el.muted = shouldMute;
       el.volume = shouldMute ? 0 : Math.max(0, Math.min(1, effective.gain));
       el.playbackRate = syncState.speed;
