@@ -52,7 +52,6 @@ import {
 } from "@clypra-studio/engine";
 import { resolveCanonicalFamily } from "@/core/fonts/fontRegistry";
 import { applyTextTransform } from "@/lib/text/textClip";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 
 const isExternalOrDataUrl = (value: string) =>
   value.startsWith("data:") ||
@@ -974,19 +973,6 @@ export function evaluateTimelineScene(
               },
             ],
           });
-
-          traceCutoutEvent(
-            "eval",
-            `Synthesized cutout layer '${cutoutLayerId}' behind '${behindClip.id}'`,
-            {
-              behindClipId: behindClip.id,
-              targetMediaId: media.mediaId,
-              cutoutLayerId,
-              feather,
-              textZIndex: overlayLayer.zIndex,
-              cutoutZIndex: overlayLayer.zIndex + 0.5,
-            },
-          );
         }
       }
     }

@@ -33,11 +33,7 @@
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { ExportFontResolutionError } from "@/core/fonts/fontErrors";
 import type { EvaluatedTextLayer } from "@/core/evaluation/types";
-import {
-  type TextRenderTracePhase,
-  traceTextRenderCacheHit,
-  traceTextRenderCacheMiss,
-} from "@/core/render/textRenderTrace";
+import type { TextRenderTracePhase } from "@/core/render/nativeRasterBridge";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
 import { resolveTemplateControlValues } from "@/lib/text/templateControls";
 import type { NativeTextRasterAsset } from "@/components/editor/preview/nativeTextPreview";
@@ -313,11 +309,6 @@ export class TemplateRasterizerWorkerClient {
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
-      traceTextRenderCacheHit({
-        kind: "template",
-        rendererPath: "native-raster",
-        phase,
-      });
       return existing;
     }
     const promise = this._doRasterizeTemplate(layer, rasterKey, phase);
@@ -424,11 +415,6 @@ export class TemplateRasterizerWorkerClient {
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
-      traceTextRenderCacheHit({
-        kind: "effect",
-        rendererPath: "native-raster",
-        phase,
-      });
       return existing;
     }
     const promise = this._doRasterizeEffect(
@@ -517,11 +503,6 @@ export class TemplateRasterizerWorkerClient {
   ): Promise<NativeTextRasterAsset> {
     const existing = this.inFlight.get(rasterKey);
     if (existing) {
-      traceTextRenderCacheHit({
-        kind: "caption",
-        rendererPath: "native-raster",
-        phase,
-      });
       return existing;
     }
     const promise = this._doRasterizeCaption(layer, rasterKey, phase);
@@ -593,13 +574,6 @@ export class TemplateRasterizerWorkerClient {
           workerRasterMs,
           transferMs,
         );
-        // Count caption cache miss with upload bytes (RGBA = width * height * 4).
-        traceTextRenderCacheMiss({
-          kind: "caption",
-          rendererPath: "native-raster",
-          phase,
-          uploadBytes: asset.width * asset.height * 4,
-        });
         return asset;
       } catch (workerErr) {
         if (workerErr instanceof ExportFontResolutionError) throw workerErr;

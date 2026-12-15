@@ -15,10 +15,6 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 
-vi.mock("@/core/playback/playbackTrace", () => ({
-  tracePlayback: vi.fn(),
-}));
-
 function mockOverlayRect(element: Element, width = 1920, height = 1080) {
   Object.defineProperty(element, "getBoundingClientRect", {
     configurable: true,

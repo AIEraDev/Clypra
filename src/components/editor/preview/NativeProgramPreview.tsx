@@ -81,12 +81,6 @@ import { useI18n } from "@/i18n";
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
 import {
-  tracePlayback,
-  traceSlowPlaybackStage,
-  setPlaybackTraceEnabled,
-} from "@/core/playback/playbackTrace";
-import { traceAudioEvent } from "@/core/playback/audioTrace"; // INVESTIGATION ONLY — remove before Phase 6
-import {
   nativePerfCollector,
   setNativePerfPhaseId,
   type NativePerfSpan,
@@ -128,7 +122,6 @@ import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 import type { SmartOverlayClip } from "@/types/smartOverlay";
 import { paintTextLayersToCanvas } from "./nativeTextPreview";
 import { useCaptionStore } from "@/store/captionStore";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import {
   canPresentPausedFrameOnNativeSurface,
@@ -283,18 +276,7 @@ export const NativeProgramPreview: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let mounted = true;
-    void getRuntimeFlagProfile()
-      .then((profile) => {
-        if (mounted) {
-          setPlaybackTraceEnabled(profile.trace.enabled);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-    };
+    // Runtime flag profile is no longer needed for playbackTrace.
   }, []);
 
   useEffect(() => {
@@ -1078,17 +1060,6 @@ export const NativeProgramPreview: React.FC = () => {
           outcome,
           reason,
         }).catch(() => undefined);
-        tracePlayback("native-demand-abandoned", {
-          operationId: pending.requestId,
-          requestKey: telemetryRequestToken(pending.requestKey),
-          generation: pending.generation,
-          frameIndex: pending.frameIndex,
-          scrubDirection: pending.scrubDirection,
-          dispatchMode: "exact-interactive-demand",
-          reason,
-          outcome,
-          useDirectFallback,
-        });
       }
       if (useDirectFallback) {
         // The next RAF takes the proven direct invoke path. This is a recovery
@@ -1108,18 +1079,6 @@ export const NativeProgramPreview: React.FC = () => {
       window.clearTimeout(pending.acknowledgementTimeoutId);
       pendingPausedNativeDemand = null;
       const frontendSpan = nativeFrontendPerfSpans.get(pending.requestKey);
-      tracePlayback("native-demand-presented", {
-        operationId: pending.requestId,
-        requestKey: telemetryRequestToken(pending.requestKey),
-        generation: pending.generation,
-        frameIndex: pending.frameIndex,
-        scrubDirection: pending.scrubDirection,
-        dispatchMode: "exact-interactive-demand",
-        presented: presentation.presented,
-        dropped: presentation.dropped,
-        terminalDisposition: presentation.terminalDisposition,
-        dropReason: presentation.dropReason,
-      });
       if (presentation.presented) {
         const settlesCurrentSeek =
           pending.generation === visibleRequestGeneration;
@@ -1192,29 +1151,6 @@ export const NativeProgramPreview: React.FC = () => {
       });
       void listenForNativePlaybackDemandTerminal((terminal) => {
         const pending = pendingPausedNativeDemand;
-        tracePlayback("native-demand-terminal", {
-          operationId: terminal.requestId,
-          lifecycleRequestId: terminal.lifecycleRequestId,
-          generation: terminal.generation,
-          frameIndex: terminal.frameIndex,
-          scrubDirection:
-            terminal.scrubDirection ??
-            (pending?.requestId === terminal.requestId
-              ? pending.scrubDirection
-              : undefined),
-          disposition: terminal.disposition,
-          outcome: terminal.outcome,
-          workload: terminal.workload,
-          stage: terminal.stage,
-          reason: terminal.reason,
-          actorWaitUs: terminal.actorWaitUs,
-          actorQueueWaitUs: terminal.actorQueueWaitUs,
-          decoderMutexWaitUs: terminal.decoderMutexWaitUs,
-          queueResidencyUs: terminal.queueResidencyUs,
-          queueHit: terminal.queueHit,
-          error: terminal.error,
-          surfaceState: terminal.surfaceState,
-        });
         if (!pending || !matchesPausedNativeDemand(pending, terminal)) {
           return;
         }
@@ -1576,11 +1512,7 @@ export const NativeProgramPreview: React.FC = () => {
         );
         return result;
       } finally {
-        traceSlowPlaybackStage("native-present", startedAt, {
-          frameIndex: request.frameTime.frameIndex,
-          textLayerCount: request.project.textLayers?.length ?? 0,
-          mode: request.mode,
-        });
+        // Timing recorded by nativePerfCollector / dlog.
       }
     };
 
@@ -1804,11 +1736,7 @@ export const NativeProgramPreview: React.FC = () => {
 
     const renderLoop = async () => {
       if (!isActive || renderInFlight) return;
-      const wasRenderInFlightAtStart = renderInFlight; // false at this point — guard passed
       renderInFlight = true;
-      const renderStartedAt = performance.now();
-      let traceFrameIndex = -1;
-      let traceTextLayerCount = 0;
 
       try {
         const state = renderStateRef.current;
@@ -1834,7 +1762,6 @@ export const NativeProgramPreview: React.FC = () => {
           frameIndex,
         );
         if (watchdogIncident) {
-          tracePlayback("native-playback-watchdog", { ...watchdogIncident });
           void emitNativeDiagnostic({ ...watchdogIncident }).catch(
             () => undefined,
           );
@@ -1853,7 +1780,6 @@ export const NativeProgramPreview: React.FC = () => {
           //   renderInFlight,
           // });
         }
-        traceFrameIndex = frameIndex;
         // A paused transform drag only changes compositor geometry. Once the
         // persistent native graph is ready, bypass scene evaluation, raster
         // preparation, and full-frame presentation entirely.
@@ -2078,19 +2004,6 @@ export const NativeProgramPreview: React.FC = () => {
           state.transitions,
           renderSceneVersions,
         );
-        traceTextLayerCount = scene.visualLayers.filter(
-          (layer) => layer.layerType === "text",
-        ).length;
-        traceSlowPlaybackStage(
-          "visible-scene-evaluation",
-          evaluationStartedAt,
-          {
-            frameIndex,
-            playbackState,
-            textLayerCount: traceTextLayerCount,
-          },
-        );
-        const bridgeStartedAt = performance.now();
         const nativeBridgeRasters = await nativeRasterBridge.rasterize(scene, {
           frameKey: frameIndex,
           phase: isPlaying ? "visible-playback" : "interactive-preview",
@@ -2112,12 +2025,6 @@ export const NativeProgramPreview: React.FC = () => {
             isPlaying ||
             Boolean(requestIntent?.isScrubbing) ||
             requestIntent?.mode === "scrub",
-        });
-        traceSlowPlaybackStage("visible-raster-bridge", bridgeStartedAt, {
-          frameIndex,
-          playbackState,
-          textLayerCount: traceTextLayerCount,
-          rasterLayerCount: nativeBridgeRasters.length,
         });
         // Playback is a latest-frame stream. If the clock advanced while the
         // WebView was rasterizing an integration layer, abandon this work
@@ -2153,22 +2060,16 @@ export const NativeProgramPreview: React.FC = () => {
           forceRenderNeeded = true;
           return;
         }
-        const bodyMaskStartedAt = performance.now();
         const nativeBodyMasks = await rasterizeNativeBodyMasks(
           scene,
           capturedSession.getPreviewVideoElements(),
         );
-        traceSlowPlaybackStage("visible-body-masks", bodyMaskStartedAt, {
-          frameIndex,
-          bodyMaskCount: nativeBodyMasks.length,
-        });
         const nativeActiveSmartClips = renderClips.filter(
           (clip): clip is SmartOverlayClip =>
             clip.kind === "smart-overlay" &&
             clip.startTime < frameStartTime + 1 / frameRate - 1e-4 &&
             frameStartTime < clip.startTime + clip.duration,
         );
-        const smartOverlayStartedAt = performance.now();
         const nativeSmartOverlays =
           await nativeRasterBridge.rasterizeSmartOverlays(
             nativeActiveSmartClips,
@@ -2177,14 +2078,6 @@ export const NativeProgramPreview: React.FC = () => {
             effectiveRenderTarget.height,
             { frameKey: frameIndex },
           );
-        traceSlowPlaybackStage(
-          "visible-smart-overlays",
-          smartOverlayStartedAt,
-          {
-            frameIndex,
-            smartOverlayCount: nativeSmartOverlays.length,
-          },
-        );
         if (!playbackTargetStillCurrent()) {
           forceRenderNeeded = true;
           return;
@@ -2233,24 +2126,6 @@ export const NativeProgramPreview: React.FC = () => {
         }
         const nativeOverlaySupported =
           !overlayNeeded || nativeEditorOverlay !== null;
-
-        if (
-          nativeEditorOverlay &&
-          nativeEditorOverlayManager.getLastUploadDurationMs() > 0
-        ) {
-          tracePlayback("native-overlay-registered", {
-            assetId: nativeEditorOverlay.assetId,
-            rasterizeMs: Number(
-              nativeEditorOverlayManager
-                .getLastRasterizeDurationMs()
-                .toFixed(2),
-            ),
-            uploadMs: Number(
-              nativeEditorOverlayManager.getLastUploadDurationMs().toFixed(2),
-            ),
-            frameIndex,
-          });
-        }
 
         const nativeRasterLayers = [
           ...nativeBridgeRasters,
@@ -2817,22 +2692,11 @@ export const NativeProgramPreview: React.FC = () => {
             // Retain the native surface until the first paused readback frame
             // is painted onto canvasEl to eliminate stale-frame flash.
             pendingHandoverSurfaceHide = true;
-            tracePlayback("native-pause-handover-retained", {
-              frameIndex,
-              hasSelectedClip: pausedOverlayStateRef.current.hasSelectedClip,
-            });
             if (handoverSafetyTimer !== null) {
               window.clearTimeout(handoverSafetyTimer);
             }
             handoverSafetyTimer = window.setTimeout(() => {
-              if (pendingHandoverSurfaceHide) {
-                // Never trade an unusually slow paused readback for a black
-                // program monitor. The existing native pixels are truthful
-                // visual continuity until canvas paint completes; the trace
-                // makes the delayed handover observable without changing its
-                // ownership state.
-                tracePlayback("native-pause-handover-slow", { frameIndex });
-              }
+              // Handover remains pending until canvas paint completes.
             }, 1000);
           }
         }
@@ -3165,17 +3029,6 @@ export const NativeProgramPreview: React.FC = () => {
                     }
                   }, PAUSED_NATIVE_DEMAND_ACK_TIMEOUT_MS),
                 };
-                tracePlayback("native-demand-dispatched", {
-                  // requestId is the end-to-end operation identifier: the
-                  // same value reaches Rust, the presentation event, and the
-                  // frontend seek span.
-                  operationId: pausedDemandRequest.requestId,
-                  requestKey: telemetryRequestToken(requestKey),
-                  generation: targetGeneration,
-                  frameIndex: requestToPresent.frameTime.frameIndex,
-                  scrubDirection,
-                  dispatchMode: "exact-interactive-demand",
-                });
                 nativePlaybackInFlight = submitNativePlaybackDemand(
                   createNativePlaybackFrameDemand(pausedDemandRequest, {
                     cancellationEpoch: scrubLifecycle.cancellationEpoch,
@@ -3187,14 +3040,6 @@ export const NativeProgramPreview: React.FC = () => {
                     nativeFrontendPerfSpans.get(requestKey)?.markIpcFinished();
                     if (pendingPausedNativeDemand?.requestKey === requestKey) {
                       pendingPausedNativeDemand.commandAcknowledged = true;
-                      tracePlayback("native-demand-acknowledged", {
-                        operationId: pausedDemandRequest.requestId,
-                        requestKey: telemetryRequestToken(requestKey),
-                        generation: targetGeneration,
-                        frameIndex: requestToPresent.frameTime.frameIndex,
-                        scrubDirection,
-                        dispatchMode: "exact-interactive-demand",
-                      });
                       settlePausedNativeDemand();
                     }
                   })
@@ -3299,13 +3144,6 @@ export const NativeProgramPreview: React.FC = () => {
                   : null;
                 frontendSpan?.markDispatchStarted();
                 frontendSpan?.markIpcStarted();
-                tracePlayback("native-demand-dispatched", {
-                  operationId: directOperationRequest.requestId,
-                  requestKey: telemetryRequestToken(requestKey),
-                  generation: targetGeneration,
-                  frameIndex: requestToPresent.frameTime.frameIndex,
-                  dispatchMode: "direct-invoke",
-                });
                 if (latestSeekIntent?.scrubSpanId) {
                   const demandDelayUs = Math.max(
                     0,
@@ -3324,17 +3162,6 @@ export const NativeProgramPreview: React.FC = () => {
                 )
                   .then((presentation) => {
                     frontendSpan?.markIpcFinished();
-                    tracePlayback("native-demand-presented", {
-                      operationId: directOperationRequest.requestId,
-                      requestKey: telemetryRequestToken(requestKey),
-                      generation: targetGeneration,
-                      frameIndex: requestToPresent.frameTime.frameIndex,
-                      dispatchMode: "direct-invoke",
-                      presented: presentation.presented,
-                      dropped: presentation.dropped,
-                      stale: presentation.stale,
-                      dropReason: presentation.dropReason,
-                    });
                     const timings = presentation.timings;
                     if (timings && timings.totalUs >= 16_667) {
                     }
@@ -4028,9 +3855,6 @@ export const NativeProgramPreview: React.FC = () => {
                 pendingHandoverSurfaceHide = false;
                 nativeSurfaceShown = false;
                 lastNativePlaybackRequestKey = "";
-                tracePlayback("native-pause-handover-canvas-painted", {
-                  frameIndex,
-                });
                 void hideNativeSurfaceWhenIdle().catch(() => undefined);
               }
               if (
@@ -4213,14 +4037,6 @@ export const NativeProgramPreview: React.FC = () => {
         forceRenderNeeded = true;
         nativeRetryAt = performance.now() + 250;
       } finally {
-        if (renderStateRef.current.clock.state === "playing") {
-          traceSlowPlaybackStage("visible-render-loop", renderStartedAt, {
-            frameIndex: traceFrameIndex,
-            playbackState: renderStateRef.current.clock.state,
-            textLayerCount: traceTextLayerCount,
-            renderInFlightAtStart: wasRenderInFlightAtStart,
-          });
-        }
         renderInFlight = false;
         const latest = renderStateRef.current;
         const hasPendingVisualChange =
@@ -4330,10 +4146,6 @@ export const NativeProgramPreview: React.FC = () => {
       listenForNativeMaskEviction((assetIds) => {
         for (const assetId of assetIds) {
           purgeMaskFromRegistry(assetId);
-          traceCutoutEvent(
-            "bridge",
-            `Purged evicted mask asset '${assetId}' from JS cache`,
-          );
         }
         if (isActive && renderStateRef.current.clock.state !== "playing") {
           scheduleNextFrame();
@@ -4564,14 +4376,8 @@ export const NativeProgramPreview: React.FC = () => {
         }}
         onPlayPause={() => {
           if (clips.length === 0) return;
-          // INVESTIGATION ONLY — remove before Phase 6
-          traceAudioEvent("T0", "Play button click", {
-            source: "ConnectedProgramTransport",
-          });
           setActiveContext?.("program");
-          // INVESTIGATION ONLY — remove before Phase 6
           if (clock.state !== "playing") {
-            traceAudioEvent("T1", "transport.play() entry", {});
             setSpeedMenuOpen(false);
             setAspectMenuOpen(false);
             useUIStore.getState().dismissAllOverlaysForPlayback();

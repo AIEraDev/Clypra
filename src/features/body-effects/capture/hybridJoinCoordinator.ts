@@ -6,7 +6,6 @@
  */
 
 import type { SkeletalPoseData } from "@clypra-studio/types";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 import { telemetryCollector } from "@/services/telemetryCollector";
 
 export interface SubjectCaptureState {
@@ -82,20 +81,6 @@ export async function joinHybridSubjectCapture(
   if (isDegraded) {
     const maskAgeUs = targetTimestampUs - state.lastMaskTimestampUs;
     const poseAgeUs = targetTimestampUs - state.lastPoseTimestampUs;
-
-    traceCutoutEvent(
-      "segment",
-      `Subject capture degraded for clip '${clipId}' (mask: ${maskSource}, pose: ${poseSource})`,
-      {
-        clipId,
-        targetTimestampUs,
-        maskSource,
-        poseSource,
-        maskAgeUs,
-        poseAgeUs,
-      },
-      "warn",
-    );
 
     telemetryCollector.recordFallbackEvent(
       "hybrid-subject-capture",

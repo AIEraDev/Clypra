@@ -61,7 +61,6 @@ import {
 import { lifecycleMonitor } from "@/core/monitoring/LifecycleMonitor";
 import { TRACK_TYPE_CONFIG } from "@/lib/timeline/trackTypeConfig";
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
-import { tracePlayback } from "@/core/playback/playbackTrace";
 import {
   clearNativeSurfaceReadiness,
   ensureNativeSurfaceReadiness,

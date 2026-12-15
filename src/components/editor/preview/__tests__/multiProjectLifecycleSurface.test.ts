@@ -19,10 +19,6 @@ vi.mock("@/lib/platform/tauri", () => ({
   resetNativeRuntime: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/core/playback/playbackTrace", () => ({
-  tracePlayback: vi.fn(),
-}));
-
 import {
   configureNativeSurface,
   presentOnNativeSurface,

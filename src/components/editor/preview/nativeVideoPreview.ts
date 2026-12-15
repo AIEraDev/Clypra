@@ -15,7 +15,6 @@ import type {
 import { parseColor } from "@/core/evaluation/animation";
 import { resolveFilterToIR, type FilterIR } from "@/core/render/filterIR";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 import { toNativePath } from "@/lib/platform/pathConversion";
 export {
   buildTestEffectLayer,
@@ -2572,26 +2571,6 @@ export function buildNativeFrameRequest(
         request.canvasWidth,
         request.canvasHeight,
       );
-  const cutoutLayer = visualLayers.find((layer) =>
-    layer.layerId.endsWith(":subject-cutout"),
-  );
-  const isCutoutMaskReady = cutoutLayer
-    ? getNativeBodyEffect(cutoutLayer as EvaluatedMediaLayer, rasterLayers) !==
-      null
-    : true;
-  if (cutoutLayer) {
-    traceCutoutEvent(
-      "request",
-      `Frame #${frameIndex}: Cutout layer '${cutoutLayer.layerId}' is ${isCutoutMaskReady ? "INCLUDED (mask ready)" : "BUFFERING (mask in-flight, opacity zero to protect text visibility)"}`,
-      {
-        frameIndex,
-        cutoutLayerId: cutoutLayer.layerId,
-        maskReady: isCutoutMaskReady,
-        totalRasterLayers: rasterLayers?.length ?? 0,
-        stackZIndices: visualLayers.map((l) => `${l.layerId} (z:${l.zIndex})`),
-      },
-    );
-  }
   const videoLayers = visualLayers
     .filter(
       (layer): layer is EvaluatedMediaLayer =>

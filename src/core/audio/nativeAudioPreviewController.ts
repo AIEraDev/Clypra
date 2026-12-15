@@ -36,8 +36,6 @@ import {
 import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
 import type { TransportAuthority } from "@/core/playback/TransportAuthority";
-import { tracePlayback } from "@/core/playback/playbackTrace";
-import { traceAudioEvent } from "@/core/playback/audioTrace"; // INVESTIGATION ONLY — remove before Phase 6
 import { dlog, dspan } from "@/lib/devLog";
 import { toast } from "@/lib/toast";
 
@@ -418,13 +416,6 @@ export class NativeAudioPreviewController {
   }
 
   async initialize(): Promise<boolean> {
-    // INVESTIGATION ONLY — remove before Phase 6
-    traceAudioEvent(
-      "T3",
-      "nativeAudioPreviewController.initialize() start",
-      {},
-    );
-
     if (this.disposed || !isTauriRuntime()) return false;
     // Claim the clock before the first awaited native load so an early Play
     // action cannot create a temporary Web Audio clock during initialization.
@@ -471,10 +462,6 @@ export class NativeAudioPreviewController {
         this.source.duration,
         NATIVE_PREVIEW_AUDIO_OPTIONS,
       );
-      // INVESTIGATION ONLY — remove before Phase 6
-      traceAudioEvent("T4", "syncNativeAudioTimeline complete", {
-        clipCount: timeline.snapshot.clips.length,
-      });
 
       this.installedSnapshot = timeline.snapshot;
       // If no audio clips exist on this project, CPAL will run silently and
@@ -498,14 +485,6 @@ export class NativeAudioPreviewController {
       }
       if (this.disposed) return false;
 
-      // INVESTIGATION ONLY — remove before Phase 6
-      traceAudioEvent("T5", "configureNativePlayback IPC send", {
-        frameRate: Math.max(1, Math.round(this.source.frameRate)),
-        durationFrames: Math.max(
-          1,
-          Math.ceil(this.source.duration * this.source.frameRate),
-        ),
-      });
       await configureNativePlayback({
         contractVersion: NATIVE_CORE_CONTRACT_VERSION,
         projectRevision: this.source.projectRevision,
@@ -522,12 +501,6 @@ export class NativeAudioPreviewController {
 
       this.active = true;
       this.lastState = this.clock.getState();
-      tracePlayback("native-audio-controller-ready", {
-        rendererState: this._rendererState,
-        sourceState: this._sourceState,
-        clockState: this.lastState.state,
-        transportAuthorityAvailable: this.transportAuthority !== undefined,
-      });
       this.unsubscribe = this.clock.subscribe((state) =>
         this.handleClockState(state),
       );
@@ -558,23 +531,13 @@ export class NativeAudioPreviewController {
         // then seeked to that stale value after ~555ms of async initialization. By that
         // time, the video had advanced 16-18 frames, creating permanent A/V drift.
         const livePosition = this.clock.time;
-        // INVESTIGATION ONLY — remove before Phase 6
-        traceAudioEvent("T6", "seekNativeAudio IPC send", {
-          ticks: secondsToTicks(livePosition),
-        });
         await seekNativeAudio(secondsToTicks(livePosition));
         const playStartedAt = performance.now();
-        // INVESTIGATION ONLY — remove before Phase 6
-        traceAudioEvent("T7", "nativePlayFromAudio IPC send", {});
         this.beginNativeClockStartupHandoff(
           this.currentTransportEpoch(),
           livePosition,
         );
         const nativeState = await nativePlayFromAudio();
-        // INVESTIGATION ONLY — remove before Phase 6
-        traceAudioEvent("T7-recv", "nativePlayFromAudio IPC receive", {
-          audioPositionTicks: nativeState.audioPositionTicks,
-        });
         if (this.startupProbe)
           this.startupProbe.playCommandUs = elapsedUs(playStartedAt);
         this.adoptNativePosition(nativeState.audioPositionTicks);
@@ -682,15 +645,6 @@ export class NativeAudioPreviewController {
     if (!this.active || this.disposed) return;
     const previous = this.lastState;
     this.lastState = state;
-    if (state.state !== previous?.state) {
-      tracePlayback("native-audio-clock-state", {
-        previousState: previous?.state ?? null,
-        state: state.state,
-        active: this.active,
-        rendererState: this._rendererState,
-        transportAuthorityAvailable: this.transportAuthority !== undefined,
-      });
-    }
 
     if (state.speed !== previous?.speed && state.speed > 0) {
       this.enqueueTransport(
@@ -741,10 +695,6 @@ export class NativeAudioPreviewController {
           // Bug 12 note: Reading clock.time INSIDE the async callback is correct —
           // the transport queue may have delay, so we want the live extrapolated
           // position at execution time, not at enqueue time.
-          // INVESTIGATION ONLY — remove before Phase 6
-          traceAudioEvent("T6", "seekNativeAudio IPC send (handleClockState)", {
-            ticks: secondsToTicks(this.clock.time),
-          });
           const handoffTime = this.clock.time;
           await seekNativeAudio(secondsToTicks(handoffTime));
           interaction.telemetry.audioSeekUs = elapsedUs(seekStartedAt);
@@ -757,22 +707,8 @@ export class NativeAudioPreviewController {
             return;
           }
           const transportStartedAt = performance.now();
-          // INVESTIGATION ONLY — remove before Phase 6
-          traceAudioEvent(
-            "T7",
-            "nativePlayFromAudio IPC send (handleClockState)",
-            {},
-          );
           this.beginNativeClockStartupHandoff(transportEpoch, handoffTime);
           const nativeState = await nativePlayFromAudio();
-          // INVESTIGATION ONLY — remove before Phase 6
-          traceAudioEvent(
-            "T7-recv",
-            "nativePlayFromAudio IPC receive (handleClockState)",
-            {
-              audioPositionTicks: nativeState.audioPositionTicks,
-            },
-          );
           interaction.telemetry.audioTransportUs =
             elapsedUs(transportStartedAt);
           if (this.startupProbe) {

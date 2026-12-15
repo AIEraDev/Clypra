@@ -1,5 +1,4 @@
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 import { makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
@@ -238,17 +237,6 @@ export function createProgramBodyMaskPipeline(
       }
 
       if (!source) {
-        traceCutoutEvent(
-          "source",
-          `No media source element found for clip '${layer.clipId}' (media: '${layer.mediaId}', type: '${layer.mediaType}')`,
-          {
-            clipId: layer.clipId,
-            mediaId: layer.mediaId,
-            mediaType: layer.mediaType,
-            availableKeys: Array.from(videoElements.keys()),
-          },
-          "warn",
-        );
         continue;
       }
 
@@ -270,15 +258,6 @@ export function createProgramBodyMaskPipeline(
             },
             { once: true },
           );
-          traceCutoutEvent(
-            "source",
-            `Video element for '${layer.clipId}' buffering frame (readyState: ${source.readyState}); using latest confirmed mask`,
-            {
-              clipId: layer.clipId,
-              readyState: source.readyState,
-              matchType,
-            },
-          );
           for (const effect of bodyEffects) {
             const baseAssetId = `${layer.layerId}_${effect.effectId}`;
             const fallbackId = findNewestMaskForClip(baseAssetId);
@@ -293,12 +272,6 @@ export function createProgramBodyMaskPipeline(
         }
       } else if (source instanceof HTMLImageElement) {
         if (!source.complete || source.naturalWidth === 0) {
-          traceCutoutEvent(
-            "source",
-            `Image element for '${layer.clipId}' not loaded yet`,
-            { clipId: layer.clipId, sourcePath: layer.sourcePath },
-            "warn",
-          );
           continue;
         }
       }
@@ -311,18 +284,6 @@ export function createProgramBodyMaskPipeline(
         source instanceof HTMLVideoElement
           ? source.videoHeight
           : (source as HTMLImageElement).naturalHeight;
-
-      traceCutoutEvent(
-        "source",
-        `Source element ready for '${layer.clipId}' (${videoWidth}x${videoHeight}, match: ${matchType})`,
-        {
-          clipId: layer.clipId,
-          mediaId: layer.mediaId,
-          width: videoWidth,
-          height: videoHeight,
-          matchType,
-        },
-      );
 
       const width = Math.max(1, Math.floor(videoWidth || layer.width));
       const height = Math.max(1, Math.floor(videoHeight || layer.height));
@@ -344,11 +305,6 @@ export function createProgramBodyMaskPipeline(
         const assetId = `${baseAssetId}:${maskKey}`;
         const cachedAsset = nativeBodyMaskAssetsById.get(assetId);
         if (cachedAsset) {
-          traceCutoutEvent("segment", `Mask cache HIT for '${assetId}'`, {
-            assetId,
-            width: cachedAsset.width,
-            height: cachedAsset.height,
-          });
           touchGlobalMask(assetId, baseAssetId, extractMaskTime(assetId));
           assets.push({ ...cachedAsset, rgba: undefined });
           continue;
@@ -356,17 +312,6 @@ export function createProgramBodyMaskPipeline(
 
         let pending = nativeBodyMaskInFlight.get(assetId);
         if (!pending) {
-          traceCutoutEvent(
-            "segment",
-            `Dispatching AI segmentation for '${assetId}' at time ${layer.sourceTime.toFixed(2)}s`,
-            {
-              assetId,
-              clipId: layer.clipId,
-              width,
-              height,
-              time: layer.sourceTime,
-            },
-          );
           pending = segmentBodyMask(source, {
             clipId: layer.clipId,
             effectId: effect.effectId,
@@ -377,37 +322,8 @@ export function createProgramBodyMaskPipeline(
           })
             .then(async (mask) => {
               if (!mask) {
-                traceCutoutEvent(
-                  "segment",
-                  `Segmentation returned null mask for '${assetId}'`,
-                  { assetId },
-                  "warn",
-                );
                 return null;
               }
-              // Compute subject pixel coverage
-              let nonZeroAlpha = 0;
-              const data = mask.data;
-              const step = Math.max(4, Math.floor(data.length / 10000) * 4);
-              let sampled = 0;
-              for (let i = 3; i < data.length; i += step) {
-                sampled++;
-                if (data[i] > 32) nonZeroAlpha++;
-              }
-              const coveragePercent =
-                sampled > 0
-                  ? ((nonZeroAlpha / sampled) * 100).toFixed(1)
-                  : "0.0";
-              traceCutoutEvent(
-                "segment",
-                `Segmentation completed: ${mask.width}x${mask.height} (coverage: ${coveragePercent}%)`,
-                {
-                  assetId,
-                  width: mask.width,
-                  height: mask.height,
-                  coveragePercent: Number(coveragePercent),
-                },
-              );
 
               const nativeAsset: NativeRasterLayerSnapshot & {
                 rgba: Uint8ClampedArray | number[];
@@ -424,33 +340,13 @@ export function createProgramBodyMaskPipeline(
                 blendMode: "normal",
                 isMask: true,
               };
-              const bridgeStart = performance.now();
               await ensureNativeBodyMaskAssetRegistered(
                 baseAssetId,
                 nativeAsset,
               );
-              traceCutoutEvent(
-                "bridge",
-                `Registered mask asset '${assetId}' (${(nativeAsset.rgba.length / 1024).toFixed(1)} KB) in ${(performance.now() - bridgeStart).toFixed(1)}ms`,
-                {
-                  assetId,
-                  bytes: nativeAsset.rgba.length,
-                },
-              );
               return nativeAsset;
             })
-            .catch((err) => {
-              traceCutoutEvent(
-                "segment",
-                `Segmentation error for '${assetId}': ${err instanceof Error ? err.message : String(err)}`,
-                {
-                  assetId,
-                  error: String(err),
-                },
-                "error",
-              );
-              return null;
-            })
+            .catch(() => null)
             .finally(() => {
               nativeBodyMaskInFlight.delete(assetId);
             });

@@ -7,10 +7,6 @@ vi.mock("@/lib/platform/tauri", () => ({
   probeNativeSurface: vi.fn(() => Promise.resolve(null)),
 }));
 
-vi.mock("@/core/playback/playbackTrace", () => ({
-  tracePlayback: vi.fn(),
-}));
-
 // Override EMBEDDED_PREVIEW_ONLY so the state machine is exercised in tests.
 vi.mock("@/lib/platform/nativeCore", () => ({
   EMBEDDED_PREVIEW_ONLY: false,

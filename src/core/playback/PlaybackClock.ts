@@ -1,5 +1,4 @@
 import { recordAudioPoll, resetPlayheadPaintTracking } from "@/lib/playback/syncMetrics";
-import { traceAudioEvent } from "./audioTrace"; // INVESTIGATION ONLY — remove before Phase 6
 
 /**
  * Playback Clock - Continuous Time Signal
@@ -397,18 +396,6 @@ export class PlaybackClock {
    * This does not start audio; it only prevents Web Audio clock takeover.
    */
   setNativeClockAuthority(enabled: boolean): void {
-    // INVESTIGATION ONLY — remove before Phase 6
-    if (this._nativeClockAuthority !== enabled) {
-      traceAudioEvent(
-        "T8",
-        "PlaybackClock state change: nativeClockAuthority",
-        {
-          from: this._nativeClockAuthority,
-          to: enabled,
-        },
-      );
-    }
-
     this._nativeClockAuthority = enabled;
     if (enabled) {
       this._stallStartAudioTime = null;
@@ -462,16 +449,6 @@ export class PlaybackClock {
         sampledAtNs,
       );
     }
-
-    // INVESTIGATION ONLY — remove before Phase 6
-    traceAudioEvent("T9", "Native poll sample", {
-      position_ticks: clampedTime * 1_000_000,
-      receivedAtMs: performance.now(),
-      pollRttMs,
-      deltaFromPrevious: this._nativeClockPosition
-        ? clampedTime - this._nativeClockPosition.time
-        : null,
-    });
 
     const backwardDivergence = this._time - clampedTime;
     if (
@@ -658,14 +635,6 @@ export class PlaybackClock {
    * Start playback.
    */
   play(): void {
-    // INVESTIGATION ONLY — remove before Phase 6
-    traceAudioEvent("T2", "clock.play() entry", {
-      _isSeeking: this._isSeeking,
-      nativeClockAuthority: this._nativeClockAuthority,
-      seekRevision: this._seekRevision,
-      _time: this._time,
-    });
-
     if (this._state === "playing") {
       return;
     }

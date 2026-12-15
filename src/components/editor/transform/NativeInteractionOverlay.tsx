@@ -30,7 +30,6 @@ import {
 } from "@/lib/transform/transformUtils";
 import type { Clip, TextClip, TransformHandle } from "@/types";
 import { useI18n } from "@/i18n";
-import { tracePlayback } from "@/core/playback/playbackTrace";
 import { applyNativeTransformSnapping } from "./nativeSnap";
 import { resolveSnapGuidePositions } from "@/components/editor/preview/nativeEditorOverlay";
 
@@ -347,10 +346,6 @@ export const NativeInteractionOverlay: React.FC<
         startedAt: performance.now(),
         interactionToken,
       };
-      tracePlayback("native-transform-pointer-down", { handle });
-      if (isNativeResizeHandle(handle)) {
-        tracePlayback("native-transform-resize-start", { handle });
-      }
       overlayRef.current?.setPointerCapture?.(event.pointerId);
       controller.startTransform({
         clipId: targetClip.id,
@@ -590,17 +585,6 @@ export const NativeInteractionOverlay: React.FC<
         execute(
           new TransformClipCommand(session.clip.id, oldTransform, newTransform),
         );
-      }
-      tracePlayback("native-transform-commit", {
-        handle: session.handle,
-        durationMs: Math.round(performance.now() - session.startedAt),
-        changed: Boolean(finalGeometry),
-      });
-      if (isNativeResizeHandle(session.handle)) {
-        tracePlayback("native-transform-resize-commit", {
-          handle: session.handle,
-          changed: Boolean(finalGeometry),
-        });
       }
       controller.endTransform();
       previewInteractionCoordinator.commit(session.interactionToken);
