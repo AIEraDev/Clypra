@@ -1034,6 +1034,20 @@ export async function queueNativeFrame(
   await invoke("queue_native_frame", { request: nativeRequest });
 }
 
+/** Generate or retrieve a cached all-intra edit proxy for smooth shuttle & reverse preview. */
+export async function getOrCreateEditProxy(
+  path: string,
+  maxHeight: number = 540,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("getOrCreateEditProxy requires the Tauri runtime");
+  }
+  return invoke<string>("get_or_create_edit_proxy", {
+    path: toNativePath(path),
+    maxHeight,
+  });
+}
+
 /** Invalidate native preview work from older seek generations. */
 export async function cancelNativePreviewRequests(
   generation: number,

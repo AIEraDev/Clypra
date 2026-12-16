@@ -671,6 +671,7 @@ pub fn run() {
             export_audio_clip,
             measure_audio_loudness,
             get_or_create_preview_video,
+            get_or_create_edit_proxy,
             probe_media_streams,
             start_audio_extraction,
             cancel_media_job,
