@@ -16,6 +16,7 @@ import { parseColor } from "@/core/evaluation/animation";
 import { resolveFilterToIR, type FilterIR } from "@/core/render/filterIR";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 import { toNativePath } from "@/lib/platform/pathConversion";
+import { resolvePreviewVideoPath } from "@/core/media/proxyRegistry";
 export {
   buildTestEffectLayer,
   getNativeFrameRequestKey,
@@ -2593,7 +2594,7 @@ export function buildNativeFrameRequest(
       return {
         assetId: layer.mediaId,
         layerId: layer.layerId,
-        videoPath: toNativePath(layer.sourcePath),
+        videoPath: toNativePath(resolvePreviewVideoPath(layer.sourcePath)),
         sourceTime: secondsToNativeTime(
           layer.sourceTime,
           Math.max(0, Math.round(layer.sourceTime * Math.max(frameRate, 1))),
@@ -2619,7 +2620,7 @@ export function buildNativeFrameRequest(
     videoLayers.push({
       assetId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
       layerId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
-      videoPath: toNativePath(nativeBackgroundLayer.videoPath),
+      videoPath: toNativePath(resolvePreviewVideoPath(nativeBackgroundLayer.videoPath)),
       sourceTime: secondsToNativeTime(
         nativeBackgroundLayer.timeSecs,
         frameIndex,
@@ -2645,7 +2646,7 @@ export function buildNativeFrameRequest(
     videoLayers.unshift({
       assetId: blurBgLayer.layerId ?? "blur-bg",
       layerId: blurBgLayer.layerId ?? "blur-bg",
-      videoPath: toNativePath(blurBgLayer.videoPath),
+      videoPath: toNativePath(resolvePreviewVideoPath(blurBgLayer.videoPath)),
       sourceTime: secondsToNativeTime(blurBgLayer.timeSecs, frameIndex),
       x: blurBgLayer.x ?? 0,
       y: blurBgLayer.y ?? 0,

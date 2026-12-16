@@ -114,6 +114,13 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
         }
 
         if (type === "video") {
+          void import("@/core/media/proxyRegistry").then(
+            ({ ensureEditProxiesForAssets, isProxyEditingActive }) => {
+              if (isProxyEditingActive()) {
+                ensureEditProxiesForAssets([asset]);
+              }
+            },
+          );
           platform
             .extractPosterFrame(
               file.path,

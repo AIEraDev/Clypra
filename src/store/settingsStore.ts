@@ -7,6 +7,8 @@ import {
   isUiTheme,
   syncThemeToTransferService,
 } from "./themeRegistry";
+import { getProxyPlatformProfile } from "@/core/media/proxyPolicy";
+import { setProxyConfig } from "@/core/media/proxyRegistry";
 import type { SettingsStore, Theme, ColorMode } from "./settingsTypes";
 
 export type {
@@ -35,7 +37,9 @@ export const useSettingsStore = create<SettingsStore>()(
       defaultFrameRate: 30,
       previewQuality: "high",
       // Performance
-      proxyEditingEnabled: false,
+      proxyEditingEnabled: true,
+      proxyResolution: getProxyPlatformProfile().defaultResolution,
+      proxyPolicy: "auto",
       autoClearCacheOnProjectClose: false,
       // Layout — read legacy localStorage on first load, fall back to viewport-relative defaults
       layoutPreset: "default",
@@ -125,8 +129,18 @@ export const useSettingsStore = create<SettingsStore>()(
       setAutoSave: (autoSave) => set({ autoSave }),
       setDefaultFrameRate: (defaultFrameRate) => set({ defaultFrameRate }),
       setPreviewQuality: (previewQuality) => set({ previewQuality }),
-      setProxyEditingEnabled: (proxyEditingEnabled) =>
-        set({ proxyEditingEnabled }),
+      setProxyEditingEnabled: (proxyEditingEnabled) => {
+        set({ proxyEditingEnabled });
+        setProxyConfig({ enabled: proxyEditingEnabled });
+      },
+      setProxyResolution: (proxyResolution) => {
+        set({ proxyResolution });
+        setProxyConfig({ resolution: proxyResolution });
+      },
+      setProxyPolicy: (proxyPolicy) => {
+        set({ proxyPolicy });
+        setProxyConfig({ policy: proxyPolicy });
+      },
       setAutoClearCacheOnProjectClose: (autoClearCacheOnProjectClose) =>
         set({ autoClearCacheOnProjectClose }),
       setLayoutPreset: (layoutPreset) => set({ layoutPreset }),
@@ -151,9 +165,18 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "clypra-settings",
-      version: 4,
+      version: 5,
       migrate: (persistedState: unknown, version: number) => {
         const persisted = (persistedState || {}) as Partial<SettingsStore>;
+
+        // v4 → v5: Bootstrap OS-aware automatic all-intra edit proxy defaults
+        // for upgrading users (first-time users receive the same defaults from
+        // initial state; subsequent launches preserve explicit user overrides).
+        if (version < 5) {
+          persisted.proxyEditingEnabled = true;
+          persisted.proxyResolution = getProxyPlatformProfile().defaultResolution;
+          persisted.proxyPolicy = "auto";
+        }
 
         // v3 → v4: Map legacy 9-variant theme names to dark/light
         if (version < 4) {
@@ -219,6 +242,11 @@ export const useSettingsStore = create<SettingsStore>()(
         if (state) {
           applyTheme(state.theme, state.clipPalette, state.customTheme);
           applyFontFamily(state.fontFamily);
+          setProxyConfig({
+            enabled: state.proxyEditingEnabled,
+            resolution: state.proxyResolution,
+            policy: state.proxyPolicy,
+          });
           void syncThemeToTransferService();
         }
       },
@@ -230,5 +258,10 @@ export function initSettings() {
   const state = useSettingsStore.getState();
   applyTheme(state.theme, state.clipPalette, state.customTheme);
   applyFontFamily(state.fontFamily);
+  setProxyConfig({
+    enabled: state.proxyEditingEnabled,
+    resolution: state.proxyResolution,
+    policy: state.proxyPolicy,
+  });
   void syncThemeToTransferService();
 }

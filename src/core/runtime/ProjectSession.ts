@@ -579,6 +579,18 @@ export class ProjectSession {
       this._startDeferredNativeRasterPrewarm();
       this._scheduleStackedBoundaryDecodeWarmup();
 
+      // ── Immediate edit-proxy hydration & background pre-generation ──────
+      // Start resolving cached on-disk proxies (and generating missing ones)
+      // as soon as project media is hydrated—before the editor view even
+      // finishes mounting—so first-time and subsequent sessions open ready.
+      void import("../media/proxyRegistry").then(
+        ({ ensureEditProxiesForAssets, isProxyEditingActive }) => {
+          if (this._state === "active" && isProxyEditingActive()) {
+            ensureEditProxiesForAssets(useProjectStore.getState().mediaAssets);
+          }
+        },
+      );
+
       // ── Background filmstrip coarse-baseline pre-warm ────────────────────
       // The first filmstrip tile fetch after project open can stall 4+ seconds
       // because OPFS and the video decoder are both cold (observed: 4,328ms on
@@ -1169,24 +1181,45 @@ export class ProjectSession {
       const { clips } = useTimelineStore.getState();
       const assetMap = new Map(mediaAssets.map((a) => [a.id, a]));
 
-      // Collect unique video assets referenced by clips (deduplicated by path).
-      const seenPaths = new Set<string>();
+      // Collect unique video assets referenced by clips, scoped to their active [trimIn, trimOut] ranges.
+      const rangesByPath = new Map<
+        string,
+        { duration: number; ranges: Array<{ trimIn: number; trimOut: number }> }
+      >();
       for (const clip of clips) {
         if (this._state === "disposed" || this._state === "disposing") return;
         const asset = assetMap.get(clip.mediaId ?? "");
         if (!asset || asset.type !== "video") continue;
         const videoPath = asset.path ?? "";
-        if (!videoPath || seenPaths.has(videoPath)) continue;
-        seenPaths.add(videoPath);
+        const duration = asset.duration ?? 0;
+        if (!videoPath || duration <= 0) continue;
 
-        // Kick off coarse baseline load and yield to avoid saturating the
-        // thumbnail worker queue during the session open sequence.
+        let entry = rangesByPath.get(videoPath);
+        if (!entry) {
+          entry = { duration, ranges: [] };
+          rangesByPath.set(videoPath, entry);
+        }
+        const trimIn = Math.max(0, clip.trimIn ?? 0);
+        const trimOut = Math.min(
+          duration,
+          clip.trimOut ?? trimIn + (clip.duration ?? duration),
+        );
+        if (trimOut > trimIn) {
+          entry.ranges.push({ trimIn, trimOut });
+        }
+      }
+
+      for (const [videoPath, { duration, ranges }] of rangesByPath) {
+        if (this._state === "disposed" || this._state === "disposing") return;
+
+        // Kick off coarse baseline load scoped to active trim ranges and yield
+        // between assets to avoid saturating the thumbnail worker queue.
         runtime.preloadAssetCoarseBaseline({
           videoPath,
-          duration: asset.duration ?? 0,
+          duration,
+          ranges,
         });
 
-        // Yield between clips so the Rust side processes requests in batches.
         await new Promise<void>((resolve) => setTimeout(resolve, 200));
       }
     } catch {

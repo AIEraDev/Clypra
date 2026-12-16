@@ -54,8 +54,12 @@ export interface SettingsStore {
   setPreviewQuality: (v: PreviewQuality) => void;
   // Performance
   proxyEditingEnabled: boolean;
+  proxyResolution: "540p" | "720p";
+  proxyPolicy: "auto" | "always";
   autoClearCacheOnProjectClose: boolean;
   setProxyEditingEnabled: (v: boolean) => void;
+  setProxyResolution: (v: "540p" | "720p") => void;
+  setProxyPolicy: (v: "auto" | "always") => void;
   setAutoClearCacheOnProjectClose: (v: boolean) => void;
   // Layout persistence (replaces anonymous localStorage keys)
   layoutPreset: LayoutPreset;

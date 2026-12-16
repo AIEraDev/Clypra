@@ -38,6 +38,11 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import {
+  ensureEditProxiesForAssets,
+  setProxyConfig,
+  subscribeProxyRegistry,
+} from "@/core/media/proxyRegistry";
+import {
   getActiveSessionOrNull,
   subscribeToSessionChanges,
   type ProjectSession,
@@ -245,6 +250,9 @@ export const NativeProgramPreview: React.FC = () => {
 
   const previewQuality = useSettingsStore((s) => s.previewQuality);
   const setPreviewQuality = useSettingsStore((s) => s.setPreviewQuality);
+  const proxyEditingEnabled = useSettingsStore((s) => s.proxyEditingEnabled);
+  const proxyResolution = useSettingsStore((s) => s.proxyResolution);
+  const proxyPolicy = useSettingsStore((s) => s.proxyPolicy);
 
   const clock = getPlaybackClock();
   const previewInteractionCoordinator = getPreviewInteractionCoordinator();
@@ -1506,8 +1514,14 @@ export const NativeProgramPreview: React.FC = () => {
             ensureNativePlaybackRenderSnapshot(pending.request);
           }
           // Task 2: Prime lookahead after snapshot settles while paused so
-          // frames are decoded before the user presses play.
-          if (isActive && renderStateRef.current.clock.state !== "playing") {
+          // frames are decoded before the user presses play. Skip when an
+          // explicit paused demand is active so submitNativePlaybackDemand's
+          // recency barrier doesn't immediately cancel the prefetch queue.
+          if (
+            isActive &&
+            renderStateRef.current.clock.state !== "playing" &&
+            !pendingPausedNativeDemand
+          ) {
             const currentFrame = getFrameIndexAtTime(
               renderStateRef.current.clock.time,
               renderStateRef.current.clock.frameRate,
@@ -1731,9 +1745,10 @@ export const NativeProgramPreview: React.FC = () => {
         // Dual-lane preview:
         // Lane 1: Low-resolution proxy scrub lane (capped <= 480px, proxy/quarter quality)
         // Lane 2: Full-resolution settled lane (full quality, full dimensions)
+        const isReverseShuttle = isPlaying && clock.speed < 0;
         let effectiveRenderTarget = renderTarget;
         const isCoarseSeek = Boolean(
-          latestSeekIntent?.allowKeyframeApprox && !isSettling,
+          isReverseShuttle || (latestSeekIntent?.allowKeyframeApprox && !isSettling),
         );
         if (isScrubbing || isCoarseSeek) {
           const maxScrubDim = 480;
@@ -1744,7 +1759,7 @@ export const NativeProgramPreview: React.FC = () => {
           effectiveRenderTarget = {
             width: Math.max(1, Math.round(renderTarget.width * scrubScale)),
             height: Math.max(1, Math.round(renderTarget.height * scrubScale)),
-            quality: (latestSeekIntent?.quality === "proxy"
+            quality: (isReverseShuttle || latestSeekIntent?.quality === "proxy"
               ? "proxy"
               : "quarter") as NativeFrameRequest["quality"],
           };
@@ -1780,11 +1795,18 @@ export const NativeProgramPreview: React.FC = () => {
                 : (latestSeekIntent.allowKeyframeApprox ??
                   (isScrubbing || isCoarseSeek)),
             }
-          : isPlaying
-            ? {
-                mode: "playback" as const,
-                quality: effectiveRenderTarget.quality,
-              }
+              : isPlaying
+                ? isReverseShuttle
+                  ? {
+                      mode: "scrub" as const,
+                      quality: effectiveRenderTarget.quality,
+                      isScrubbing: true,
+                      allowKeyframeApprox: Math.abs(clock.speed) > 1.5,
+                    }
+                  : {
+                      mode: "playback" as const,
+                      quality: effectiveRenderTarget.quality,
+                    }
             : isInteracting
               ? {
                   mode: "seek" as const,
@@ -2455,6 +2477,27 @@ export const NativeProgramPreview: React.FC = () => {
         if (!isPlaying) {
           nativePlaybackRenderFailed = false;
         }
+        const canonicalBaseTarget = getNativeRenderTarget(state, false);
+        const canonicalRenderTarget = webViewTargetRequired
+          ? capWebViewRenderTarget(
+              canonicalBaseTarget,
+              adaptiveReadbackPolicy.maxDimension,
+            )
+          : canonicalBaseTarget;
+        const canonicalSnapshotFor = (
+          request: NativeFrameRequest,
+        ): NativeFrameRequest =>
+          request.outputWidth === canonicalRenderTarget.width &&
+          request.outputHeight === canonicalRenderTarget.height &&
+          request.quality === canonicalRenderTarget.quality
+            ? request
+            : {
+                ...request,
+                outputWidth: canonicalRenderTarget.width,
+                outputHeight: canonicalRenderTarget.height,
+                quality: canonicalRenderTarget.quality,
+              };
+
         // Establish the persistent native graph on the first paused native
         // frame, including text/image-only projects. Transform drags can then
         // use compact compositor demands without rebuilding the scene.
@@ -2470,7 +2513,7 @@ export const NativeProgramPreview: React.FC = () => {
             marker: "eager-render-snapshot-called",
             videoLayers: nativeRequest.project.videoLayers.length,
           });
-          ensureNativePlaybackRenderSnapshot(nativeRequest);
+          ensureNativePlaybackRenderSnapshot(canonicalSnapshotFor(nativeRequest));
         } else if (
           !isPlaying &&
           nativePlaybackRenderSnapshotKey === "" &&
@@ -2600,12 +2643,14 @@ export const NativeProgramPreview: React.FC = () => {
                 generation: targetGeneration,
               };
 
+              const canonicalSnapshotRequest = canonicalSnapshotFor(requestToPresent);
+              const isReversePlayback = isPlaying && clock.speed < 0;
               if (
-                !isPlaying &&
+                (!isPlaying || isReversePlayback) &&
                 nativeSurfaceUsable &&
                 !qualificationForcesWebView
               ) {
-                ensureNativePlaybackRenderSnapshot(requestToPresent);
+                ensureNativePlaybackRenderSnapshot(canonicalSnapshotRequest);
               }
 
               if (
@@ -2615,7 +2660,6 @@ export const NativeProgramPreview: React.FC = () => {
                 nativePlaybackRenderFailed = false;
               }
 
-              const isReversePlayback = isPlaying && clock.speed < 0;
               const persistentNativePlaybackEligible =
                 isPlaying &&
                 !isReversePlayback &&
@@ -2623,9 +2667,9 @@ export const NativeProgramPreview: React.FC = () => {
                 !qualificationForcesWebView &&
                 !nativePlaybackRenderFailed;
               const pausedSnapshotKey =
-                nativePlaybackSnapshotKeyFor(requestToPresent);
+                nativePlaybackSnapshotKeyFor(canonicalSnapshotRequest);
               const persistentNativePausedEligible =
-                !isPlaying &&
+                (!isPlaying || isReversePlayback) &&
                 pausedNativeSurfaceEligible &&
                 !nativePlaybackRenderFailed &&
                 nativePlaybackRenderSnapshotKey === pausedSnapshotKey &&
@@ -2634,12 +2678,15 @@ export const NativeProgramPreview: React.FC = () => {
                 // Playback, like project snapshot replacement, is a distinct
                 // native lifecycle. A later paused scrub must never reuse an
                 // epoch from the prior interaction.
+                if (pendingPausedNativeDemand) {
+                  abandonPausedNativeDemand("superseded", false);
+                }
                 nativeScrubDemandLifecycle = null;
                 nativeScrubDemandPacing = null;
                 nativeScrubDemandSnapshotKey = "";
-                ensureNativePlaybackRenderSnapshot(requestToPresent);
+                ensureNativePlaybackRenderSnapshot(canonicalSnapshotRequest);
                 const snapshotKey =
-                  nativePlaybackSnapshotKeyFor(requestToPresent);
+                  nativePlaybackSnapshotKeyFor(canonicalSnapshotRequest);
                 if (
                   (nativePlaybackRenderSnapshotKey === snapshotKey &&
                     nativePlaybackRenderSnapshotInFlight === null) ||
@@ -2652,6 +2699,10 @@ export const NativeProgramPreview: React.FC = () => {
                   const playbackDemandRequest = {
                     ...requestToPresent,
                     generation: targetGeneration,
+                    allowKeyframeApprox:
+                      clock.speed >= 2.0
+                        ? true
+                        : requestToPresent.allowKeyframeApprox,
                   };
                   // Task 3: Prime the lookahead buffer on the first RAF after play
                   // starts so decoded frames are ready before frame deadlines arrive.
@@ -2659,8 +2710,9 @@ export const NativeProgramPreview: React.FC = () => {
                     justStartedPlaying &&
                     nativePlaybackRenderSnapshotKey !== ""
                   ) {
+                    const lookaheadStep = Math.max(1, Math.round(clock.speed));
                     primeNativeLookahead(
-                      frameIndex + 1,
+                      frameIndex + lookaheadStep,
                       LOOKAHEAD_PRIME_FRAMES,
                       "play-intent",
                     );
@@ -2732,7 +2784,8 @@ export const NativeProgramPreview: React.FC = () => {
                 }
                 const previousScrubFrameIndex =
                   nativeScrubDemandLifecycle?.lastFrameIndex ?? null;
-                const scrubDirection = isScrubbing
+                const reverseOrScrub = isScrubbing || isReversePlayback;
+                const scrubDirection = reverseOrScrub
                   ? resolveNativeScrubDirection(
                       previousScrubFrameIndex,
                       requestToPresent.frameTime.frameIndex,
@@ -2742,13 +2795,13 @@ export const NativeProgramPreview: React.FC = () => {
                   nativeScrubDemandLifecycle,
                   targetGeneration,
                   requestToPresent.frameTime.frameIndex,
-                  isScrubbing,
+                  reverseOrScrub,
                 );
                 nativeScrubDemandLifecycle = scrubLifecycle.next;
                 const scrubDemandPacing = decideNativeScrubDemandDispatch(
                   nativeScrubDemandPacing,
                   requestToPresent.frameTime.frameIndex,
-                  isScrubbing,
+                  reverseOrScrub,
                   performance.now(),
                 );
                 nativeScrubDemandPacing = scrubDemandPacing.next;
@@ -3733,6 +3786,24 @@ export const NativeProgramPreview: React.FC = () => {
   // and viewport changes. When actively playing, the RAF loop runs continuously;
   // do not trigger wake loops on every clock tick.
   useEffect(() => {
+    setProxyConfig({
+      enabled: proxyEditingEnabled,
+      resolution: proxyResolution,
+      policy: proxyPolicy,
+    });
+    if (proxyEditingEnabled && mediaAssets.length > 0) {
+      ensureEditProxiesForAssets(mediaAssets, proxyResolution, proxyPolicy);
+    }
+    wakeNativeRenderLoopRef.current?.();
+  }, [proxyEditingEnabled, proxyResolution, proxyPolicy, mediaAssets]);
+
+  useEffect(() => {
+    return subscribeProxyRegistry(() => {
+      wakeNativeRenderLoopRef.current?.();
+    });
+  }, []);
+
+  useEffect(() => {
     if (clock.state !== "playing") {
       wakeNativeRenderLoopRef.current?.();
     }
@@ -3747,6 +3818,7 @@ export const NativeProgramPreview: React.FC = () => {
     displayWidth,
     displayHeight,
     previewQuality,
+    proxyEditingEnabled,
     nativeSurfaceError,
     project?.canvasBackground,
   ]);

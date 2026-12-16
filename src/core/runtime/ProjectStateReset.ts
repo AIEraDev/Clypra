@@ -364,6 +364,16 @@ export async function resetAllProjectState(options: ResetOptions = {}): Promise<
         console.error("  ❌ CacheCoordinator reset failed:", error);
       }),
 
+    // Runtime edit-proxy registry (in-memory handles cleared on session close; disk cache preserved)
+    import("@/core/media/proxyRegistry")
+      .then(({ clearProxyRegistry }) => {
+        clearProxyRegistry();
+        resetSubsystems.push("ProxyRegistry");
+      })
+      .catch((error) => {
+        errors.push({ subsystem: "ProxyRegistry", error: error as Error });
+      }),
+
     // GlobalGPUCache
     opts.resetGPUCache
       ? import("@/lib/cache/globalGPUCache")

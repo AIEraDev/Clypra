@@ -89,14 +89,10 @@ describe("TimelineToolbar zoom controls", () => {
     expect(useTimelineStore.getState().zoomLevel).not.toBe(1);
   });
 
-  it("opens the preview quality menu into the timeline layer", () => {
+  it("keeps the timeline toolbar free of preview quality and proxy setup badges", () => {
     render(<TimelineToolbar />);
 
-    fireEvent.click(screen.getByTitle(/Preview resolution/i));
-
-    const menu = screen.getByTestId("preview-quality-menu");
-    expect(menu).toBeInTheDocument();
-    expect(menu).toHaveClass("top-full");
-    expect(menu).toHaveClass("z-[220]");
+    expect(screen.queryByTestId("preview-quality-menu")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("proxy-mode-toggle")).not.toBeInTheDocument();
   });
 });
