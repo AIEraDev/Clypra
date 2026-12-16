@@ -466,11 +466,14 @@ export function createProgramLookaheadPrefetch<
         })
         .catch((error) => {
           prefetchState.videoFailedAt.set(cacheKey, performance.now());
-          console.warn("[native-preview] lookahead-prime-failed", {
-            frameIndex: frameIdx,
-            primeTriggeredBy,
-            error: error instanceof Error ? error.message : String(error),
-          });
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/cancel/i.test(message)) {
+            console.warn("[native-preview] lookahead-prime-failed", {
+              frameIndex: frameIdx,
+              primeTriggeredBy,
+              error: message,
+            });
+          }
         })
         .finally(() => {
           prefetchState.videoInFlight.delete(cacheKey);

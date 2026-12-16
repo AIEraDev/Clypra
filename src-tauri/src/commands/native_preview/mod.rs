@@ -2769,6 +2769,9 @@ async fn decode_native_video_layers_metal(
             if cancelled() {
                 return Err(crate::filmstrip_engine::stream_actor::StreamDecodeError::Cancelled);
             }
+            if !guard.metadata().is_hardware_accelerated {
+                return Ok(None);
+            }
             let _ffmpeg_log_context = guard.enter_ffmpeg_log_context(&stream_id, &request_id);
             let attempt = crate::engine::ENGINE_TELEMETRY.begin_metal_decode_attempt_tagged("parallel_video_layers");
             let shared = match guard.decode_frame_metal_macos(

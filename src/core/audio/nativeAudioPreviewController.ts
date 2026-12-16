@@ -249,9 +249,11 @@ export class NativeAudioPreviewController {
   private async syncSourceWithOptionalFastStart(
     source: NativeAudioPreviewSource,
     centerTime: number,
+    useFastStartWindow: boolean = true,
   ): Promise<NativeAudioTimelineSnapshot> {
     const initialTime = Math.max(0, centerTime || 0);
     const shouldChunkFastStart =
+      useFastStartWindow &&
       source.duration > FAST_START_AUDIO_WINDOW_SECONDS + 3 &&
       source.clips.some(
         (c) => (c.duration ?? 0) > FAST_START_AUDIO_WINDOW_SECONDS + 3,
@@ -290,7 +292,7 @@ export class NativeAudioPreviewController {
       shouldChunkFastStart &&
       fullTargetSnapshot !== null &&
       fullTargetSnapshot.clips.length > 0 &&
-      initialSnapshot.clips.length < fullTargetSnapshot.clips.length;
+      !hasSameClipLayout(initialSnapshot, fullTargetSnapshot);
     this.loadedAudioWindow = isFastStartWindowed
       ? { start: winStart, end: winEnd }
       : null;
@@ -433,10 +435,14 @@ export class NativeAudioPreviewController {
             const syncSpan = dspan("audio", "audio.syncNativeAudioTimeline", {
               clipCount: nextSource.clips.length,
             });
+            const useFastStartWindow =
+              this.installedSnapshot === null ||
+              this.installedSnapshot.clips.length === 0;
             const installedSnapshot =
               await this.syncSourceWithOptionalFastStart(
                 nextSource,
                 this.clock.time,
+                useFastStartWindow,
               );
             syncSpan.end({ installedCount: installedSnapshot.clips.length });
 
