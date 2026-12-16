@@ -21,9 +21,31 @@ export function clearNativeDiagnostics(): void {
 }
 
 /**
+ * Determine whether a native diagnostic event represents a fatal crash that
+ * should be escalated to `crashReporter` as `GPU_INIT_FAILURE`.
+ *
+ * Benign FFmpeg HEVC open-GOP seek notices (`decode-reference-error` from
+ * `ffmpeg-decoder`, e.g. missing POC/RPS on CRA leading RASL frames during
+ * reverse/scrub seeks) recover automatically and must not be misclassified as
+ * fatal GPU initialization crashes.
+ */
+export function shouldReportNativeDiagnosticAsCrash(
+  payload: NativeDiagnostic,
+): boolean {
+  if (payload.level !== "error") return false;
+  if (
+    payload.source === "ffmpeg-decoder" &&
+    payload.code === "decode-reference-error"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Installs the native error bridge.
  * - Logs native errors to the in-memory ring buffer.
- * - Forwards error-level diagnostics to the crash reporting pipeline.
+ * - Forwards fatal error-level diagnostics to the crash reporting pipeline.
  * - DevTools can inspect `window.__CLYPRA_NATIVE_DIAGNOSTICS__` when needed.
  */
 export async function installNativeDiagnostics(): Promise<() => void> {
@@ -33,10 +55,10 @@ export async function installNativeDiagnostics(): Promise<() => void> {
       diagnostics.push(event.payload);
       if (diagnostics.length > MAX_DIAGNOSTICS) diagnostics.shift();
 
-      if (event.payload.level === "error") {
+      if (shouldReportNativeDiagnosticAsCrash(event.payload)) {
         console.error(`[native-diagnostic] ${event.payload.source}: ${event.payload.code} - ${event.payload.message}`, event.payload);
 
-        // Forward error-level native diagnostics to crash telemetry pipeline.
+        // Forward fatal error-level native diagnostics to crash telemetry pipeline.
         void crashReporter.reportCrash({
           crashType: "GPU_INIT_FAILURE",
           error: {

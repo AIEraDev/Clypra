@@ -3029,6 +3029,12 @@ export const NativeProgramPreview: React.FC = () => {
                         }
                       }
                     } else {
+                      if (isPlaying) {
+                        nativePlaybackWatchdog.recordPresentation(
+                          requestToPresent.frameTime.frameIndex,
+                          performance.now(),
+                        );
+                      }
                       if (latestSeekIntent?.scrubSpanId) {
                         if (latestSeekIntent.isSettling) {
                           latestSeekIntent.isSettling = false;

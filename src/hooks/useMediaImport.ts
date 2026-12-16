@@ -4,6 +4,7 @@ import type { MediaAsset } from "../types";
 import { generateSimpleWaveform } from "../lib/audio/audioWaveformGenerator";
 import { generateId } from "@/lib/utils/id";
 import { platform } from "@/core/platform";
+import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
 import { DEFAULT_STILL_DURATION_SECONDS } from "../constants/config";
 import { toast } from "@/lib/toast";
 import { isTauriRuntime, probeMediaStreams } from "@/lib/platform/tauri";
@@ -143,7 +144,9 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
 
           const ext = file.name.split('.').pop()?.toLowerCase() || '';
           const needsRemux = ['mkv', 'avi', 'flv', 'wmv', 'ts', 'mts', 'm2ts', 'vob', '3gp', 'ogv'].includes(ext);
-          if (needsRemux && platform.getOrCreatePreviewVideo) {
+          // Only eagerly remux for browser <video> fallback; native GPU preview decodes
+          // MKV/MOV/etc. directly via FFmpeg/VideoToolbox without wasting GPU/disk bandwidth.
+          if (EMBEDDED_PREVIEW_ONLY && needsRemux && platform.getOrCreatePreviewVideo) {
             platform
               .getOrCreatePreviewVideo(file.path)
               .then((previewPath) => {

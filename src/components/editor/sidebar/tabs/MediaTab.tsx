@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { RenameIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
+import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
 import { useI18n } from "@/i18n";
 
 import { Button } from "@/components/ui/Button";
@@ -158,7 +159,9 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                     "3gp",
                     "ogv",
                   ].includes(ext);
-                  if (needsRemux && platform.getOrCreatePreviewVideo) {
+                  // Only eagerly remux for browser <video> fallback; native GPU preview
+                  // decodes non-MP4 containers directly via FFmpeg/VideoToolbox.
+                  if (EMBEDDED_PREVIEW_ONLY && needsRemux && platform.getOrCreatePreviewVideo) {
                     platform
                       .getOrCreatePreviewVideo(filePath)
                       .then((previewPath) => {
