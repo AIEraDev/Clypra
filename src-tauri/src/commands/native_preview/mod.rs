@@ -2668,11 +2668,15 @@ async fn decode_native_video_layers_metal(
         return Ok(None);
     }
 
-    let prefetch_cancel_epoch = if request.mode.as_deref() == Some("prefetch") {
+    let is_prefetch = request.mode.as_deref() == Some("prefetch");
+    let prefetch_cancel_epoch = if is_prefetch {
         Some(METAL_PREFETCH_CANCEL_EPOCH.load(Ordering::Acquire))
     } else {
         None
     };
+    // Hard wall-clock cap for background prefetch decodes so a cold/corrupt
+    // long-GOP clip can never hold a decoder lock for 7–15 seconds.
+    const PREFETCH_DECODE_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
 
     // Decode all layers in parallel to minimise the critical-path latency.
     // Each layer holds its own decoder mutex (independent VTDecompressionSession),
@@ -2731,7 +2735,18 @@ async fn decode_native_video_layers_metal(
                     return Ok(None);
                 }
             };
-            let mut guard = decoder.lock().await;
+            let mut guard = match decoder.try_lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    // A foreground playback/seek/scrub frame collided with an in-flight
+                    // background prefetch on this exact stream: preempt the prefetch
+                    // immediately so live playback never stalls behind it.
+                    if !is_prefetch {
+                        METAL_PREFETCH_CANCEL_EPOCH.fetch_add(1, Ordering::AcqRel);
+                    }
+                    decoder.lock().await
+                }
+            };
             let mutex_wait_us = lock_started
                 .elapsed()
                 .as_micros()
@@ -2740,6 +2755,7 @@ async fn decode_native_video_layers_metal(
             let mut width = 0u32;
             let mut height = 0u32;
             let decode_started = Instant::now();
+            let prefetch_deadline = prefetch_cancel_epoch.map(|_| decode_started + PREFETCH_DECODE_BUDGET);
             let cancelled = || {
                 crate::engine::ENGINE_TELEMETRY.is_session_closing()
                     || cancellation.as_ref().is_some_and(|(generation, expected)| {
@@ -2748,6 +2764,7 @@ async fn decode_native_video_layers_metal(
                     || prefetch_cancel_epoch.is_some_and(|expected| {
                         METAL_PREFETCH_CANCEL_EPOCH.load(Ordering::Acquire) != expected
                     })
+                    || prefetch_deadline.is_some_and(|deadline| Instant::now() >= deadline)
             };
             if cancelled() {
                 return Err(crate::filmstrip_engine::stream_actor::StreamDecodeError::Cancelled);

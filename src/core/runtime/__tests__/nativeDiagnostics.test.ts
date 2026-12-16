@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isFormattedNativeDiagnostic,
   shouldReportNativeDiagnosticAsCrash,
   type NativeDiagnostic,
 } from "../nativeDiagnostics";
@@ -39,5 +40,15 @@ describe("shouldReportNativeDiagnosticAsCrash", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("ignores marker-only diagnostic payloads that lack source/code/message", () => {
+    expect(
+      isFormattedNativeDiagnostic({
+        marker: "sched.decision",
+        action: "start",
+      } as unknown as Partial<NativeDiagnostic>),
+    ).toBe(false);
+    expect(isFormattedNativeDiagnostic(makeDiagnostic({}))).toBe(true);
   });
 });
