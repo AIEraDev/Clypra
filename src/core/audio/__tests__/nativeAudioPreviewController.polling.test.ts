@@ -454,4 +454,243 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await controller.dispose();
     clock.dispose();
   });
+
+  it("schedules Stage 2 full-timeline audio sync when fast-start window is empty due to muted track", async () => {
+    const clock = new PlaybackClock();
+    clock.setNativeClockAuthority(true);
+
+    const tracks = [
+      { id: "t-muted", type: "video" as const, name: "V1", muted: true, locked: false, visible: true, height: 68 },
+      { id: "t-audible", type: "video" as const, name: "V2", muted: false, locked: false, visible: true, height: 68 },
+    ];
+    const clips = [
+      { id: "c-muted", trackId: "t-muted", mediaId: "m1", kind: "video" as const, startTime: 0, duration: 10, trimIn: 0, trimOut: 10, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+      { id: "c-audible", trackId: "t-audible", mediaId: "m2", kind: "video" as const, startTime: 20, duration: 100, trimIn: 0, trimOut: 100, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+    ];
+    const assets = [
+      { id: "m1", name: "a.mp4", type: "video" as const, path: "/tmp/a.mp4", size: 1, duration: 10, hasAudio: true },
+      { id: "m2", name: "b.mp4", type: "video" as const, path: "/tmp/b.mp4", size: 1, duration: 100, hasAudio: true },
+    ];
+
+    // Mock buildNativeAudioTimeline so Stage 1 [0, 12s] returns 0 clips (t-muted is muted),
+    // while full-timeline [0, 120s] returns c-audible.
+    const fullClip = {
+      clipId: "c-audible",
+      path: "/tmp/b.mp4",
+      timelineStartTicks: 20_000_000,
+      sourceStartTicks: 0,
+      durationTicks: 100_000_000,
+      clipSpeed: 1,
+      gain: 1,
+      pan: 0,
+      fadeInTicks: 0,
+      fadeOutTicks: 0,
+      fadeInCurve: "linear",
+      fadeOutCurve: "linear",
+      volumeKeyframes: [],
+      preservePitch: true,
+    } as any;
+    const timelineModule = await import("../nativeAudioTimeline");
+    const buildSpy = vi.spyOn(timelineModule, "buildNativeAudioTimeline").mockImplementation(
+      (_clips, _tracks, _assets, _start, _end, options) => {
+        if (options?.windowStart !== undefined && options?.windowEnd !== undefined && options.windowEnd < 20) {
+          return { clips: [] } as any;
+        }
+        return { clips: [fullClip] } as any;
+      },
+    );
+
+    vi.mocked(syncNativeAudioTimeline).mockClear();
+    vi.mocked(syncNativeAudioTimeline)
+      .mockResolvedValueOnce({ snapshot: { clips: [] } } as any)
+      .mockResolvedValueOnce({ snapshot: { clips: [fullClip] } } as any);
+
+    const controller = new NativeAudioPreviewController({
+      clock,
+      source: {
+        projectRevision: "reopen-muted-rev",
+        frameRate: 30,
+        duration: 120,
+        audioTrackCount: 0,
+        clips: clips as any,
+        tracks,
+        assets: assets as any,
+      },
+    });
+
+    await controller.initialize();
+    // Allow Stage 2 background expansion promise to settle
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(vi.mocked(syncNativeAudioTimeline)).toHaveBeenCalledTimes(2);
+    expect(controller.audioSourceState).toBe("resolved");
+    expect(controller.audioRendererState).toBe("ready");
+    expect(clock.nativeAudioWasUnavailable).toBe(false);
+
+    buildSpy.mockRestore();
+    await controller.dispose();
+    clock.dispose();
+  });
+
+  it("REGRESSION: updateSource does not re-slice long timelines into fast-start window after graph is installed", async () => {
+    const clock = new PlaybackClock();
+    clock.setNativeClockAuthority(true);
+
+    const tracks = [
+      { id: "t1", type: "video" as const, name: "V1", muted: false, locked: false, visible: true, height: 68 },
+    ];
+    const clips = [
+      { id: "c1", trackId: "t1", mediaId: "m1", kind: "video" as const, startTime: 0, duration: 30, trimIn: 0, trimOut: 30, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+      { id: "c2", trackId: "t1", mediaId: "m2", kind: "video" as const, startTime: 35, duration: 60, trimIn: 0, trimOut: 60, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+    ];
+    const assets = [
+      { id: "m1", name: "a.mp4", type: "video" as const, path: "/tmp/a.mp4", size: 1, duration: 30, hasAudio: true },
+      { id: "m2", name: "b.mp4", type: "video" as const, path: "/tmp/b.mp4", size: 1, duration: 60, hasAudio: true },
+    ];
+
+    const timelineModule = await import("../nativeAudioTimeline");
+    const c1Snap = {
+      clipId: "c1",
+      path: "/tmp/a.mp4",
+      timelineStartTicks: 0,
+      sourceStartTicks: 0,
+      durationTicks: 30_000_000,
+      clipSpeed: 1,
+      gain: 1,
+      pan: 0,
+      fadeInTicks: 0,
+      fadeOutTicks: 0,
+      fadeInCurve: "linear",
+      fadeOutCurve: "linear",
+      volumeKeyframes: [],
+      preservePitch: true,
+    } as any;
+    const c2Snap = { ...c1Snap, clipId: "c2", path: "/tmp/b.mp4", timelineStartTicks: 35_000_000, durationTicks: 60_000_000 };
+
+    const buildSpy = vi.spyOn(timelineModule, "buildNativeAudioTimeline").mockReturnValue({
+      clips: [c1Snap],
+    } as any);
+
+    vi.mocked(syncNativeAudioTimeline).mockClear();
+    vi.mocked(syncNativeAudioTimeline).mockResolvedValue({
+      snapshot: { clips: [c1Snap] },
+    } as any);
+
+    const controller = new NativeAudioPreviewController({
+      clock,
+      source: {
+        projectRevision: "init-rev",
+        frameRate: 30,
+        duration: 95,
+        audioTrackCount: 1,
+        clips: [clips[0]] as any,
+        tracks,
+        assets: assets as any,
+      },
+    });
+    await controller.initialize();
+
+    // Seek to 40s (past c1) and trigger a timeline edit via updateSource
+    clock.seek(40);
+    buildSpy.mockReturnValue({ clips: [c1Snap, c2Snap] } as any);
+    vi.mocked(syncNativeAudioTimeline).mockClear();
+    vi.mocked(syncNativeAudioTimeline).mockResolvedValueOnce({
+      snapshot: { clips: [c1Snap, c2Snap] },
+    } as any);
+
+    controller.updateSource({
+      projectRevision: "edit-at-40s",
+      frameRate: 30,
+      duration: 95,
+      audioTrackCount: 1,
+      clips: clips as any,
+      tracks,
+      assets: assets as any,
+    });
+    await pollingHarness(controller).sourceSyncQueue;
+
+    expect(vi.mocked(syncNativeAudioTimeline)).toHaveBeenCalledTimes(1);
+    const syncOptions = vi.mocked(syncNativeAudioTimeline).mock.calls[0]?.[5];
+    expect(syncOptions?.windowStart).toBeUndefined();
+    expect(syncOptions?.windowEnd).toBeUndefined();
+
+    buildSpy.mockRestore();
+    await controller.dispose();
+    clock.dispose();
+  });
+
+  it("REGRESSION: schedules Stage 2 full-timeline audio sync for a single >15s clip sliced by fast-start window", async () => {
+    const clock = new PlaybackClock();
+    clock.setNativeClockAuthority(true);
+
+    const tracks = [
+      { id: "t1", type: "video" as const, name: "V1", muted: false, locked: false, visible: true, height: 68 },
+    ];
+    const clips = [
+      { id: "c-long", trackId: "t1", mediaId: "m1", kind: "video" as const, startTime: 0, duration: 29.333, trimIn: 0, trimOut: 29.333, x: 0, y: 0, width: 720, height: 1280, opacity: 1, rotation: 0 },
+    ];
+    const assets = [
+      { id: "m1", name: "punkcliff.mp4", type: "video" as const, path: "/tmp/punkcliff.mp4", size: 1, duration: 29.333, hasAudio: true },
+    ];
+
+    const stage1Clip = {
+      clipId: "c-long",
+      path: "/tmp/punkcliff.mp4",
+      timelineStartTicks: 0,
+      sourceStartTicks: 0,
+      durationTicks: 12_000_000,
+      clipSpeed: 1,
+      gain: 1,
+      pan: 0,
+      fadeInTicks: 0,
+      fadeOutTicks: 0,
+      fadeInCurve: "linear",
+      fadeOutCurve: "linear",
+      volumeKeyframes: [],
+      preservePitch: true,
+    } as any;
+    const fullClip = {
+      ...stage1Clip,
+      durationTicks: 29_333_000,
+    } as any;
+
+    const timelineModule = await import("../nativeAudioTimeline");
+    const buildSpy = vi.spyOn(timelineModule, "buildNativeAudioTimeline").mockImplementation(
+      (_clips, _tracks, _assets, _start, _end, options) => {
+        if (options?.windowStart !== undefined && options?.windowEnd !== undefined) {
+          return { clips: [stage1Clip] } as any;
+        }
+        return { clips: [fullClip] } as any;
+      },
+    );
+
+    vi.mocked(syncNativeAudioTimeline).mockClear();
+    vi.mocked(syncNativeAudioTimeline)
+      .mockResolvedValueOnce({ snapshot: { clips: [stage1Clip] } } as any)
+      .mockResolvedValueOnce({ snapshot: { clips: [fullClip] } } as any);
+
+    const controller = new NativeAudioPreviewController({
+      clock,
+      source: {
+        projectRevision: "single-29s-clip",
+        frameRate: 30,
+        duration: 29.333,
+        audioTrackCount: 1,
+        clips: clips as any,
+        tracks,
+        assets: assets as any,
+      },
+    });
+
+    await controller.initialize();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(vi.mocked(syncNativeAudioTimeline)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(syncNativeAudioTimeline).mock.calls[1]?.[5]?.windowEnd).toBeUndefined();
+    expect((controller as any).installedSnapshot?.clips?.[0]?.durationTicks).toBe(29_333_000);
+
+    buildSpy.mockRestore();
+    await controller.dispose();
+    clock.dispose();
+  });
 });

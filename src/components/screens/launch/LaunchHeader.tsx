@@ -1,164 +1,160 @@
-import React, { useState, useEffect } from "react";
-import { Search, Settings, Moon, Sun, User } from "lucide-react";
-import { useUIStore } from "@/store/uiStore";
-import { Button } from "@/components/ui/Button";
+import React from "react";
+import {
+  Search,
+  Settings,
+  Moon,
+  Sun,
+  LayoutGrid,
+  List,
+  X,
+} from "lucide-react";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useI18n } from "@/i18n/I18nProvider";
-import { getAppVersion, getAppVersionSync } from "@/lib/app/appVersion";
 
 interface LaunchHeaderProps {
-  isMacNativeWindow: boolean;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  sortBy: "recent" | "name";
+  onSortChange: (sort: "recent" | "name") => void;
+  viewMode: "grid" | "list";
+  onViewModeChange: (mode: "grid" | "list") => void;
   onOpenSettings: () => void;
 }
 
 export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
-  isMacNativeWindow,
   searchQuery,
   onSearchChange,
+  sortBy,
+  onSortChange,
+  viewMode,
+  onViewModeChange,
   onOpenSettings,
 }) => {
   const { uiTheme, setTheme } = useSettingsStore();
   const { t } = useI18n();
-  const [appVersion, setAppVersion] = useState<string>(() => getAppVersionSync());
-
-  useEffect(() => {
-    let isMounted = true;
-    getAppVersion()
-      .then((ver) => {
-        if (isMounted && ver) {
-          setAppVersion(ver);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const displayVersion = appVersion
-    ? appVersion.startsWith("v")
-      ? appVersion
-      : `v${appVersion}`
-    : "";
 
   return (
-    <header className="relative z-20 shrink-0 w-full border-b border-border-default/60 bg-surface-panel/85 backdrop-blur-md">
-      {/* OS drag region bar */}
-      <div className="h-8 flex items-center px-3 select-none">
-        <div
-          className={`min-w-0 flex-1 self-stretch flex items-center ${
-            isMacNativeWindow ? "ml-18" : ""
-          }`}
-          data-tauri-drag-region
-          style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+    <header className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+      {/* Search Bar */}
+      <form
+        role="search"
+        onSubmit={(e) => e.preventDefault()}
+        className="relative flex items-center w-full sm:w-80 h-9 rounded-md bg-surface-input border border-border-default px-3 focus-within:border-accent transition-colors"
+      >
+        <Search
+          className="w-4 h-4 text-text-muted mr-2 shrink-0 pointer-events-none"
+          aria-hidden="true"
+        />
+        <input
+          id="project-search"
+          type="search"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={t("launch.searchPlaceholder")}
+          aria-label={t("launch.searchPlaceholder")}
+          className="w-full bg-transparent border-0 p-0 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-0"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => onSearchChange("")}
+            className="ml-1.5 text-text-muted hover:text-text-primary transition-colors cursor-pointer w-5 h-5 flex items-center justify-center rounded-full hover:bg-surface-elevated shrink-0"
+            title={t("launch.clearSearch")}
+            aria-label={t("launch.clearSearch")}
+          >
+            <X className="w-3 h-3" aria-hidden="true" />
+          </button>
+        )}
+      </form>
+
+      {/* Right Utility Controls */}
+      <div className="flex items-center gap-2">
+        {/* Sort Select */}
+        <label className="sr-only" htmlFor="sort-projects">
+          {t("launch.sortBy")}
+        </label>
+        <select
+          id="sort-projects"
+          value={sortBy}
+          onChange={(e) => onSortChange(e.target.value as "recent" | "name")}
+          title={t("launch.sortBy")}
+          aria-label={t("launch.sortBy")}
+          className="h-8 rounded-md bg-surface-panel border border-border-default px-2.5 text-xs font-medium text-text-primary focus:outline-none focus:border-accent cursor-pointer"
         >
-          {!isMacNativeWindow && (
-            <span className="text-[11px] font-semibold text-text-muted/70 tracking-wide uppercase">
-              Clypra
-            </span>
-          )}
-        </div>
-      </div>
+          <option value="recent">{t("launch.sortRecent")}</option>
+          <option value="name">{t("launch.sortName")}</option>
+        </select>
 
-      {/* Main navigation & actions bar */}
-      <div className="px-6 md:px-10 pb-4 flex items-center justify-between gap-4">
-        {/* Brand identity */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-surface-elevated border border-border-default flex items-center justify-center relative shadow-sm overflow-hidden group">
-            <div className="absolute inset-0 bg-accent/15 blur-sm rounded-xl" />
-            <img
-              src="/clypra.svg"
-              alt="Clypra Logo"
-              className="w-6 h-6 object-contain relative z-10 drop-shadow-[0_0_8px_var(--clypra-accent-glow)] transition-transform duration-200 group-hover:scale-105"
-            />
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold text-text-primary tracking-tight">
-                Clypra
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Search bar & utilities */}
-        <div className="flex items-center gap-3">
-          {/* Search Input */}
-          <div className="relative w-48 sm:w-64 md:w-72">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={t("launch.searchPlaceholder")}
-              aria-label={t("launch.searchPlaceholder")}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-surface-input border border-border-default text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/40 transition-all"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => onSearchChange("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-text-muted hover:text-text-primary transition-colors cursor-pointer w-4 h-4 flex items-center justify-center rounded-full hover:bg-surface-elevated"
-                title="Clear search"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          {/* Sun / Moon Theme Segmented Pill */}
-          <div className="flex items-center p-0.5 rounded-xl bg-surface-elevated border border-border-default">
-            <button
-              onClick={() => setTheme("dark")}
-              className={`p-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                uiTheme === "dark"
-                  ? "bg-surface-panel text-text-primary shadow-xs border border-border-default"
-                  : "text-text-muted hover:text-text-primary"
-              }`}
-              title="Dark Mode"
-              aria-label="Dark Mode"
-            >
-              <Moon className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setTheme("light")}
-              className={`p-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                uiTheme === "light"
-                  ? "bg-surface-panel text-text-primary shadow-xs border border-border-default"
-                  : "text-text-muted hover:text-text-primary"
-              }`}
-              title="Light Mode"
-              aria-label="Light Mode"
-            >
-              <Sun className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Account & Private Library */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => useUIStore.getState().toggleAccountModal()}
-            title={t("account.modal.title")}
-            aria-label={t("account.modal.title")}
-            className="cursor-pointer text-text-muted hover:text-text-primary rounded-xl border border-border-subtle hover:border-border-default hover:bg-surface-elevated"
+        {/* Grid / List View Toggle */}
+        <div className="inline-flex items-center rounded-md bg-surface-panel border border-border-default p-0.5">
+          <button
+            type="button"
+            onClick={() => onViewModeChange("grid")}
+            aria-label={t("launch.viewGrid")}
+            title={t("launch.viewGrid")}
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-sm transition-colors cursor-pointer ${
+              viewMode === "grid"
+                ? "bg-surface-elevated text-text-primary"
+                : "text-text-muted hover:text-text-primary"
+            }`}
           >
-            <User className="w-4 h-4" />
-          </Button>
-
-          {/* Settings Modal Launcher */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenSettings}
-            title={t("settings.modal.title") || "Settings"}
-            aria-label={t("settings.modal.title") || "Settings"}
-            className="cursor-pointer text-text-muted hover:text-text-primary rounded-xl border border-border-subtle hover:border-border-default hover:bg-surface-elevated"
+            <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewModeChange("list")}
+            aria-label={t("launch.viewList")}
+            title={t("launch.viewList")}
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-sm transition-colors cursor-pointer ${
+              viewMode === "list"
+                ? "bg-surface-elevated text-text-primary"
+                : "text-text-muted hover:text-text-primary"
+            }`}
           >
-            <Settings className="w-4 h-4" />
-          </Button>
+            <List className="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
+
+        {/* Dark / Light Theme Segmented Pill */}
+        <div className="inline-flex items-center rounded-md bg-surface-panel border border-border-default p-0.5">
+          <button
+            type="button"
+            onClick={() => setTheme("dark")}
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-sm transition-colors cursor-pointer ${
+              uiTheme === "dark"
+                ? "bg-surface-elevated text-text-primary"
+                : "text-text-muted hover:text-text-primary"
+            }`}
+            title="Dark Mode"
+            aria-label="Dark Mode"
+          >
+            <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme("light")}
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-sm transition-colors cursor-pointer ${
+              uiTheme === "light"
+                ? "bg-surface-elevated text-text-primary"
+                : "text-text-muted hover:text-text-primary"
+            }`}
+            title="Light Mode"
+            aria-label="Light Mode"
+          >
+            <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Settings Button */}
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title={t("settings.modal.title") || "Settings"}
+          aria-label={t("settings.modal.title") || "Settings"}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-surface-panel border border-border-default text-text-muted hover:bg-surface-elevated hover:text-text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Settings className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
     </header>
   );

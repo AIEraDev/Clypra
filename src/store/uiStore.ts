@@ -52,6 +52,7 @@ interface UIStore {
   showSettingsModal: boolean;
   showTransferModal: boolean;
   showAccountModal: boolean;
+  showShortcutsModal: boolean;
   pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
   drawingMode: boolean;
@@ -110,6 +111,8 @@ interface UIStore {
   toggleSettingsModal: () => void;
   toggleTransferModal: () => void;
   toggleAccountModal: () => void;
+  toggleShortcutsModal: () => void;
+  setShortcutsModal: (open: boolean) => void;
   setDrawingMode: (enabled: boolean) => void;
   toggleDrawingMode: () => void;
   toggleCompareWipe: () => void;
@@ -157,6 +160,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showSettingsModal: false,
   showTransferModal: false,
   showAccountModal: false,
+  showShortcutsModal: false,
   pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
   drawingMode: false,
@@ -292,6 +296,17 @@ export const useUIStore = create<UIStore>((set, get) => ({
       return { showAccountModal: next };
     });
   },
+  toggleShortcutsModal: () => {
+    set((state) => {
+      const next = !state.showShortcutsModal;
+      if (next) void hideNativeSurfaceWhenIdle().catch(() => undefined);
+      return { showShortcutsModal: next };
+    });
+  },
+  setShortcutsModal: (open: boolean) => {
+    if (open) void hideNativeSurfaceWhenIdle().catch(() => undefined);
+    set({ showShortcutsModal: open });
+  },
 
   toggleCompareWipe: () => {
     set((state) => ({ compareWipeEnabled: !state.compareWipeEnabled }));
@@ -348,6 +363,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showSettingsModal: false,
       showTransferModal: false,
       showAccountModal: false,
+      showShortcutsModal: false,
       activeCurveEditor: null,
       activeOverlayIds: [],
       drawingMode: false,

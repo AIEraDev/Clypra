@@ -121,10 +121,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return useUIStore.subscribe((state, prev) => {
       const tab = state.settingsInitialTab;
       if (tab && tab !== prev.settingsInitialTab) {
-        if (
-          tab === "feedback" ||
-          TABS.some((t) => t.id === tab)
-        ) {
+        if (tab === "feedback" || TABS.some((t) => t.id === tab)) {
           setActiveTab(tab as SettingsTabId);
         }
       }
@@ -151,10 +148,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 overflow-hidden cursor-pointer rounded-xl text-xs sm:text-[13px] font-medium transition-all ${
+                className={`w-full flex items-center gap-2.5 p-2 overflow-hidden cursor-pointer rounded-sm text-xs sm:text-[13px] font-medium transition-all ${
                   isActive
-                    ? "text-accent-primary bg-accent-primary/10 border-l-2 border-accent-primary font-semibold shadow-xs"
-                    : "text-text-muted border-l-2 border-transparent hover:text-text-primary hover:bg-surface-hover"
+                    ? "text-accent-primary bg-accent-primary/10 shadow-xs"
+                    : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
                 }`}
               >
                 <Icon
@@ -171,7 +168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab("feedback")}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 overflow-hidden cursor-pointer rounded-xl text-xs sm:text-[13px] font-medium transition-all ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 overflow-hidden cursor-pointer rounded-sm text-xs sm:text-[13px] font-medium transition-all ${
                 activeTab === "feedback"
                   ? "text-accent-primary bg-accent-primary/10 border border-accent-primary/60 font-semibold shadow-xs"
                   : "text-text-muted border border-border-default/70 hover:text-text-primary hover:bg-surface-hover"
@@ -192,7 +189,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </aside>
 
         {/* Content Stage */}
-        <main className="flex-1 p-5 sm:p-6 overflow-y-auto scrollbar-thin min-w-0 bg-surface-app">
+        <main className="flex-1 p-1 sm:p-2 overflow-y-auto scrollbar-thin min-w-0 bg-surface-app">
           {activeTab === "appearance" && <AppearanceTab />}
           {activeTab === "editor" && <EditorTab />}
           {activeTab === "shortcuts" && !platform.isCapacitor() && (

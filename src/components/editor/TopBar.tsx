@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Video as VideoIcon,
   User,
+  Keyboard,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { useProjectStore } from "@/store/projectStore";
@@ -50,6 +51,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const toggleSettingsModal = useUIStore((s) => s.toggleSettingsModal);
   const toggleTransferModal = useUIStore((s) => s.toggleTransferModal);
   const toggleAccountModal = useUIStore((s) => s.toggleAccountModal);
+  const toggleShortcutsModal = useUIStore((s) => s.toggleShortcutsModal);
   const registerOverlay = useUIStore((s) => s.registerOverlay);
   const unregisterOverlay = useUIStore((s) => s.unregisterOverlay);
   const sidebarCollapsed = useSettingsStore((s) => s.sidebarCollapsed);
@@ -275,6 +277,23 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             }
           >
             <User className="w-3.5 h-3.5" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleShortcutsModal}
+            title={t("shortcutsModal.title")}
+            aria-label={t("shortcutsModal.title")}
+            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            style={
+              {
+                WebkitAppRegion: "no-drag",
+                cursor: "pointer",
+              } as React.CSSProperties
+            }
+          >
+            <Keyboard className="w-3.5 h-3.5" />
           </Button>
 
           <Button

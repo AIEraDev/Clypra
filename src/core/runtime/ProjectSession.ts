@@ -1844,13 +1844,33 @@ export class ProjectSession {
 
         if (ctrl.signal.aborted) return;
 
-        const { syncNativeAudioTimeline } = await import(
-          "@/core/audio/nativeAudioTimeline"
-        );
+        const [
+          { syncNativeAudioTimeline },
+          { useTimelineStore },
+          { useProjectStore },
+        ] = await Promise.all([
+          import("@/core/audio/nativeAudioTimeline"),
+          import("@/store/timelineStore"),
+          import("@/store/projectStore"),
+        ]);
+
+        const liveProject = useProjectStore.getState().project;
+        if (ctrl.signal.aborted || !liveProject || liveProject.id !== this.projectId) {
+          return;
+        }
+        const liveTimeline = useTimelineStore.getState();
+        const liveAssets = useProjectStore.getState().mediaAssets;
 
         // Pass startTime=0 so Phase 1 clips are PCM-cache hits; only the
-        // newly-windowed segments incur real FFmpeg decode cost.
-        await syncNativeAudioTimeline(clips, tracks, assets, 0, timelineDuration);
+        // newly-windowed segments incur real FFmpeg decode cost. Use live store
+        // state so track mute/solo edits right after reopen are never clobbered.
+        await syncNativeAudioTimeline(
+          liveTimeline.clips.length > 0 ? liveTimeline.clips : clips,
+          liveTimeline.tracks.length > 0 ? liveTimeline.tracks : tracks,
+          liveAssets.length > 0 ? liveAssets : assets,
+          0,
+          timelineDuration,
+        );
 
         if (ctrl.signal.aborted) return;
 

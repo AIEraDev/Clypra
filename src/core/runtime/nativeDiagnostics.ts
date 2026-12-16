@@ -43,6 +43,22 @@ export function shouldReportNativeDiagnosticAsCrash(
 }
 
 /**
+ * Returns true if the payload is a structured Rust native diagnostic with
+ * `source`, `code`, or `message` fields (as opposed to an internal marker
+ * event such as `sched.decision` emitted on the same Tauri event channel).
+ */
+export function isFormattedNativeDiagnostic(
+  payload: Partial<NativeDiagnostic> | null | undefined,
+): payload is NativeDiagnostic {
+  return Boolean(
+    payload &&
+      (typeof payload.source === "string" ||
+        typeof payload.code === "string" ||
+        typeof payload.message === "string"),
+  );
+}
+
+/**
  * Installs the native error bridge.
  * - Logs native errors to the in-memory ring buffer.
  * - Forwards fatal error-level diagnostics to the crash reporting pipeline.
@@ -52,6 +68,9 @@ export async function installNativeDiagnostics(): Promise<() => void> {
   const unlisten = await listen<NativeDiagnostic>(
     "clypra://native-diagnostic",
     (event) => {
+      if (!isFormattedNativeDiagnostic(event.payload)) {
+        return;
+      }
       diagnostics.push(event.payload);
       if (diagnostics.length > MAX_DIAGNOSTICS) diagnostics.shift();
 

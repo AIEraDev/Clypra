@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
-import { perfLogService, type DiagnosticReport } from "@/services/perfLogService";
+import {
+  perfLogService,
+  type DiagnosticReport,
+} from "@/services/perfLogService";
 
 export const DiagnosticsTab: React.FC = () => {
   const { t } = useI18n();
@@ -10,7 +13,8 @@ export const DiagnosticsTab: React.FC = () => {
   const handleGenerateReport = async () => {
     setGenerating(true);
     try {
-      const report: DiagnosticReport = await perfLogService.generateDiagnosticReport();
+      const report: DiagnosticReport =
+        await perfLogService.generateDiagnosticReport();
       setReportJson(JSON.stringify(report, null, 2));
     } finally {
       setGenerating(false);
@@ -18,7 +22,7 @@ export const DiagnosticsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
       <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
           {t("settings.tabs.diagnostics")}

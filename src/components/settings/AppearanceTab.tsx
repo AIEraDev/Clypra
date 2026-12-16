@@ -12,7 +12,7 @@ export const AppearanceTab: React.FC = () => {
   const colorModes: ColorMode[] = ["dark", "light"];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
       {/* Interface Language */}
       <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
@@ -30,7 +30,9 @@ export const AppearanceTab: React.FC = () => {
           >
             {SUPPORTED_LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code} data-no-i18n>
-                {lang.code === "en" ? lang.name : `${lang.nativeName} (${lang.name})`}
+                {lang.code === "en"
+                  ? lang.name
+                  : `${lang.nativeName} (${lang.name})`}
               </option>
             ))}
           </select>
@@ -59,9 +61,19 @@ export const AppearanceTab: React.FC = () => {
                     : "bg-surface-elevated border-border-default text-text-muted hover:text-text-primary hover:border-border-hover"
                 }`}
               >
-                {mode === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-                <span>{mode === "dark" ? t("settings.theme.dark") : t("settings.theme.light")}</span>
-                {isSelected && <Check className="w-3.5 h-3.5 ml-auto text-accent-primary" />}
+                {mode === "dark" ? (
+                  <Moon className="w-4 h-4" />
+                ) : (
+                  <Sun className="w-4 h-4" />
+                )}
+                <span>
+                  {mode === "dark"
+                    ? t("settings.theme.dark")
+                    : t("settings.theme.light")}
+                </span>
+                {isSelected && (
+                  <Check className="w-3.5 h-3.5 ml-auto text-accent-primary" />
+                )}
               </button>
             );
           })}

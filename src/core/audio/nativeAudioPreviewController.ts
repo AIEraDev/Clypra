@@ -162,6 +162,10 @@ export class NativeAudioPreviewController {
   private sourceUpdateScheduled = false;
   private installedSnapshot: NativeAudioTimelineSnapshot | null = null;
   private loadedAudioWindow: { start: number; end: number } | null = null;
+  /** Full-timeline snapshot currently being expanded in Stage 2 background sync. */
+  private fullExpectedSnapshot: NativeAudioTimelineSnapshot | null = null;
+  /** Monotonic generation invalidating superseded Stage 2 background expansions. */
+  private fullExpansionGeneration = 0;
   /** Epoch of a play/restart transport transition currently in flight. */
   private pendingPlayEpoch: number | null = null;
   /** Rejects pre-play native samples until audio confirms the current handoff. */
@@ -245,9 +249,11 @@ export class NativeAudioPreviewController {
   private async syncSourceWithOptionalFastStart(
     source: NativeAudioPreviewSource,
     centerTime: number,
+    useFastStartWindow: boolean = true,
   ): Promise<NativeAudioTimelineSnapshot> {
     const initialTime = Math.max(0, centerTime || 0);
     const shouldChunkFastStart =
+      useFastStartWindow &&
       source.duration > FAST_START_AUDIO_WINDOW_SECONDS + 3 &&
       source.clips.some(
         (c) => (c.duration ?? 0) > FAST_START_AUDIO_WINDOW_SECONDS + 3,
@@ -272,14 +278,31 @@ export class NativeAudioPreviewController {
 
     const initialSnapshot = timeline.snapshot;
     this.installedSnapshot = initialSnapshot;
-    this.loadedAudioWindow =
-      shouldChunkFastStart && initialSnapshot.clips.length > 0
-        ? { start: winStart, end: winEnd }
-        : null;
+    const fullTargetSnapshot = shouldChunkFastStart
+      ? buildNativeAudioTimeline(
+          source.clips,
+          source.tracks,
+          source.assets,
+          0,
+          source.duration,
+          NATIVE_PREVIEW_AUDIO_OPTIONS,
+        )
+      : null;
+    const isFastStartWindowed =
+      shouldChunkFastStart &&
+      fullTargetSnapshot !== null &&
+      fullTargetSnapshot.clips.length > 0 &&
+      !hasSameClipLayout(initialSnapshot, fullTargetSnapshot);
+    this.loadedAudioWindow = isFastStartWindowed
+      ? { start: winStart, end: winEnd }
+      : null;
 
-    if (shouldChunkFastStart && initialSnapshot.clips.length > 0) {
-      // Stage 2: expand full-timeline audio in background so playback never hits EOF
-      const expansionRev = source.projectRevision;
+    if (isFastStartWindowed && fullTargetSnapshot) {
+      // Stage 2: expand full-timeline audio in background so playback never hits EOF,
+      // and so unmuted clips outside the fast-start window are still installed even when
+      // tracks covering [winStart, winEnd] are muted.
+      this.fullExpectedSnapshot = fullTargetSnapshot;
+      const expansionGen = ++this.fullExpansionGeneration;
       void syncNativeAudioTimeline(
         source.clips,
         source.tracks,
@@ -291,16 +314,67 @@ export class NativeAudioPreviewController {
         .then((fullResult) => {
           if (
             !this.disposed &&
-            this.source.projectRevision === expansionRev &&
-            this.installedSnapshot === initialSnapshot
+            this.fullExpansionGeneration === expansionGen
           ) {
+            const wasEmpty = (this.installedSnapshot?.clips.length ?? 0) === 0;
             this.installedSnapshot = fullResult.snapshot;
             this.loadedAudioWindow = null;
+            this.fullExpectedSnapshot = null;
+            if (wasEmpty && fullResult.snapshot.clips.length > 0) {
+              this._sourceState = "resolved";
+              this._rendererState = "ready";
+              this.clock.clearNativeAudioUnavailable();
+              if (this.active) {
+                if (this.clock.state === "playing" && this.clock.speed > 0) {
+                  const transportEpoch = this.currentTransportEpoch();
+                  this.enqueueTransport(async () => {
+                    if (
+                      !this.active ||
+                      this.disposed ||
+                      this.clock.state !== "playing" ||
+                      !this.isCurrentTransportEpoch(transportEpoch)
+                    ) {
+                      return;
+                    }
+                    const liveTime = this.clock.time;
+                    await seekNativeAudio(secondsToTicks(liveTime));
+                    if (
+                      !this.active ||
+                      this.disposed ||
+                      this.clock.state !== "playing" ||
+                      !this.isCurrentTransportEpoch(transportEpoch)
+                    ) {
+                      return;
+                    }
+                    this.beginNativeClockStartupHandoff(transportEpoch, liveTime);
+                    const nativeState = await nativePlayFromAudio();
+                    this.adoptNativePosition(nativeState.audioPositionTicks);
+                    this._rendererState = "playing";
+                  }, "seek-then-play");
+                } else {
+                  this.enqueueTransport(async () => {
+                    if (
+                      !this.active ||
+                      this.disposed ||
+                      this.clock.getState().state === "playing"
+                    ) {
+                      return;
+                    }
+                    await seekNativeAudio(secondsToTicks(this.clock.time));
+                  }, "seek");
+                }
+              }
+            }
           }
         })
         .catch(() => {
-          // Non-fatal: fast-start head audio remains active
+          if (this.fullExpansionGeneration === expansionGen) {
+            this.fullExpectedSnapshot = null;
+          }
         });
+    } else {
+      this.fullExpansionGeneration += 1;
+      this.fullExpectedSnapshot = null;
     }
 
     return initialSnapshot;
@@ -326,10 +400,16 @@ export class NativeAudioPreviewController {
             NATIVE_PREVIEW_AUDIO_OPTIONS,
           );
 
+          const alreadyExpandingSameLayout =
+            this.loadedAudioWindow !== null &&
+            this.fullExpectedSnapshot !== null &&
+            hasSameClipLayout(this.fullExpectedSnapshot, nextSnapshot);
+
           if (
-            !this.installedSnapshot ||
-            this.loadedAudioWindow !== null ||
-            !hasSameClipLayout(this.installedSnapshot, nextSnapshot)
+            !alreadyExpandingSameLayout &&
+            (!this.installedSnapshot ||
+              this.loadedAudioWindow !== null ||
+              !hasSameClipLayout(this.installedSnapshot, nextSnapshot))
           ) {
             // Determine source state before installing — distinguish "no paths yet"
             // from "genuinely no audio clips". This is the architectural fix for
@@ -355,15 +435,27 @@ export class NativeAudioPreviewController {
             const syncSpan = dspan("audio", "audio.syncNativeAudioTimeline", {
               clipCount: nextSource.clips.length,
             });
+            const useFastStartWindow =
+              this.installedSnapshot === null ||
+              this.installedSnapshot.clips.length === 0;
             const installedSnapshot =
               await this.syncSourceWithOptionalFastStart(
                 nextSource,
                 this.clock.time,
+                useFastStartWindow,
               );
             syncSpan.end({ installedCount: installedSnapshot.clips.length });
 
             if (installedSnapshot.clips.length === 0) {
-              if (!allClipsHavePaths && nextSource.clips.length > 0) {
+              if (
+                this.fullExpectedSnapshot !== null &&
+                this.fullExpectedSnapshot.clips.length > 0
+              ) {
+                // Stage 2 background expansion is actively loading audible clips outside
+                // the fast-start window; keep resolving state until Stage 2 finishes.
+                this._sourceState = "resolving";
+                this._rendererState = "resolving";
+              } else if (!allClipsHavePaths && nextSource.clips.length > 0) {
                 // Paths haven't resolved yet — not the same as "no audio".
                 // Video keeps playing via wall-clock; audio will join when
                 // updateSource() fires again with resolved paths.
@@ -445,6 +537,8 @@ export class NativeAudioPreviewController {
               }
             }
           } else if (
+            !alreadyExpandingSameLayout &&
+            this.installedSnapshot !== null &&
             !hasSameClipParameters(this.installedSnapshot, nextSnapshot)
           ) {
             // Single batched IPC invocation — one Tauri call + one mixer lock
@@ -535,12 +629,22 @@ export class NativeAudioPreviewController {
       // carried in each NativePlaybackDemand, which is correct for silent
       // projects. Clear the flag when clips are present so normal AV-sync
       // gating applies.
-      if (initialSnapshot.clips.length === 0) {
-        this.clock.markNativeAudioUnavailable();
-        this._sourceState =
-          this.source.clips.length > 0 ? "resolving" : "unknown";
-        this._rendererState =
-          this.source.clips.length > 0 ? "resolving" : "detached";
+      const effectiveInstalledCount =
+        this.installedSnapshot?.clips.length ?? initialSnapshot.clips.length;
+      if (effectiveInstalledCount === 0) {
+        if (
+          this.fullExpectedSnapshot !== null &&
+          this.fullExpectedSnapshot.clips.length > 0
+        ) {
+          this._sourceState = "resolving";
+          this._rendererState = "resolving";
+        } else {
+          this.clock.markNativeAudioUnavailable();
+          this._sourceState =
+            this.source.clips.length > 0 ? "resolving" : "unknown";
+          this._rendererState =
+            this.source.clips.length > 0 ? "resolving" : "detached";
+        }
       } else {
         this.clock.clearNativeAudioUnavailable();
         this._sourceState = "resolved";
@@ -623,22 +727,26 @@ export class NativeAudioPreviewController {
       if (this.pendingSource) {
         const pending = this.pendingSource;
         this.updateSource(pending);
-      } else if (
-        this.source &&
-        (!this.installedSnapshot ||
-          !hasSameClipLayout(
-            this.installedSnapshot,
-            buildNativeAudioTimeline(
-              this.source.clips,
-              this.source.tracks,
-              this.source.assets,
-              0,
-              this.source.duration,
-              NATIVE_PREVIEW_AUDIO_OPTIONS,
-            ),
-          ))
-      ) {
-        this.updateSource(this.source);
+      } else if (this.source) {
+        const expectedFull = buildNativeAudioTimeline(
+          this.source.clips,
+          this.source.tracks,
+          this.source.assets,
+          0,
+          this.source.duration,
+          NATIVE_PREVIEW_AUDIO_OPTIONS,
+        );
+        const expandingFull =
+          this.loadedAudioWindow !== null &&
+          this.fullExpectedSnapshot !== null &&
+          hasSameClipLayout(this.fullExpectedSnapshot, expectedFull);
+        if (
+          !expandingFull &&
+          (!this.installedSnapshot ||
+            !hasSameClipLayout(this.installedSnapshot, expectedFull))
+        ) {
+          this.updateSource(this.source);
+        }
       }
 
       return true;

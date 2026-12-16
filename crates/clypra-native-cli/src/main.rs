@@ -413,7 +413,8 @@ fn run_render(args: &[String]) -> Result<(), String> {
     let gpu = runtime.block_on(async {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
-            flags: wgpu::InstanceFlags::all(),
+            flags: wgpu::InstanceFlags::from_env_or_default()
+                | wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER,
             ..Default::default()
         });
         GpuContext::select_best_gpu(&instance).await

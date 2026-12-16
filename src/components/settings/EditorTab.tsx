@@ -66,7 +66,7 @@ export const EditorTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
       {/* Timeline Controls */}
       <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
@@ -173,8 +173,14 @@ export const EditorTab: React.FC = () => {
                 <div className="flex rounded-lg overflow-hidden border border-border-default bg-surface-elevated p-0.5">
                   {(
                     [
-                      { value: "auto", label: t("settings.editor.proxyPolicyAuto") },
-                      { value: "always", label: t("settings.editor.proxyPolicyAlways") },
+                      {
+                        value: "auto",
+                        label: t("settings.editor.proxyPolicyAuto"),
+                      },
+                      {
+                        value: "always",
+                        label: t("settings.editor.proxyPolicyAlways"),
+                      },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -312,7 +318,7 @@ export const EditorTab: React.FC = () => {
           {t("settings.editor.flagsTitle")}
         </h3>
         <div className="divide-y divide-border-subtle/50">
-          {(Object.values(FEATURE_FLAGS)).map((flag) => {
+          {Object.values(FEATURE_FLAGS).map((flag) => {
             const enabled = resolveFeatureFlag(flag.key, experimentalFlags);
             return (
               <SettingRow
