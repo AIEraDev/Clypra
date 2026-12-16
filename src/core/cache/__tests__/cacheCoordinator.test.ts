@@ -125,4 +125,31 @@ describe("CacheCoordinator", () => {
     expect(budget).toBeGreaterThanOrEqual(256 * 1024 * 1024);
     expect(budget).toBeLessThanOrEqual(2048 * 1024 * 1024);
   });
+
+  it("isolates participant errors during resetSessionCaches so remaining caches still clear", async () => {
+    const failingParticipant: ICacheParticipant = {
+      name: "broken-gpu-cache",
+      tier: "gpu",
+      lifespan: "session",
+      getBytesUsed: () => 10 * 1024 * 1024,
+      trimTo: () => {
+        throw new Error("GPU context lost");
+      },
+      clear: () => {
+        throw new Error("GPU context lost");
+      },
+    };
+    const healthyParticipant = new MockCacheParticipant(
+      "healthy-session-cache",
+      20 * 1024 * 1024,
+      "memory",
+      "session",
+    );
+
+    coordinator.register(failingParticipant);
+    coordinator.register(healthyParticipant);
+
+    await expect(coordinator.resetSessionCaches()).resolves.toBeUndefined();
+    expect(healthyParticipant.getBytesUsed()).toBe(0);
+  });
 });

@@ -223,4 +223,65 @@ mod tests {
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }
+
+    #[tokio::test]
+    async fn test_active_write_guard_protects_in_flight_tmp_from_verify_integrity() {
+        let temp_dir = make_test_cache_dir();
+        let manager = std::sync::Arc::new(UnifiedDiskCacheManager::new(temp_dir.clone()));
+
+        let inflight_tmp =
+            manager.resolve_path(CacheNamespace::PreviewProxies, "intra_abc.tmp.1234.mp4");
+        tokio::fs::write(&inflight_tmp, b"partial_proxy_bytes")
+            .await
+            .unwrap();
+
+        let guard = manager.guard_active_write(inflight_tmp.clone());
+        let report_during = manager.verify_integrity().await.unwrap();
+        assert_eq!(report_during.quarantined_files, 0);
+        assert!(inflight_tmp.exists());
+
+        drop(guard);
+        let report_after = manager.verify_integrity().await.unwrap();
+        assert_eq!(report_after.quarantined_files, 1);
+        assert!(!inflight_tmp.exists());
+
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
+
+    #[tokio::test]
+    async fn test_touch_entry_preserves_hot_artifact_during_lru_prune() {
+        let temp_dir = make_test_cache_dir();
+        let manager = UnifiedDiskCacheManager::new(temp_dir.clone());
+        manager.set_limit(150);
+
+        let hot = manager.resolve_path(CacheNamespace::PreviewProxies, "hot_proxy.mp4");
+        let cold = manager.resolve_path(CacheNamespace::PreviewProxies, "cold_proxy.mp4");
+        atomic_write_file(&hot, &[1u8; 100]).await.unwrap();
+        atomic_write_file(&cold, &[2u8; 100]).await.unwrap();
+
+        // Backdate both files, then touch `hot` to simulate a recent cache hit
+        let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+        let mid_time = std::time::SystemTime::now() - std::time::Duration::from_secs(300);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&hot)
+            .unwrap()
+            .set_modified(old_time)
+            .unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&cold)
+            .unwrap()
+            .set_modified(mid_time)
+            .unwrap();
+
+        manager.touch_entry(&hot);
+
+        let freed = manager.prune_if_needed().await.unwrap();
+        assert!(freed >= 100);
+        assert!(hot.exists(), "recently touched hot proxy must survive LRU prune");
+        assert!(!cold.exists(), "untouched cold proxy must be evicted first");
+
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
 }

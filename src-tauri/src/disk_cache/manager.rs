@@ -1,6 +1,6 @@
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -24,6 +24,20 @@ pub struct UnifiedDiskCacheManager {
     hit_count: AtomicU64,
     miss_count: AtomicU64,
     eviction_count: AtomicU64,
+    active_writes: RwLock<HashSet<PathBuf>>,
+}
+
+/// RAII guard registering an in-flight temporary file write so concurrent
+/// `verify_integrity`, `compact`, or `prune_if_needed` calls never delete it.
+pub struct ActiveDiskCacheWriteGuard {
+    manager: Arc<UnifiedDiskCacheManager>,
+    path: PathBuf,
+}
+
+impl Drop for ActiveDiskCacheWriteGuard {
+    fn drop(&mut self) {
+        self.manager.active_writes.write().remove(&self.path);
+    }
 }
 
 async fn scan_dir_recursive(dir: &Path) -> (u64, usize) {
@@ -102,6 +116,30 @@ impl UnifiedDiskCacheManager {
             hit_count: AtomicU64::new(0),
             miss_count: AtomicU64::new(0),
             eviction_count: AtomicU64::new(0),
+            active_writes: RwLock::new(HashSet::new()),
+        }
+    }
+
+    /// Register an active in-flight file write so integrity checks and LRU
+    /// pruning skip it until the returned RAII guard is dropped.
+    pub fn guard_active_write(self: &Arc<Self>, path: PathBuf) -> ActiveDiskCacheWriteGuard {
+        self.active_writes.write().insert(path.clone());
+        ActiveDiskCacheWriteGuard {
+            manager: Arc::clone(self),
+            path,
+        }
+    }
+
+    /// Returns true if `path` is currently being written by an in-flight task.
+    pub fn is_active_write(&self, path: &Path) -> bool {
+        self.active_writes.read().contains(path)
+    }
+
+    /// Refresh a cached file's modification timestamp on cache hit so weighted
+    /// LRU eviction preserves actively used artifacts (e.g., long-movie proxies).
+    pub fn touch_entry(&self, path: &Path) {
+        if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
         }
     }
 
@@ -229,6 +267,9 @@ impl UnifiedDiskCacheManager {
             if freed_bytes >= bytes_to_free {
                 break;
             }
+            if self.is_active_write(&entry.path) {
+                continue;
+            }
 
             if let Ok(bytes) = safe_delete_file(&entry.path).await {
                 freed_bytes += bytes;
@@ -338,7 +379,7 @@ impl UnifiedDiskCacheManager {
                                 let is_temp = file_name.contains(".tmp.");
                                 let is_zero_byte = meta.len() == 0;
 
-                                if is_temp || is_zero_byte {
+                                if (is_temp || is_zero_byte) && !self.is_active_write(&path) {
                                     match safe_delete_file(&path).await {
                                         Ok(bytes) => {
                                             quarantined_files += 1;

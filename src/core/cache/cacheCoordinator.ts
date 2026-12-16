@@ -185,9 +185,13 @@ export class CacheCoordinator {
 
     for (const p of sorted) {
       if (freed >= targetBytesToFree) break;
-      const current = p.getBytesUsed();
-      const target = Math.max(0, current - (targetBytesToFree - freed));
-      freed += p.trimTo(target);
+      try {
+        const current = p.getBytesUsed();
+        const target = Math.max(0, current - (targetBytesToFree - freed));
+        freed += p.trimTo(target);
+      } catch (err) {
+        console.warn(`[CacheCoordinator] trimTo failed for participant "${p.name}":`, err);
+      }
     }
 
     return freed;
@@ -216,7 +220,11 @@ export class CacheCoordinator {
     for (const p of this.participants.values()) {
       const lifespan = p.lifespan ?? "session";
       if (lifespan === "session" || lifespan === "ephemeral") {
-        await p.clear();
+        try {
+          await p.clear();
+        } catch (err) {
+          console.warn(`[CacheCoordinator] resetSessionCaches failed for participant "${p.name}":`, err);
+        }
       }
     }
   }
@@ -226,7 +234,11 @@ export class CacheCoordinator {
    */
   clearAll(): void {
     for (const p of this.participants.values()) {
-      p.clear();
+      try {
+        void p.clear();
+      } catch (err) {
+        console.warn(`[CacheCoordinator] clearAll failed for participant "${p.name}":`, err);
+      }
     }
   }
 }

@@ -492,6 +492,7 @@ pub async fn get_or_create_preview_video(
                 let cached_vcodec = probe_video_codec(&out_str).await;
                 if is_valid_cached_preview_codec(cached_vcodec.as_deref()) {
                     cache_mgr.record_hit();
+                    cache_mgr.touch_entry(&output_path);
                     return Ok(out_str);
                 } else {
                     log::warn!(
@@ -509,6 +510,7 @@ pub async fn get_or_create_preview_video(
 
     let temp_seq = PREVIEW_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let temp_path = output_path.with_extension(format!("tmp.{}.{}.mp4", std::process::id(), temp_seq));
+    let _temp_write_guard = cache_mgr.guard_active_write(temp_path.clone());
     let temp_str = temp_path.to_string_lossy().to_string();
     let is_hevc = matches!(codec_ref, Some("hevc" | "hvc1"));
 
@@ -708,6 +710,7 @@ pub async fn get_or_create_edit_proxy(
                 let cached_vcodec = probe_video_codec(&out_str).await;
                 if is_valid_cached_preview_codec(cached_vcodec.as_deref()) {
                     cache_mgr.record_hit();
+                    cache_mgr.touch_entry(&output_path);
                     return Ok(out_str);
                 }
             }
@@ -723,6 +726,7 @@ pub async fn get_or_create_edit_proxy(
         crate::disk_cache::CacheNamespace::PreviewProxies,
         &temp_filename,
     );
+    let _temp_write_guard = cache_mgr.guard_active_write(temp_path.clone());
     let temp_str = temp_path.to_string_lossy().to_string();
 
     let mut encoded = false;
