@@ -24,6 +24,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { platform } from "@/core/platform";
 import { isMacOSPlatform } from "@/lib/platform/windowPlatform";
 import { LayoutPresetMenu } from "./layout/LayoutPresetMenu";
+import { ShuttleSpeedHud } from "./ShuttleSpeedHud";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import {
@@ -404,6 +405,8 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             )}
         </div>
       </div>
+
+      <ShuttleSpeedHud />
 
       {/* Export Dialog */}
       {showExportDialog && (

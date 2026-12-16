@@ -16,6 +16,7 @@ import {
 import { generateId } from "@/lib/utils/id";
 import { useAnchoredTimelineZoom } from "./timeline/useAnchoredTimelineZoom";
 import { toast } from "@/lib/toast";
+import { emitShuttleHud } from "@/core/playback/shuttleHudBus";
 import { formatSplitMessage } from "@/lib/timeline/clipName";
 
 import { clipboardService } from "@/core/clipboard/clipboardService";
@@ -98,9 +99,9 @@ export const useKeyboardShortcuts = () => {
       if (isK) {
         e.preventDefault();
         kPressedRef.current = true;
-        const clock = getPlaybackClock();
         pause();
         setSpeed(1.0);
+        emitShuttleHud({ direction: "paused", speed: 0 });
         return;
       }
 
@@ -108,6 +109,7 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault();
         if (kPressedRef.current) {
           stepFrame(1);
+          emitShuttleHud({ direction: "step-forward", speed: 0 });
           return;
         }
 
@@ -116,16 +118,20 @@ export const useKeyboardShortcuts = () => {
         if (!isPlaying) {
           setSpeed(1.0);
           play();
+          emitShuttleHud({ direction: "forward", speed: 1.0 });
         } else {
           const currentSpeed = clock.speed;
           if (currentSpeed < 0) {
             if (currentSpeed <= -3.5) {
               setSpeed(-2.0);
+              emitShuttleHud({ direction: "reverse", speed: -2.0 });
             } else if (currentSpeed <= -1.5) {
               setSpeed(-1.0);
+              emitShuttleHud({ direction: "reverse", speed: -1.0 });
             } else {
               pause();
               setSpeed(1.0);
+              emitShuttleHud({ direction: "paused", speed: 0 });
             }
             return;
           }
@@ -140,6 +146,7 @@ export const useKeyboardShortcuts = () => {
             targetSpeed = currentSpeed;
           }
           setSpeed(targetSpeed);
+          emitShuttleHud({ direction: "forward", speed: targetSpeed });
         }
         return;
       }
@@ -148,6 +155,7 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault();
         if (kPressedRef.current) {
           stepFrame(-1);
+          emitShuttleHud({ direction: "step-backward", speed: 0 });
           return;
         }
 
@@ -161,22 +169,31 @@ export const useKeyboardShortcuts = () => {
           if (reverseAllowed && currentSpeed < 0) {
             if (currentSpeed > -2.0) {
               setSpeed(-2.0);
+              emitShuttleHud({ direction: "reverse", speed: -2.0 });
             } else if (currentSpeed > -4.0) {
               setSpeed(-4.0);
+              emitShuttleHud({ direction: "reverse", speed: -4.0 });
+            } else {
+              emitShuttleHud({ direction: "reverse", speed: currentSpeed });
             }
           } else if (currentSpeed > 2.0) {
             setSpeed(2.0);
+            emitShuttleHud({ direction: "forward", speed: 2.0 });
           } else if (currentSpeed > 1.0) {
             setSpeed(1.0);
+            emitShuttleHud({ direction: "forward", speed: 1.0 });
           } else {
             pause();
             setSpeed(1.0);
+            emitShuttleHud({ direction: "paused", speed: 0 });
           }
         } else if (reverseAllowed) {
           setSpeed(-1.0);
           play();
+          emitShuttleHud({ direction: "reverse", speed: -1.0 });
         } else {
           stepFrame(-1);
+          emitShuttleHud({ direction: "step-backward", speed: 0 });
         }
         return;
       }
