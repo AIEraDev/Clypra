@@ -1,6 +1,6 @@
 --- a/src/components/editor/preview/nativeTextPreview.ts
 +++ b/src/components/editor/preview/nativeTextPreview.ts
-@@ -503,13 +503,7 @@
+@@ -512,13 +512,7 @@
          pivotY: presentation.pivotY,
          selectionBoundsTight: false,
        });
@@ -13,5 +13,5 @@
 -      );
 +      // MUTATION: drop drawImage for text layers
        ctx.restore();
-       const paintMs = performance.now() - paintStartedAt;
-       if (asset.timing) {
+     } else if (layer.layerType === "media") {
+       const mediaLayer = layer as EvaluatedMediaLayer;
