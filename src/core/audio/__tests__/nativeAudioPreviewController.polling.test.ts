@@ -454,4 +454,81 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await controller.dispose();
     clock.dispose();
   });
+
+  it("schedules Stage 2 full-timeline audio sync when fast-start window is empty due to muted track", async () => {
+    const clock = new PlaybackClock();
+    clock.setNativeClockAuthority(true);
+
+    const tracks = [
+      { id: "t-muted", type: "video" as const, name: "V1", muted: true, locked: false, visible: true, height: 68 },
+      { id: "t-audible", type: "video" as const, name: "V2", muted: false, locked: false, visible: true, height: 68 },
+    ];
+    const clips = [
+      { id: "c-muted", trackId: "t-muted", mediaId: "m1", kind: "video" as const, startTime: 0, duration: 10, trimIn: 0, trimOut: 10, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+      { id: "c-audible", trackId: "t-audible", mediaId: "m2", kind: "video" as const, startTime: 20, duration: 100, trimIn: 0, trimOut: 100, x: 0, y: 0, width: 1920, height: 1080, opacity: 1, rotation: 0 },
+    ];
+    const assets = [
+      { id: "m1", name: "a.mp4", type: "video" as const, path: "/tmp/a.mp4", size: 1, duration: 10, hasAudio: true },
+      { id: "m2", name: "b.mp4", type: "video" as const, path: "/tmp/b.mp4", size: 1, duration: 100, hasAudio: true },
+    ];
+
+    // Mock buildNativeAudioTimeline so Stage 1 [0, 12s] returns 0 clips (t-muted is muted),
+    // while full-timeline [0, 120s] returns c-audible.
+    const fullClip = {
+      clipId: "c-audible",
+      path: "/tmp/b.mp4",
+      timelineStartTicks: 20_000_000,
+      sourceStartTicks: 0,
+      durationTicks: 100_000_000,
+      clipSpeed: 1,
+      gain: 1,
+      pan: 0,
+      fadeInTicks: 0,
+      fadeOutTicks: 0,
+      fadeInCurve: "linear",
+      fadeOutCurve: "linear",
+      volumeKeyframes: [],
+      preservePitch: true,
+    } as any;
+    const timelineModule = await import("../nativeAudioTimeline");
+    const buildSpy = vi.spyOn(timelineModule, "buildNativeAudioTimeline").mockImplementation(
+      (_clips, _tracks, _assets, _start, _end, options) => {
+        if (options?.windowStart !== undefined && options?.windowEnd !== undefined && options.windowEnd < 20) {
+          return { clips: [] } as any;
+        }
+        return { clips: [fullClip] } as any;
+      },
+    );
+
+    vi.mocked(syncNativeAudioTimeline).mockClear();
+    vi.mocked(syncNativeAudioTimeline)
+      .mockResolvedValueOnce({ snapshot: { clips: [] } } as any)
+      .mockResolvedValueOnce({ snapshot: { clips: [fullClip] } } as any);
+
+    const controller = new NativeAudioPreviewController({
+      clock,
+      source: {
+        projectRevision: "reopen-muted-rev",
+        frameRate: 30,
+        duration: 120,
+        audioTrackCount: 0,
+        clips: clips as any,
+        tracks,
+        assets: assets as any,
+      },
+    });
+
+    await controller.initialize();
+    // Allow Stage 2 background expansion promise to settle
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(vi.mocked(syncNativeAudioTimeline)).toHaveBeenCalledTimes(2);
+    expect(controller.audioSourceState).toBe("resolved");
+    expect(controller.audioRendererState).toBe("ready");
+    expect(clock.nativeAudioWasUnavailable).toBe(false);
+
+    buildSpy.mockRestore();
+    await controller.dispose();
+    clock.dispose();
+  });
 });

@@ -120,9 +120,12 @@ export interface RustTrack {
   track_type?: TrackType;
   name: string;
   muted: boolean;
+  solo?: boolean;
   locked: boolean;
   visible: boolean;
   height: number;
+  height_preset?: Track["heightPreset"];
+  volume?: number;
 }
 
 /**
@@ -480,9 +483,12 @@ export function fromRustTrack(rust: RustTrack): Track {
     type: rust.track_type ?? rust.type,
     name: rust.name,
     muted: rust.muted,
+    ...(rust.solo !== undefined ? { solo: rust.solo } : {}),
     locked: rust.locked,
     visible: rust.visible,
     height: rust.height,
+    ...(rust.height_preset !== undefined ? { heightPreset: rust.height_preset } : {}),
+    ...(rust.volume !== undefined ? { volume: rust.volume } : {}),
   };
 }
 
@@ -777,9 +783,12 @@ export function toRustTrack(frontend: Track): RustTrack {
     ...(frontend.type !== rustType ? { track_type: frontend.type } : {}),
     name: frontend.name,
     muted: frontend.muted,
+    ...(frontend.solo !== undefined ? { solo: frontend.solo } : {}),
     locked: frontend.locked,
     visible: frontend.visible,
     height: frontend.height,
+    ...(frontend.heightPreset !== undefined ? { height_preset: frontend.heightPreset } : {}),
+    ...(frontend.volume !== undefined ? { volume: frontend.volume } : {}),
   };
 }
 

@@ -433,4 +433,41 @@ describe("Project Serialization Layer", () => {
     expect(snapshot.clips).toHaveLength(1);
     expect(snapshot.migrated).toBe(true);
   });
+
+  it("preserves track muted, solo, volume, and heightPreset across save and reopen", () => {
+    const tracks: Track[] = [
+      { id: "track-muted", type: "video", name: "Video 1", muted: true, solo: false, locked: false, visible: true, height: 68, volume: 0.75, heightPreset: "small" },
+      { id: "track-solo", type: "audio", name: "Audio 1", muted: false, solo: true, locked: false, visible: true, height: 52, volume: 1.25, heightPreset: "large" },
+    ];
+    const saved = toRustProject(
+      {
+        id: "proj-track-audio",
+        name: "Track Audio Roundtrip",
+        createdAt: 1000,
+        updatedAt: 2000,
+        aspectRatio: "16:9",
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+        frameRate: 30,
+        duration: 10,
+      },
+      { mediaAssets: [], tracks, clips: [], transitions: [], gaps: [], markers: [] },
+    );
+
+    const reopened = validateAndMigrateProjectPayload(saved);
+    expect(reopened.tracks[0]).toMatchObject({
+      id: "track-muted",
+      muted: true,
+      solo: false,
+      volume: 0.75,
+      heightPreset: "small",
+    });
+    expect(reopened.tracks[1]).toMatchObject({
+      id: "track-solo",
+      muted: false,
+      solo: true,
+      volume: 1.25,
+      heightPreset: "large",
+    });
+  });
 });
