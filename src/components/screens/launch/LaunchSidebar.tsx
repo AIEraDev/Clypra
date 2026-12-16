@@ -49,7 +49,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
   useEffect(() => {
     if (!accountOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+      if (
+        accountRef.current &&
+        !accountRef.current.contains(e.target as Node)
+      ) {
         setAccountOpen(false);
       }
     };
@@ -62,25 +65,25 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
     : null;
 
   return (
-    <aside className="bg-surface-panel border-b lg:border-b-0 lg:border-r border-border-default p-4 flex flex-col justify-between gap-5 relative shrink-0 select-none">
-      <div className="flex flex-col gap-5">
+    <aside className="bg-surface-panel border-b lg:border-b-0 lg:border-r border-border-default py-1 px-1.5 flex flex-col justify-between gap-5 relative shrink-0 select-none">
+      <div className="flex flex-col gap-2">
         {/* Top OS Drag Region + Brand Header */}
         <div
-          className={`flex items-center gap-2.5 px-1 pt-1 min-h-7 ${
-            isMacNativeWindow ? "pl-16 lg:pt-6" : ""
+          className={`flex items-center gap-0.5 px-1 pt-1 min-h-7 ${
+            isMacNativeWindow ? "lg:pt-6" : ""
           }`}
           data-tauri-drag-region
           style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
         >
-          <div className="w-7 h-7 rounded-md bg-surface-elevated border border-border-default flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src="/clypra.svg"
               alt="Clypra Logo"
-              className="w-5 h-5 object-contain"
+              className="w-15 h-15 object-contain"
               draggable={false}
             />
           </div>
-          <span className="text-[17px] font-semibold text-text-primary tracking-tight">
+          <span className="text-3xl font-bold text-text-primary tracking-tight">
             Clypra
           </span>
         </div>
@@ -89,7 +92,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
         <button
           type="button"
           onClick={onStartBlank}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-accent text-white hover:bg-accent/90 text-[13px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shadow-xs"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-accent text-white hover:bg-accent/90 text-[13px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shadow-xs"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           <span>{t("project.newProject")}</span>
@@ -105,7 +108,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onImportMedia}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <FolderOpen className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+            <FolderOpen
+              className="w-4 h-4 shrink-0 text-text-muted"
+              aria-hidden="true"
+            />
             <span className="truncate">{t("launch.importMedia")}</span>
           </button>
           <button
@@ -113,7 +119,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onOpenProjectFile}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <FileCode className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+            <FileCode
+              className="w-4 h-4 shrink-0 text-text-muted"
+              aria-hidden="true"
+            />
             <span className="truncate">{t("launch.openProjectFile")}</span>
           </button>
           <button
@@ -121,14 +130,20 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onOpenTemplates}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <LayoutTemplate className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+            <LayoutTemplate
+              className="w-4 h-4 shrink-0 text-text-muted"
+              aria-hidden="true"
+            />
             <span className="truncate">{t("launch.templates")}</span>
           </button>
         </nav>
 
         {/* Capture Tools (Desktop only) */}
         {isDesktop && (
-          <nav aria-label={t("launch.nav.capture")} className="flex flex-col gap-1">
+          <nav
+            aria-label={t("launch.nav.capture")}
+            className="flex flex-col gap-1"
+          >
             <span className="text-[11px] font-medium text-text-muted px-2 pb-1">
               {t("launch.nav.capture")}
             </span>
@@ -137,7 +152,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenDualRecord}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <Video className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+              <Video
+                className="w-4 h-4 shrink-0 text-text-muted"
+                aria-hidden="true"
+              />
               <span className="truncate">{t("launch.recordScreenCamera")}</span>
             </button>
             <button
@@ -145,7 +163,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenCameraBooth}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <Camera className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+              <Camera
+                className="w-4 h-4 shrink-0 text-text-muted"
+                aria-hidden="true"
+              />
               <span className="truncate">{t("launch.cameraBooth")}</span>
             </button>
             <button
@@ -153,7 +174,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenPhoneTransfer}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <Smartphone className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
+              <Smartphone
+                className="w-4 h-4 shrink-0 text-text-muted"
+                aria-hidden="true"
+              />
               <span className="truncate">{t("launch.phoneTransfer")}</span>
             </button>
           </nav>
@@ -161,14 +185,17 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
       </div>
 
       {/* Bottom User Account & Settings */}
-      <div ref={accountRef} className="pt-3 border-t border-border-default relative">
+      <div
+        ref={accountRef}
+        className="pt-3 border-t border-border-default relative"
+      >
         {accountOpen && user && (
           <div
             role="dialog"
             aria-label={t("account.modal.title")}
-            className="absolute bottom-full left-0 right-0 mb-2 rounded-xl bg-surface-floating border border-border-default p-3 shadow-xl z-30 flex flex-col gap-2.5"
+            className="absolute bottom-full left-0 right-0 mb-2 rounded-md bg-surface-floating border border-border-default shadow-xl z-30 flex flex-col"
           >
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-0.5 p-1">
               <span className="text-[13px] font-semibold text-text-primary truncate">
                 {user.username}
               </span>
@@ -176,7 +203,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
                 {user.email}
               </span>
             </div>
-            <div className="flex flex-col gap-1 pt-2 border-t border-border-subtle">
+            <div className="flex flex-col gap-1 p-1 border-t border-border-subtle">
               <button
                 type="button"
                 onClick={() => {
@@ -185,7 +212,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
                 }}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-text-primary hover:bg-surface-elevated transition-colors text-left cursor-pointer"
               >
-                <UserCog className="w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
+                <UserCog
+                  className="w-3.5 h-3.5 text-text-muted"
+                  aria-hidden="true"
+                />
                 <span>{t("launch.accountAndPlan")}</span>
               </button>
               <button
@@ -214,10 +244,12 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
           }}
           aria-expanded={user ? accountOpen : undefined}
           aria-label={t("account.modal.title")}
-          className="w-full flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-left cursor-pointer"
+          className="w-full flex items-center gap-2.5 p-1.5 rounded-md hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-left cursor-pointer"
         >
           <div className="w-8 h-8 rounded-full border border-border-default bg-surface-elevated flex items-center justify-center shrink-0 text-xs font-semibold text-accent">
-            {userInitials ?? <User className="w-4 h-4 text-text-muted" aria-hidden="true" />}
+            {userInitials ?? (
+              <User className="w-4 h-4 text-text-muted" aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -229,7 +261,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               {user ? user.email : t("launch.localWorkspace")}
             </p>
           </div>
-          <ChevronsUpDown className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+          <ChevronsUpDown
+            className="w-4 h-4 text-text-muted shrink-0"
+            aria-hidden="true"
+          />
         </button>
       </div>
     </aside>

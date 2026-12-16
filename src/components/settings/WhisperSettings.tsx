@@ -591,7 +591,7 @@ function ActiveModelIndicator() {
 export const WhisperSettings: React.FC = () => {
   const { t } = useI18n();
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Header */}
       <div>
         <h2 className="text-[13px] font-semibold text-text-primary mb-1">

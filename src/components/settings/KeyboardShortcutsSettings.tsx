@@ -243,7 +243,7 @@ export function KeyboardShortcutsSettings() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {/* Header */}
       <div className="flex items-center justify-between">
         <p className="text-[11px] text-text-muted leading-relaxed max-w-xs">
