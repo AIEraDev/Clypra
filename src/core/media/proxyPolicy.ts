@@ -34,7 +34,7 @@ export interface ProxyPlatformProfile {
 const PLATFORM_PROFILES: Record<ProxyPlatformOS, ProxyPlatformProfile> = {
   macos: {
     os: "macos",
-    defaultResolution: "720p",
+    defaultResolution: "540p",
     longClipDurationSecs: 60,
     maxConcurrentJobs: 1,
     preferredHardwareEncoder: "h264_videotoolbox",

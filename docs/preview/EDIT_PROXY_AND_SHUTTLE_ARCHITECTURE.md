@@ -14,7 +14,7 @@ Long-GOP 4K media (H.264/HEVC) cannot sustain real-time `2×`/`4×` forward shut
 
 ### 2.1 OS-Aware Smart All-Intra Edit Proxies (`540p` & `720p`)
 - **OS Platform Profiles ([`proxyPolicy.ts`](../../src/core/media/proxyPolicy.ts)):** Isolates OS-specific defaults while keeping timeline and export semantics 100% platform-identical (Invariant 11):
-  - **macOS (Apple Silicon / VideoToolbox):** Default **`720p`**, 100% GPU zero-copy pipeline (`-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld` + `scale_vt` + `h264_videotoolbox` baseline, `4500k` at 720p / `2500k` at 540p) with **4-way parallel segmented transcode + lossless concat** for clips `>= 60s` (`81s → 52s` on M1, zero CPU scaling load). `long_form` threshold `>= 60s`.
+  - **macOS (Apple Silicon / VideoToolbox):** Default **`540p`** (`720p` opt-in in Settings), 100% GPU zero-copy pipeline (`-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld` + `scale_vt` + `h264_videotoolbox` baseline, `2500k` at 540p / `4500k` at 720p) with **4-way parallel segmented transcode + lossless concat** for clips `>= 60s` (`81s → 52s` on M1, zero CPU scaling load). `long_form` threshold `>= 60s`.
   - **Windows (DX12 / D3D11VA):** Default **`540p`**, GPU encoder ladder (`h264_nvenc` → `h264_qsv` → `h264_amf` → `libx264`), `long_form` threshold `>= 45s`.
   - **Linux:** Default **`540p`**, `libx264 -preset ultrafast -tune fastdecode`, `long_form` threshold `>= 45s`.
 - **Media Categorization (`classifyProxyMediaCategory`):**

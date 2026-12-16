@@ -165,17 +165,17 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "clypra-settings",
-      version: 5,
+      version: 6,
       migrate: (persistedState: unknown, version: number) => {
         const persisted = (persistedState || {}) as Partial<SettingsStore>;
 
-        // v4 → v5: Bootstrap OS-aware automatic all-intra edit proxy defaults
-        // for upgrading users (first-time users receive the same defaults from
-        // initial state; subsequent launches preserve explicit user overrides).
-        if (version < 5) {
+        // v5 → v6: Standardize default performance proxy resolution to 540p
+        // across all OS profiles (empirically validated 60fps 4x shuttle &
+        // 30-34fps reverse at ~76MB; 720p remains selectable in Settings).
+        if (version < 6) {
           persisted.proxyEditingEnabled = true;
           persisted.proxyResolution = getProxyPlatformProfile().defaultResolution;
-          persisted.proxyPolicy = "auto";
+          persisted.proxyPolicy = persisted.proxyPolicy ?? "auto";
         }
 
         // v3 → v4: Map legacy 9-variant theme names to dark/light

@@ -22,12 +22,12 @@ function makeVideo(overrides: Partial<MediaAsset>): MediaAsset {
 }
 
 describe("proxyPolicy (OS-aware profiles & categorization)", () => {
-  it("provides OS-tailored defaults (macOS 720p/60s, Windows & Linux 540p/45s)", () => {
+  it("provides OS-tailored defaults (540p performance default; macOS 60s, Windows & Linux 45s)", () => {
     const mac = getProxyPlatformProfile("macos");
     const win = getProxyPlatformProfile("windows");
     const lin = getProxyPlatformProfile("linux");
 
-    expect(mac.defaultResolution).toBe("720p");
+    expect(mac.defaultResolution).toBe("540p");
     expect(mac.longClipDurationSecs).toBe(60);
 
     expect(win.defaultResolution).toBe("540p");
