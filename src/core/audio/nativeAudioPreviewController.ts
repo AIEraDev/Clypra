@@ -26,6 +26,8 @@ import {
   syncNativeAudioTimeline,
   type NativeAudioTimelineSnapshot,
 } from "./nativeAudioTimeline";
+
+const FAST_START_AUDIO_WINDOW_SECONDS = 12;
 import { getActiveAudioClips } from "@/core/timeline/audioClips";
 type TelemetryInteractionName = string;
 type TelemetryInteractionOutcome = "completed" | "superseded" | "failed";
@@ -159,6 +161,7 @@ export class NativeAudioPreviewController {
   private pendingSource: NativeAudioPreviewSource | null = null;
   private sourceUpdateScheduled = false;
   private installedSnapshot: NativeAudioTimelineSnapshot | null = null;
+  private loadedAudioWindow: { start: number; end: number } | null = null;
   /** Epoch of a play/restart transport transition currently in flight. */
   private pendingPlayEpoch: number | null = null;
   /** Rejects pre-play native samples until audio confirms the current handoff. */
@@ -239,6 +242,70 @@ export class NativeAudioPreviewController {
    * AU-2 fix: Update the timeline audio graph dynamically without tearing down
    * the active CPAL playback stream or clock authority.
    */
+  private async syncSourceWithOptionalFastStart(
+    source: NativeAudioPreviewSource,
+    centerTime: number,
+  ): Promise<NativeAudioTimelineSnapshot> {
+    const initialTime = Math.max(0, centerTime || 0);
+    const shouldChunkFastStart =
+      source.duration > FAST_START_AUDIO_WINDOW_SECONDS + 3 &&
+      source.clips.some(
+        (c) => (c.duration ?? 0) > FAST_START_AUDIO_WINDOW_SECONDS + 3,
+      );
+
+    const winStart = Math.max(0, initialTime - 1);
+    const winEnd = Math.min(
+      source.duration,
+      winStart + FAST_START_AUDIO_WINDOW_SECONDS,
+    );
+
+    const timeline = await syncNativeAudioTimeline(
+      source.clips,
+      source.tracks,
+      source.assets,
+      0,
+      source.duration,
+      shouldChunkFastStart
+        ? { ...NATIVE_PREVIEW_AUDIO_OPTIONS, windowStart: winStart, windowEnd: winEnd }
+        : NATIVE_PREVIEW_AUDIO_OPTIONS,
+    );
+
+    const initialSnapshot = timeline.snapshot;
+    this.installedSnapshot = initialSnapshot;
+    this.loadedAudioWindow =
+      shouldChunkFastStart && initialSnapshot.clips.length > 0
+        ? { start: winStart, end: winEnd }
+        : null;
+
+    if (shouldChunkFastStart && initialSnapshot.clips.length > 0) {
+      // Stage 2: expand full-timeline audio in background so playback never hits EOF
+      const expansionRev = source.projectRevision;
+      void syncNativeAudioTimeline(
+        source.clips,
+        source.tracks,
+        source.assets,
+        0,
+        source.duration,
+        NATIVE_PREVIEW_AUDIO_OPTIONS,
+      )
+        .then((fullResult) => {
+          if (
+            !this.disposed &&
+            this.source.projectRevision === expansionRev &&
+            this.installedSnapshot === initialSnapshot
+          ) {
+            this.installedSnapshot = fullResult.snapshot;
+            this.loadedAudioWindow = null;
+          }
+        })
+        .catch(() => {
+          // Non-fatal: fast-start head audio remains active
+        });
+    }
+
+    return initialSnapshot;
+  }
+
   updateSource(source: NativeAudioPreviewSource): void {
     this.source = source;
     this.pendingSource = source;
@@ -261,6 +328,7 @@ export class NativeAudioPreviewController {
 
           if (
             !this.installedSnapshot ||
+            this.loadedAudioWindow !== null ||
             !hasSameClipLayout(this.installedSnapshot, nextSnapshot)
           ) {
             // Determine source state before installing — distinguish "no paths yet"
@@ -287,18 +355,14 @@ export class NativeAudioPreviewController {
             const syncSpan = dspan("audio", "audio.syncNativeAudioTimeline", {
               clipCount: nextSource.clips.length,
             });
-            const timeline = await syncNativeAudioTimeline(
-              nextSource.clips,
-              nextSource.tracks,
-              nextSource.assets,
-              0,
-              nextSource.duration,
-              NATIVE_PREVIEW_AUDIO_OPTIONS,
-            );
-            syncSpan.end({ installedCount: timeline.snapshot.clips.length });
-            this.installedSnapshot = timeline.snapshot;
+            const installedSnapshot =
+              await this.syncSourceWithOptionalFastStart(
+                nextSource,
+                this.clock.time,
+              );
+            syncSpan.end({ installedCount: installedSnapshot.clips.length });
 
-            if (timeline.snapshot.clips.length === 0) {
+            if (installedSnapshot.clips.length === 0) {
               if (!allClipsHavePaths && nextSource.clips.length > 0) {
                 // Paths haven't resolved yet — not the same as "no audio".
                 // Video keeps playing via wall-clock; audio will join when
@@ -459,16 +523,10 @@ export class NativeAudioPreviewController {
     }
 
     try {
-      const timeline = await syncNativeAudioTimeline(
-        this.source.clips,
-        this.source.tracks,
-        this.source.assets,
-        0,
-        this.source.duration,
-        NATIVE_PREVIEW_AUDIO_OPTIONS,
+      const initialSnapshot = await this.syncSourceWithOptionalFastStart(
+        this.source,
+        this.clock.time,
       );
-
-      this.installedSnapshot = timeline.snapshot;
       // If no audio clips exist on this project, CPAL will run silently and
       // never supply a native clock position. Signal this to the clock so
       // nativeAudioClockReady (which gates the video playback demand path)
@@ -477,7 +535,7 @@ export class NativeAudioPreviewController {
       // carried in each NativePlaybackDemand, which is correct for silent
       // projects. Clear the flag when clips are present so normal AV-sync
       // gating applies.
-      if (timeline.snapshot.clips.length === 0) {
+      if (initialSnapshot.clips.length === 0) {
         this.clock.markNativeAudioUnavailable();
         this._sourceState =
           this.source.clips.length > 0 ? "resolving" : "unknown";

@@ -18,6 +18,8 @@ import {
 } from "@/lib/platform/tauri";
 import type { NativeAudioClipStatus } from "@/lib/platform/nativeCore";
 
+export { replaceNativeAudioClips, startNativeAudio };
+
 export const NATIVE_AUDIO_TIME_SCALE = 1_000_000;
 let hasRecordedAudioSync = false;
 
@@ -69,6 +71,9 @@ export interface NativeAudioTimelineSyncResult {
 export interface NativeAudioTimelineOptions {
   /** Preview transport speed is a monitoring control and must not alter voice pitch. */
   preserveTransportPitch?: boolean;
+  /** Optional window [windowStart, windowEnd] in seconds for fast-start chunked sync. */
+  windowStart?: number;
+  windowEnd?: number;
 }
 
 /**
@@ -91,6 +96,54 @@ export function buildNativeAudioTimeline(
   };
 }
 
+export const FAST_START_AUDIO_WINDOW_SECONDS = 12;
+
+/**
+ * Slices a `NativeAudioTimelineSnapshot` to `[windowStart, windowEnd]` seconds
+ * so cold-start playback only decodes a short head chunk around the playhead
+ * before streaming the full timeline audio in the background.
+ */
+export function sliceNativeAudioSnapshotToWindow(
+  snapshot: NativeAudioTimelineSnapshot,
+  windowStart: number,
+  windowEnd: number,
+): NativeAudioTimelineSnapshot {
+  const winStartTicks = secondsToTicks(Math.max(0, windowStart));
+  const winEndTicks = secondsToTicks(Math.max(0, windowEnd));
+  if (winEndTicks <= winStartTicks) {
+    return { startTime: windowStart, endTime: windowEnd, clips: [] };
+  }
+
+  const slicedClips: NativeAudioTimelineClip[] = [];
+  for (const clip of snapshot.clips) {
+    const clipStart = clip.timelineStartTicks;
+    const clipEnd = clipStart + clip.durationTicks;
+    const clampedStart = Math.max(clipStart, winStartTicks);
+    const clampedEnd = Math.min(clipEnd, winEndTicks);
+    if (clampedEnd <= clampedStart) continue;
+
+    const headTrimTicks = clampedStart - clipStart;
+    const tailTrimTicks = clipEnd - clampedEnd;
+    const speed = clip.clipSpeed > 0 ? clip.clipSpeed : 1;
+    const sourceShiftTicks = Math.round(headTrimTicks * speed);
+
+    slicedClips.push({
+      ...clip,
+      timelineStartTicks: clampedStart,
+      sourceStartTicks: clip.sourceStartTicks + sourceShiftTicks,
+      durationTicks: clampedEnd - clampedStart,
+      fadeInTicks: Math.max(0, clip.fadeInTicks - headTrimTicks),
+      fadeOutTicks: Math.max(0, clip.fadeOutTicks - tailTrimTicks),
+    });
+  }
+
+  return {
+    startTime: Math.max(0, windowStart),
+    endTime: Math.max(0, windowEnd),
+    clips: slicedClips,
+  };
+}
+
 /**
  * Replace the native audio graph from one immutable timeline snapshot.
  * Decode happens natively; only clip metadata crosses the IPC boundary.
@@ -103,7 +156,7 @@ export async function syncNativeAudioTimeline(
   endTime: number,
   options: NativeAudioTimelineOptions = {},
 ): Promise<NativeAudioTimelineSyncResult> {
-  const snapshot = buildNativeAudioTimeline(
+  let snapshot = buildNativeAudioTimeline(
     clips,
     tracks,
     assets,
@@ -111,6 +164,19 @@ export async function syncNativeAudioTimeline(
     endTime,
     options,
   );
+  if (
+    typeof options.windowStart === "number" &&
+    typeof options.windowEnd === "number"
+  ) {
+    const sliced = sliceNativeAudioSnapshotToWindow(
+      snapshot,
+      options.windowStart,
+      options.windowEnd,
+    );
+    if (sliced.clips.length > 0) {
+      snapshot = sliced;
+    }
+  }
   await startNativeAudio();
   // Native decodes the complete candidate before atomically replacing the
   // current graph. This prevents clear-first gaps and stale partial installs.

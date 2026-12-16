@@ -534,8 +534,9 @@ export class FilmstripCache {
   preloadAssetCoarseBaseline(options: {
     videoPath: string;
     duration: number;
+    ranges?: Array<{ trimIn: number; trimOut: number }>;
   }): void {
-    const { videoPath, duration } = options;
+    const { videoPath, duration, ranges } = options;
     if (!videoPath || !duration || duration <= 0) return;
     if (!this.nativePreviewReady) {
       this.startupDeferredPreloads.set(videoPath, options);
@@ -552,26 +553,51 @@ export class FilmstripCache {
         const baseInterval =
           FILMSTRIP_DENSITY_TIERS[tier].thumbnailIntervalSeconds;
         const MAX_COARSE_TILES = 300;
+        const activeRanges =
+          ranges && ranges.length > 0
+            ? ranges
+                .map((r) => ({
+                  trimIn: Math.max(0, Math.min(r.trimIn, duration)),
+                  trimOut: Math.max(0, Math.min(r.trimOut, duration)),
+                }))
+                .filter((r) => r.trimOut > r.trimIn)
+            : [{ trimIn: 0, trimOut: duration }];
+
+        const totalActiveDuration = activeRanges.reduce(
+          (sum, r) => sum + (r.trimOut - r.trimIn),
+          0,
+        );
+        if (totalActiveDuration <= 0) return;
+
         const multiplier = Math.max(
           1,
-          Math.ceil(duration / (MAX_COARSE_TILES * baseInterval)),
+          Math.ceil(totalActiveDuration / (MAX_COARSE_TILES * baseInterval)),
         );
         const interval = baseInterval * multiplier;
-        const tileCount = Math.ceil(duration / interval);
 
+        const seenTimestamps = new Set<number>();
         const missingAddresses: FilmstripTileAddress[] = [];
-        for (let i = 0; i <= tileCount; i++) {
-          const timestamp = Math.round(i * interval * 10000) / 10000;
-          if (timestamp > duration) break;
-          const address: FilmstripTileAddress = {
-            clipId: videoPath,
-            videoPath,
-            zoomTier: tier,
-            tileIndex: i * multiplier,
-            timestamp,
-          };
-          if (!this.tileCache.hasTile(address)) {
-            missingAddresses.push(address);
+        for (const range of activeRanges) {
+          const rangeLen = range.trimOut - range.trimIn;
+          const tileCount = Math.ceil(rangeLen / interval);
+          for (let i = 0; i <= tileCount; i++) {
+            const rawTs = range.trimIn + i * interval;
+            const timestamp = Math.round(Math.min(rawTs, range.trimOut) * 10000) / 10000;
+            if (timestamp > range.trimOut) break;
+            const tsMs = Math.round(timestamp * 1000);
+            if (seenTimestamps.has(tsMs)) continue;
+            seenTimestamps.add(tsMs);
+
+            const address: FilmstripTileAddress = {
+              clipId: videoPath,
+              videoPath,
+              zoomTier: tier,
+              tileIndex: Math.round(timestamp / interval),
+              timestamp,
+            };
+            if (!this.tileCache.hasTile(address)) {
+              missingAddresses.push(address);
+            }
           }
         }
 

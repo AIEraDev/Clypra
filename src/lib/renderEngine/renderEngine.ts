@@ -317,7 +317,11 @@ export class RenderEngine {
   /** Preload bounded asset-wide coarse baseline (≤300 tiles) across the entire video in the background.
    *  This is the key mechanism that decouples data availability from viewport position:
    *  once complete, pure horizontal scrolling hits cache 100% of the time. */
-  preloadAssetCoarseBaseline(options: { videoPath: string; duration: number }): void {
+  preloadAssetCoarseBaseline(options: {
+    videoPath: string;
+    duration: number;
+    ranges?: Array<{ trimIn: number; trimOut: number }>;
+  }): void {
     this._filmstripCache.preloadAssetCoarseBaseline(options);
   }
 
