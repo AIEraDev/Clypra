@@ -1437,4 +1437,35 @@ mod still_image_tests {
             );
         }
     }
+
+    #[test]
+    fn skip_frame_mode_enables_nonref_only_for_forward_high_speed_shuttle() {
+        use crate::filmstrip_engine::decoder::select_decoder_skip_frame_mode;
+        use ffmpeg_next as ffmpeg;
+
+        // High-speed forward shuttle (>= 2x): skip non-reference (B) frames
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, true, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_NONREF
+        );
+        // Normal 1x forward playback: full frame accuracy
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, false, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        // Reverse playback / reverse shuttle: never drop reference/non-ref frames blindly
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, true, true),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        // Paused seek / scrub: full default (keyframe fast path handles scrub separately)
+        assert_eq!(
+            select_decoder_skip_frame_mode(false, true, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        assert_eq!(
+            select_decoder_skip_frame_mode(false, false, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+    }
 }

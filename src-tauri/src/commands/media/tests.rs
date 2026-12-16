@@ -84,6 +84,26 @@ fn edit_proxy_cache_key_is_deterministic_and_sensitive_to_inputs() {
 }
 
 #[tokio::test]
+async fn edit_proxy_pause_gate_blocks_until_resumed() {
+    use super::asset::{apply_edit_proxy_paused, is_edit_proxy_paused, wait_until_edit_proxy_resumed};
+    use std::time::Duration;
+
+    apply_edit_proxy_paused(true);
+    assert!(is_edit_proxy_paused());
+
+    let resumer = tokio::spawn(async {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        apply_edit_proxy_paused(false);
+    });
+
+    tokio::time::timeout(Duration::from_secs(1), wait_until_edit_proxy_resumed())
+        .await
+        .expect("proxy wait gate must wake up once resumed");
+    resumer.await.expect("resumer task should complete");
+    assert!(!is_edit_proxy_paused());
+}
+
+#[tokio::test]
 async fn test_probe_video_codec_on_av1_asset() {
     let path = "/Users/AIEraDev/Documents/clypra-testing-assets/54M views · 868K reactions ｜ Guest arrivals at the Guinness World Record Attempt and Birthday Party of @djprettyplay last night ｜ Oga Yenne TV [974631751768961].mp4";
     if std::path::Path::new(path).exists() {

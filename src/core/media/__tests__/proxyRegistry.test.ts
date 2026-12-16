@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaAsset } from "../../../types";
 
 const mockInvoke = vi.fn();
+const mockSetPaused = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("../../../lib/platform/tauri", () => ({
   isTauriRuntime: () => true,
   getOrCreateEditProxy: (...args: unknown[]) => mockInvoke(...args),
+  setEditProxyPaused: (...args: unknown[]) => mockSetPaused(...args),
 }));
 
 vi.mock("../../../lib/platform/pathConversion", () => ({
@@ -17,9 +19,11 @@ import {
   ensureEditProxiesForAssets,
   getProxyStatusSummary,
   isProxyEditingActive,
+  isProxyPlaybackYielded,
   registerReadyProxyForTest,
   resolvePreviewVideoPath,
   setProxyEditingActive,
+  setProxyPlaybackYield,
   shouldAutoGenerateProxy,
   subscribeProxyRegistry,
 } from "../proxyRegistry";
@@ -41,6 +45,7 @@ describe("proxyRegistry", () => {
     clearProxyRegistry();
     setProxyEditingActive(false);
     mockInvoke.mockReset();
+    mockSetPaused.mockClear();
   });
 
   afterEach(() => {
@@ -168,5 +173,35 @@ describe("proxyRegistry", () => {
         makeAsset({ type: "audio", width: 0, height: 0, duration: 300 }),
       ),
     ).toBe(false);
+  });
+
+  it("defers queued proxy generation while live playback is active and resumes once idle", async () => {
+    mockInvoke.mockResolvedValueOnce("/cache/proxies/intra_yield.mp4");
+    setProxyEditingActive(true);
+
+    // Live playback starts before proxy encode is dispatched
+    setProxyPlaybackYield(true, 10);
+    expect(isProxyPlaybackYielded()).toBe(true);
+    expect(mockSetPaused).toHaveBeenCalledWith(true);
+
+    ensureEditProxiesForAssets(
+      [makeAsset({ id: "v-yield", path: "/media/4k-yield.mp4", width: 3840, height: 2160 })],
+      "540p",
+      "auto",
+    );
+
+    // Must not start FFmpeg while playback is active
+    await Promise.resolve();
+    expect(mockInvoke).not.toHaveBeenCalled();
+
+    // Pause playback -> resumes after short idle grace
+    setProxyPlaybackYield(false, 10);
+    await vi.waitFor(() => {
+      expect(resolvePreviewVideoPath("/media/4k-yield.mp4", true, "540p")).toBe(
+        "/cache/proxies/intra_yield.mp4",
+      );
+    });
+    expect(isProxyPlaybackYielded()).toBe(false);
+    expect(mockSetPaused).toHaveBeenCalledWith(false);
   });
 });

@@ -210,6 +210,7 @@ export class ProjectSession {
   private _disposalTimingsMs: SessionCloseTimings = {};
   private _mediaPresenceTimer: ReturnType<typeof setInterval> | null = null;
   private _lifecycleWakeupUnsub: (() => void) | null = null;
+  private _proxyPlaybackYieldUnsub: (() => void) | null = null;
 
   constructor(
     projectId: string,
@@ -584,8 +585,31 @@ export class ProjectSession {
       // as soon as project media is hydrated—before the editor view even
       // finishes mounting—so first-time and subsequent sessions open ready.
       void import("../media/proxyRegistry").then(
-        ({ ensureEditProxiesForAssets, isProxyEditingActive }) => {
-          if (this._state === "active" && isProxyEditingActive()) {
+        ({
+          ensureEditProxiesForAssets,
+          isProxyEditingActive,
+          pulseProxyScrubYield,
+          setProxyPlaybackYield,
+        }) => {
+          if (this._state !== "active") return;
+          if (this._playback && this._proxyPlaybackYieldUnsub === null) {
+            let lastTime = this._playback.time;
+            let lastPlaying = this._playback.state === "playing";
+            if (lastPlaying) {
+              setProxyPlaybackYield(true);
+            }
+            this._proxyPlaybackYieldUnsub = this._playback.subscribe((clockState) => {
+              const playing = clockState.state === "playing";
+              if (playing !== lastPlaying) {
+                lastPlaying = playing;
+                setProxyPlaybackYield(playing);
+              } else if (!playing && Math.abs(clockState.time - lastTime) > 1e-4) {
+                pulseProxyScrubYield();
+              }
+              lastTime = clockState.time;
+            });
+          }
+          if (isProxyEditingActive()) {
             ensureEditProxiesForAssets(useProjectStore.getState().mediaAssets);
           }
         },
@@ -736,6 +760,10 @@ export class ProjectSession {
       if (this._lifecycleWakeupUnsub !== null) {
         this._lifecycleWakeupUnsub();
         this._lifecycleWakeupUnsub = null;
+      }
+      if (this._proxyPlaybackYieldUnsub !== null) {
+        this._proxyPlaybackYieldUnsub();
+        this._proxyPlaybackYieldUnsub = null;
       }
       this._cancelRAFLoops();
       this._playback = null;

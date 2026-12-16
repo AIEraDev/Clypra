@@ -1,7 +1,7 @@
 use base64::Engine;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use super::path::normalize_file_path;
 
@@ -10,6 +10,106 @@ const PREVIEW_CACHE_VERSION: &str = "v5";
 static PREVIEW_PROXY_LOCKS: OnceLock<tokio::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
     OnceLock::new();
 static PREVIEW_TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+// Playback-aware edit-proxy scheduler state.
+// When live playback or scrubbing is active, background FFmpeg proxy workers
+// yield immediately (SIGSTOP on Unix, plus cooperative gate before spawning)
+// so live 4K decode gets 100% of the hardware media engine on first-time open.
+static EDIT_PROXY_PAUSED: AtomicBool = AtomicBool::new(false);
+static EDIT_PROXY_RESUME_NOTIFY: OnceLock<tokio::sync::Notify> = OnceLock::new();
+static ACTIVE_EDIT_PROXY_PIDS: OnceLock<parking_lot::Mutex<Vec<u32>>> = OnceLock::new();
+
+fn edit_proxy_resume_notify() -> &'static tokio::sync::Notify {
+    EDIT_PROXY_RESUME_NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+
+fn active_edit_proxy_pids() -> &'static parking_lot::Mutex<Vec<u32>> {
+    ACTIVE_EDIT_PROXY_PIDS.get_or_init(|| parking_lot::Mutex::new(Vec::new()))
+}
+
+#[cfg(unix)]
+fn signal_edit_proxy_pid(pid: u32, paused: bool) {
+    let sig = if paused { libc::SIGSTOP } else { libc::SIGCONT };
+    unsafe {
+        let _ = libc::kill(pid as libc::pid_t, sig);
+    }
+}
+
+#[cfg(not(unix))]
+fn signal_edit_proxy_pid(_pid: u32, _paused: bool) {}
+
+struct ActiveEditProxyPidGuard {
+    pid: Option<u32>,
+}
+
+impl ActiveEditProxyPidGuard {
+    fn register(pid: Option<u32>) -> Self {
+        if let Some(p) = pid {
+            let mut pids = active_edit_proxy_pids().lock();
+            pids.push(p);
+            if EDIT_PROXY_PAUSED.load(Ordering::Acquire) {
+                signal_edit_proxy_pid(p, true);
+            }
+        }
+        Self { pid }
+    }
+}
+
+impl Drop for ActiveEditProxyPidGuard {
+    fn drop(&mut self) {
+        if let Some(p) = self.pid {
+            let mut pids = active_edit_proxy_pids().lock();
+            if let Some(pos) = pids.iter().position(|&x| x == p) {
+                pids.swap_remove(pos);
+            }
+        }
+    }
+}
+
+pub(crate) fn apply_edit_proxy_paused(paused: bool) {
+    let prev = EDIT_PROXY_PAUSED.swap(paused, Ordering::AcqRel);
+    let pids: Vec<u32> = active_edit_proxy_pids().lock().clone();
+    for pid in pids {
+        signal_edit_proxy_pid(pid, paused);
+    }
+    if prev && !paused {
+        edit_proxy_resume_notify().notify_waiters();
+    }
+}
+
+pub(crate) fn is_edit_proxy_paused() -> bool {
+    EDIT_PROXY_PAUSED.load(Ordering::Acquire)
+}
+
+pub(crate) async fn wait_until_edit_proxy_resumed() {
+    while EDIT_PROXY_PAUSED.load(Ordering::Acquire) {
+        let notified = edit_proxy_resume_notify().notified();
+        if !EDIT_PROXY_PAUSED.load(Ordering::Acquire) {
+            break;
+        }
+        notified.await;
+    }
+}
+
+async fn run_pausable_edit_proxy_ffmpeg(args: &[&str]) -> std::io::Result<std::process::Output> {
+    wait_until_edit_proxy_resumed().await;
+    let mut cmd = crate::commands::binary_resolver::create_async_command("ffmpeg");
+    cmd.args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let child = cmd.spawn()?;
+    let _guard = ActiveEditProxyPidGuard::register(child.id());
+    child.wait_with_output().await
+}
+
+/// Pause or resume background all-intra edit proxy transcoding.
+/// Called by the frontend playback clock so live 4K playback/scrubbing never
+/// competes with background FFmpeg workers for the hardware media engine.
+#[tauri::command]
+pub fn set_edit_proxy_paused(paused: bool) -> Result<(), String> {
+    apply_edit_proxy_paused(paused);
+    Ok(())
+}
 
 async fn acquire_preview_proxy_lock(output_path: &Path) -> Arc<tokio::sync::Mutex<()>> {
     let map = PREVIEW_PROXY_LOCKS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()));
@@ -421,10 +521,7 @@ pub async fn get_or_create_preview_video(
             }
             stage1_args.extend(["-movflags", "+faststart", &temp_str]);
 
-            let stage1_status = crate::commands::binary_resolver::create_async_command("ffmpeg")
-                .args(&stage1_args)
-                .output()
-                .await;
+            let stage1_status = run_pausable_edit_proxy_ffmpeg(&stage1_args).await;
 
             if let Ok(ref output) = stage1_status {
                 if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
@@ -453,10 +550,7 @@ pub async fn get_or_create_preview_video(
         }
         stage2_args.extend(["-movflags", "+faststart", &temp_str]);
 
-        let stage2_status = crate::commands::binary_resolver::create_async_command("ffmpeg")
-            .args(&stage2_args)
-            .output()
-            .await;
+        let stage2_status = run_pausable_edit_proxy_ffmpeg(&stage2_args).await;
 
         if let Ok(ref output) = stage2_status {
             if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
@@ -474,30 +568,28 @@ pub async fn get_or_create_preview_video(
     }
 
     // Stage 3: Fast proxy transcode (-c:v libx264 -preset ultrafast -crf 24 -pix_fmt yuv420p -c:a aac -sn)
-    let stage3_status = crate::commands::binary_resolver::create_async_command("ffmpeg")
-        .args([
-            "-y",
-            "-i",
-            &path,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-crf",
-            "24",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "128k",
-            "-sn",
-            "-movflags",
-            "+faststart",
-            &temp_str,
-        ])
-        .output()
-        .await;
+    let stage3_status = run_pausable_edit_proxy_ffmpeg(&[
+        "-y",
+        "-i",
+        &path,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "24",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-sn",
+        "-movflags",
+        "+faststart",
+        &temp_str,
+    ])
+    .await;
 
     match stage3_status {
         Ok(output) if output.status.success() => {
@@ -688,43 +780,41 @@ pub async fn get_or_create_edit_proxy(
                 let mr = maxrate;
                 let bs = bufsize;
                 handles.push(tauri::async_runtime::spawn(async move {
-                    crate::commands::binary_resolver::create_async_command("ffmpeg")
-                        .args([
-                            "-y",
-                            "-hwaccel",
-                            "videotoolbox",
-                            "-hwaccel_output_format",
-                            "videotoolbox_vld",
-                            "-ss",
-                            &start_s,
-                            "-t",
-                            &dur_s,
-                            "-i",
-                            &src_path,
-                            "-vf",
-                            &vf,
-                            "-c:v",
-                            "h264_videotoolbox",
-                            "-profile:v",
-                            "baseline",
-                            "-g",
-                            "1",
-                            "-bf",
-                            "0",
-                            "-b:v",
-                            br,
-                            "-maxrate",
-                            mr,
-                            "-bufsize",
-                            bs,
-                            "-an",
-                            "-sn",
-                            &part_str,
-                        ])
-                        .output()
-                        .await
-                        .map(|o| o.status.success())
-                        .unwrap_or(false)
+                    run_pausable_edit_proxy_ffmpeg(&[
+                        "-y",
+                        "-hwaccel",
+                        "videotoolbox",
+                        "-hwaccel_output_format",
+                        "videotoolbox_vld",
+                        "-ss",
+                        &start_s,
+                        "-t",
+                        &dur_s,
+                        "-i",
+                        &src_path,
+                        "-vf",
+                        &vf,
+                        "-c:v",
+                        "h264_videotoolbox",
+                        "-profile:v",
+                        "baseline",
+                        "-g",
+                        "1",
+                        "-bf",
+                        "0",
+                        "-b:v",
+                        br,
+                        "-maxrate",
+                        mr,
+                        "-bufsize",
+                        bs,
+                        "-an",
+                        "-sn",
+                        &part_str,
+                    ])
+                    .await
+                    .map(|o| o.status.success())
+                    .unwrap_or(false)
                 }));
             }
 
@@ -780,39 +870,37 @@ pub async fn get_or_create_edit_proxy(
         }
 
         if !encoded {
-            let vt_result = crate::commands::binary_resolver::create_async_command("ffmpeg")
-                .args([
-                    "-y",
-                    "-hwaccel",
-                    "videotoolbox",
-                    "-hwaccel_output_format",
-                    "videotoolbox_vld",
-                    "-i",
-                    &path,
-                    "-vf",
-                    &vt_scale_filter,
-                    "-c:v",
-                    "h264_videotoolbox",
-                    "-profile:v",
-                    "baseline",
-                    "-g",
-                    "1",
-                    "-bf",
-                    "0",
-                    "-b:v",
-                    bitrate,
-                    "-maxrate",
-                    maxrate,
-                    "-bufsize",
-                    bufsize,
-                    "-an",
-                    "-sn",
-                    "-movflags",
-                    "+faststart",
-                    &temp_str,
-                ])
-                .output()
-                .await;
+            let vt_result = run_pausable_edit_proxy_ffmpeg(&[
+                "-y",
+                "-hwaccel",
+                "videotoolbox",
+                "-hwaccel_output_format",
+                "videotoolbox_vld",
+                "-i",
+                &path,
+                "-vf",
+                &vt_scale_filter,
+                "-c:v",
+                "h264_videotoolbox",
+                "-profile:v",
+                "baseline",
+                "-g",
+                "1",
+                "-bf",
+                "0",
+                "-b:v",
+                bitrate,
+                "-maxrate",
+                maxrate,
+                "-bufsize",
+                bufsize,
+                "-an",
+                "-sn",
+                "-movflags",
+                "+faststart",
+                &temp_str,
+            ])
+            .await;
 
             if let Ok(output) = vt_result {
                 if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
@@ -831,35 +919,33 @@ pub async fn get_or_create_edit_proxy(
             if encoded {
                 break;
             }
-            let hw_result = crate::commands::binary_resolver::create_async_command("ffmpeg")
-                .args([
-                    "-y",
-                    "-i",
-                    &path,
-                    "-vf",
-                    &scale_filter,
-                    "-c:v",
-                    hw_encoder,
-                    "-g",
-                    "1",
-                    "-bf",
-                    "0",
-                    "-b:v",
-                    bitrate,
-                    "-maxrate",
-                    maxrate,
-                    "-bufsize",
-                    bufsize,
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-an",
-                    "-sn",
-                    "-movflags",
-                    "+faststart",
-                    &temp_str,
-                ])
-                .output()
-                .await;
+            let hw_result = run_pausable_edit_proxy_ffmpeg(&[
+                "-y",
+                "-i",
+                &path,
+                "-vf",
+                &scale_filter,
+                "-c:v",
+                hw_encoder,
+                "-g",
+                "1",
+                "-bf",
+                "0",
+                "-b:v",
+                bitrate,
+                "-maxrate",
+                maxrate,
+                "-bufsize",
+                bufsize,
+                "-pix_fmt",
+                "yuv420p",
+                "-an",
+                "-sn",
+                "-movflags",
+                "+faststart",
+                &temp_str,
+            ])
+            .await;
 
             if let Ok(output) = hw_result {
                 if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
@@ -872,35 +958,33 @@ pub async fn get_or_create_edit_proxy(
     }
 
     if !encoded {
-        let sw_result = crate::commands::binary_resolver::create_async_command("ffmpeg")
-            .args([
-                "-y",
-                "-i",
-                &path,
-                "-vf",
-                &scale_filter,
-                "-c:v",
-                "libx264",
-                "-preset",
-                "ultrafast",
-                "-tune",
-                "fastdecode",
-                "-g",
-                "1",
-                "-bf",
-                "0",
-                "-crf",
-                "24",
-                "-pix_fmt",
-                "yuv420p",
-                "-an",
-                "-sn",
-                "-movflags",
-                "+faststart",
-                &temp_str,
-            ])
-            .output()
-            .await;
+        let sw_result = run_pausable_edit_proxy_ffmpeg(&[
+            "-y",
+            "-i",
+            &path,
+            "-vf",
+            &scale_filter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "fastdecode",
+            "-g",
+            "1",
+            "-bf",
+            "0",
+            "-crf",
+            "24",
+            "-pix_fmt",
+            "yuv420p",
+            "-an",
+            "-sn",
+            "-movflags",
+            "+faststart",
+            &temp_str,
+        ])
+        .await;
 
         match sw_result {
             Ok(output) if output.status.success() => {

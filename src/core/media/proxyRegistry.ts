@@ -11,7 +11,7 @@
  */
 
 import type { MediaAsset } from "../../types";
-import { getOrCreateEditProxy, isTauriRuntime } from "../../lib/platform/tauri";
+import { getOrCreateEditProxy, isTauriRuntime, setEditProxyPaused } from "../../lib/platform/tauri";
 import { toNativePath } from "../../lib/platform/pathConversion";
 import {
   getProxyPlatformProfile,
@@ -46,6 +46,81 @@ let registryGeneration = 0;
 let proxyEditingActive = false;
 let activeResolution: ProxyResolution = getProxyPlatformProfile().defaultResolution;
 let activePolicy: ProxyPolicyMode = "auto";
+let playbackYieldActive = false;
+let nativeProxyPaused = false;
+let playbackResumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const DEFAULT_PLAYBACK_IDLE_RESUME_MS = 1500;
+
+function syncNativeProxyPause(paused: boolean): void {
+  if (nativeProxyPaused === paused) return;
+  nativeProxyPaused = paused;
+  if (isTauriRuntime()) {
+    void setEditProxyPaused(paused);
+  }
+}
+
+function clearPlaybackResumeTimer(): void {
+  if (playbackResumeTimer !== null) {
+    clearTimeout(playbackResumeTimer);
+    playbackResumeTimer = null;
+  }
+}
+
+/**
+ * Yield background proxy generation while live playback is active so raw 4K
+ * playback on first-time open receives 100% of the hardware media engine.
+ * Resumes automatically after `idleDelayMs` once playback pauses.
+ */
+export function setProxyPlaybackYield(
+  active: boolean,
+  idleDelayMs: number = DEFAULT_PLAYBACK_IDLE_RESUME_MS,
+): void {
+  if (active) {
+    clearPlaybackResumeTimer();
+    playbackYieldActive = true;
+    syncNativeProxyPause(true);
+    return;
+  }
+
+  if (!playbackYieldActive && !nativeProxyPaused) {
+    return;
+  }
+
+  clearPlaybackResumeTimer();
+  if (idleDelayMs <= 0) {
+    playbackYieldActive = false;
+    syncNativeProxyPause(false);
+    if (pendingQueue.length > 0) {
+      void pumpQueue();
+    }
+    return;
+  }
+
+  playbackResumeTimer = setTimeout(() => {
+    playbackResumeTimer = null;
+    playbackYieldActive = false;
+    syncNativeProxyPause(false);
+    if (pendingQueue.length > 0) {
+      void pumpQueue();
+    }
+  }, idleDelayMs);
+}
+
+/**
+ * Briefly yield background proxy generation during paused scrubbing/seeking,
+ * resuming automatically once the playhead stays idle for `idleDelayMs`.
+ */
+export function pulseProxyScrubYield(
+  idleDelayMs: number = DEFAULT_PLAYBACK_IDLE_RESUME_MS,
+): void {
+  setProxyPlaybackYield(true, idleDelayMs);
+  setProxyPlaybackYield(false, idleDelayMs);
+}
+
+export function isProxyPlaybackYielded(): boolean {
+  return playbackYieldActive;
+}
 
 function normalizePathKey(sourcePath: string): string {
   return toNativePath(sourcePath).trim();
@@ -105,12 +180,17 @@ export function shouldAutoGenerateProxy(asset: MediaAsset): boolean {
 }
 
 async function pumpQueue(): Promise<void> {
+  if (playbackYieldActive) return;
   const capturedGen = registryGeneration;
   if (activeWorkerGeneration === capturedGen) return;
   activeWorkerGeneration = capturedGen;
 
   try {
-    while (pendingQueue.length > 0 && capturedGen === registryGeneration) {
+    while (
+      pendingQueue.length > 0 &&
+      capturedGen === registryGeneration &&
+      !playbackYieldActive
+    ) {
       const next = pendingQueue.shift();
       if (!next) break;
       const { path, maxHeight, cacheKey } = next;
@@ -259,6 +339,9 @@ export function subscribeProxyRegistry(listener: ProxyListener): () => void {
  */
 export function clearProxyRegistry(): void {
   registryGeneration += 1;
+  clearPlaybackResumeTimer();
+  playbackYieldActive = false;
+  syncNativeProxyPause(false);
   pendingQueue.length = 0;
   readyProxies.clear();
   generatingKeys.clear();

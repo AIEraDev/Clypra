@@ -1048,6 +1048,16 @@ export async function getOrCreateEditProxy(
   });
 }
 
+/** Pause or resume background edit-proxy transcoding so live playback gets 100% GPU decode bandwidth. */
+export async function setEditProxyPaused(paused: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("set_edit_proxy_paused", { paused });
+  } catch {
+    // Non-fatal: older harnesses/mocks may not register this command
+  }
+}
+
 /** Invalidate native preview work from older seek generations. */
 export async function cancelNativePreviewRequests(
   generation: number,
