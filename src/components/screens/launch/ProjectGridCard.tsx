@@ -1,7 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
-  Play,
-  Layers,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -120,82 +118,47 @@ export const ProjectGridCard: React.FC<ProjectGridCardProps> = ({
           onOpen(project);
         }
       }}
-      className="group relative text-left rounded-2xl border border-border-default bg-surface-panel hover:bg-surface-hover hover:border-accent/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg overflow-hidden cursor-pointer flex flex-col"
+      className="group relative text-left rounded-lg border border-border-default bg-surface-panel hover:bg-surface-elevated hover:border-border-strong transition-colors overflow-hidden cursor-pointer flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {/* Thumbnail Stage */}
-      <div className="h-44 bg-surface-app flex items-center justify-center relative overflow-hidden">
+      <div className="aspect-video bg-surface-app flex items-center justify-center relative overflow-hidden">
         {thumbnail ? (
-          <>
-            <img
-              src={thumbnail}
-              alt=""
-              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-xl transition-transform duration-300 group-hover:scale-120"
-              draggable={false}
-            />
-            <div className="absolute inset-2 flex items-center justify-center overflow-hidden rounded-xl bg-black/40 backdrop-blur-xs border border-white/10 shadow-inner">
-              <img
-                src={thumbnail}
-                alt=""
-                className="max-h-full max-w-full object-contain shadow-md transition-transform duration-300 group-hover:scale-102"
-                draggable={false}
-              />
-            </div>
-          </>
+          <img
+            src={thumbnail}
+            alt=""
+            className="w-full h-full object-cover"
+            draggable={false}
+          />
         ) : (
-          <div className="absolute inset-0 bg-surface-elevated/60 flex flex-col items-center justify-center p-4">
-            <div className="w-12 h-12 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent font-bold text-sm tracking-wider shadow-sm group-hover:scale-105 transition-transform duration-200">
+          <div className="w-full h-full bg-surface-elevated/60 flex flex-col items-center justify-center p-4">
+            <div className="w-11 h-11 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent font-semibold text-sm tracking-wider">
               {getProjectInitials(project.name)}
             </div>
-            <span className="text-[10px] font-mono tracking-widest text-text-muted/60 uppercase mt-2">
-              Timeline Ready
+            <span className="text-[11px] font-medium text-text-muted/70 mt-2">
+              {t("launch.timelineReady")}
             </span>
           </div>
         )}
 
-        {/* Hover Play Button Overlay */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/25 backdrop-blur-[1px]">
-          <div className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center shadow-lg shadow-accent/30 transform scale-90 group-hover:scale-100 transition-transform duration-200 pl-0.5">
-            <Play className="w-4 h-4 fill-current" />
-          </div>
-        </div>
-
-        {/* Top Badges (Aspect Ratio, FPS, Layer Count) */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10 pointer-events-none">
-          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-surface-panel/90 backdrop-blur-md text-text-primary border border-border-default shadow-xs">
-            {project.aspectRatio}
-          </span>
-          {(project as any).frameRate && (
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono text-text-muted bg-surface-panel/90 backdrop-blur-md border border-border-default shadow-xs">
-              {(project as any).frameRate}fps
-            </span>
-          )}
-          {project.mediaAssets && project.mediaAssets.length > 0 && (
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-accent bg-surface-panel/90 backdrop-blur-md border border-accent/20 shadow-xs flex items-center gap-1">
-              <Layers className="w-2.5 h-2.5" />
-              {project.mediaAssets.length}
-            </span>
-          )}
-        </div>
-
         {/* Bottom Timecode Badge */}
         {project.duration !== undefined && project.duration > 0 && (
-          <div className="absolute bottom-2.5 right-2.5 z-10 pointer-events-none">
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-black/85 text-white/95 border border-white/10 shadow-xs">
-              {formatEditorTimecode(project.duration)}
-            </span>
-          </div>
+          <span className="text-[11px] font-medium tabular-nums absolute bottom-2 right-2 px-1.5 py-0.5 rounded-sm bg-black/80 text-white z-10 pointer-events-none">
+            {formatEditorTimecode(project.duration)}
+          </span>
         )}
       </div>
 
       {/* Info & Context Menu Footer */}
-      <div className="px-4 py-3 flex items-center justify-between border-t border-border-subtle bg-surface-panel">
-        <div className="flex flex-col min-w-0 pr-2">
-          <h4 className="text-xs font-semibold text-text-primary truncate group-hover:text-accent transition-colors">
+      <div className="p-3 flex items-start justify-between gap-2 border-t border-border-subtle bg-surface-panel">
+        <div className="min-w-0">
+          <h3 className="text-[14px] font-semibold text-text-primary truncate group-hover:text-accent transition-colors">
             {project.name}
-          </h4>
-          <span className="text-[11px] text-text-muted mt-0.5">
-            {formatDate(project.updatedAt || project.createdAt)}
-          </span>
+          </h3>
+          <p className="text-[12px] text-text-muted tabular-nums mt-0.5 truncate">
+            {project.aspectRatio}
+            {(project as any).frameRate ? ` · ${(project as any).frameRate}fps` : ""}
+            {` · ${formatDate(project.updatedAt || project.createdAt)}`}
+          </p>
         </div>
 
         {/* Context Menu Trigger */}
@@ -206,7 +169,7 @@ export const ProjectGridCard: React.FC<ProjectGridCardProps> = ({
               e.stopPropagation();
               setMenuOpen(!menuOpen);
             }}
-            className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-elevated transition-colors cursor-pointer"
+            className="opacity-0 group-hover:opacity-100 focus:opacity-100 inline-flex items-center justify-center w-7 h-7 rounded-sm text-text-muted hover:text-text-primary hover:bg-surface-hover transition-opacity cursor-pointer"
             title={t("launch.moreOptions")}
             aria-label={t("launch.moreOptions")}
           >

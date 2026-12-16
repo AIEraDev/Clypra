@@ -18,9 +18,9 @@ import { CameraRecordingModal } from "@/components/ui/CameraRecordingModal";
 import { useI18n } from "@/i18n/I18nProvider";
 import { safeJsonParse } from "@/core/security/inputSanitization";
 
+import { LaunchSidebar } from "./launch/LaunchSidebar";
 import { LaunchHeader } from "./launch/LaunchHeader";
-import { StudioActionHub } from "./launch/StudioActionHub";
-import { StudioCaptureDock } from "./launch/StudioCaptureDock";
+import { PresetStrip } from "./launch/PresetStrip";
 import { RecentProjectsWorkspace } from "./launch/RecentProjectsWorkspace";
 import { ProjectTemplatesModal } from "./launch/ProjectTemplatesModal";
 import { DualRecordModal } from "./launch/DualRecordModal";
@@ -55,8 +55,17 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
   const isMacNativeWindow = isTauri && isMacOSPlatform();
   const isDesktop = !platform.isCapacitor();
 
-  // Search filter
+  // Search, sort & view filter
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"recent" | "name">("recent");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  // Custom project modal
+  const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [customRatio, setCustomRatio] = useState<AspectRatio>("16:9");
+  const [customFps, setCustomFps] = useState<FrameRate>(
+    () => useSettingsStore.getState().defaultFrameRate,
+  );
 
   // Modals state
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
@@ -425,54 +434,140 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
   };
 
   return (
-    <div className="w-full h-full bg-surface-app flex flex-col overflow-hidden text-text-primary select-none">
-      {/* 1. Header (Brand, Search, Theme Toggle, Settings) */}
-      <LaunchHeader
+    <div className="w-full h-full bg-surface-app text-text-primary grid grid-cols-1 lg:grid-cols-[232px_1fr] overflow-hidden select-none">
+      {/* Left Navigation Rail */}
+      <LaunchSidebar
         isMacNativeWindow={isMacNativeWindow}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onOpenSettings={toggleSettingsModal}
+        isDesktop={isDesktop}
+        onStartBlank={() => handleStartBlank("16:9")}
+        onImportMedia={handleImportMedia}
+        onOpenProjectFile={handleOpenProjectFile}
+        onOpenTemplates={() => setTemplatesModalOpen(true)}
+        onOpenDualRecord={openRecordModal}
+        onOpenCameraBooth={openCameraModal}
+        onOpenPhoneTransfer={() =>
+          useUIStore.getState().setTransferModal(true)
+        }
       />
 
-      {/* 2. Scrollable Body Content */}
-      <div className="relative z-10 flex-1 flex flex-col w-full px-6 md:px-10 py-6 overflow-y-auto scrollbar-thin">
-        {/* Studio Action Hub (New Project, Ratios, Import, Open, Templates) */}
-        <StudioActionHub
-          onStartBlank={handleStartBlank}
-          onImportMedia={handleImportMedia}
-          onOpenProjectFile={handleOpenProjectFile}
-          onOpenTemplates={() => setTemplatesModalOpen(true)}
+      {/* Main Workspace */}
+      <main className="relative flex flex-col min-w-0 h-full overflow-y-auto scrollbar-thin p-6 md:p-7 gap-7">
+        {/* Top OS Drag Strip */}
+        <div
+          className="absolute top-0 left-0 right-0 h-5 z-10"
+          data-tauri-drag-region
+          style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
         />
 
-        {/* Studio Hardware Capture Suite */}
-        <StudioCaptureDock
-          onOpenDualRecord={openRecordModal}
-          onOpenCameraBooth={openCameraModal}
-          onOpenPhoneTransfer={() =>
-            useUIStore.getState().setTransferModal(true)
-          }
-          isDesktop={isDesktop}
+        {/* Top Utility Bar */}
+        <LaunchHeader
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onOpenSettings={toggleSettingsModal}
+        />
+
+        {/* Quick Start Preset Strip */}
+        <PresetStrip
+          onSelectPreset={handleStartBlank}
+          onOpenCustom={() => {
+            setCustomFps(useSettingsStore.getState().defaultFrameRate);
+            setCustomModalOpen(true);
+          }}
         />
 
         {/* Recent Projects Workspace */}
         <RecentProjectsWorkspace
           projects={recentProjects}
           searchQuery={searchQuery}
+          viewMode={viewMode}
+          sortBy={sortBy}
           onOpenProject={onProjectOpen}
           onRenameProject={handleRenameClick}
           onDeleteProject={handleDeleteClick}
           onStartBlank={() => handleStartBlank("16:9")}
         />
+      </main>
 
-        {/* Bottom scroll fade */}
-        <div
-          className="pointer-events-none fixed bottom-0 left-0 right-0 h-10 z-20"
-          style={{
-            background:
-              "linear-gradient(to top, var(--clypra-surface-app) 0%, transparent 100%)",
-          }}
-        />
-      </div>
+      {/* ── Custom Project Modal ─────────────────────────────── */}
+      <Modal
+        isOpen={customModalOpen}
+        onClose={() => setCustomModalOpen(false)}
+        title={t("launch.customModalTitle")}
+      >
+        <div className="p-5 space-y-4 bg-surface-floating text-text-primary">
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              {t("launch.customAspectRatio")}
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {(["16:9", "9:16", "1:1", "21:9"] as AspectRatio[]).map((ratio) => (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => setCustomRatio(ratio)}
+                  className={`py-2 rounded-md border text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
+                    customRatio === ratio
+                      ? "bg-accent/15 border-accent text-accent"
+                      : "bg-surface-input border-border-default text-text-primary hover:bg-surface-elevated"
+                  }`}
+                >
+                  {ratio}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+              {t("launch.customFrameRate")}
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {([24, 30, 60] as FrameRate[]).map((fps) => (
+                <button
+                  key={fps}
+                  type="button"
+                  onClick={() => setCustomFps(fps)}
+                  className={`py-2 rounded-md border text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
+                    customFps === fps
+                      ? "bg-accent/15 border-accent text-accent"
+                      : "bg-surface-input border-border-default text-text-primary hover:bg-surface-elevated"
+                  }`}
+                >
+                  {fps} fps
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex gap-2.5 justify-end pt-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCustomModalOpen(false)}
+              className="rounded-lg"
+            >
+              {t("common.cancel") || "Cancel"}
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => {
+                setCustomModalOpen(false);
+                const existingNames = recentProjects.map((p) => p.name);
+                const projectName = generateRandomProjectName(existingNames);
+                onProjectCreate(projectName, customRatio, customFps);
+              }}
+              className="rounded-lg bg-accent text-white hover:bg-accent/90"
+            >
+              {t("launch.createProject")}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* ── Rename Project Modal ─────────────────────────────── */}
       <Modal
