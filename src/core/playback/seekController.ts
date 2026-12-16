@@ -1,5 +1,3 @@
-import { telemetryCollector } from "@/services/telemetryCollector";
-
 export type SeekMode = "playback" | "scrub" | "seek" | "frameStep";
 export type SeekQuality = "full" | "half" | "quarter" | "proxy";
 export type SeekSource =
@@ -67,10 +65,6 @@ export class SeekController {
     if (this.settleTimer) {
       clearTimeout(this.settleTimer);
       this.settleTimer = null;
-    }
-
-    if (this.currentIntent && this.activeScrubSpanId) {
-      telemetryCollector.recordScrubSuperseded(this.activeScrubSpanId);
     }
 
     const velocity = Number.isFinite(input.velocityPxPerSecond)
@@ -144,10 +138,7 @@ export class SeekController {
   }
 
   beginScrub(input: { time: number; source?: SeekSource }): SeekIntent {
-    this.activeScrubSpanId = telemetryCollector.beginScrubSpan(
-      input.time,
-      input.source ?? "playhead",
-    );
+    this.activeScrubSpanId = "";
     return this.request({
       time: input.time,
       mode: "scrub",
@@ -156,14 +147,10 @@ export class SeekController {
       isSettling: false,
       allowKeyframeApprox: true,
       quality: "proxy",
-      scrubSpanId: this.activeScrubSpanId,
     });
   }
 
   updateScrub(input: { time: number; velocityPxPerSecond?: number }): SeekIntent {
-    if (this.activeScrubSpanId) {
-      telemetryCollector.recordScrubUpdate(this.activeScrubSpanId);
-    }
     const velocity = input.velocityPxPerSecond ?? 0;
     return this.request({
       time: input.time,

@@ -31,6 +31,7 @@ describe("useKeyboardShortcuts - Roll Edit Shortcuts", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
 
     vi.spyOn(PlaybackClockModule, "useTransportControls").mockReturnValue({
       play: vi.fn(),

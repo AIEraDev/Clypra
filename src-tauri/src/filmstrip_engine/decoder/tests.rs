@@ -34,6 +34,22 @@ mod decoder_state_tests {
         assert!(!state.is_dirty());
         assert!(state.can_decode_forward(104, 2));
     }
+
+    #[test]
+    fn high_speed_playback_snaps_to_keyframe_instead_of_chasing_the_playhead() {
+        use super::playback_catchup_exceeded as exceeded;
+        // Decoder 100 pts behind a 6-pts window at >=2x: must snap.
+        assert!(exceeded(true, true, false, 1000, 1100, 6));
+        // Within the window: keep decoding forward sequentially.
+        assert!(!exceeded(true, true, false, 1000, 1006, 6));
+        // 1x playback (no keyframe approximation) never snaps.
+        assert!(!exceeded(true, false, false, 1000, 1100, 6));
+        // Paused seeks and scrubs use their own policy.
+        assert!(!exceeded(false, true, false, 1000, 1100, 6));
+        // Backward targets and unpositioned decoders are handled elsewhere.
+        assert!(!exceeded(true, true, true, 1000, 900, 6));
+        assert!(!exceeded(true, true, false, -1, 1100, 6));
+    }
 }
 
 #[cfg(test)]
@@ -513,7 +529,8 @@ mod still_image_tests {
         use std::sync::Arc;
 
         let mut cache: VecDeque<CachedNv12Frame> = VecDeque::new();
-        for i in 0..25 {
+        let total = (MAX_RAW_NV12_CACHE_ENTRIES as i64) + 9;
+        for i in 0..total {
             if cache.len() >= MAX_RAW_NV12_CACHE_ENTRIES {
                 cache.pop_front();
             }
@@ -529,8 +546,8 @@ mod still_image_tests {
             });
         }
         assert_eq!(cache.len(), MAX_RAW_NV12_CACHE_ENTRIES);
-        assert_eq!(cache.front().unwrap().pts, 9); // 0..9 evicted, 9 is now front
-        assert_eq!(cache.back().unwrap().pts, 24);
+        assert_eq!(cache.front().unwrap().pts, 9); // 0..8 evicted, 9 is now front
+        assert_eq!(cache.back().unwrap().pts, total - 1);
     }
 
     #[test]
@@ -1419,5 +1436,36 @@ mod still_image_tests {
                 realtime_multiplier
             );
         }
+    }
+
+    #[test]
+    fn skip_frame_mode_enables_nonref_only_for_forward_high_speed_shuttle() {
+        use crate::filmstrip_engine::decoder::select_decoder_skip_frame_mode;
+        use ffmpeg_next as ffmpeg;
+
+        // High-speed forward shuttle (>= 2x): skip non-reference (B) frames
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, true, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_NONREF
+        );
+        // Normal 1x forward playback: full frame accuracy
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, false, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        // Reverse playback / reverse shuttle: never drop reference/non-ref frames blindly
+        assert_eq!(
+            select_decoder_skip_frame_mode(true, true, true),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        // Paused seek / scrub: full default (keyframe fast path handles scrub separately)
+        assert_eq!(
+            select_decoder_skip_frame_mode(false, true, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
+        assert_eq!(
+            select_decoder_skip_frame_mode(false, false, false),
+            ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+        );
     }
 }

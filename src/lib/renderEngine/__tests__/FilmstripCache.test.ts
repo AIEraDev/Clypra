@@ -7,7 +7,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SpatialTier, VelocityState } from "../types";
 import type { RenderEpochId } from "../types";
-import { filmstripTelemetry } from "../../filmstrip/filmstripTelemetry";
 
 // Mock the native FrameRequest transport before importing FilmstripCache.
 const mockRequestNativeFilmstripArtifacts = vi.fn();
@@ -17,7 +16,7 @@ vi.mock("../transport", () => ({
 }));
 
 // Import AFTER mock is registered
-const { FilmstripCache } = await import("../FilmstripCache");
+const { FilmstripCache, setFilmstripZoomGestureActive } = await import("../FilmstripCache");
 
 const eid = (s: string) => s as RenderEpochId;
 const emitArtifact = (handler: unknown, artifact: unknown) => {
@@ -33,7 +32,7 @@ describe("FilmstripCache RAF Batching", () => {
 
   beforeEach(() => {
     cache = new FilmstripCache(100);
-    filmstripTelemetry.clear();
+    setFilmstripZoomGestureActive(false);
     rafCallbacks = new Map();
     nextRafId = 1;
 
@@ -180,7 +179,6 @@ describe("FilmstripCache RAF Batching", () => {
     // the user continues scrubbing. The next settled viewport demand resumes
     // missing tiles while cached/fallback pixels remain visible.
     expect(mockRequestNativeFilmstripArtifacts).toHaveBeenCalledTimes(1);
-    expect(filmstripTelemetry.getSummary().cancelledRequests).toBe(1);
 
     // A later externally settled demand may resume missing tiles even when
     // its geometry remains unchanged.
@@ -276,7 +274,7 @@ describe("FilmstripCache RAF Batching", () => {
     expect(onUpdate).toHaveBeenLastCalledWith(expect.arrayContaining([artifact1]));
 
     // Start zoom gesture (wheel/pinch spring)
-    filmstripTelemetry.beginZoomGesture();
+    setFilmstripZoomGestureActive(true);
 
     // Zoom into epoch-2 where tile address shifts slightly
     mockRequestNativeFilmstripArtifacts.mockClear();
@@ -303,7 +301,7 @@ describe("FilmstripCache RAF Batching", () => {
     const lastUpdateArgs = lastCalls[lastCalls.length - 1]?.[0];
     expect(lastUpdateArgs).toContain(artifact1);
 
-    filmstripTelemetry.endZoomGesture();
+    setFilmstripZoomGestureActive(false);
   });
 
   it("holds cold tile decoding until Program Preview has presented its first frame", async () => {

@@ -1,9 +1,11 @@
 import React from "react";
 import { useProjectStore } from "@/store/projectStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useI18n } from "@/i18n";
 
 export const ProjectDetailsPanel: React.FC = () => {
   const { project } = useProjectStore();
+  const proxyEditingEnabled = useSettingsStore((s) => s.proxyEditingEnabled);
   const { t } = useI18n();
 
   if (!project) {
@@ -51,7 +53,9 @@ export const ProjectDetailsPanel: React.FC = () => {
 
           <div className="flex items-start justify-between py-2 border-b border-border-default/60">
             <span className="text-xs text-text-muted">{t("properties.project.proxy")}:</span>
-            <span className="text-xs text-text-primary font-medium">{t("common.status.disabled")}</span>
+            <span className="text-xs text-text-primary font-medium">
+              {proxyEditingEnabled ? t("common.status.enabled") : t("common.status.disabled")}
+            </span>
           </div>
         </div>
       </div>

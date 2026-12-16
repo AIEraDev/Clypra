@@ -1,4 +1,91 @@
-import type { ColdStartReport } from "@/services/telemetryCollector";
+export type MediaLocationClass = "fixed" | "removable" | "network" | "unknown";
+
+export interface ColdSpan {
+  stage: string;
+  startedAtUs: number;
+  workUs: number;
+  waitedByInteractiveUs: number;
+  overlappedWithCriticalPathUs?: number;
+  cached: boolean;
+  ok: boolean;
+  purpose?: string;
+  clipIndex?: number;
+  containerFormat?: string;
+  fileSizeBucketMb?: number;
+  mediaLocation?: MediaLocationClass;
+}
+
+export interface StageAggregate {
+  count: number;
+  totalWorkUs: number;
+  maxWorkUs: number;
+  totalWaitedUs: number;
+  maxWaitedUs: number;
+  okCount: number;
+  errCount: number;
+}
+
+export interface AudioColdMetrics {
+  pcmBytes: number;
+  capTruncations: number;
+  cliFallbacks: number;
+  fallbackReasons?: string[];
+}
+
+export interface LaunchMilestones {
+  preMainMs?: number;
+  windowCreatedAtUs?: number;
+  windowShownAtUs?: number;
+  tauriReadyAtUs?: number;
+  navigationStartMs?: number;
+  domContentLoadedMs?: number;
+  appMountedMs?: number;
+  shellPaintedMs?: number;
+  firstSoundAtUs?: number;
+  firstSoundLatencyUs?: number;
+  interactiveAtUs?: number;
+  projectOpenRequestedAtUs?: number;
+  firstFrameAtUs?: number;
+  firstFramePaintedMs?: number;
+  firstFramePaintedFromOpenMs?: number;
+  smoothPlaybackAtUs?: number;
+  smoothPlaybackTargetFps?: number;
+  documentVisibilityState?: string;
+  documentHasFocus?: boolean;
+  windowIsFocused?: boolean;
+  windowIsVisible?: boolean;
+  quiescenceWaitMs?: number;
+  appNapDisabled?: boolean;
+  valid?: boolean;
+  invalidReason?: string;
+}
+
+export interface MilestoneDefinitions {
+  preMain: string;
+  navigationStart: string;
+  domContentLoaded: string;
+  appMounted: string;
+  shellPainted: string;
+  interactive: string;
+  firstFrameFromOpen: string;
+  smoothPlayback: string;
+}
+
+export interface ColdStartReport {
+  reportVersion?: number;
+  milestoneDefs?: MilestoneDefinitions;
+  processEpochMs: number;
+  preMainMs?: number;
+  systemUptimeSecs?: number;
+  buildProfile?: string;
+  gitCommit?: string;
+  gitDirty?: boolean;
+  milestones: LaunchMilestones;
+  audioMetrics: AudioColdMetrics;
+  aggregates: Record<string, StageAggregate>;
+  droppedSpans: number;
+  spans: ColdSpan[];
+}
 
 export const NATIVE_CORE_CONTRACT_VERSION = 2;
 export const NATIVE_CORE_TIME_SCALE = 1_000_000;
@@ -1076,6 +1163,8 @@ export interface NativePlaybackFrameDemand {
   /** Decoder/queue cancellation boundary; separate from the visible target. */
   cancellationEpoch?: number;
   mode?: NativeFrameRequest["mode"];
+  quality?: NativeFrameRequest["quality"];
+  allowKeyframeApprox?: boolean;
   isScrubbing?: boolean;
   scrubDirection?: NativeScrubDirection;
   effectPacks?: NativeEffectPackSnapshot[];
@@ -1136,6 +1225,8 @@ export function createNativePlaybackFrameDemand(
     generation: request.generation,
     cancellationEpoch: lifecycle?.cancellationEpoch,
     mode: request.mode,
+    quality: request.quality,
+    allowKeyframeApprox: request.allowKeyframeApprox,
     isScrubbing: lifecycle?.isScrubbing ?? request.isScrubbing === true,
     scrubDirection: lifecycle?.scrubDirection,
     effectPacks: request.project.effectPacks ?? [],
@@ -1227,7 +1318,3 @@ export {
   writeBenchReport,
 } from "./tauri";
 export type { BenchRunConfig } from "./tauri";
-export type {
-  ColdStartReport,
-  ColdSpan,
-} from "../../services/telemetryCollector";

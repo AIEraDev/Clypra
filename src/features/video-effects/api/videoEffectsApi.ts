@@ -8,6 +8,7 @@
 
 import { VideoEffectManifest, VideoEffectItem, EffectPreset, VideoEffectCategory, EffectCategory } from "../types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
+import { getCacheCoordinator } from "@/core/cache/cacheCoordinator";
 
 const BASE = getApiBaseUrl();
 
@@ -17,6 +18,7 @@ export class VideoEffectsApi {
   private static _categoryCache = new Map<string, VideoEffectItem[]>();
   private static _itemCache = new Map<string, VideoEffectItem>();
   private static _blobCache = new Map<string, Blob>();
+  private static _objectUrlCache = new Map<string, string>();
 
   // ============================================================================
   // VIDEO EFFECTS & BODY EFFECTS API
@@ -161,11 +163,18 @@ export class VideoEffectsApi {
   }
 
   /**
-   * Get effect preview as Object URL
+   * Get effect preview as Object URL (cached & tracked so clearLocalCache revokes every URL).
    */
   static async getEffectPreviewObjectURL(effectId: string, category: string): Promise<string> {
+    const cacheKey = `${category}/${effectId}`;
+    const existing = this._objectUrlCache.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
     const blob = await this.downloadEffectPreview(effectId, category);
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    this._objectUrlCache.set(cacheKey, url);
+    return url;
   }
 
   /**
@@ -218,18 +227,42 @@ export class VideoEffectsApi {
   // ============================================================================
 
   /**
-   * Clear all local caches
+   * Clear all local caches and revoke every tracked Object URL.
    */
   static clearLocalCache(): void {
     this._manifestCache = null;
     this._categoryCache.clear();
     this._itemCache.clear();
 
-    // Revoke all Object URLs before clearing blob cache
-    this._blobCache.forEach((blob) => {
-      URL.revokeObjectURL(URL.createObjectURL(blob));
+    // Revoke all tracked Object URLs before clearing blob cache
+    this._objectUrlCache.forEach((url) => {
+      URL.revokeObjectURL(url);
     });
+    this._objectUrlCache.clear();
     this._blobCache.clear();
+  }
+
+  /**
+   * Trim cached preview blobs (FIFO) until total bytes <= targetBytes.
+   * Returns bytes freed.
+   */
+  static trimBlobCacheTo(targetBytes: number): number {
+    let totalBytes = 0;
+    this._blobCache.forEach((blob) => {
+      totalBytes += blob.size;
+    });
+    let freed = 0;
+    for (const [key, blob] of this._blobCache.entries()) {
+      if (totalBytes - freed <= targetBytes) break;
+      const trackedUrl = this._objectUrlCache.get(key);
+      if (trackedUrl) {
+        URL.revokeObjectURL(trackedUrl);
+        this._objectUrlCache.delete(key);
+      }
+      this._blobCache.delete(key);
+      freed += blob.size;
+    }
+    return freed;
   }
 
   /**
@@ -256,3 +289,13 @@ export class VideoEffectsApi {
     };
   }
 }
+
+// Register preview blob cache with CacheCoordinator so memory pressure trims/revokes cleanly.
+getCacheCoordinator().register({
+  name: "video-effects-preview-blobs",
+  tier: "memory",
+  lifespan: "persistent",
+  getBytesUsed: () => VideoEffectsApi.getCacheStats().totalBlobSizeMB * 1024 * 1024,
+  trimTo: (targetBytes: number) => VideoEffectsApi.trimBlobCacheTo(targetBytes),
+  clear: () => VideoEffectsApi.clearLocalCache(),
+});

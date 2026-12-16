@@ -164,16 +164,7 @@ describe("clip.detachAudio / clip.relinkMedia visibility per clip kind", () => {
     }
   });
 
-  it("shows clip.relinkMedia only for video, audio, and image clips", () => {
-    // sticker excluded: sticker mediaId is a catalog provider ID (asset.id.startsWith("sticker-")),
-    // not a filesystem path. promptRelinkMedia would open a file-picker against a non-file asset.
-    const relinkable = new Set<ClipKind>(["video", "audio", "image"]);
-    for (const kind of allKinds) {
-      const ctx = ctxFor(kind, clips);
-      expect(
-        relinkCmd.isVisible(ctx),
-        `clip.relinkMedia isVisible for kind=${kind}`,
-      ).toBe(relinkable.has(kind));
-    }
+  it("keeps clip.relinkMedia disabled/removed from clipCommands", () => {
+    expect(relinkCmd).toBeUndefined();
   });
 });

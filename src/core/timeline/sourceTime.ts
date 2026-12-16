@@ -10,6 +10,26 @@ export interface SourceTimeResolution {
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
+const speedRampCache = new WeakMap<object, SpeedRampTimeline>();
+
+function getSpeedRampTimeline(
+  keyframes: Extract<PlaybackMapping, { kind: "speed_ramp" }>["keyframes"],
+): SpeedRampTimeline {
+  let cached = speedRampCache.get(keyframes);
+  if (!cached) {
+    cached = new SpeedRampTimeline(
+      keyframes.map((kf) => ({
+        time: kf.time,
+        speed: kf.speed,
+        // SpeedRampTimeline accepts controlPoints as [x1,y1,x2,y2]
+        controlPoints: kf.easing,
+      })),
+    );
+    speedRampCache.set(keyframes, cached);
+  }
+  return cached;
+}
+
 // ---------------------------------------------------------------------------
 // PlaybackMapping dispatcher
 // ---------------------------------------------------------------------------
@@ -45,8 +65,10 @@ export function resolveSourceTimeFromMapping(
 
     case "reverse": {
       const speed = Math.max(0.001, mapping.speed);
+      const safeTrimOut =
+        typeof trimOut === "number" && Number.isFinite(trimOut) ? trimOut : 0;
       // Play backward: at localTime=0 we read trimOut; at localTime=duration we'd read trimIn.
-      return Math.max(0, trimOut - localTime * speed);
+      return Math.max(0, safeTrimOut - localTime * speed);
     }
 
     case "freeze": {
@@ -59,14 +81,7 @@ export function resolveSourceTimeFromMapping(
         // Degenerate ramp — treat as normal 1× speed.
         return Math.max(0, trimIn + localTime);
       }
-      const ramp = new SpeedRampTimeline(
-        mapping.keyframes.map((kf) => ({
-          time: kf.time,
-          speed: kf.speed,
-          // SpeedRampTimeline accepts controlPoints as [x1,y1,x2,y2]
-          controlPoints: kf.easing,
-        })),
-      );
+      const ramp = getSpeedRampTimeline(mapping.keyframes);
       return Math.max(0, ramp.timelineToSourceTime(localTime, trimIn));
     }
   }

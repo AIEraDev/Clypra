@@ -24,7 +24,6 @@ import {
 } from "@/lib/platform/nativeCore";
 import { recordFirstArtifactLatency } from "./filmstripMetrics";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
-import { filmstripTelemetry } from "@/lib/filmstrip/filmstripTelemetry";
 
 // ─── SAB Detection ────────────────────────────────────────────────────────────
 
@@ -538,11 +537,7 @@ function pumpFilmstripLane(videoPath: string): void {
   }
 
   const batchToken = Symbol("batch");
-  const batchQueuedAt = Math.min(...runNow.map((sub) => sub.queuedAt));
   const dispatchedAt = performance.now();
-  filmstripTelemetry.recordBatchDispatched(
-    Math.max(0, dispatchedAt - batchQueuedAt),
-  );
   const cancelBatch = requestBatchRenderArtifacts({
     videoPath,
     timestampsMs: timestamps,
@@ -624,7 +619,6 @@ function enqueueFilmstripBatch(
     return () => {
       if (sub.cancelled) return;
       sub.cancelled = true;
-      filmstripTelemetry.recordCancellation();
       if (
         lane.inFlight &&
         lane.inFlight.subscribers.every((s) => s.cancelled)
@@ -641,7 +635,6 @@ function enqueueFilmstripBatch(
   return () => {
     if (sub.cancelled) return;
     sub.cancelled = true;
-    filmstripTelemetry.recordCancellation();
     lane.queued = lane.queued.filter((s) => !s.cancelled);
     if (lane.inFlight && lane.inFlight.subscribers.every((s) => s.cancelled)) {
       lane.inFlight.cancelFn?.();

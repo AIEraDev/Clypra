@@ -369,30 +369,17 @@ export function getBaseThemeForCustomization(
   return { ...UI_THEMES[baseTheme] };
 }
 
-// Font family definitions
+// Font family definitions (editor UI uses Google Sans Flex exclusively)
 const fontFamilies: Record<FontFamily, string> = {
-  inter: '"Inter Variable", sans-serif',
-  montserrat: '"Montserrat Variable", sans-serif',
-  geist: '"Geist Variable", sans-serif',
-  outfit: '"Outfit Variable", sans-serif',
-  roboto: '"Roboto Variable", sans-serif',
-  "space-grotesk": '"Space Grotesk Variable", sans-serif',
-  system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  mono: '"JetBrains Mono", "Fira Code", Consolas, monospace',
+  "google-sans-flex":
+    '"Google Sans Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
 };
 
 export const FONT_META: Record<FontFamily, { name: string; stack: string }> = {
-  inter: { name: "Inter", stack: fontFamilies.inter },
-  montserrat: { name: "Montserrat", stack: fontFamilies.montserrat },
-  geist: { name: "Geist", stack: fontFamilies.geist },
-  outfit: { name: "Outfit", stack: fontFamilies.outfit },
-  roboto: { name: "Roboto", stack: fontFamilies.roboto },
-  "space-grotesk": {
-    name: "Space Grotesk",
-    stack: fontFamilies["space-grotesk"],
+  "google-sans-flex": {
+    name: "Google Sans Flex",
+    stack: fontFamilies["google-sans-flex"],
   },
-  system: { name: "System", stack: fontFamilies.system },
-  mono: { name: "Mono", stack: fontFamilies.mono },
 };
 
 export function applyTheme(
@@ -516,9 +503,9 @@ export function applyTheme(
   });
 }
 
-export function applyFontFamily(fontFamily: FontFamily) {
+export function applyFontFamily(_fontFamily: FontFamily = "google-sans-flex") {
   const root = document.documentElement;
-  const fontStack = fontFamilies[fontFamily] || fontFamilies.inter;
+  const fontStack = fontFamilies["google-sans-flex"];
   root.style.setProperty("--font-sans", fontStack);
   root.style.fontFamily = fontStack;
   if (document.body) {
@@ -530,26 +517,8 @@ export function applyFontFamily(fontFamily: FontFamily) {
   }
 }
 
-export function getFontFamilyWebStack(fontFamily: FontFamily): string {
-  switch (fontFamily) {
-    case "inter":
-      return "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "montserrat":
-      return "'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "geist":
-      return "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "outfit":
-      return "'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "roboto":
-      return "'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "space-grotesk":
-      return "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    case "mono":
-      return "'JetBrains Mono', 'Fira Code', Consolas, monospace";
-    case "system":
-    default:
-      return "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-  }
+export function getFontFamilyWebStack(_fontFamily?: FontFamily): string {
+  return "'Google Sans Flex', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 }
 
 /**
@@ -557,13 +526,7 @@ export function getFontFamilyWebStack(fontFamily: FontFamily): string {
  * to synchronize with the mobile web hub page.
  */
 export function extractEditorThemeColors(activeFontFamily?: FontFamily): Record<string, string> {
-  const font =
-    activeFontFamily ||
-    (typeof localStorage !== "undefined"
-      ? (JSON.parse(localStorage.getItem("clypra-settings") || "{}")?.state
-          ?.fontFamily as FontFamily)
-      : "inter") ||
-    "inter";
+  const font: FontFamily = activeFontFamily ?? "google-sans-flex";
   const webFontStack = getFontFamilyWebStack(font);
 
   if (typeof window === "undefined") {

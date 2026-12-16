@@ -7,6 +7,8 @@ import {
   isUiTheme,
   syncThemeToTransferService,
 } from "./themeRegistry";
+import { getProxyPlatformProfile } from "@/core/media/proxyPolicy";
+import { setProxyConfig } from "@/core/media/proxyRegistry";
 import type { SettingsStore, Theme, ColorMode } from "./settingsTypes";
 
 export type {
@@ -28,14 +30,16 @@ export const useSettingsStore = create<SettingsStore>()(
       uiTheme: "dark",
       clipPalette: "dark",
       theme: "dark",
-      fontFamily: "inter",
+      fontFamily: "google-sans-flex",
       customTheme: null,
       snapToGrid: true,
       autoSave: true,
       defaultFrameRate: 30,
       previewQuality: "high",
       // Performance
-      proxyEditingEnabled: false,
+      proxyEditingEnabled: true,
+      proxyResolution: getProxyPlatformProfile().defaultResolution,
+      proxyPolicy: "auto",
       autoClearCacheOnProjectClose: false,
       // Layout — read legacy localStorage on first load, fall back to viewport-relative defaults
       layoutPreset: "default",
@@ -98,9 +102,9 @@ export const useSettingsStore = create<SettingsStore>()(
         void syncThemeToTransferService();
       },
 
-      setFontFamily: (fontFamily) => {
-        set({ fontFamily });
-        applyFontFamily(fontFamily);
+      setFontFamily: (_fontFamily) => {
+        set({ fontFamily: "google-sans-flex" });
+        applyFontFamily("google-sans-flex");
         void syncThemeToTransferService();
       },
 
@@ -125,8 +129,18 @@ export const useSettingsStore = create<SettingsStore>()(
       setAutoSave: (autoSave) => set({ autoSave }),
       setDefaultFrameRate: (defaultFrameRate) => set({ defaultFrameRate }),
       setPreviewQuality: (previewQuality) => set({ previewQuality }),
-      setProxyEditingEnabled: (proxyEditingEnabled) =>
-        set({ proxyEditingEnabled }),
+      setProxyEditingEnabled: (proxyEditingEnabled) => {
+        set({ proxyEditingEnabled });
+        setProxyConfig({ enabled: proxyEditingEnabled });
+      },
+      setProxyResolution: (proxyResolution) => {
+        set({ proxyResolution });
+        setProxyConfig({ resolution: proxyResolution });
+      },
+      setProxyPolicy: (proxyPolicy) => {
+        set({ proxyPolicy });
+        setProxyConfig({ policy: proxyPolicy });
+      },
       setAutoClearCacheOnProjectClose: (autoClearCacheOnProjectClose) =>
         set({ autoClearCacheOnProjectClose }),
       setLayoutPreset: (layoutPreset) => set({ layoutPreset }),
@@ -151,9 +165,18 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "clypra-settings",
-      version: 4,
+      version: 6,
       migrate: (persistedState: unknown, version: number) => {
         const persisted = (persistedState || {}) as Partial<SettingsStore>;
+
+        // v5 → v6: Standardize default performance proxy resolution to 540p
+        // across all OS profiles (empirically validated 60fps 4x shuttle &
+        // 30-34fps reverse at ~76MB; 720p remains selectable in Settings).
+        if (version < 6) {
+          persisted.proxyEditingEnabled = true;
+          persisted.proxyResolution = getProxyPlatformProfile().defaultResolution;
+          persisted.proxyPolicy = persisted.proxyPolicy ?? "auto";
+        }
 
         // v3 → v4: Map legacy 9-variant theme names to dark/light
         if (version < 4) {
@@ -212,12 +235,18 @@ export const useSettingsStore = create<SettingsStore>()(
           uiTheme,
           clipPalette,
           theme: legacyTheme === "custom" ? "custom" : uiTheme,
+          fontFamily: "google-sans-flex",
         };
       },
       onRehydrateStorage: () => (state) => {
         if (state) {
           applyTheme(state.theme, state.clipPalette, state.customTheme);
           applyFontFamily(state.fontFamily);
+          setProxyConfig({
+            enabled: state.proxyEditingEnabled,
+            resolution: state.proxyResolution,
+            policy: state.proxyPolicy,
+          });
           void syncThemeToTransferService();
         }
       },
@@ -229,5 +258,10 @@ export function initSettings() {
   const state = useSettingsStore.getState();
   applyTheme(state.theme, state.clipPalette, state.customTheme);
   applyFontFamily(state.fontFamily);
+  setProxyConfig({
+    enabled: state.proxyEditingEnabled,
+    resolution: state.proxyResolution,
+    policy: state.proxyPolicy,
+  });
   void syncThemeToTransferService();
 }

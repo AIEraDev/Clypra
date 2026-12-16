@@ -1,25 +1,15 @@
 import React from "react";
 import { Moon, Sun, Check } from "lucide-react";
-import { useSettingsStore, FontFamily, FONT_META } from "@/store/settingsStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorMode } from "@/store/settingsTypes";
 import { useI18n, SUPPORTED_LANGUAGES, AppLanguage } from "@/i18n/I18nProvider";
 import { SettingRow } from "./SettingRow";
 
 export const AppearanceTab: React.FC = () => {
-  const { uiTheme, fontFamily, setTheme, setFontFamily } = useSettingsStore();
+  const { uiTheme, setTheme } = useSettingsStore();
   const { language, setLanguage, t } = useI18n();
 
   const colorModes: ColorMode[] = ["dark", "light"];
-  const fontKeys: FontFamily[] = [
-    "inter",
-    "montserrat",
-    "geist",
-    "outfit",
-    "roboto",
-    "space-grotesk",
-    "system",
-    "mono",
-  ];
 
   return (
     <div className="space-y-5">
@@ -72,38 +62,6 @@ export const AppearanceTab: React.FC = () => {
                 {mode === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                 <span>{mode === "dark" ? t("settings.theme.dark") : t("settings.theme.light")}</span>
                 {isSelected && <Check className="w-3.5 h-3.5 ml-auto text-accent-primary" />}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Typography / Font Family */}
-      <section className="rounded-xl bg-surface-card border border-border-default/70 p-4 sm:p-5 shadow-xs">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-3">
-          {t("settings.font.title")}
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {fontKeys.map((f) => {
-            const meta = FONT_META[f];
-            const isSel = fontFamily === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFontFamily(f)}
-                className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all cursor-pointer ${
-                  isSel
-                    ? "border-accent-primary bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/40 shadow-xs"
-                    : "border-border-default bg-surface-elevated hover:border-border-hover text-text-muted hover:text-text-primary"
-                }`}
-              >
-                <span className="text-xl leading-none" style={{ fontFamily: meta.stack }}>
-                  Aa
-                </span>
-                <span className="text-[11px] font-medium tracking-tight truncate max-w-full">
-                  {meta.name}
-                </span>
               </button>
             );
           })}

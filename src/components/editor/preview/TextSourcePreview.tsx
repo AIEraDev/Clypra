@@ -3,7 +3,6 @@ import { TemplatePreviewPlayer } from "@/features/text-templates";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { renderTextEffectToCanvas, textEffectConfigToScene, type TextEffectConfig, _buildConfig } from "@clypra-studio/engine";
 import { getFontLoader } from "@/core/fonts/FontLoader";
-import { traceTextRenderGeometry, traceTextRenderScene } from "@/core/render/textRenderTrace";
 
 // Effects are designed for this banner canvas size (800×200).
 const PREVIEW_CANVAS_W = 800;
@@ -141,27 +140,6 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
       if (!ctx) return;
 
       ctx.clearRect(0, 0, PREVIEW_CANVAS_W, PREVIEW_CANVAS_H);
-      traceTextRenderGeometry({
-        path: "source-preview",
-        assetId: (preset as any).id,
-        revisionId: (preset as any).revisionId ?? (preset as any).revision?.revisionId,
-        contentHash: (preset as any).contentHash ?? (preset as any).revision?.contentHash,
-        layer: {
-          text: effectConfig.text,
-          fontFamily: effectConfig.fontFamily,
-          fontSize: effectConfig.fontSize,
-          fontWeight: effectConfig.fontWeight,
-          fontStyle: effectConfig.fontStyle,
-          textAlign: effectConfig.textPosX ?? "center",
-          verticalAlign: effectConfig.textPosY ?? "middle",
-        },
-        render: {
-          canvasWidth: PREVIEW_CANVAS_W,
-          canvasHeight: PREVIEW_CANVAS_H,
-          renderer: "shared-text-effect-engine -> source-canvas",
-        },
-        authoredCanvas: (preset as any).scene?.canvas,
-      });
 
       try {
         // Studio's authoring surface evaluates a SceneDocument. Use the same
@@ -179,28 +157,12 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
           scene.text.lineHeight = effectConfig.lineHeight;
           scene.canvas.width = PREVIEW_CANVAS_W;
           scene.canvas.height = PREVIEW_CANVAS_H;
-          traceTextRenderScene(scene, {
-            path: "source-preview",
-            assetId: (preset as any).id,
-            category: (preset as any).category,
-            revisionId: (preset as any).revisionId,
-            contentHash: (preset as any).contentHash,
-            time: 0,
-          });
           renderTextEffectToCanvas(ctx, {
             source: { scene, revisionId: (preset as any).revisionId, contentHash: (preset as any).contentHash },
             context: { environment: "editor", time: 0, width: PREVIEW_CANVAS_W, height: PREVIEW_CANVAS_H },
           });
         } else {
           const scene = textEffectConfigToScene(effectConfig);
-          traceTextRenderScene(scene, {
-            path: "source-preview",
-            assetId: (preset as any).id,
-            category: (preset as any).category,
-            revisionId: (preset as any).revisionId,
-            contentHash: (preset as any).contentHash,
-            time: 0,
-          });
           renderTextEffectToCanvas(ctx, {
             source: scene,
             context: { environment: "editor", time: 0, width: PREVIEW_CANVAS_W, height: PREVIEW_CANVAS_H },

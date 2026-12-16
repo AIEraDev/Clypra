@@ -330,49 +330,75 @@ export function mapFramePointToClipLocal(
   };
 }
 
-/** Minimum squared distance from point `p` to segment `a–b` in normalized space. */
+/** Minimum squared distance from point `p` to segment `a–b` in aspect-corrected `minDim` space. */
 function distanceToSegmentSq(
   p: DrawingPoint,
   a: DrawingPoint,
   b: DrawingPoint,
+  scaleX = 1,
+  scaleY = 1,
 ): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
+  const px0 = p.x * scaleX;
+  const py0 = p.y * scaleY;
+  const ax = a.x * scaleX;
+  const ay = a.y * scaleY;
+  const bx = b.x * scaleX;
+  const by = b.y * scaleY;
+
+  const dx = bx - ax;
+  const dy = by - ay;
   const lenSq = dx * dx + dy * dy;
   if (lenSq <= 1e-12) {
-    const px = p.x - a.x;
-    const py = p.y - a.y;
+    const px = px0 - ax;
+    const py = py0 - ay;
     return px * px + py * py;
   }
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
-  const projX = a.x + t * dx;
-  const projY = a.y + t * dy;
-  const px = p.x - projX;
-  const py = p.y - projY;
+  const t = Math.max(0, Math.min(1, ((px0 - ax) * dx + (py0 - ay) * dy) / lenSq));
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  const px = px0 - projX;
+  const py = py0 - projY;
   return px * px + py * py;
 }
 
 /**
  * Return true if `point` (with eraser radius `eraserSizeRatio / 2`) intersects
  * any segment or dot of `stroke`.
+ *
+ * Pass `boxAspectRatio` (`width / height`) so hit-testing remains circular in
+ * pixel space even on wide or tall drawing bounding boxes.
  */
 export function doesEraserHitStroke(
   stroke: DrawingStroke,
   point: DrawingPoint,
   eraserSizeRatio: number,
+  boxAspectRatio = 1,
 ): boolean {
   if (!stroke.points.length) return false;
+  const safeAspect =
+    Number.isFinite(boxAspectRatio) && boxAspectRatio > 0 ? boxAspectRatio : 1;
+  const scaleX = safeAspect >= 1 ? safeAspect : 1;
+  const scaleY = safeAspect >= 1 ? 1 : 1 / safeAspect;
+
   const hitRadius = (stroke.sizeRatio + eraserSizeRatio) / 2;
   const hitRadiusSq = hitRadius * hitRadius;
 
   if (stroke.points.length === 1) {
-    return distanceToSegmentSq(point, stroke.points[0], stroke.points[0]) <= hitRadiusSq;
+    return (
+      distanceToSegmentSq(point, stroke.points[0], stroke.points[0], scaleX, scaleY) <=
+      hitRadiusSq
+    );
   }
 
   for (let i = 0; i < stroke.points.length - 1; i++) {
     if (
-      distanceToSegmentSq(point, stroke.points[i], stroke.points[i + 1]) <=
-      hitRadiusSq
+      distanceToSegmentSq(
+        point,
+        stroke.points[i],
+        stroke.points[i + 1],
+        scaleX,
+        scaleY,
+      ) <= hitRadiusSq
     ) {
       return true;
     }
@@ -385,9 +411,10 @@ export function eraseStrokesAtPoint(
   strokes: readonly DrawingStroke[],
   point: DrawingPoint,
   eraserSizeRatio: number,
+  boxAspectRatio = 1,
 ): DrawingStroke[] {
   return strokes.filter(
-    (stroke) => !doesEraserHitStroke(stroke, point, eraserSizeRatio),
+    (stroke) => !doesEraserHitStroke(stroke, point, eraserSizeRatio, boxAspectRatio),
   );
 }
 

@@ -2,7 +2,7 @@ import { invoke, Channel } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AudioFadeCurve, DensityLevel, ThumbnailTile } from "../../types";
-import type { ColdStartReport } from "../../services/telemetryCollector";
+import type { ColdStartReport } from "./nativeCore";
 import { toNativePath } from "./pathConversion";
 import { dspan } from "@/lib/devLog";
 import type {
@@ -1032,6 +1032,30 @@ export async function queueNativeFrame(
     },
   };
   await invoke("queue_native_frame", { request: nativeRequest });
+}
+
+/** Generate or retrieve a cached all-intra edit proxy for smooth shuttle & reverse preview. */
+export async function getOrCreateEditProxy(
+  path: string,
+  maxHeight: number = 540,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("getOrCreateEditProxy requires the Tauri runtime");
+  }
+  return invoke<string>("get_or_create_edit_proxy", {
+    path: toNativePath(path),
+    maxHeight,
+  });
+}
+
+/** Pause or resume background edit-proxy transcoding so live playback gets 100% GPU decode bandwidth. */
+export async function setEditProxyPaused(paused: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("set_edit_proxy_paused", { paused });
+  } catch {
+    // Non-fatal: older harnesses/mocks may not register this command
+  }
 }
 
 /** Invalidate native preview work from older seek generations. */

@@ -25,7 +25,6 @@ import {
   releaseNativeSurfaceReadiness,
 } from "@/core/runtime/nativeSurfaceLifecycle";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
-import { tracePlayback } from "@/core/playback/playbackTrace";
 
 interface NativeSurfaceControllerOptions {
   projectId: string | undefined;
@@ -58,7 +57,6 @@ export function useNativeSurfaceController({
   const configuredRef = useRef(false);
   const geometrySettledRef = useRef(false);
   const readyRevisionRef = useRef(0);
-  const readinessGateTraceRef = useRef("");
 
   const targetCallback = useCallback((node: HTMLDivElement | null) => {
     targetRef.current = node;
@@ -89,13 +87,6 @@ export function useNativeSurfaceController({
         .then((status) => {
           if (disposed) return;
           const normalizedState = String(status.state).toLowerCase();
-          tracePlayback("native-gpu-status", {
-            state: normalizedState,
-            rawState: String(status.state),
-            available: status.available,
-            surfaceAvailable: status.surfaceAvailable,
-            hasFailureReason: Boolean(status.failureReason),
-          });
           if (normalizedState === "ready") {
             setGpuReady(true);
             clearPoll();
@@ -103,10 +94,8 @@ export function useNativeSurfaceController({
             fail(status.failureReason || "Unknown failure");
           }
         })
-        .catch((error) => {
-          tracePlayback("native-gpu-status-error", {
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
+        .catch(() => {
+          // Ignore transient status poll errors
         });
     };
 
@@ -116,7 +105,6 @@ export function useNativeSurfaceController({
     let unlistenFailed: (() => void) | null = null;
     void listenForGpuReady(() => {
       if (!disposed) {
-        tracePlayback("native-gpu-ready-event", {});
         setGpuReady(true);
         clearPoll();
       }
@@ -126,7 +114,6 @@ export function useNativeSurfaceController({
     });
     void listenForGpuFailed((reason) => {
       if (!disposed) {
-        tracePlayback("native-gpu-failed-event", { hasReason: Boolean(reason) });
         fail(reason);
       }
     }).then((unlisten) => {
@@ -152,25 +139,6 @@ export function useNativeSurfaceController({
 
     const initialTarget = targetRef.current || target;
     const runtimeAvailable = isTauriRuntime();
-    const gateKey = [
-      runtimeAvailable,
-      Boolean(projectId),
-      Boolean(initialTarget),
-      viewportReady,
-      gpuReady,
-      EMBEDDED_PREVIEW_ONLY,
-    ].join(":");
-    if (readinessGateTraceRef.current !== gateKey) {
-      readinessGateTraceRef.current = gateKey;
-      tracePlayback("native-surface-readiness-gate", {
-        runtimeAvailable,
-        projectAvailable: Boolean(projectId),
-        targetAvailable: Boolean(initialTarget),
-        viewportReady,
-        gpuReady,
-        embeddedOnly: EMBEDDED_PREVIEW_ONLY,
-      });
-    }
     if (!runtimeAvailable || !projectId || !initialTarget || !viewportReady || !gpuReady) {
       return;
     }
@@ -232,22 +200,6 @@ export function useNativeSurfaceController({
             if (!wasReady) {
               onSurfaceReady();
             }
-
-            tracePlayback("native-surface-ready", {
-              projectId,
-              phase,
-              probeStatus: "ready",
-            });
-
-            tracePlayback("surface-geometry-sync", {
-              projectId,
-              xPhysical: geometry.xPhysical,
-              yPhysical: geometry.yPhysical,
-              widthPhysical: geometry.widthPhysical,
-              heightPhysical: geometry.heightPhysical,
-              dpr: geometry.devicePixelRatio,
-              isPlaying: clock.state === "playing",
-            });
           }
         } catch (caught) {
           if (isNativeSurfaceRequestSuperseded(caught)) return;
@@ -255,12 +207,6 @@ export function useNativeSurfaceController({
           geometrySettledRef.current = false;
           if (active) {
             const message = caught instanceof Error ? caught.message : String(caught);
-            tracePlayback("native-surface-configuration-failed", {
-              projectId,
-              phase,
-              errorType: caught instanceof Error ? caught.name : "unknown",
-              message,
-            });
             errorRef.current = message;
             readyRef.current = false;
             setError(message);

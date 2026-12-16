@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { EditorFeatureTelemetry } from "@/services/editorFeatureTelemetry";
 import { useSettingsStore, type PreviewQuality } from "@/store/settingsStore";
 import { useProjectStore } from "@/store/projectStore";
 import { isTauriRuntime, getNativeGpuStatus } from "@/lib/platform/tauri";
@@ -181,27 +180,6 @@ export function usePreviewQualityCapabilities() {
       maxDim >= 1920 || minDim >= 1080 ? "1080p" :
       maxDim >= 1280 || minDim >= 720  ? "720p"  : "sub-720p";
 
-    const currentOption = tierOptions.find((t) => t.value === previewQuality) ?? tierOptions[0];
-
-    EditorFeatureTelemetry.recordPreviewQualityBenchmark({
-      gpuTier,
-      capabilityPolicy: hardwarePolicy.capabilityPolicy ?? "full",
-      policyMaxDimension: hardwarePolicy.maxDimension ?? null,
-      canvasWidth,
-      canvasHeight,
-      resolutionBucket,
-      isHardwareLimited: currentOption.isHardwareLimited,
-      previewQuality,
-      gpuModel: gpuStatus.adapterName ?? null,
-      graphicsBackend: gpuStatus.backend?.toLowerCase() ?? null,
-      tiers: tierOptions.map((t) => ({
-        value: t.value,
-        label: t.label,
-        resolutionLabel: t.resolutionLabel,
-        isHardwareLimited: t.isHardwareLimited,
-        isRecommended: t.isRecommended ?? false,
-      })),
-    });
   }, [gpuStatus]);
 
   const { tierOptions, gpuTier, hardwarePolicy, is4kProject } = computeQualityOptions(

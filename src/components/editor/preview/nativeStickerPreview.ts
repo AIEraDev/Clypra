@@ -5,7 +5,10 @@ import { stickerCacheManager } from "@/features/stickers/cache/stickerCache";
 import { STARTER_STICKERS } from "@/features/stickers/starterStickers";
 import type { EvaluatedMediaLayer } from "@/core/evaluation/types";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
-import type { TelemetryStickerPhase } from "@/services/telemetryCollector";
+export type TelemetryStickerPhase =
+  | "sticker-prefetch"
+  | "visible-playback"
+  | "interactive-preview";
 import { normalizeLottieAnimationData } from "@/features/stickers/lottieNormalize";
 
 function resolveLottie(mod: any): any {

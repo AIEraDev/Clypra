@@ -71,7 +71,7 @@ describe("SettingsModal — Redesigned Experience", () => {
     render(<SettingsModal isOpen={true} onClose={vi.fn()} />);
 
     // Initially in Appearance tab
-    expect(screen.getByText("Font")).toBeDefined();
+    expect(screen.getByText("Dark")).toBeDefined();
 
     // Click "Editor" tab
     fireEvent.click(screen.getByRole("button", { name: /editor/i }));

@@ -5,7 +5,6 @@ import { invalidateEvaluationCache } from "../evaluation/evaluator";
 import { useTimelineStore } from "../../store/timelineStore";
 import { effectBleed, resolveTextEffectDefinition } from "../../lib/text/textClip";
 import { getTextRenderMetrics, normalizeFontSize } from "../../lib/utils/fixedSizing";
-import { traceTextRenderScene } from "./textRenderTrace";
 import { resolveTemplateControlValues } from "../../lib/text/templateControls";
 import {
   calculateOptimalTemplateLayout,
@@ -771,13 +770,6 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         const evalHeight = Math.max(authoredHeight, Math.ceil(height + 100));
         canonicalScene.canvas.width = evalWidth;
         canonicalScene.canvas.height = evalHeight;
-        traceTextRenderScene(canonicalScene, {
-          path: "program-preview",
-          assetId: layer.styleId,
-          revisionId: (effectDef as any).revisionId,
-          contentHash: (effectDef as any).contentHash,
-          time: layer.time ?? 0,
-        });
 
         const offscreen = CanvasDevice.acquire(evalWidth, evalHeight);
         const offCtx = offscreen.getContext("2d", { alpha: true }) as OffscreenCanvasRenderingContext2D | null;
@@ -871,13 +863,6 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
   }
 
   const sceneDoc = textEffectConfigToScene(engineConfig);
-  traceTextRenderScene(sceneDoc, {
-    path: "program-preview",
-    assetId: layer.styleId,
-    revisionId: (effectDef as any)?.revisionId,
-    contentHash: (effectDef as any)?.contentHash,
-    time: layer.time ?? 0,
-  });
 
   // Acquire canvas context from the unified CanvasDevice pool
   // CRITICAL: Use UNSCALED dimensions for text rendering to ensure consistent layout

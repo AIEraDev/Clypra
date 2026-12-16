@@ -21,7 +21,6 @@ import {
   getPreviewInteractionCoordinator,
   type PreviewInteractionToken,
 } from "@/core/interactions";
-import { traceTextInteraction } from "@/core/render/textRenderTrace";
 import { InteractiveTextRenderCoordinator } from "@/core/interactions/InteractiveTextRenderCoordinator";
 import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import { buildClipPropertyTransform } from "@/lib/timeline/clipPropertyTransform";
@@ -108,39 +107,6 @@ export function usePropertyEditCoordinator(
               );
           }
 
-          traceTextInteraction({
-            kind:
-              current?.kind === "text-template"
-                ? "template"
-                : (current as any)?.styleId
-                  ? "effect"
-                  : (current as any)?.background?.bubblePresetId ||
-                      (latest as any)?.background?.bubblePresetId
-                    ? "bubble"
-                    : "plain",
-            rendererPath: "studio-preview",
-            operation: meta.operation,
-            property: meta.property as any,
-            durationMs: meta.durationMs,
-            inputToPreviewMs: meta.inputToPreviewMs,
-            interactionId: `text-property:${clipId}:${meta.interactionId}`,
-            contentLength:
-              typeof latest.text === "string" ? latest.text.length : undefined,
-            lineCount:
-              typeof latest.text === "string"
-                ? Math.max(1, latest.text.split("\n").length)
-                : undefined,
-            layoutWidth:
-              typeof current?.width === "number" ? current.width : undefined,
-            layoutHeight:
-              typeof current?.height === "number" ? current.height : undefined,
-            stageTimings: meta.stageTimings,
-            stageCoverage: meta.stageCoverage,
-            renderCount: meta.renderCount,
-            cacheHits: meta.cacheHits,
-            cacheMisses: meta.cacheMisses,
-            unattributedTimeMs: meta.unattributedTimeMs,
-          });
         },
       });
   }

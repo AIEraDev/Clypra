@@ -3922,6 +3922,7 @@ pub(crate) fn schedule_lookahead_predecode(
     if crate::engine::ENGINE_TELEMETRY.is_session_closing()
         || base_request.project.video_layers.is_empty()
         || lookahead_count == 0
+        || base_request.allow_keyframe_approx == Some(true)
     {
         return;
     }
@@ -4678,7 +4679,8 @@ pub(crate) async fn present_native_frame_internal(
                 let frame = q
                     .take_matching_or_closest(&queued_key, request.frame_time.frame_index)
                     .filter(|f| f.decoded_frames.len() == legacy_request.layers.len());
-                playback_lookahead_miss = frame.is_none();
+                playback_lookahead_miss =
+                    frame.is_none() && request.allow_keyframe_approx != Some(true);
                 frame
             } else {
                 None
@@ -5015,14 +5017,15 @@ pub(crate) async fn present_native_frame_internal(
     // Frame skipping occurs naturally at the scheduler boundary on the next tick.
     // EXCEPT when severe A/V drift occurs (> 120 ms behind audio clock). In that case,
     // presenting ancient frames only perpetuates desync. We purge stale queue frames and re-anchor.
-    let late_for_audio = should_drop_frame_for_audio_lateness(
-        late_for_audio,
-        frame_age_ticks,
-        is_playback,
-        request.is_scrubbing,
-        request.mode.as_deref(),
-        !legacy_request.layers.is_empty(),
-    );
+    let late_for_audio = request.allow_keyframe_approx != Some(true)
+        && should_drop_frame_for_audio_lateness(
+            late_for_audio,
+            frame_age_ticks,
+            is_playback,
+            request.is_scrubbing,
+            request.mode.as_deref(),
+            !legacy_request.layers.is_empty(),
+        );
 
     let is_interactive_scrub =
         is_interactive_scrub_request(request.is_scrubbing, request.mode.as_deref());

@@ -929,11 +929,11 @@ export const ZoomOutIcon: React.FC<IconProps> = ({
 
 // ─── Custom Clypra Toolbar Icons ─────────────────────────────────────────────
 // Sourced from public/icons/toolbar/. All icons are 24×24 viewBox.
-// Paths marked data-accent in the source get stroke="currentColor".
-// Filled accent shapes also receive fill="currentColor".
+
+
 
 /**
- * Undo Icon — curved arrow with accent arrowhead.
+ * Undo Icon — curved arrow.
  */
 export const ToolbarUndoIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -952,14 +952,14 @@ export const ToolbarUndoIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* arrowhead — accent */}
+    {/* arrowhead */}
     <path d="M8 5 4 9l4 4" stroke="currentColor" />
     <path d="M4 9h9a5 5 0 0 1 0 10H9" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Redo Icon — curved arrow with accent arrowhead.
+ * Redo Icon — curved arrow.
  */
 export const ToolbarRedoIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -978,7 +978,7 @@ export const ToolbarRedoIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* arrowhead — accent */}
+    {/* arrowhead */}
     <path d="M16 5l4 4-4 4" stroke="currentColor" />
     <path d="M20 9h-9a5 5 0 0 0 0 10h4" stroke="currentColor" />
   </svg>
@@ -1004,7 +1004,7 @@ export const ToolbarDeleteLeftIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* removed side X — single color; no accent tinting */}
+    {/* removed side X */}
     <path d="M3 9l5 5M8 9l-5 5" stroke="currentColor" />
     {/* playhead */}
     <path d="M12 3v18" stroke="currentColor" />
@@ -1037,13 +1037,13 @@ export const ToolbarDeleteRightIcon: React.FC<IconProps> = ({
     <rect x="3" y="8" width="5" height="8" rx="1.5" stroke="currentColor" />
     {/* playhead */}
     <path d="M12 3v18" stroke="currentColor" />
-    {/* removed side X — single color; no accent tinting */}
+    {/* removed side X */}
     <path d="M16 9l5 5M21 9l-5 5" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Split Icon — clip opened at blade, accent blade line.
+ * Split Icon — clip opened at blade line.
  */
 export const ToolbarSplitIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1064,13 +1064,13 @@ export const ToolbarSplitIcon: React.FC<IconProps> = ({
   >
     <path d="M8 7H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h3" stroke="currentColor" />
     <path d="M16 7h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3" stroke="currentColor" />
-    {/* blade — accent */}
+    {/* blade */}
     <path d="M12 3v18" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Delete (ripple delete) Icon — trash can with accent internal lines.
+ * Delete (ripple delete) Icon — trash can lines.
  */
 export const ToolbarDeleteIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1094,13 +1094,13 @@ export const ToolbarDeleteIcon: React.FC<IconProps> = ({
       d="M6 6l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"
       stroke="currentColor"
     />
-    {/* internal lines — accent */}
+    {/* internal lines */}
     <path d="M10 10v6M14 10v6" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Duplicate Icon — stacked copy cards with accent foreground rect.
+ * Duplicate Icon — stacked copy cards rect.
  */
 export const ToolbarDuplicateIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1124,7 +1124,7 @@ export const ToolbarDuplicateIcon: React.FC<IconProps> = ({
       d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
       stroke="currentColor"
     />
-    {/* copy — accent */}
+    {/* copy */}
     <rect x="8" y="8" width="13" height="13" rx="2" stroke="currentColor" />
   </svg>
 );
@@ -1152,13 +1152,13 @@ export const ToolbarCloseGapIcon: React.FC<IconProps> = ({
     {/* clip edges */}
     <path d="M3 8v8" stroke="currentColor" />
     <path d="M21 8v8" stroke="currentColor" />
-    {/* pull together chevrons — single color; no accent tinting */}
+    {/* pull together chevrons */}
     <path d="M7 9l3 3-3 3M17 9l-3 3 3 3" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Zoom In Icon — magnifier with accent plus.
+ * Zoom In Icon — magnifier.
  */
 export const ToolbarZoomInIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1179,13 +1179,13 @@ export const ToolbarZoomInIcon: React.FC<IconProps> = ({
   >
     <circle cx="10" cy="10" r="6" stroke="currentColor" />
     <path d="M14.5 14.5L20 20" stroke="currentColor" />
-    {/* plus — accent */}
+    {/* plus */}
     <path d="M10 7v6M7 10h6" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Zoom Out Icon — magnifier with accent minus.
+ * Zoom Out Icon — magnifier.
  */
 export const ToolbarZoomOutIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1206,13 +1206,13 @@ export const ToolbarZoomOutIcon: React.FC<IconProps> = ({
   >
     <circle cx="10" cy="10" r="6" stroke="currentColor" />
     <path d="M14.5 14.5L20 20" stroke="currentColor" />
-    {/* minus — accent */}
+    {/* minus */}
     <path d="M7 10h6" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Ripple On Icon — two clips with accent shift arrow (ripple active).
+ * Ripple On Icon — two clips arrow (ripple active).
  */
 export const ToolbarRippleOnIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1233,13 +1233,13 @@ export const ToolbarRippleOnIcon: React.FC<IconProps> = ({
   >
     <rect x="3" y="3" width="6" height="5" rx="1.5" stroke="currentColor" />
     <rect x="13" y="3" width="8" height="5" rx="1.5" stroke="currentColor" />
-    {/* shift arrow — accent */}
+    {/* shift arrow */}
     <path d="M3 16h15M14 12l4 4-4 4" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Ripple Off Icon — two clips with muted arrow and accent strikethrough (ripple inactive).
+ * Ripple Off Icon — two clips with muted arrow and strikethrough (ripple inactive).
  */
 export const ToolbarRippleOffIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1261,13 +1261,13 @@ export const ToolbarRippleOffIcon: React.FC<IconProps> = ({
     <rect x="3" y="3" width="6" height="5" rx="1.5" stroke="currentColor" />
     <rect x="13" y="3" width="8" height="5" rx="1.5" stroke="currentColor" />
     <path d="M3 16h15M14 12l4 4-4 4" stroke="currentColor" />
-    {/* strikethrough — accent */}
+    {/* strikethrough */}
     <path d="M4 20L20 4" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Snap On Icon — magnet with accent pole bands (snap active).
+ * Snap On Icon — magnet bands (snap active).
  */
 export const ToolbarSnapOnIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1290,13 +1290,13 @@ export const ToolbarSnapOnIcon: React.FC<IconProps> = ({
       d="M3 4h6v7a3 3 0 0 0 6 0V4h6v7a9 9 0 0 1-18 0z"
       stroke="currentColor"
     />
-    {/* pole bands — accent */}
+    {/* pole bands */}
     <path d="M3 8h6M15 8h6" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Snap Off Icon — magnet with accent diagonal strikethrough (snap inactive).
+ * Snap Off Icon — magnet strikethrough (snap inactive).
  */
 export const ToolbarSnapOffIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1319,13 +1319,13 @@ export const ToolbarSnapOffIcon: React.FC<IconProps> = ({
       d="M3 4h6v7a3 3 0 0 0 6 0V4h6v7a9 9 0 0 1-18 0z"
       stroke="currentColor"
     />
-    {/* strikethrough — accent */}
+    {/* strikethrough */}
     <path d="M4 4l16 16" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Record Voiceover Icon — microphone with accent filled recording dot.
+ * Record Voiceover Icon — microphone recording dot.
  */
 export const ToolbarRecordVoiceoverIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1347,16 +1347,16 @@ export const ToolbarRecordVoiceoverIcon: React.FC<IconProps> = ({
     <rect x="7" y="3" width="6" height="11" rx="3" stroke="currentColor" />
     <path d="M3 11a7 7 0 0 0 14 0" stroke="currentColor" />
     <path d="M10 18v3" stroke="currentColor" />
-    {/* recording dot — accent, filled */}
+    {/* recording dot */}
     <circle cx="18" cy="6" r="2" stroke="currentColor" fill="currentColor" />
   </svg>
 );
 
 // ─── Custom Clypra Icons ──────────────────────────────────────────────────────
-// Sourced from public/icons/. All paths use currentColor — no accent tinting on tab icons.
+// Sourced from public/icons/. All paths use currentColor — no tinting on tab icons.
 
 /**
- * Assets Tab Icon — dual stacked video frames with an accent play mark.
+ * Assets Tab Icon — dual stacked video frames with an play mark.
  * Replaces the Media/Assets sidebar tab icon.
  */
 export const AssetsTabIcon: React.FC<IconProps> = ({
@@ -1383,7 +1383,7 @@ export const AssetsTabIcon: React.FC<IconProps> = ({
       d="M7 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"
       stroke="currentColor"
     />
-    {/* play mark — single color; no accent tinting */}
+    {/* play mark */}
     <path
       d="M9 10.5v5l4-2.5z"
       stroke="currentColor"
@@ -1394,7 +1394,7 @@ export const AssetsTabIcon: React.FC<IconProps> = ({
 );
 
 /**
- * Audio Tab Icon — five-bar waveform with an accent center bar.
+ * Audio Tab Icon — five-bar waveform with an center bar.
  * Replaces the Audio sidebar tab icon.
  */
 export const AudioTabIcon: React.FC<IconProps> = ({
@@ -1416,7 +1416,7 @@ export const AudioTabIcon: React.FC<IconProps> = ({
   >
     <path d="M4 9v6" stroke="currentColor" />
     <path d="M8 5v14" stroke="currentColor" />
-    {/* tallest bar — single color; no accent tinting */}
+    {/* tallest bar */}
     <path d="M12 4v16" stroke="currentColor" />
     <path d="M16 7v10" stroke="currentColor" />
     <path d="M20 10v4" stroke="currentColor" />
@@ -1446,7 +1446,7 @@ export const TextTabIcon: React.FC<IconProps> = ({
   >
     {/* top crossbar with dropped ends */}
     <path d="M5 7V5h14v2" stroke="currentColor" />
-    {/* stem — single color; no accent tinting */}
+    {/* stem */}
     <path d="M12 5v14" stroke="currentColor" />
     {/* foot */}
     <path d="M9 19h6" stroke="currentColor" />
@@ -1487,7 +1487,7 @@ export const SplitAtPlayheadIcon: React.FC<IconProps> = ({
 );
 
 /**
- * Clips Tab Icon — video frame with reaction face and accent mouth (from public/clips.svg).
+ * Clips Tab Icon — video frame with reaction face and mouth (from public/clips.svg).
  */
 export const ClipsTabIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1511,13 +1511,13 @@ export const ClipsTabIcon: React.FC<IconProps> = ({
     <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" />
     {/* eyes */}
     <path d="M9 8h.01M15 8h.01" stroke="currentColor" />
-    {/* laughing mouth — single color; no accent tinting */}
+    {/* laughing mouth */}
     <path d="M8.5 12.5h7a3.5 3.5 0 0 1-7 0z" stroke="currentColor" />
   </svg>
 );
 
 /**
- * Captions Tab Icon — video frame with subtitle text lines (accent lines).
+ * Captions Tab Icon — video frame with subtitle text lines (lines).
  */
 export const CaptionsTabIcon: React.FC<IconProps> = ({
   size = "1em",
@@ -1539,7 +1539,7 @@ export const CaptionsTabIcon: React.FC<IconProps> = ({
   >
     {/* video frame */}
     <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" />
-    {/* subtitle lines — single color; no accent tinting */}
+    {/* subtitle lines */}
     <path d="M7 12h10M9 16h6" stroke="currentColor" />
   </svg>
 );
@@ -1565,9 +1565,9 @@ export const TransitionsTabIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* from clip — single color; no accent tinting */}
+    {/* from clip */}
     <path d="M3 6l9 6-9 6z" stroke="currentColor" />
-    {/* to clip — single color; no accent tinting */}
+    {/* to clip */}
     <path d="M21 6l-9 6 9 6z" stroke="currentColor" />
   </svg>
 );
@@ -1593,7 +1593,7 @@ export const FiltersTabIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* two overlapping colour discs — single color; no accent tinting */}
+    {/* two overlapping colour discs */}
     <circle cx="9" cy="12" r="6" stroke="currentColor" />
     <circle cx="15" cy="12" r="6" stroke="currentColor" />
   </svg>
@@ -1625,7 +1625,7 @@ export const EffectsTabIcon: React.FC<IconProps> = ({
       d="M9 6l1.5 4.5L15 12l-4.5 1.5L9 18l-1.5-4.5L3 12l4.5-1.5z"
       stroke="currentColor"
     />
-    {/* small sparkles — single color; no accent tinting */}
+    {/* small sparkles */}
     <path d="M18 3v4M16 5h4M18 15v4M16 17h4" stroke="currentColor" />
   </svg>
 );
@@ -1656,11 +1656,190 @@ export const StickersTabIcon: React.FC<IconProps> = ({
       d="M21 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"
       stroke="currentColor"
     />
-    {/* peeled flap — single color; no accent tinting */}
+    {/* peeled flap */}
     <path d="M12 21v-6a3 3 0 0 1 3-3h6z" stroke="currentColor" />
     {/* face */}
     <path d="M7 8h.01M11 8h.01" stroke="currentColor" />
     <path d="M7 12a2.5 2.5 0 0 0 4 0" stroke="currentColor" />
+  </svg>
+);
+
+/**
+ * Select All Icon — selection marquee with two content lines inside.
+ * Custom Clypra icon for select all commands.
+ */
+export const SelectAllIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M3 8V6a2 2 0 0 1 2-2h3M16 4h3a2 2 0 0 1 2 2v2M3 16v2a2 2 0 0 0 2 2h3M21 16v2a2 2 0 0 1-2 2h-3" />
+    <path d="M7 10h7M10 14h7" />
+  </svg>
+);
+/**
+ * Rename Icon — pencil writing a name with a baseline.
+ * Custom Clypra icon for rename actions.
+ */
+export const RenameIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M5 17v-3L14 5l3 3-9 9zM11 8l3 3" />
+    <path d="M4 21h16" />
+  </svg>
+);
+/**
+ * Deselect All Icon — selection marquee.
+ * Custom Clypra icon for the deselect all command.
+ */
+export const DeselectAllIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* selection marquee */}
+    <path d="M3 8V6a2 2 0 0 1 2-2h3M16 4h3a2 2 0 0 1 2 2v2M3 16v2a2 2 0 0 0 2 2h3M21 16v2a2 2 0 0 1-2 2h-3" />
+    {/* X */}
+    <path d="M10 10l4 4M14 10l-4 4" />
+  </svg>
+);
+
+/**
+ * Duplicate Icon — stacked copy cards.
+ * Custom Clypra icon for the duplicate clip command.
+ */
+export const DuplicateIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* original, behind */}
+    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+    {/* copy in front */}
+    <rect x="8" y="8" width="13" height="13" rx="2" />
+    {/* plus */}
+    <path d="M14.5 12.5v4M12.5 14.5h4" />
+  </svg>
+);
+
+/**
+ * Cut Icon — scissors with crossing blades and finger loops.
+ * Custom Clypra icon for the clipboard cut action and effect detach.
+ */
+export const CutIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* finger loops */}
+    <circle cx="7" cy="18" r="3" />
+    <circle cx="17" cy="18" r="3" />
+    {/* crossing blades */}
+    <path d="M9 15.5L16 4M15 15.5L8 4" />
+  </svg>
+);
+
+/**
+ * Clipboard Paste Icon — clipboard.
+ * Custom Clypra icon replacing the Lucide ClipboardPaste in context menus.
+ */
+export const ClipboardPasteIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    {/* board, open at the top for the clip */}
+    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+    {/* clip */}
+    <rect x="9" y="3" width="6" height="4" rx="1.5" />
+    {/* drop-in arrow */}
+    <path d="M12 11v6M9.5 14.5l2.5 2.5 2.5-2.5" />
   </svg>
 );
 

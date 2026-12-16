@@ -41,11 +41,16 @@ import {
 } from "../filmstrip/filmstripTiers";
 import { timeToPixel, pixelToTime } from "../timeline/timelineViewport";
 import { recordCacheApply } from "./filmstripMetrics";
-import {
-  filmstripTelemetry,
-  type FilmstripSourceType,
-  type FilmstripTierLabel,
-} from "../filmstrip/filmstripTelemetry";
+
+let filmstripZoomGestureActive = false;
+
+export function setFilmstripZoomGestureActive(active: boolean): void {
+  filmstripZoomGestureActive = active;
+}
+
+export function isFilmstripZoomGestureActive(): boolean {
+  return filmstripZoomGestureActive;
+}
 
 interface FilmstripCacheEntry {
   clipId: string;
@@ -97,17 +102,6 @@ function isValidArtifact(artifact: TransportArtifact): boolean {
   return (
     !!artifact.bitmap && artifact.bitmap.width > 0 && artifact.bitmap.height > 0
   );
-}
-
-function sourceToTelemetrySource(source?: string): FilmstripSourceType {
-  if (/disk|atlas/i.test(source ?? "")) return "disk_atlas";
-  if (/memory|cache/i.test(source ?? "")) return "memory_tier";
-  if (/fallback|pyramid/i.test(source ?? "")) return "pyramid_fallback";
-  return "fresh_decode";
-}
-
-function spatialTierToTelemetryTier(tier: SpatialTier): FilmstripTierLabel {
-  return `l${tier}` as FilmstripTierLabel;
 }
 
 interface ViewportFilmstripOptions {
@@ -540,8 +534,9 @@ export class FilmstripCache {
   preloadAssetCoarseBaseline(options: {
     videoPath: string;
     duration: number;
+    ranges?: Array<{ trimIn: number; trimOut: number }>;
   }): void {
-    const { videoPath, duration } = options;
+    const { videoPath, duration, ranges } = options;
     if (!videoPath || !duration || duration <= 0) return;
     if (!this.nativePreviewReady) {
       this.startupDeferredPreloads.set(videoPath, options);
@@ -558,26 +553,51 @@ export class FilmstripCache {
         const baseInterval =
           FILMSTRIP_DENSITY_TIERS[tier].thumbnailIntervalSeconds;
         const MAX_COARSE_TILES = 300;
+        const activeRanges =
+          ranges && ranges.length > 0
+            ? ranges
+                .map((r) => ({
+                  trimIn: Math.max(0, Math.min(r.trimIn, duration)),
+                  trimOut: Math.max(0, Math.min(r.trimOut, duration)),
+                }))
+                .filter((r) => r.trimOut > r.trimIn)
+            : [{ trimIn: 0, trimOut: duration }];
+
+        const totalActiveDuration = activeRanges.reduce(
+          (sum, r) => sum + (r.trimOut - r.trimIn),
+          0,
+        );
+        if (totalActiveDuration <= 0) return;
+
         const multiplier = Math.max(
           1,
-          Math.ceil(duration / (MAX_COARSE_TILES * baseInterval)),
+          Math.ceil(totalActiveDuration / (MAX_COARSE_TILES * baseInterval)),
         );
         const interval = baseInterval * multiplier;
-        const tileCount = Math.ceil(duration / interval);
 
+        const seenTimestamps = new Set<number>();
         const missingAddresses: FilmstripTileAddress[] = [];
-        for (let i = 0; i <= tileCount; i++) {
-          const timestamp = Math.round(i * interval * 10000) / 10000;
-          if (timestamp > duration) break;
-          const address: FilmstripTileAddress = {
-            clipId: videoPath,
-            videoPath,
-            zoomTier: tier,
-            tileIndex: i * multiplier,
-            timestamp,
-          };
-          if (!this.tileCache.hasTile(address)) {
-            missingAddresses.push(address);
+        for (const range of activeRanges) {
+          const rangeLen = range.trimOut - range.trimIn;
+          const tileCount = Math.ceil(rangeLen / interval);
+          for (let i = 0; i <= tileCount; i++) {
+            const rawTs = range.trimIn + i * interval;
+            const timestamp = Math.round(Math.min(rawTs, range.trimOut) * 10000) / 10000;
+            if (timestamp > range.trimOut) break;
+            const tsMs = Math.round(timestamp * 1000);
+            if (seenTimestamps.has(tsMs)) continue;
+            seenTimestamps.add(tsMs);
+
+            const address: FilmstripTileAddress = {
+              clipId: videoPath,
+              videoPath,
+              zoomTier: tier,
+              tileIndex: Math.round(timestamp / interval),
+              timestamp,
+            };
+            if (!this.tileCache.hasTile(address)) {
+              missingAddresses.push(address);
+            }
           }
         }
 
@@ -796,24 +816,17 @@ export class FilmstripCache {
     // Attribute it to zoom from the gesture source, not from tier changes alone.
     const requestReason: "viewport" | "zoom" =
       options.requestCause ??
-      (filmstripTelemetry.isZoomGestureActive() ||
+      (isFilmstripZoomGestureActive() ||
       (existing !== undefined && existing.spatialTier !== spatialTier)
         ? "zoom"
         : "viewport");
-    if (
-      requestReason === "zoom" &&
-      existing !== undefined &&
-      existing.spatialTier !== spatialTier
-    ) {
-      filmstripTelemetry.recordZoomTierTransition();
-    }
     if (existing) {
       if (existing.epochId !== epochId) {
         // Epoch changed: cancel the old request, clean up clip-level entry, but keep matching artifacts and do NOT invalidate global tile cache!
         existing.cancelFn?.();
         const disposedArtifacts: TransportArtifact[] = [];
         const isZooming =
-          requestReason === "zoom" || filmstripTelemetry.isZoomGestureActive();
+          requestReason === "zoom" || isFilmstripZoomGestureActive();
         const matchToleranceMs = isZooming ? 2500 : 50;
         for (const art of existing.artifacts) {
           const isMatched = tileAddresses.some(
@@ -873,7 +886,7 @@ export class FilmstripCache {
         // Separate artifacts to prevent memory leak and reuse valid ones
         const disposedArtifacts: TransportArtifact[] = [];
         const isZooming =
-          requestReason === "zoom" || filmstripTelemetry.isZoomGestureActive();
+          requestReason === "zoom" || isFilmstripZoomGestureActive();
         const matchToleranceMs = isZooming ? 2500 : 50;
         for (const art of existing.artifacts) {
           const isMatched = tileAddresses.some(
@@ -920,12 +933,6 @@ export class FilmstripCache {
         const cached = this.tileCache.getTile(addr);
         if (cached && isValidArtifact(cached.artifact)) {
           keptArtifacts.push(cached.artifact);
-          this._recordTileTelemetry(
-            cached.artifact,
-            "memory_tier",
-            requestedAt,
-            requestReason,
-          );
         } else {
           const fallback = this.tileCache.findBestFallback(
             clipId,
@@ -937,12 +944,6 @@ export class FilmstripCache {
           );
           if (fallback && isValidArtifact(fallback.artifact)) {
             keptArtifacts.push(fallback.artifact);
-            this._recordTileTelemetry(
-              fallback.artifact,
-              "pyramid_fallback",
-              requestedAt,
-              requestReason,
-            );
           }
         }
       }
@@ -1018,7 +1019,7 @@ export class FilmstripCache {
     // telemetry can attribute its latency to the gesture. It is not a control
     // signal: only an actively moving gesture may suppress replacement work
     // for a fallback tile.
-    const isZoomingGesture = filmstripTelemetry.isZoomGestureActive();
+    const isZoomingGesture = isFilmstripZoomGestureActive();
     const missingTileAddresses = sortedTileAddresses.filter((addr) => {
       // During active zoom gestures, if an existing artifact or fallback tile is already covering this address,
       // do not dispatch new native decode requests on every spring frame!
@@ -1117,12 +1118,6 @@ export class FilmstripCache {
       }
 
       arrivedCount++;
-      this._recordTileTelemetry(
-        artifact,
-        sourceToTelemetrySource(artifact.source),
-        requestedAt,
-        requestReason,
-      );
 
       // Find the tile address this artifact belongs to
       const matchingAddr = currentEntry.tileAddresses.find(
@@ -1180,7 +1175,6 @@ export class FilmstripCache {
         },
         onInterrupted: () => {
           cancelVisible = null;
-          filmstripTelemetry.recordCancellation();
           checkAllComplete();
           this._markViewportDemandInterrupted(clipId, epochId, layoutKey);
           options.onInterrupted?.();
@@ -1213,7 +1207,6 @@ export class FilmstripCache {
         },
         onInterrupted: () => {
           cancelOverscan = null;
-          filmstripTelemetry.recordCancellation();
           checkAllComplete();
           this._markViewportDemandInterrupted(clipId, epochId, layoutKey);
           options.onInterrupted?.();
@@ -1250,50 +1243,6 @@ export class FilmstripCache {
       return;
     }
     entry.requiresViewportRefresh = true;
-  }
-
-  private _recordTileTelemetry(
-    artifact: TransportArtifact,
-    source: FilmstripSourceType,
-    requestedAt: number,
-    requestReason: "viewport" | "zoom",
-  ): void {
-    // JS tile-cache hits reuse an existing ImageBitmap. Their timing fields
-    // describe the request that originally populated the cache, not this
-    // presentation. Treat them as new local lookup spans so one slow cold
-    // decode cannot be reported again on every zoom fallback.
-    const isLocalCacheReuse =
-      source === "memory_tier" || source === "pyramid_fallback";
-    const nativeRequestMs = isLocalCacheReuse
-      ? 0
-      : Math.max(
-          0,
-          artifact.nativeRequestMs ?? performance.now() - requestedAt,
-        );
-    const bitmapCreationMs = isLocalCacheReuse
-      ? 0
-      : Math.max(0, artifact.bitmapCreationMs ?? 0);
-    const queueWaitMs = isLocalCacheReuse
-      ? 0
-      : Math.max(0, artifact.queueWaitMs ?? 0);
-    const cacheLookupMs = isLocalCacheReuse
-      ? Math.max(0, performance.now() - requestedAt)
-      : 0;
-    filmstripTelemetry.record({
-      // No project ID or path: rendering coordinates only.
-      tileKey: `${artifact.spatialTier}:${Math.round(artifact.timestampMs)}`,
-      source,
-      cacheLookupMs,
-      ipcTransferMs: source === "fresh_decode" ? nativeRequestMs : 0,
-      decodeMs: 0,
-      bitmapCreationMs,
-      rasterPaintMs: 0,
-      totalTimeToVisibleMs:
-        cacheLookupMs + nativeRequestMs + bitmapCreationMs + queueWaitMs,
-      queueWaitMs,
-      spatialTier: spatialTierToTelemetryTier(artifact.spatialTier),
-      requestReason,
-    });
   }
 
   /**

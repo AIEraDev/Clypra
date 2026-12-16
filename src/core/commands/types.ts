@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { Clip, Track, TransitionTimelineItem } from "@/types";
+// Icon can be a Lucide icon or any plain React component that accepts className.
+type IconComponent = LucideIcon | React.ComponentType<{ className?: string }>;
 
 export type ClipCommandGroup =
   | "clipboard"
@@ -29,7 +31,7 @@ export interface ClipCommand {
   shortcutId?: string;
   /** Explicit fallback shortcut string (e.g. "⌫", "⌥⌫") */
   shortcutLabel?: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   group: ClipCommandGroup;
   danger?: boolean;
   /** Explains why command is disabled when isEnabled returns false */
@@ -55,7 +57,7 @@ export interface TimelineCommand {
   label: string;
   shortcutId?: string;
   shortcutLabel?: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   group: TimelineCommandGroup;
   danger?: boolean;
   disabledReason?: (ctx: TimelineCommandContext) => string | undefined;

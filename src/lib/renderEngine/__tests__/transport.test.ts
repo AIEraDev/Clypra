@@ -24,7 +24,6 @@ import {
   type BackendRenderArtifact,
   type TransportArtifact,
 } from "../transport";
-import { filmstripTelemetry } from "../../filmstrip/filmstripTelemetry";
 import { SpatialTier } from "../types";
 import type { RenderEpochId } from "../types";
 
@@ -451,7 +450,6 @@ describe("requestFilmstripArtifacts coalescing", () => {
   beforeEach(() => {
     resetTransportMocks();
     resetFilmstripBatchSchedulerForTests();
-    filmstripTelemetry.clear();
     Object.defineProperty(window, "__TAURI_INTERNALS__", {
       value: {},
       configurable: true,
@@ -498,7 +496,6 @@ describe("requestFilmstripArtifacts coalescing", () => {
     expect(mockInvoke.mock.calls[0][1]).toEqual(
       expect.objectContaining({ priority: 10 }),
     );
-    expect(filmstripTelemetry.getSummary().coalescedBatchesDispatched).toBe(1);
 
     resolveFirst?.();
     await new Promise((r) => setTimeout(r, 20));
@@ -632,6 +629,5 @@ describe("requestFilmstripArtifacts coalescing", () => {
       "cancel_render_artifacts_batch",
       expect.any(Object),
     );
-    expect(filmstripTelemetry.getSummary().cancelledRequests).toBe(1);
   });
 });

@@ -41,7 +41,6 @@ import {
   startMetricsFlushLoop,
   recordPaintCommit,
 } from "@/lib/renderEngine/filmstripMetrics";
-import { filmstripTelemetry } from "@/lib/filmstrip/filmstripTelemetry";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif|avif)$/i;
 
@@ -328,7 +327,6 @@ export function ClipFilmstripInner({
         const placeholderKey = `${epochId}:${spatialTier}:${tileSignature}`;
         if (reportedPlaceholderRef.current !== placeholderKey) {
           reportedPlaceholderRef.current = placeholderKey;
-          filmstripTelemetry.recordStall();
         }
         surfaceRef.current?.drawPlaceholder({
           clipWidthPx: renderWindow.widthPx,
@@ -438,7 +436,6 @@ export function ClipFilmstripInner({
       if (t0 > 0) {
         const paintMs = performance.now() - t0;
         recordPaintCommit(spatialTier, paintMs);
-        filmstripTelemetry.recordPaintCommit(paintMs);
       }
       if (isReadyToCommit) {
         const previous = committedFilmstripRef.current;
@@ -463,7 +460,6 @@ export function ClipFilmstripInner({
       const placeholderKey = `${epochId}:${spatialTier}:${tileSignature}`;
       if (reportedPlaceholderRef.current !== placeholderKey) {
         reportedPlaceholderRef.current = placeholderKey;
-        filmstripTelemetry.recordStall();
       }
       surface.drawPlaceholder(layout);
     }

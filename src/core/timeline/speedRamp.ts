@@ -10,20 +10,30 @@ export interface SpeedKeyframePoint {
   controlPoints?: [number, number, number, number];
 }
 
+const MIN_SPEED = 0.01;
+
+function clampSpeed(value: number): number {
+  if (!Number.isFinite(value)) return 1.0;
+  return Math.max(MIN_SPEED, value);
+}
+
 export class SpeedRampTimeline {
   private keyframes: SpeedKeyframePoint[];
 
   constructor(keyframes: SpeedKeyframePoint[]) {
-    this.keyframes = [...keyframes].sort((a, b) => a.time - b.time);
+    this.keyframes = keyframes
+      .filter((k) => Number.isFinite(k.time))
+      .map((k) => ({ ...k, speed: clampSpeed(k.speed) }))
+      .sort((a, b) => a.time - b.time);
   }
 
   getSpeedAt(timelineTime: number): number {
-    if (this.keyframes.length === 0) return 1.0;
+    if (!Number.isFinite(timelineTime) || this.keyframes.length === 0) return 1.0;
     if (this.keyframes.length === 1 || timelineTime <= this.keyframes[0].time) {
-      return Math.max(0.01, this.keyframes[0].speed);
+      return clampSpeed(this.keyframes[0].speed);
     }
     if (timelineTime >= this.keyframes[this.keyframes.length - 1].time) {
-      return Math.max(0.01, this.keyframes[this.keyframes.length - 1].speed);
+      return clampSpeed(this.keyframes[this.keyframes.length - 1].speed);
     }
 
     for (let i = 0; i < this.keyframes.length - 1; i++) {
@@ -32,13 +42,13 @@ export class SpeedRampTimeline {
 
       if (timelineTime >= kStart.time && timelineTime <= kEnd.time) {
         const duration = kEnd.time - kStart.time;
-        if (duration <= 1e-6) return kStart.speed;
+        if (duration <= 1e-6) return clampSpeed(kStart.speed);
 
         const progress = (timelineTime - kStart.time) / duration;
         const curve = kStart.controlPoints ?? (kStart.easing ? BEZIER_PRESETS[kStart.easing] : BEZIER_PRESETS.linear) ?? BEZIER_PRESETS.linear;
         const eased = evaluateCubicBezier(curve, progress);
         const speed = kStart.speed + (kEnd.speed - kStart.speed) * eased;
-        return Math.max(0.01, speed);
+        return clampSpeed(speed);
       }
     }
 
@@ -46,7 +56,8 @@ export class SpeedRampTimeline {
   }
 
   timelineToSourceTime(timelineTime: number, initialTrimIn: number = 0): number {
-    if (timelineTime <= 0) return initialTrimIn;
+    const safeTrimIn = Number.isFinite(initialTrimIn) ? initialTrimIn : 0;
+    if (!Number.isFinite(timelineTime) || timelineTime <= 0) return safeTrimIn;
 
     const steps = Math.min(500, Math.max(10, Math.ceil(timelineTime * 60)));
     const dt = timelineTime / steps;
@@ -60,6 +71,6 @@ export class SpeedRampTimeline {
       prevSpeed = curSpeed;
     }
 
-    return initialTrimIn + accumulated;
+    return safeTrimIn + accumulated;
   }
 }

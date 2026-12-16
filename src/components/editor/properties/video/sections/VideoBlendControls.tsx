@@ -19,7 +19,6 @@ import { NumericControl } from "../../primitives/NumericControl";
 import { KeyframeNavControls } from "../../primitives/KeyframeNavControls";
 import { getPlaybackClock, usePlaybackClock } from "@/hooks/usePlaybackClock";
 import { useUIStore } from "@/store/uiStore";
-import { propertyEditTelemetry } from "@/lib/properties/propertyEditTelemetry";
 import { evaluateVisualPropertyKeyframes } from "@/core/evaluation/animation";
 
 interface VideoBlendControlsProps {
@@ -230,7 +229,6 @@ export const VideoBlendControls: React.FC<VideoBlendControlsProps> = ({
   }, [openCurveEditor, selectedClip.id]);
 
   const handleReset = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({ action: "reset-blend", category: "video", property: "blend" });
     handleUpdate("blendMode", "normal");
     handleUpdate("opacity", 1);
   }, [handleUpdate]);

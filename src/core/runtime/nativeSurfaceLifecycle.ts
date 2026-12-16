@@ -4,7 +4,6 @@ import {
   probeNativeSurface,
   resizeNativeSurface,
 } from "@/lib/platform/tauri";
-import { tracePlayback } from "@/core/playback/playbackTrace";
 import type {
   NativeSurfaceGeometry,
   NativeSurfaceProbe,

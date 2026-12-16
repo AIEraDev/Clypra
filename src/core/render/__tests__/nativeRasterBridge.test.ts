@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   registerImage: vi.fn().mockResolvedValue(undefined),
   rasterizeText: vi.fn(),
   textKey: vi.fn(() => "caption-key"),
-  traceTextRenderTiming: vi.fn(),
 }));
 
 vi.mock("@/lib/platform/tauri", () => ({
@@ -19,10 +18,6 @@ vi.mock("@/lib/platform/tauri", () => ({
 vi.mock("@/components/editor/preview/nativeTextPreview", () => ({
   buildNativeTextRasterKey: mocks.textKey,
   rasterizeTextLayerForNative: mocks.rasterizeText,
-}));
-
-vi.mock("@/core/render/textRenderTrace", () => ({
-  traceTextRenderTiming: mocks.traceTextRenderTiming,
 }));
 
 vi.mock("@/components/editor/preview/nativeStickerPreview", () => ({
@@ -41,7 +36,6 @@ describe("NativeRasterBridge", () => {
     mocks.registerImage.mockResolvedValue(undefined);
     mocks.rasterizeText.mockReset();
     mocks.textKey.mockClear();
-    mocks.traceTextRenderTiming.mockClear();
   });
 
   it("registers text layers as Studio-engine rasters for native composition", async () => {

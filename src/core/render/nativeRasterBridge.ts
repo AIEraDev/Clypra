@@ -36,11 +36,13 @@ import {
   type NativeTextRasterAsset,
 } from "@/components/editor/preview/nativeTextPreview";
 import { normalizeFontSize } from "@/lib/utils/fixedSizing";
-import {
-  traceTextRenderTiming,
-  type TextRenderTracePhase,
-} from "@/core/render/textRenderTrace";
-import type { TelemetryStickerPhase } from "@/services/telemetryCollector";
+export type TextRenderTracePhase =
+  | "session-prewarm"
+  | "text-prefetch"
+  | "visible-playback"
+  | "interactive-preview"
+  | "export";
+import type { TelemetryStickerPhase } from "@/components/editor/preview/nativeStickerPreview";
 import { LatestTextPreparationScheduler } from "@/core/render/latestTextPreparationScheduler";
 import type { NativeAnimatedStickerRaster } from "@/components/editor/preview/nativeStickerPreview";
 import { StickerRasterizerWorkerClient } from "@/core/render/stickerRasterizerWorkerClient";
@@ -887,27 +889,6 @@ export class NativeRasterBridge {
           now - lastObservationAt >= PLAYBACK_TEXT_OBSERVATION_INTERVAL_MS
         ) {
           this.lastTextPlaybackObservationAtByLayerId.set(layer.layerId, now);
-          traceTextRenderTiming({
-            phase,
-            kind: textKind(layer),
-            rendererPath: "native-raster",
-            assetId: previous?.assetId,
-            layerId: layer.layerId,
-            fontFamily: layer.fontFamily,
-            fontWaitMs: 0,
-            rasterMs: 0,
-            readbackMs: 0,
-            transferMs: 0,
-            paintMs: 0,
-            outputPixels: previous ? previous.width * previous.height : 0,
-            cacheHit: Boolean(previous),
-            totalMs: 0,
-            operation: layer.animationOperation ?? "render",
-            contentLength: layer.text.length,
-            lineCount: layer.text.split(/\r?\n/).length,
-            layoutWidth: layer.width,
-            layoutHeight: layer.height,
-          });
         }
 
         if (!hasCurrentSnapshot) {

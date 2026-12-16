@@ -536,6 +536,45 @@ impl Default for DecodeActivity {
     }
 }
 
+/// True when a high-speed (keyframe-approximate) playback request has fallen
+/// further behind its target than sequential decode can recover. The caller
+/// must then snap to a keyframe rather than decode every intermediate frame,
+/// otherwise decode time grows with the gap and the preview freezes.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn playback_catchup_exceeded(
+    is_playback: bool,
+    allow_keyframe_approx: bool,
+    is_backward: bool,
+    current_pts: i64,
+    target_pts: i64,
+    window_pts: i64,
+) -> bool {
+    is_playback
+        && allow_keyframe_approx
+        && !is_backward
+        && current_pts >= 0
+        && target_pts - current_pts > window_pts
+}
+
+/// Choose FFmpeg's `AVCodecContext::skip_frame` mode for a decode request.
+///
+/// During high-speed forward shuttle (`is_playback && allow_keyframe_approx && !is_backward`),
+/// skipping non-reference (B) frames (`AVDISCARD_NONREF`) cuts raw 4K decode work by
+/// 30–60% immediately on first-time open—before any edit proxy finishes caching—while
+/// preserving all reference frames so GOP dependencies never corrupt.
+/// For 1x playback, paused frames, or reverse decode, always restore `AVDISCARD_DEFAULT`.
+pub(crate) fn select_decoder_skip_frame_mode(
+    is_playback: bool,
+    allow_keyframe_approx: bool,
+    is_backward: bool,
+) -> ffmpeg::ffi::AVDiscard {
+    if is_playback && allow_keyframe_approx && !is_backward {
+        ffmpeg::ffi::AVDiscard::AVDISCARD_NONREF
+    } else {
+        ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT
+    }
+}
+
 impl DecoderState {
     fn new() -> Self {
         Self {
@@ -648,6 +687,16 @@ pub struct VideoDecoder {
     /// retained CVPixelBuffer instead of flushing and re-decoding the GOP.
     #[cfg(target_os = "macos")]
     last_metal_frame: Option<CachedMetalFrame>,
+    /// Bounded zero-copy GOP backward cache for smooth macOS reverse shuttle
+    /// (`J`) and backward scrubbing without re-decoding from the keyframe on
+    /// every frame.
+    #[cfg(target_os = "macos")]
+    metal_gop_cache: VecDeque<CachedMetalFrame>,
+    /// Bounded cache of decoded keyframes for instant keyframe-approx shuttle
+    /// (`J` -2x/-4x, `L` 2x/4x) without flushing VideoToolbox on repeated hits
+    /// to the same GOP.
+    #[cfg(target_os = "macos")]
+    keyframe_metal_cache: VecDeque<CachedMetalFrame>,
     /// Retained latest zero-copy D3D11VA/DXGI frame for Windows parity.
     #[cfg(target_os = "windows")]
     last_dxgi_frame: Option<CachedDxgiFrame>,
@@ -993,6 +1042,10 @@ impl VideoDecoder {
             raw_nv12_cache: VecDeque::with_capacity(MAX_RAW_NV12_CACHE_ENTRIES),
             #[cfg(target_os = "macos")]
             last_metal_frame: None,
+            #[cfg(target_os = "macos")]
+            metal_gop_cache: VecDeque::with_capacity(12),
+            #[cfg(target_os = "macos")]
+            keyframe_metal_cache: VecDeque::with_capacity(16),
             #[cfg(target_os = "windows")]
             last_dxgi_frame: None,
             last_demux_us: 0,
@@ -2503,6 +2556,15 @@ impl VideoDecoder {
     /// Decode a single frame and return raw NV12 planes plus the color metadata
     /// attached to the actual decoded frame for GPU shader consumption.
     #[allow(clippy::type_complexity)]
+    fn apply_skip_frame_mode(&mut self, mode: ffmpeg::ffi::AVDiscard) {
+        unsafe {
+            let ctx = self.decoder.as_mut_ptr();
+            if !ctx.is_null() && (*ctx).skip_frame != mode {
+                (*ctx).skip_frame = mode;
+            }
+        }
+    }
+
     pub fn decode_frame_raw_nv12(
         &mut self,
         timestamp_secs: f64,
@@ -2678,6 +2740,7 @@ impl VideoDecoder {
         }
 
         let needs_seek = matches!(action, DecoderSeekAction::Seek);
+        let is_backward = self.state.current_pts >= 0 && target_pts < self.state.current_pts;
 
         let mut demux_time_us = 0u32;
         let mut frames_decoded = 0u32;
@@ -2705,6 +2768,12 @@ impl VideoDecoder {
             self.state.current_pts = -1;
             self.state.gop_start_pts = target_pts;
         }
+
+        self.apply_skip_frame_mode(select_decoder_skip_frame_mode(
+            options.is_playback,
+            options.allow_keyframe_approx,
+            is_backward,
+        ));
 
         let mut best_frame = ffmpeg::frame::Video::empty();
         let mut found = false;
@@ -2768,6 +2837,13 @@ impl VideoDecoder {
         // found")`, which would force a full pipeline restart.
         const SEEK_SCAN_BUDGET: Duration = Duration::from_secs(3);
 
+        let cache_gop_frames = needs_seek
+            && is_backward
+            && !options.allow_keyframe_approx
+            && !options.skip_hw_download
+            && options.quality == QualityTier::Proxy;
+        let mut gop_intermediate_frames: Vec<(i64, ffmpeg::frame::Video)> = Vec::new();
+
         if !found {
             let scan_deadline = Instant::now();
             'decode: for (stream, packet) in self.input_ctx.packets() {
@@ -2793,6 +2869,13 @@ impl VideoDecoder {
                         best_frame = frame;
                         found = true;
                         break 'decode;
+                    }
+                    if cache_gop_frames && best_frame.width() > 0 {
+                        let prev_pts = best_frame.pts().unwrap_or(0);
+                        gop_intermediate_frames.push((prev_pts, best_frame));
+                        if gop_intermediate_frames.len() > 24 {
+                            gop_intermediate_frames.remove(0);
+                        }
                     }
                     best_frame = frame;
                     frame = ffmpeg::frame::Video::empty();
@@ -2936,6 +3019,45 @@ impl VideoDecoder {
                 height,
                 VideoColorMetadata::default(),
             ));
+        }
+
+        if cache_gop_frames && !gop_intermediate_frames.is_empty() {
+            let gop_cache_started = Instant::now();
+            for (inter_pts, inter_frame) in gop_intermediate_frames {
+                if is_cancelled() || gop_cache_started.elapsed() > Duration::from_millis(250) {
+                    break;
+                }
+                if let Ok(cpu_inter) = self.to_cpu_frame(inter_frame) {
+                    let inter_color = self.frame_metadata(&cpu_inter).color;
+                    let (iw, ih) = options.target_dimensions.unwrap_or_else(|| {
+                        nv12_dimensions_for_quality(cpu_inter.width(), cpu_inter.height(), options.quality)
+                    });
+                    let inter_res = if iw == cpu_inter.width() && ih == cpu_inter.height() {
+                        if let Some(nv12) = self.extract_nv12_planes(&cpu_inter) {
+                            Ok((nv12.0, nv12.1, nv12.2, nv12.3, normalize_converted_nv12_color(inter_color)))
+                        } else {
+                            scale_frame_to_nv12(&cpu_inter, iw, ih, inter_color)
+                        }
+                    } else {
+                        scale_frame_to_nv12(&cpu_inter, iw, ih, inter_color)
+                    };
+                    if let Ok((iy, iuv, iw_out, ih_out, icolor)) = inter_res {
+                        if self.raw_nv12_cache.len() >= MAX_RAW_NV12_CACHE_ENTRIES {
+                            self.raw_nv12_cache.pop_front();
+                        }
+                        self.raw_nv12_cache.push_back(CachedNv12Frame {
+                            pts: inter_pts,
+                            y_plane: Arc::from(iy),
+                            uv_plane: Arc::from(iuv),
+                            width: iw_out,
+                            height: ih_out,
+                            color: icolor,
+                            quality: options.quality,
+                            is_approximate: false,
+                        });
+                    }
+                }
+            }
         }
 
         let hardware_download_started = Instant::now();
@@ -3166,6 +3288,12 @@ impl VideoDecoder {
             self.state.current_pts = -1;
             self.state.gop_start_pts = target_pts;
         }
+
+        self.apply_skip_frame_mode(select_decoder_skip_frame_mode(
+            options.is_playback,
+            options.allow_keyframe_approx,
+            is_backward,
+        ));
 
         let mut best_frame = ffmpeg::frame::Video::empty();
         let mut found = false;
@@ -3504,6 +3632,27 @@ impl VideoDecoder {
                 }
             }
         }
+        if !options.is_playback {
+            for cached in self.metal_gop_cache.iter().rev() {
+                let is_hit = cached.quality == options.quality
+                    && (!cached.is_approximate || options.allow_keyframe_approx)
+                    && (cached.pts - target_pts).abs() <= pts_tolerance;
+                if is_hit {
+                    if let Some(dup) = cached.shared.duplicate() {
+                        *out_color = cached.color.clone();
+                        *out_width = cached.width;
+                        *out_height = cached.height;
+                        self.last_demux_us = 0;
+                        self.last_decode_activity = DecodeActivity {
+                            served_from: ServedFrom::ReadyCache,
+                            hw_device_type: Some("videotoolbox"),
+                            ..DecodeActivity::default()
+                        };
+                        return Ok(Some(dup));
+                    }
+                }
+            }
+        }
 
         let sequential_window = (2.0 * self.time_base.1 as f64 / self.time_base.0 as f64) as i64;
         self.state.update_sequential(target_pts);
@@ -3519,9 +3668,37 @@ impl VideoDecoder {
         } else {
             sequential_window
         };
+        // High-speed shuttle (>=2x) asks for keyframe approximation during
+        // playback. Sequential forward decode cannot keep up with a playhead
+        // that advances faster than the decoder, so the gap (and every
+        // decode's duration) grows without bound and the preview freezes.
+        // Bound the catch-up in two ways: (1) every high-speed decode runs
+        // under a small time budget and presents the furthest frame reached,
+        // so motion stays continuous at whatever rate the decoder sustains;
+        // (2) once the decoder is more than ~1s behind, jump to the GOP
+        // keyframe near the target and resume from there.
+        let playback_catchup_window = (1.0f64 * self.time_base.1 as f64
+            / self.time_base.0 as f64)
+            .round()
+            .max(1.0) as i64;
+        let playback_budgeted_decode = options.is_playback && options.allow_keyframe_approx;
+        // Keyframe-only shortcuts are for paused scrubs and seeks. During
+        // playback they would pin the preview to a keyframe slideshow.
+        let keyframe_only = options.allow_keyframe_approx && !options.is_playback;
+        let budget_started = Instant::now();
+        const PLAYBACK_DECODE_BUDGET: Duration = Duration::from_millis(40);
+        let playback_catchup_exceeded = playback_catchup_exceeded(
+            options.is_playback,
+            options.allow_keyframe_approx,
+            is_backward,
+            self.state.current_pts,
+            target_pts,
+            playback_catchup_window,
+        );
         let needs_seek = if options.is_playback {
             self.state.is_dirty()
                 || self.state.current_pts < 0
+                || playback_catchup_exceeded
                 || (!is_backward
                     && !self
                         .state
@@ -3534,6 +3711,8 @@ impl VideoDecoder {
         };
 
         let mut demux_time_us = 0u32;
+        let mut first_kf_packet: Option<ffmpeg::Packet> = None;
+        let mut flushed_for_seek = false;
 
         if needs_seek {
             if is_cancelled() {
@@ -3554,38 +3733,132 @@ impl VideoDecoder {
             }
             demux_time_us = demux_time_us
                 .saturating_add(seek_t0.elapsed().as_micros().min(u32::MAX as u128) as u32);
+            if keyframe_only {
+                let mut cached_hit: Option<(i64, crate::wgpu_compositor::metal_import::MetalSharedFrame, u32, u32, VideoColorMetadata)> = None;
+                for (stream, packet) in self.input_ctx.packets() {
+                    if is_cancelled() {
+                        return Err(self.cancellation_error());
+                    }
+                    if stream.index() != self.stream_index {
+                        continue;
+                    }
+                    if let Some(pkt_pts) = packet.pts().or_else(|| packet.dts()) {
+                        for cached in self.keyframe_metal_cache.iter().rev() {
+                            if cached.quality == options.quality
+                                && (cached.pts - pkt_pts).abs() <= pts_tolerance
+                            {
+                                if let Some(dup) = cached.shared.duplicate() {
+                                    cached_hit = Some((
+                                        cached.pts,
+                                        dup,
+                                        cached.width,
+                                        cached.height,
+                                        cached.color.clone(),
+                                    ));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if cached_hit.is_none() {
+                        first_kf_packet = Some(packet);
+                    }
+                    break;
+                }
+                if let Some((c_pts, dup, w, h, color)) = cached_hit {
+                    self.state.current_pts = c_pts;
+                    self.state.gop_start_pts = target_pts;
+                    self.state.mark_positioned();
+                    *out_color = color;
+                    *out_width = w;
+                    *out_height = h;
+                    self.last_demux_us = demux_time_us;
+                    self.last_decode_activity = DecodeActivity {
+                        seek_count: 1,
+                        seek_time_us: demux_time_us,
+                        served_from: ServedFrom::ReadyCache,
+                        hw_device_type: Some("videotoolbox"),
+                        ..DecodeActivity::default()
+                    };
+                    return Ok(Some(dup));
+                }
+            }
             self.decoder.flush();
+            flushed_for_seek = true;
             self.state.current_pts = -1;
             self.state.gop_start_pts = target_pts;
         }
 
+        self.apply_skip_frame_mode(select_decoder_skip_frame_mode(
+            options.is_playback,
+            options.allow_keyframe_approx,
+            is_backward,
+        ));
+
         let mut best_frame = ffmpeg::frame::Video::empty();
         let mut found = false;
+        let cache_metal_gop_intermediates =
+            needs_seek && is_backward && !options.allow_keyframe_approx;
+        const MAX_METAL_GOP_CACHE_ENTRIES: usize = 12;
+        const MAX_KEYFRAME_METAL_CACHE_ENTRIES: usize = 16;
 
-        // Keyframe-only fast path (scrubbing)
-        if options.allow_keyframe_approx && needs_seek {
-            'kf: for (stream, packet) in self.input_ctx.packets() {
-                if is_cancelled() {
-                    return Err(self.cancellation_error());
+        // Keyframe-only fast path (scrubbing / >=2x shuttle)
+        if keyframe_only && needs_seek {
+            if let Some(packet) = first_kf_packet.take() {
+                if self.decoder.send_packet(&packet).is_ok() {
+                    let mut frame = ffmpeg::frame::Video::empty();
+                    if self.decoder.receive_frame(&mut frame).is_ok() {
+                        let pts = frame.pts().unwrap_or(0);
+                        self.state.current_pts = pts;
+                        best_frame = frame;
+                        found = true;
+                    }
                 }
-                if stream.index() != self.stream_index {
-                    continue;
-                }
-                if self.decoder.send_packet(&packet).is_err() {
-                    continue;
-                }
-                let mut frame = ffmpeg::frame::Video::empty();
-                if self.decoder.receive_frame(&mut frame).is_ok() {
+            }
+            if !found {
+                'kf: for (stream, packet) in self.input_ctx.packets() {
                     if is_cancelled() {
                         return Err(self.cancellation_error());
                     }
-                    let pts = frame.pts().unwrap_or(0);
-                    self.state.current_pts = pts;
-                    best_frame = frame;
-                    found = true;
-                    break 'kf;
+                    if stream.index() != self.stream_index {
+                        continue;
+                    }
+                    if self.decoder.send_packet(&packet).is_err() {
+                        continue;
+                    }
+                    let mut frame = ffmpeg::frame::Video::empty();
+                    if self.decoder.receive_frame(&mut frame).is_ok() {
+                        if is_cancelled() {
+                            return Err(self.cancellation_error());
+                        }
+                        let pts = frame.pts().unwrap_or(0);
+                        self.state.current_pts = pts;
+                        best_frame = frame;
+                        found = true;
+                        break 'kf;
+                    }
                 }
             }
+            if found && best_frame.format() == ffmpeg::format::Pixel::VIDEOTOOLBOX {
+                if let Some(shared) = Self::try_extract_metal_shared_frame(&best_frame) {
+                    let kf_color = normalize_converted_nv12_color(
+                        self.frame_metadata(&best_frame).color,
+                    );
+                    if self.keyframe_metal_cache.len() >= MAX_KEYFRAME_METAL_CACHE_ENTRIES {
+                        self.keyframe_metal_cache.pop_front();
+                    }
+                    self.keyframe_metal_cache.push_back(CachedMetalFrame {
+                        pts: best_frame.pts().unwrap_or(target_pts),
+                        shared,
+                        width: best_frame.width(),
+                        height: best_frame.height(),
+                        color: kf_color,
+                        quality: options.quality,
+                        is_approximate: true,
+                    });
+                }
+            }
+            let _ = flushed_for_seek;
         }
 
         // Drain DPB
@@ -3608,6 +3881,12 @@ impl VideoDecoder {
             }
         }
 
+        let mut metal_gop_intermediates: VecDeque<(
+            i64,
+            crate::wgpu_compositor::metal_import::MetalSharedFrame,
+            u32,
+            u32,
+        )> = VecDeque::new();
         if !found {
             'dec: for (stream, packet) in self.input_ctx.packets() {
                 if is_cancelled() {
@@ -3627,13 +3906,55 @@ impl VideoDecoder {
                     let pts = frame.pts().unwrap_or(0);
                     self.state.current_pts = pts;
                     let frame_ts = pts as f64 * self.time_base.0 as f64 / self.time_base.1 as f64;
-                    best_frame = frame;
                     if frame_ts >= ts - (1.0 / 60.0) {
+                        best_frame = frame;
                         found = true;
                         break 'dec;
                     }
+                    if cache_metal_gop_intermediates
+                        && frame.format() == ffmpeg::format::Pixel::VIDEOTOOLBOX
+                    {
+                        if let Some(shared) = Self::try_extract_metal_shared_frame(&frame) {
+                            if metal_gop_intermediates.len() >= MAX_METAL_GOP_CACHE_ENTRIES {
+                                metal_gop_intermediates.pop_front();
+                            }
+                            metal_gop_intermediates.push_back((
+                                pts,
+                                shared,
+                                frame.width(),
+                                frame.height(),
+                            ));
+                        }
+                    }
+                    best_frame = frame;
                     frame = ffmpeg::frame::Video::empty();
+                    if playback_budgeted_decode
+                        && best_frame.width() > 0
+                        && budget_started.elapsed() > PLAYBACK_DECODE_BUDGET
+                    {
+                        // Present the furthest frame decoded within budget;
+                        // the decoder stays positioned here for the next tick.
+                        found = true;
+                        break 'dec;
+                    }
                 }
+            }
+        }
+        if !metal_gop_intermediates.is_empty() && best_frame.width() > 0 {
+            let shared_color = normalize_converted_nv12_color(self.frame_metadata(&best_frame).color);
+            for (pts, shared, w, h) in metal_gop_intermediates {
+                if self.metal_gop_cache.len() >= MAX_METAL_GOP_CACHE_ENTRIES {
+                    self.metal_gop_cache.pop_front();
+                }
+                self.metal_gop_cache.push_back(CachedMetalFrame {
+                    pts,
+                    shared,
+                    width: w,
+                    height: h,
+                    color: shared_color.clone(),
+                    quality: options.quality,
+                    is_approximate: false,
+                });
             }
         }
 

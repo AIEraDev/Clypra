@@ -5,18 +5,17 @@
  */
 
 import {
-  ClipboardPaste,
   ScissorsLineDashed,
   Scissors,
   Plus,
   Lock,
   VolumeX,
   EyeOff,
-  CheckSquare,
   Trash2,
   Rows3,
 } from "lucide-react";
 import type { TimelineCommand } from "./types";
+import { ClipboardPasteIcon, SelectAllIcon } from "@/components/ui/icons";
 import { clipboardService } from "@/core/clipboard/clipboardService";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
@@ -28,20 +27,29 @@ import { SetTrackHeightCommand } from "@/core/history/commands/TrackCommands";
 import { useHistoryStore } from "@/store/historyStore";
 import type { TrackHeightPreset } from "@/types";
 
-const trackHeightCommands: TimelineCommand[] = (["small", "medium", "large"] as const).map(
-  (preset: TrackHeightPreset) => ({
-    id: `timeline.trackHeight.${preset}`,
-    label: `Set Track Height: ${preset.charAt(0).toUpperCase()}${preset.slice(1)}`,
-    icon: Rows3,
-    group: "track",
-    isVisible: (ctx) => Boolean(ctx.clickedTrackId),
-    isEnabled: (ctx) => Boolean(ctx.clickedTrackId && ctx.tracks.some((track) => track.id === ctx.clickedTrackId)),
-    disabledReason: () => "No track selected",
-    execute: (ctx) => {
-      if (!ctx.clickedTrackId) return;
-      useHistoryStore.getState().execute(new SetTrackHeightCommand(ctx.clickedTrackId, preset));
-    },
-  } satisfies TimelineCommand),
+const trackHeightCommands: TimelineCommand[] = (
+  ["small", "medium", "large"] as const
+).map(
+  (preset: TrackHeightPreset) =>
+    ({
+      id: `timeline.trackHeight.${preset}`,
+      label: `Set Track Height: ${preset.charAt(0).toUpperCase()}${preset.slice(1)}`,
+      icon: Rows3,
+      group: "track",
+      isVisible: (ctx) => Boolean(ctx.clickedTrackId),
+      isEnabled: (ctx) =>
+        Boolean(
+          ctx.clickedTrackId &&
+          ctx.tracks.some((track) => track.id === ctx.clickedTrackId),
+        ),
+      disabledReason: () => "No track selected",
+      execute: (ctx) => {
+        if (!ctx.clickedTrackId) return;
+        useHistoryStore
+          .getState()
+          .execute(new SetTrackHeightCommand(ctx.clickedTrackId, preset));
+      },
+    }) satisfies TimelineCommand,
 );
 
 export const timelineCommands: TimelineCommand[] = [
@@ -51,7 +59,7 @@ export const timelineCommands: TimelineCommand[] = [
     label: "Paste at Cursor",
     shortcutId: "paste-clips",
     shortcutLabel: "⌘V",
-    icon: ClipboardPaste,
+    icon: ClipboardPasteIcon,
     group: "clipboard",
     isVisible: () => true,
     isEnabled: () => clipboardService.hasClips(),
@@ -218,7 +226,7 @@ export const timelineCommands: TimelineCommand[] = [
     id: "track.selectAllClips",
     label: "Select All Clips in Track",
     shortcutLabel: "⌘A",
-    icon: CheckSquare,
+    icon: SelectAllIcon,
     group: "track",
     isVisible: (ctx) => Boolean(ctx.clickedTrackId),
     isEnabled: (ctx) => {

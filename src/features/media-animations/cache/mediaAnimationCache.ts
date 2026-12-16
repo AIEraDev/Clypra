@@ -15,7 +15,6 @@ import {
   remove,
 } from "@tauri-apps/plugin-fs";
 import type { RemoteTextAnimationPreset } from "@/features/text-animations/animationCatalog";
-import { MediaAnimationTelemetry } from "../telemetry/mediaAnimationTelemetry";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -117,14 +116,6 @@ class MediaAnimationCacheManager {
         error,
       );
       this.initialized = true;
-    } finally {
-      MediaAnimationTelemetry.recordCacheHydration({
-        durationMs: Math.round(performance.now() - t0),
-        manifestCount: this.manifests.size,
-        indexEntryCount: this.cacheIndex.size,
-        errorCount,
-        fromDiskCount: this.manifests.size,
-      });
     }
 
     this.hydrateListeners.forEach((l) => l());
@@ -288,37 +279,18 @@ class MediaAnimationCacheManager {
 
     if (this.cacheIndex.has(cacheKey)) {
       const entry = this.cacheIndex.get(cacheKey)!;
-      const t0 = performance.now();
       const cached = await this.readAndVerifyManifest(entry);
-      const durationMs = Math.round(performance.now() - t0);
       if (cached) {
         this.manifests.set(cacheKey, cached);
-        MediaAnimationTelemetry.recordManifestDownload({
-          slug,
-          cacheHit: true,
-          durationMs,
-          sizeBytes: entry.sizeBytes,
-          sha256VerifyMs: durationMs,
-          status: "success",
-        });
         return cached;
       } else {
-        MediaAnimationTelemetry.recordManifestDownload({
-          slug,
-          cacheHit: true,
-          durationMs,
-          sizeBytes: entry.sizeBytes,
-          status: "hash-mismatch",
-        });
         // Index entry exists but file is missing or corrupt — fall through to re-download
         this.cacheIndex.delete(cacheKey);
       }
     }
 
     try {
-      const fetchStart = performance.now();
       const manifest = await fetchFn();
-      const fetchDurationMs = Math.round(performance.now() - fetchStart);
 
       const localPath = `media-animations/manifests/${slug}@${version}.json`;
       const json = JSON.stringify(manifest);
@@ -326,7 +298,6 @@ class MediaAnimationCacheManager {
 
       let contentHash = manifest.contentHash ?? "";
 
-      const writeStart = performance.now();
       try {
         await writeFile(localPath, data, { baseDir: BaseDirectory.AppCache });
         // Compute hash of what was actually written so verification on next
@@ -340,7 +311,6 @@ class MediaAnimationCacheManager {
           fsError,
         );
       }
-      const writeDurationMs = Math.round(performance.now() - writeStart);
 
       const entry: CachedManifestEntry = {
         slug,
@@ -355,26 +325,8 @@ class MediaAnimationCacheManager {
       this.manifests.set(cacheKey, manifest);
       await this.saveIndex();
 
-      MediaAnimationTelemetry.recordManifestDownload({
-        slug,
-        cacheHit: false,
-        durationMs: fetchDurationMs + writeDurationMs,
-        fetchDurationMs,
-        writeDurationMs,
-        sizeBytes: data.byteLength,
-        status: "success",
-      });
-
       return manifest;
     } catch (error) {
-      MediaAnimationTelemetry.recordManifestDownload({
-        slug,
-        cacheHit: false,
-        durationMs: 0,
-        sizeBytes: 0,
-        status: "error",
-        error: String(error),
-      });
       console.error(
         `[MediaAnimationCache] Failed to download manifest for "${slug}@${version}":`,
         error,

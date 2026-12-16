@@ -8,7 +8,6 @@ import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 import { KeyframeNavControls } from "../../primitives/KeyframeNavControls";
 import { PropertySelect } from "../../primitives/PropertySelect";
-import { propertyEditTelemetry } from "@/lib/properties/propertyEditTelemetry";
 import { PropertySectionHeader } from "../../primitives";
 import { AudioFXSection } from "./AudioFXSection";
 
@@ -168,29 +167,14 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
   }, [handleVolumeChange, audio.muted]);
 
   const handleResetVolume = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "reset-volume",
-      category: "audio",
-      property: "volume",
-    });
     handleVolumeChange(1.0);
   }, [handleVolumeChange]);
 
   const handleResetFadeIn = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "reset-fade-in",
-      category: "audio",
-      property: "fadeIn",
-    });
     handleUpdate("fadeIn", 0);
   }, [handleUpdate]);
 
   const handleResetFadeOut = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "reset-fade-out",
-      category: "audio",
-      property: "fadeOut",
-    });
     handleUpdate("fadeOut", 0);
   }, [handleUpdate]);
 
@@ -208,11 +192,6 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
   );
 
   const handleResetPan = useCallback(() => {
-    propertyEditTelemetry.recordButtonAction({
-      action: "reset-pan",
-      category: "audio",
-      property: "pan",
-    });
     handlePanChange(0);
   }, [handlePanChange]);
 

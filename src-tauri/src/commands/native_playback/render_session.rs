@@ -1115,6 +1115,12 @@ impl NativeRenderSession {
             request.generation = Some(Self::cancellation_epoch(demand));
             request.target_generation = demand.generation;
             request.mode = demand.mode.clone();
+            if let Some(quality) = demand.quality {
+                request.quality = quality;
+            }
+            if let Some(allow_keyframe_approx) = demand.allow_keyframe_approx {
+                request.allow_keyframe_approx = Some(allow_keyframe_approx);
+            }
             request.is_scrubbing = Some(demand.is_scrubbing);
             if let Some(effect_packs) = &demand.effect_packs {
                 request.project.effect_packs = effect_packs.clone();
@@ -2006,6 +2012,8 @@ mod tests {
             generation: Some(generation),
             cancellation_epoch: None,
             mode: Some("scrub".to_string()),
+            quality: None,
+            allow_keyframe_approx: None,
             is_scrubbing: true,
             scrub_direction: Some(NativeScrubDirection::Forward),
             effect_packs: None,

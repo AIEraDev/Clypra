@@ -15,8 +15,8 @@ import type {
 import { parseColor } from "@/core/evaluation/animation";
 import { resolveFilterToIR, type FilterIR } from "@/core/render/filterIR";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
-import { traceCutoutEvent } from "@/core/playback/cutoutPipelineTrace";
 import { toNativePath } from "@/lib/platform/pathConversion";
+import { resolvePreviewVideoPath } from "@/core/media/proxyRegistry";
 export {
   buildTestEffectLayer,
   getNativeFrameRequestKey,
@@ -2572,26 +2572,6 @@ export function buildNativeFrameRequest(
         request.canvasWidth,
         request.canvasHeight,
       );
-  const cutoutLayer = visualLayers.find((layer) =>
-    layer.layerId.endsWith(":subject-cutout"),
-  );
-  const isCutoutMaskReady = cutoutLayer
-    ? getNativeBodyEffect(cutoutLayer as EvaluatedMediaLayer, rasterLayers) !==
-      null
-    : true;
-  if (cutoutLayer) {
-    traceCutoutEvent(
-      "request",
-      `Frame #${frameIndex}: Cutout layer '${cutoutLayer.layerId}' is ${isCutoutMaskReady ? "INCLUDED (mask ready)" : "BUFFERING (mask in-flight, opacity zero to protect text visibility)"}`,
-      {
-        frameIndex,
-        cutoutLayerId: cutoutLayer.layerId,
-        maskReady: isCutoutMaskReady,
-        totalRasterLayers: rasterLayers?.length ?? 0,
-        stackZIndices: visualLayers.map((l) => `${l.layerId} (z:${l.zIndex})`),
-      },
-    );
-  }
   const videoLayers = visualLayers
     .filter(
       (layer): layer is EvaluatedMediaLayer =>
@@ -2614,7 +2594,7 @@ export function buildNativeFrameRequest(
       return {
         assetId: layer.mediaId,
         layerId: layer.layerId,
-        videoPath: toNativePath(layer.sourcePath),
+        videoPath: toNativePath(resolvePreviewVideoPath(layer.sourcePath)),
         sourceTime: secondsToNativeTime(
           layer.sourceTime,
           Math.max(0, Math.round(layer.sourceTime * Math.max(frameRate, 1))),
@@ -2640,7 +2620,7 @@ export function buildNativeFrameRequest(
     videoLayers.push({
       assetId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
       layerId: NATIVE_BACKGROUND_MEDIA_LAYER_ID,
-      videoPath: toNativePath(nativeBackgroundLayer.videoPath),
+      videoPath: toNativePath(resolvePreviewVideoPath(nativeBackgroundLayer.videoPath)),
       sourceTime: secondsToNativeTime(
         nativeBackgroundLayer.timeSecs,
         frameIndex,
@@ -2666,7 +2646,7 @@ export function buildNativeFrameRequest(
     videoLayers.unshift({
       assetId: blurBgLayer.layerId ?? "blur-bg",
       layerId: blurBgLayer.layerId ?? "blur-bg",
-      videoPath: toNativePath(blurBgLayer.videoPath),
+      videoPath: toNativePath(resolvePreviewVideoPath(blurBgLayer.videoPath)),
       sourceTime: secondsToNativeTime(blurBgLayer.timeSecs, frameIndex),
       x: blurBgLayer.x ?? 0,
       y: blurBgLayer.y ?? 0,

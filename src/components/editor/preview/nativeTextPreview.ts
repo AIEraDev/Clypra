@@ -22,17 +22,8 @@ import { rasterizeTextLayer } from "@/core/render/textRasterizer";
 import { renderDrawingLayerToCanvas } from "@/core/drawing/drawingGeometry";
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
-import {
-  traceTextRenderGeometry,
-  traceTextRenderCacheHit,
-  traceTextRenderCacheMiss,
-  traceTextRenderFallback,
-  traceTextRenderTiming,
-  type TextRenderKind,
-  type TextRenderPath,
-  type TextRenderTracePhase,
-  type TextRenderOperation,
-} from "@/core/render/textRenderTrace";
+import { type TextRenderTracePhase } from "@/core/render/nativeRasterBridge";
+import { observeInteractiveTextRender } from "@/core/interactions/InteractiveTextRenderCoordinator";
 import {
   recordBrowserTextRasterCacheHit,
   recordBrowserTextRasterCacheMiss,
@@ -134,18 +125,18 @@ export interface NativeTextRasterAsset {
    * plain title because it may still include layout slack from point text.
    */
   selectionBoundsTight?: boolean;
-  /** Internal timing carried to the WebView painter; never sent to Native. */
+  /** Internal timing carried to the WebView painter / font-wait tests; never sent to Native. */
   timing?: {
     phase: TextRenderTracePhase;
-    kind: TextRenderKind;
-    rendererPath: TextRenderPath;
+    kind: "plain" | "effect" | "template" | "bubble" | "caption";
+    rendererPath: "native-raster" | "webview-canvas";
     fontWaitMs: number;
     rasterMs: number;
     readbackMs: number;
     transferMs?: number;
     totalMs: number;
     outputPixels: number;
-    operation?: TextRenderOperation;
+    operation?: string;
     contentLength?: number;
     lineCount?: number;
     layoutWidth?: number;
@@ -340,11 +331,6 @@ export async function paintTextLayersToCanvas(
         if (recolored) {
           browserTextAssetByLayerId.set(layer.layerId, recolored);
           browserTextAssetKeyByLayerId.set(layer.layerId, rasterKey);
-          traceTextRenderCacheHit({
-            kind: "plain",
-            rendererPath: "webview-canvas",
-            phase,
-          });
           return { layer, asset: recolored };
         }
       }
@@ -395,11 +381,6 @@ export async function paintTextLayersToCanvas(
         });
       } else {
         recordBrowserTextRasterCacheHit();
-        traceTextRenderCacheHit({
-          kind: getTextRenderKind(layer),
-          rendererPath: "webview-canvas",
-          phase,
-        });
       }
 
       if (
@@ -539,15 +520,6 @@ export async function paintTextLayersToCanvas(
         presentation.drawHeight,
       );
       ctx.restore();
-      const paintMs = performance.now() - paintStartedAt;
-      if (asset.timing) {
-        traceTextRenderTiming({
-          ...asset.timing,
-          transferMs,
-          paintMs,
-          totalMs: asset.timing.totalMs + transferMs + paintMs,
-        });
-      }
     } else if (layer.layerType === "media") {
       const mediaLayer = layer as EvaluatedMediaLayer;
       const isSticker =
@@ -1373,7 +1345,7 @@ export async function rasterizeTextLayerForNative(
   layer: EvaluatedTextLayer,
   options: {
     phase?: TextRenderTracePhase;
-    rendererPath?: TextRenderPath;
+    rendererPath?: "native-raster" | "webview-canvas";
     deferTelemetry?: boolean;
   } = {},
 ): Promise<NativeTextRasterAsset> {
@@ -1469,7 +1441,6 @@ export async function rasterizeTextLayerForNative(
           `[nativeTextPreview] Worker template rasterize failed for ${layer.layerId}, falling back to main-thread:`,
           err,
         );
-        traceTextRenderFallback("template-worker-raster-failed");
       }
     }
     // Worker not yet ready or failed — fall through to main thread.
@@ -1540,7 +1511,6 @@ export async function rasterizeTextLayerForNative(
           `[nativeTextPreview] Worker effect rasterize failed for ${layer.layerId}, falling back to main-thread:`,
           err,
         );
-        traceTextRenderFallback("effect-worker-raster-failed");
       }
     }
   }
@@ -1562,7 +1532,6 @@ export async function rasterizeTextLayerForNative(
           `[nativeTextPreview] Worker caption rasterize failed for ${layer.layerId}, falling back to main-thread:`,
           err,
         );
-        traceTextRenderFallback("caption-worker-raster-failed");
       }
     }
 
@@ -1613,29 +1582,14 @@ export async function rasterizeTextLayerForNative(
 
     const totalMs = performance.now() - totalStartedAt;
 
-    traceTextRenderTiming({
-      phase: options.phase ?? "visible-playback",
-      kind: "caption",
-      rendererPath: options.rendererPath ?? "native-raster",
-      layerId: layer.layerId,
-      fontFamily: layer.fontFamily,
-      fontWaitMs,
-      rasterMs,
-      readbackMs,
-      totalMs,
-      rasterWidth: croppedWidth,
-      rasterHeight: croppedHeight,
-      outputPixels: croppedWidth * croppedHeight,
-      contentLength: layer.text.length,
-    });
-
-    // Count main-thread caption cache miss with upload bytes.
-    traceTextRenderCacheMiss({
-      kind: "caption",
-      rendererPath: options.rendererPath ?? "native-raster",
-      phase: options.phase ?? "visible-playback",
-      uploadBytes: croppedWidth * croppedHeight * 4,
-    });
+    if (options.phase === "interactive-preview") {
+      observeInteractiveTextRender({
+        fontWaitMs,
+        rasterMs,
+        readbackMs,
+        totalMs,
+      });
+    }
 
     return {
       assetId: `native-caption:${layer.layerId}:${hashTextRasterKey(rasterKey)}`,
@@ -1655,35 +1609,6 @@ export async function rasterizeTextLayerForNative(
     };
   }
 
-  traceTextRenderGeometry({
-    path: "program-preview",
-    assetId: layer.templateId ?? layer.styleId,
-    revisionId: layer.templateRevisionId ?? layer.styleRevisionId,
-    contentHash: layer.templateContentHash ?? layer.styleContentHash,
-    layer: {
-      layerId: layer.layerId,
-      x: layer.x,
-      y: layer.y,
-      width: layer.width,
-      height: layer.height,
-      fontFamily: layer.fontFamily,
-      fontSize: layer.fontSize,
-      fontWeight: layer.fontWeight,
-      fontStyle: layer.fontStyle,
-      textAlign: layer.textAlign,
-      verticalAlign: layer.verticalAlign,
-    },
-    render: {
-      bleedX,
-      bleedY,
-      rasterWidth: width,
-      rasterHeight: height,
-      rasterX: layer.x - bleedX,
-      rasterY: layer.y - bleedY,
-      renderer: "shared-text-effect-engine -> native-raster-composite",
-    },
-    authoredCanvas: (effectDefinition as any)?.scene?.canvas,
-  });
   const canvas = createCanvas(width, height);
   const ctx = get2DContext(canvas, { alpha: true });
   if (!ctx)
@@ -1729,13 +1654,11 @@ export async function rasterizeTextLayerForNative(
       : null;
   const croppedAsset = croppedTemplate ?? croppedPlainText;
   const cacheKey = buildNativeTextRasterKey(layer);
+  const totalMs = performance.now() - totalStartedAt;
   const timing = {
     phase: options.phase ?? "visible-playback",
     kind: getTextRenderKind(layer),
     rendererPath: options.rendererPath ?? "native-raster",
-    assetId: layer.templateId ?? layer.styleId,
-    layerId: layer.layerId,
-    fontFamily: layer.fontFamily,
     fontWaitMs,
     rasterMs,
     readbackMs:
@@ -1743,25 +1666,25 @@ export async function rasterizeTextLayerForNative(
         ? readbackMs
         : 0,
     outputPixels: width * height,
-    totalMs: performance.now() - totalStartedAt,
+    totalMs,
     operation:
       layer.animationOperation ??
-      ((options.phase === "session-prewarm" || options.phase === "text-prefetch"
+      (options.phase === "session-prewarm" || options.phase === "text-prefetch"
         ? "prefetch"
-        : "render") as TextRenderOperation),
+        : "render"),
     contentLength: layer.text.length,
     lineCount: Math.max(1, layer.text.split("\n").length),
     layoutWidth: baseWidth,
     layoutHeight: baseHeight,
-    authoredLayoutWidth: layer.baseWidth ?? layer.width,
-    authoredLayoutHeight: layer.baseHeight ?? layer.height,
-    rasterWidth: width,
-    rasterHeight: height,
-    overflowX: Math.max(0, baseWidth - (layer.baseWidth ?? layer.width)),
-    overflowY: Math.max(0, baseHeight - (layer.baseHeight ?? layer.height)),
-    textDecoration: layer.textDecoration ?? "none",
   };
-  if (!options.deferTelemetry) traceTextRenderTiming(timing);
+  if (options.phase === "interactive-preview") {
+    observeInteractiveTextRender({
+      fontWaitMs,
+      rasterMs,
+      readbackMs: timing.readbackMs,
+      totalMs,
+    });
+  }
 
   const resolvedX = croppedAsset
     ? layer.x + originOffsetX - bleedX + croppedAsset.offsetX
@@ -1806,7 +1729,9 @@ export async function rasterizeTextLayerForNative(
   };
 }
 
-function getTextRenderKind(layer: EvaluatedTextLayer): TextRenderKind {
+function getTextRenderKind(
+  layer: EvaluatedTextLayer,
+): "template" | "effect" | "bubble" | "plain" {
   if (layer.templateId || layer.clipKind === "text-template") return "template";
   if (layer.styleId) return "effect";
   if (layer.background?.bubblePresetId || (layer as any).bubblePresetId)

@@ -33,7 +33,6 @@ import { useRecordingStore } from "@/store/recordingStore";
 import { FloatingWidget } from "@/components/ui/FloatingWidget";
 import { ScreenRecordingPreviewModal } from "@/components/ui/ScreenRecordingPreviewModal";
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
-import { useGpuTelemetryInit } from "@/hooks/useGpuTelemetryInit";
 import { UpdateModal } from "@/components/ui/primitives/UpdateModal";
 import { Toaster } from "sonner";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
@@ -109,8 +108,6 @@ const App = () => {
 
   const { t } = useI18n();
 
-  // Initialize GPU telemetry with hardware diagnostics
-  useGpuTelemetryInit();
   const { isRecording, previewRecording, setPreviewRecording } =
     useRecordingStore();
   const autoUpdater = useAutoUpdater();

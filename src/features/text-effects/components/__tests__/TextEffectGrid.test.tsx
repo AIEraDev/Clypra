@@ -144,19 +144,14 @@ describe("TextEffectGrid Component", () => {
     expect(screen.queryByText("Alpha Essential")).not.toBeInTheDocument();
   });
 
-  it("integrates with useFavoritesStore to toggle favorites status", () => {
-    const toggleFavoriteSpy = vi.spyOn(useFavoritesStore.getState(), "toggleFavorite");
-
+  it("renders private library bookmark toggle on effect cards", () => {
     render(<TextEffectGrid />);
 
-    // Get the card container and query buttons inside it
     const card = screen.getByText("Bold Clean").closest(".group");
     expect(card).toBeDefined();
-    const buttons = card!.querySelectorAll("button");
-    const favBtn = buttons[0];
-    fireEvent.click(favBtn);
-
-    expect(toggleFavoriteSpy).toHaveBeenCalledWith("bold-clean");
+    const bookmarkBtn = card!.querySelector("button[aria-pressed]") as HTMLButtonElement | null;
+    expect(bookmarkBtn).not.toBeNull();
+    expect(bookmarkBtn!.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("calls startDownload and completeDownload during apply download triggers without artificial delay", async () => {

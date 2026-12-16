@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Layers, Maximize2, Music2, Pencil, Repeat, X, Zap } from "lucide-react";
+import { ArrowLeftRight, Layers, Maximize2, Music2, Pencil, Repeat, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ToolbarUndoIcon,
@@ -24,7 +24,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/Tooltip";
 import { useTimelineStore } from "@/store/timelineStore";
-import { useSettingsStore } from "@/store/settingsStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
@@ -45,13 +44,9 @@ import {
   TIMELINE_ZOOM_STEP,
 } from "@/lib/timeline/timelineZoom";
 import { useClipCommands, useTimelineCommands } from "@/core/commands";
-import {
-  useAnchoredTimelineZoom,
-  usePreviewQualityCapabilities,
-} from "@/hooks";
+import { useAnchoredTimelineZoom } from "@/hooks";
 import type { TimelineZoomAnchor } from "@/hooks/timeline/useAnchoredTimelineZoom";
 import { VoiceoverRecorderButton } from "./VoiceoverRecorderButton";
-import { timelineZoomTelemetry } from "@/lib/timeline/timelineZoomTelemetry";
 import { AddClipCommand } from "@/core/history/commands/DeleteClipCommand";
 import { platform } from "@/core/platform";
 import {
@@ -176,17 +171,6 @@ const TimelineToolbarComponent: React.FC = () => {
   const markProgramOut = useUIStore((s) => s.markProgramOut);
   const setProgramLoopEnabled = useUIStore((s) => s.setProgramLoopEnabled);
 
-  const proxyEditingEnabled = useSettingsStore((s) => s.proxyEditingEnabled);
-  const {
-    previewQuality,
-    setPreviewQuality,
-    currentOption,
-    tierOptions,
-    gpuName,
-    is4kProject,
-    isHardwareLimited,
-  } = usePreviewQualityCapabilities();
-  const [showQualityMenu, setShowQualityMenu] = useState(false);
   const zoomRailRef = useRef<HTMLDivElement>(null);
   const zoomGestureAnchorRef = useRef<TimelineZoomAnchor | null>(null);
   const zoomDragRafRef = useRef<number | null>(null);
@@ -303,7 +287,6 @@ const TimelineToolbarComponent: React.FC = () => {
 
   const handleZoomPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasTimelineContent) return;
-    timelineZoomTelemetry.beginGesture("slider", pixelsPerSecond);
     e.currentTarget.setPointerCapture(e.pointerId);
     zoomGestureAnchorRef.current = captureZoomAnchor();
     setZoomFromClientX(e.clientX);
@@ -322,9 +305,6 @@ const TimelineToolbarComponent: React.FC = () => {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     zoomGestureAnchorRef.current = null;
-    timelineZoomTelemetry.endGesture(
-      useTimelineStore.getState().pixelsPerSecond,
-    );
   };
 
   const handleZoomPointerCancel = () => {
@@ -333,9 +313,6 @@ const TimelineToolbarComponent: React.FC = () => {
     zoomDragRafRef.current = null;
     pendingZoomClientXRef.current = null;
     zoomGestureAnchorRef.current = null;
-    timelineZoomTelemetry.endGesture(
-      useTimelineStore.getState().pixelsPerSecond,
-    );
   };
 
   const handleZoomKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -348,18 +325,10 @@ const TimelineToolbarComponent: React.FC = () => {
       zoomByStep(1);
     } else if (e.key === "Home") {
       e.preventDefault();
-      timelineZoomTelemetry.beginGesture("keyboard", pixelsPerSecond);
       applyZoomLevel(TIMELINE_ZOOM_MIN, captureZoomAnchor());
-      timelineZoomTelemetry.endGesture(
-        useTimelineStore.getState().pixelsPerSecond,
-      );
     } else if (e.key === "End") {
       e.preventDefault();
-      timelineZoomTelemetry.beginGesture("keyboard", pixelsPerSecond);
       applyZoomLevel(maxZoom, captureZoomAnchor());
-      timelineZoomTelemetry.endGesture(
-        useTimelineStore.getState().pixelsPerSecond,
-      );
     }
   };
 
@@ -526,117 +495,6 @@ const TimelineToolbarComponent: React.FC = () => {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          {/* Proxy Mode indicator badge */}
-          {proxyEditingEnabled && (
-            <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-warning/15 border border-status-warning/30 text-status-warning text-[10px] font-semibold shrink-0">
-              <Zap className="w-3 h-3" />
-              {t("timeline.toolbar.proxyMode")}
-            </span>
-          )}
-
-          {/* Preview Quality Quick Picker */}
-          <div className="relative">
-            <button
-              onClick={() => setShowQualityMenu((v) => !v)}
-              className={cn(
-                "flex items-center gap-1 px-2 py-1 rounded-md bg-surface-elevated border border-border-default text-[10px] font-semibold transition-colors cursor-pointer",
-                isHardwareLimited
-                  ? "text-amber-400 hover:text-amber-300 border-amber-500/30"
-                  : "text-text-muted hover:text-text-primary",
-              )}
-              title={
-                isHardwareLimited
-                  ? `Preview resolution: ${currentOption.label} (${currentOption.hardwareLimitReason})`
-                  : `Preview resolution: ${currentOption.label} (does not affect final export)`
-              }
-            >
-              <Zap
-                className={cn(
-                  "w-3 h-3",
-                  isHardwareLimited ? "text-amber-400" : "text-accent",
-                )}
-              />
-              <span>{currentOption.shortLabel}</span>
-              {isHardwareLimited && (
-                <span
-                  className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"
-                  title="GPU limited"
-                />
-              )}
-            </button>
-            {showQualityMenu && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowQualityMenu(false)}
-                />
-                <div
-                  data-testid="preview-quality-menu"
-                  className="absolute top-full right-0 mt-1.5 z-[220] bg-surface-floating border border-border rounded-lg shadow-xl overflow-hidden min-w-[210px] py-1"
-                >
-                  {tierOptions.map((tier) => (
-                    <button
-                      key={tier.value}
-                      onClick={() => {
-                        setPreviewQuality(tier.value);
-                        setShowQualityMenu(false);
-                      }}
-                      className={`w-full px-3 py-1.5 text-[11px] text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                        previewQuality === tier.value
-                          ? "text-accent-primary bg-accent-primary/10 font-semibold"
-                          : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
-                      }`}
-                    >
-                      <div className="flex flex-col min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={
-                              tier.isHardwareLimited ? "text-text-primary" : ""
-                            }
-                          >
-                            {tier.label}
-                          </span>
-                          {tier.isHardwareLimited && (
-                            <span
-                              className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0"
-                              title={tier.hardwareLimitReason}
-                            >
-                              Limited by GPU
-                            </span>
-                          )}
-                          {tier.isRecommended && (
-                            <span className="px-1 py-0.2 rounded text-[9px] font-medium bg-accent-primary/15 text-accent-primary border border-accent-primary/25 shrink-0">
-                              Recommended
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-text-muted mt-0.5">
-                          {tier.resolutionLabel}
-                          {tier.isHardwareLimited ? " · Auto-downscaled" : ""}
-                        </span>
-                      </div>
-                      {previewQuality === tier.value && (
-                        <span className="text-accent text-xs">✓</span>
-                      )}
-                    </button>
-                  ))}
-                  {gpuName && (
-                    <div className="px-3 py-1.5 mt-1 border-t border-border-default text-[9.5px] text-text-muted flex items-center justify-between bg-surface-elevated/20">
-                      <span className="truncate max-w-[140px]" title={gpuName}>
-                        {gpuName}
-                      </span>
-                      {isHardwareLimited && (
-                        <span className="text-amber-400 font-medium shrink-0">
-                          {is4kProject ? "4K downscaled" : "GPU constrained"}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
           <div className="flex items-center gap-0.5 border-r border-border-default/60 pr-2 mr-1">
             <Tool label={t("preview.transport.markIn")}>
               <button

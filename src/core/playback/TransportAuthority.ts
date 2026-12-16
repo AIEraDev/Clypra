@@ -44,6 +44,14 @@ export class TransportAuthority {
    * arriving out of order). The clock is only resumed when depth drops back to zero.
    */
   private _scrubPauseDepth: number = 0;
+  private _pendingSeekSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearPendingSeekSettle(): void {
+    if (this._pendingSeekSettleTimer !== null) {
+      clearTimeout(this._pendingSeekSettleTimer);
+      this._pendingSeekSettleTimer = null;
+    }
+  }
 
   registerContext(context: PlaybackContext): void {
     if (this.contexts.has(context.type)) {
@@ -126,6 +134,7 @@ export class TransportAuthority {
   }
 
   play(): void {
+    this.clearPendingSeekSettle();
     if (this.canPlayGuard && !this.canPlayGuard()) {
       return;
     }
@@ -171,6 +180,7 @@ export class TransportAuthority {
   }
 
   stop(): void {
+    this.clearPendingSeekSettle();
     this._advanceTransportEpoch("stop");
     this.issueTransportIntent("seek");
     this._scrubPauseDepth = 0; // CLY-BUG-009: stop resets scrub depth
@@ -178,23 +188,68 @@ export class TransportAuthority {
   }
 
   seek(time: number, intent: Omit<SeekIntentInput, "time"> = { mode: "seek" }): void {
+    this.clearPendingSeekSettle();
     this._advanceTransportEpoch("seek");
     recordSeekRequested();
     const isPlaying = this.getState() === "playing";
+    const keepPlaying = isPlaying && intent.mode === "playback";
+    if (isPlaying && !keepPlaying) {
+      this.pause();
+    }
+    const epoch = this._transportEpoch;
+
+    const effectiveMode = keepPlaying ? "playback" : (intent.mode ?? "seek");
+    const useTwoPhaseInstantSeek =
+      !keepPlaying &&
+      effectiveMode === "seek" &&
+      intent.allowKeyframeApprox === undefined &&
+      !intent.isSettling;
+
+    if (useTwoPhaseInstantSeek) {
+      // Phase 1: Immediate coarse keyframe preview (<30ms) so seeking feels instant.
+      this.seekController.request({
+        time,
+        ...intent,
+        mode: "seek",
+        quality: "proxy",
+        isScrubbing: true,
+        isSettling: false,
+        allowKeyframeApprox: true,
+      });
+      this.activeContext?.seek(time);
+
+      // Phase 2: Refine to exact full-resolution frame once the seek settles.
+      this._pendingSeekSettleTimer = setTimeout(() => {
+        this._pendingSeekSettleTimer = null;
+        if (this._transportEpoch !== epoch || this.getState() === "playing") {
+          return;
+        }
+        this.seekController.request({
+          time,
+          ...intent,
+          mode: "seek",
+          quality: "full",
+          isScrubbing: false,
+          isSettling: true,
+          allowKeyframeApprox: false,
+        });
+        this.activeContext?.seek(time);
+      }, 150);
+      return;
+    }
+
     this.seekController.request({
       time,
       ...intent,
-      mode: isPlaying ? "playback" : (intent.mode ?? "seek"),
-      ...(isPlaying && intent.allowKeyframeApprox === undefined ? { allowKeyframeApprox: true } : {}),
+      mode: effectiveMode,
+      ...(keepPlaying && intent.allowKeyframeApprox === undefined ? { allowKeyframeApprox: true } : {}),
     });
     this.activeContext?.seek(time);
   }
 
   beginScrub(time: number, source: string = "playhead"): void {
+    this.clearPendingSeekSettle();
     const isPlaying = this.getState() === "playing";
-    // CLY-BUG-009 fix: increment depth when playing OR when already in a
-    // scrub session (depth > 0), so overlapping scrubs don't under-count and
-    // endScrub doesn't resume prematurely while a secondary scrub is still active.
     if (isPlaying || this._scrubPauseDepth > 0) {
       if (isPlaying) {
         this.pause();
@@ -215,10 +270,6 @@ export class TransportAuthority {
     this.activeContext?.seek(time);
     if (this._scrubPauseDepth > 0) {
       this._scrubPauseDepth--;
-      if (this._scrubPauseDepth === 0) {
-        // All nested scrub gestures have ended — resume playback.
-        this.play();
-      }
     }
   }
 
@@ -291,6 +342,7 @@ export class TransportAuthority {
   // ─── Cleanup ───────────────────────────────────────────────────────────
 
   dispose(): void {
+    this.clearPendingSeekSettle();
     this.seekController.dispose();
     if (this._ctxUnsubscribe) {
       this._ctxUnsubscribe();

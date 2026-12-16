@@ -4,10 +4,10 @@ import type { MediaAsset } from "../types";
 import { generateSimpleWaveform } from "../lib/audio/audioWaveformGenerator";
 import { generateId } from "@/lib/utils/id";
 import { platform } from "@/core/platform";
+import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
 import { DEFAULT_STILL_DURATION_SECONDS } from "../constants/config";
 import { toast } from "@/lib/toast";
 import { isTauriRuntime, probeMediaStreams } from "@/lib/platform/tauri";
-import { telemetryCollector } from "@/services/telemetryCollector";
 
 const CONCURRENCY_LIMIT = 4;
 
@@ -108,21 +108,6 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
           void probeMediaStreams(file.path)
             .then((streams) => {
               useProjectStore.getState().updateMediaAsset(asset.id, { streams });
-              const videoStream = streams.find((s) => s.type === "video");
-              if (videoStream) {
-                telemetryCollector.setLastKnownVideoProfile({
-                  codec: (videoStream.codec?.toLowerCase() as any) || "hevc",
-                  width: videoStream.width || metadata.width,
-                  height: videoStream.height || metadata.height,
-                  pacingMode: videoStream.isVfr ? "vfr" : "cfr",
-                  isVfr: videoStream.isVfr,
-                  deviceOrigin: videoStream.deviceOrigin as any,
-                  deviceModel: videoStream.deviceModel,
-                  isHighRiskProfile: videoStream.isHighRisk,
-                  bottleneckRiskFactors: videoStream.riskFactors,
-                  bitDepth: videoStream.pixFmt?.includes("10") ? 10 : 8,
-                });
-              }
             })
             .catch((error) =>
               console.debug("[MediaImport] Stream metadata unavailable", error)
@@ -130,6 +115,13 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
         }
 
         if (type === "video") {
+          void import("@/core/media/proxyRegistry").then(
+            ({ ensureEditProxiesForAssets, isProxyEditingActive }) => {
+              if (isProxyEditingActive()) {
+                ensureEditProxiesForAssets([asset]);
+              }
+            },
+          );
           platform
             .extractPosterFrame(
               file.path,
@@ -152,7 +144,9 @@ export async function importMediaPaths(paths: string[]): Promise<number> {
 
           const ext = file.name.split('.').pop()?.toLowerCase() || '';
           const needsRemux = ['mkv', 'avi', 'flv', 'wmv', 'ts', 'mts', 'm2ts', 'vob', '3gp', 'ogv'].includes(ext);
-          if (needsRemux && platform.getOrCreatePreviewVideo) {
+          // Only eagerly remux for browser <video> fallback; native GPU preview decodes
+          // MKV/MOV/etc. directly via FFmpeg/VideoToolbox without wasting GPU/disk bandwidth.
+          if (EMBEDDED_PREVIEW_ONLY && needsRemux && platform.getOrCreatePreviewVideo) {
             platform
               .getOrCreatePreviewVideo(file.path)
               .then((previewPath) => {

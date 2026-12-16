@@ -46,7 +46,6 @@ import {
   StickerSourcePreview,
   type StickerSourcePreviewHandle,
 } from "./StickerSourcePreview";
-import { telemetryCollector } from "@/services/telemetryCollector";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 import { isTauriRuntime } from "@/lib/platform/tauri";
 import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
@@ -613,16 +612,6 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
 
       // Silently create a compatible proxy in the background — never block the video element.
       // The <video> stays visible; its src switches to the proxy as soon as FFmpeg finishes.
-      telemetryCollector.recordSourcePreviewDiagnostic({
-        status: "recovery_start",
-        assetId: sourceAsset.id,
-        assetName: sourceAsset.name,
-        assetPath: sourceAsset.path,
-        mediaType: "video",
-        srcUrl: sourcePath,
-        errorMessage: reason,
-      });
-
       platform
         .getOrCreatePreviewVideo(sourceAsset.path, forceTranscode)
         .then((previewPath) => {
@@ -638,43 +627,13 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
             }
             setSourceVideoError(false);
             setVideoRetryKey((k) => k + 1);
-            telemetryCollector.recordSourcePreviewDiagnostic({
-              status: "recovery_success",
-              assetId: sourceAsset.id,
-              assetName: sourceAsset.name,
-              assetPath: sourceAsset.path,
-              mediaType: "video",
-              srcUrl: previewPath,
-              hasPreviewProxy: true,
-            });
           } else {
             setSourceVideoError(true);
-            telemetryCollector.recordSourcePreviewDiagnostic({
-              status: "recovery_failed",
-              assetId: sourceAsset.id,
-              assetName: sourceAsset.name,
-              assetPath: sourceAsset.path,
-              mediaType: "video",
-              srcUrl: sourcePath,
-              errorMessage:
-                previewPath === sourceAsset.path
-                  ? "Transcoder returned original unplayable path"
-                  : "Transcoder returned empty preview path",
-            });
           }
         })
         .catch((err) => {
           console.error("[SourcePreview] Recovery optimization failed:", err);
           setSourceVideoError(true);
-          telemetryCollector.recordSourcePreviewDiagnostic({
-            status: "recovery_failed",
-            assetId: sourceAsset.id,
-            assetName: sourceAsset.name,
-            assetPath: sourceAsset.path,
-            mediaType: "video",
-            srcUrl: sourcePath,
-            errorMessage: String(err),
-          });
         });
     },
     [isImage, sourceAsset, sourcePath],
@@ -689,21 +648,6 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       const networkState = mediaEl?.networkState;
       const readyState = mediaEl?.readyState;
       const currentSrc = mediaEl?.currentSrc || sourcePath;
-
-      telemetryCollector.recordSourcePreviewDiagnostic({
-        status: "error",
-        assetId: sourceAsset?.id,
-        assetName: sourceAsset?.name,
-        assetPath: sourceAsset?.path,
-        mediaType: "video",
-        srcUrl: currentSrc,
-        errorCode,
-        errorMessage,
-        networkState,
-        readyState,
-        duration,
-        hasPreviewProxy: Boolean((sourceAsset as any)?.previewPath),
-      });
 
       console.warn("[SourcePreview] Video playback error:", {
         errorCode,
@@ -861,40 +805,12 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                       setDuration(mediaDuration);
                     }
                     const vWidth = el.videoWidth;
-                    const vHeight = el.videoHeight;
-                    telemetryCollector.recordSourcePreviewDiagnostic({
-                      status: "ready",
-                      assetId: sourceAsset?.id,
-                      assetName: sourceAsset?.name,
-                      assetPath: sourceAsset?.path,
-                      mediaType: "video",
-                      srcUrl: el.currentSrc || sourcePath,
-                      duration: mediaDuration,
-                      width: vWidth,
-                      height: vHeight,
-                      hasPreviewProxy: Boolean(
-                        (sourceAsset as any)?.previewPath,
-                      ),
-                    });
 
                     // Proactive detection: Video asset loaded but reports videoWidth === 0 (audio plays, blank screen)
                     if (sourceAsset?.type === "video" && vWidth === 0) {
                       console.warn(
                         "[SourcePreview] Video metadata reported 0 width (unsupported video codec in browser). Triggering transcode recovery.",
                       );
-                      telemetryCollector.recordSourcePreviewDiagnostic({
-                        status: "blank_video_detected",
-                        assetId: sourceAsset?.id,
-                        assetName: sourceAsset?.name,
-                        assetPath: sourceAsset?.path,
-                        mediaType: "video",
-                        srcUrl: el.currentSrc || sourcePath,
-                        width: 0,
-                        height: 0,
-                        hasPreviewProxy: Boolean(
-                          (sourceAsset as any)?.previewPath,
-                        ),
-                      });
                       triggerVideoRecovery("video_width_zero_on_load", true);
                     }
                   }}
@@ -908,19 +824,6 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                       console.warn(
                         "[SourcePreview] Video playing with 0 width. Triggering transcode recovery.",
                       );
-                      telemetryCollector.recordSourcePreviewDiagnostic({
-                        status: "blank_video_detected",
-                        assetId: sourceAsset?.id,
-                        assetName: sourceAsset?.name,
-                        assetPath: sourceAsset?.path,
-                        mediaType: "video",
-                        srcUrl: el.currentSrc || sourcePath,
-                        width: 0,
-                        height: 0,
-                        hasPreviewProxy: Boolean(
-                          (sourceAsset as any)?.previewPath,
-                        ),
-                      });
                       triggerVideoRecovery(
                         "video_width_zero_during_playback",
                         true,

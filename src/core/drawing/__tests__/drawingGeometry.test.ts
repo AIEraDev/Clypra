@@ -164,4 +164,33 @@ describe("drawingGeometry", () => {
     expect(mapped.point.y).toBeGreaterThanOrEqual(0);
     expect(mapped.point.y).toBeLessThanOrEqual(1);
   });
+
+  it("keeps eraser hit-testing circular in pixel space on extreme aspect-ratio drawing boxes", () => {
+    // 800x40 box (aspect = 20). A dot at x=0.50 (400px) and an eraser at x=0.52 (416px):
+    // 16px apart horizontally, while hitRadius = (0.05 + 0.10)/2 * 40px = 3px.
+    // Without aspect correction, dx=0.02 <= 0.075 would falsely erase the stroke!
+    const dotStroke: DrawingStroke = {
+      id: "dot-1",
+      color: "#ffffff",
+      sizeRatio: 0.05,
+      points: [{ x: 0.5, y: 0.5 }],
+    };
+
+    const remainingWide = eraseStrokesAtPoint(
+      [dotStroke],
+      { x: 0.52, y: 0.5 },
+      0.1,
+      800 / 40,
+    );
+    expect(remainingWide).toHaveLength(1);
+
+    // Clicking directly on the dot (within 3px) still erases it cleanly
+    const erased = eraseStrokesAtPoint(
+      [dotStroke],
+      { x: 0.502, y: 0.5 },
+      0.1,
+      800 / 40,
+    );
+    expect(erased).toHaveLength(0);
+  });
 });

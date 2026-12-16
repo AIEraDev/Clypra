@@ -45,10 +45,7 @@
 
 import React, { useCallback, useRef, useState } from "react";
 import { IncreaseDecreaseHandler } from "./IncreaseDecreaseHandler";
-import {
-  propertyEditTelemetry,
-  type PropertyCategory,
-} from "@/lib/properties/propertyEditTelemetry";
+export type PropertyCategory = "video" | "audio" | "text" | "adjust" | "unknown";
 
 export interface NumericControlProps {
   /** Current numeric value */
@@ -144,14 +141,8 @@ export const NumericControl: React.FC<NumericControlProps> = ({
     const parsed = parseFloat(draft);
     if (!isNaN(parsed)) {
       onChange(clamp(parsed));
-      const durationMs = performance.now() - focusStartRef.current;
-      propertyEditTelemetry.recordNumericCommit({
-        property: propertyId || effectiveLabel,
-        category,
-        durationMs,
-      });
     }
-  }, [draft, onChange, clamp, propertyId, effectiveLabel, category]);
+  }, [draft, onChange, clamp]);
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -208,23 +199,13 @@ export const NumericControl: React.FC<NumericControlProps> = ({
     const next = clamp(currentValueRef.current + step);
     currentValueRef.current = next;
     onChange(next);
-    propertyEditTelemetry.recordNumericStep({
-      property: propertyId || effectiveLabel,
-      category,
-      direction: "up",
-    });
-  }, [step, onChange, clamp, propertyId, effectiveLabel, category]);
+  }, [step, onChange, clamp]);
 
   const handleDecrease = useCallback(() => {
     const next = clamp(currentValueRef.current - step);
     currentValueRef.current = next;
     onChange(next);
-    propertyEditTelemetry.recordNumericStep({
-      property: propertyId || effectiveLabel,
-      category,
-      direction: "down",
-    });
-  }, [step, onChange, clamp, propertyId, effectiveLabel, category]);
+  }, [step, onChange, clamp]);
 
   return (
     <div className="flex items-center gap-1">

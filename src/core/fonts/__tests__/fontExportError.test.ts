@@ -45,12 +45,6 @@ vi.mock("@/lib/utils/fixedSizing", () => ({
   getTextRenderMetrics: vi.fn().mockReturnValue({ paddingX: 0, paddingY: 0 }),
 }));
 
-vi.mock("@/core/render/textRenderTrace", () => ({
-  traceTextRenderGeometry: vi.fn(),
-  traceTextRenderCacheHit: vi.fn(),
-  traceTextRenderTiming: vi.fn(),
-}));
-
 vi.mock("@clypra-studio/engine", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@clypra-studio/engine")>();
   return { ...actual, resolveTextTemplateArtifact: vi.fn().mockReturnValue(null) };
