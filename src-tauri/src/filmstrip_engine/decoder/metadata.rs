@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub const MAX_RAW_NV12_CACHE_ENTRIES: usize = 16;
+pub const MAX_RAW_NV12_CACHE_ENTRIES: usize = 64;
 
 #[derive(Clone)]
 pub struct CachedNv12Frame {

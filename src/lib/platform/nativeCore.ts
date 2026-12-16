@@ -1163,6 +1163,8 @@ export interface NativePlaybackFrameDemand {
   /** Decoder/queue cancellation boundary; separate from the visible target. */
   cancellationEpoch?: number;
   mode?: NativeFrameRequest["mode"];
+  quality?: NativeFrameRequest["quality"];
+  allowKeyframeApprox?: boolean;
   isScrubbing?: boolean;
   scrubDirection?: NativeScrubDirection;
   effectPacks?: NativeEffectPackSnapshot[];
@@ -1223,6 +1225,8 @@ export function createNativePlaybackFrameDemand(
     generation: request.generation,
     cancellationEpoch: lifecycle?.cancellationEpoch,
     mode: request.mode,
+    quality: request.quality,
+    allowKeyframeApprox: request.allowKeyframeApprox,
     isScrubbing: lifecycle?.isScrubbing ?? request.isScrubbing === true,
     scrubDirection: lifecycle?.scrubDirection,
     effectPacks: request.project.effectPacks ?? [],

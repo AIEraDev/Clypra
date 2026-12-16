@@ -124,6 +124,8 @@ mod tests {
             generation: Some(1),
             cancellation_epoch: None,
             mode: Some("playback".to_string()),
+            quality: None,
+            allow_keyframe_approx: None,
             is_scrubbing: false,
             scrub_direction: None,
             effect_packs: None,

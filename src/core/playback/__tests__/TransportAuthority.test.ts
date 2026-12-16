@@ -242,18 +242,41 @@ describe("TransportAuthority", () => {
   });
 
   describe("scrub and seek subsystem integration", () => {
-    it("does not pause when seeking during active playback", () => {
+    it("pauses automatically when seeking during active playback and issues instant coarse seek before full settle", () => {
+      vi.useFakeTimers();
+      try {
+        authority.registerContext(mockProgramContext);
+        mockProgramContext.getState = vi.fn(() => "playing" as any);
+
+        authority.seek(12);
+
+        expect(mockProgramContext.pause).toHaveBeenCalledTimes(1);
+        expect(mockProgramContext.seek).toHaveBeenCalledWith(12);
+        expect(authority.getSeekController().getCurrent()?.mode).toBe("seek");
+        expect(authority.getSeekController().getCurrent()?.allowKeyframeApprox).toBe(true);
+
+        mockProgramContext.getState = vi.fn(() => "paused" as any);
+        vi.advanceTimersByTime(155);
+        expect(authority.getSeekController().getCurrent()?.isSettling).toBe(true);
+        expect(authority.getSeekController().getCurrent()?.allowKeyframeApprox).toBe(false);
+        expect(authority.getSeekController().getCurrent()?.quality).toBe("full");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps playing when seeking with explicit mode 'playback' (e.g. keyboard seek)", () => {
       authority.registerContext(mockProgramContext);
       mockProgramContext.getState = vi.fn(() => "playing" as any);
 
-      authority.seek(12);
+      authority.seek(12, { mode: "playback" });
 
       expect(mockProgramContext.pause).not.toHaveBeenCalled();
       expect(mockProgramContext.seek).toHaveBeenCalledWith(12);
       expect(authority.getSeekController().getCurrent()?.mode).toBe("playback");
     });
 
-    it("pauses during active drag scrub and resumes playback on endScrub if playing before scrub", () => {
+    it("pauses during active drag scrub and stays paused on endScrub (no autoplay)", () => {
       authority.registerContext(mockProgramContext);
       mockProgramContext.getState = vi.fn(() => "playing" as any);
 
@@ -268,8 +291,9 @@ describe("TransportAuthority", () => {
 
       authority.endScrub(20);
       expect(mockProgramContext.seek).toHaveBeenCalledWith(20);
-      expect(mockProgramContext.play).toHaveBeenCalled();
-      expect(authority.getSeekController().getCurrent()?.mode).toBe("playback");
+      expect(mockProgramContext.play).not.toHaveBeenCalled();
+      expect(authority.getSeekController().getCurrent()?.isSettling).toBe(true);
+      expect(authority.getSeekController().getCurrent()?.quality).toBe("full");
     });
 
     it("settles on endScrub without resuming playback if paused before scrub", () => {
@@ -307,9 +331,9 @@ describe("TransportAuthority", () => {
       authority.endScrub(15);
       expect(mockProgramContext.play).not.toHaveBeenCalled();
 
-      // Second scrub ends -> depth decrements to 0, NOW it resumes playback
+      // Second scrub ends -> depth decrements to 0, remains paused (no autoplay)
       authority.endScrub(18);
-      expect(mockProgramContext.play).toHaveBeenCalledTimes(1);
+      expect(mockProgramContext.play).not.toHaveBeenCalled();
     });
 
     it("CLY-BUG-009: explicit pause/stop resets scrub depth so subsequent endScrub does not resume", () => {

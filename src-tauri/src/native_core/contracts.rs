@@ -1072,6 +1072,15 @@ pub struct NativePlaybackFrameDemand {
     pub cancellation_epoch: Option<u64>,
     #[serde(default)]
     pub mode: Option<String>,
+    /// Optional per-demand quality override (e.g. proxy/quarter during scrub,
+    /// full on settle) so the persistent session never has to rebuild GPU
+    /// pipelines between scrub and settle.
+    #[serde(default)]
+    pub quality: Option<QualityTier>,
+    /// Optional per-demand keyframe approximation hint (used for instant
+    /// Phase-1 seeks and >2x forward/reverse shuttle).
+    #[serde(default)]
+    pub allow_keyframe_approx: Option<bool>,
     /// Whether this compact demand is an active pointer scrub rather than an
     /// exact released seek.
     #[serde(default)]
