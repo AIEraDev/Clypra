@@ -730,7 +730,9 @@ pub async fn get_or_create_edit_proxy(
     let _temp_write_guard = cache_mgr.guard_active_write(temp_path.clone());
     let temp_str = temp_path.to_string_lossy().to_string();
 
+    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_mut))]
     let mut encoded = false;
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let (bitrate, maxrate, bufsize) = edit_proxy_bitrate_for_height(target_height);
 
     // On macOS, use a 100% GPU zero-copy VideoToolbox pipeline (`scale_vt` + `h264_videotoolbox`).
