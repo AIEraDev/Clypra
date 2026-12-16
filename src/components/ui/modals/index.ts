@@ -6,3 +6,4 @@ export { CrashRecoveryDialog } from "./CrashRecoveryDialog";
 export { ClosingProjectModal } from "./ClosingProjectModal";
 export { ProjectLoadingModal } from "./ProjectLoadingModal";
 export { UnsavedChangesDialog } from "./UnsavedChangesDialog";
+export { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
