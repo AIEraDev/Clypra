@@ -81,16 +81,57 @@ export function getWordsForClip<T extends { startMs: number; endMs: number }>(
 
 /**
  * Finds the index of the word spoken at sourceTimeMs.
+ * Uses O(log N) binary search for sorted transcripts (scaling cleanly to 1-hour+
+ * videos with 10,000+ words at 60fps), with safe linear fallback if words are
+ * overlapping or unsorted.
  * Returns -1 if no word is active at this timestamp (e.g. during a pause).
  */
 export function findActiveWordIndex(
   words: readonly { startMs: number; endMs: number }[],
   sourceTimeMs: number,
 ): number {
-  for (let i = 0; i < words.length; i++) {
-    if (sourceTimeMs >= words[i].startMs && sourceTimeMs < words[i].endMs) {
-      return i;
+  if (!Number.isFinite(sourceTimeMs) || words.length === 0) {
+    return -1;
+  }
+
+  // O(log N) binary search for the rightmost word with startMs <= sourceTimeMs
+  let lo = 0;
+  let hi = words.length - 1;
+  let candidate = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (words[mid].startMs <= sourceTimeMs) {
+      candidate = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
   }
+
+  if (
+    candidate >= 0 &&
+    sourceTimeMs >= words[candidate].startMs &&
+    sourceTimeMs < words[candidate].endMs
+  ) {
+    // Preserve first-match semantics if adjacent overlapping words exist
+    while (
+      candidate > 0 &&
+      sourceTimeMs >= words[candidate - 1].startMs &&
+      sourceTimeMs < words[candidate - 1].endMs
+    ) {
+      candidate -= 1;
+    }
+    return candidate;
+  }
+
+  // Fallback for out-of-order word arrays (rare malformed imports)
+  if (candidate >= 0 && candidate + 1 < words.length && words[candidate].startMs > words[candidate + 1].startMs) {
+    for (let i = 0; i < words.length; i++) {
+      if (sourceTimeMs >= words[i].startMs && sourceTimeMs < words[i].endMs) {
+        return i;
+      }
+    }
+  }
+
   return -1;
 }

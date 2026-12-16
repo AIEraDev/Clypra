@@ -15,6 +15,7 @@ import {
   remove,
 } from "@tauri-apps/plugin-fs";
 import type { RemoteTextAnimationPreset } from "../animationCatalog";
+import { isTauriRuntime } from "@/lib/platform/tauri";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -64,6 +65,10 @@ class TextAnimationCacheManager {
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
+    if (!isTauriRuntime()) {
+      this.initialized = true;
+      return;
+    }
 
     try {
       const dirExists = await exists(CACHE_DIR, {

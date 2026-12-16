@@ -243,11 +243,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         if (!targetClip) return;
         const canvasW = project?.canvasWidth || 1920;
         const canvasH = project?.canvasHeight || 1080;
+        const clipW = Math.max(1, targetClip.width || canvasW);
+        const clipH = Math.max(1, targetClip.height || canvasH);
         const mapped = mapFramePointToClipLocal(pt, canvasW, canvasH, {
           x: targetClip.x ?? 0,
           y: targetClip.y ?? 0,
-          width: Math.max(1, targetClip.width || canvasW),
-          height: Math.max(1, targetClip.height || canvasH),
+          width: clipW,
+          height: clipH,
           rotation: targetClip.rotation ?? 0,
         });
         const initialStrokes = targetClip.drawingStrokes ?? [];
@@ -257,6 +259,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
           initialStrokes,
           mapped.point,
           eraserSize,
+          clipW / clipH,
         );
         const changed = next.length !== initialStrokes.length;
         workingEraserRef.current = {
@@ -300,12 +303,14 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
           .clips.find((c) => c.id === workingEraserRef.current?.clipId);
         const canvasW = project?.canvasWidth || 1920;
         const canvasH = project?.canvasHeight || 1080;
+        const clipW = targetClip ? Math.max(1, targetClip.width || canvasW) : canvasW;
+        const clipH = targetClip ? Math.max(1, targetClip.height || canvasH) : canvasH;
         const mapped = targetClip
           ? mapFramePointToClipLocal(pt, canvasW, canvasH, {
               x: targetClip.x ?? 0,
               y: targetClip.y ?? 0,
-              width: Math.max(1, targetClip.width || canvasW),
-              height: Math.max(1, targetClip.height || canvasH),
+              width: clipW,
+              height: clipH,
               rotation: targetClip.rotation ?? 0,
             })
           : { point: pt, sizeScale: 1 };
@@ -315,6 +320,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
           workingEraserRef.current.currentStrokes,
           mapped.point,
           eraserSize,
+          clipW / clipH,
         );
         if (next.length !== workingEraserRef.current.currentStrokes.length) {
           workingEraserRef.current.currentStrokes = next;
