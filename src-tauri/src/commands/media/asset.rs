@@ -77,6 +77,7 @@ pub(crate) fn apply_edit_proxy_paused(paused: bool) {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn is_edit_proxy_paused() -> bool {
     EDIT_PROXY_PAUSED.load(Ordering::Acquire)
 }
