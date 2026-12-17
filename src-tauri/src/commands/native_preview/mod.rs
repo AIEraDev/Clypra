@@ -5811,6 +5811,24 @@ pub(crate) async fn present_native_frame_internal(
         Some(conversion_upload_us + compose_us + submit_present_us);
     crate::dlog!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "rust.present_native_frame_meta",
+        frameIndex = request.frame_time.frame_index,
+        frameTimeTicks = request.frame_time.ticks,
+        mode = match request.mode.as_deref() {
+            Some("scrub") => "scrub",
+            Some("seek") => "seek",
+            Some("playback") => "playback",
+            Some("playback-lookahead") => "playback-lookahead",
+            Some("paused-interaction") => "paused-interaction",
+            Some("prefetch") => "prefetch",
+            Some(_) => "other",
+            None => "none",
+        },
+        processingUs = frame_processing_us.unwrap_or(0)
+    );
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
         crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
         "rust.present_native_frame_breakdown",
         queueHit = queue_hit,

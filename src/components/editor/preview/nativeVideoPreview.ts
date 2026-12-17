@@ -1885,7 +1885,49 @@ function getNativeClearColor(
  * synthetic background layer (used by the canvas blur background feature).
  * All other grade fields are set to neutral values.
  */
-function buildBlurBackgroundColorGrade(
+export interface EffectiveTextBackdrop {
+  dim: number;
+  blur: number;
+  minTextZ: number;
+}
+
+/**
+ * Resolves the effective backdrop across all active text layers using
+ * strongest-wins stacking (`max(dim)`, `max(blur)`).
+ */
+export function resolveEffectiveTextBackdrop(
+  textLayers: ReadonlyArray<EvaluatedTextLayer>,
+): EffectiveTextBackdrop | null {
+  let maxDim = 0;
+  let maxBlur = 0;
+  let minTextZ = Infinity;
+
+  for (const layer of textLayers) {
+    if (layer.opacity <= 0 || !layer.backdrop) continue;
+    const dim =
+      typeof layer.backdrop.dim === "number" && Number.isFinite(layer.backdrop.dim)
+        ? Math.max(0, Math.min(1, layer.backdrop.dim))
+        : 0;
+    const blur =
+      typeof layer.backdrop.blur === "number" && Number.isFinite(layer.backdrop.blur)
+        ? Math.max(0, Math.min(64, layer.backdrop.blur))
+        : 0;
+    if (dim <= 0 && blur <= 0) continue;
+    if (dim > maxDim) maxDim = dim;
+    if (blur > maxBlur) maxBlur = blur;
+    const z = Number.isFinite(layer.zIndex) ? Math.round(layer.zIndex) : 0;
+    if (z < minTextZ) minTextZ = z;
+  }
+
+  if (maxDim <= 0 && maxBlur <= 0) return null;
+  return {
+    dim: maxDim,
+    blur: maxBlur,
+    minTextZ: Number.isFinite(minTextZ) ? minTextZ : 0,
+  };
+}
+
+export function buildBlurBackgroundColorGrade(
   blurRadius: number,
 ): NativeColorGradeSnapshot {
   return {
@@ -2268,12 +2310,83 @@ export function buildNativeVideoProjectRequest(
     }
   }
 
+  const effectiveBackdrop = resolveEffectiveTextBackdrop(textLayers);
+  if (effectiveBackdrop && effectiveBackdrop.blur > 0) {
+    for (const vLayer of layers) {
+      if ((vLayer.zIndex ?? 0) < effectiveBackdrop.minTextZ) {
+        const prev = vLayer.colorGrade;
+        if (prev) {
+          vLayer.colorGrade = {
+            ...prev,
+            blurStrength: 1,
+            blurRadius: Math.max(prev.blurRadius ?? 0, effectiveBackdrop.blur),
+          };
+        } else {
+          vLayer.colorGrade = buildBlurBackgroundColorGrade(effectiveBackdrop.blur);
+        }
+      }
+    }
+  }
+
+  let effectiveRasterLayers = rasterLayers;
+  if (effectiveBackdrop) {
+    effectiveRasterLayers = rasterLayers.map((rLayer) => {
+      if (
+        effectiveBackdrop.blur > 0 &&
+        !rLayer.isText &&
+        !rLayer.isMask &&
+        (rLayer.zIndex ?? 0) < effectiveBackdrop.minTextZ
+      ) {
+        const prev = rLayer.colorGrade;
+        return {
+          ...rLayer,
+          colorGrade: prev
+            ? {
+                ...prev,
+                blurStrength: 1,
+                blurRadius: Math.max(prev.blurRadius ?? 0, effectiveBackdrop.blur),
+              }
+            : buildBlurBackgroundColorGrade(effectiveBackdrop.blur),
+        };
+      }
+      return rLayer;
+    });
+
+    if (effectiveBackdrop.dim > 0) {
+      const dimScrim: NativeRasterLayerSnapshot = {
+        layerId: "native-backdrop:dim-scrim",
+        assetId: "native-backdrop:dim",
+        rgba: new Uint8ClampedArray([0, 0, 0, 255]),
+        width: 1,
+        height: 1,
+        displayWidth: canvasWidth,
+        displayHeight: canvasHeight,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: effectiveBackdrop.dim,
+        zIndex: effectiveBackdrop.minTextZ,
+        blendMode: "normal",
+      };
+      const firstTextIdx = effectiveRasterLayers.findIndex((r) => r.isText);
+      if (firstTextIdx >= 0) {
+        effectiveRasterLayers = [
+          ...effectiveRasterLayers.slice(0, firstTextIdx),
+          dimScrim,
+          ...effectiveRasterLayers.slice(firstTextIdx),
+        ];
+      } else {
+        effectiveRasterLayers = [...effectiveRasterLayers, dimScrim];
+      }
+    }
+  }
+
   return {
     canvasWidth: scene.metadata.canvasWidth || 1920,
     canvasHeight: scene.metadata.canvasHeight || 1080,
     clearColor,
     layers,
-    ...(rasterLayers.length > 0 ? { rasterLayers } : {}),
+    ...(effectiveRasterLayers.length > 0 ? { rasterLayers: effectiveRasterLayers } : {}),
     ...(nativeTextLayers.length > 0 ? { textLayers: nativeTextLayers } : {}),
     ...(resolvedEffectLayers.length > 0
       ? { effectLayers: resolvedEffectLayers }

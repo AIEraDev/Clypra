@@ -300,6 +300,7 @@ export function evaluateTimelineScene(
       if (vkf.height?.length) keyframeEvaluationsCount++;
       if (vkf.rotation?.length) keyframeEvaluationsCount++;
       if (vkf.opacity?.length) keyframeEvaluationsCount++;
+      if (vkf.blur?.length) keyframeEvaluationsCount++;
     }
 
     let evalX: number;
@@ -626,6 +627,37 @@ export function evaluateTimelineScene(
         }
       }
 
+      const rawBlur = vkf?.blur?.length
+        ? evaluateVisualPropertyKeyframes(
+            vkf.blur,
+            offset,
+            textClip.blur ?? 0,
+            clip.duration,
+          )
+        : kf.blur !== undefined
+          ? evaluateProperty(kf.blur, offset, clip.duration)
+          : (textClip.blur ?? 0);
+      const evalBlur =
+        typeof rawBlur === "number" && Number.isFinite(rawBlur)
+          ? Math.max(0, Math.min(64, rawBlur))
+          : 0;
+
+      const rawBackdrop = textClip.backdrop;
+      const evalBackdrop =
+        rawBackdrop &&
+        ((typeof rawBackdrop.dim === "number" && rawBackdrop.dim > 0) ||
+          (typeof rawBackdrop.blur === "number" && rawBackdrop.blur > 0))
+          ? {
+              ...(typeof rawBackdrop.dim === "number" && Number.isFinite(rawBackdrop.dim)
+                ? { dim: Math.max(0, Math.min(1, rawBackdrop.dim)) }
+                : {}),
+              ...(typeof rawBackdrop.blur === "number" && Number.isFinite(rawBackdrop.blur)
+                ? { blur: Math.max(0, Math.min(64, rawBackdrop.blur)) }
+                : {}),
+              scope: rawBackdrop.scope ?? ("full-frame" as const),
+            }
+          : undefined;
+
       const textLayer: EvaluatedTextLayer = {
         layerId: clip.id,
         clipId: clip.id,
@@ -652,6 +684,8 @@ export function evaluateTimelineScene(
         height: finalHeight,
         rotation: evalRot,
         opacity: finalOpacity,
+        ...(evalBlur > 0 ? { blur: evalBlur } : {}),
+        ...(evalBackdrop ? { backdrop: evalBackdrop } : {}),
         inTransition: transitionState.inTransition,
         transitionType: transitionState.type,
         transitionProgress: transitionState.progress,
