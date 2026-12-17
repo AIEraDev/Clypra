@@ -8,15 +8,8 @@
  * so they can be called from hooks, commands, and tests alike.
  */
 
-import {
-  Sparkles,
-  Film,
-  Music,
-  Image,
-  FileText,
-  Smile,
-  type LucideIcon,
-} from "lucide-react";
+import React from "react";
+import { Sparkles, Film, Music, Image, FileText, Smile } from "lucide-react";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
 import type { Clip, TextClip } from "@/types";
 
@@ -136,7 +129,7 @@ export function buildClipPropertyTransform(
 // ---------------------------------------------------------------------------
 
 export interface ClipTypeInfo {
-  icon: LucideIcon;
+  icon: React.ComponentType<{ className?: string }>;
   /** Raw label string — not an i18n key */
   label: string;
   color: string;

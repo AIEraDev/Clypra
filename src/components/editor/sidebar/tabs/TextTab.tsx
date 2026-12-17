@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, X } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 
 import { Button } from "@/components/ui/Button";
 import {
@@ -21,7 +21,9 @@ import { SubTabPills } from "@/components/editor/sidebar/SubTabPills";
 
 export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<"effects" | "templates" | "yours">("effects");
+  const [activeTab, setActiveTab] = useState<"effects" | "templates" | "yours">(
+    "effects",
+  );
   const [effectsSearch, setEffectsSearch] = useState<string>("");
 
   // Consume global favorites and downloads store
@@ -313,7 +315,11 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           items={[
             { value: "effects", label: t("effects.textEffects") },
             { value: "templates", label: t("effects.templates") },
-            { value: "yours", label: t("properties.animation.favorites"), count: favorites.length },
+            {
+              value: "yours",
+              label: t("properties.animation.favorites"),
+              count: favorites.length,
+            },
           ]}
         />
       </div>
@@ -322,7 +328,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       {activeTab === "effects" && (
         <div className="shrink-0 px-2 py-1.5 border-b border-border/30">
           <div className="relative flex items-center">
-            <Search
+            <SearchIcon
               size={11}
               className="absolute left-2 text-text-muted/60 pointer-events-none"
             />
@@ -338,7 +344,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                 onClick={() => setEffectsSearch("")}
                 className="absolute right-2 text-text-muted/60 hover:text-text-primary transition-colors"
               >
-                <X size={11} />
+                <CloseIcon size={11} />
               </button>
             )}
           </div>
@@ -384,7 +390,6 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
             />
           )}
         </>
-
       </div>
     </div>
   );

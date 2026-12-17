@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { Filter, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { FilterIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { VIDEO_EFFECT_PARAM_BOUNDS } from "@/features/video-effects/paramBounds";
 import {
@@ -40,7 +41,7 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
     : kind === "body-effect"
       ? "Body Effect"
       : "Video Effect";
-  const Icon = isFilterClip ? Filter : Sparkles;
+  const Icon = isFilterClip ? FilterIcon : Sparkles;
   const intensityPercent = useMemo(
     () => getEffectIntensityPercent((selectedClip as any).intensity),
     [selectedClip],
@@ -51,9 +52,10 @@ export const TimelineEffectSection: React.FC<TimelineEffectSectionProps> = ({
   const renderer = String(
     (selectedClip as any).renderer || selectedClip.mediaId || "",
   );
-  const paramBounds = !isFilterClip && !packManifest
-    ? VIDEO_EFFECT_PARAM_BOUNDS[renderer]
-    : undefined;
+  const paramBounds =
+    !isFilterClip && !packManifest
+      ? VIDEO_EFFECT_PARAM_BOUNDS[renderer]
+      : undefined;
   const currentParams: Record<string, any> =
     ((selectedClip as any).params as Record<string, any>) || {};
 

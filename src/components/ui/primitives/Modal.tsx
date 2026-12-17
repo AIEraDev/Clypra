@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { CloseIcon } from "@/components/ui/icons";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hideNativeSurfaceWhenIdle } from "@/core/runtime/nativeSurfaceLifecycle";
 
@@ -77,7 +77,7 @@ export const Modal: React.FC<ModalProps> = ({
             title={t("common.actions.close")}
             className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-surface-hover transition-colors text-text-muted hover:text-text-primary cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <CloseIcon className="w-4 h-4" />
           </button>
         </div>
         {/* Body */}

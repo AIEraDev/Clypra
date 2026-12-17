@@ -4,10 +4,10 @@ import {
   SlidersHorizontal,
   Info,
   HardDrive,
-  Captions,
   Keyboard,
   MessageSquarePlus,
 } from "lucide-react";
+import { CaptionsTabIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
 import { Modal } from "../primitives/Modal";
 import { useUIStore } from "@/store/uiStore";
@@ -71,7 +71,7 @@ const TABS: TabDefinition[] = [
     id: "captions",
     labelKey: "settings.tabs.captions",
     defaultLabel: "Auto-Captions",
-    icon: Captions,
+    icon: CaptionsTabIcon,
   },
   {
     id: "cache",
@@ -198,7 +198,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {activeTab === "captions" &&
             (platform.isCapacitor() ? (
               <div className="flex flex-col items-center justify-center p-8 text-center h-72">
-                <Captions className="w-12 h-12 text-accent-primary/60 mb-4" />
+                <CaptionsTabIcon className="w-12 h-12 text-accent-primary/60 mb-4" />
                 <h3 className="text-base font-semibold text-text-primary mb-2">
                   Local Auto-Captions
                 </h3>

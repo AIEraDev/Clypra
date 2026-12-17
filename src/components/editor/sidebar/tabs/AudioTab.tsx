@@ -1,15 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle,
-  Download,
-  Loader2,
-  Music2,
-  Pause,
-  Play,
-  Plus,
-  Search,
-} from "lucide-react";
+import { AlertCircle, CheckCircle, Loader2, Music2, Pause } from "lucide-react";
+import { DownloadIcon, PlayIcon, PlusIcon } from "@/components/ui/icons";
 import {
   Tooltip,
   TooltipContent,
@@ -285,13 +276,13 @@ const AudioItem: React.FC<AudioItemProps> = ({ item, onAddToTimeline }) => {
           {isPlaying ? (
             <Pause className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
           ) : (
-            <Play className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
+            <PlayIcon className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
           )}
         </div>
         {/* Download Progress Indicator */}
         {isDownloading && (
           <div className="absolute inset-0 bg-surface-workspace/80 flex items-center justify-center">
-            <Download className="w-4 h-4 text-accent animate-pulse" />
+            <DownloadIcon className="w-4 h-4 text-accent animate-pulse" />
           </div>
         )}
       </button>
@@ -317,7 +308,7 @@ const AudioItem: React.FC<AudioItemProps> = ({ item, onAddToTimeline }) => {
             )}
             {isDownloading && (
               <span className="flex items-center gap-1 text-[10px] text-accent">
-                <Download className="w-3 h-3" />
+                <DownloadIcon className="w-3 h-3" />
                 {downloadState.progress}%
               </span>
             )}
@@ -335,9 +326,9 @@ const AudioItem: React.FC<AudioItemProps> = ({ item, onAddToTimeline }) => {
               className="w-9 h-9 flex items-center justify-center hover:bg-surface-hover rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isDownloading ? (
-                <Download className="w-4 h-4 text-accent animate-pulse" />
+                <DownloadIcon className="w-4 h-4 text-accent animate-pulse" />
               ) : (
-                <Plus className="w-4 h-4 text-text-primary" />
+                <PlusIcon className="w-4 h-4 text-text-primary" />
               )}
             </button>
           </TooltipTrigger>

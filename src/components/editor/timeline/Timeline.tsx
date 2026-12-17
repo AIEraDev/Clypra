@@ -5,7 +5,8 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { Film, ArrowLeft, Pencil } from "lucide-react";
+import { Film, ArrowLeft } from "lucide-react";
+import { EditIcon } from "@/components/ui/icons";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
@@ -1101,7 +1102,7 @@ export const Timeline: React.FC = () => {
                               </>
                             ) : (
                               <>
-                                <Pencil className="w-3.5 h-3.5 text-text-secondary group-hover/cover:text-text-primary" />
+                                <EditIcon className="w-3.5 h-3.5 text-text-secondary group-hover/cover:text-text-primary" />
                                 <span className="text-[10px] font-medium text-text-secondary group-hover/cover:text-text-primary leading-none">
                                   {t("timeline.cover.button")}
                                 </span>

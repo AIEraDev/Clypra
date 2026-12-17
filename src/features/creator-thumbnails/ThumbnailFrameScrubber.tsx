@@ -1,6 +1,7 @@
 import React from "react";
 import { formatEditorTimecode } from "@/lib/media/projectThumbnail";
-import { Play, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { PlayIcon } from "@/components/ui/icons";
 
 interface ThumbnailFrameScrubberProps {
   durationSeconds: number;
@@ -20,7 +21,10 @@ export const ThumbnailFrameScrubber: React.FC<ThumbnailFrameScrubberProps> = ({
   isRendering = false,
 }) => {
   const maxDuration = Math.max(1, durationSeconds || 10);
-  const clampedTime = Math.min(maxDuration, Math.max(0, currentTimestampSeconds));
+  const clampedTime = Math.min(
+    maxDuration,
+    Math.max(0, currentTimestampSeconds),
+  );
 
   return (
     <div className="flex flex-col gap-2 p-3 bg-neutral-900/60 rounded-xl border border-neutral-800">
@@ -99,7 +103,7 @@ export const ThumbnailFrameScrubber: React.FC<ThumbnailFrameScrubberProps> = ({
           className="px-2.5 py-1 text-xs rounded bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 border border-sky-500/30 flex items-center gap-1 font-medium transition-colors"
           title={`Sync to editor playhead @ ${formatEditorTimecode(currentPlayheadSeconds)}`}
         >
-          <Play className="w-3 h-3" />
+          <PlayIcon className="w-3 h-3" />
           Playhead ({formatEditorTimecode(currentPlayheadSeconds)})
         </button>
       </div>

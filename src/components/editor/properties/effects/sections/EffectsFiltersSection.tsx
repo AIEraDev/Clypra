@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
-import { Sparkles, SlidersHorizontal, Trash2, Filter } from "lucide-react";
+import { Sparkles, SlidersHorizontal } from "lucide-react";
+import { TrashIcon, FilterIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
@@ -63,7 +64,7 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
       {hasFilter && (
         <PropertySection
           title="Applied Filter"
-          icon={<Filter className="w-3.5 h-3.5 text-accent-soft" />}
+          icon={<FilterIcon className="w-3.5 h-3.5 text-accent-soft" />}
         >
           <div className="space-y-3">
             <div className="flex items-center justify-between bg-surface-elevated border border-border-default rounded-lg p-2.5">
@@ -80,7 +81,7 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
                 className="w-7 h-7 rounded-md bg-surface-raised hover:bg-red-500/10 text-text-muted hover:text-red-400 flex items-center justify-center transition-all cursor-pointer border border-transparent hover:border-red-500/20"
                 title="Remove Filter"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <TrashIcon className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -137,7 +138,7 @@ export const EffectsFiltersSection: React.FC<EffectsFiltersSectionProps> = ({
                     className="w-7 h-7 rounded-md bg-surface-raised hover:bg-red-500/10 text-text-muted hover:text-red-400 flex items-center justify-center transition-all cursor-pointer border border-transparent hover:border-red-500/20"
                     title="Remove Effect"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <TrashIcon className="w-3.5 h-3.5" />
                   </button>
                 </div>
 

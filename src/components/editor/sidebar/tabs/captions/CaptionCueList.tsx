@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { perfLogService } from "@/services/perfLogService";
-import { Play, Sparkles, Trash2 } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { PlayIcon, TrashIcon } from "@/components/ui/icons";
 import { ticksToSeconds } from "@/types/captions";
 import { checkSafeZoneCompliance } from "@/lib/captions/safeZone";
 import { formatSrtTimestamp } from "@/lib/captions/exportSidecar";
@@ -58,7 +59,7 @@ const CaptionCueCard: React.FC<CaptionCueCardProps> = ({
           className="flex items-center gap-1 font-mono hover:text-accent transition-colors cursor-pointer"
           title="Seek playhead to cue"
         >
-          <Play className="w-2.5 h-2.5 fill-current" />
+          <PlayIcon className="w-2.5 h-2.5 fill-current" />
           {formatSrtTimestamp(cue.startTicks)}
         </button>
         <span className="text-text-muted/40">→</span>
@@ -77,7 +78,7 @@ const CaptionCueCard: React.FC<CaptionCueCardProps> = ({
           className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-destructive transition-opacity"
           title="Delete cue"
         >
-          <Trash2 className="w-3 h-3" />
+          <TrashIcon className="w-3 h-3" />
         </button>
       </div>
 

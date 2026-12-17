@@ -5,7 +5,8 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { Download, Plus, Loader2, Smile, Star } from "lucide-react";
+import { Loader2, Smile, Star } from "lucide-react";
+import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
 import { type EffectMetadata } from "@clypra-studio/engine";
 import type { EffectRenderer as EffectRendererType } from "@clypra-studio/engine";
@@ -302,7 +303,7 @@ function EffectCard({
               className="p-1.5 bg-white/20 backdrop-blur-sm rounded-full hover:bg-white/30 text-white transition-colors"
               title="Download animated preview"
             >
-              <Download size={12} />
+              <DownloadIcon size={12} />
             </button>
           </div>
         )}
@@ -325,9 +326,9 @@ function EffectCard({
             {isDownloading ? (
               <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
             ) : isDownloaded ? (
-              <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+              <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
             ) : (
-              <Download className="w-2 h-2 group-hover:scale-115 transition-transform" />
+              <DownloadIcon className="w-2 h-2 group-hover:scale-115 transition-transform" />
             )}
           </button>
         )}

@@ -1,9 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import {
-  Filter,
   Grid3X3,
-  Plus,
-  Search,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -11,11 +8,10 @@ import {
   Droplets,
   Camera,
   AlertCircle,
-  Download,
   Loader2,
   Star,
-  type LucideIcon,
 } from "lucide-react";
+import { DownloadIcon, FilterIcon, PlusIcon } from "@/components/ui/icons";
 import type { TabProps } from "../types";
 import { useProjectStore } from "@/store/projectStore";
 import { FiltersApi } from "@/features/filters/api/filtersApi";
@@ -25,7 +21,10 @@ import { useFavoritesStore } from "@/store/favoritesStore";
 
 type FilterCategory = string;
 
-const FILTER_ICONS: Record<string, LucideIcon> = {
+const FILTER_ICONS: Record<
+  string,
+  React.ComponentType<{ className?: string }>
+> = {
   "filter-sepia": Sun,
   "filter-retro": Camera,
   "filter-aged": Grid3X3,
@@ -43,7 +42,7 @@ const FILTER_ICONS: Record<string, LucideIcon> = {
   "filter-purple-haze": Sparkles,
 };
 
-const DEFAULT_ICON = Filter;
+const DEFAULT_ICON = FilterIcon;
 
 const DEFAULT_FILTER_CATEGORIES = [
   { id: "essentials", name: "Essentials" },
@@ -172,7 +171,7 @@ export const FiltersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           </div>
         ) : filteredFilters.length === 0 ? (
           <div className="h-40 flex flex-col items-center justify-center text-text-muted gap-1 text-xs">
-            <Filter className="w-5 h-5" />
+            <FilterIcon className="w-5 h-5" />
             <p>No matching filters found</p>
             <p className="opacity-60">Try another category or search</p>
           </div>
@@ -360,9 +359,9 @@ const FilterCard: React.FC<FilterCardProps> = ({
           {isDownloading ? (
             <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           ) : isDownloaded ? (
-            <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+            <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
           ) : (
-            <Download className="w-2 h-2 group-hover:scale-115 transition-transform" />
+            <DownloadIcon className="w-2 h-2 group-hover:scale-115 transition-transform" />
           )}
         </button>
       </div>

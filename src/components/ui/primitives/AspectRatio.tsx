@@ -1,6 +1,6 @@
 import { cn } from "@/lib";
 import { AspectRatio, PREVIEW_ASPECT_LABEL } from "@/types";
-import { Check } from "lucide-react";
+import { CheckIcon } from "@/components/ui/icons";
 import React from "react";
 
 export const AspectMenuRow = ({
@@ -34,7 +34,7 @@ export const AspectMenuRow = ({
       }}
     >
       <span className="flex w-5 shrink-0 justify-center">
-        {isSel ? <Check className="h-3.5 w-3.5 text-accent" /> : null}
+        {isSel ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : null}
       </span>
       <span className="min-w-0 flex-1 truncate">
         {PREVIEW_ASPECT_LABEL[preset]}
