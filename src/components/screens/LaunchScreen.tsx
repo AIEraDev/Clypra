@@ -328,7 +328,10 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
         backupAvailable: false,
       } as unknown as RecentProjectEntry);
     } catch (err) {
-      console.error("[LaunchScreen] Failed to open project file from disk:", err);
+      console.error(
+        "[LaunchScreen] Failed to open project file from disk:",
+        err,
+      );
     }
   };
 
@@ -445,13 +448,11 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
         onOpenTemplates={() => setTemplatesModalOpen(true)}
         onOpenDualRecord={openRecordModal}
         onOpenCameraBooth={openCameraModal}
-        onOpenPhoneTransfer={() =>
-          useUIStore.getState().setTransferModal(true)
-        }
+        onOpenPhoneTransfer={() => useUIStore.getState().setTransferModal(true)}
       />
 
       {/* Main Workspace */}
-      <main className="relative flex flex-col min-w-0 h-full overflow-y-auto scrollbar-thin p-6 md:p-7 gap-7">
+      <main className="relative flex flex-col min-w-0 h-full overflow-y-auto scrollbar-thin p-2 md:p-3 gap-7">
         {/* Top OS Drag Strip */}
         <div
           className="absolute top-0 left-0 right-0 h-5 z-10"
@@ -504,20 +505,22 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
               {t("launch.customAspectRatio")}
             </label>
             <div className="grid grid-cols-4 gap-2">
-              {(["16:9", "9:16", "1:1", "21:9"] as AspectRatio[]).map((ratio) => (
-                <button
-                  key={ratio}
-                  type="button"
-                  onClick={() => setCustomRatio(ratio)}
-                  className={`py-2 rounded-md border text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
-                    customRatio === ratio
-                      ? "bg-accent/15 border-accent text-accent"
-                      : "bg-surface-input border-border-default text-text-primary hover:bg-surface-elevated"
-                  }`}
-                >
-                  {ratio}
-                </button>
-              ))}
+              {(["16:9", "9:16", "1:1", "21:9"] as AspectRatio[]).map(
+                (ratio) => (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => setCustomRatio(ratio)}
+                    className={`py-2 rounded-md border text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
+                      customRatio === ratio
+                        ? "bg-accent/15 border-accent text-accent"
+                        : "bg-surface-input border-border-default text-text-primary hover:bg-surface-elevated"
+                    }`}
+                  >
+                    {ratio}
+                  </button>
+                ),
+              )}
             </div>
           </div>
 

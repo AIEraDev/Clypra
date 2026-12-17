@@ -67,7 +67,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
       <div className="flex flex-col gap-2">
         {/* Top OS Drag Region + Brand Header */}
         <div
-          className={`flex items-center gap-0.5 px-1 pt-1 min-h-7 ${
+          className={`flex items-center gap-0.5 p-1 min-h-7 ${
             isMacNativeWindow ? "lg:pt-6" : ""
           }`}
           data-tauri-drag-region
@@ -77,7 +77,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             <img
               src="/clypra.svg"
               alt="Clypra Logo"
-              className="w-15 h-15 object-contain"
+              className="w-10 h-10 object-contain"
               draggable={false}
             />
           </div>
