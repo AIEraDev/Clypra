@@ -9,7 +9,8 @@
  */
 
 import React from "react";
-import { Sparkles, Film, Music, Image, FileText, Smile } from "lucide-react";
+import { Sparkles, Film, FileText, Smile } from "lucide-react";
+import { MusicIcon, ImageIcon } from "@/components/ui/icons";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
 import type { Clip, TextClip } from "@/types";
 
@@ -170,9 +171,9 @@ export function getClipTypeInfo(
     case "video":
       return { icon: Film, label: "Video", color: "text-blue-400" };
     case "audio":
-      return { icon: Music, label: "Audio", color: "text-green-400" };
+      return { icon: MusicIcon, label: "Audio", color: "text-green-400" };
     case "image":
-      return { icon: Image, label: "Image", color: "text-amber-400" };
+      return { icon: ImageIcon, label: "Image", color: "text-amber-400" };
     default:
       return { icon: Film, label: "Clip", color: "text-text-muted" };
   }

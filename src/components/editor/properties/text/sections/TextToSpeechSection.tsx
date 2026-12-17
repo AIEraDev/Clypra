@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Pause, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { PauseIcon } from "@/components/ui/icons";
 import { VolumeIcon, PlayIcon, CheckIcon } from "@/components/ui/icons";
 import type { TextClip } from "@/types";
 import { useI18n } from "@/i18n";
@@ -194,7 +195,7 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
                 title={t("properties.tts.previewVoice")}
               >
                 {isPlaying ? (
-                  <Pause className="w-3 h-3 fill-current" />
+                  <PauseIcon className="w-3 h-3 fill-current" />
                 ) : (
                   <PlayIcon className="w-3 h-3 fill-current ml-0.5" />
                 )}

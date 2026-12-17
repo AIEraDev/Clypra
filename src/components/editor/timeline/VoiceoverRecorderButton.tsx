@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, Mic, Square, Volume2 } from "lucide-react";
+import { ChevronDown, Mic, Square } from "lucide-react";
+import { VolumeIcon } from "@/components/ui/icons";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ToolbarRecordVoiceoverIcon,
@@ -215,7 +216,7 @@ export const VoiceoverRecorderButton: React.FC = () => {
               {voiceoverMuteProjectAudio ? (
                 <VolumeMuteIcon className="w-3.5 h-3.5 text-text-muted" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5 text-text-muted" />
+                <VolumeIcon className="w-3.5 h-3.5 text-text-muted" />
               )}
               Mute timeline while recording
             </span>

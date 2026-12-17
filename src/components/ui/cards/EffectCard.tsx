@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
-import { Download, Plus, Bookmark } from "lucide-react";
+import { Bookmark } from "lucide-react";
+import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import { renderTextEffect } from "@/features/text-effects/renderer";
 import type { TextEffectDefinition } from "@/features/text-effects/types/types";
@@ -163,9 +164,9 @@ export const EffectCard: React.FC<EffectCardProps> = ({
           {isDownloading || isApplying ? (
             <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           ) : isDownloaded ? (
-            <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+            <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
           ) : (
-            <Download className="w-2 h-2 group-hover:scale-115 transition-transform" />
+            <DownloadIcon className="w-2 h-2 group-hover:scale-115 transition-transform" />
           )}
         </button>
       </div>

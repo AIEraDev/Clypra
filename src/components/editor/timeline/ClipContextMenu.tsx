@@ -1,5 +1,6 @@
 import React from "react";
-import { Gauge, Volume2 } from "lucide-react";
+import { Gauge } from "lucide-react";
+import { VolumeIcon } from "@/components/ui/icons";
 import {
   ContextMenu,
   type ContextMenuGroup,
@@ -113,7 +114,7 @@ export const ClipContextMenu: React.FC<ClipContextMenuProps> = ({
         id: "submenu:audio",
         testId: "submenu-trigger-audio",
         label: t("Audio"),
-        icon: Volume2,
+        icon: VolumeIcon,
         disabled: !anyEnabled,
         subItems,
         onClick: () => {},

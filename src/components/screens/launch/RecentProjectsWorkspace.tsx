@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { Film, Plus } from "lucide-react";
+import { Film } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 import type { RecentProjectEntry } from "@/core/platform/platform";
 import type { Project } from "@/types";
 import { ProjectGridCard } from "./ProjectGridCard";
@@ -17,7 +18,9 @@ interface RecentProjectsWorkspaceProps {
   onStartBlank: () => void;
 }
 
-export const RecentProjectsWorkspace: React.FC<RecentProjectsWorkspaceProps> = ({
+export const RecentProjectsWorkspace: React.FC<
+  RecentProjectsWorkspaceProps
+> = ({
   projects,
   searchQuery,
   viewMode,
@@ -55,8 +58,10 @@ export const RecentProjectsWorkspace: React.FC<RecentProjectsWorkspaceProps> = (
         const nameB = (b.name || b.id).toLowerCase();
         return nameA.localeCompare(nameB);
       }
-      const dateA = a.kind === "ready" ? a.updatedAt || a.createdAt : a.modifiedAt || 0;
-      const dateB = b.kind === "ready" ? b.updatedAt || b.createdAt : b.modifiedAt || 0;
+      const dateA =
+        a.kind === "ready" ? a.updatedAt || a.createdAt : a.modifiedAt || 0;
+      const dateB =
+        b.kind === "ready" ? b.updatedAt || b.createdAt : b.modifiedAt || 0;
       return dateB - dateA;
     });
 
@@ -64,7 +69,10 @@ export const RecentProjectsWorkspace: React.FC<RecentProjectsWorkspaceProps> = (
   }, [uniqueProjects, searchQuery, sortBy]);
 
   return (
-    <section aria-labelledby="recent-heading" className="flex flex-col gap-3 flex-1 pb-6">
+    <section
+      aria-labelledby="recent-heading"
+      className="flex flex-col gap-3 flex-1 pb-6"
+    >
       <div className="flex items-center gap-2">
         <h2
           id="recent-heading"
@@ -88,7 +96,9 @@ export const RecentProjectsWorkspace: React.FC<RecentProjectsWorkspaceProps> = (
           </div>
           <div className="max-w-sm">
             <h4 className="text-sm font-semibold text-text-primary">
-              {searchQuery ? t("launch.emptySearchTitle") : t("launch.emptyProjectsTitle")}
+              {searchQuery
+                ? t("launch.emptySearchTitle")
+                : t("launch.emptyProjectsTitle")}
             </h4>
             <p className="text-xs text-text-muted mt-1 leading-relaxed">
               {searchQuery
@@ -102,7 +112,7 @@ export const RecentProjectsWorkspace: React.FC<RecentProjectsWorkspaceProps> = (
               onClick={onStartBlank}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent/90 transition-colors cursor-pointer shadow-xs"
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <PlusIcon className="w-3.5 h-3.5" aria-hidden="true" />
               {t("launch.createFirstProject")}
             </button>
           )}

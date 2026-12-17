@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
-import { RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { VolumeIcon, VolumeMuteIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { dbToLinearGain, getClipAudioProperties } from "@/types/audio";
 import type { AudioChannelMode, AudioDownmixMode } from "@/types/audio";
@@ -289,9 +290,9 @@ export const AudioSection: React.FC<AudioSectionProps> = ({
                   aria-label={audio.muted ? "Unmute" : "Mute"}
                 >
                   {audio.muted ? (
-                    <VolumeX className="w-3.5 h-3.5" />
+                    <VolumeMuteIcon className="w-3.5 h-3.5" />
                   ) : (
-                    <Volume2 className="w-3.5 h-3.5" />
+                    <VolumeIcon className="w-3.5 h-3.5" />
                   )}
                 </button>
                 <KeyframeNavControls

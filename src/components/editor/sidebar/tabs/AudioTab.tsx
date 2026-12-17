@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle, Loader2, Music2, Pause } from "lucide-react";
+import { AlertCircle, CheckCircle, Loader2, Music2 } from "lucide-react";
+import { PauseIcon } from "@/components/ui/icons";
 import { DownloadIcon, PlayIcon, PlusIcon } from "@/components/ui/icons";
 import {
   Tooltip,
@@ -274,7 +275,7 @@ const AudioItem: React.FC<AudioItemProps> = ({ item, onAddToTimeline }) => {
         {/* Play/Pause Overlay */}
         <div className="absolute inset-0 bg-transparent group-hover/cover:bg-surface-workspace/70 transition-colors flex items-center justify-center">
           {isPlaying ? (
-            <Pause className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
+            <PauseIcon className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
           ) : (
             <PlayIcon className="w-5 h-5 text-text-primary opacity-0 group-hover/cover:opacity-100 transition-opacity" />
           )}

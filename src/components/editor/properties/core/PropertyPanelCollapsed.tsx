@@ -1,4 +1,5 @@
-import { Layout, Sparkles, Music, Sliders, Zap } from "lucide-react";
+import { Layout, Sparkles, Sliders, Zap } from "lucide-react";
+import { MusicIcon, LayersIcon } from "@/components/ui/icons";
 import { useI18n } from "@/i18n";
 import type {
   TextPropertyTab,
@@ -108,7 +109,7 @@ const PropertyPanelCollapsed: React.FC<PropertyPanelCollapsedProps> = ({
               title="Audio Settings"
               className="w-7 h-7 flex items-center justify-center rounded-md text-text-muted hover:text-accent-primary hover:bg-surface-hover transition-colors cursor-pointer"
             >
-              <Music className="w-3.5 h-3.5" />
+              <MusicIcon className="w-3.5 h-3.5" />
             </button>
           )}
           {isVisualClip && (
