@@ -4163,6 +4163,8 @@ describe("CLY-PERF-001 / Bug 15 — Native Audio Failure Clock Unblock", () => {
       callbackCount: 0,
       nonSilentFrames: 0,
       installedClipCount: 0,
+      firstSampleSpan: { end: vi.fn() },
+      firstCallbackSpan: { end: vi.fn() },
     };
 
     expect(clock.hasNativeClockPosition).toBe(false);
