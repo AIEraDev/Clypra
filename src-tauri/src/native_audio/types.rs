@@ -109,6 +109,10 @@ pub struct NativeAudioStatus {
     pub callback_time_us: u64,
     pub callback_max_time_us: u64,
     pub callback_over_budget_count: u64,
+    /// Output callbacks that rendered silence because the mixer could not be read.
+    pub underrun_count: u64,
+    /// CPAL stream errors observed by the non-real-time error callback.
+    pub stream_error_count: u64,
     /// Total number of `seek()` calls since the stream was last started.
     /// Useful for correlating audio latency spikes with seek activity.
     pub seek_count: u64,

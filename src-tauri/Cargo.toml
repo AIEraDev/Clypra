@@ -190,3 +190,10 @@ windows = { version = "0.58", features = [
     "Win32_System_Com",
     "Win32_System_Threading",
 ] }
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true

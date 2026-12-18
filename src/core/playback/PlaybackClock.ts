@@ -1,4 +1,10 @@
 import { recordAudioPoll, resetPlayheadPaintTracking } from "@/lib/playback/syncMetrics";
+import { dlog } from "@/lib/devLog";
+import {
+  getActivePlaybackIntent,
+  logPlaybackIntent,
+  makeDirectPlaybackIntent,
+} from "./intentDiagnostics";
 
 /**
  * Playback Clock - Continuous Time Signal
@@ -427,10 +433,22 @@ export class PlaybackClock {
     // far from this._time is a stale pre-seek sample and must be rejected so it does
     // not clobber the user-commanded seek target.
     if (this._isSeeking) {
+      const seekElapsedMs =
+        this._seekStartedAtMs > 0
+          ? performance.now() - this._seekStartedAtMs
+          : 0;
       if (
         this._seekStartedAtMs > 0 &&
-        performance.now() - this._seekStartedAtMs > PlaybackClock.SEEK_TIMEOUT_MS
+        seekElapsedMs > PlaybackClock.SEEK_TIMEOUT_MS
       ) {
+        dlog.info("audio", "audio.playback_clock_seek_timeout", {
+          elapsedMs: seekElapsedMs,
+          pendingTargetMs: this._time * 1000,
+          sampledAudioPositionMs: clampedTime * 1000,
+          timeoutMs: PlaybackClock.SEEK_TIMEOUT_MS,
+          seekRevision: this._seekRevision,
+          state: this._state,
+        });
         this.completeSeek();
       } else if (Math.abs(clampedTime - this._time) > backwardTolerance) {
         return;
@@ -514,6 +532,22 @@ export class PlaybackClock {
    */
   resyncNativeClockPosition(time: number, speed: number = this._speed): void {
     if (!Number.isFinite(time) || this._speed < 0) return;
+    const previousTime = this._time;
+    const divergenceMs = (previousTime - time) * 1000;
+    dlog.info("audio", "audio.playback_clock_resync", {
+      requestedTimeMs: time * 1000,
+      previousTimeMs: previousTime * 1000,
+      divergenceMs,
+      speed,
+      state: this._state,
+      isSeeking: this._isSeeking,
+      backwardPollCount: this._consecutiveBackwardPollCount,
+      backwardToleranceMs: Math.max(50, 1000 / this._frameRate),
+      maxBackwardPollTolerance: PlaybackClock.MAX_BACKWARD_POLL_TOLERANCE,
+      maxBackwardDriftThresholdMs:
+        PlaybackClock.MAX_BACKWARD_DRIFT_THRESHOLD_SEC * 1000,
+      reason: "explicit-resync",
+    });
     this._consecutiveBackwardPollCount = 0;
     const validSpeed = Number.isFinite(speed)
       ? Math.max(0.1, Math.min(4, speed))
@@ -794,6 +828,11 @@ export class PlaybackClock {
    * from the new timestamp without forcing a pause.
    */
   seek(time: number, options?: { keepPlaying?: boolean } | boolean): void {
+    const intent = getActivePlaybackIntent() ?? makeDirectPlaybackIntent(time);
+    logPlaybackIntent("PlaybackClock.seek", {
+      ...intent,
+      target: time,
+    });
     const seekRevision = ++this._seekRevision;
     this._consecutiveBackwardPollCount = 0;
     resetPlayheadPaintTracking();

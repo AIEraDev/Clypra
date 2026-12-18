@@ -5,6 +5,8 @@
  * they do not participate in transport decisions.
  */
 
+import { dlog } from "@/lib/devLog";
+
 export interface RollingDriftSnapshot {
   n: number;
   avg: number;
@@ -102,6 +104,7 @@ export const audioExtrapolationError = new RollingDriftStats();
 let lastPlayheadPaintMs: number | null = null;
 let lastPollReceivedAtMs: number | null = null;
 let lastPollSampledAtNs: number | null = null;
+let lastClockDriftLogAtMs = -Infinity;
 let nextSeekHandle = 1;
 const pendingSeeks = new Map<number, number>();
 const MAX_PENDING_SEEKS = 50;
@@ -141,6 +144,19 @@ export function recordAudioPoll(
     return;
   const driftMs = uiPlayheadMs - audioPositionMs;
   uiPlayheadDrift.record(driftMs);
+
+  if (receivedAtMs - lastClockDriftLogAtMs >= 1_000) {
+    lastClockDriftLogAtMs = receivedAtMs;
+    dlog.info("audio", "audio.clock_drift.sample", {
+      audioPositionMs,
+      videoPositionMs: uiPlayheadMs,
+      driftMs,
+      driftSign: "positive_video_ahead_audio_behind",
+      driftDefinition: "videoPositionMs - audioPositionMs",
+      sampledAtNs: sampledAtNs ?? null,
+      pollRttMs: pollRttMs ?? null,
+    });
+  }
 
   // Extrapolation error is measured as poll jitter: the elapsed time between
   // successive polls on the JS side minus the elapsed time on the native side

@@ -107,6 +107,8 @@ pub fn decode_with_ffmpeg_next(
                         target_channels,
                         &mut all_samples,
                         skip_samples,
+                        &config.id,
+                        target_sample_rate,
                     )?;
                     if let Some(frame_start) = frame_start_ticks {
                         next_frame_start_ticks = Some(frame_start.saturating_add(
@@ -150,6 +152,8 @@ pub fn decode_with_ffmpeg_next(
                     target_channels,
                     &mut all_samples,
                     skip_samples,
+                    &config.id,
+                    target_sample_rate,
                 )?;
             }
         }
@@ -181,7 +185,14 @@ pub fn decode_with_ffmpeg_next(
         if flushed_frame.samples() == 0 {
             break;
         }
-        append_valid_samples(&flushed_frame, target_channels, &mut all_samples, 0)?;
+        append_valid_samples(
+            &flushed_frame,
+            target_channels,
+            &mut all_samples,
+            0,
+            &config.id,
+            target_sample_rate,
+        )?;
         if pending.is_none() {
             break;
         }
@@ -220,6 +231,8 @@ pub fn append_valid_samples(
     target_channels: u16,
     all_samples: &mut Vec<f32>,
     skip_samples_per_channel: usize,
+    asset_id: &str,
+    target_sample_rate: u32,
 ) -> Result<(), String> {
     let valid_samples_per_channel = resampled_frame.samples();
     if valid_samples_per_channel == 0 {
@@ -253,7 +266,13 @@ pub fn append_valid_samples(
         };
         all_samples.push(clean);
         if all_samples.len() * 4 > MAX_AUDIO_CLIP_BYTES {
-            crate::cold_start::record_audio_cap_truncation();
+            crate::cold_start::record_audio_cap_truncation(
+                asset_id,
+                "decoded PCM exceeded configured cap",
+                target_sample_rate,
+                target_channels,
+                MAX_AUDIO_CLIP_BYTES,
+            );
             return Err(format!(
                 "Decoded audio exceeds maximum {} MiB limit",
                 MAX_AUDIO_CLIP_BYTES / 1024 / 1024

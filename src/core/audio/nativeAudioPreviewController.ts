@@ -12,7 +12,8 @@ import {
   nativeSeekFromAudio,
   nativeTickFromAudio,
   pauseNativeAudio,
-  seekNativeAudio,
+  seekNativeAudio as invokeSeekNativeAudio,
+  type NativeAudioSeekTelemetry,
   setNativeAudioOutput,
   setNativeAudioSpeed,
   stopNativeAudio,
@@ -29,6 +30,26 @@ import {
 
 const FAST_START_AUDIO_WINDOW_SECONDS = 12;
 import { getActiveAudioClips } from "@/core/timeline/audioClips";
+
+async function seekNativeAudio(
+  positionTicks: number,
+  correlation?: { generation?: number; telemetry?: NativeAudioSeekTelemetry },
+): Promise<void> {
+  const currentIntent = getActiveSessionOrNull()
+    ?.transportAuthority?.getSeekController()
+    ?.getCurrent();
+  const existing = correlation?.telemetry;
+  return invokeSeekNativeAudio(positionTicks, {
+    generation: correlation?.generation,
+    telemetry: {
+      caller: existing?.caller ?? "NativeAudioPreviewController",
+      source: existing?.source ?? currentIntent?.source ?? "audio-controller",
+      intentId: existing?.intentId ?? currentIntent?.intentId ?? null,
+      reason: existing?.reason ?? "native-audio-controller-seek",
+      ...existing,
+    },
+  });
+}
 type TelemetryInteractionName = string;
 type TelemetryInteractionOutcome = "completed" | "superseded" | "failed";
 interface TelemetryInteraction {
@@ -45,6 +66,7 @@ import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator"
 import type { TransportAuthority } from "@/core/playback/TransportAuthority";
 import { dlog, dspan } from "@/lib/devLog";
 import { toast } from "@/lib/toast";
+import type { NativeAudioStatus } from "@/lib/platform/nativeCore";
 
 const NATIVE_PREVIEW_AUDIO_OPTIONS = { preserveTransportPitch: true } as const;
 
@@ -88,6 +110,16 @@ interface TimedInteraction {
   startedAt: number;
   telemetry: TelemetryInteraction;
 }
+
+type NativeAudioStatusLike = Pick<
+  NativeAudioStatus,
+  | "underrunCount"
+  | "streamErrorCount"
+  | "sampleRate"
+  | "channels"
+  | "sampleFormat"
+  | "playing"
+>;
 
 /**
  * A native clock position is only authoritative after the seek → play
@@ -138,6 +170,10 @@ export class NativeAudioPreviewController {
    * arrive after a newer one and rewind the sole PlaybackClock authority.
    */
   private nativeClockPollInFlight = false;
+  private lastAudioReliabilityLogAt = 0;
+  private lastLoggedUnderrunCount = 0;
+  private lastLoggedStreamErrorCount = 0;
+  private lastObservedAudioPositionTicks: number | null = null;
   /** Invalidates an in-flight observation when transport intent changes. */
   private nativeClockPollGeneration = 0;
   /**
@@ -180,6 +216,8 @@ export class NativeAudioPreviewController {
     nonSilentFrames: number;
     installedClipCount: number;
     playCommandUs?: number;
+    firstSampleSpan: ReturnType<typeof dspan>;
+    firstCallbackSpan: ReturnType<typeof dspan>;
   } | null = null;
   /**
    * Guards against an infinite restart loop after a silent-timeout.
@@ -617,10 +655,21 @@ export class NativeAudioPreviewController {
     }
 
     try {
-      const initialSnapshot = await this.syncSourceWithOptionalFastStart(
-        this.source,
-        this.clock.time,
-      );
+      const prewarmSpan = dspan("audio", "audio.prewarm_pcm_decode", {
+        transportEpoch: this.currentTransportEpoch(),
+        targetTimeTicks: Math.max(0, Math.round(this.clock.time * 1_000_000)),
+      });
+      let initialSnapshot: NativeAudioTimelineSnapshot;
+      try {
+        initialSnapshot = await this.syncSourceWithOptionalFastStart(
+          this.source,
+          this.clock.time,
+        );
+        prewarmSpan.end({ ok: true });
+      } catch (error) {
+        prewarmSpan.end({ ok: false });
+        throw error;
+      }
       // If no audio clips exist on this project, CPAL will run silently and
       // never supply a native clock position. Signal this to the clock so
       // nativeAudioClockReady (which gates the video playback demand path)
@@ -704,7 +753,12 @@ export class NativeAudioPreviewController {
           this.currentTransportEpoch(),
           livePosition,
         );
+        const streamStartSpan = dspan("audio", "audio.stream_start", {
+          transportEpoch: this.currentTransportEpoch(),
+          targetTimeTicks: secondsToTicks(livePosition),
+        });
         const nativeState = await nativePlayFromAudio();
+        streamStartSpan.end({ ok: true });
         if (this.startupProbe)
           this.startupProbe.playCommandUs = elapsedUs(playStartedAt);
         this.adoptNativePosition(nativeState.audioPositionTicks);
@@ -879,7 +933,12 @@ export class NativeAudioPreviewController {
           }
           const transportStartedAt = performance.now();
           this.beginNativeClockStartupHandoff(transportEpoch, handoffTime);
+          const streamStartSpan = dspan("audio", "audio.stream_start", {
+            transportEpoch,
+            targetTimeTicks: secondsToTicks(handoffTime),
+          });
           const nativeState = await nativePlayFromAudio();
+          streamStartSpan.end({ ok: true });
           interaction.telemetry.audioTransportUs =
             elapsedUs(transportStartedAt);
           if (this.startupProbe) {
@@ -1023,8 +1082,21 @@ export class NativeAudioPreviewController {
           // Collapse rapid scrub updates and use the latest playhead.
           const targetTime = this.clock.time;
           const seekStartedAt = performance.now();
+          const audioClockBeforeTicks = this.lastObservedAudioPositionTicks;
+          const videoClockBeforeMs = targetTime * 1000;
           await seekNativeAudio(secondsToTicks(targetTime), {
             generation: currentSeek?.generation,
+            telemetry: {
+              intentId: currentSeek?.intentId ?? null,
+              source: currentSeek?.source,
+              reason: currentSeek?.isSettling ? "settle" : "clock-seek",
+              audioClockBeforeTicks,
+              videoClockBeforeMs,
+              after: () => ({
+                audioClockAfterTicks: this.lastObservedAudioPositionTicks,
+                videoClockAfterMs: this.clock.time * 1000,
+              }),
+            },
           });
           const audioSeekUs = elapsedUs(seekStartedAt);
           if (
@@ -1072,6 +1144,7 @@ export class NativeAudioPreviewController {
 
   private adoptNativePosition(positionTicks: number): void {
     if (!Number.isFinite(positionTicks)) return;
+    this.lastObservedAudioPositionTicks = positionTicks;
     const durationTicks = secondsToTicks(this.source.duration);
     if (
       this.clock.time < 0.5 &&
@@ -1145,6 +1218,18 @@ export class NativeAudioPreviewController {
         "audioPositionTicks" in nativeState
           ? nativeState.audioPositionTicks
           : 0;
+      if (isNativeAudioStatusLike(nativeState)) {
+        this.emitAudioReliabilitySample(nativeState);
+      } else if (performance.now() - this.lastAudioReliabilityLogAt >= 1_000) {
+        try {
+          const audioStatus = await getNativeAudioStatus();
+          if (this.active && !this.disposed) {
+            this.emitAudioReliabilitySample(audioStatus);
+          }
+        } catch {
+          // Reliability diagnostics must never affect the transport poll.
+        }
+      }
       const durationTicks = secondsToTicks(this.source.duration);
       const isStaleTerminalSample =
         this.clock.time < 0.5 &&
@@ -1308,6 +1393,33 @@ export class NativeAudioPreviewController {
     this.nativeClockPollGeneration += 1;
   }
 
+  private emitAudioReliabilitySample(
+    nativeState: NativeAudioStatusLike,
+  ): void {
+    const now = performance.now();
+    if (now - this.lastAudioReliabilityLogAt < 1_000) return;
+    this.lastAudioReliabilityLogAt = now;
+
+    const underrunTotal = nativeState.underrunCount;
+    const streamErrorTotal = nativeState.streamErrorCount;
+    dlog.info("audio", "audio.cpal_underrun", {
+      transportEpoch: this.currentTransportEpoch(),
+      underrunDelta: Math.max(0, underrunTotal - this.lastLoggedUnderrunCount),
+      underrunTotal,
+      streamErrorDelta: Math.max(
+        0,
+        streamErrorTotal - this.lastLoggedStreamErrorCount,
+      ),
+      streamErrorTotal,
+      sampleRate: nativeState.sampleRate,
+      channels: nativeState.channels,
+      sampleFormat: nativeState.sampleFormat,
+      playing: nativeState.playing,
+    });
+    this.lastLoggedUnderrunCount = underrunTotal;
+    this.lastLoggedStreamErrorCount = streamErrorTotal;
+  }
+
   private async beginStartupProbe(): Promise<void> {
     // A second Play before the first resolves replaces the old probe: only
     // the current transport intent should be judged for first-use reliability.
@@ -1320,6 +1432,16 @@ export class NativeAudioPreviewController {
         callbackCount: diagnostics.status.callbackCount,
         nonSilentFrames: diagnostics.status.nonSilentFrames,
         installedClipCount: diagnostics.installedClips.length,
+        firstSampleSpan: dspan("audio", "audio.play_to_first_sample", {
+          transportEpoch: this.currentTransportEpoch(),
+          targetTimeTicks: Math.max(0, Math.round(this.clock.time * 1_000_000)),
+          sampleRate: diagnostics.status.sampleRate,
+          channels: diagnostics.status.channels,
+        }),
+        firstCallbackSpan: dspan("audio", "audio.first_callback_real_pcm", {
+          transportEpoch: this.currentTransportEpoch(),
+          targetTimeTicks: Math.max(0, Math.round(this.clock.time * 1_000_000)),
+        }),
       };
       // Silence is expected when a project has no installed audio.
       const hasAudibleClips =
@@ -1340,7 +1462,13 @@ export class NativeAudioPreviewController {
             "no-native-audio-clips-installed",
           );
         } else {
-          this.startupProbe = null;
+          this.finishStartupProbe(
+            "no-audible-source",
+            diagnostics,
+            0,
+            0,
+            "no-audible-source",
+          );
         }
       }
     } catch {
@@ -1361,7 +1489,13 @@ export class NativeAudioPreviewController {
         this.source.duration,
       ).length > 0;
     if (!hasAudibleClips || probe.installedClipCount === 0) {
-      this.startupProbe = null;
+      this.finishStartupProbe(
+        "no-audible-source",
+        undefined,
+        0,
+        0,
+        "no-audible-source",
+      );
       return;
     }
     try {
@@ -1396,7 +1530,13 @@ export class NativeAudioPreviewController {
           );
         } else if (elapsedUs(probe.startedAt) >= 1_500_000) {
           // No clips in window and probe period elapsed; close probe quietly.
-          this.startupProbe = null;
+          this.finishStartupProbe(
+            "no-audible-source",
+            diagnostics,
+            callbackCountDelta,
+            nonSilentFramesDelta,
+            "no-audible-source",
+          );
         }
         return;
       }
@@ -1475,7 +1615,12 @@ export class NativeAudioPreviewController {
   }
 
   private finishStartupProbe(
-    outcome: "audible" | "silent-timeout" | "failed" | "superseded",
+    outcome:
+      | "audible"
+      | "silent-timeout"
+      | "failed"
+      | "superseded"
+      | "no-audible-source",
     _diagnostics?: Awaited<ReturnType<typeof getNativeAudioDiagnostics>>,
     _callbackCountDelta = 0,
     _nonSilentFramesDelta = 0,
@@ -1484,6 +1629,22 @@ export class NativeAudioPreviewController {
     const probe = this.startupProbe;
     if (!probe) return;
     this.startupProbe = null;
+    probe.firstSampleSpan.end({
+      outcome,
+      ok: outcome === "audible",
+      callbackCount: _callbackCountDelta,
+      nonSilentFrames: _nonSilentFramesDelta,
+      reason: _failureReason ?? null,
+      audioPositionTicks: _diagnostics?.status.audioPositionTicks ?? null,
+    });
+    probe.firstCallbackSpan.end({
+      outcome,
+      ok: outcome === "audible",
+      callbackCount: _callbackCountDelta,
+      nonSilentFrames: _nonSilentFramesDelta,
+      reason: _failureReason ?? null,
+      audioPositionTicks: _diagnostics?.status.audioPositionTicks ?? null,
+    });
     if (outcome === "failed" || outcome === "silent-timeout") {
       if (!this.clock.hasNativeClockPosition) {
         this.clock.markNativeAudioUnavailable();
@@ -1524,6 +1685,19 @@ export class NativeAudioPreviewController {
 
 function secondsToTicks(seconds: number): number {
   return Math.max(0, Math.round(seconds * 1_000_000));
+}
+
+function isNativeAudioStatusLike(value: unknown): value is NativeAudioStatusLike {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.underrunCount === "number" &&
+    typeof record.streamErrorCount === "number" &&
+    (typeof record.sampleRate === "number" || record.sampleRate === null) &&
+    (typeof record.channels === "number" || record.channels === null) &&
+    (typeof record.sampleFormat === "string" || record.sampleFormat === null) &&
+    typeof record.playing === "boolean"
+  );
 }
 
 function elapsedUs(startedAt: number): number {

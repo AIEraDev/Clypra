@@ -223,8 +223,10 @@ export const SourceNativeVideoPreview = React.forwardRef<
   ): Promise<void> => {
     if (!asset.path || safeDuration <= 0 || audioSyncInFlightRef.current) {
       if (forceSeekAudio) {
+        const videoClockBeforeMs = targetTime * 1000;
         await seekNativeAudio(
           Math.max(0, Math.round(targetTime * NATIVE_AUDIO_TIME_SCALE)),
+          { telemetry: { caller: "SourceNativeVideoPreview.ensureAudioWindow", source: "source-audio-window", videoClockBeforeMs, after: () => ({ videoClockAfterMs: clockRef.current?.time ? clockRef.current.time * 1000 : videoClockBeforeMs }) } },
         ).catch(() => undefined);
       }
       return;
@@ -238,8 +240,10 @@ export const SourceNativeVideoPreview = React.forwardRef<
       )
     ) {
       if (forceSeekAudio) {
+        const videoClockBeforeMs = targetTime * 1000;
         await seekNativeAudio(
           Math.max(0, Math.round(targetTime * NATIVE_AUDIO_TIME_SCALE)),
+          { telemetry: { caller: "SourceNativeVideoPreview.ensureAudioWindow", source: "source-audio-window", videoClockBeforeMs, after: () => ({ videoClockAfterMs: clockRef.current?.time ? clockRef.current.time * 1000 : videoClockBeforeMs }) } },
         ).catch(() => undefined);
       }
       return;
@@ -262,8 +266,10 @@ export const SourceNativeVideoPreview = React.forwardRef<
       const seekTarget =
         clock && clock.state === "playing" ? clock.time : targetTime;
       if (forceSeekAudio || (clock && clock.state === "playing")) {
+        const videoClockBeforeMs = seekTarget * 1000;
         await seekNativeAudio(
           Math.max(0, Math.round(seekTarget * NATIVE_AUDIO_TIME_SCALE)),
+          { telemetry: { caller: "SourceNativeVideoPreview.ensureAudioWindow", source: "source-audio-window", videoClockBeforeMs, after: () => ({ videoClockAfterMs: clockRef.current?.time ? clockRef.current.time * 1000 : videoClockBeforeMs }) } },
         ).catch(() => undefined);
       }
       span.end({ ok: true });
@@ -541,6 +547,7 @@ export const SourceNativeVideoPreview = React.forwardRef<
         .then(() =>
           seekNativeAudio(
             Math.max(0, Math.round(pauseTime * NATIVE_AUDIO_TIME_SCALE)),
+            { telemetry: { caller: "SourceNativeVideoPreview.pause", source: "source-preview" } },
           ),
         )
         .catch(() => undefined);
