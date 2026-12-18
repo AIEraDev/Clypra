@@ -1,4 +1,5 @@
 import { Layout, Sparkles, Sliders, Zap } from "lucide-react";
+import type { ComponentType } from "react";
 import { MusicIcon, LayersIcon } from "@/components/ui/icons";
 import { useI18n } from "@/i18n";
 import type {
@@ -12,7 +13,7 @@ import { TEXT_TABS } from "../data";
 interface PropertyPanelCollapsedProps {
   onToggleCollapse?: () => void;
   typeInfo: { color: string; label: string };
-  TypeIcon: React.FC<{ className?: string }>;
+  TypeIcon: ComponentType<{ className?: string }>;
   clipName: string;
   isTextClip: boolean;
   isVisualClip: boolean;
