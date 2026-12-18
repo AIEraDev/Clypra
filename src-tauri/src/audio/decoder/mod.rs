@@ -93,7 +93,13 @@ fn decode_audio_clip_sync(
                 "truncated by {} ms (requested {} ms, decoded {} ms)",
                 shortfall_ms, req_ms, got_ms
             );
-            crate::cold_start::record_audio_cli_fallback(&reason);
+            crate::cold_start::record_audio_cli_fallback(
+                &config.id,
+                &reason,
+                target_sample_rate,
+                target_channels,
+                MAX_AUDIO_CLIP_BYTES,
+            );
 
             match decode_with_ffmpeg_cli(path, &config, target_sample_rate, target_channels) {
                 Ok(recovered) => {
@@ -116,7 +122,13 @@ fn decode_audio_clip_sync(
 
             // Severe failure in in-process decode (corrupt container, unsupported codec profile)
             // Attempt CLI recovery
-            crate::cold_start::record_audio_cli_fallback(&err);
+            crate::cold_start::record_audio_cli_fallback(
+                &config.id,
+                &err,
+                target_sample_rate,
+                target_channels,
+                MAX_AUDIO_CLIP_BYTES,
+            );
             match decode_with_ffmpeg_cli(path, &config, target_sample_rate, target_channels) {
                 Ok(recovered) => {
                     crate::cold_start::add_audio_pcm_bytes((recovered.samples.len() * 4) as u64);

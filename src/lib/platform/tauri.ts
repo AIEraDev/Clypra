@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AudioFadeCurve, DensityLevel, ThumbnailTile } from "../../types";
 import type { ColdStartReport } from "./nativeCore";
 import { toNativePath } from "./pathConversion";
-import { dspan } from "@/lib/devLog";
+import { dlog, dspan } from "@/lib/devLog";
 import type {
   NativeFrameRequest,
   NativeFrameServiceStats,
@@ -1642,16 +1642,88 @@ export async function setNativeAudioOutput(
   await invoke("set_native_audio_output", { volume, muted });
 }
 
+export interface NativeAudioSeekTelemetry {
+  intentId?: string | null;
+  reason?: string | null;
+  caller?: string;
+  source?: string;
+  audioClockBeforeTicks?: number | null;
+  videoClockBeforeMs?: number | null;
+  audioClockAfterTicks?: number | null;
+  videoClockAfterMs?: number | null;
+  reconcileThresholdMs?: number | null;
+  after?: () => Pick<
+    NativeAudioSeekTelemetry,
+    "audioClockAfterTicks" | "videoClockAfterMs"
+  >;
+}
+
+let nativeAudioSeekInFlight = 0;
+let nativeAudioSeekSequence = 0;
+
 export async function seekNativeAudio(
   positionTicks: number,
-  correlation?: { generation?: number },
+  correlation?: { generation?: number; telemetry?: NativeAudioSeekTelemetry },
 ): Promise<void> {
   if (!isTauriRuntime())
     throw new Error("seekNativeAudio requires the Tauri runtime");
-  await invoke("seek_native_audio", {
-    positionTicks,
-    generation: correlation?.generation,
+  const telemetry = correlation?.telemetry;
+  const seekId = ++nativeAudioSeekSequence;
+  const inFlightBefore = nativeAudioSeekInFlight;
+  nativeAudioSeekInFlight += 1;
+  dlog.info("audio", "audio.seek_in_flight", {
+    seekId,
+    inFlightBefore,
+    inFlightAfterStart: nativeAudioSeekInFlight,
+    overlapped: inFlightBefore > 0,
+    targetTimeTicks: positionTicks,
+    intentId: telemetry?.intentId ?? null,
+    reason: telemetry?.reason ?? "native-clock-seek",
+    caller: telemetry?.caller ?? "seekNativeAudio",
+    source: telemetry?.source ?? "unattributed",
   });
+  const span = dspan("audio", "audio.flush_on_seek", {
+    targetTimeTicks: positionTicks,
+    generation: correlation?.generation ?? null,
+    bufferedFramesBefore: null,
+    discardedFrames: null,
+    bufferedFramesAfter: null,
+    reason: telemetry?.reason ?? "native-clock-seek",
+    intentId: telemetry?.intentId ?? null,
+    seekId,
+    caller: telemetry?.caller ?? "seekNativeAudio",
+    source: telemetry?.source ?? "unattributed",
+    seekInFlightBefore: inFlightBefore,
+    seekOverlapped: inFlightBefore > 0,
+    audioClockBeforeTicks: telemetry?.audioClockBeforeTicks ?? null,
+    videoClockBeforeMs: telemetry?.videoClockBeforeMs ?? null,
+    audioClockAfterTicks: telemetry?.audioClockAfterTicks ?? null,
+    videoClockAfterMs: telemetry?.videoClockAfterMs ?? null,
+    reconcileThresholdMs: telemetry?.reconcileThresholdMs ?? null,
+    clockSnapshotMissing: [
+      telemetry?.audioClockBeforeTicks == null ? "audioClockBeforeTicks" : null,
+      telemetry?.videoClockBeforeMs == null ? "videoClockBeforeMs" : null,
+      telemetry?.audioClockAfterTicks == null ? "audioClockAfterTicks" : null,
+      telemetry?.videoClockAfterMs == null ? "videoClockAfterMs" : null,
+      telemetry?.reconcileThresholdMs == null ? "reconcileThresholdMs" : null,
+    ].filter((field): field is string => field !== null),
+  });
+  try {
+    await invoke("seek_native_audio", {
+      positionTicks,
+      generation: correlation?.generation,
+    });
+    nativeAudioSeekInFlight -= 1;
+    span.end({
+      ok: true,
+      seekInFlightAfter: nativeAudioSeekInFlight,
+      ...(telemetry?.after?.() ?? {}),
+    });
+  } catch (error) {
+    nativeAudioSeekInFlight -= 1;
+    span.end({ ok: false, seekInFlightAfter: nativeAudioSeekInFlight });
+    throw error;
+  }
 }
 
 export async function loadNativeAudioClip(options: {

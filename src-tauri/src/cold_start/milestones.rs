@@ -303,15 +303,81 @@ pub fn add_audio_pcm_bytes(bytes: u64) {
     AUDIO_PCM_BYTES.fetch_add(bytes, Ordering::Relaxed);
 }
 
-pub fn record_audio_cap_truncation() {
+pub fn record_audio_cap_truncation(
+    asset_id: &str,
+    reason: &str,
+    sample_rate: u32,
+    channels: u16,
+    pcm_cap_bytes: usize,
+) {
     AUDIO_CAP_TRUNCATIONS.fetch_add(1, Ordering::Relaxed);
+    record_audio_decode_event(
+        "audio.cap_truncation",
+        asset_id,
+        reason,
+        sample_rate,
+        channels,
+        pcm_cap_bytes,
+    );
 }
 
-pub fn record_audio_cli_fallback(reason: impl Into<String>) {
+pub fn record_audio_cli_fallback(
+    asset_id: &str,
+    reason: &str,
+    sample_rate: u32,
+    channels: u16,
+    pcm_cap_bytes: usize,
+) {
     AUDIO_CLI_FALLBACKS.fetch_add(1, Ordering::Relaxed);
     if let Ok(mut reasons) = AUDIO_FALLBACK_REASONS.lock() {
-        reasons.push(reason.into());
+        reasons.push(reason.to_string());
     }
+    record_audio_decode_event(
+        "audio.cli_fallback",
+        asset_id,
+        reason,
+        sample_rate,
+        channels,
+        pcm_cap_bytes,
+    );
+}
+
+fn record_audio_decode_event(
+    event_name: &'static str,
+    asset_id: &str,
+    reason: &str,
+    sample_rate: u32,
+    channels: u16,
+    pcm_cap_bytes: usize,
+) {
+    let bytes_per_sample = std::mem::size_of::<f32>() as u64;
+    let frames_allowed = if sample_rate > 0 && channels > 0 {
+        (pcm_cap_bytes as u64)
+            .saturating_div(bytes_per_sample.saturating_mul(u64::from(channels)))
+    } else {
+        0
+    };
+    let allowed_duration_ms = if sample_rate > 0 {
+        frames_allowed.saturating_mul(1_000) / u64::from(sample_rate)
+    } else {
+        0
+    };
+
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+        event_name,
+        serde_json::json!({
+            "assetId": asset_id,
+            "reason": reason,
+            "pcmCapBytes": pcm_cap_bytes,
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "sampleFormat": "f32",
+            "bytesPerSample": bytes_per_sample,
+            "allowedDurationMs": allowed_duration_ms,
+        }),
+    );
 }
 
 pub(crate) fn collect_launch_milestones(pre_main_ms: Option<u64>) -> LaunchMilestones {

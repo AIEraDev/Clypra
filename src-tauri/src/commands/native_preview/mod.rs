@@ -3042,20 +3042,48 @@ async fn decode_native_video_layers(
         } else {
             ""
         };
-        let actor = crate::filmstrip_engine::stream_actor::get_preview_decoder_actor_for_stream(
-            &layer.video_path,
-            stream_id,
-        )
-        .await
-        .map_err(crate::filmstrip_engine::stream_actor::StreamDecodeError::Actor)?;
-        let actor_frame = if request.mode.as_deref() == Some("playback") {
-            actor
-                .decode_playback_frame(layer.time_secs, decode_options, generation)
-                .await?
-        } else {
-            actor
-                .decode_frame(layer.time_secs, decode_options, is_prefetch, generation)
-                .await?
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "rust.decode_native_video_layers.actor_get.start",
+            target_ms = (layer.time_secs * 1000.0) as u64
+        );
+        let actor = {
+            let _actor_span = crate::dspan!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                0,
+                "rust.decode_native_video_layers.actor_get"
+            );
+            crate::filmstrip_engine::stream_actor::get_preview_decoder_actor_for_stream(
+                &layer.video_path,
+                stream_id,
+            )
+            .await
+            .map_err(crate::filmstrip_engine::stream_actor::StreamDecodeError::Actor)?
+        };
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "rust.decode_native_video_layers.actor_decode.start",
+            target_ms = (layer.time_secs * 1000.0) as u64
+        );
+        let actor_frame = {
+            let _dec_span = crate::dspan!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Decode,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                0,
+                "rust.decode_native_video_layers.actor_decode"
+            );
+            if request.mode.as_deref() == Some("playback") {
+                actor
+                    .decode_playback_frame(layer.time_secs, decode_options, generation)
+                    .await?
+            } else {
+                actor
+                    .decode_frame(layer.time_secs, decode_options, is_prefetch, generation)
+                    .await?
+            }
         };
         let decode_us = actor_frame.decode_us;
         let mutex_wait_us = actor_frame.decoder_mutex_wait_us;
@@ -6061,13 +6089,48 @@ pub async fn render_native_frame(
     devlog_flow: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
     let started = Instant::now();
-    let _ = devlog_flow;
+    let flow = devlog_flow.unwrap_or(0);
     let _devlog_span = crate::dspan!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
         crate::diagnostics::dev_log_categories::DevLogLevel::Info,
-        devlog_flow.unwrap_or(0),
+        flow,
         "rust.render_native_frame"
     );
+    let frame_idx = request.frame_time.frame_index;
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "rust.render_native_frame.start",
+        frame = frame_idx
+    );
+    let heartbeat_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let heartbeat_done_bg = heartbeat_done.clone();
+    let _heartbeat_guard = {
+        struct HeartbeatGuard(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for HeartbeatGuard {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        std::thread::spawn(move || {
+            let mut tick = 0u64;
+            while !heartbeat_done_bg.load(Ordering::Acquire) {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if heartbeat_done_bg.load(Ordering::Acquire) {
+                    break;
+                }
+                tick += 1;
+                crate::dlog!(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "rust.render_native_frame.heartbeat",
+                    frame = frame_idx,
+                    elapsed_s = tick
+                );
+            }
+        });
+        HeartbeatGuard(heartbeat_done)
+    };
     log::debug!(
         "[preview-diag][rust] render_native_frame called: frame={} mode={:?} quality={:?}",
         request.frame_time.frame_index,
@@ -6103,7 +6166,21 @@ pub async fn render_native_frame(
     }
     if request.compare_wipe_x.is_none() {
     if let Some(cache) = app.try_state::<tokio::sync::Mutex<NativeFrameService>>() {
-        let mut cache = cache.lock().await;
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "rust.render_native_frame.lock_wait.start",
+            frame = frame_idx
+        );
+        let mut cache = {
+            let _lock_span = crate::dspan!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                flow,
+                "rust.render_native_frame.lock_wait"
+            );
+            cache.lock().await
+        };
 
         // --- Commit D: UNCH short-circuit ---
         // Before looking up the LRU cache, check whether this playback frame is
@@ -6305,7 +6382,19 @@ pub async fn render_native_frame(
         legacy_request.text_layers.len(),
         legacy_request.clear_color,
     );
-    let (rgba, stage_timings) =
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "rust.render_native_frame.decode_compose_readback.start",
+        frame = frame_idx
+    );
+    let (rgba, stage_timings) = {
+        let _dcr_span = crate::dspan!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            flow,
+            "rust.render_native_frame.decode_compose_readback"
+        );
         match render_native_video_project_frame_bytes_timed(app.clone(), legacy_request).await {
             Ok(res) => {
                 log::debug!(
@@ -6321,7 +6410,8 @@ pub async fn render_native_frame(
                 );
                 return Err(e);
             }
-        };
+        }
+    };
     if request.mode.as_deref() != Some("frameStep") {
         if let Some(generation) = request.generation {
             if let Some(queue) = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()

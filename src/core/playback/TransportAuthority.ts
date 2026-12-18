@@ -1,5 +1,10 @@
 import type { PlaybackContext, PlaybackContextType, PlaybackContextStateSnapshot } from "./PlaybackContext";
-import { SeekController, type SeekIntentInput } from "./seekController";
+import {
+  SeekController,
+  type SeekIntent,
+  type SeekIntentInput,
+} from "./seekController";
+import { logPlaybackIntent, withPlaybackIntent } from "./intentDiagnostics";
 import { recordSeekRequested } from "@/lib/playback/syncMetrics";
 import type { PlaybackState } from "./PlaybackClock";
 
@@ -45,6 +50,18 @@ export class TransportAuthority {
    */
   private _scrubPauseDepth: number = 0;
   private _pendingSeekSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private dispatchSeek(time: number, intent: SeekIntent): void {
+    if (!this.activeContext) return;
+    const metadata = {
+      intentId: intent.intentId,
+      source: intent.source,
+      reason: intent.isSettling ? "settle" : `${intent.mode}-request`,
+      target: time,
+    };
+    logPlaybackIntent("TransportAuthority", metadata);
+    withPlaybackIntent(metadata, () => this.activeContext?.seek(time));
+  }
 
   private clearPendingSeekSettle(): void {
     if (this._pendingSeekSettleTimer !== null) {
@@ -140,8 +157,8 @@ export class TransportAuthority {
     }
     const duration = this.getDuration();
     if (duration > 0 && this.getTime() >= duration) {
-      this.seekController.request({ time: 0, mode: "playback" });
-      this.activeContext?.seek(0);
+      const intent = this.seekController.request({ time: 0, mode: "playback" });
+      this.dispatchSeek(0, intent);
     }
     this._advanceTransportEpoch("play");
     this.issueTransportIntent("playback");
@@ -163,8 +180,8 @@ export class TransportAuthority {
       const duration = this.getDuration();
       const isAtEnd = duration > 0 && this.getTime() >= duration;
       if (isAtEnd) {
-        this.seekController.request({ time: 0, mode: "playback" });
-        this.activeContext?.seek(0);
+        const intent = this.seekController.request({ time: 0, mode: "playback" });
+        this.dispatchSeek(0, intent);
       }
       this._advanceTransportEpoch("play");
       this.issueTransportIntent("playback");
@@ -207,7 +224,7 @@ export class TransportAuthority {
 
     if (useTwoPhaseInstantSeek) {
       // Phase 1: Immediate coarse keyframe preview (<30ms) so seeking feels instant.
-      this.seekController.request({
+      const coarseIntent = this.seekController.request({
         time,
         ...intent,
         mode: "seek",
@@ -216,7 +233,7 @@ export class TransportAuthority {
         isSettling: false,
         allowKeyframeApprox: true,
       });
-      this.activeContext?.seek(time);
+      this.dispatchSeek(time, coarseIntent);
 
       // Phase 2: Refine to exact full-resolution frame once the seek settles.
       this._pendingSeekSettleTimer = setTimeout(() => {
@@ -224,7 +241,7 @@ export class TransportAuthority {
         if (this._transportEpoch !== epoch || this.getState() === "playing") {
           return;
         }
-        this.seekController.request({
+        const settleIntent = this.seekController.request({
           time,
           ...intent,
           mode: "seek",
@@ -233,18 +250,18 @@ export class TransportAuthority {
           isSettling: true,
           allowKeyframeApprox: false,
         });
-        this.activeContext?.seek(time);
+        this.dispatchSeek(time, settleIntent);
       }, 150);
       return;
     }
 
-    this.seekController.request({
+    const intentRecord = this.seekController.request({
       time,
       ...intent,
       mode: effectiveMode,
       ...(keepPlaying && intent.allowKeyframeApprox === undefined ? { allowKeyframeApprox: true } : {}),
     });
-    this.activeContext?.seek(time);
+    this.dispatchSeek(time, intentRecord);
   }
 
   beginScrub(time: number, source: string = "playhead"): void {
@@ -256,18 +273,18 @@ export class TransportAuthority {
       }
       this._scrubPauseDepth++;
     }
-    this.seekController.beginScrub({ time, source });
-    this.activeContext?.seek(time);
+    const intent = this.seekController.beginScrub({ time, source });
+    this.dispatchSeek(time, intent);
   }
 
   updateScrub(time: number, velocityPxPerSecond?: number): void {
-    this.seekController.updateScrub({ time, velocityPxPerSecond });
-    this.activeContext?.seek(time);
+    const intent = this.seekController.updateScrub({ time, velocityPxPerSecond });
+    this.dispatchSeek(time, intent);
   }
 
   endScrub(time: number): void {
-    this.seekController.endScrub({ time });
-    this.activeContext?.seek(time);
+    const intent = this.seekController.endScrub({ time });
+    this.dispatchSeek(time, intent);
     if (this._scrubPauseDepth > 0) {
       this._scrubPauseDepth--;
     }

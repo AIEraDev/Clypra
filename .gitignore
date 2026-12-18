@@ -14,6 +14,7 @@ src-tauri/ffmpeg-static/
 # Logs and temp files
 *.log
 *.tmp
+dev_logs/
 src-tauri/temp/
 
 # Scratch/experimental files
@@ -54,4 +55,6 @@ scripts/benchmarks/results/*
 
 # Verification and test results
 test-results/
-reports/
+reports/*
+!reports/
+!reports/*.md

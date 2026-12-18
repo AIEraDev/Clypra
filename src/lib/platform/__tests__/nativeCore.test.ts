@@ -71,6 +71,8 @@ describe("native core contracts", () => {
       "callbackTimeUs",
       "callbackMaxTimeUs",
       "callbackOverBudgetCount",
+      "underrunCount",
+      "streamErrorCount",
       "seekCount",
       "seekLatencyTotalUs",
       "clockFreshnessUs",

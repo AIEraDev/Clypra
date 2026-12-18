@@ -1,3 +1,5 @@
+import { logPlaybackIntent } from "./intentDiagnostics";
+
 export type SeekMode = "playback" | "scrub" | "seek" | "frameStep";
 export type SeekQuality = "full" | "half" | "quarter" | "proxy";
 export type SeekSource =
@@ -22,6 +24,7 @@ export interface SeekIntentInput {
 }
 
 export interface SeekIntent extends SeekIntentInput {
+  intentId: string;
   generation: number;
   requestId: string;
   issuedAtMs: number;
@@ -95,6 +98,7 @@ export class SeekController {
 
     const intent: SeekIntent = {
       ...input,
+      intentId: `seek-${this.generation + 1}`,
       generation: ++this.generation,
       requestId: `seek-${this.generation}`,
       issuedAtMs: performance.now(),
@@ -107,6 +111,12 @@ export class SeekController {
       scrubSpanId: input.scrubSpanId ?? (this.activeScrubSpanId || undefined),
     };
     this.currentIntent = intent;
+    logPlaybackIntent("SeekController.request", {
+      intentId: intent.intentId,
+      source: intent.source,
+      reason: intent.isSettling ? "settle" : `${intent.mode}-request`,
+      target: intent.time,
+    });
     this.listeners.forEach((listener) => listener(intent));
 
     // Two-Stage Coarse-to-Fine Pipeline:
