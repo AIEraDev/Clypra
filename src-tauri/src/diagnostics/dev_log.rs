@@ -327,12 +327,23 @@ pub fn ensure_started() -> Result<(), String> {
         .ok()
         .as_deref()
         == Some("1");
+    let git_sha = std::env::var("CLYPRA_GIT_SHA")
+        .ok()
+        .or_else(|| option_env!("CLYPRA_GIT_COMMIT").map(String::from))
+        .unwrap_or_else(|| "unknown".to_string());
+    let git_branch = std::env::var("CLYPRA_GIT_BRANCH").ok();
+    let git_dirty = std::env::var("CLYPRA_GIT_DIRTY")
+        .ok()
+        .map(|value| value == "true")
+        .unwrap_or(option_env!("CLYPRA_GIT_DIRTY") == Some("true"));
     let header = serde_json::json!({
         "schemaVersion": DEVLOG_SCHEMA_VERSION,
         "type": "header",
         "t": now_ns(),
-        "commit": option_env!("CLYPRA_GIT_COMMIT").unwrap_or("unknown"),
-        "dirty": option_env!("CLYPRA_GIT_DIRTY") == Some("true"),
+        "commit": git_sha.clone(),
+        "gitSha": git_sha,
+        "branch": git_branch,
+        "dirty": git_dirty,
         "mediaHash": std::env::var("CLYPRA_MEDIA_HASH").ok(),
         "projectHash": std::env::var("CLYPRA_PROJECT_HASH").ok(),
         "scenarioHash": std::env::var("CLYPRA_SCENARIO_HASH").ok(),

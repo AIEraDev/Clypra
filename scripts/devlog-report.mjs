@@ -2,9 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const input = process.argv[2];
+const args = process.argv.slice(2);
+const input = args.find((arg) => !arg.startsWith("--"));
+const outputIndex = args.indexOf("--output");
+const output = outputIndex >= 0 ? args[outputIndex + 1] : null;
 if (!input) {
-  console.error("Usage: node scripts/devlog-report.mjs <events.jsonl>");
+  console.error("Usage: node scripts/devlog-report.mjs <events.jsonl> [--output report.md]");
   process.exit(2);
 }
 
@@ -14,6 +17,7 @@ const records = fs
   .filter(Boolean)
   .map((line) => JSON.parse(line));
 
+const header = records.find((record) => record.type === "header") ?? {};
 const seeks = records
   .filter((record) => record.msg === "audio.flush_on_seek")
   .sort((a, b) => a.t - b.t);
@@ -34,4 +38,25 @@ for (const record of seeks) {
   groups.set(key, group);
 }
 
-console.table([...groups.values()]);
+const lines = [
+  `# Devlog report: ${path.basename(path.dirname(path.resolve(input)))}`,
+  "",
+  `- Commit: ${header.gitSha ?? header.commit ?? "unknown"}`,
+  `- Branch: ${header.branch ?? "unknown"}`,
+  `- Dirty: ${header.dirty ?? "unknown"}`,
+  `- Seek spans: ${seeks.length}`,
+  "",
+  "| intentId | source | reason | count | targets |",
+  "|---|---|---|---:|---|",
+  ...[...groups.values()].map((group) =>
+    `| ${group.intentId} | ${group.source} | ${group.reason} | ${group.count} | ${group.targets.join(", ")} |`,
+  ),
+  "",
+];
+const report = lines.join("\n");
+if (output) {
+  fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
+  fs.writeFileSync(path.resolve(output), report, "utf8");
+} else {
+  process.stdout.write(report);
+}
