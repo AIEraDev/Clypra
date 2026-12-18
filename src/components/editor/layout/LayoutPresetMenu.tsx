@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { LayoutGrid, Check } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
+import { CheckIcon } from "@/components/ui/icons";
 import { useSettingsStore, type LayoutPreset } from "@/store/settingsStore";
 import { useUIStore } from "@/store/uiStore";
 import { useClickOutside } from "@/hooks";
@@ -218,7 +219,7 @@ export const LayoutPresetMenu: React.FC = () => {
                             {t(preset.titleKey)}
                           </span>
                           {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-accent-primary shrink-0" />
+                            <CheckIcon className="w-3.5 h-3.5 text-accent-primary shrink-0" />
                           )}
                         </div>
                         <div className="text-[10px] text-text-muted truncate mt-0.5">

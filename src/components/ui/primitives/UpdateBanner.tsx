@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Download, X, Sparkles, ArrowRight } from "lucide-react";
+import { Sparkles, ArrowRight } from "lucide-react";
+import { DownloadIcon, CloseIcon } from "@/components/ui/icons";
 import type { UseAutoUpdaterReturn } from "@/hooks/useAutoUpdater";
 
 interface UpdateBannerProps {
@@ -12,8 +13,17 @@ interface UpdateBannerProps {
  * dismiss or install without interrupting their workflow.
  */
 export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
-  const { status, updateInfo, downloadProgress, error, deferred, dismiss, later, downloadUpdate, applyUpdate } =
-    updater;
+  const {
+    status,
+    updateInfo,
+    downloadProgress,
+    error,
+    deferred,
+    dismiss,
+    later,
+    downloadUpdate,
+    applyUpdate,
+  } = updater;
 
   const [visible, setVisible] = useState(false);
 
@@ -31,7 +41,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
   const isDownloading = status === "downloading";
   const isDownloaded = status === "downloaded";
   const isApplying = status === "applying";
-  const canDownload = status === "available" || (status === "error" && !!updateInfo);
+  const canDownload =
+    status === "available" || (status === "error" && !!updateInfo);
 
   // Don't render anything unless relevant
   if (
@@ -67,13 +78,13 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
           gap: "12px",
           padding: "12px 16px",
           borderRadius: "20px",
-          border: "1px solid color-mix(in srgb, var(--clypra-text-primary) 12%, transparent)",
+          border:
+            "1px solid color-mix(in srgb, var(--clypra-text-primary) 12%, transparent)",
           background:
             "linear-gradient(135deg, var(--clypra-surface-floating) 0%, var(--clypra-surface-panel) 100%)",
           backdropFilter: "blur(24px)",
           WebkitBackdropFilter: "blur(24px)",
-          boxShadow:
-            "var(--elev-shadow)",
+          boxShadow: "var(--elev-shadow)",
           minWidth: "320px",
           maxWidth: "480px",
           position: "relative",
@@ -119,7 +130,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
             borderRadius: "12px",
             background:
               "linear-gradient(135deg, color-mix(in srgb, var(--clypra-interaction-focus) 15%, transparent) 0%, color-mix(in srgb, var(--clypra-clip-effect-bg) 15%, transparent) 100%)",
-            border: "1px solid color-mix(in srgb, var(--clypra-interaction-focus) 20%, transparent)",
+            border:
+              "1px solid color-mix(in srgb, var(--clypra-interaction-focus) 20%, transparent)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -127,12 +139,20 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
           }}
         >
           {isDownloading || isApplying ? (
-            <Download
-              style={{ width: "16px", height: "16px", color: "var(--clypra-interaction-focus)" }}
+            <DownloadIcon
+              style={{
+                width: "16px",
+                height: "16px",
+                color: "var(--clypra-interaction-focus)",
+              }}
             />
           ) : (
             <Sparkles
-              style={{ width: "16px", height: "16px", color: "var(--clypra-interaction-focus)" }}
+              style={{
+                width: "16px",
+                height: "16px",
+                color: "var(--clypra-interaction-focus)",
+              }}
             />
           )}
         </div>
@@ -154,7 +174,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
                 ? `Clypra ${updateInfo?.version} is ready to apply`
                 : isApplying
                   ? "Preparing Clypra for restart…"
-              : `Clypra ${updateInfo?.version} is available`}
+                  : `Clypra ${updateInfo?.version} is available`}
           </p>
           <p
             style={{
@@ -188,47 +208,55 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
 
         {/* Actions */}
         {!isDownloading && !isApplying && (
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              flexShrink: 0,
+            }}
+          >
             {canDownload && (
-            <button
-              id="update-banner-download-btn"
-              onClick={downloadUpdate}
-              title="Download update without interrupting your session"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "5px",
-                padding: "6px 14px",
-                borderRadius: "12px",
-                fontSize: "11.5px",
-                fontWeight: 600,
-                cursor: "pointer",
-                border: "none",
-                background:
-                  "linear-gradient(135deg, var(--clypra-interaction-focus) 0%, var(--clypra-clip-effect-bg) 100%)",
-                color: "var(--clypra-surface-app)",
-                boxShadow: "0 2px 12px color-mix(in srgb, var(--clypra-interaction-focus) 30%, transparent)",
-                transition: "filter 0.15s ease, transform 0.1s ease",
-                whiteSpace: "nowrap",
-              }}
-              onMouseEnter={(e) =>
-                ((e.currentTarget as HTMLButtonElement).style.filter =
-                  "brightness(1.1)")
-              }
-              onMouseLeave={(e) =>
-                ((e.currentTarget as HTMLButtonElement).style.filter = "")
-              }
-              onMouseDown={(e) =>
-                ((e.currentTarget as HTMLButtonElement).style.transform =
-                  "scale(0.97)")
-              }
-              onMouseUp={(e) =>
-                ((e.currentTarget as HTMLButtonElement).style.transform = "")
-              }
-            >
-              {isDownloaded ? "Restart and update" : "Download update"}
-              <ArrowRight style={{ width: "12px", height: "12px" }} />
-            </button>
+              <button
+                id="update-banner-download-btn"
+                onClick={downloadUpdate}
+                title="Download update without interrupting your session"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "6px 14px",
+                  borderRadius: "12px",
+                  fontSize: "11.5px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  border: "none",
+                  background:
+                    "linear-gradient(135deg, var(--clypra-interaction-focus) 0%, var(--clypra-clip-effect-bg) 100%)",
+                  color: "var(--clypra-surface-app)",
+                  boxShadow:
+                    "0 2px 12px color-mix(in srgb, var(--clypra-interaction-focus) 30%, transparent)",
+                  transition: "filter 0.15s ease, transform 0.1s ease",
+                  whiteSpace: "nowrap",
+                }}
+                onMouseEnter={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.filter =
+                    "brightness(1.1)")
+                }
+                onMouseLeave={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.filter = "")
+                }
+                onMouseDown={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.transform =
+                    "scale(0.97)")
+                }
+                onMouseUp={(e) =>
+                  ((e.currentTarget as HTMLButtonElement).style.transform = "")
+                }
+              >
+                {isDownloaded ? "Restart and update" : "Download update"}
+                <ArrowRight style={{ width: "12px", height: "12px" }} />
+              </button>
             )}
 
             {isDownloaded && (
@@ -246,7 +274,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
                   fontWeight: 600,
                   cursor: "pointer",
                   border: "none",
-                  background: "linear-gradient(135deg, var(--clypra-interaction-focus) 0%, var(--clypra-clip-effect-bg) 100%)",
+                  background:
+                    "linear-gradient(135deg, var(--clypra-interaction-focus) 0%, var(--clypra-clip-effect-bg) 100%)",
                   color: "var(--clypra-surface-app)",
                   whiteSpace: "nowrap",
                 }}
@@ -267,8 +296,10 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
                   fontSize: "11px",
                   fontWeight: 600,
                   cursor: "pointer",
-                  border: "1px solid color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)",
-                  background: "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)",
+                  border:
+                    "1px solid color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)",
+                  background:
+                    "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)",
                   color: "var(--clypra-text-secondary)",
                 }}
               >
@@ -289,24 +320,28 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
                 borderRadius: "10px",
                 fontSize: "11px",
                 cursor: "pointer",
-                border: "1px solid color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)",
-                background: "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)",
+                border:
+                  "1px solid color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)",
+                background:
+                  "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)",
                 color: "var(--clypra-text-secondary)",
                 transition: "background 0.15s ease, color 0.15s ease",
                 padding: 0,
               }}
               onMouseEnter={(e) => {
                 const btn = e.currentTarget as HTMLButtonElement;
-                btn.style.background = "color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)";
+                btn.style.background =
+                  "color-mix(in srgb, var(--clypra-text-primary) 8%, transparent)";
                 btn.style.color = "var(--clypra-text-primary)";
               }}
               onMouseLeave={(e) => {
                 const btn = e.currentTarget as HTMLButtonElement;
-                btn.style.background = "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)";
+                btn.style.background =
+                  "color-mix(in srgb, var(--clypra-text-primary) 4%, transparent)";
                 btn.style.color = "var(--clypra-text-secondary)";
               }}
             >
-              <X style={{ width: "13px", height: "13px" }} />
+              <CloseIcon style={{ width: "13px", height: "13px" }} />
             </button>
           </div>
         )}
@@ -320,7 +355,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ updater }) => {
               width: "18px",
               height: "18px",
               borderRadius: "50%",
-              border: "2px solid color-mix(in srgb, var(--clypra-interaction-focus) 20%, transparent)",
+              border:
+                "2px solid color-mix(in srgb, var(--clypra-interaction-focus) 20%, transparent)",
               borderTopColor: "var(--clypra-interaction-focus)",
               animation: "spin 0.8s linear infinite",
             }}

@@ -6,7 +6,8 @@
  */
 
 import React, { useCallback } from "react";
-import { Volume2, VolumeX, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { VolumeIcon, VolumeMuteIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { dbToLinearGain, getClipAudioProperties } from "@/types/audio";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
@@ -190,7 +191,9 @@ export const AudioBasicTab: React.FC<AudioBasicTabProps> = ({
       {/* Volume */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-medium text-text-primary">Volume</label>
+          <label className="text-[11px] font-medium text-text-primary">
+            Volume
+          </label>
           <button
             type="button"
             onClick={handleResetVolume}
@@ -238,9 +241,9 @@ export const AudioBasicTab: React.FC<AudioBasicTabProps> = ({
             aria-label={isMuted ? "Unmute" : "Mute"}
           >
             {isMuted ? (
-              <VolumeX className="w-3.5 h-3.5" />
+              <VolumeMuteIcon className="w-3.5 h-3.5" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5" />
+              <VolumeIcon className="w-3.5 h-3.5" />
             )}
           </button>
           <KeyframeNavControls
@@ -259,7 +262,9 @@ export const AudioBasicTab: React.FC<AudioBasicTabProps> = ({
       {/* Fade in */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-medium text-text-primary">Fade in</label>
+          <label className="text-[11px] font-medium text-text-primary">
+            Fade in
+          </label>
           <button
             type="button"
             onClick={handleResetFadeIn}
@@ -365,7 +370,9 @@ export const AudioBasicTab: React.FC<AudioBasicTabProps> = ({
       {/* Pan */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-medium text-text-primary">Pan</label>
+          <label className="text-[11px] font-medium text-text-primary">
+            Pan
+          </label>
           <button
             type="button"
             onClick={handleResetPan}

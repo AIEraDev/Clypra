@@ -1,14 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
-import {
-  Smile,
-  Loader2,
-  AlertCircle,
-  Plus,
-  Download,
-  Search,
-  Info,
-  WifiOff,
-} from "lucide-react";
+import { Smile, Loader2, AlertCircle, Info, WifiOff } from "lucide-react";
+import { DownloadIcon, PlusIcon, SearchIcon } from "@/components/ui/icons";
 import { NetworkError } from "@/components/ui/NetworkError";
 import {
   Tooltip,
@@ -65,15 +57,16 @@ export const StickersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     setError(null);
     setIsNetworkError(false);
 
-    const promise: Promise<StickerItem[]> = activeSubTab === "yours"
-      ? stickerProviders.yours
-          .list(yoursFilter)
-          .then((page) => page.items)
-      : activeSubTab === "shapes"
-        ? stickerProviders.shapes.list("all").then((page) => page.items)
-      : activeCategory === ALL_CATEGORY
-        ? StickersApi.getStickersIndex()
-        : StickersApi.getStickersByCategory(activeCategory as StickerCategory);
+    const promise: Promise<StickerItem[]> =
+      activeSubTab === "yours"
+        ? stickerProviders.yours.list(yoursFilter).then((page) => page.items)
+        : activeSubTab === "shapes"
+          ? stickerProviders.shapes.list("all").then((page) => page.items)
+          : activeCategory === ALL_CATEGORY
+            ? StickersApi.getStickersIndex()
+            : StickersApi.getStickersByCategory(
+                activeCategory as StickerCategory,
+              );
 
     promise
       .then((nextStickers: StickerItem[]) => {
@@ -130,7 +123,9 @@ export const StickersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     try {
       const selected = await platform.openFileDialog({
         multiple: true,
-        filters: [{ name: "Sticker", extensions: ["json", "png", "svg", "webp"] }],
+        filters: [
+          { name: "Sticker", extensions: ["json", "png", "svg", "webp"] },
+        ],
       });
       if (!selected) return;
       for (const file of selected) {
@@ -147,7 +142,12 @@ export const StickersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
 
   const filteredStickers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    let filtered = activeSubTab === "stickers" || activeSubTab === "shapes" || activeSubTab === "yours" ? stickers : [];
+    let filtered =
+      activeSubTab === "stickers" ||
+      activeSubTab === "shapes" ||
+      activeSubTab === "yours"
+        ? stickers
+        : [];
 
     if (activeSubTab === "stickers" && activeCategory !== ALL_CATEGORY) {
       filtered = filtered.filter(
@@ -192,150 +192,164 @@ export const StickersTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           items={[
             { value: "stickers", label: t("stickers.tab.stickers") },
             { value: "shapes", label: t("stickers.tab.shapes") },
-            { value: "yours", label: t("stickers.tab.yours", { count: activeSubTab === "yours" ? stickers.length : 0 }) },
+            {
+              value: "yours",
+              label: t("stickers.tab.yours", {
+                count: activeSubTab === "yours" ? stickers.length : 0,
+              }),
+            },
             { value: "giphy", label: t("stickers.tab.giphy"), disabled: true },
           ]}
         />
       </div>
 
-      {activeSubTab !== "stickers" && (
-        activeSubTab === "shapes" || activeSubTab === "yours" ? (
-        <div className="flex-1 overflow-y-auto scrollbar-thin p-1.5">
-          {!loading && filteredStickers.length > 0 ? (
-            <div className="grid grid-cols-3 gap-1.5">
-              {filteredStickers.map((sticker) => (
-                <StickerCard key={sticker.id} sticker={sticker} onAddToTimeline={onAddToTimeline} />
-              ))}
-            </div>
-          ) : !loading ? (
-            <div className="flex items-center justify-center h-full p-6 text-center">
-              <div>
-                <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
-                <p className="text-xs font-semibold text-text-primary">{t("stickers.empty.title")}</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-text-muted">{t("stickers.empty.description")}</p>
+      {activeSubTab !== "stickers" &&
+        (activeSubTab === "shapes" || activeSubTab === "yours" ? (
+          <div className="flex-1 overflow-y-auto scrollbar-thin p-1.5">
+            {!loading && filteredStickers.length > 0 ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                {filteredStickers.map((sticker) => (
+                  <StickerCard
+                    key={sticker.id}
+                    sticker={sticker}
+                    onAddToTimeline={onAddToTimeline}
+                  />
+                ))}
               </div>
-            </div>
-          ) : null}
-        </div>
+            ) : !loading ? (
+              <div className="flex items-center justify-center h-full p-6 text-center">
+                <div>
+                  <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
+                  <p className="text-xs font-semibold text-text-primary">
+                    {t("stickers.empty.title")}
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
+                    {t("stickers.empty.description")}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </div>
         ) : (
-        <div className="flex-1 flex items-center justify-center p-6 text-center">
-          <div>
-            <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
-            <p className="text-xs font-semibold text-text-primary">
-              {t("stickers.empty.title")}
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              {t("stickers.empty.description")}
-            </p>
+          <div className="flex-1 flex items-center justify-center p-6 text-center">
+            <div>
+              <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
+              <p className="text-xs font-semibold text-text-primary">
+                {t("stickers.empty.title")}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
+                {t("stickers.empty.description")}
+              </p>
+            </div>
           </div>
-        </div>
-        )
-      )}
-
-      {activeSubTab === "stickers" && <>
-      {/* Search Input Bar */}
-      <div className="p-1 border-b border-border/40">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t("stickers.search")}
-            className="w-full bg-surface-raised/40 border border-border/40 hover:border-border/80 rounded-lg pl-8 pr-3 py-1.5 text-xs text-text-primary focus:outline-none transition-colors"
-          />
-        </div>
-      </div>
-
-      {/* Category Pills */}
-      <div
-        className="flex gap-1 overflow-x-auto scrollbar-none border-b border-border/40 p-1 shrink-0"
-        style={{ scrollbarWidth: "none" }}
-      >
-        <button
-          key={ALL_CATEGORY}
-          onClick={() => setActiveCategory(ALL_CATEGORY)}
-          className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-accent/10 hover:text-accent ${
-            activeCategory === ALL_CATEGORY
-              ? "bg-accent/15 text-accent"
-              : "text-text-muted"
-          }`}
-        >
-          {t("stickers.category.all")}
-        </button>
-        {STICKER_CATEGORIES.map((category) => (
-          <button
-            key={category}
-            onClick={() => setActiveCategory(category)}
-            className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-accent/10 hover:text-accent ${
-              activeCategory === category
-                ? "bg-accent/15 text-accent"
-                : "text-text-muted"
-            }`}
-          >
-            {formatCategoryName(category)}
-          </button>
         ))}
-      </div>
 
-      {/* Offline Mode Banner */}
-      {isOfflineMode && (
-        <div className="px-2 py-1 bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-[10px] flex items-center gap-1.5 shrink-0">
-          <WifiOff size={12} />
-            <span>{t("stickers.offline")}</span>
-        </div>
-      )}
-
-      {/* Content Area */}
-      <div className="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-2">
-        {loading && (
-          <div className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            <span>{t("stickers.loading")}</span>
+      {activeSubTab === "stickers" && (
+        <>
+          {/* Search Input Bar */}
+          <div className="p-1 border-b border-border/40">
+            <div className="relative">
+              <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("stickers.search")}
+                className="w-full bg-surface-raised/40 border border-border/40 hover:border-border/80 rounded-lg pl-8 pr-3 py-1.5 text-xs text-text-primary focus:outline-none transition-colors"
+              />
+            </div>
           </div>
-        )}
 
-        {!loading && error && isNetworkError && !isOfflineMode && (
-          <NetworkError
-            message="No internet connection."
-            onRetry={fetchStickers}
-          />
-        )}
-
-        {!loading && error && !isNetworkError && (
-          <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300 flex items-start gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+          {/* Category Pills */}
+          <div
+            className="flex gap-1 overflow-x-auto scrollbar-none border-b border-border/40 p-1 shrink-0"
+            style={{ scrollbarWidth: "none" }}
+          >
+            <button
+              key={ALL_CATEGORY}
+              onClick={() => setActiveCategory(ALL_CATEGORY)}
+              className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-accent/10 hover:text-accent ${
+                activeCategory === ALL_CATEGORY
+                  ? "bg-accent/15 text-accent"
+                  : "text-text-muted"
+              }`}
+            >
+              {t("stickers.category.all")}
+            </button>
+            {STICKER_CATEGORIES.map((category) => (
+              <button
+                key={category}
+                onClick={() => setActiveCategory(category)}
+                className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-accent/10 hover:text-accent ${
+                  activeCategory === category
+                    ? "bg-accent/15 text-accent"
+                    : "text-text-muted"
+                }`}
+              >
+                {formatCategoryName(category)}
+              </button>
+            ))}
           </div>
-        )}
 
-        {!loading && !error && filteredStickers.length === 0 && (
-          <div className="rounded-lg border border-border bg-surface-raised/40 p-6 text-center">
-            <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
-            <p className="text-xs font-semibold text-text-primary">
-              {t("stickers.empty.title")}
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              {t("stickers.empty.description")}
-            </p>
-          </div>
-        )}
-
-        {!loading &&
-          (!error || isOfflineMode) &&
-          filteredStickers.length > 0 && (
-            <div className="grid grid-cols-3 gap-1.5">
-              {filteredStickers.map((sticker) => (
-                <StickerCard
-                  key={sticker.id}
-                  sticker={sticker}
-                  onAddToTimeline={onAddToTimeline}
-                />
-              ))}
+          {/* Offline Mode Banner */}
+          {isOfflineMode && (
+            <div className="px-2 py-1 bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-[10px] flex items-center gap-1.5 shrink-0">
+              <WifiOff size={12} />
+              <span>{t("stickers.offline")}</span>
             </div>
           )}
-      </div>
-      </>}
+
+          {/* Content Area */}
+          <div className="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-2">
+            {loading && (
+              <div className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
+                <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                <span>{t("stickers.loading")}</span>
+              </div>
+            )}
+
+            {!loading && error && isNetworkError && !isOfflineMode && (
+              <NetworkError
+                message="No internet connection."
+                onRetry={fetchStickers}
+              />
+            )}
+
+            {!loading && error && !isNetworkError && (
+              <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {!loading && !error && filteredStickers.length === 0 && (
+              <div className="rounded-lg border border-border bg-surface-raised/40 p-6 text-center">
+                <Smile className="mx-auto mb-2 h-6 w-6 text-text-muted opacity-60" />
+                <p className="text-xs font-semibold text-text-primary">
+                  {t("stickers.empty.title")}
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
+                  {t("stickers.empty.description")}
+                </p>
+              </div>
+            )}
+
+            {!loading &&
+              (!error || isOfflineMode) &&
+              filteredStickers.length > 0 && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {filteredStickers.map((sticker) => (
+                    <StickerCard
+                      key={sticker.id}
+                      sticker={sticker}
+                      onAddToTimeline={onAddToTimeline}
+                    />
+                  ))}
+                </div>
+              )}
+          </div>
+        </>
+      )}
     </div>
   );
 };
@@ -357,7 +371,8 @@ const StickerCard: React.FC<{
   const isDownloading = downloadState?.status === "downloading";
 
   const handlePreview = async () => {
-    if (sticker.providerId === "yours" || sticker.providerId === "shapes") return;
+    if (sticker.providerId === "yours" || sticker.providerId === "shapes")
+      return;
     if (!isDownloadedFlag) {
       try {
         await startDownload(sticker);
@@ -372,8 +387,12 @@ const StickerCard: React.FC<{
       if (!cached) return;
 
       const appCache = await platform.appCacheDir();
-      const format = sticker.kind === "lottie" || sticker.lottieUrl ? "lottie" : "static";
-      const imagePath = format === "static" ? cached.localAnimationPath || cached.localImagePath : cached.localImagePath;
+      const format =
+        sticker.kind === "lottie" || sticker.lottieUrl ? "lottie" : "static";
+      const imagePath =
+        format === "static"
+          ? cached.localAnimationPath || cached.localImagePath
+          : cached.localImagePath;
       const absoluteImagePath =
         imagePath && !imagePath.startsWith("data:")
           ? await platform.joinPaths(appCache, imagePath)
@@ -392,7 +411,8 @@ const StickerCard: React.FC<{
         duration: 3.0,
         size: cached.sizeBytes || 0,
         stickerFormat: format,
-        stickerAnimationPath: format === "lottie" ? absoluteAnimationPath : undefined,
+        stickerAnimationPath:
+          format === "lottie" ? absoluteAnimationPath : undefined,
         stickerSourceId: sticker.id,
       };
 
@@ -405,7 +425,11 @@ const StickerCard: React.FC<{
   const handleAddToTimeline = async (e: React.MouseEvent) => {
     e.stopPropagation();
 
-    if (sticker.providerId !== "yours" && sticker.providerId !== "shapes" && !isDownloadedFlag) {
+    if (
+      sticker.providerId !== "yours" &&
+      sticker.providerId !== "shapes" &&
+      !isDownloadedFlag
+    ) {
       try {
         await startDownload(sticker);
       } catch (error) {
@@ -506,9 +530,9 @@ const StickerCard: React.FC<{
           {isDownloading ? (
             <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           ) : isDownloadedFlag ? (
-            <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+            <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
           ) : (
-            <Download className="w-2.5 h-2.5 group-hover:scale-110 transition-transform" />
+            <DownloadIcon className="w-2.5 h-2.5 group-hover:scale-110 transition-transform" />
           )}
         </button>
       </div>

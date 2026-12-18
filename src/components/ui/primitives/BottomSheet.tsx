@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { CloseIcon } from "@/components/ui/icons";
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -43,7 +43,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Gestural Drag Handle Indicator */}
-        <div className="flex justify-center py-2 shrink-0 cursor-pointer" onClick={onClose}>
+        <div
+          className="flex justify-center py-2 shrink-0 cursor-pointer"
+          onClick={onClose}
+        >
           <div className="w-12 h-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors" />
         </div>
 
@@ -57,7 +60,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/6 transition-colors text-text-muted hover:text-text-primary cursor-pointer"
             aria-label="Close sheet"
           >
-            <X className="w-4 h-4" />
+            <CloseIcon className="w-4 h-4" />
           </button>
         </div>
 

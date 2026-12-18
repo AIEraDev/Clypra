@@ -1,7 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Film, Loader2, Search, WifiOff } from "lucide-react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { AlertCircle, Film, Loader2, WifiOff } from "lucide-react";
+import { SearchIcon } from "@/components/ui/icons";
 import { NetworkError } from "@/components/ui/NetworkError";
-import { SubTabPills, type SubTabPillItem } from "@/components/editor/sidebar/SubTabPills";
+import {
+  SubTabPills,
+  type SubTabPillItem,
+} from "@/components/editor/sidebar/SubTabPills";
 import { useTranslation } from "@/i18n";
 import { ClipsApi } from "../api/clipsApi";
 import {
@@ -55,7 +65,11 @@ export const ClipsTab: React.FC<ClipsTabProps> = ({ onAddToTimeline }) => {
           ? await ClipsApi.getClipsIndex()
           : await ClipsApi.getClipsByCategory(activeCategory);
 
-      if (items.length === 0 && typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (
+        items.length === 0 &&
+        typeof navigator !== "undefined" &&
+        navigator.onLine === false
+      ) {
         setIsOffline(true);
       }
       setClips(items);
@@ -198,7 +212,7 @@ export const ClipsTab: React.FC<ClipsTabProps> = ({ onAddToTimeline }) => {
       {/* Search Bar */}
       <div className="p-1.5 border-b border-border/40 shrink-0">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted pointer-events-none" />
+          <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted pointer-events-none" />
           <input
             type="text"
             value={searchQuery}

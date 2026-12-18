@@ -1,6 +1,14 @@
 import React from "react";
 import type { ThumbnailOverlayLayer } from "@/types";
-import { Plus, Trash2, AlignLeft, AlignCenter, AlignRight, Type, ShieldAlert, User } from "lucide-react";
+import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Type,
+  ShieldAlert,
+  User,
+} from "lucide-react";
+import { TrashIcon } from "@/components/ui/icons";
 
 interface ThumbnailOverlayEditorProps {
   layers: ThumbnailOverlayLayer[];
@@ -43,16 +51,14 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             onClick={() => onAddLayer("text")}
             className="px-2 py-1 text-xs rounded bg-neutral-800 text-neutral-200 hover:bg-neutral-700 border border-neutral-700 flex items-center gap-1 transition-colors"
           >
-            <Type className="w-3.5 h-3.5 text-sky-400" />
-            + Text
+            <Type className="w-3.5 h-3.5 text-sky-400" />+ Text
           </button>
           <button
             type="button"
             onClick={() => onAddLayer("badge")}
             className="px-2 py-1 text-xs rounded bg-neutral-800 text-neutral-200 hover:bg-neutral-700 border border-neutral-700 flex items-center gap-1 transition-colors"
           >
-            <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
-            + Badge
+            <ShieldAlert className="w-3.5 h-3.5 text-red-400" />+ Badge
           </button>
         </div>
       </div>
@@ -84,7 +90,7 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   className="hover:text-red-400 p-0.5 rounded"
                   title="Remove layer"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <TrashIcon className="w-3 h-3" />
                 </button>
               </div>
             );
@@ -97,11 +103,15 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
         <div className="flex flex-col gap-3 p-3 bg-neutral-900/70 rounded-xl border border-neutral-800">
           {/* Text Input */}
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-400">Content</span>
+            <span className="text-[11px] font-medium text-neutral-400">
+              Content
+            </span>
             <input
               type="text"
               value={selectedLayer.text}
-              onChange={(e) => onUpdateLayer(selectedLayer.id, { text: e.target.value })}
+              onChange={(e) =>
+                onUpdateLayer(selectedLayer.id, { text: e.target.value })
+              }
               placeholder="Headline text..."
               className="w-full px-2.5 py-1.5 text-xs bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-100 focus:outline-none focus:border-sky-500 font-bold"
             />
@@ -110,17 +120,27 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
           {/* Depth Placement: Behind Person vs In Front */}
           <div className="flex items-center justify-between p-2 rounded-lg bg-neutral-800/70 border border-neutral-700 select-none">
             <div className="flex items-center gap-2">
-              <div className={`p-1 rounded ${selectedLayer.behindSubject ? "bg-purple-500/20 text-purple-400" : "bg-neutral-700 text-neutral-400"}`}>
+              <div
+                className={`p-1 rounded ${selectedLayer.behindSubject ? "bg-purple-500/20 text-purple-400" : "bg-neutral-700 text-neutral-400"}`}
+              >
                 <User className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-neutral-200">Behind Subject</span>
-                <span className="text-[9px] text-neutral-400">Place layer behind AI subject cutout</span>
+                <span className="text-[11px] font-semibold text-neutral-200">
+                  Behind Subject
+                </span>
+                <span className="text-[9px] text-neutral-400">
+                  Place layer behind AI subject cutout
+                </span>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => onUpdateLayer(selectedLayer.id, { behindSubject: !selectedLayer.behindSubject })}
+              onClick={() =>
+                onUpdateLayer(selectedLayer.id, {
+                  behindSubject: !selectedLayer.behindSubject,
+                })
+              }
               className={`px-2.5 py-1 rounded text-[10px] font-bold border transition-colors ${
                 selectedLayer.behindSubject
                   ? "bg-purple-500/25 border-purple-500 text-purple-300 shadow-sm"
@@ -134,10 +154,16 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
           {/* Typography: Font & Alignment */}
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-400">Font Family</span>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Font Family
+              </span>
               <select
                 value={selectedLayer.fontFamily}
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { fontFamily: e.target.value })}
+                onChange={(e) =>
+                  onUpdateLayer(selectedLayer.id, {
+                    fontFamily: e.target.value,
+                  })
+                }
                 className="px-2 py-1.5 text-xs bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-sky-500"
               >
                 {FONTS.map((f) => (
@@ -149,7 +175,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-400">Alignment</span>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Alignment
+              </span>
               <div className="flex items-center gap-1 bg-neutral-800 p-0.5 rounded-lg border border-neutral-700">
                 {(["left", "center", "right"] as const).map((align) => (
                   <button
@@ -163,8 +191,12 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                     }`}
                   >
                     {align === "left" && <AlignLeft className="w-3.5 h-3.5" />}
-                    {align === "center" && <AlignCenter className="w-3.5 h-3.5" />}
-                    {align === "right" && <AlignRight className="w-3.5 h-3.5" />}
+                    {align === "center" && (
+                      <AlignCenter className="w-3.5 h-3.5" />
+                    )}
+                    {align === "right" && (
+                      <AlignRight className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 ))}
               </div>
@@ -174,12 +206,16 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
           {/* Colors: Text, Stroke & Background */}
           <div className="grid grid-cols-3 gap-2">
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-400">Text Color</span>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Text Color
+              </span>
               <div className="flex items-center gap-1.5 bg-neutral-800 p-1 rounded-lg border border-neutral-700">
                 <input
                   type="color"
                   value={selectedLayer.color || "#ffffff"}
-                  onChange={(e) => onUpdateLayer(selectedLayer.id, { color: e.target.value })}
+                  onChange={(e) =>
+                    onUpdateLayer(selectedLayer.id, { color: e.target.value })
+                  }
                   className="w-5 h-5 rounded cursor-pointer bg-transparent border-0"
                 />
                 <span className="text-[10px] font-mono text-neutral-300 truncate">
@@ -189,12 +225,18 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-400">Stroke Color</span>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Stroke Color
+              </span>
               <div className="flex items-center gap-1.5 bg-neutral-800 p-1 rounded-lg border border-neutral-700">
                 <input
                   type="color"
                   value={selectedLayer.outlineColor || "#000000"}
-                  onChange={(e) => onUpdateLayer(selectedLayer.id, { outlineColor: e.target.value })}
+                  onChange={(e) =>
+                    onUpdateLayer(selectedLayer.id, {
+                      outlineColor: e.target.value,
+                    })
+                  }
                   className="w-5 h-5 rounded cursor-pointer bg-transparent border-0"
                 />
                 <span className="text-[10px] font-mono text-neutral-300 truncate">
@@ -204,11 +246,17 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-400">Badge Bg</span>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Badge Bg
+              </span>
               <div className="flex items-center gap-1.5 bg-neutral-800 p-1 rounded-lg border border-neutral-700">
                 <input
                   type="color"
-                  value={selectedLayer.backgroundColor?.startsWith("#") ? selectedLayer.backgroundColor : "#dc2626"}
+                  value={
+                    selectedLayer.backgroundColor?.startsWith("#")
+                      ? selectedLayer.backgroundColor
+                      : "#dc2626"
+                  }
                   onChange={(e) =>
                     onUpdateLayer(selectedLayer.id, {
                       backgroundColor: e.target.value,
@@ -229,7 +277,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[11px] text-neutral-400">
                 <span>Font Size</span>
-                <span className="font-mono">{selectedLayer.fontSize || 60}px</span>
+                <span className="font-mono">
+                  {selectedLayer.fontSize || 60}px
+                </span>
               </div>
               <input
                 type="range"
@@ -237,7 +287,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 max={160}
                 value={selectedLayer.fontSize || 60}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { fontSize: parseInt(e.target.value, 10) })
+                  onUpdateLayer(selectedLayer.id, {
+                    fontSize: parseInt(e.target.value, 10),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />
@@ -246,7 +298,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[11px] text-neutral-400">
                 <span>Stroke Width</span>
-                <span className="font-mono">{selectedLayer.outlineWidth ?? 0}px</span>
+                <span className="font-mono">
+                  {selectedLayer.outlineWidth ?? 0}px
+                </span>
               </div>
               <input
                 type="range"
@@ -254,7 +308,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 max={24}
                 value={selectedLayer.outlineWidth ?? 0}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { outlineWidth: parseInt(e.target.value, 10) })
+                  onUpdateLayer(selectedLayer.id, {
+                    outlineWidth: parseInt(e.target.value, 10),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />
@@ -266,7 +322,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[11px] text-neutral-400">
                 <span>Position X</span>
-                <span className="font-mono">{Math.round(selectedLayer.x * 100)}%</span>
+                <span className="font-mono">
+                  {Math.round(selectedLayer.x * 100)}%
+                </span>
               </div>
               <input
                 type="range"
@@ -275,7 +333,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 step={0.01}
                 value={selectedLayer.x}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { x: parseFloat(e.target.value) })
+                  onUpdateLayer(selectedLayer.id, {
+                    x: parseFloat(e.target.value),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />
@@ -284,7 +344,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[11px] text-neutral-400">
                 <span>Position Y</span>
-                <span className="font-mono">{Math.round(selectedLayer.y * 100)}%</span>
+                <span className="font-mono">
+                  {Math.round(selectedLayer.y * 100)}%
+                </span>
               </div>
               <input
                 type="range"
@@ -293,7 +355,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 step={0.01}
                 value={selectedLayer.y}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { y: parseFloat(e.target.value) })
+                  onUpdateLayer(selectedLayer.id, {
+                    y: parseFloat(e.target.value),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />
@@ -305,7 +369,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
             <div className="flex flex-col gap-1">
               <div className="flex justify-between text-[11px] text-neutral-400">
                 <span>Rotation</span>
-                <span className="font-mono">{selectedLayer.rotation ?? 0}°</span>
+                <span className="font-mono">
+                  {selectedLayer.rotation ?? 0}°
+                </span>
               </div>
               <input
                 type="range"
@@ -313,7 +379,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 max={45}
                 value={selectedLayer.rotation ?? 0}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { rotation: parseInt(e.target.value, 10) })
+                  onUpdateLayer(selectedLayer.id, {
+                    rotation: parseInt(e.target.value, 10),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />
@@ -333,7 +401,9 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                 step={0.05}
                 value={selectedLayer.opacity ?? 1}
                 onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { opacity: parseFloat(e.target.value) })
+                  onUpdateLayer(selectedLayer.id, {
+                    opacity: parseFloat(e.target.value),
+                  })
                 }
                 className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
               />

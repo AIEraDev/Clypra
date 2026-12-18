@@ -31,6 +31,8 @@ import {
 } from "@/lib/playback/textMetrics";
 import { getNativeAnimatedStickerRenderer } from "./nativeStickerPreview";
 import { resolveTextPresentationGeometry } from "@/core/render/textPresentationGeometry";
+import { blurCanvasInPlace } from "@/core/render/softwareBlur";
+import { resolveEffectiveTextBackdrop } from "./nativeVideoPreview";
 import { ExportFontResolutionError } from "@/core/fonts/fontErrors";
 import { dlog } from "@/lib/devLog";
 
@@ -424,9 +426,25 @@ export async function paintTextLayersToCanvas(
   const allVisibleLayers = [...textLayers, ...mediaLayers, ...drawingLayers].sort(
     (a, b) => a.zIndex - b.zIndex,
   );
+  const effectiveBackdrop = resolveEffectiveTextBackdrop(textLayers);
+  let backdropDimDrawn = false;
 
   for (const layer of allVisibleLayers) {
     if (options.shouldPaint && !options.shouldPaint()) return;
+
+    if (
+      effectiveBackdrop &&
+      effectiveBackdrop.dim > 0 &&
+      !backdropDimDrawn &&
+      (layer.zIndex ?? 0) >= effectiveBackdrop.minTextZ &&
+      layer.layerType === "text"
+    ) {
+      backdropDimDrawn = true;
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 0, 0, ${effectiveBackdrop.dim})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
 
     if (layer.layerType === "drawing") {
       renderDrawingLayerToCanvas(
@@ -512,13 +530,50 @@ export async function paintTextLayersToCanvas(
         pivotY: presentation.pivotY,
         selectionBoundsTight: false,
       });
-      ctx.drawImage(
-        bitmap.source,
-        presentation.drawX - presentation.pivotX,
-        presentation.drawY - presentation.pivotY,
-        presentation.drawWidth,
-        presentation.drawHeight,
-      );
+      const clipBlur =
+        typeof layer.blur === "number" && layer.blur > 0 ? layer.blur : 0;
+      if (clipBlur > 0.25 && typeof document !== "undefined") {
+        const pad = Math.ceil(clipBlur * 2);
+        const scratchW = Math.max(1, Math.ceil(presentation.drawWidth + pad * 2));
+        const scratchH = Math.max(1, Math.ceil(presentation.drawHeight + pad * 2));
+        const scratch = document.createElement("canvas");
+        scratch.width = scratchW;
+        scratch.height = scratchH;
+        const sCtx = scratch.getContext("2d");
+        if (sCtx) {
+          sCtx.drawImage(
+            bitmap.source,
+            pad,
+            pad,
+            presentation.drawWidth,
+            presentation.drawHeight,
+          );
+          blurCanvasInPlace(sCtx, scratchW, scratchH, clipBlur);
+          ctx.drawImage(
+            scratch,
+            presentation.drawX - presentation.pivotX - pad,
+            presentation.drawY - presentation.pivotY - pad,
+            scratchW,
+            scratchH,
+          );
+        } else {
+          ctx.drawImage(
+            bitmap.source,
+            presentation.drawX - presentation.pivotX,
+            presentation.drawY - presentation.pivotY,
+            presentation.drawWidth,
+            presentation.drawHeight,
+          );
+        }
+      } else {
+        ctx.drawImage(
+          bitmap.source,
+          presentation.drawX - presentation.pivotX,
+          presentation.drawY - presentation.pivotY,
+          presentation.drawWidth,
+          presentation.drawHeight,
+        );
+      }
       ctx.restore();
     } else if (layer.layerType === "media") {
       const mediaLayer = layer as EvaluatedMediaLayer;

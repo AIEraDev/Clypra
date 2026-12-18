@@ -360,7 +360,108 @@ export function subscribeToTextAnimationCatalog(listener: () => void): () => voi
   return () => listeners.delete(listener);
 }
 
-/** Look up a preset by id — checks downloaded cache first, then disk cache, then merged snapshot. */
+const BUILTIN_CINEMATIC_PRESETS: Record<string, RemoteTextAnimationPreset> = {
+  "blur-in": {
+    id: "blur-in",
+    name: "Blur In",
+    category: "in",
+    phase: "in",
+    subCategory: "Motion",
+    description: "Words arrive out of focus and sharpen smoothly into place.",
+    icon: "sparkles",
+    minDuration: 0.15,
+    maxDuration: 3.0,
+    previewLoopDuration: 1.5,
+    defaultDuration: 0.55,
+    stagger: { unit: "word", overlap: 0.65, order: "left-to-right" },
+    tracks: [
+      {
+        property: "blur",
+        keyframes: [
+          { progress: 0, value: 14, easing: "easeOutCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOutCubic" },
+          { progress: 1, value: 1 },
+        ],
+      },
+      {
+        property: "translateY",
+        keyframes: [
+          { progress: 0, value: 10, easing: "springGentle" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
+  "blur-out": {
+    id: "blur-out",
+    name: "Blur Out",
+    category: "out",
+    phase: "out",
+    subCategory: "Motion",
+    description: "Words softly defocus and fade away.",
+    icon: "sparkles",
+    minDuration: 0.15,
+    maxDuration: 3.0,
+    previewLoopDuration: 1.5,
+    defaultDuration: 0.45,
+    stagger: { unit: "word", overlap: 0.65, order: "left-to-right" },
+    tracks: [
+      {
+        property: "blur",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeInCubic" },
+          { progress: 1, value: 14 },
+        ],
+      },
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 1, easing: "easeInCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
+  "spring-pop-in": {
+    id: "spring-pop-in",
+    name: "Spring Pop In",
+    category: "in",
+    phase: "in",
+    subCategory: "Motion",
+    description: "Words spring in with subtle overshoot and settle.",
+    icon: "sparkles",
+    minDuration: 0.15,
+    maxDuration: 3.0,
+    previewLoopDuration: 1.5,
+    defaultDuration: 0.5,
+    stagger: { unit: "word", overlap: 0.6, order: "left-to-right" },
+    tracks: [
+      {
+        property: "scale",
+        keyframes: [
+          { progress: 0, value: 0.72, easing: "springSnappy" },
+          { progress: 1, value: 1 },
+        ],
+      },
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOut" },
+          { progress: 0.4, value: 1 },
+          { progress: 1, value: 1 },
+        ],
+      },
+    ],
+  },
+};
+
+/** Look up a preset by id — checks downloaded cache first, then disk cache, merged snapshot, then built-in cinematic presets. */
 export function getTextAnimationPreset(id: string | undefined): RemoteTextAnimationPreset | undefined {
   if (!id) return undefined;
   const inMem = downloadedPresets.get(id);
@@ -370,7 +471,11 @@ export function getTextAnimationPreset(id: string | undefined): RemoteTextAnimat
     if (key.startsWith(`${id}@`) && p.tracks.length > 0) return p;
   }
 
-  return inMem ?? mergedSnapshot.presets.find((p) => p.id === id);
+  return (
+    inMem ??
+    mergedSnapshot.presets.find((p) => p.id === id) ??
+    BUILTIN_CINEMATIC_PRESETS[id]
+  );
 }
 
 /** Return all loaded presets for a given phase from the in-memory snapshot. */
@@ -425,7 +530,15 @@ export function toKeyframeEasing(value: AnimationTrackKeyframe["easing"]): Keyfr
     "easeOutCubic",
     "easeInBack",
     "easeOutBack",
+    "easeInOutBack",
     "easeOutBounce",
+    "spring",
+    "springSnappy",
+    "springBouncy",
+    "springGentle",
+    "speedHero",
+    "speedBullet",
+    "speedMontage",
   ];
   return supported.includes(value as KeyframeEasing) ? (value as KeyframeEasing) : "linear";
 }

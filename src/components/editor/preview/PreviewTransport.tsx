@@ -1,5 +1,10 @@
 import React, { useRef, useCallback, useEffect, useState } from "react";
-import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
+import {
+  PlayIcon,
+  PauseIcon,
+  SkipBackwardIcon,
+  SkipForwardIcon,
+} from "@/components/ui/icons";
 import { parseSmpteTimecode } from "@/lib/timecode";
 import { useI18n } from "@/i18n";
 
@@ -68,7 +73,10 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
     if (trimmed) {
       const parsed = parseSmpteTimecode(trimmed, currentTime, frameRate);
       if (parsed.success && parsed.seconds !== undefined) {
-        const clamped = Math.max(0, Math.min(duration > 0 ? duration : Infinity, parsed.seconds));
+        const clamped = Math.max(
+          0,
+          Math.min(duration > 0 ? duration : Infinity, parsed.seconds),
+        );
         onSeek(clamped);
       }
     }
@@ -81,7 +89,10 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
     (clientX: number, phase: "start" | "update" | "end" = "update") => {
       if (!scrubRef.current || duration <= 0 || disabled) return;
       const rect = scrubRef.current.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ratio = Math.max(
+        0,
+        Math.min(1, (clientX - rect.left) / rect.width),
+      );
       const targetTime = ratio * duration;
       if (phase === "start") {
         if (onScrubStart) onScrubStart(targetTime);
@@ -202,7 +213,9 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
                     ? "text-text-muted cursor-not-allowed"
                     : "text-accent-primary cursor-pointer hover:underline"
                 }`}
-                title={disabled ? undefined : t("preview.transport.jumpTimecode")}
+                title={
+                  disabled ? undefined : t("preview.transport.jumpTimecode")
+                }
               >
                 {formatTime(currentTime)}
               </span>
@@ -215,7 +228,13 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
             </span>
           </div>
           {!disabled && leftActions && (
-            <div className={alwaysShowLeftActions ? "shrink-0" : "hidden @[460px]:block shrink-0"}>
+            <div
+              className={
+                alwaysShowLeftActions
+                  ? "shrink-0"
+                  : "hidden @[460px]:block shrink-0"
+              }
+            >
               {leftActions}
             </div>
           )}
@@ -232,10 +251,14 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
                   ? "cursor-not-allowed text-text-muted/50"
                   : "hover:bg-surface-hover text-text-secondary hover:text-text-primary"
               }`}
-              title={disabled ? t("preview.transport.noClips") : t("preview.transport.prevFrame")}
+              title={
+                disabled
+                  ? t("preview.transport.noClips")
+                  : t("preview.transport.prevFrame")
+              }
               aria-label={t("preview.transport.prevFrame")}
             >
-              <SkipBack className="w-3.5 h-3.5" />
+              <SkipBackwardIcon className="w-3.5 h-3.5" />
             </button>
           )}
           <button
@@ -246,13 +269,23 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
                 ? "cursor-not-allowed text-text-muted/50"
                 : "bg-surface-elevated hover:bg-surface-hover text-text-primary shadow-xs"
             }`}
-            title={disabled ? t("preview.transport.noClips") : isPlaying ? t("preview.transport.pause") : t("preview.transport.play")}
-            aria-label={isPlaying ? t("preview.transport.pause") : t("preview.transport.play")}
+            title={
+              disabled
+                ? t("preview.transport.noClips")
+                : isPlaying
+                  ? t("preview.transport.pause")
+                  : t("preview.transport.play")
+            }
+            aria-label={
+              isPlaying
+                ? t("preview.transport.pause")
+                : t("preview.transport.play")
+            }
           >
             {isPlaying ? (
-              <Pause className="w-4 h-4" />
+              <PauseIcon className="w-4 h-4" />
             ) : (
-              <Play className="w-4 h-4 ml-0.5" />
+              <PlayIcon className="w-4 h-4 ml-0.5" />
             )}
           </button>
           {onStepForward && (
@@ -264,10 +297,14 @@ export const PreviewTransport: React.FC<PreviewTransportProps> = ({
                   ? "cursor-not-allowed text-text-muted/50"
                   : "hover:bg-surface-hover text-text-secondary hover:text-text-primary"
               }`}
-              title={disabled ? t("preview.transport.noClips") : t("preview.transport.nextFrame")}
+              title={
+                disabled
+                  ? t("preview.transport.noClips")
+                  : t("preview.transport.nextFrame")
+              }
               aria-label={t("preview.transport.nextFrame")}
             >
-              <SkipForward className="w-3.5 h-3.5" />
+              <SkipForwardIcon className="w-3.5 h-3.5" />
             </button>
           )}
         </div>

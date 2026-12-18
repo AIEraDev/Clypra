@@ -5,7 +5,8 @@ import {
   type ProjectTemplate,
 } from "@/features/templates/projectTemplates";
 import { useI18n } from "@/i18n/I18nProvider";
-import { Film, Sparkles, Layers } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { LayersIcon } from "@/components/ui/icons";
 
 interface ProjectTemplatesModalProps {
   isOpen: boolean;
@@ -89,7 +90,7 @@ export const ProjectTemplatesModal: React.FC<ProjectTemplatesModalProps> = ({
                 {/* Preconfigured Tracks list */}
                 <div className="mt-3 pt-3 border-t border-border-subtle">
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold text-text-muted mb-1.5">
-                    <Layers className="w-3 h-3 text-accent" />
+                    <LayersIcon className="w-3 h-3 text-accent" />
                     <span>Preset Tracks:</span>
                   </div>
                   <div className="flex flex-wrap gap-1">

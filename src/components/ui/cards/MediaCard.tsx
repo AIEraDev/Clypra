@@ -4,7 +4,8 @@ import { isWebviewOrExternalUrl } from "@/lib/platform/pathConversion";
 
 // @ts-ignore - react-dnd types issue
 import { useDrag } from "react-dnd";
-import { Film, Plus, AlertTriangle } from "lucide-react";
+import { Film, AlertTriangle } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 
 import { useUIStore } from "@/store/uiStore";
 import { useProjectStore } from "@/store/projectStore";
@@ -120,8 +121,8 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             className="w-full h-full object-contain"
           />
         ) : asset.type === "video" &&
-        asset.posterFrame &&
-        !/\.(mp4|mov|mkv|webm|flv)(%|$)/i.test(asset.posterFrame) ? (
+          asset.posterFrame &&
+          !/\.(mp4|mov|mkv|webm|flv)(%|$)/i.test(asset.posterFrame) ? (
           <img
             src={asset.posterFrame}
             alt={asset.name}
@@ -175,7 +176,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         title="Add to Track"
         className="hidden cursor-pointer group-hover:flex bg-accent-primary hover:bg-accent-primary/90 w-5 h-5 rounded-full justify-center items-center absolute top-1 right-1 transition-colors"
       >
-        <Plus size={14} className="text-white" />
+        <PlusIcon size={14} className="text-white" />
       </button>
     </div>
   );

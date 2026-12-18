@@ -9,8 +9,8 @@ import {
   FlipHorizontal,
   Square,
   Circle,
-  EyeOff,
 } from "lucide-react";
+import { EyeOffIcon } from "@/components/ui/icons";
 import { useRecordingStore } from "@/store/recordingStore";
 import { DualRecordService } from "@/services/dualRecordService";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -381,7 +381,7 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
               ) : shape === "rectangle" ? (
                 <Square className="w-3.5 h-3.5" />
               ) : (
-                <EyeOff className="w-3.5 h-3.5" />
+                <EyeOffIcon className="w-3.5 h-3.5" />
               )}
             </button>
           )}

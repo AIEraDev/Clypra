@@ -1,22 +1,24 @@
 import React from "react";
 import {
   AudioLines,
-  Eye,
-  EyeOff,
   Headphones,
-  Layers,
-  Lock,
   Minimize2,
   SlidersHorizontal,
   Sparkles,
   Sticker,
   Type,
-  Unlock,
   UserRound,
-  Video,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
+import {
+  EyeIcon,
+  EyeOffIcon,
+  LayersIcon,
+  LockIcon,
+  UnlockIcon,
+  VideoIcon,
+  VolumeIcon,
+  VolumeMuteIcon,
+} from "@/components/ui/icons";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import { useI18n } from "@/i18n";
@@ -36,17 +38,17 @@ interface TrackLabelProps {
   onContextMenu?: (e: React.MouseEvent, trackId: string) => void;
 }
 
-const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof Video> = {
-  "a-roll": Video,
-  "b-roll": Video,
+const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof VideoIcon> = {
+  "a-roll": VideoIcon,
+  "b-roll": VideoIcon,
   audio: AudioLines,
   text: Type,
   sticker: Sticker,
   filter: SlidersHorizontal,
   "video-effect": Sparkles,
   "body-effect": UserRound,
-  "animated-overlay": Layers,
-  adjustment: Layers,
+  "animated-overlay": LayersIcon,
+  adjustment: LayersIcon,
 };
 
 /**
@@ -113,13 +115,17 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
           toggleTrackPropertyWithHistory(track.id, "locked");
         }}
         className={`p-1 rounded transition-colors cursor-pointer hover:bg-timeline-button-hover ${track.locked ? "bg-timeline-button-hover text-timeline-track-name" : "text-timeline-button-icon"}`}
-        aria-label={track.locked ? t("timeline.tracks.unlock") : t("timeline.tracks.lock")}
-        title={track.locked ? t("timeline.tracks.unlock") : t("timeline.tracks.lock")}
+        aria-label={
+          track.locked ? t("timeline.tracks.unlock") : t("timeline.tracks.lock")
+        }
+        title={
+          track.locked ? t("timeline.tracks.unlock") : t("timeline.tracks.lock")
+        }
       >
         {track.locked ? (
-          <Lock className="w-3 h-3" />
+          <LockIcon className="w-3 h-3" />
         ) : (
-          <Unlock className="w-3 h-3" />
+          <UnlockIcon className="w-3 h-3" />
         )}
       </button>
 
@@ -129,13 +135,17 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
           toggleTrackPropertyWithHistory(track.id, "visible");
         }}
         className={`p-1 rounded transition-colors cursor-pointer hover:bg-timeline-button-hover ${track.visible ? "text-timeline-button-icon" : "bg-timeline-button-hover text-timeline-track-name"}`}
-        aria-label={track.visible ? t("timeline.tracks.hide") : t("timeline.tracks.show")}
-        title={track.visible ? t("timeline.tracks.hide") : t("timeline.tracks.show")}
+        aria-label={
+          track.visible ? t("timeline.tracks.hide") : t("timeline.tracks.show")
+        }
+        title={
+          track.visible ? t("timeline.tracks.hide") : t("timeline.tracks.show")
+        }
       >
         {track.visible ? (
-          <Eye className="w-3 h-3" />
+          <EyeIcon className="w-3 h-3" />
         ) : (
-          <EyeOff className="w-3 h-3" />
+          <EyeOffIcon className="w-3 h-3" />
         )}
       </button>
 
@@ -148,7 +158,9 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
           }}
           disabled={track.locked}
           className={`p-1 rounded transition-colors ${track.locked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-timeline-button-hover"} ${track.solo ? "bg-accent-primary/20 text-accent-primary" : "text-timeline-button-icon"}`}
-          aria-label={track.solo ? t("timeline.tracks.unsolo") : t("timeline.tracks.solo")}
+          aria-label={
+            track.solo ? t("timeline.tracks.unsolo") : t("timeline.tracks.solo")
+          }
           title={
             track.locked
               ? t("Unlock track to solo or unsolo")
@@ -169,7 +181,11 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
           }}
           disabled={track.locked}
           className={`p-1 rounded transition-colors ${track.locked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-timeline-button-hover"} ${track.muted ? "bg-timeline-button-hover text-timeline-track-name" : "text-timeline-button-icon"}`}
-          aria-label={track.muted ? t("timeline.tracks.unmute") : t("timeline.tracks.mute")}
+          aria-label={
+            track.muted
+              ? t("timeline.tracks.unmute")
+              : t("timeline.tracks.mute")
+          }
           title={
             track.locked
               ? t("Unlock track to mute or unmute")
@@ -179,9 +195,9 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
           }
         >
           {track.muted ? (
-            <VolumeX className="w-3 h-3" />
+            <VolumeMuteIcon className="w-3 h-3" />
           ) : (
-            <Volume2 className="w-3 h-3" />
+            <VolumeIcon className="w-3 h-3" />
           )}
         </button>
       )}

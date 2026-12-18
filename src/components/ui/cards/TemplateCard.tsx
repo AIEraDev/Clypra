@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { TemplateDefinition } from "@/features/text-templates/types";
-import { Download, Plus, Bookmark } from "lucide-react";
+import { Bookmark } from "lucide-react";
+import { DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import { useTranslation } from "react-i18next";
 import {
   TemplatePreviewPlayer,
@@ -49,7 +50,9 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     template.thumbnailUrl ||
     template.thumbnail ||
     `https://raw.githubusercontent.com/AIEraDev/clypra-api/main/data/thumbnails/${template.id}.png`;
-  const resolvedThumbnailUrl = resolveCatalogMediaUrl(rawThumbnailUrl) as string;
+  const resolvedThumbnailUrl = resolveCatalogMediaUrl(
+    rawThumbnailUrl,
+  ) as string;
 
   const handleMouseEnter = () => {
     setIsHovered(true);
@@ -69,11 +72,13 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     // Cards without a usable thumbnail still get the same canonical canvas
     // preview as the large inspector. Otherwise a missing image leaves an
     // apparently empty template card until the user happens to hover it.
-    const shouldLoadPreview = isHovered || thumbnailFailed || !resolvedThumbnailUrl;
+    const shouldLoadPreview =
+      isHovered || thumbnailFailed || !resolvedThumbnailUrl;
     if (!shouldLoadPreview || previewTemplate || previewFailed) return;
 
     let cancelled = false;
-    const request = templatePreviewRequests.get(previewCacheKey) ??
+    const request =
+      templatePreviewRequests.get(previewCacheKey) ??
       TextEffectsApi.getTemplateData(template.category, template.id, {
         revisionId,
       });
@@ -99,9 +104,22 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isHovered, previewCacheKey, previewFailed, previewTemplate, resolvedThumbnailUrl, revisionId, template.category, template.id, thumbnailFailed]);
+  }, [
+    isHovered,
+    previewCacheKey,
+    previewFailed,
+    previewTemplate,
+    resolvedThumbnailUrl,
+    revisionId,
+    template.category,
+    template.id,
+    thumbnailFailed,
+  ]);
 
-  const showLivePreview = Boolean(previewTemplate) && !previewFailed && (isHovered || thumbnailFailed || !resolvedThumbnailUrl);
+  const showLivePreview =
+    Boolean(previewTemplate) &&
+    !previewFailed &&
+    (isHovered || thumbnailFailed || !resolvedThumbnailUrl);
 
   // Play/pause the video preview based on hover state
   useEffect(() => {
@@ -201,7 +219,9 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
               showLivePreview ? "opacity-0 z-0" : "opacity-100 z-10"
             }`}
           >
-            <span className="text-2xl">{previewFailed ? "⚠" : previewTemplate ? "📝" : "◌"}</span>
+            <span className="text-2xl">
+              {previewFailed ? "⚠" : previewTemplate ? "📝" : "◌"}
+            </span>
             <span className="text-[9px] font-medium">
               {previewFailed
                 ? "Preview unavailable"
@@ -249,9 +269,9 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
           {isDownloading || isApplying ? (
             <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           ) : isDownloaded ? (
-            <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+            <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
           ) : (
-            <Download className="w-2 h-2 group-hover:scale-115 transition-transform" />
+            <DownloadIcon className="w-2 h-2 group-hover:scale-115 transition-transform" />
           )}
         </button>
       </div>

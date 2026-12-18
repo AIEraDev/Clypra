@@ -1,4 +1,4 @@
-import { VolumeX } from "lucide-react";
+import { VolumeMuteIcon } from "@/components/ui/icons";
 import type { Clip, TextClip } from "@/types";
 import type {
   TextPropertyTab,
@@ -152,7 +152,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
             />
           ) : (
             <div className="rounded-lg border border-border-default bg-surface-elevated p-3 text-xs text-text-muted flex items-start gap-2.5">
-              <VolumeX className="w-4 h-4 text-text-muted/70 shrink-0 mt-0.5" />
+              <VolumeMuteIcon className="w-4 h-4 text-text-muted/70 shrink-0 mt-0.5" />
               <div>
                 <p className="font-medium text-text-secondary">
                   No Audio Stream
@@ -167,24 +167,31 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         </>
       )}
       {/* Speed Tab: Speed controls with sub-tabs */}
-      {isVideoClip && !isAudioClip && activePropertyTab === "speed" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).speed && (
-        <SpeedStyleSection
-          selectedClip={selectedClip}
-          handleUpdate={handleUpdate}
-          executeCommand={executePreviewCommand}
-        />
-      )}
+      {isVideoClip &&
+        !isAudioClip &&
+        activePropertyTab === "speed" &&
+        getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack })
+          .speed && (
+          <SpeedStyleSection
+            selectedClip={selectedClip}
+            handleUpdate={handleUpdate}
+            executeCommand={executePreviewCommand}
+          />
+        )}
       {/* Animation Tab: Motion presets */}
-      {isVideoClip && activePropertyTab === "animation" && getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack }).animation && (
-        <MediaAnimationSection
-          selectedClip={selectedClip}
-          handleUpdateMultiple={handleUpdateMultiple}
-          canvasWidth={canvasWidth}
-          canvasHeight={canvasHeight}
-          activeTab={animationSubTab as any}
-          onTabChange={onAnimationSubTabChange as any}
-        />
-      )}
+      {isVideoClip &&
+        activePropertyTab === "animation" &&
+        getClipCapabilities(resolveClipKind(selectedClip), { hasAudioTrack })
+          .animation && (
+          <MediaAnimationSection
+            selectedClip={selectedClip}
+            handleUpdateMultiple={handleUpdateMultiple}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            activeTab={animationSubTab as any}
+            onTabChange={onAnimationSubTabChange as any}
+          />
+        )}
       {/* Adjust Tab: Color Adjustments (video + adjustment layers) */}
       {(isVideoClip || selectedClip.kind === "adjustment") &&
         activePropertyTab === "adjust" &&

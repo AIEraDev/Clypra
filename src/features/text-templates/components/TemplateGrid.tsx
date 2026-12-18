@@ -9,7 +9,8 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Search, X, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import { TemplateCard } from "@/components/ui/TemplateCard";
 import { TemplateDefinition, TEMPLATE_CATEGORIES } from "../types";
 import { TextEffectsApi } from "@/features/text-effects/api/textEffectsApi";
@@ -190,12 +191,14 @@ export function TemplateGrid({
         (await TextEffectsApi.getTemplateData(template.category, itemId, {
           ...(template.revisionId ? { revisionId: template.revisionId } : {}),
         }));
-      const artifact = (data &&
-      typeof data === "object" &&
-      "lottieData" in data &&
-      (data as any).lottieData
-        ? (data as any).lottieData
-        : data) as Record<string, unknown>;
+      const artifact = (
+        data &&
+        typeof data === "object" &&
+        "lottieData" in data &&
+        (data as any).lottieData
+          ? (data as any).lottieData
+          : data
+      ) as Record<string, unknown>;
       await savePrivateItem({
         kind: "text-template",
         payload: artifact,
@@ -308,7 +311,7 @@ export function TemplateGrid({
       {/* ── Search bar + Refresh ── */}
       <div className="shrink-0 px-2 py-1.5 border-b border-border/30 flex items-center gap-1.5">
         <div className="relative flex-1 flex items-center">
-          <Search
+          <SearchIcon
             size={11}
             className="absolute left-2 text-text-muted/60 pointer-events-none"
           />
@@ -324,7 +327,7 @@ export function TemplateGrid({
               onClick={() => setSearchQuery("")}
               className="absolute right-2 text-text-muted/60 hover:text-text-primary transition-colors"
             >
-              <X size={11} />
+              <CloseIcon size={11} />
             </button>
           )}
         </div>
@@ -351,7 +354,9 @@ export function TemplateGrid({
             <button
               onClick={() => {
                 categoryCache.delete(getCategoryCacheKey(activeCategory));
-                categoryCacheTimestamps.delete(getCategoryCacheKey(activeCategory));
+                categoryCacheTimestamps.delete(
+                  getCategoryCacheKey(activeCategory),
+                );
                 fetchCategory(activeCategory, true);
               }}
               className="flex items-center gap-1 text-xs text-accent underline cursor-pointer hover:text-accent-soft"

@@ -15,6 +15,8 @@
  */
 
 import type { RemoteTextAnimationPreset } from "@/features/text-animations/animationCatalog";
+import { getCurveEvaluator } from "./curvePresets";
+import { evaluateSpringProgress, SPRING_PRESETS, type SpringConfig } from "./springPhysics";
 
 // ── Re-export Studio-compatible transform shape ────────────────────────────
 
@@ -59,61 +61,27 @@ type EasingName =
   | "easeOutElastic"
   | string;
 
-export function evaluateGlyphEasing(curve: EasingName | undefined, t: number): number {
+export function evaluateGlyphEasing(
+  curve: EasingName | { type: string } | undefined,
+  t: number,
+  spring?: SpringConfig,
+): number {
   const p = Math.max(0, Math.min(1, t));
-  if (!curve || curve === "linear") return p;
+  const curveName = typeof curve === "string" ? curve : curve?.type;
+  if (!curveName || curveName === "linear") return p;
 
-  switch (curve) {
-    case "easeIn":
-    case "easeInQuad":
-      return p * p;
-    case "easeOut":
-    case "easeOutQuad":
-      return p * (2 - p);
-    case "easeInOut":
-      return p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
-    case "easeInCubic":
-      return p * p * p;
-    case "easeOutCubic": {
-      const f = p - 1;
-      return f * f * f + 1;
-    }
-    case "easeInBack": {
-      const c1 = 1.70158;
-      const c3 = c1 + 1;
-      return c3 * p * p * p - c1 * p * p;
-    }
-    case "easeOutBack": {
-      const c1 = 1.70158;
-      const c3 = c1 + 1;
-      const f = p - 1;
-      return 1 + c3 * f * f * f + c1 * f * f;
-    }
-    case "easeOutBounce": {
-      const n1 = 7.5625;
-      const d1 = 2.75;
-      if (p < 1 / d1) {
-        return n1 * p * p;
-      } else if (p < 2 / d1) {
-        const f = p - 1.5 / d1;
-        return n1 * f * f + 0.75;
-      } else if (p < 2.5 / d1) {
-        const f = p - 2.25 / d1;
-        return n1 * f * f + 0.9375;
-      } else {
-        const f = p - 2.625 / d1;
-        return n1 * f * f + 0.984375;
-      }
-    }
-    case "easeOutElastic": {
-      if (p === 0) return 0;
-      if (p === 1) return 1;
-      const c4 = (2 * Math.PI) / 3;
-      return Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * c4) + 1;
-    }
-    default:
-      return p;
+  if (curveName === "easeOutElastic") {
+    if (p === 0) return 0;
+    if (p === 1) return 1;
+    const c4 = (2 * Math.PI) / 3;
+    return Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * c4) + 1;
   }
+
+  if (curveName === "spring") {
+    return evaluateSpringProgress(p, spring ?? SPRING_PRESETS.snappy);
+  }
+
+  return getCurveEvaluator(curveName, undefined, spring)(p);
 }
 
 // ── Track Value Evaluation ─────────────────────────────────────────────────
@@ -121,7 +89,8 @@ export function evaluateGlyphEasing(curve: EasingName | undefined, t: number): n
 interface TrackKeyframe {
   progress: number;
   value: number;
-  easing?: EasingName;
+  easing?: EasingName | { type: string };
+  spring?: SpringConfig;
 }
 
 export function evaluateGlyphTrackValue(
@@ -147,7 +116,7 @@ export function evaluateGlyphTrackValue(
       const segSpan = k1.progress - k0.progress;
       if (segSpan <= 0) return k1.value;
       const segProgress = (p - k0.progress) / segSpan;
-      const easedProgress = evaluateGlyphEasing(k0.easing, segProgress);
+      const easedProgress = evaluateGlyphEasing(k0.easing, segProgress, k0.spring);
       return k0.value + easedProgress * (k1.value - k0.value);
     }
   }

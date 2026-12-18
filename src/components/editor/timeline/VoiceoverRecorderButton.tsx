@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, Mic, Square, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, Mic, Square } from "lucide-react";
+import { VolumeIcon } from "@/components/ui/icons";
 import { invoke } from "@tauri-apps/api/core";
-import { ToolbarRecordVoiceoverIcon } from "@/components/ui/icons";
+import {
+  ToolbarRecordVoiceoverIcon,
+  VolumeMuteIcon,
+  CloseIcon,
+} from "@/components/ui/icons";
 import { useVoiceoverRecorder } from "@/hooks/useVoiceoverRecorder";
 import { useRecordingStore } from "@/store/recordingStore";
 import { isTauriRuntime } from "@/lib/platform/tauri";
@@ -121,7 +126,7 @@ export const VoiceoverRecorderButton: React.FC = () => {
           aria-label="Cancel voiceover countdown"
           className="text-amber-200/80 cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <CloseIcon className="w-3.5 h-3.5" />
         </button>
       </div>
     );
@@ -151,7 +156,7 @@ export const VoiceoverRecorderButton: React.FC = () => {
           aria-label="Discard voiceover recording"
           className="text-red-200/80 cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <CloseIcon className="w-3.5 h-3.5" />
         </button>
       </div>
     );
@@ -209,9 +214,9 @@ export const VoiceoverRecorderButton: React.FC = () => {
           <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
             <span className="flex items-center gap-1.5 text-[11px] text-text-secondary">
               {voiceoverMuteProjectAudio ? (
-                <VolumeX className="w-3.5 h-3.5 text-text-muted" />
+                <VolumeMuteIcon className="w-3.5 h-3.5 text-text-muted" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5 text-text-muted" />
+                <VolumeIcon className="w-3.5 h-3.5 text-text-muted" />
               )}
               Mute timeline while recording
             </span>

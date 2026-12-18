@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { Lock } from "lucide-react";
+import { LockIcon } from "@/components/ui/icons";
 import type { Gap } from "@/types/gap";
 import { timeToPixel } from "@/lib/timeline/timelineViewport";
 
@@ -97,7 +97,7 @@ export const GapIndicator: React.FC<GapIndicatorProps> = ({
         {/* Protected indicator */}
         {gap.protected && (
           <div className="absolute top-1 left-1 text-yellow-400/80 pointer-events-none">
-            <Lock size={12} />
+            <LockIcon size={12} />
           </div>
         )}
 
@@ -113,5 +113,3 @@ export const GapIndicator: React.FC<GapIndicatorProps> = ({
     </div>
   );
 };
-
-

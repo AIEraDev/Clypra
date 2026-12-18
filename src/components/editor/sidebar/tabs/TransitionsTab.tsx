@@ -4,7 +4,8 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Wand2, Plus, AlertCircle } from "lucide-react";
+import { Wand2, AlertCircle } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 import type { TabProps } from "../types";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -290,7 +291,7 @@ const TransitionCard: React.FC<{
           disabled={disabled}
           className={`w-4 h-4 rounded-full flex items-center justify-center transition-all border ${disabled ? "bg-surface/40 border-border/30 text-text-muted cursor-not-allowed" : "bg-accent hover:bg-accent/85 border-accent text-white cursor-pointer"}`}
         >
-          <Plus
+          <PlusIcon
             className={`w-3 h-3 ${!disabled && "group-hover:scale-110"} transition-transform`}
           />
         </button>

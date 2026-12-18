@@ -10,7 +10,7 @@
  */
 
 import React, { useState, useCallback } from "react";
-import { Upload, Trash2 } from "lucide-react";
+import { TrashIcon, UploadIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { useI18n } from "@/i18n";
 import { isTauriRuntime } from "@/lib/platform/tauri";
@@ -139,7 +139,9 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
     <div className="space-y-4">
       {/* Name row: dropdown + import button */}
       <div className="flex items-center gap-2">
-        <label className="text-xs text-text-muted min-w-[60px]">{t("properties.lut.name")}</label>
+        <label className="text-xs text-text-muted min-w-[60px]">
+          {t("properties.lut.name")}
+        </label>
         <select
           value={activeLutId}
           onChange={(e) => setActiveLut(e.target.value)}
@@ -162,7 +164,7 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
           aria-label={t("properties.lut.importAria")}
           className="flex items-center justify-center w-7 h-7 rounded bg-surface-elevated border border-border-default text-text-muted hover:bg-surface-hover hover:text-text-primary transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
-          <Upload className="w-3.5 h-3.5" />
+          <UploadIcon className="w-3.5 h-3.5" />
         </button>
 
         {/* Remove active LUT from library */}
@@ -174,7 +176,7 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
             aria-label={t("properties.lut.removeAria")}
             className="flex items-center justify-center w-7 h-7 rounded bg-surface-elevated border border-border-default text-text-muted hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30 transition-colors cursor-pointer shrink-0"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <TrashIcon className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
@@ -183,7 +185,9 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
       <div
         className={`flex items-center gap-2 ${!activeLutId ? "opacity-40 pointer-events-none" : ""}`}
       >
-        <label className="text-xs text-text-muted min-w-[60px]">{t("properties.lut.intensity")}</label>
+        <label className="text-xs text-text-muted min-w-[60px]">
+          {t("properties.lut.intensity")}
+        </label>
         <div className="flex-1 flex items-center gap-2">
           <SliderTrack
             value={intensity}

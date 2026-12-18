@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Volume2, Play, Pause, Sparkles, Check } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { PauseIcon } from "@/components/ui/icons";
+import { VolumeIcon, PlayIcon, CheckIcon } from "@/components/ui/icons";
 import type { TextClip } from "@/types";
 import { useI18n } from "@/i18n";
 
@@ -16,14 +18,62 @@ interface VoicePreset {
 }
 
 const VOICES: VoicePreset[] = [
-  { id: "jessie", name: "Jessie", category: "Trending", language: "English (US)", avatarBg: "from-pink-500 to-rose-500" },
-  { id: "narrator", name: "Deep Narrator", category: "Narrator", language: "English (US)", avatarBg: "from-blue-600 to-indigo-600" },
-  { id: "storyteller", name: "Storyteller", category: "Narrator", language: "English (UK)", avatarBg: "from-amber-500 to-orange-600" },
-  { id: "marcus", name: "Marcus", category: "Male", language: "English (US)", avatarBg: "from-emerald-500 to-teal-600" },
-  { id: "clara", name: "Clara", category: "Female", language: "English (UK)", avatarBg: "from-purple-500 to-indigo-500" },
-  { id: "energetic", name: "Energetic Guy", category: "Trending", language: "English (US)", avatarBg: "from-cyan-500 to-blue-500" },
-  { id: "chill", name: "Chill Female", category: "Female", language: "English (US)", avatarBg: "from-violet-500 to-fuchsia-500" },
-  { id: "anime", name: "Kawaii Voice", category: "Character", language: "English / Japanese", avatarBg: "from-red-400 to-pink-500" },
+  {
+    id: "jessie",
+    name: "Jessie",
+    category: "Trending",
+    language: "English (US)",
+    avatarBg: "from-pink-500 to-rose-500",
+  },
+  {
+    id: "narrator",
+    name: "Deep Narrator",
+    category: "Narrator",
+    language: "English (US)",
+    avatarBg: "from-blue-600 to-indigo-600",
+  },
+  {
+    id: "storyteller",
+    name: "Storyteller",
+    category: "Narrator",
+    language: "English (UK)",
+    avatarBg: "from-amber-500 to-orange-600",
+  },
+  {
+    id: "marcus",
+    name: "Marcus",
+    category: "Male",
+    language: "English (US)",
+    avatarBg: "from-emerald-500 to-teal-600",
+  },
+  {
+    id: "clara",
+    name: "Clara",
+    category: "Female",
+    language: "English (UK)",
+    avatarBg: "from-purple-500 to-indigo-500",
+  },
+  {
+    id: "energetic",
+    name: "Energetic Guy",
+    category: "Trending",
+    language: "English (US)",
+    avatarBg: "from-cyan-500 to-blue-500",
+  },
+  {
+    id: "chill",
+    name: "Chill Female",
+    category: "Female",
+    language: "English (US)",
+    avatarBg: "from-violet-500 to-fuchsia-500",
+  },
+  {
+    id: "anime",
+    name: "Kawaii Voice",
+    category: "Character",
+    language: "English / Japanese",
+    avatarBg: "from-red-400 to-pink-500",
+  },
 ];
 
 export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
@@ -38,7 +88,14 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [generated, setGenerated] = useState(false);
 
-  const categories = ["All", "Trending", "Narrator", "Male", "Female", "Character"];
+  const categories = [
+    "All",
+    "Trending",
+    "Narrator",
+    "Male",
+    "Female",
+    "Character",
+  ];
 
   const filteredVoices = VOICES.filter(
     (v) => category === "All" || v.category === category,
@@ -117,7 +174,9 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-text-primary truncate flex items-center gap-1">
                     {voice.name}
-                    {isSelected && <Check className="w-3 h-3 text-accent-primary" />}
+                    {isSelected && (
+                      <CheckIcon className="w-3 h-3 text-accent-primary" />
+                    )}
                   </div>
                   <div className="text-[10px] text-text-muted truncate">
                     {voice.language}
@@ -136,9 +195,9 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
                 title={t("properties.tts.previewVoice")}
               >
                 {isPlaying ? (
-                  <Pause className="w-3 h-3 fill-current" />
+                  <PauseIcon className="w-3 h-3 fill-current" />
                 ) : (
-                  <Play className="w-3 h-3 fill-current ml-0.5" />
+                  <PlayIcon className="w-3 h-3 fill-current ml-0.5" />
                 )}
               </button>
             </div>
@@ -149,8 +208,12 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
       {/* Speed & Pitch Controls */}
       <div className="space-y-3 pt-2 border-t border-border-default">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-secondary">{t("properties.tts.speechSpeed")}</span>
-          <span className="text-text-primary font-medium">{speed.toFixed(1)}x</span>
+          <span className="text-text-secondary">
+            {t("properties.tts.speechSpeed")}
+          </span>
+          <span className="text-text-primary font-medium">
+            {speed.toFixed(1)}x
+          </span>
         </div>
         <input
           type="range"
@@ -163,8 +226,12 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
         />
 
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-secondary">{t("properties.tts.pitch")}</span>
-          <span className="text-text-primary font-medium">{pitch > 0 ? `+${pitch}` : pitch}</span>
+          <span className="text-text-secondary">
+            {t("properties.tts.pitch")}
+          </span>
+          <span className="text-text-primary font-medium">
+            {pitch > 0 ? `+${pitch}` : pitch}
+          </span>
         </div>
         <input
           type="range"
@@ -192,12 +259,12 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
             </>
           ) : generated ? (
             <>
-              <Check className="w-4 h-4 text-black" />
+              <CheckIcon className="w-4 h-4 text-black" />
               {t("properties.tts.generated")}
             </>
           ) : (
             <>
-              <Volume2 className="w-3.5 h-3.5 fill-black" />
+              <VolumeIcon className="w-3.5 h-3.5 fill-black" />
               {t("properties.tts.generate")}
             </>
           )}

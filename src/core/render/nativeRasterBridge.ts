@@ -28,7 +28,10 @@ import {
   unregisterNativeRasterAsset,
 } from "@/lib/platform/tauri";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
-import { getNativeColorGrade } from "@/components/editor/preview/nativeVideoPreview";
+import {
+  buildBlurBackgroundColorGrade,
+  getNativeColorGrade,
+} from "@/components/editor/preview/nativeVideoPreview";
 import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 import {
   buildNativeTextRasterKey,
@@ -1004,6 +1007,10 @@ export class NativeRasterBridge {
               typeof layer.blendMode === "string"
                 ? layer.blendMode
                 : previous.blendMode,
+            colorGrade:
+              typeof layer.blur === "number" && layer.blur > 0
+                ? buildBlurBackgroundColorGrade(layer.blur)
+                : undefined,
           };
           const updatedSnapshot = positionTextRasterForLayout(
             layer,
@@ -1111,6 +1118,10 @@ export class NativeRasterBridge {
           typeof layer.blendMode === "string"
             ? layer.blendMode
             : asset.blendMode,
+        colorGrade:
+          typeof layer.blur === "number" && layer.blur > 0
+            ? buildBlurBackgroundColorGrade(layer.blur)
+            : undefined,
       };
       const positioned = positionTextRasterForLayout(
         layer,

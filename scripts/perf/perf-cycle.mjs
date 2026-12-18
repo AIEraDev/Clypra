@@ -518,6 +518,13 @@ export async function runPerfCycle(options = {}) {
           const freezeStr = ev.criteria.c11_longestFreeze ? ev.criteria.c11_longestFreeze.actual : "n/a";
           const lookaheadStr = ev.criteria.c14_lookaheadDepthSteady ? ev.criteria.c14_lookaheadDepthSteady.actual : "n/a";
           console.log(`    Result: ${iter.pass ? "✅ PASS" : "❌ FAIL"} | Presented: ${ratioVal} | Freeze: ${freezeStr} | Lookahead: ${lookaheadStr}`);
+          if (ev.freezeEvents?.length) {
+            console.log("    Freeze events:");
+            for (const freeze of ev.freezeEvents) {
+              const active = freeze.activeTextEvents?.map((event) => `${event.layerId}:${event.operation}`).join(", ") || "none";
+              console.log(`      - ${freeze.gapMs.toFixed(1)}ms between frames ${freeze.frameIndexBefore ?? "?"}→${freeze.frameIndexAfter ?? "?"}; text=${active}`);
+            }
+          }
           if (!iter.pass) {
             let hasFailingCriteria = false;
             for (const [key, crit] of Object.entries(ev.criteria || {})) {

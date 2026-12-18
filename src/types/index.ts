@@ -608,7 +608,8 @@ export type VisualPropertyKey =
   | "width"
   | "height"
   | "rotation"
-  | "opacity";
+  | "opacity"
+  | "blur";
 
 /** Video overlay applied to a clip (actual video file) */
 export interface ClipOverlay {
@@ -764,6 +765,15 @@ export interface TextAnimation {
   easing: "linear" | "ease-in" | "ease-out" | "ease-in-out";
 }
 
+export interface TextBackdropConfig {
+  /** Darkness scrim behind text in [0, 1] (0 = none, 1 = black). */
+  dim?: number;
+  /** Video/media blur radius behind text in pixels [0, 64]. */
+  blur?: number;
+  /** Backdrop coverage (8a supports full-frame; 8d adds behind-text). */
+  scope?: "full-frame";
+}
+
 export interface TextClip extends Clip {
   kind: "text";
   text: string;
@@ -819,6 +829,10 @@ export interface TextClip extends Clip {
   presetOverrides?: Partial<import("./captions").CaptionPresetDefinition>;
   /** Word-level timestamps for karaoke-style caption highlighting (optional) */
   words?: CaptionWord[];
+  /** Optional clip-level Gaussian blur radius in pixels (0 = sharp). */
+  blur?: number;
+  /** Optional full-frame video dim & blur behind this text clip. */
+  backdrop?: TextBackdropConfig;
   stroke?: {
     color: string;
     width: number;

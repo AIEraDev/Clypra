@@ -17,6 +17,7 @@ import {
   isGlyphAnimatedPreset,
 } from "../animation/glyphAnimator";
 import { getTextAnimationPreset } from "../../features/text-animations/animationCatalog";
+import { applySoftwareBlurRGBA, quantizeBlurRadius } from "./softwareBlur";
 
 
 
@@ -230,6 +231,7 @@ function drawCustomBackgroundPanel(
   geometry: NonNullable<ReturnType<typeof resolveTextBackgroundGeometry>>,
   color: string,
   borderRadius: number,
+  drawText = true,
 ): void {
   const textCtx = textCanvas.getContext("2d", { alpha: true }) as OffscreenCanvasRenderingContext2D | null;
   if (!textCtx) return;
@@ -256,7 +258,9 @@ function drawCustomBackgroundPanel(
     ctx.fill();
   }
   ctx.restore();
-  ctx.drawImage(textCanvas, 0, 0);
+  if (drawText) {
+    ctx.drawImage(textCanvas, 0, 0);
+  }
 }
 
 export function buildPlainTextEffectConfig(layer: EvaluatedTextLayer, offW: number, offH: number, fontSize: number, scaleX: number, scaleY: number): TextEffectConfig {
@@ -438,131 +442,439 @@ function renderTemplateArtifact(
   return true;
 }
 
+function resolveActiveGlyphPreset(layer: EvaluatedTextLayer): {
+  preset: NonNullable<ReturnType<typeof getTextAnimationPreset>>;
+  progress: number;
+} | null {
+  if (
+    !layer.motion ||
+    (layer.motionInProgress === undefined && layer.motionOutProgress === undefined)
+  ) {
+    return null;
+  }
+  const presetId =
+    layer.motionInProgress !== undefined
+      ? layer.motion.inPreset
+      : layer.motion.outPreset;
+  const progress =
+    layer.motionInProgress !== undefined
+      ? layer.motionInProgress
+      : (layer.motionOutProgress ?? 0);
+
+  const preset = getTextAnimationPreset(presetId);
+  if (preset && isGlyphAnimatedPreset(preset)) {
+    return { preset, progress };
+  }
+  return null;
+}
+
+function applyTextTransformCase(
+  text: string,
+  transform: EvaluatedTextLayer["textTransform"],
+): string {
+  if (transform === "uppercase") return text.toUpperCase();
+  if (transform === "lowercase") return text.toLowerCase();
+  if (transform === "capitalize") {
+    return text.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return text;
+}
+
+function wrapGlyphLines(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  letterSpacing: number,
+  wrapText: boolean,
+): string[] {
+  const paragraphs = text.split("\n");
+  if (!wrapText) return paragraphs;
+
+  const lines: string[] = [];
+  const measure = (s: string) =>
+    ctx.measureText(s || " ").width + Math.max(0, s.length - 1) * letterSpacing;
+
+  for (const para of paragraphs) {
+    if (para === "") {
+      lines.push("");
+      continue;
+    }
+    let current = "";
+    for (const char of para) {
+      const tryLine = current + char;
+      if (measure(tryLine) <= maxWidth || current === "") {
+        current = tryLine;
+      } else {
+        lines.push(current);
+        current = char;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines.length > 0 ? lines : [""];
+}
+
+const _BLURRED_GLYPH_CACHE_MAX = 256;
+interface CachedBlurredGlyph {
+  canvas: OffscreenCanvas | HTMLCanvasElement;
+  pad: number;
+  baselineOffset: number;
+}
+const _blurredGlyphCache = new Map<string, CachedBlurredGlyph>();
+
+function createGlyphScratchCanvas(
+  width: number,
+  height: number,
+): OffscreenCanvas | HTMLCanvasElement | null {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(width, height);
+  }
+  if (typeof document !== "undefined" && typeof document.createElement === "function") {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    return c;
+  }
+  return null;
+}
+
+function drawStyledGlyphUnit(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  unit: string,
+  x: number,
+  y: number,
+  halfAdvance: number,
+  fontSize: number,
+  fillColor: string,
+  strokeWidth: number,
+  strokeColor: string,
+  hasShadow: boolean,
+  shadowColor: string | undefined,
+  shadowBlur: number,
+  shadowOffsetX: number,
+  shadowOffsetY: number,
+  underline: boolean,
+): void {
+  if (hasShadow && shadowColor) {
+    ctx.shadowColor = shadowColor;
+    ctx.shadowBlur = shadowBlur;
+    ctx.shadowOffsetX = shadowOffsetX;
+    ctx.shadowOffsetY = shadowOffsetY;
+  }
+
+  if (strokeWidth > 0) {
+    ctx.lineWidth = strokeWidth;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineJoin = "round";
+    ctx.miterLimit = 2;
+    ctx.strokeText(unit, x, y);
+    if (hasShadow) {
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    }
+  }
+
+  ctx.fillStyle = fillColor;
+  ctx.fillText(unit, x, y);
+
+  if (underline && unit.trim().length > 0) {
+    ctx.strokeStyle = fillColor;
+    ctx.lineWidth = Math.max(1, fontSize * 0.055);
+    ctx.lineCap = "butt";
+    const underlineY = y + Math.max(1, fontSize * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(x, underlineY);
+    ctx.lineTo(x + halfAdvance * 2, underlineY);
+    ctx.stroke();
+  }
+}
+
+function getOrCreateBlurredGlyph(
+  unit: string,
+  advance: number,
+  fontSpec: string,
+  fontSize: number,
+  fillColor: string,
+  strokeWidth: number,
+  strokeColor: string,
+  hasShadow: boolean,
+  shadowColor: string | undefined,
+  shadowBlur: number,
+  shadowOffsetX: number,
+  shadowOffsetY: number,
+  underline: boolean,
+  qBlur: number,
+): CachedBlurredGlyph | null {
+  const key = [
+    unit,
+    fontSpec,
+    fillColor,
+    strokeWidth,
+    strokeColor,
+    hasShadow ? shadowColor : "",
+    shadowBlur,
+    shadowOffsetX,
+    shadowOffsetY,
+    underline ? 1 : 0,
+    qBlur,
+  ].join("|");
+
+  const existing = _blurredGlyphCache.get(key);
+  if (existing) return existing;
+
+  const pad = Math.ceil(qBlur * 2 + strokeWidth + Math.abs(shadowBlur) + Math.max(Math.abs(shadowOffsetX), Math.abs(shadowOffsetY)) + 4);
+  const w = Math.max(1, Math.ceil(advance + pad * 2));
+  const baselineOffset = Math.ceil(fontSize * 1.05);
+  const h = Math.max(1, Math.ceil(fontSize * 1.5 + pad * 2));
+
+  const scratch = createGlyphScratchCanvas(w, h);
+  const sCtx = scratch?.getContext("2d", { alpha: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!scratch || !sCtx) return null;
+
+  sCtx.font = fontSpec;
+  sCtx.textBaseline = "alphabetic";
+  drawStyledGlyphUnit(
+    sCtx,
+    unit,
+    pad,
+    pad + baselineOffset,
+    advance / 2,
+    fontSize,
+    fillColor,
+    strokeWidth,
+    strokeColor,
+    hasShadow,
+    shadowColor,
+    shadowBlur,
+    shadowOffsetX,
+    shadowOffsetY,
+    underline,
+  );
+
+  if (typeof sCtx.getImageData === "function" && typeof sCtx.putImageData === "function") {
+    const img = sCtx.getImageData(0, 0, w, h);
+    applySoftwareBlurRGBA(img.data, w, h, qBlur);
+    sCtx.putImageData(img, 0, 0);
+  }
+
+  const entry: CachedBlurredGlyph = { canvas: scratch, pad, baselineOffset };
+  if (_blurredGlyphCache.size >= _BLURRED_GLYPH_CACHE_MAX) {
+    const oldest = _blurredGlyphCache.keys().next().value;
+    if (oldest !== undefined) _blurredGlyphCache.delete(oldest);
+  }
+  _blurredGlyphCache.set(key, entry);
+  return entry;
+}
+
 /**
- * Per-glyph canvas rendering for character-staggered text animation presets.
+ * Per-glyph canvas rendering for character/word/line-staggered text animation presets.
  *
- * Called by rasterizeTextLayer when a text clip has an active in/out motion
- * preset that uses stagger (e.g. "Flip In", "Wave In"). Each character is
- * drawn with its own transform derived from the preset track evaluator, exactly
- * matching what clypra-studio's AnimationPreviewStage produces per-frame.
- *
- * Canvas 2D transform order: translate → rotate → scale → skewX.
- * Each glyph's transform origin is its own baseline center — matching Studio's
- * per-span CSS transform-origin: center behavior.
- *
- * @param ctx    - 2D canvas context (main or OffscreenCanvas Worker)
- * @param layer  - Evaluated text layer with font, text, and dimensions
- * @param preset - The resolved text animation preset (must have stagger config)
- * @param progress - Overall animation progress [0,1] for in or out phase
- * @param width  - Destination canvas width in pixels
- * @param height - Destination canvas height in pixels
+ * Renders into the same unscaled offscreen canvas as `renderTextEffectToCanvas`
+ * and preserves wrapping, line height, letter spacing, stroke, shadow/glow,
+ * and underline so styled text never pops when the animation settles.
  */
 async function renderGlyphAnimatedText(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   layer: EvaluatedTextLayer,
+  engineConfig: TextEffectConfig,
   preset: NonNullable<ReturnType<typeof getTextAnimationPreset>>,
   progress: number,
   width: number,
   height: number,
 ): Promise<void> {
-  const text = layer.text ?? "";
-  if (!text) return;
+  const rawText = applyTextTransformCase(
+    layer.text ?? "",
+    layer.textTransform,
+  );
+  if (!rawText) return;
 
-  // ── Split into stagger units ──────────────────────────────────────────────
-  const staggerUnit = preset.stagger?.unit ?? "character";
-  let units: string[];
-  if (staggerUnit === "word") {
-    units = text.split(/(\s+)/).filter(Boolean);
-  } else if (staggerUnit === "line") {
-    units = text.split(/\n/);
-  } else {
-    // character (default)
-    units = Array.from(text);
-  }
-  const totalUnits = units.length;
+  const fontSize = Math.max(1, Number(engineConfig.fontSize) || layer.fontSize);
+  const fontWeight = engineConfig.fontWeight ?? layer.fontWeight ?? "normal";
+  const fontStyle = engineConfig.fontStyle ?? layer.fontStyle ?? "normal";
+  const fontFamily = engineConfig.fontFamily ?? layer.fontFamily ?? "sans-serif";
+  const lineHeight = Number(engineConfig.lineHeight) || layer.lineHeight || 1.2;
+  const letterSpacing = Number(engineConfig.letterSpacing) || 0;
+  const wrapText = engineConfig.wrapText !== false;
 
-  // ── Font setup ───────────────────────────────────────────────────────────
-  const fontSize = layer.fontSize;
-  const fontWeight = layer.fontWeight ?? "normal";
-  const fontStyle = layer.fontStyle ?? "normal";
-  const fontFamily = layer.fontFamily ?? "sans-serif";
-  const fontSpec = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}"`;
-  ctx.font = fontSpec;
+  ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}"`;
   ctx.textBaseline = "alphabetic";
 
-  // ── Measure total text width to compute baseline position ────────────────
-  // We draw at the layer origin (0,0 is center of the layer's bounding box in
-  // the compositor), so translate to top-left first.
-  const layerW = width;
-  const layerH = height;
+  const panelEnabled = Boolean(engineConfig.panelEnabled);
+  const safeX = panelEnabled
+    ? Math.max(0, Number(engineConfig.panelPaddingX) || 0) + 16
+    : Math.min(48, width * 0.06);
+  const safeY = panelEnabled
+    ? Math.max(0, Number(engineConfig.panelPaddingY) || 0) + 16
+    : Math.min(40, height * 0.1);
+  const safeWidth = Math.max(40, width - safeX * 2);
+  const safeHeight = Math.max(24, height - safeY * 2);
 
-  // Measure total advance width for centering
-  let totalAdvance = 0;
-  const advances: number[] = [];
-  for (const unit of units) {
-    const m = ctx.measureText(unit);
-    const advance = m.width;
-    advances.push(advance);
-    totalAdvance += advance;
-  }
+  const lines = wrapGlyphLines(ctx, rawText, safeWidth, letterSpacing, wrapText);
+  const staggerUnit = preset.stagger?.unit ?? "character";
 
-  const textAlign = layer.textAlign ?? "center";
-  let cursorX: number;
-  if (textAlign === "left") {
-    cursorX = -layerW / 2;
-  } else if (textAlign === "right") {
-    cursorX = layerW / 2 - totalAdvance;
-  } else {
-    // center
-    cursorX = -totalAdvance / 2;
-  }
-
-  // Vertical baseline: fontSize * 0.82 matches the engine's baseline offset
-  const baseline = fontSize * 0.82;
-  const cursorY = layerH * 0 + baseline - layerH / 2 + (layerH - fontSize) / 2;
-
-  // ── Draw each unit with its individual transform ──────────────────────────
-  for (let i = 0; i < totalUnits; i++) {
-    const unit = units[i];
-    const advance = advances[i];
-    const halfAdvance = advance / 2;
-
-    const transform = evaluateGlyphTransform(preset, progress, i, totalUnits);
-
-    // Glyph center X in canvas space
-    const glyphCenterX = cursorX + halfAdvance;
-
-    ctx.save();
-
-    // Apply blur filter before transforms (affects entire glyph draw)
-    if (transform.blur > 0) {
-      ctx.filter = `blur(${transform.blur.toFixed(2)}px)`;
+  const lineUnits: string[][] = lines.map((line) => {
+    if (staggerUnit === "word") {
+      return line.split(/(\s+)/).filter(Boolean);
     }
+    if (staggerUnit === "line") {
+      return [line];
+    }
+    return Array.from(line);
+  });
 
-    // Translate to glyph center → apply transforms → draw at relative (-halfAdvance, 0)
-    ctx.translate(
-      glyphCenterX + transform.translateX,
-      cursorY + transform.translateY,
+  const totalUnits = lineUnits.reduce((sum, u) => sum + u.length, 0);
+  if (totalUnits === 0) return;
+
+  const textBlockHeight =
+    lines.length === 1
+      ? fontSize
+      : (lines.length - 1) * fontSize * lineHeight + fontSize;
+  const verticalAnchor =
+    engineConfig.textPosY === "top"
+      ? safeY + fontSize * 0.85
+      : engineConfig.textPosY === "bottom"
+        ? safeY + safeHeight - textBlockHeight + fontSize * 0.85
+        : safeY + (safeHeight - textBlockHeight) / 2 + fontSize * 0.85;
+
+  const align =
+    engineConfig.textPosX === "left"
+      ? "left"
+      : engineConfig.textPosX === "right"
+        ? "right"
+        : "center";
+  const anchorX =
+    align === "left"
+      ? safeX
+      : align === "right"
+        ? safeX + safeWidth
+        : safeX + safeWidth / 2;
+
+  const strokeWidth = Number(engineConfig.strokeWidth ?? layer.stroke?.width ?? 0);
+  const strokeColor = engineConfig.strokeColor ?? layer.stroke?.color ?? "#000000";
+  const fillColor = engineConfig.fillColor ?? layer.color ?? "#ffffff";
+  const firstGlow = engineConfig.glowLayers?.find((g) => g.enabled);
+  const glowEnabled = Boolean(firstGlow && firstGlow.color);
+  const shadowBlur = glowEnabled
+    ? Number(firstGlow?.blur ?? 16)
+    : Number(engineConfig.shadowBlur ?? layer.shadow?.blur ?? 0);
+  const shadowColor = glowEnabled
+    ? firstGlow?.color
+    : (engineConfig.shadowColor ?? layer.shadow?.color);
+  const shadowOffsetX = glowEnabled
+    ? 0
+    : Number(engineConfig.shadowOffsetX ?? layer.shadow?.offsetX ?? 0);
+  const shadowOffsetY = glowEnabled
+    ? 0
+    : Number(engineConfig.shadowOffsetY ?? layer.shadow?.offsetY ?? 0);
+  const hasShadow =
+    Boolean(shadowColor) &&
+    (shadowBlur > 0 || shadowOffsetX !== 0 || shadowOffsetY !== 0);
+
+  let globalUnitIndex = 0;
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const units = lineUnits[lineIdx];
+    const advances = units.map(
+      (u) => ctx.measureText(u).width + Math.max(0, u.length - 1) * letterSpacing,
     );
-    if (transform.rotation !== 0) {
-      ctx.rotate((transform.rotation * Math.PI) / 180);
-    }
-    if (transform.scaleX !== 1 || transform.scaleY !== 1) {
-      ctx.scale(transform.scaleX, transform.scaleY);
-    }
-    if (transform.skewX !== 0) {
-      // 2D skewX: ctx.transform(1, 0, tan(angle), 1, 0, 0)
-      ctx.transform(1, 0, Math.tan((transform.skewX * Math.PI) / 180), 1, 0, 0);
-    }
+    const lineWidth =
+      advances.reduce((a, b) => a + b, 0) +
+      Math.max(0, units.length - 1) * letterSpacing;
 
-    ctx.globalAlpha = Math.max(0, Math.min(1, transform.opacity));
-    ctx.fillStyle = layer.color ?? "#ffffff";
-    ctx.fillText(unit, -halfAdvance, 0);
+    let cursorX =
+      align === "left"
+        ? anchorX
+        : align === "right"
+          ? anchorX - lineWidth
+          : anchorX - lineWidth / 2;
+    const cursorY = verticalAnchor + lineIdx * fontSize * lineHeight;
 
-    ctx.restore();
+    for (let uIdx = 0; uIdx < units.length; uIdx++) {
+      const unit = units[uIdx];
+      const advance = advances[uIdx];
+      const halfAdvance = advance / 2;
 
-    // Advance cursor by unit width plus any tracking offset
-    cursorX += advance + transform.tracking;
+      const transform = evaluateGlyphTransform(
+        preset,
+        progress,
+        globalUnitIndex,
+        totalUnits,
+      );
+      globalUnitIndex++;
+
+      const glyphCenterX = cursorX + halfAdvance;
+
+      ctx.save();
+
+      ctx.translate(
+        glyphCenterX + transform.translateX,
+        cursorY + transform.translateY,
+      );
+      if (transform.rotation !== 0) {
+        ctx.rotate((transform.rotation * Math.PI) / 180);
+      }
+      if (transform.scaleX !== 1 || transform.scaleY !== 1) {
+        ctx.scale(transform.scaleX, transform.scaleY);
+      }
+      if (transform.skewX !== 0) {
+        ctx.transform(1, 0, Math.tan((transform.skewX * Math.PI) / 180), 1, 0, 0);
+      }
+
+      ctx.globalAlpha = Math.max(0, Math.min(1, transform.opacity));
+
+      const qBlur = quantizeBlurRadius(transform.blur);
+      const blurred =
+        qBlur > 0
+          ? getOrCreateBlurredGlyph(
+              unit,
+              advance,
+              ctx.font,
+              fontSize,
+              fillColor,
+              strokeWidth,
+              strokeColor,
+              hasShadow,
+              shadowColor,
+              shadowBlur,
+              shadowOffsetX,
+              shadowOffsetY,
+              layer.textDecoration === "underline",
+              qBlur,
+            )
+          : null;
+
+      if (blurred) {
+        ctx.drawImage(
+          blurred.canvas as CanvasImageSource,
+          -halfAdvance - blurred.pad,
+          -blurred.baselineOffset - blurred.pad,
+        );
+      } else {
+        drawStyledGlyphUnit(
+          ctx,
+          unit,
+          -halfAdvance,
+          0,
+          halfAdvance,
+          fontSize,
+          fillColor,
+          strokeWidth,
+          strokeColor,
+          hasShadow,
+          shadowColor,
+          shadowBlur,
+          shadowOffsetX,
+          shadowOffsetY,
+          layer.textDecoration === "underline",
+        );
+      }
+
+      ctx.restore();
+
+      cursorX += advance + letterSpacing + transform.tracking;
+    }
   }
 }
 
@@ -653,33 +965,10 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
 
   }
 
-  // ── Per-glyph animation rendering (early path) ───────────────────────────
-  // When a stagger-based motion preset is active (e.g. "Flip In"), each
-  // character has its own transform. This path handles the animation window
-  // and falls through to normal rendering once the animation is complete.
-  // Loop presets are handled separately by applyLoopMotion in the evaluator.
-  if (
-    layer.motion &&
-    (layer.motionInProgress !== undefined || layer.motionOutProgress !== undefined)
-  ) {
-    const presetId =
-      layer.motionInProgress !== undefined
-        ? layer.motion.inPreset
-        : layer.motion.outPreset;
-    // out-preset progress: 0 = just started exiting → maps to animation progress 0
-    // out-preset progress: 1 = fully exited → maps to animation progress 1
-    const animProgress =
-      layer.motionInProgress !== undefined
-        ? layer.motionInProgress
-        : (layer.motionOutProgress ?? 0);
-
-    const preset = getTextAnimationPreset(presetId);
-    if (preset && isGlyphAnimatedPreset(preset)) {
-      await renderGlyphAnimatedText(ctx, layer, preset, animProgress, width, height);
-      return;
-    }
-    // If preset not found or not glyph-animated, fall through to normal rendering.
-  }
+  // Resolve stagger-based glyph animation (rendered on offCtx below so
+  // background panels, bubbles, stroke, shadow, wrapping, and quality scaling
+  // are preserved throughout the animation — no style pop on settle).
+  const activeGlyphAnimation = resolveActiveGlyphPreset(layer);
 
   // CRITICAL: For text clips, fontSize is explicitly managed by the transform system
   // and already reflects the user's resize operations. scaleX/scaleY are preview quality
@@ -900,7 +1189,42 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         !layer.background?.bubblePresetId &&
         (backgroundGeometry.style === "split" || backgroundGeometry.yOffset !== 50),
     );
-    if (needsCustomBackground && backgroundGeometry && layer.background) {
+    if (activeGlyphAnimation) {
+      if (backgroundGeometry && layer.background && !layer.background.bubblePresetId) {
+        const textOnlyCanvas = CanvasDevice.acquire(unscaledOffW, unscaledOffH);
+        const textOnlyCtx = textOnlyCanvas.getContext("2d", { alpha: true }) as OffscreenCanvasRenderingContext2D | null;
+        if (textOnlyCtx) {
+          textOnlyCtx.setTransform(1, 0, 0, 1, 0, 0);
+          textOnlyCtx.clearRect(0, 0, unscaledOffW, unscaledOffH);
+          const textOnlyConfig = { ...engineConfig, panelEnabled: false } as TextEffectConfig;
+          const textOnlyScene = textEffectConfigToScene(textOnlyConfig);
+          renderTextEffectToCanvas(textOnlyCtx, {
+            source: textOnlyScene,
+            context: { environment: "editor", time: layer.time ?? 0, width: unscaledOffW, height: unscaledOffH },
+          });
+          drawCustomBackgroundPanel(
+            offCtx,
+            textOnlyCanvas,
+            unscaledOffW,
+            unscaledOffH,
+            backgroundGeometry,
+            layer.background.color,
+            engineConfig.panelRadius,
+            false,
+          );
+        }
+        Promise.resolve().then(() => CanvasDevice.release(textOnlyCanvas));
+      }
+      await renderGlyphAnimatedText(
+        offCtx,
+        layer,
+        engineConfig,
+        activeGlyphAnimation.preset,
+        activeGlyphAnimation.progress,
+        unscaledOffW,
+        unscaledOffH,
+      );
+    } else if (needsCustomBackground && backgroundGeometry && layer.background) {
       const textOnlyCanvas = CanvasDevice.acquire(unscaledOffW, unscaledOffH);
       const textOnlyCtx = textOnlyCanvas.getContext("2d", { alpha: true }) as OffscreenCanvasRenderingContext2D | null;
       if (textOnlyCtx) {
@@ -950,7 +1274,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
     );
     const visibleAlpha = hasVisibleAlphaCached(offCtx, unscaledOffW, unscaledOffH, alphaKey);
 
-    if (layer.styleId && visibleAlpha === false) {
+    if (!activeGlyphAnimation && layer.styleId && visibleAlpha === false) {
       const fallbackConfig = buildPlainTextEffectConfig(layer, unscaledOffW, unscaledOffH, unscaledFontSize, 1.0, 1.0);
       const fallbackSceneDoc = textEffectConfigToScene(fallbackConfig);
       offCtx.clearRect(0, 0, unscaledOffW, unscaledOffH);

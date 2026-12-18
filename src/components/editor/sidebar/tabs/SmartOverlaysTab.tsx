@@ -1,11 +1,34 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Sparkles, Plus, Wand2, Sliders, TrendingUp, Quote, Columns, Code, List, Clock, Share2, User, ExternalLink } from "lucide-react";
+import {
+  Sparkles,
+  Wand2,
+  Sliders,
+  TrendingUp,
+  Quote,
+  Columns,
+  Code,
+  List,
+  Clock,
+  Share2,
+  User,
+  ExternalLink,
+} from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { AddClipCommand, UpdateClipCommand } from "@/core/history/commands";
-import { SMART_OVERLAY_PRESETS, getSmartOverlayPreset, type SmartOverlayType, type SmartOverlayClip, type ComparisonOverlayContent } from "@/types/smartOverlay";
-import { smartOverlayCacheManager, type CachedSmartOverlay } from "@/features/smart-overlays/cache/smartOverlayCache";
+import {
+  SMART_OVERLAY_PRESETS,
+  getSmartOverlayPreset,
+  type SmartOverlayType,
+  type SmartOverlayClip,
+  type ComparisonOverlayContent,
+} from "@/types/smartOverlay";
+import {
+  smartOverlayCacheManager,
+  type CachedSmartOverlay,
+} from "@/features/smart-overlays/cache/smartOverlayCache";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 
 import { extractSmartOverlaysFromTranscript } from "@/features/smart-overlays/services/smartOverlayExtractor";
@@ -18,13 +41,15 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     const targetClip = clips.find((c) => c.id === id);
     if (!targetClip) return;
     const token = previewInteractionCoordinator.begin("property-edit");
-    useHistoryStore.getState().execute(
-      new UpdateClipCommand(id, targetClip, updates as any),
-    );
+    useHistoryStore
+      .getState()
+      .execute(new UpdateClipCommand(id, targetClip, updates as any));
     previewInteractionCoordinator.commit(token);
   };
   const [isGenerating, setIsGenerating] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<SmartOverlayType | "all">("all");
+  const [selectedCategory, setSelectedCategory] = useState<
+    SmartOverlayType | "all"
+  >("all");
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [cachedItems, setCachedItems] = useState<CachedSmartOverlay[]>([]);
 
@@ -36,11 +61,17 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   }, []);
 
   // Active smart overlay clip for property editing
-  const selectedClip = clips.find((c) => c.kind === "smart-overlay" && (selectedClipId ? c.id === selectedClipId : true)) as
-    | SmartOverlayClip
-    | undefined;
+  const selectedClip = clips.find(
+    (c) =>
+      c.kind === "smart-overlay" &&
+      (selectedClipId ? c.id === selectedClipId : true),
+  ) as SmartOverlayClip | undefined;
 
-  const categories: { id: SmartOverlayType | "all"; label: string; icon: any }[] = [
+  const categories: {
+    id: SmartOverlayType | "all";
+    label: string;
+    icon: any;
+  }[] = [
     { id: "all", label: "All", icon: Sparkles },
     { id: "stat", label: "Stats", icon: TrendingUp },
     { id: "quote", label: "Quotes", icon: Quote },
@@ -61,11 +92,14 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       description: "Custom overlay cached from Clypra Studio",
       defaultContent: item.clipData.content,
       style: item.clipData.style,
-      isCustom: true
+      isCustom: true,
     }));
   }, [cachedItems]);
 
-  const allPresets = useMemo(() => [...SMART_OVERLAY_PRESETS, ...customPresets], [customPresets]);
+  const allPresets = useMemo(
+    () => [...SMART_OVERLAY_PRESETS, ...customPresets],
+    [customPresets],
+  );
 
   const filteredPresets =
     selectedCategory === "all"
@@ -80,7 +114,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     if (!preset) return;
 
     // ensureTrackForType respects reuseStrategy: "shared" — all overlay clips share one track.
-    const trackId = useTimelineStore.getState().ensureTrackForType("animated-overlay");
+    const trackId = useTimelineStore
+      .getState()
+      .ensureTrackForType("animated-overlay");
 
     const newClip: SmartOverlayClip = {
       id: `smart-overlay-${Date.now()}`,
@@ -115,14 +151,33 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
       // Sample multi-topic speech transcript with stats, quotes, and comparisons
       const mockTranscript = {
         segments: [
-          { text: "Our user base grew by 142% to 2.5M users.", start: 1.0, end: 4.5 },
-          { text: "As Steve Jobs said, simplicity is sophistication.", start: 5.0, end: 8.5 },
-          { text: "Let's compare React versus Vue for latency.", start: 6.0, end: 9.5 },
-          { text: "Run npm install react to get started.", start: 10.0, end: 13.0 },
+          {
+            text: "Our user base grew by 142% to 2.5M users.",
+            start: 1.0,
+            end: 4.5,
+          },
+          {
+            text: "As Steve Jobs said, simplicity is sophistication.",
+            start: 5.0,
+            end: 8.5,
+          },
+          {
+            text: "Let's compare React versus Vue for latency.",
+            start: 6.0,
+            end: 9.5,
+          },
+          {
+            text: "Run npm install react to get started.",
+            start: 10.0,
+            end: 13.0,
+          },
         ],
       };
 
-      const plan = extractSmartOverlaysFromTranscript(mockTranscript, useTimelineStore.getState().tracks);
+      const plan = extractSmartOverlaysFromTranscript(
+        mockTranscript,
+        useTimelineStore.getState().tracks,
+      );
 
       // Ensure the shared animated-overlay track exists before adding clips.
       useTimelineStore.getState().ensureTrackForType("animated-overlay");
@@ -162,7 +217,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-indigo-400" />
-            <h3 className="font-semibold text-sm text-indigo-200">Universal Smart Overlays</h3>
+            <h3 className="font-semibold text-sm text-indigo-200">
+              Universal Smart Overlays
+            </h3>
           </div>
           <a
             href="/studio/overlays"
@@ -174,14 +231,17 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           </a>
         </div>
         <p className="text-xs text-text-muted">
-          AI speech-intent graphic overlays &amp; disk-cached templates designed in Clypra Studio.
+          AI speech-intent graphic overlays &amp; disk-cached templates designed
+          in Clypra Studio.
         </p>
       </div>
 
       {/* AI Auto Detect Section */}
       <div className="flex flex-col gap-2 bg-white/5 p-3 rounded-lg border border-white/10">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-text-muted">AI Contextual Auto-Detect</span>
+          <span className="text-xs font-medium text-text-muted">
+            AI Contextual Auto-Detect
+          </span>
           <Wand2 className="w-4 h-4 text-accent" />
         </div>
         <Button
@@ -191,11 +251,13 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         >
           {isGenerating ? (
             <>
-              <span className="animate-spin text-xs">🌀</span> Detecting Intents...
+              <span className="animate-spin text-xs">🌀</span> Detecting
+              Intents...
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4" /> Auto-Detect &amp; Generate Overlays
+              <Sparkles className="w-4 h-4" /> Auto-Detect &amp; Generate
+              Overlays
             </>
           )}
         </Button>
@@ -210,7 +272,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors ${
-                selectedCategory === cat.id ? "bg-accent text-white" : "bg-white/5 text-text-muted hover:bg-white/10"
+                selectedCategory === cat.id
+                  ? "bg-accent text-white"
+                  : "bg-white/5 text-text-muted hover:bg-white/10"
               }`}
             >
               <Icon className="w-3 h-3" />
@@ -238,9 +302,11 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     </span>
                   )}
                 </span>
-                <Plus className="w-3.5 h-3.5 text-text-muted hover:text-white" />
+                <PlusIcon className="w-3.5 h-3.5 text-text-muted hover:text-white" />
               </div>
-              <p className="text-[11px] text-text-muted line-clamp-2">{preset.description}</p>
+              <p className="text-[11px] text-text-muted line-clamp-2">
+                {preset.description}
+              </p>
             </div>
           ))}
         </div>
@@ -251,7 +317,8 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
         <div className="flex flex-col gap-3 mt-2 pt-3 border-t border-white/10">
           <div className="flex items-center justify-between text-xs font-semibold text-accent">
             <span className="flex items-center gap-1.5">
-              <Sliders className="w-4 h-4" /> Customize ({selectedClip.overlayType.toUpperCase()})
+              <Sliders className="w-4 h-4" /> Customize (
+              {selectedClip.overlayType.toUpperCase()})
             </span>
           </div>
 
@@ -259,7 +326,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           {selectedClip.content.type === "stat" && (
             <>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Metric Value</label>
+                <label className="text-[11px] text-text-muted">
+                  Metric Value
+                </label>
                 <input
                   type="text"
                   value={selectedClip.content.data.value}
@@ -267,7 +336,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, value: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          value: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -275,7 +347,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Metric Label</label>
+                <label className="text-[11px] text-text-muted">
+                  Metric Label
+                </label>
                 <input
                   type="text"
                   value={selectedClip.content.data.label}
@@ -283,7 +357,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, label: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          label: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -291,7 +368,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Delta Badge</label>
+                <label className="text-[11px] text-text-muted">
+                  Delta Badge
+                </label>
                 <input
                   type="text"
                   value={selectedClip.content.data.delta || ""}
@@ -299,7 +378,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, delta: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          delta: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -313,7 +395,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           {selectedClip.content.type === "quote" && (
             <>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Quote Text</label>
+                <label className="text-[11px] text-text-muted">
+                  Quote Text
+                </label>
                 <textarea
                   value={selectedClip.content.data.quote}
                   rows={2}
@@ -321,7 +405,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, quote: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          quote: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -337,7 +424,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, author: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          author: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -351,7 +441,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           {selectedClip.content.type === "code" && (
             <>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Code Snippet</label>
+                <label className="text-[11px] text-text-muted">
+                  Code Snippet
+                </label>
                 <textarea
                   value={selectedClip.content.data.code}
                   rows={3}
@@ -359,7 +451,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, code: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          code: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -373,7 +468,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           {selectedClip.content.type === "lower-third" && (
             <>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Speaker Name</label>
+                <label className="text-[11px] text-text-muted">
+                  Speaker Name
+                </label>
                 <input
                   type="text"
                   value={selectedClip.content.data.name}
@@ -381,7 +478,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, name: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          name: e.target.value,
+                        },
                       },
                     } as any)
                   }
@@ -389,7 +489,9 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] text-text-muted">Speaker Title</label>
+                <label className="text-[11px] text-text-muted">
+                  Speaker Title
+                </label>
                 <input
                   type="text"
                   value={selectedClip.content.data.title}
@@ -397,7 +499,10 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
                     updatePreviewClip(selectedClip.id, {
                       content: {
                         ...selectedClip.content,
-                        data: { ...selectedClip.content.data, title: e.target.value },
+                        data: {
+                          ...selectedClip.content.data,
+                          title: e.target.value,
+                        },
                       },
                     } as any)
                   }

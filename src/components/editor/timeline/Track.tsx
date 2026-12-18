@@ -5,7 +5,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Film, Lock } from "lucide-react";
+import { Film } from "lucide-react";
+import { LockIcon } from "@/components/ui/icons";
 import { useDrop } from "react-dnd";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -417,15 +418,17 @@ const TrackInner: React.FC<TrackProps> = ({
       style={{ height: `${visualSpec.height}px` }}
     >
       {/* Empty A-Roll placeholder (Film icon matching CapCut reference) */}
-      {track.visible && visualSpec.role === "a-roll" && trackClips.length === 0 && (
-        <div
-          data-testid="a-roll-empty-placeholder"
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center select-none text-text-muted/30"
-          aria-hidden="true"
-        >
-          <Film className="h-5 w-5" strokeWidth={1.5} />
-        </div>
-      )}
+      {track.visible &&
+        visualSpec.role === "a-roll" &&
+        trackClips.length === 0 && (
+          <div
+            data-testid="a-roll-empty-placeholder"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center select-none text-text-muted/30"
+            aria-hidden="true"
+          >
+            <Film className="h-5 w-5" strokeWidth={1.5} />
+          </div>
+        )}
 
       {/* Clips layer */}
       {track.visible &&
@@ -588,7 +591,7 @@ const TrackInner: React.FC<TrackProps> = ({
       {track.locked && (
         <div className="track-locked-overlay pointer-events-none absolute inset-0 z-40">
           <div className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-surface-app/70 px-2 py-1 text-[10px] font-medium text-text-secondary">
-            <Lock className="h-3 w-3" />
+            <LockIcon className="h-3 w-3" />
             <span>Locked</span>
           </div>
         </div>

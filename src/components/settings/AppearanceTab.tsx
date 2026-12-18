@@ -1,5 +1,6 @@
 import React from "react";
-import { Moon, Sun, Check } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
+import { CheckIcon } from "@/components/ui/icons";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorMode } from "@/store/settingsTypes";
 import { useI18n, SUPPORTED_LANGUAGES, AppLanguage } from "@/i18n/I18nProvider";
@@ -72,7 +73,7 @@ export const AppearanceTab: React.FC = () => {
                     : t("settings.theme.light")}
                 </span>
                 {isSelected && (
-                  <Check className="w-3.5 h-3.5 ml-auto text-accent-primary" />
+                  <CheckIcon className="w-3.5 h-3.5 ml-auto text-accent-primary" />
                 )}
               </button>
             );

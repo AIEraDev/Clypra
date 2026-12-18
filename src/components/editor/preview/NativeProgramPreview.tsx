@@ -116,6 +116,10 @@ import {
 import { NativePlaybackWatchdog } from "@/core/playback/nativePlaybackWatchdog";
 import { perfLogService } from "@/services/perfLogService";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
+import {
+  buildCompositionMetrics,
+  type CompositionMetricSample,
+} from "@/core/perf/compositionMetrics";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
 import { paintTextLayersToCanvas } from "./nativeTextPreview";
@@ -774,6 +778,8 @@ export const NativeProgramPreview: React.FC = () => {
     let lastRenderLoopError = "";
     let lastLoggedMissingTextSignature = "";
     let lastLoggedTextDropSignature = "";
+    let lastCompositionRollupAt = 0;
+    const compositionSamples: CompositionMetricSample[] = [];
     let nativeReadinessQueueKey = "";
     const adaptiveReadbackPolicy = new AdaptiveReadbackPolicy(
       getWebViewReadbackLimit(),
@@ -1947,6 +1953,52 @@ export const NativeProgramPreview: React.FC = () => {
           state.transitions,
           renderSceneVersions,
         );
+        const textLayers = scene.visualLayers.filter(
+          (layer) => layer.layerType === "text",
+        );
+        const videoLayers = scene.visualLayers.filter(
+          (layer) => layer.layerType === "media" && layer.clipKind === "video",
+        );
+        const imageLayers = scene.visualLayers.filter(
+          (layer) => layer.layerType === "media" && layer.clipKind !== "video",
+        );
+        compositionSamples.push({
+          visualLayers: scene.visualLayers.length,
+          videoLayers: videoLayers.length,
+          textLayers: textLayers.length,
+          imageLayers: imageLayers.length,
+          audioClips: scene.audioLayers.length,
+        });
+        if (compositionSamples.length > 120) compositionSamples.shift();
+        const now = performance.now();
+        if (now - lastCompositionRollupAt >= 250) {
+          lastCompositionRollupAt = now;
+          const activeTextEvents = textLayers.map((layer) => ({
+            layerId: layer.layerId,
+            operation: layer.animationOperation ?? "render",
+            animationType: layer.animationType ?? null,
+            staggered: Boolean(layer.motion?.inPreset || layer.motion?.outPreset),
+            blurPx: layer.blur ?? 0,
+            backdrop: layer.backdrop
+              ? { dim: layer.backdrop.dim ?? 0, blur: layer.backdrop.blur ?? 0 }
+              : null,
+            caption: layer.textRole === "caption" || Boolean(layer.captionCue),
+          }));
+          perfLogService.enqueue({
+            kind: "composition-rollup",
+            sessionId: "preview",
+            timestampEpochMs: Date.now(),
+            payload: {
+              frameIndex,
+              frameTime: frameStartTime,
+              phase: isPlaying ? "steady_playback" : "interactive_preview",
+              compositionMetrics: buildCompositionMetrics(
+                compositionSamples,
+                activeTextEvents,
+              ),
+            },
+          });
+        }
         const nativeBridgeRasters = await nativeRasterBridge.rasterize(scene, {
           frameKey: frameIndex,
           phase: isPlaying ? "visible-playback" : "interactive-preview",
