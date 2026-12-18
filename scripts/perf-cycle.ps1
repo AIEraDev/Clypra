@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $logRoot = Join-Path $env:APPDATA "com.deenminder.clypra\dev_logs"
 $perfRoot = Join-Path $repoRoot "perf"
 $sessionRoot = Join-Path $perfRoot "sessions"
