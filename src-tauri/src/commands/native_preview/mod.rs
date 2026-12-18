@@ -5835,8 +5835,7 @@ pub(crate) async fn present_native_frame_internal(
         Some(request_started_at.elapsed().as_micros() as u64);
     // `frame_processing_us`: from start of frame assembly (conversion) to after present().
     // = conversion_upload_us + compose_us + submit_present_us (sequential, non-overlapping on this path).
-    let frame_processing_us: Option<u64> =
-        Some(conversion_upload_us + compose_us + submit_present_us);
+    let frame_processing_us = conversion_upload_us + compose_us + submit_present_us;
     crate::dlog!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
         crate::diagnostics::dev_log_categories::DevLogLevel::Info,
@@ -5853,7 +5852,7 @@ pub(crate) async fn present_native_frame_internal(
             Some(_) => "other",
             None => "none",
         },
-        processingUs = frame_processing_us.unwrap_or(0)
+        processingUs = frame_processing_us
     );
     crate::dlog!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
@@ -5934,7 +5933,7 @@ pub(crate) async fn present_native_frame_internal(
         capability_probe_us_value,
         transfer_path,
         command_entry_to_present_enqueue_us,
-        frame_processing_us,
+        Some(frame_processing_us),
     );
 
     let is_playback_frame = matches!(

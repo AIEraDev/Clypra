@@ -1506,7 +1506,6 @@ export class NativeAudioPreviewController {
     this.lastLoggedStreamErrorCount = streamErrorTotal;
   }
 
-  private async beginStartupProbe(): Promise<void> {
   private async beginStartupProbe(intentId = this.createIntentId("play")): Promise<void> {
     // A second Play before the first resolves replaces the old probe: only
     // the current transport intent should be judged for first-use reliability.
@@ -1764,7 +1763,7 @@ export class NativeAudioPreviewController {
       ok: outcome === "audible",
       callbackCount: _callbackCountDelta,
       nonSilentFrames: _nonSilentFramesDelta,
-      reason: _failureReason ?? null,
+      reason: failureReason ?? null,
       audioPositionTicks: _diagnostics?.status.audioPositionTicks ?? null,
     });
     probe.firstCallbackSpan.end({
@@ -1772,8 +1771,9 @@ export class NativeAudioPreviewController {
       ok: outcome === "audible",
       callbackCount: _callbackCountDelta,
       nonSilentFrames: _nonSilentFramesDelta,
-      reason: _failureReason ?? null,
+      reason: failureReason ?? null,
       audioPositionTicks: _diagnostics?.status.audioPositionTicks ?? null,
+    });
     dlog.info("audio", "audio.action.silent_start.complete", {
       intentId: probe.intentId,
       caller: "NativeAudioPreviewController.finishStartupProbe",

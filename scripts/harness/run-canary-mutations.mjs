@@ -247,7 +247,7 @@ function main() {
     console.log(`\n  Mutation: ${patch} (${mutationType})`);
 
     // Check if patch can be applied
-    const applyCheck = spawnSync("git", ["apply", "--check", patchPath], {
+    const applyCheck = spawnSync("git", ["apply", "--unidiff-zero", "--check", patchPath], {
       cwd: process.cwd(),
       encoding: "utf-8",
     });
@@ -265,7 +265,7 @@ function main() {
     }
 
     // Apply the patch
-    spawnSync("git", ["apply", patchPath], {
+    spawnSync("git", ["apply", "--unidiff-zero", patchPath], {
       cwd: process.cwd(),
     });
 
@@ -316,7 +316,7 @@ function main() {
     }
 
     // Revert the patch
-    spawnSync("git", ["apply", "--reverse", patchPath], {
+    spawnSync("git", ["apply", "--unidiff-zero", "--reverse", patchPath], {
       cwd: process.cwd(),
     });
 

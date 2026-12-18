@@ -1,17 +1,13 @@
+diff --git a/src/components/editor/preview/nativeTextPreview.ts b/src/components/editor/preview/nativeTextPreview.ts
+index 3f341ba8..f2397f21 100644
 --- a/src/components/editor/preview/nativeTextPreview.ts
 +++ b/src/components/editor/preview/nativeTextPreview.ts
-@@ -512,13 +512,7 @@
-         pivotY: presentation.pivotY,
-         selectionBoundsTight: false,
-       });
--      ctx.drawImage(
--        bitmap.source,
--        presentation.drawX - presentation.pivotX,
--        presentation.drawY - presentation.pivotY,
--        presentation.drawWidth,
--        presentation.drawHeight,
--      );
-+      // MUTATION: drop drawImage for text layers
-       ctx.restore();
-     } else if (layer.layerType === "media") {
-       const mediaLayer = layer as EvaluatedMediaLayer;
+@@ -569,7 +569 @@ export async function paintTextLayersToCanvas(
+-        ctx.drawImage(
+-          bitmap.source,
+-          presentation.drawX - presentation.pivotX,
+-          presentation.drawY - presentation.pivotY,
+-          presentation.drawWidth,
+-          presentation.drawHeight,
+-        );
++        // MUTATION: drop drawImage for text layers
