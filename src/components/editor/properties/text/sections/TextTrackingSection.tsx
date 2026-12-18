@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Crosshair, Play, CheckCircle2, AlertCircle } from "lucide-react";
+import { Crosshair, CheckCircle2, AlertCircle } from "lucide-react";
+import { PlayIcon } from "@/components/ui/icons";
 import { useI18n } from "@/i18n";
 import type { TextClip } from "@/types";
 
@@ -34,7 +35,9 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
           <Crosshair className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="text-xs font-semibold text-text-primary">{t("properties.tracking.title")}</h4>
+          <h4 className="text-xs font-semibold text-text-primary">
+            {t("properties.tracking.title")}
+          </h4>
           <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">
             {t("properties.tracking.desc")}
           </p>
@@ -61,7 +64,9 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
       <div className="space-y-3">
         {/* Track Mode */}
         <div className="flex items-center justify-between">
-          <span className="text-xs text-text-secondary">{t("properties.tracking.trackObject")}</span>
+          <span className="text-xs text-text-secondary">
+            {t("properties.tracking.trackObject")}
+          </span>
           <div className="flex bg-surface-elevated border border-border-default rounded-md p-0.5">
             <button
               type="button"
@@ -90,7 +95,9 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
 
         {/* Direction */}
         <div className="flex items-center justify-between">
-          <span className="text-xs text-text-secondary">{t("properties.tracking.direction")}</span>
+          <span className="text-xs text-text-secondary">
+            {t("properties.tracking.direction")}
+          </span>
           <div className="flex bg-surface-elevated border border-border-default rounded-md p-0.5">
             <button
               type="button"
@@ -149,7 +156,7 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
             </>
           ) : (
             <>
-              <Play className="w-3.5 h-3.5 fill-white text-white" />
+              <PlayIcon className="w-3.5 h-3.5 fill-white text-white" />
               {t("properties.tracking.startTracking")}
             </>
           )}

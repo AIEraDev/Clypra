@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import type { CreatorThumbnail } from "@/types";
-import { Plus, Copy, Trash2, Edit2, Check } from "lucide-react";
+import {
+  PlusIcon,
+  TrashIcon,
+  EditIcon,
+  CopyIcon,
+  CheckIcon,
+} from "@/components/ui/icons";
 
 interface ThumbnailVariantListProps {
   variants: CreatorThumbnail[];
@@ -46,7 +52,7 @@ export const ThumbnailVariantList: React.FC<ThumbnailVariantListProps> = ({
           className="px-2 py-1 text-xs rounded bg-neutral-800 text-neutral-200 hover:bg-neutral-700 border border-neutral-700 flex items-center gap-1 transition-colors"
           title="Create a new thumbnail variant"
         >
-          <Plus className="w-3.5 h-3.5 text-sky-400" />
+          <PlusIcon className="w-3.5 h-3.5 text-sky-400" />
           New Variant
         </button>
       </div>
@@ -91,7 +97,7 @@ export const ThumbnailVariantList: React.FC<ThumbnailVariantListProps> = ({
                       onClick={() => commitRename(variant.id)}
                       className="text-sky-400 hover:text-sky-300 p-0.5"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <CheckIcon className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ) : (
@@ -109,7 +115,7 @@ export const ThumbnailVariantList: React.FC<ThumbnailVariantListProps> = ({
                   className="p-1 hover:text-neutral-200 text-neutral-500 rounded"
                   title="Rename variant"
                 >
-                  <Edit2 className="w-3 h-3" />
+                  <EditIcon className="w-3 h-3" />
                 </button>
                 {variants.length > 1 && (
                   <button
@@ -118,7 +124,7 @@ export const ThumbnailVariantList: React.FC<ThumbnailVariantListProps> = ({
                     className="p-1 hover:text-red-400 text-neutral-500 rounded"
                     title="Delete variant"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <TrashIcon className="w-3 h-3" />
                   </button>
                 )}
               </div>

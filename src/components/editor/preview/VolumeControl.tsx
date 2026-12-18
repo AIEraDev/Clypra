@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Volume2, VolumeX, Volume1 } from "lucide-react";
+import {
+  VolumeIcon as VolumeOnIcon,
+  VolumeMuteIcon,
+} from "@/components/ui/icons";
 
 interface VolumeControlProps {
   isMuted: boolean;
@@ -42,8 +45,7 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
     setVolume(newVol);
   };
 
-  const VolumeIcon =
-    isMuted || volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
+  const VolumeIcon = isMuted || volume === 0 ? VolumeMuteIcon : VolumeOnIcon;
 
   return (
     <div

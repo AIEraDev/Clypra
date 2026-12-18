@@ -11,13 +11,10 @@ import {
   Minimize2,
   Move,
   RotateCw,
-  Eye,
-  Volume2,
   Sparkles,
-  Plus,
-  Trash2,
   TrendingUp,
 } from "lucide-react";
+import { EyeIcon, VolumeIcon, TrashIcon } from "@/components/ui/icons";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
 import { useHistoryStore } from "@/store/historyStore";
@@ -154,7 +151,7 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       list.push({
         key: "opacity",
         label: "Opacity",
-        icon: Eye,
+        icon: EyeIcon,
         color: "#10b981", // emerald
         keyframes: opacityKeyframes,
       });
@@ -165,7 +162,7 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
       list.push({
         key: "volume",
         label: "Volume",
-        icon: Volume2,
+        icon: VolumeIcon,
         color: "#ec4899", // pink
         keyframes: volKeyframes,
       });
@@ -588,7 +585,7 @@ export const InlineKeyframeLane: React.FC<InlineKeyframeLaneProps> = ({
                   className="px-1.5 py-0.5 rounded text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center gap-1 transition-colors"
                   title="Delete selected keyframe"
                 >
-                  <Trash2 className="w-2.5 h-2.5" /> Delete
+                  <TrashIcon className="w-2.5 h-2.5" /> Delete
                 </button>
               )}
               {onToggleExpand && (

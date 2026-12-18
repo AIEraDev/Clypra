@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Minus, Plus, ScanSearch } from "lucide-react";
+import { Minus, ScanSearch } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 import { getViewportController } from "@/core/interactions";
 import {
   VIEWPORT_ZOOM_MAX,
@@ -44,7 +45,10 @@ export const PreviewZoomControl: React.FC = () => {
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         className={`flex h-6 w-6 items-center justify-center rounded transition-colors cursor-pointer ${
-          isOpen || viewport.zoom !== 1 || viewport.panX !== 0 || viewport.panY !== 0
+          isOpen ||
+          viewport.zoom !== 1 ||
+          viewport.panX !== 0 ||
+          viewport.panY !== 0
             ? "bg-accent/15 text-accent"
             : "text-text-muted hover:text-text-primary hover:bg-white/6"
         }`}
@@ -90,7 +94,7 @@ export const PreviewZoomControl: React.FC = () => {
             aria-label={t("preview.zoom.in")}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-primary hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <Plus className="h-4 w-4" />
+            <PlusIcon className="h-4 w-4" />
           </button>
           <button
             type="button"

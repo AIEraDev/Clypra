@@ -211,6 +211,7 @@ export class NativeAudioPreviewController {
   private initializationUs = 0;
   /** A single bounded probe for the first audible callback after Play. */
   private startupProbe: {
+    intentId: string;
     startedAt: number;
     callbackCount: number;
     nonSilentFrames: number;
@@ -902,6 +903,12 @@ export class NativeAudioPreviewController {
       this.pendingPlayEpoch = transportEpoch;
       this.restartPolling(true);
       const interaction = this.beginInteraction("play");
+      dlog.info("audio", "audio.intent.play", {
+        intentId: interaction.telemetry.id,
+        caller: "PlaybackClock",
+        reason: "forward-transport-start",
+        transportEpoch,
+      });
       this.enqueueTransport(async () => {
         const commandStartedAt = performance.now();
         if (
@@ -915,12 +922,19 @@ export class NativeAudioPreviewController {
           return;
         }
         try {
-          await this.beginStartupProbe();
+          await this.beginStartupProbe(interaction.telemetry.id);
           const seekStartedAt = performance.now();
           // Bug 12 note: Reading clock.time INSIDE the async callback is correct —
           // the transport queue may have delay, so we want the live extrapolated
           // position at execution time, not at enqueue time.
           const handoffTime = this.clock.time;
+          dlog.info("audio", "audio.action.seek.start", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.play",
+            reason: "play-handoff",
+            targetTime: handoffTime,
+            transportEpoch,
+          });
           await seekNativeAudio(secondsToTicks(handoffTime));
           interaction.telemetry.audioSeekUs = elapsedUs(seekStartedAt);
           if (
@@ -947,6 +961,9 @@ export class NativeAudioPreviewController {
           }
           this.adoptNativePosition(nativeState.audioPositionTicks);
           dlog.info("audio", "audio.seekThenPlay", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.play",
+            reason: "play-handoff-complete",
             handoffTime,
             audioPositionTicks: nativeState.audioPositionTicks,
             transportEpoch,
@@ -1061,6 +1078,14 @@ export class NativeAudioPreviewController {
             ? "keyboard-seek"
             : "seek";
       const interaction = this.beginInteraction(interactionName);
+      dlog.info("audio", "audio.intent.seek", {
+        intentId: interaction.telemetry.id,
+        caller: currentSeek?.source ?? "PlaybackClock",
+        reason: interactionName,
+        targetTime: state.time,
+        isPlayingJump,
+        seekIntentRevision,
+      });
       this.enqueueTransport(async () => {
         const commandStartedAt = performance.now();
         if (
@@ -1068,6 +1093,9 @@ export class NativeAudioPreviewController {
           (!isPlayingJump && this.clock.state === "playing")
         ) {
           dlog.debug("audio", "audio.seek.superseded", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.seek",
+            reason: "newer-seek-intent",
             seekIntentRevision,
             currentSeekIntentRevision: this.seekIntentRevision,
             clockState: this.clock.state,
@@ -1084,6 +1112,14 @@ export class NativeAudioPreviewController {
           const seekStartedAt = performance.now();
           const audioClockBeforeTicks = this.lastObservedAudioPositionTicks;
           const videoClockBeforeMs = targetTime * 1000;
+          dlog.info("audio", "audio.action.seek.start", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.seek",
+            reason: interactionName,
+            targetTime,
+            isPlayingJump,
+            seekIntentRevision,
+          });
           await seekNativeAudio(secondsToTicks(targetTime), {
             generation: currentSeek?.generation,
             telemetry: {
@@ -1132,7 +1168,21 @@ export class NativeAudioPreviewController {
             );
             this.finishInteraction(interaction, commandStartedAt, "completed");
           }
+          dlog.info("audio", "audio.action.seek.complete", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.seek",
+            reason: interactionName,
+            targetTime,
+            isPlayingJump,
+            audioSeekUs,
+          });
         } catch (error) {
+          dlog.error("audio", "audio.action.seek.failed", {
+            intentId: interaction.telemetry.id,
+            caller: "NativeAudioPreviewController.seek",
+            reason: interactionName,
+            error,
+          });
           if (interaction) {
             this.finishInteraction(interaction, commandStartedAt, "failed");
           }
@@ -1212,6 +1262,14 @@ export class NativeAudioPreviewController {
    */
   async resyncFromHardwareAudio(): Promise<void> {
     if (!this.active || this.disposed) return;
+    const intentId = this.createIntentId("resync");
+    dlog.info("audio", "audio.intent.resync", {
+      intentId,
+      caller: "NativeAudioPreviewController.resyncFromHardwareAudio",
+      reason: "hardware-clock-reanchor",
+      clockTime: this.clock.time,
+      speed: this.clock.speed,
+    });
     try {
       const nativeState = await nativeTickFromAudio();
       const positionTicks =
@@ -1242,16 +1300,44 @@ export class NativeAudioPreviewController {
         (this.clock.isSeeking ||
           this.clock.seekRevision > this.lastHandledClockSeekRevision);
 
-      if (this.clock.speed < 0) return;
+      if (this.clock.speed < 0) {
+        dlog.debug("audio", "audio.decision.resync", {
+          intentId,
+          caller: "NativeAudioPreviewController.resyncFromHardwareAudio",
+          reason: "reverse-shuttle",
+          decision: "skip",
+          speed: this.clock.speed,
+        });
+        return;
+      }
       const position = positionTicks / 1_000_000;
-      if (
-        !isStaleTerminalSample &&
-        !isSpuriousZeroReset &&
-        this.acceptsNativeClockPosition(position)
-      ) {
+      const acceptsPosition = this.acceptsNativeClockPosition(position);
+      dlog.debug("audio", "audio.decision.resync", {
+        intentId,
+        caller: "NativeAudioPreviewController.resyncFromHardwareAudio",
+        reason: "hardware-clock-sample",
+        decision:
+          !isStaleTerminalSample && !isSpuriousZeroReset && acceptsPosition
+            ? "resync"
+            : "skip",
+        positionTicks,
+        position,
+        staleTerminalSample: isStaleTerminalSample,
+        spuriousZeroReset: isSpuriousZeroReset,
+        acceptsPosition,
+        zeroResetThresholdTicks: 10_000,
+        terminalSampleToleranceTicks: 100_000,
+      });
+      if (!isStaleTerminalSample && !isSpuriousZeroReset && acceptsPosition) {
         this.clock.resyncNativeClockPosition(position, this.clock.speed);
       }
     } catch (error) {
+      dlog.error("audio", "audio.action.resync.failed", {
+        intentId,
+        caller: "NativeAudioPreviewController.resyncFromHardwareAudio",
+        reason: "hardware-clock-query-failed",
+        error,
+      });
       console.warn(
         "[NativeAudioController] resyncFromHardwareAudio failed:",
         error,
@@ -1421,6 +1507,7 @@ export class NativeAudioPreviewController {
   }
 
   private async beginStartupProbe(): Promise<void> {
+  private async beginStartupProbe(intentId = this.createIntentId("play")): Promise<void> {
     // A second Play before the first resolves replaces the old probe: only
     // the current transport intent should be judged for first-use reliability.
     if (this.startupProbe) this.finishStartupProbe("superseded");
@@ -1428,6 +1515,7 @@ export class NativeAudioPreviewController {
     try {
       const diagnostics = await getNativeAudioDiagnostics();
       this.startupProbe = {
+        intentId,
         startedAt: performance.now(),
         callbackCount: diagnostics.status.callbackCount,
         nonSilentFrames: diagnostics.status.nonSilentFrames,
@@ -1469,6 +1557,15 @@ export class NativeAudioPreviewController {
             0,
             "no-audible-source",
           );
+          dlog.debug("audio", "audio.decision.silent_start", {
+            intentId,
+            caller: "NativeAudioPreviewController.beginStartupProbe",
+            reason: "no-audible-clips",
+            decision: "skip",
+            installedClipCount: diagnostics.installedClips.length,
+            hasAudibleClips,
+          });
+          this.startupProbe = null;
         }
       }
     } catch {
@@ -1529,6 +1626,16 @@ export class NativeAudioPreviewController {
             nonSilentFramesDelta,
           );
         } else if (elapsedUs(probe.startedAt) >= 1_500_000) {
+          dlog.debug("audio", "audio.decision.silent_start", {
+            intentId: probe.intentId,
+            caller: "NativeAudioPreviewController.resolveStartupProbe",
+            reason: "probe-window-silent",
+            decision: "skip",
+            callbackCountDelta,
+            nonSilentFramesDelta,
+            elapsedUs: elapsedUs(probe.startedAt),
+            timeoutUs: 1_500_000,
+          });
           // No clips in window and probe period elapsed; close probe quietly.
           this.finishStartupProbe(
             "no-audible-source",
@@ -1561,15 +1668,38 @@ export class NativeAudioPreviewController {
         // silent callbacks with no output. A single automatic restart of the
         // native audio stream recovers from this.
         // We only attempt this once to prevent an infinite silent loop.
-        if (
+        const canRetry =
           !diagnostics.status.lastError &&
           !this.silentTimeoutRetried &&
           this.active &&
           !this.disposed &&
-          this.clock.state === "playing"
-        ) {
+          this.clock.state === "playing";
+        dlog.warn("audio", "audio.decision.silent_start", {
+          intentId: probe.intentId,
+          caller: "NativeAudioPreviewController.resolveStartupProbe",
+          reason: "silent-start-timeout",
+          decision: canRetry ? "retry" : "fail",
+          callbackCountDelta,
+          nonSilentFramesDelta,
+          elapsedUs: elapsedUs(probe.startedAt),
+          timeoutUs: 1_500_000,
+          hasLastError: Boolean(diagnostics.status.lastError),
+          silentTimeoutRetried: this.silentTimeoutRetried,
+          active: this.active,
+          disposed: this.disposed,
+          clockState: this.clock.state,
+        });
+        if (canRetry) {
           this.silentTimeoutRetried = true;
           try {
+            dlog.info("audio", "audio.action.silent_start_restart", {
+              intentId: probe.intentId,
+              caller: "NativeAudioPreviewController.resolveStartupProbe",
+              reason: "silent-start-timeout",
+              targetTime: this.clock.time,
+              callbackCountDelta,
+              nonSilentFramesDelta,
+            });
             await stopNativeAudio();
             if (!this.active || this.disposed || this.clock.state !== "playing")
               return;
@@ -1624,7 +1754,7 @@ export class NativeAudioPreviewController {
     _diagnostics?: Awaited<ReturnType<typeof getNativeAudioDiagnostics>>,
     _callbackCountDelta = 0,
     _nonSilentFramesDelta = 0,
-    _failureReason?: string,
+    failureReason?: string,
   ): void {
     const probe = this.startupProbe;
     if (!probe) return;
@@ -1644,6 +1774,14 @@ export class NativeAudioPreviewController {
       nonSilentFrames: _nonSilentFramesDelta,
       reason: _failureReason ?? null,
       audioPositionTicks: _diagnostics?.status.audioPositionTicks ?? null,
+    dlog.info("audio", "audio.action.silent_start.complete", {
+      intentId: probe.intentId,
+      caller: "NativeAudioPreviewController.finishStartupProbe",
+      reason: failureReason ?? "probe-complete",
+      outcome,
+      callbackCountDelta: _callbackCountDelta,
+      nonSilentFramesDelta: _nonSilentFramesDelta,
+      hasLastError: Boolean(_diagnostics?.status.lastError),
     });
     if (outcome === "failed" || outcome === "silent-timeout") {
       if (!this.clock.hasNativeClockPosition) {
@@ -1665,6 +1803,10 @@ export class NativeAudioPreviewController {
       .catch((error) => {
         this.reportError(error);
       });
+  }
+
+  private createIntentId(kind: string): string {
+    return `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   private enqueueSourceSync(operation: () => Promise<void>): void {

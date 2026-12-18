@@ -5,7 +5,8 @@ import React, {
   useCallback,
   useMemo,
 } from "react";
-import { Plus, X, RotateCcw, Play, Loader2 } from "lucide-react";
+import { RotateCcw, Loader2 } from "lucide-react";
+import { PlusIcon, CloseIcon, PlayIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
 import { useUIStore } from "@/store/uiStore";
 import { usePreviewMode } from "@/hooks/usePreviewMode";
@@ -51,7 +52,8 @@ import { isTauriRuntime } from "@/lib/platform/tauri";
 import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
 
 const SOURCE_PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2, 3];
-const formatSourceSpeed = (speed: number) => (speed === 1 ? "1.0x" : `${speed}x`);
+const formatSourceSpeed = (speed: number) =>
+  speed === 1 ? "1.0x" : `${speed}x`;
 
 const isExternalOrDataUrl = (value: string) =>
   value.startsWith("data:") ||
@@ -76,13 +78,8 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     markSourceOut,
   } = useUIStore();
   const { exitSourceMode } = usePreviewMode();
-  const {
-    tracks,
-    clips,
-    addTrack,
-    insertTrackAt,
-    getTimelineEndTime,
-  } = useTimelineStore();
+  const { tracks, clips, addTrack, insertTrackAt, getTimelineEndTime } =
+    useTimelineStore();
   const { project, updateProject, addMediaAsset } = useProjectStore();
   const frameRate = project?.frameRate ?? 30;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -685,7 +682,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
           className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-hover transition-colors text-text-muted hover:text-text-primary cursor-pointer"
           title="Close (Esc)"
         >
-          <X className="w-4 h-4" />
+          <CloseIcon className="w-4 h-4" />
         </button>
       </div>
 
@@ -864,7 +861,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                 : "Add to Timeline"
             }
           >
-            <Plus className="w-3.5 h-3.5" />
+            <PlusIcon className="w-3.5 h-3.5" />
             Add to Timeline
           </button>
         </div>
@@ -912,7 +909,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                   className="hidden @[380px]:flex items-center gap-1 px-2 h-6 rounded text-[10px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
                   title="Play marked region"
                 >
-                  <Play className="w-3 h-3" />
+                  <PlayIcon className="w-3 h-3" />
                   Play
                 </button>
               )}
@@ -936,7 +933,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
                         : "Add to Timeline"
                     }
                   >
-                    <Plus className="w-3 h-3" />
+                    <PlusIcon className="w-3 h-3" />
                     <span className="hidden @[280px]:inline">Add</span>
                   </button>
                 );

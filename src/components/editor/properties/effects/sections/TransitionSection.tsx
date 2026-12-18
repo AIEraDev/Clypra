@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
-import { Shuffle, Trash2, Sliders } from "lucide-react";
+import { Shuffle, Sliders } from "lucide-react";
+import { TrashIcon } from "@/components/ui/icons";
 import type {
   TransitionTimelineItem,
   TransitionType,
@@ -136,7 +137,7 @@ export const TransitionSection: React.FC<TransitionSectionProps> = ({
           onClick={handleDelete}
           className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/30 text-red-400 rounded-lg transition-all active:scale-[0.98] cursor-pointer"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <TrashIcon className="w-3.5 h-3.5" />
           {t("properties.transition.remove")}
         </button>
       </div>

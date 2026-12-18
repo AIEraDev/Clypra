@@ -14,7 +14,8 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { Gauge, Activity, Search, X, Star, WandSparkles } from "lucide-react";
+import { Gauge, Activity, Star, WandSparkles } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import type { ClipMotionConfig, MotionBehaviorCategory } from "@/types/motion";
 import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
@@ -332,10 +333,11 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
       updateMotion(selection.motion);
 
       await Promise.all(
-        (Object.entries(selection.presetIds) as Array<[
-          MotionBehaviorCategory,
-          string,
-        ]>).map(([phase, presetId]) =>
+        (
+          Object.entries(selection.presetIds) as Array<
+            [MotionBehaviorCategory, string]
+          >
+        ).map(([phase, presetId]) =>
           handleDownload(phase, presetId, undefined, selection.motion),
         ),
       );
@@ -360,7 +362,9 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
               : "text-text-secondary hover:text-text-primary hover:bg-surface-hover cursor-pointer"
           }`}
         >
-          {hasIn && <span className="w-1.5 h-1.5 rounded-full bg-accent-primary" />}
+          {hasIn && (
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-primary" />
+          )}
           <span>{t("properties.animation.inDetailed")}</span>
         </button>
 
@@ -414,7 +418,7 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
       {/* ── 2. CapCut Search Bar & Favorites Toggle ─────────────────────────── */}
       <div className="flex items-center gap-1">
         <div className="relative flex-1 flex items-center bg-surface-input rounded-md border border-border-default px-2.5 py-1 focus-within:border-accent-primary/60 focus-within:ring-1 focus-within:ring-accent-primary/30 transition-all">
-          <Search className="w-3.5 h-3.5 text-text-muted shrink-0 mr-2" />
+          <SearchIcon className="w-3.5 h-3.5 text-text-muted shrink-0 mr-2" />
           <input
             type="text"
             value={searchQuery}
@@ -428,7 +432,7 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
               onClick={() => setSearchQuery("")}
               className="text-text-muted hover:text-text-primary p-0.5 cursor-pointer"
             >
-              <X className="w-3 h-3" />
+              <CloseIcon className="w-3 h-3" />
             </button>
           )}
         </div>

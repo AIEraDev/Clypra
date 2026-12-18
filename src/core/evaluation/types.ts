@@ -197,6 +197,12 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   readonly animationOperation?: "render" | "entrance" | "exit" | "animation";
   readonly animationType?: string;
 
+  /** Clip-level keyframed blur radius in pixels (0/undefined = sharp). */
+  readonly blur?: number;
+
+  /** Optional video dim & blur behind text. */
+  readonly backdrop?: import("@/types").TextBackdropConfig;
+
   /**
    * Active motion preset config — forwarded to the rasterizer for per-glyph
    * animation. Undefined when no motion preset is applied to this clip.

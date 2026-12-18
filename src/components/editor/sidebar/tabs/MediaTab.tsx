@@ -2,13 +2,11 @@ import React, { useState, useCallback, useMemo } from "react";
 import {
   CloudUpload,
   AlertTriangle,
-  Trash2,
-  FolderOpen,
   Link2,
   Plus,
   MinusCircle,
 } from "lucide-react";
-import { RenameIcon } from "@/components/ui/icons";
+import { RenameIcon, TrashIcon, FolderIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
 import { EMBEDDED_PREVIEW_ONLY } from "@/lib/platform/nativeCore";
 import { useI18n } from "@/i18n";
@@ -161,7 +159,11 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                   ].includes(ext);
                   // Only eagerly remux for browser <video> fallback; native GPU preview
                   // decodes non-MP4 containers directly via FFmpeg/VideoToolbox.
-                  if (EMBEDDED_PREVIEW_ONLY && needsRemux && platform.getOrCreatePreviewVideo) {
+                  if (
+                    EMBEDDED_PREVIEW_ONLY &&
+                    needsRemux &&
+                    platform.getOrCreatePreviewVideo
+                  ) {
                     platform
                       .getOrCreatePreviewVideo(filePath)
                       .then((previewPath) => {
@@ -372,7 +374,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                 {
                   id: "media.openFileLocation",
                   label: t("media.contextMenu.openFileLocation"),
-                  icon: FolderOpen,
+                  icon: FolderIcon,
                   divider: true,
                   disabled: !canRevealInDir,
                   onClick: () => {
@@ -404,7 +406,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                 {
                   id: "media.delete",
                   label: t("common.actions.delete"),
-                  icon: Trash2,
+                  icon: TrashIcon,
                   divider: true,
                   onClick: () => removeMediaAsset(contextMenu.mediaId),
                   danger: true,

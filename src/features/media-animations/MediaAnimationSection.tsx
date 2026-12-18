@@ -13,7 +13,8 @@
  */
 
 import React, { useState, useCallback, useEffect } from "react";
-import { Search, Star, X, WandSparkles } from "lucide-react";
+import { Star, WandSparkles } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import type { ClipMotionConfig } from "@/types/motion";
 import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
@@ -367,7 +368,7 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
       {/* ── Search ── */}
       <div className="flex items-center gap-1">
         <div className="relative flex-1 flex items-center bg-surface-input rounded-md border border-border/40 px-2.5 py-1 focus-within:border-accent/60 focus-within:ring-1 focus-within:ring-accent/30 transition-all">
-          <Search className="w-3.5 h-3.5 text-text-muted shrink-0 mr-2" />
+          <SearchIcon className="w-3.5 h-3.5 text-text-muted shrink-0 mr-2" />
           <input
             type="text"
             value={searchQuery}
@@ -381,7 +382,7 @@ export const MediaAnimationSection: React.FC<MediaAnimationSectionProps> = ({
               onClick={() => setSearchQuery("")}
               className="text-text-muted hover:text-text-primary p-0.5 cursor-pointer"
             >
-              <X className="w-3 h-3" />
+              <CloseIcon className="w-3 h-3" />
             </button>
           )}
         </div>

@@ -1,6 +1,10 @@
 import React from "react";
-import { Lock, Unlock, Trash2, Clock, ShieldCheck, ShieldAlert } from "lucide-react";
-import { ContextMenu, type ContextMenuGroup } from "@/components/ui/ContextMenu";
+import { Clock, ShieldCheck, ShieldAlert } from "lucide-react";
+import { LockIcon, UnlockIcon, TrashIcon } from "@/components/ui/icons";
+import {
+  ContextMenu,
+  type ContextMenuGroup,
+} from "@/components/ui/ContextMenu";
 import { GapManager } from "@/lib/timeline/gapManager";
 import type { Gap } from "@/types/gap";
 
@@ -39,7 +43,7 @@ export const GapContextMenu: React.FC<GapContextMenuProps> = ({
         {
           id: "gap.remove",
           label: "Delete Gap",
-          icon: Trash2,
+          icon: TrashIcon,
           danger: true,
           shortcut: "⌫",
           disabled: locked || gap.protected,
@@ -53,7 +57,7 @@ export const GapContextMenu: React.FC<GapContextMenuProps> = ({
         {
           id: "gap.toggle_protection",
           label: gap.protected ? "Unprotect Gap" : "Protect Gap",
-          icon: gap.protected ? Unlock : Lock,
+          icon: gap.protected ? UnlockIcon : LockIcon,
           disabled: locked,
           disabledReason: locked ? "Track is locked" : undefined,
           onClick: handleToggleProtection,
@@ -81,5 +85,11 @@ export const GapContextMenu: React.FC<GapContextMenuProps> = ({
     },
   ];
 
-  return <ContextMenu groups={contextMenuGroups} position={position} onClose={onClose} />;
+  return (
+    <ContextMenu
+      groups={contextMenuGroups}
+      position={position}
+      onClose={onClose}
+    />
+  );
 };

@@ -1,13 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
-import {
-  Search,
-  Sparkles,
-  AlertCircle,
-  Star,
-  Download,
-  Plus,
-  AlertTriangle,
-} from "lucide-react";
+import { Sparkles, AlertCircle, Star, AlertTriangle } from "lucide-react";
+import { SearchIcon, DownloadIcon, PlusIcon } from "@/components/ui/icons";
 import type { EffectPreset } from "../types";
 import { VideoEffectsApi } from "../api/videoEffectsApi";
 import { useFavoritesStore } from "@/store/favoritesStore";
@@ -112,7 +105,7 @@ export function EffectPicker({
       {/* Search Input */}
       <div className="p-1 border-b border-border shrink-0">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
             type="text"
             value={searchQuery}
@@ -348,9 +341,9 @@ function EffectCard({
           {isDownloading ? (
             <div className="w-2 h-2 rounded-full border-2 border-accent border-t-transparent animate-spin" />
           ) : isDownloaded ? (
-            <Plus className="w-3 h-3 group-hover:scale-110 transition-transform" />
+            <PlusIcon className="w-3 h-3 group-hover:scale-110 transition-transform" />
           ) : (
-            <Download className="w-2 h-2 group-hover:scale-115 transition-transform" />
+            <DownloadIcon className="w-2 h-2 group-hover:scale-115 transition-transform" />
           )}
         </button>
       </div>

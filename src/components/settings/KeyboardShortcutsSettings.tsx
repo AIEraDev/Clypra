@@ -1,11 +1,6 @@
 import React, { useState, useCallback, useRef } from "react";
-import {
-  RotateCcw,
-  Keyboard,
-  Search,
-  AlertTriangle,
-  Check,
-} from "lucide-react";
+import { RotateCcw, Keyboard, AlertTriangle } from "lucide-react";
+import { SearchIcon } from "@/components/ui/icons";
 import {
   useShortcutStore,
   formatBinding,
@@ -310,7 +305,7 @@ export function KeyboardShortcutsSettings() {
 
       {/* Search */}
       <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
+        <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
         <input
           type="text"
           placeholder="Search shortcuts..."

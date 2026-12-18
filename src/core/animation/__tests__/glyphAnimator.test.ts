@@ -161,6 +161,34 @@ describe("evaluateGlyphEasing", () => {
   it("unknown curve falls back to linear", () => {
     expect(evaluateGlyphEasing("unknownCurve", 0.5)).toBe(0.5);
   });
+
+  it("evaluates spring curves (springSnappy, springBouncy, springGentle, spring) with overshoot and settle", () => {
+    expect(evaluateGlyphEasing("springSnappy", 0)).toBe(0);
+    expect(evaluateGlyphEasing("springSnappy", 1)).toBe(1);
+    // Bouncy spring overshoots > 1 mid-flight
+    const bouncyPeak = Math.max(
+      ...[0.2, 0.3, 0.4, 0.5, 0.6].map((t) => evaluateGlyphEasing("springBouncy", t)),
+    );
+    expect(bouncyPeak).toBeGreaterThan(1.0);
+    // Gentle spring stays smooth near 1
+    expect(evaluateGlyphEasing("springGentle", 0.5)).toBeGreaterThan(0.5);
+    // Object-form easing { type } works identically
+    expect(evaluateGlyphEasing({ type: "springBouncy" }, 0.35)).toBeCloseTo(
+      evaluateGlyphEasing("springBouncy", 0.35),
+      6,
+    );
+    // Generic "spring" uses snappy preset or custom spring config
+    expect(evaluateGlyphEasing("spring", 0.5)).toBeCloseTo(
+      evaluateGlyphEasing("springSnappy", 0.5),
+      6,
+    );
+  });
+
+  it("evaluates easeInOutBack and speed curves", () => {
+    expect(evaluateGlyphEasing("easeInOutBack", 0.15)).toBeLessThan(0);
+    expect(evaluateGlyphEasing("easeInOutBack", 0.85)).toBeGreaterThan(1);
+    expect(evaluateGlyphEasing("speedHero", 0.3)).toBeGreaterThan(0.5);
+  });
 });
 
 // ── evaluateGlyphTrackValue ───────────────────────────────────────────────

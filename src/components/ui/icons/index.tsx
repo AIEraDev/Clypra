@@ -930,8 +930,6 @@ export const ZoomOutIcon: React.FC<IconProps> = ({
 // ─── Custom Clypra Toolbar Icons ─────────────────────────────────────────────
 // Sourced from public/icons/toolbar/. All icons are 24×24 viewBox.
 
-
-
 /**
  * Undo Icon — curved arrow.
  */
@@ -1475,14 +1473,12 @@ export const SplitAtPlayheadIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    {/* playhead cap */}
-    <path d="M9 3h6v3l-3 2.5L9 6z" fill="currentColor" strokeWidth="1.5" />
-    {/* blade */}
-    <path d="M12 9v12" />
-    {/* left clip half */}
-    <path d="M8.5 12H5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h3.5" />
-    {/* right clip half */}
-    <path d="M15.5 12H19a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3.5" />
+    {/* left clip */}
+    <rect x="2" y="7" width="7" height="10" rx="1.5" />
+    {/* right clip */}
+    <rect x="15" y="7" width="7" height="10" rx="1.5" />
+    {/* playhead blade */}
+    <path d="M12 3v18" />
   </svg>
 );
 

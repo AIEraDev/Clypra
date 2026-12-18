@@ -5,7 +5,15 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { Play, Pause, Download, Edit3, X, Eye, EyeOff } from "lucide-react";
+import { Edit3 } from "lucide-react";
+import {
+  PlayIcon,
+  PauseIcon,
+  DownloadIcon,
+  CloseIcon,
+  EyeIcon,
+  EyeOffIcon,
+} from "@/components/ui/icons";
 import { useRecordingStore } from "@/store/recordingStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { AspectRatio } from "@/types";
@@ -499,9 +507,9 @@ export const ScreenRecordingPreviewModal: React.FC<
               title={showCameraPip ? "Hide camera" : "Show camera"}
             >
               {showCameraPip ? (
-                <Eye className="w-3.5 h-3.5" />
+                <EyeIcon className="w-3.5 h-3.5" />
               ) : (
-                <EyeOff className="w-3.5 h-3.5" />
+                <EyeOffIcon className="w-3.5 h-3.5" />
               )}
             </button>
           )}
@@ -597,9 +605,9 @@ export const ScreenRecordingPreviewModal: React.FC<
               className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-elevated hover:bg-surface-hover active:bg-surface-active text-text-primary transition-colors"
             >
               {isPlaying ? (
-                <Pause className="w-4 h-4 fill-white" />
+                <PauseIcon className="w-4 h-4 fill-white" />
               ) : (
-                <Play className="w-4 h-4 fill-white" />
+                <PlayIcon className="w-4 h-4 fill-white" />
               )}
             </button>
             <div className="flex items-center gap-1.5 select-none">
@@ -644,7 +652,7 @@ export const ScreenRecordingPreviewModal: React.FC<
               disabled={isDownloading}
               className="flex items-center justify-center gap-2 py-3 rounded-xl bg-surface-elevated hover:bg-surface-hover active:bg-surface-active text-text-primary font-semibold text-sm transition-all border border-border cursor-pointer disabled:opacity-50"
             >
-              <Download className="w-4 h-4" />
+              <DownloadIcon className="w-4 h-4" />
               {isDownloading
                 ? "Processing..."
                 : isTrimmed

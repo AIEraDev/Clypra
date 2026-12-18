@@ -1,7 +1,13 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { TemplatePreviewPlayer } from "@/features/text-templates";
-import { Minus, Plus, RotateCcw } from "lucide-react";
-import { renderTextEffectToCanvas, textEffectConfigToScene, type TextEffectConfig, _buildConfig } from "@clypra-studio/engine";
+import { Minus, RotateCcw } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
+import {
+  renderTextEffectToCanvas,
+  textEffectConfigToScene,
+  type TextEffectConfig,
+  _buildConfig,
+} from "@clypra-studio/engine";
 import { getFontLoader } from "@/core/fonts/FontLoader";
 
 // Effects are designed for this banner canvas size (800×200).
@@ -41,33 +47,68 @@ const normalizePreviewFontWeight = (value: unknown): number => {
   return 700;
 };
 
-export const resolveTextSourcePreviewConfig = (preset: any): TextEffectConfig => {
+export const resolveTextSourcePreviewConfig = (
+  preset: any,
+): TextEffectConfig => {
   // Built-in presets are nested TextEffectDefinition structures, while API presets can be flat TextEffectConfig structures.
   // Normalize them into the exact config shape consumed by renderTextEffectCore.
   const isNested = !!preset?.font;
-  const config = isNested ? _buildConfig(preset, preset.text || "CLYPRA", preset.fontSize || 100, PREVIEW_CANVAS_W, PREVIEW_CANVAS_H) : preset;
+  const config = isNested
+    ? _buildConfig(
+        preset,
+        preset.text || "CLYPRA",
+        preset.fontSize || 100,
+        PREVIEW_CANVAS_W,
+        PREVIEW_CANVAS_H,
+      )
+    : preset;
   const sceneText = preset?.scene?.text;
 
   return {
     ...config,
     text: config.text || "CLYPRA",
     effectName: config.effectName || config.name || preset?.name || "Effect",
-    fontFamily: config.fontFamily || sceneText?.fontFamily || preset?.font?.family || preset?.fontFamily || "Inter Variable",
+    fontFamily:
+      config.fontFamily ||
+      sceneText?.fontFamily ||
+      preset?.font?.family ||
+      preset?.fontFamily ||
+      "Inter Variable",
     fontSize: config.fontSize ?? sceneText?.fontSize ?? preset?.fontSize ?? 100,
-    fontWeight: normalizePreviewFontWeight(config.fontWeight ?? sceneText?.fontWeight ?? preset?.font?.weight ?? preset?.fontWeight),
-    fontStyle: config.fontStyle || sceneText?.fontStyle || preset?.font?.style || preset?.fontStyle || "normal",
-    letterSpacing: config.letterSpacing ?? sceneText?.letterSpacing ?? preset?.font?.letterSpacing ?? preset?.letterSpacing ?? 0,
-    lineHeight: config.lineHeight ?? sceneText?.lineHeight ?? preset?.font?.lineHeight ?? preset?.lineHeight ?? 1.2,
+    fontWeight: normalizePreviewFontWeight(
+      config.fontWeight ??
+        sceneText?.fontWeight ??
+        preset?.font?.weight ??
+        preset?.fontWeight,
+    ),
+    fontStyle:
+      config.fontStyle ||
+      sceneText?.fontStyle ||
+      preset?.font?.style ||
+      preset?.fontStyle ||
+      "normal",
+    letterSpacing:
+      config.letterSpacing ??
+      sceneText?.letterSpacing ??
+      preset?.font?.letterSpacing ??
+      preset?.letterSpacing ??
+      0,
+    lineHeight:
+      config.lineHeight ??
+      sceneText?.lineHeight ??
+      preset?.font?.lineHeight ??
+      preset?.lineHeight ??
+      1.2,
     glowLayers: config.glowLayers || [],
   };
 };
 
-export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) => {
+export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({
+  preset,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mountedRef = useRef(true);
   const [templateZoom, setTemplateZoom] = useState(1);
-
-
 
   const setCanvasRef = useCallback((node: HTMLCanvasElement | null) => {
     (canvasRef as { current: HTMLCanvasElement | null }).current = node;
@@ -83,8 +124,6 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
       // Text effects are designed at 800×200, so we render at that exact size
       node.width = PREVIEW_CANVAS_W;
       node.height = PREVIEW_CANVAS_H;
-
-
     }
   }, []);
 
@@ -95,10 +134,13 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
     };
   }, []);
 
-  const isTemplate = preset?.presetType === "template" || !!(preset as any)?.templateData || !!(preset as any)?.lottieData;
-  const isEffect = !isTemplate && (preset?.presetType === "effect" || !!(preset as any)?.fontFamily);
-
-
+  const isTemplate =
+    preset?.presetType === "template" ||
+    !!(preset as any)?.templateData ||
+    !!(preset as any)?.lottieData;
+  const isEffect =
+    !isTemplate &&
+    (preset?.presetType === "effect" || !!(preset as any)?.fontFamily);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,7 +164,10 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
           if (typeof document !== "undefined" && document.fonts) {
             await document.fonts.load(fontFace);
             if (!document.fonts.check(fontFace)) {
-              console.warn("[TextSourcePreview] Exact preview font variant is not available:", fontFace);
+              console.warn(
+                "[TextSourcePreview] Exact preview font variant is not available:",
+                fontFace,
+              );
             }
           }
         } catch (error) {
@@ -158,14 +203,28 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
           scene.canvas.width = PREVIEW_CANVAS_W;
           scene.canvas.height = PREVIEW_CANVAS_H;
           renderTextEffectToCanvas(ctx, {
-            source: { scene, revisionId: (preset as any).revisionId, contentHash: (preset as any).contentHash },
-            context: { environment: "editor", time: 0, width: PREVIEW_CANVAS_W, height: PREVIEW_CANVAS_H },
+            source: {
+              scene,
+              revisionId: (preset as any).revisionId,
+              contentHash: (preset as any).contentHash,
+            },
+            context: {
+              environment: "editor",
+              time: 0,
+              width: PREVIEW_CANVAS_W,
+              height: PREVIEW_CANVAS_H,
+            },
           });
         } else {
           const scene = textEffectConfigToScene(effectConfig);
           renderTextEffectToCanvas(ctx, {
             source: scene,
-            context: { environment: "editor", time: 0, width: PREVIEW_CANVAS_W, height: PREVIEW_CANVAS_H },
+            context: {
+              environment: "editor",
+              time: 0,
+              width: PREVIEW_CANVAS_W,
+              height: PREVIEW_CANVAS_H,
+            },
           });
         }
       } catch (error) {
@@ -173,7 +232,11 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
         ctx.fillStyle = "#ff0000";
         ctx.font = "14px Arial";
         ctx.textAlign = "center";
-        ctx.fillText("Render Error", PREVIEW_CANVAS_W / 2, PREVIEW_CANVAS_H / 2);
+        ctx.fillText(
+          "Render Error",
+          PREVIEW_CANVAS_W / 2,
+          PREVIEW_CANVAS_H / 2,
+        );
       }
     }
 
@@ -190,20 +253,77 @@ export const TextSourcePreview: React.FC<TextSourcePreviewProps> = ({ preset }) 
     return (
       <div className="w-full aspect-video checkerboard flex items-center justify-center relative p-8 shadow-[0_0_40px_rgba(0,0,0,0.8)] border border-white/5 overflow-hidden">
         <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md border border-white/10 bg-black/60 p-1 backdrop-blur-sm">
-          <button type="button" aria-label="Zoom out preview" onClick={() => setTemplateZoom((value) => Math.max(0.5, Number((value - 0.1).toFixed(1))))} className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"><Minus size={13} /></button>
-          <button type="button" aria-label="Reset preview zoom" onClick={() => setTemplateZoom(1)} className="min-w-10 rounded px-1 text-[10px] text-white/80 hover:bg-white/10 cursor-pointer">{Math.round(templateZoom * 100)}%</button>
-          <button type="button" aria-label="Zoom in preview" onClick={() => setTemplateZoom((value) => Math.min(2, Number((value + 0.1).toFixed(1))))} className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"><Plus size={13} /></button>
-          <button type="button" aria-label="Reset preview zoom" onClick={() => setTemplateZoom(1)} className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"><RotateCcw size={12} /></button>
+          <button
+            type="button"
+            aria-label="Zoom out preview"
+            onClick={() =>
+              setTemplateZoom((value) =>
+                Math.max(0.5, Number((value - 0.1).toFixed(1))),
+              )
+            }
+            className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <Minus size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label="Reset preview zoom"
+            onClick={() => setTemplateZoom(1)}
+            className="min-w-10 rounded px-1 text-[10px] text-white/80 hover:bg-white/10 cursor-pointer"
+          >
+            {Math.round(templateZoom * 100)}%
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in preview"
+            onClick={() =>
+              setTemplateZoom((value) =>
+                Math.min(2, Number((value + 0.1).toFixed(1))),
+              )
+            }
+            className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <PlusIcon size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label="Reset preview zoom"
+            onClick={() => setTemplateZoom(1)}
+            className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <RotateCcw size={12} />
+          </button>
         </div>
-        <div className="w-full h-full flex items-center justify-center" style={{ transform: `scale(${templateZoom})`, transformOrigin: "center" }}>
-          <TemplatePreviewPlayer lottieData={(preset as any).injectedData || (preset as any).templateData || (preset as any).lottieData || preset} autoplay={true} loop={true} mode="canvas" fitToContent={true} className="w-full h-full object-contain" />
+        <div
+          className="w-full h-full flex items-center justify-center"
+          style={{
+            transform: `scale(${templateZoom})`,
+            transformOrigin: "center",
+          }}
+        >
+          <TemplatePreviewPlayer
+            lottieData={
+              (preset as any).injectedData ||
+              (preset as any).templateData ||
+              (preset as any).lottieData ||
+              preset
+            }
+            autoplay={true}
+            loop={true}
+            mode="canvas"
+            fitToContent={true}
+            className="w-full h-full object-contain"
+          />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full flex items-center justify-center relative overflow-hidden checkerboard" style={{ aspectRatio: `${PREVIEW_CANVAS_W} / ${PREVIEW_CANVAS_H}` }}>
+    <div
+      className="w-full flex items-center justify-center relative overflow-hidden checkerboard"
+      style={{ aspectRatio: `${PREVIEW_CANVAS_W} / ${PREVIEW_CANVAS_H}` }}
+    >
       <canvas
         ref={setCanvasRef}
         style={{

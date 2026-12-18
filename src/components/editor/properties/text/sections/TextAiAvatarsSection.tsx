@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Sparkles, User, Check, Layers, Video } from "lucide-react";
+import { Sparkles, User } from "lucide-react";
+import { CheckIcon } from "@/components/ui/icons";
 import type { TextClip } from "@/types";
 
 interface TextAiAvatarsSectionProps {
@@ -126,7 +127,7 @@ export const TextAiAvatarsSection: React.FC<TextAiAvatarsSectionProps> = ({
               >
                 {isSelected && (
                   <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-500 text-white flex items-center justify-center">
-                    <Check className="w-2.5 h-2.5" />
+                    <CheckIcon className="w-2.5 h-2.5" />
                   </div>
                 )}
                 <div
@@ -234,7 +235,7 @@ export const TextAiAvatarsSection: React.FC<TextAiAvatarsSectionProps> = ({
             </>
           ) : generated ? (
             <>
-              <Check className="w-4 h-4" />
+              <CheckIcon className="w-4 h-4" />
               Presenter Generated &bull; Added as Overlay
             </>
           ) : (

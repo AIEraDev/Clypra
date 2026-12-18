@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { X, Activity, BarChart2, Radio, Sliders } from "lucide-react";
+import { Activity, BarChart2, Radio, Sliders } from "lucide-react";
+import { CloseIcon } from "@/components/ui/icons";
 import type { VideoScopePayload, ScopeType } from "@/types/scopes";
 import { VideoScopeCanvas } from "./VideoScopeCanvas";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -179,7 +180,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
           onClick={onClose}
           className="text-text-muted hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-hover"
         >
-          <X className="w-3.5 h-3.5" />
+          <CloseIcon className="w-3.5 h-3.5" />
         </button>
       </div>
 

@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
-import { AlertCircle, Download, Plus, Type, Upload } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { DownloadIcon, PlusIcon, UploadIcon } from "@/components/ui/icons";
 import type { CaptionToolbarProps } from "./types";
 
 /**
@@ -49,7 +50,7 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           title="Select a published style and a media clip before importing"
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all disabled:opacity-35 disabled:pointer-events-none"
         >
-          <Upload className="w-3 h-3 text-accent" />
+          <UploadIcon className="w-3 h-3 text-accent" />
           Import
         </button>
         <button
@@ -57,14 +58,14 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           disabled={!canExport}
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all disabled:opacity-35 disabled:pointer-events-none"
         >
-          <Download className="w-3 h-3 text-accent" />
+          <DownloadIcon className="w-3 h-3 text-accent" />
           Export SRT
         </button>
         <button
           onClick={onAddCue}
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all"
         >
-          <Plus className="w-3 h-3 text-accent" />
+          <PlusIcon className="w-3 h-3 text-accent" />
           Add Cue
         </button>
       </div>

@@ -351,6 +351,35 @@ export async function evaluateSession(filePath, options = {}) {
     (r) => (r.kind === "composition-rollup" || r.kind === "frontend-rollup") && r.payload?.compositionMetrics
   );
   const latestComp = compRecords.at(-1)?.payload?.compositionMetrics ?? null;
+  const presentSpans = records
+    .filter((r) => r.kind === "rust.present_native_frame")
+    .sort((a, b) => a.timestampEpochMs - b.timestampEpochMs);
+  const presentMeta = records
+    .filter((r) => r.kind === "rust.present_native_frame_meta")
+    .sort((a, b) => a.timestampEpochMs - b.timestampEpochMs);
+  const freezeEvents = [];
+  for (let i = 1; i < presentSpans.length; i += 1) {
+    const previous = presentSpans[i - 1];
+    const current = presentSpans[i];
+    const gapMs = current.timestampEpochMs - previous.timestampEpochMs;
+    if (gapMs <= frameIntervalMs * 1.5) continue;
+    const midpoint = previous.timestampEpochMs + gapMs / 2;
+    const meta = presentMeta
+      .filter((r) => Math.abs(r.timestampEpochMs - midpoint) <= gapMs)
+      .sort((a, b) => Math.abs(a.timestampEpochMs - midpoint) - Math.abs(b.timestampEpochMs - midpoint))[0];
+    const composition = compRecords
+      .filter((r) => r.timestampEpochMs <= midpoint)
+      .at(-1)?.payload?.compositionMetrics ?? null;
+    freezeEvents.push({
+      startEpochMs: previous.timestampEpochMs,
+      endEpochMs: current.timestampEpochMs,
+      gapMs,
+      frameIndexBefore: previous.payload?.frameIndex ?? null,
+      frameIndexAfter: current.payload?.frameIndex ?? meta?.payload?.frameIndex ?? null,
+      activeTextEvents: composition?.activeTextEvents ?? [],
+      compositionMetrics: composition,
+    });
+  }
   const isCompositePreset = header.scenarioPreset === "playback-composite-30s" || Boolean(phaseStats["composite_playback"]);
   const seekSpanRecords = records.filter((r) => r.kind === "seek-span");
 
@@ -529,6 +558,8 @@ export async function evaluateSession(filePath, options = {}) {
     criteria,
     phases: phaseStats,
     playbackWindows: [...playbackWindows.values()],
+    freezeEvents,
+    compositionMetrics: latestComp,
     rawEngine: {
       totalFramesPresented,
       totalFramesDropped,

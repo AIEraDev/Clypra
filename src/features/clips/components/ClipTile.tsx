@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AlertCircle, Info, Plus } from "lucide-react";
+import { AlertCircle, Info } from "lucide-react";
+import { PlusIcon } from "@/components/ui/icons";
 import { useTranslation } from "@/i18n";
 import {
   Tooltip,
@@ -130,7 +131,7 @@ export const ClipTile: React.FC<ClipTileProps> = ({
         title={t("clips.addToTimeline")}
         className="absolute top-1 right-1 z-10 w-5 h-5 rounded bg-surface-floating/85 hover:bg-accent text-text-primary hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
       >
-        <Plus size={12} />
+        <PlusIcon size={12} />
       </button>
 
       {/* Media Preview: video when hovered, poster otherwise */}

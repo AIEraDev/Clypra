@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Gauge, Layers, Sparkles, User, Pencil } from "lucide-react";
-import { StickersTabIcon } from "@/components/ui/icons";
+import { Gauge, Sparkles, User } from "lucide-react";
+import { StickersTabIcon, LayersIcon, EditIcon } from "@/components/ui/icons";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import {
@@ -1095,7 +1095,7 @@ const ClipInner: React.FC<ClipProps> = ({
               />
             ) : (
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-clypra-clip-overlay">
-                <Layers className="h-4 w-4" />
+                <LayersIcon className="h-4 w-4" />
               </div>
             )}
             <div className="min-w-0 truncate text-[11px] font-semibold">
@@ -1110,7 +1110,7 @@ const ClipInner: React.FC<ClipProps> = ({
             data-testid="adjustment-clip-content"
             className="relative flex h-full w-full items-center gap-1.5 px-2 select-none pointer-events-none"
           >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-clypra-clip-fg" />
+            <LayersIcon className="h-3.5 w-3.5 shrink-0 text-clypra-clip-fg" />
             <span className="min-w-0 truncate text-[11px] font-semibold text-clypra-clip-fg">
               {clip.name || "Adjustment"}
             </span>
@@ -1123,7 +1123,7 @@ const ClipInner: React.FC<ClipProps> = ({
             data-testid="drawing-clip-content"
             className="relative flex h-full w-full items-center gap-1.5 px-2 select-none pointer-events-none"
           >
-            <Pencil className="h-3.5 w-3.5 shrink-0 text-clypra-clip-fg" />
+            <EditIcon className="h-3.5 w-3.5 shrink-0 text-clypra-clip-fg" />
             <span className="min-w-0 truncate text-[11px] font-semibold text-clypra-clip-fg">
               {clip.name || "Drawing"}
             </span>

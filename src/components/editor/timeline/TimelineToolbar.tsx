@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Layers, Maximize2, Music2, Pencil, Repeat, X } from "lucide-react";
+import { Maximize2, Music2, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ToolbarUndoIcon,
@@ -16,6 +16,9 @@ import {
   ToolbarRippleOffIcon,
   ToolbarSnapOnIcon,
   ToolbarSnapOffIcon,
+  EditIcon,
+  LayersIcon,
+  CloseIcon,
 } from "@/components/ui/icons";
 import {
   Tooltip,
@@ -153,7 +156,9 @@ const TimelineToolbarComponent: React.FC = () => {
       );
       const existing = tl.markers;
       for (const beatTime of timelineBeats) {
-        const duplicate = existing.some((m) => Math.abs(m.time - beatTime) < 0.05);
+        const duplicate = existing.some(
+          (m) => Math.abs(m.time - beatTime) < 0.05,
+        );
         if (!duplicate) {
           tl.addMarker(beatTime, "Beat", "purple");
         }
@@ -386,7 +391,7 @@ const TimelineToolbarComponent: React.FC = () => {
                 onClick={() => executeClipCommand("clip.swap")}
                 disabled={!getClipCommand("clip.swap")?.isEnabled}
               >
-                <ArrowLeftRight className="w-4 h-4" />
+                <ToolbarCloseGapIcon className="w-4 h-4" />
               </button>
             </Tool>
           )}
@@ -551,7 +556,7 @@ const TimelineToolbarComponent: React.FC = () => {
                   aria-label={t("preview.transport.clearMarks")}
                   className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <CloseIcon className="w-3.5 h-3.5" />
                 </button>
               </Tool>
             )}
@@ -569,7 +574,7 @@ const TimelineToolbarComponent: React.FC = () => {
                 drawingMode ? "bg-accent-primary text-white" : ""
               }`}
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <EditIcon className="w-3.5 h-3.5" />
             </button>
           </Tool>
 
@@ -582,7 +587,7 @@ const TimelineToolbarComponent: React.FC = () => {
               aria-label={t("timeline.tools.adjustmentLayer")}
               className={`flex justify-center items-center py-1 px-2 ${toolButton} rounded-(--ds-radius-sm)`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <LayersIcon className="w-3.5 h-3.5" />
             </button>
           </Tool>
 

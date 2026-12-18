@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { CheckIcon } from "@/components/ui/icons";
 import { isTauriDesktop } from "@/services/updaterService";
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -47,7 +48,9 @@ const openExternalUrl = async (url: string) => {
 };
 
 export const AboutTab: React.FC = () => {
-  const [appVersion, setAppVersion] = useState<string>(() => getAppVersionSync());
+  const [appVersion, setAppVersion] = useState<string>(() =>
+    getAppVersionSync(),
+  );
   const { t } = useI18n();
   const {
     status: updateStatus,
@@ -100,7 +103,9 @@ export const AboutTab: React.FC = () => {
         </div>
         <div>
           <div className="flex items-center justify-center gap-2">
-            <h3 className="text-xl font-bold text-text-primary tracking-tight">Clypra</h3>
+            <h3 className="text-xl font-bold text-text-primary tracking-tight">
+              Clypra
+            </h3>
             {displayVersion && (
               <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-md bg-surface-elevated text-text-muted border border-border-subtle">
                 {displayVersion}
@@ -166,7 +171,7 @@ export const AboutTab: React.FC = () => {
               {updateStatus === "up-to-date" && (
                 <div className="flex flex-col items-center gap-2 py-1">
                   <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                    <Check className="w-4 h-4 text-emerald-500" />
+                    <CheckIcon className="w-4 h-4 text-emerald-500" />
                   </div>
                   <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
                     Clypra is up to date
@@ -232,7 +237,8 @@ export const AboutTab: React.FC = () => {
                     />
                   </div>
                   <p className="text-[10px] text-text-muted">
-                    The app will not restart until you choose to apply the update.
+                    The app will not restart until you choose to apply the
+                    update.
                   </p>
                 </div>
               )}
@@ -243,7 +249,8 @@ export const AboutTab: React.FC = () => {
                     Update downloaded
                   </p>
                   <p className="text-[11px] text-text-muted text-center">
-                    Clypra will save your project and restart when you choose to apply.
+                    Clypra will save your project and restart when you choose to
+                    apply.
                   </p>
                   <div className="flex gap-2 w-full">
                     <button
@@ -314,12 +321,16 @@ export const AboutTab: React.FC = () => {
         <div className="flex flex-col gap-2.5 w-full">
           {/* GitHub Sponsors */}
           <button
-            onClick={() => openExternalUrl("https://github.com/sponsors/AIEraDev")}
+            onClick={() =>
+              openExternalUrl("https://github.com/sponsors/AIEraDev")
+            }
             className="group flex items-center gap-3 w-full px-4 py-3 rounded-xl text-white text-xs font-semibold cursor-pointer transition-all active:scale-[0.98] shadow-sm bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600"
           >
             <GithubIcon className="w-4 h-4 shrink-0" />
             <span className="flex-1 text-left">GitHub Sponsors</span>
-            <span className="text-white/70 text-[10px] font-normal">Tiered</span>
+            <span className="text-white/70 text-[10px] font-normal">
+              Tiered
+            </span>
           </button>
           {/* Patreon */}
           <button
@@ -328,7 +339,9 @@ export const AboutTab: React.FC = () => {
           >
             <PatreonIcon className="w-4 h-4 shrink-0" />
             <span className="flex-1 text-left">Support on Patreon</span>
-            <span className="text-white/70 text-[10px] font-normal">Monthly</span>
+            <span className="text-white/70 text-[10px] font-normal">
+              Monthly
+            </span>
           </button>
           {/* Buy Me a Coffee */}
           <button
@@ -337,7 +350,9 @@ export const AboutTab: React.FC = () => {
           >
             <BuyMeCoffeeIcon className="w-4 h-4 shrink-0" />
             <span className="flex-1 text-left">Buy Me a Coffee</span>
-            <span className="text-slate-800/70 text-[10px] font-normal">One-time</span>
+            <span className="text-slate-800/70 text-[10px] font-normal">
+              One-time
+            </span>
           </button>
         </div>
       </div>
@@ -352,8 +367,12 @@ export const AboutTab: React.FC = () => {
         </div>
         <p className="text-[11px] text-text-muted leading-relaxed">
           Animated emojis by{" "}
-          <span className="text-text-primary font-medium">Google Noto Emoji</span> under CC BY 4.0. Vector shapes by{" "}
-          <span className="text-text-primary font-medium">Kenney</span> under CC0 1.0.
+          <span className="text-text-primary font-medium">
+            Google Noto Emoji
+          </span>{" "}
+          under CC BY 4.0. Vector shapes by{" "}
+          <span className="text-text-primary font-medium">Kenney</span> under
+          CC0 1.0.
         </p>
       </div>
 
