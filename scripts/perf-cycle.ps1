@@ -1,6 +1,7 @@
 param(
   [string]$SessionId,
   [switch]$Finalize,
+  [switch]$AllowDirty,
   [string]$ReportsBranch = "perf-reports"
 )
 
@@ -23,6 +24,9 @@ if (!(Test-Path -LiteralPath $eventsPath)) { throw "Missing session log: $events
 $sha = (git rev-parse --short HEAD).Trim()
 $branch = (git branch --show-current).Trim()
 $dirty = [bool](git status --porcelain)
+if ($dirty -and !$AllowDirty) {
+  throw "Refusing to write a performance entry from a dirty worktree. Commit/pull the tested build first, or pass -AllowDirty for an explicitly labeled baseline."
+}
 $reportPath = Join-Path $sessionRoot "$SessionId.md"
 
 node (Join-Path $repoRoot "scripts\devlog-report.mjs") $eventsPath --output $reportPath

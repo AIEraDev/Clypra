@@ -3,6 +3,7 @@
 Entries are append-only. Observations and hypotheses must remain separate.
 
 ## session-1797614297200 | commit 5fd36dd9 | 2026-12-18
+- Build: 5fd36dd9 + uncommitted diagnostics (dirty). Baseline only. Predates seek_intent / playback_clock_resync instrumentation.
 - Scenario: Hands-off playback session; project opened fresh and playback allowed to run without deliberate seeks.
 - Metrics:
 
