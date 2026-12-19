@@ -2,7 +2,7 @@
 
 Entries are append-only. Observations and hypotheses must remain separate.
 
-## session-1797614297200 | commit 491a711d | 2026-12-18
+## session-1797614297200 | commit 5fd36dd9 | 2026-12-18
 - Scenario: Hands-off playback session; project opened fresh and playback allowed to run without deliberate seeks.
 - Metrics:
 
