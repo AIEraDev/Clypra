@@ -1,4 +1,8 @@
 import type { ProgramPreviewPresenter } from "./programPreviewPresenterState";
+import {
+  choosePreviewRoute,
+  getPreviewPlatformCapabilities,
+} from "./previewRoutePolicy";
 
 export type PreviewPlatform = "macos" | "windows" | "linux" | "unknown";
 
@@ -18,8 +22,13 @@ export interface PreviewPresenterPolicyInput {
 export function choosePreviewPresenter(
   input: PreviewPresenterPolicyInput,
 ): ProgramPreviewPresenter {
-  if (!input.surfaceUsable) return "dom-canvas";
-  if (input.isPlaying) return "native-surface";
-  if (input.platform === "windows") return "dom-canvas";
-  return input.pausedNativeSurfaceEligible ? "native-surface" : "dom-canvas";
+  return choosePreviewRoute({
+    platform: input.platform,
+    capabilities: getPreviewPlatformCapabilities(input.platform),
+    isPlaying: input.isPlaying,
+    nativeSurfaceUsable: input.surfaceUsable,
+    nativeRequestAvailable: true,
+    pausedNativeSurfaceEligible: input.pausedNativeSurfaceEligible,
+    overlayNeeded: false,
+  }).presenter;
 }

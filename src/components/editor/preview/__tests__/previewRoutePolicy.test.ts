@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  choosePreviewRoute,
+  getPreviewPlatformCapabilities,
+} from "../previewRoutePolicy";
+
+const baseInput = {
+  isPlaying: false,
+  nativeSurfaceUsable: true,
+  nativeRequestAvailable: true,
+  pausedNativeSurfaceEligible: true,
+  overlayNeeded: true,
+};
+
+describe("choosePreviewRoute", () => {
+  it("gives Windows paused editing one DOM-owned overlay", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "windows",
+      capabilities: getPreviewPlatformCapabilities("windows"),
+    });
+
+    expect(route).toEqual({
+      presenter: "dom-canvas",
+      sceneSource: "native-readback",
+      overlayOwner: "dom",
+      interactionOwner: "dom",
+      nativeSurfaceVisible: false,
+    });
+  });
+
+  it("keeps macOS paused editing on the native surface with native ownership", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "macos",
+      capabilities: getPreviewPlatformCapabilities("macos"),
+    });
+
+    expect(route).toEqual({
+      presenter: "native-surface",
+      sceneSource: "native-surface",
+      overlayOwner: "native",
+      interactionOwner: "native",
+      nativeSurfaceVisible: true,
+    });
+  });
+
+  it("keeps clean Windows playback native and renders no editor overlay", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "windows",
+      capabilities: getPreviewPlatformCapabilities("windows"),
+      isPlaying: true,
+      overlayNeeded: false,
+    });
+
+    expect(route.presenter).toBe("native-surface");
+    expect(route.sceneSource).toBe("native-surface");
+    expect(route.overlayOwner).toBe("none");
+    expect(route.interactionOwner).toBe("none");
+  });
+
+  it("uses DOM rendering when native scene data is unavailable", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "windows",
+      capabilities: getPreviewPlatformCapabilities("windows"),
+      nativeSurfaceUsable: false,
+      nativeRequestAvailable: false,
+    });
+
+    expect(route.presenter).toBe("dom-canvas");
+    expect(route.sceneSource).toBe("dom-render");
+    expect(route.overlayOwner).toBe("dom");
+  });
+});

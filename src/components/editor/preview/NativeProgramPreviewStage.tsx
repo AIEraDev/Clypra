@@ -1,11 +1,14 @@
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import { NativeInteractionOverlay } from "../transform/NativeInteractionOverlay";
 import { DrawingOverlay } from "./DrawingOverlay";
 import { CompareWipeOverlay } from "./CompareWipeOverlay";
 import { SafeOverlay } from "../viewport/SafeOverlay";
 import { PreviewZoomMinimap } from "./PreviewZoomMinimap";
 import { KaraokeCaptions } from "@/components/captions/KaraokeCaptions";
-import { getActiveProgramPreviewPresenter } from "./programPreviewPresenterState";
+import {
+  getActivePreviewRoute,
+  subscribeToActivePreviewRoute,
+} from "./programPreviewPresenterState";
 import type { NativePlaybackStatsPayload } from "@/lib/platform/tauri";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +76,14 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
   karaokeOverlayEnabled,
   playbackStats: _playbackStats,
 }) => {
+  const activePreviewRoute = useSyncExternalStore(
+    subscribeToActivePreviewRoute,
+    getActivePreviewRoute,
+    getActivePreviewRoute,
+  );
+  const overlayOwner = activePreviewRoute?.overlayOwner ?? "dom";
+  const presenter = activePreviewRoute?.presenter ?? "dom-canvas";
+
   return (
     <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-surface-workspace relative">
       {import.meta.env.DEV && nativeSurfaceError && (
@@ -150,7 +161,11 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
                 displayWidth={displayWidth}
                 displayHeight={displayHeight}
                 currentTime={currentTime}
-                visible={!isPlaying && !isAnyModalOpen}
+                visible={
+                  !isPlaying &&
+                  !isAnyModalOpen &&
+                  overlayOwner === "dom"
+                }
                 disabled={isPanning || spacePressed}
               />
               {drawingMode && (
@@ -169,7 +184,8 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
               <SafeOverlay
                 visible={
                   showSafeOverlay &&
-                  getActiveProgramPreviewPresenter() !== "native-surface"
+                  presenter !== "native-surface" &&
+                  overlayOwner !== "native"
                 }
                 displayWidth={displayWidth}
                 displayHeight={displayHeight}

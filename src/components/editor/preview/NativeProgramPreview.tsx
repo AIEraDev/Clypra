@@ -61,7 +61,11 @@ import {
   endDragPreview,
   resolveDragPreviewRenderClips,
 } from "./dragPreviewGeometry";
-import { setActiveProgramPreviewPresenter } from "./programPreviewPresenterState";
+import { setActivePreviewRoute } from "./programPreviewPresenterState";
+import {
+  choosePreviewRoute,
+  getPreviewPlatformCapabilities,
+} from "./previewRoutePolicy";
 import {
   registerPreviewRepaintHandler,
   registerPreviewWakeHandler,
@@ -87,7 +91,6 @@ import {
   isWindowsPlatform,
 } from "@/lib/platform/windowPlatform";
 import {
-  choosePreviewPresenter,
   type PreviewPlatform,
 } from "./previewPresenterPolicy";
 
@@ -2133,6 +2136,27 @@ export const NativeProgramPreview: React.FC = () => {
                   isClipActiveAtTime(c, state.clock.currentTime),
               )
             : [];
+        const previewPlatform: PreviewPlatform = isWindowsPlatform()
+          ? "windows"
+          : isMacOSPlatform()
+            ? "macos"
+            : "unknown";
+        const previewPlatformCapabilities = getPreviewPlatformCapabilities(
+          previewPlatform,
+        );
+        const qualification = previewQualificationController.getState();
+        const qualificationForcesWebView =
+          qualification.status === "running" && qualification.path === "webview";
+        // Native overlay pixels may only be generated when the native route is
+        // currently capable of owning presentation. Otherwise the DOM route
+        // would receive a frame containing native overlay pixels and then draw
+        // its own interaction overlay on top.
+        const nativeOverlayRouteCandidateAvailable =
+          previewPlatformCapabilities.nativeOverlayHitTesting &&
+          nativeSurfaceReadyRef.current &&
+          nativeSurfaceGeometrySettledRef.current &&
+          !EMBEDDED_PREVIEW_ONLY &&
+          !qualificationForcesWebView;
         const activeGuides = transformController.getActiveGuides();
         const overlayNeeded =
           !isPlaying &&
@@ -2148,7 +2172,8 @@ export const NativeProgramPreview: React.FC = () => {
           state.displayWidth && state.canvasWidth
             ? state.displayWidth / state.canvasWidth
             : state.scale || 1;
-        const nativeEditorOverlay = overlayNeeded
+        const nativeEditorOverlay =
+          overlayNeeded && nativeOverlayRouteCandidateAvailable
           ? await nativeEditorOverlayManager.getOrRegisterOverlay({
               canvasWidth: projectCanvasWidth,
               canvasHeight: projectCanvasHeight,
@@ -2170,7 +2195,8 @@ export const NativeProgramPreview: React.FC = () => {
         // retained native child HWND on Windows. Keep selected-clip editing on
         // the canvas presenter there; native playback and clean paused frames
         // remain on the native surface.
-        const nativeOverlayInputSupported = !isWindowsPlatform();
+        const nativeOverlayInputSupported =
+          previewPlatformCapabilities.nativeOverlayHitTesting;
 
         const nativeRasterLayers = [
           ...nativeBridgeRasters,
@@ -2425,10 +2451,6 @@ export const NativeProgramPreview: React.FC = () => {
           nativeSurfaceReadyNow &&
           nativeSurfaceGeometrySettledRef.current &&
           nativeContinuousBlockedRevision !== nativeRevision;
-        const qualification = previewQualificationController.getState();
-        const qualificationForcesWebView =
-          qualification.status === "running" &&
-          qualification.path === "webview";
         // Keep native startup from turning into continuous dual rendering. The
         // bounded startupCanvasWarmupPath below may paint one real current
         // frame into the WebView canvas, then holds it until native presents;
@@ -2462,30 +2484,21 @@ export const NativeProgramPreview: React.FC = () => {
             hasSelectedClip: currentSelectedClipIds.length > 0,
             isAnyModalOpen: pausedOverlayStateRef.current.isAnyModalOpen,
           });
-        const previewPlatform: PreviewPlatform = isWindowsPlatform()
-          ? "windows"
-          : isMacOSPlatform()
-            ? "macos"
-            : "unknown";
-        const nativePresenterPathAvailable =
-          nativeSurfaceUsable &&
-          Boolean(nativeRequest) &&
-          !qualificationForcesWebView &&
-          !pausedOverlayStateRef.current.compareWipeEnabled;
-        const selectedPreviewPresenter = choosePreviewPresenter({
+        const previewRoute = choosePreviewRoute({
           platform: previewPlatform,
+          capabilities: previewPlatformCapabilities,
           isPlaying,
-          surfaceUsable: nativePresenterPathAvailable,
+          nativeSurfaceUsable: nativeSurfaceUsable,
+          nativeRequestAvailable: Boolean(nativeRequest),
           pausedNativeSurfaceEligible,
+          overlayNeeded,
         });
         // The nativeSurfaceNeedsHide block below (lines ~4021-4049) already
         // gates native-surface hide on isAnyModalOpen. Do NOT add an extra
         // !isAnyModalOpen guard here: it would prevent the path from becoming
         // true again after the overlay closes, deadlocking native re-engagement.
         const nativeDirectSurfacePath =
-          selectedPreviewPresenter === "native-surface" &&
-          nativePresenterPathAvailable &&
-          (nativePlaybackPath || pausedNativeSurfaceEligible);
+          previewRoute.presenter === "native-surface";
         const startupCanvasWarmupPath =
           isPlaying &&
           nativePlaybackPath &&
@@ -2493,7 +2506,7 @@ export const NativeProgramPreview: React.FC = () => {
           !nativeSurfaceErrorNow &&
           Boolean(nativeRequest) &&
           !qualificationForcesWebView;
-        setActiveProgramPreviewPresenter(selectedPreviewPresenter);
+        setActivePreviewRoute(previewRoute);
         if (nativeDirectSurfacePath && pendingHandoverSurfaceHide) {
           pendingHandoverSurfaceHide = false;
           if (handoverSafetyTimer !== null) {
@@ -2501,7 +2514,7 @@ export const NativeProgramPreview: React.FC = () => {
             handoverSafetyTimer = null;
           }
         }
-        const outputAdapter = nativeDirectSurfacePath
+        const outputAdapter = previewRoute.sceneSource === "native-surface"
           ? NativeSurfaceOutput
           : WebViewCanvasOutput;
         // When an overlay is open during playback the render loop should idle
@@ -2512,7 +2525,7 @@ export const NativeProgramPreview: React.FC = () => {
         const nativeReadbackFallbackPath =
           isPlaying &&
           nativePlaybackPath &&
-          (!nativeSurfaceUsable || qualificationForcesWebView) &&
+          previewRoute.sceneSource === "native-readback" &&
           !deferWebViewFallbackForNativeStartup;
         // Keep the presenter decision explicit in telemetry. A slow bridge
         // sample is otherwise indistinguishable from a native surface that
@@ -3907,7 +3920,7 @@ export const NativeProgramPreview: React.FC = () => {
         handoverSafetyTimer = null;
       }
       pendingHandoverSurfaceHide = false;
-      setActiveProgramPreviewPresenter(null);
+      setActivePreviewRoute(null);
       if (nativeSurfaceShown) {
         setNativeSurfaceShown(false, "preview-disposed", {
           timelineTime: clock.time,
