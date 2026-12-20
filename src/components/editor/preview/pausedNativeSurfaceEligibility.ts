@@ -14,6 +14,7 @@ export interface PausedNativeSurfaceEligibilityInput {
   previewMenuOpen: boolean;
   isAnyModalOpen?: boolean;
   nativeOverlaySupported?: boolean;
+  nativeOverlayInputSupported?: boolean;
   compareWipeEnabled?: boolean;
 }
 
@@ -39,7 +40,10 @@ export function canPresentPausedFrameOnNativeSurface(
     return false;
   }
 
-  if (input.nativeOverlaySupported) {
+  if (
+    input.nativeOverlaySupported &&
+    input.nativeOverlayInputSupported !== false
+  ) {
     return !input.karaokeOverlayVisible;
   }
 

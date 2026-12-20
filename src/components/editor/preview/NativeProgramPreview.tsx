@@ -82,6 +82,7 @@ import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
+import { isWindowsPlatform } from "@/lib/platform/windowPlatform";
 
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
@@ -2158,6 +2159,11 @@ export const NativeProgramPreview: React.FC = () => {
         }
         const nativeOverlaySupported =
           !overlayNeeded || nativeEditorOverlay !== null;
+        // WebView2 does not reliably receive pointer input through the
+        // retained native child HWND on Windows. Keep selected-clip editing on
+        // the canvas presenter there; native playback and clean paused frames
+        // remain on the native surface.
+        const nativeOverlayInputSupported = !isWindowsPlatform();
 
         const nativeRasterLayers = [
           ...nativeBridgeRasters,
@@ -2443,6 +2449,7 @@ export const NativeProgramPreview: React.FC = () => {
             surfaceUsable: nativeSurfaceUsable,
             qualificationForcesWebView,
             nativeOverlaySupported,
+            nativeOverlayInputSupported,
             ...pausedOverlayStateRef.current,
             hasSelectedClip: currentSelectedClipIds.length > 0,
             isAnyModalOpen: pausedOverlayStateRef.current.isAnyModalOpen,
@@ -3161,6 +3168,7 @@ export const NativeProgramPreview: React.FC = () => {
                             previewQualificationController.getState().path ===
                               "webview",
                           nativeOverlaySupported,
+                          nativeOverlayInputSupported,
                           ...pausedOverlayStateRef.current,
                           hasSelectedClip: currentSelectedClipIds.length > 0,
                           isAnyModalOpen:

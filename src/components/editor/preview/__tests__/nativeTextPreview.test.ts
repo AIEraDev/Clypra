@@ -15,6 +15,7 @@ import {
   cropTransparentBounds,
   getCachedLayoutMetrics,
   subscribeToBrowserTextVisualSnapshot,
+  resolvePreviewText,
 } from "../nativeTextPreview";
 
 function makeTextLayer(
@@ -61,6 +62,15 @@ function scene_for_layer(layer: ReturnType<typeof makeTextLayer>) {
 describe("native text raster compatibility", () => {
   beforeEach(() => {
     useEffectsStore.setState({ definitions: {} });
+  });
+
+  it("uses CLYPRA as the preview text while authored text is empty", () => {
+    expect(resolvePreviewText("")).toBe("CLYPRA");
+    expect(resolvePreviewText("   \n")).toBe("CLYPRA");
+    expect(resolvePreviewText("User text")).toBe("User text");
+    expect(buildNativeTextRasterKey(makeTextLayer({ text: "" }))).toContain(
+      '"text":"CLYPRA"',
+    );
   });
 
   it("CLY-BUG-022: excludes transparent raster safety padding from selection geometry", () => {

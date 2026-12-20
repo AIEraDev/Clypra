@@ -908,7 +908,7 @@ function buildNativeTextKeyObject(
 
   return {
     layerId: layer.layerId,
-    text: layer.text,
+    text: resolvePreviewText(layer.text),
     textRole: layer.textRole,
     maxWidth: layer.maxWidth,
     time: timeDependent ? layer.time : undefined,
@@ -1265,6 +1265,12 @@ interface TextLayoutMetrics {
 const MAX_LAYOUT_CACHE_ENTRIES = 32;
 const textLayoutMetricsCache = new Map<string, TextLayoutMetrics>();
 
+export const EMPTY_TEXT_PREVIEW_FALLBACK = "CLYPRA";
+
+export function resolvePreviewText(text: string | null | undefined): string {
+  return text && text.trim().length > 0 ? text : EMPTY_TEXT_PREVIEW_FALLBACK;
+}
+
 export function getCachedLayoutMetrics(
   layer: EvaluatedTextLayer,
   layoutKey: string,
@@ -1299,7 +1305,7 @@ export function getCachedLayoutMetrics(
     !(typeof layer.maxWidth === "number" && layer.maxWidth > 0);
   const contentBounds = isUnconstrainedPointText
     ? measureTextEffectContentBounds({
-        text: layer.text,
+        text: resolvePreviewText(layer.text),
         fontFamily: layer.fontFamily,
         fontSize: normalizedFontSize,
         fontWeight: layer.fontWeight,
@@ -1404,6 +1410,11 @@ export async function rasterizeTextLayerForNative(
     deferTelemetry?: boolean;
   } = {},
 ): Promise<NativeTextRasterAsset> {
+  // Preserve the authored empty value in project state, but keep the preview
+  // geometry valid while the user is clearing or replacing text.
+  if (resolvePreviewText(layer.text) !== layer.text) {
+    layer = { ...layer, text: resolvePreviewText(layer.text) };
+  }
   const totalStartedAt = performance.now();
   let fontWaitMs = 0;
   let isFallbackFont = false;

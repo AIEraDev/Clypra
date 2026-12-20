@@ -5,3 +5,9 @@ export function isMacOSPlatform(): boolean {
     `${navigator.platform} ${navigator.userAgent}`,
   );
 }
+
+/** Browser-safe platform check for Windows WebView2/native-surface routing. */
+export function isWindowsPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Win32|Windows/i.test(`${navigator.platform} ${navigator.userAgent}`);
+}

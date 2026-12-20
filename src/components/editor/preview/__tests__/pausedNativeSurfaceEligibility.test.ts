@@ -128,5 +128,15 @@ describe("paused native surface eligibility", () => {
         }),
       ).toBe(false);
     });
+
+    it("falls back to the canvas when native input cannot reach WebView2", () => {
+      expect(
+        canPresentPausedFrameOnNativeSurface({
+          ...nativeOverlayMonitor,
+          hasSelectedClip: true,
+          nativeOverlayInputSupported: false,
+        }),
+      ).toBe(false);
+    });
   });
 });
