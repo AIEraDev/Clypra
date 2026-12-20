@@ -190,7 +190,10 @@ export class NativePreviewFrameScheduler {
         this.pump();
       });
     this.inFlight = { promise, controller, source: entry, visible: entry.visible };
-    if (!entry.visible) void promise.catch(() => undefined);
+    // Observe the scheduler-owned chain as well as the public entry promise.
+    // Expected abort/supersession must not reach the browser's global
+    // unhandled-rejection handler through this private chain.
+    void promise.catch(() => undefined);
   }
 
   private pump(): void {

@@ -82,7 +82,14 @@ import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
-import { isWindowsPlatform } from "@/lib/platform/windowPlatform";
+import {
+  isMacOSPlatform,
+  isWindowsPlatform,
+} from "@/lib/platform/windowPlatform";
+import {
+  choosePreviewPresenter,
+  type PreviewPlatform,
+} from "./previewPresenterPolicy";
 
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
@@ -2441,8 +2448,9 @@ export const NativeProgramPreview: React.FC = () => {
           lastNativePlaybackRequestKey === nativePlaybackRequestKey &&
           nativeSurfaceUsable;
         // The native GPU child-surface (Metal/D3D12 NSView) sits above WebView
-        // DOM. Playback can always use it; a paused frame can use it only when
-        // no editor overlay needs DOM layering above the image.
+        // DOM. Playback can always use it; macOS may retain it for an eligible
+        // paused frame, while Windows deliberately hands paused presentation to
+        // the WebView canvas so DOM hit-testing remains authoritative.
         const pausedNativeSurfaceEligible =
           nativePausedPath &&
           canPresentPausedFrameOnNativeSurface({
@@ -2454,16 +2462,30 @@ export const NativeProgramPreview: React.FC = () => {
             hasSelectedClip: currentSelectedClipIds.length > 0,
             isAnyModalOpen: pausedOverlayStateRef.current.isAnyModalOpen,
           });
+        const previewPlatform: PreviewPlatform = isWindowsPlatform()
+          ? "windows"
+          : isMacOSPlatform()
+            ? "macos"
+            : "unknown";
+        const nativePresenterPathAvailable =
+          nativeSurfaceUsable &&
+          Boolean(nativeRequest) &&
+          !qualificationForcesWebView &&
+          !pausedOverlayStateRef.current.compareWipeEnabled;
+        const selectedPreviewPresenter = choosePreviewPresenter({
+          platform: previewPlatform,
+          isPlaying,
+          surfaceUsable: nativePresenterPathAvailable,
+          pausedNativeSurfaceEligible,
+        });
         // The nativeSurfaceNeedsHide block below (lines ~4021-4049) already
         // gates native-surface hide on isAnyModalOpen. Do NOT add an extra
         // !isAnyModalOpen guard here: it would prevent the path from becoming
         // true again after the overlay closes, deadlocking native re-engagement.
         const nativeDirectSurfacePath =
-          nativeSurfaceUsable &&
-          Boolean(nativeRequest) &&
-          (nativePlaybackPath || pausedNativeSurfaceEligible) &&
-          !qualificationForcesWebView &&
-          !pausedOverlayStateRef.current.compareWipeEnabled;
+          selectedPreviewPresenter === "native-surface" &&
+          nativePresenterPathAvailable &&
+          (nativePlaybackPath || pausedNativeSurfaceEligible);
         const startupCanvasWarmupPath =
           isPlaying &&
           nativePlaybackPath &&
@@ -2471,9 +2493,7 @@ export const NativeProgramPreview: React.FC = () => {
           !nativeSurfaceErrorNow &&
           Boolean(nativeRequest) &&
           !qualificationForcesWebView;
-        setActiveProgramPreviewPresenter(
-          nativeDirectSurfacePath ? "native-surface" : "dom-canvas",
-        );
+        setActiveProgramPreviewPresenter(selectedPreviewPresenter);
         if (nativeDirectSurfacePath && pendingHandoverSurfaceHide) {
           pendingHandoverSurfaceHide = false;
           if (handoverSafetyTimer !== null) {

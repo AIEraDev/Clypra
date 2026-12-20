@@ -153,6 +153,25 @@ describe("NativePreviewFrameScheduler", () => {
     expect(load).not.toHaveBeenCalledWith(makeRequest(1));
     scheduler.dispose();
   });
+
+  it("observes the private load rejection for an aborted visible request", async () => {
+    const scheduler = new NativePreviewFrameScheduler({
+      load: (_request, signal) =>
+        new Promise<NativePreviewFrame>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new DOMException("superseded", "AbortError"));
+          });
+        }),
+    });
+    const old = scheduler.requestVisible({ ...makeSource(10), generation: 1 });
+    old.catch(() => undefined);
+    await Promise.resolve();
+
+    const current = scheduler.requestVisible({ ...makeSource(11), generation: 2 });
+    current.catch(() => undefined);
+    await expect(old).rejects.toMatchObject({ name: "AbortError" });
+    scheduler.dispose();
+  });
 });
 
 describe("isExpectedStaleNativePreviewError", () => {

@@ -26,6 +26,7 @@ import { TransformClipCommand } from "@/core/history/commands/TransformCommand";
 import { buildClipPropertyTransform } from "@/lib/timeline/clipPropertyTransform";
 import type { Command } from "@/core/history/Command";
 import type { Clip } from "@/types";
+import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintCoordinator";
 
 export interface PropertyEditCoordinator {
   /** Execute a discrete undoable command, pausing the transport during the burst. */
@@ -67,6 +68,10 @@ export function usePropertyEditCoordinator(
             _skipEpochIncrement: true,
             _skipTextBoundsRecalculation: true,
           } as any);
+          // Live text updates intentionally skip the timeline epoch and bounds
+          // recalculation. Wake the paused preview explicitly so the canvas
+          // paints the new text without requiring a seek or play transition.
+          forceRepaintNativeProgramPreview();
         },
         commit: (clipId, before, latest, meta) => {
           const current = useTimelineStore
@@ -105,6 +110,7 @@ export function usePropertyEditCoordinator(
                   newTransform as Partial<Clip>,
                 ),
               );
+            forceRepaintNativeProgramPreview();
           }
 
         },
@@ -186,6 +192,7 @@ export function usePropertyEditCoordinator(
         propertyEditTokenRef.current = token;
       }
       execute(command);
+      forceRepaintNativeProgramPreview();
       if (propertyEditTimerRef.current !== null) {
         clearTimeout(propertyEditTimerRef.current);
       }

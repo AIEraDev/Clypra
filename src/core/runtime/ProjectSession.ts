@@ -67,6 +67,7 @@ import {
   stopSharedAudioEngine,
 } from "../audio/audioRuntime";
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import { isWindowsPlatform } from "@/lib/platform/windowPlatform";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Clip, MediaAsset } from "@/types";
 import { appLifecycleCoordinator } from "./AppLifecycleCoordinator";
@@ -225,6 +226,10 @@ export class ProjectSession {
 
   get state(): SessionState {
     return this._state;
+  }
+
+  private _isClosing(): boolean {
+    return this._state === "disposing" || this._state === "disposed";
   }
 
   get playback(): PlaybackClock {
@@ -513,11 +518,28 @@ export class ProjectSession {
         }
       });
 
+      const deferNativeAudioPrewarmForWindows =
+        isTauriRuntime() && isWindowsPlatform();
       if (!isTauriRuntime()) {
         this._onInitializationProgress?.(0.45, "Prewarming audio…");
         await this._measureInitializationStage("audio-prewarm", () =>
           this._prewarmAudioAssets(),
         );
+      } else if (deferNativeAudioPrewarmForWindows) {
+        // Windows native audio prewarm can be the longest project-open stage.
+        // The preview does not depend on CPAL being ready to paint its first
+        // frame, so start it in parallel and keep project-open moving. macOS
+        // retains the synchronous ordering until its startup path is measured
+        // independently.
+        this._onInitializationProgress?.(0.45, "Preparing audio graph…");
+        void this._measureInitializationStage(
+          "audio-prewarm",
+          () => this._prewarmNativeAudioGraph(),
+        ).catch((error) => {
+          if (this._state !== "disposing" && this._state !== "disposed") {
+            console.warn("[ProjectSession] Deferred audio prewarm failed", error);
+          }
+        });
       } else {
         this._onInitializationProgress?.(0.45, "Preparing audio graph…");
         await this._measureInitializationStage("audio-prewarm", () =>
@@ -1615,6 +1637,7 @@ export class ProjectSession {
   }
 
   private async _prewarmNativeAudioGraph(): Promise<void> {
+    if (this._isClosing()) return;
     const projectStore = await import("@/store/projectStore");
     const timelineStore = await import("@/store/timelineStore");
     const project = projectStore.useProjectStore.getState().project;
@@ -1658,6 +1681,7 @@ export class ProjectSession {
     let prewarmOk = false;
 
     try {
+      if (this._isClosing()) return;
       // ── IPC span 1: syncNativeAudioTimeline (audio decode + CPAL install) ──
       await syncNativeAudioTimeline(
         clips,
@@ -1667,6 +1691,10 @@ export class ProjectSession {
         prewarmWindowEnd,
       );
       tSyncEnd = performance.now();
+
+      // A project close can race the asynchronous Windows startup prewarm.
+      // Do not install a playback graph after the session has begun disposing.
+      if (this._isClosing()) return;
 
       // ── IPC span 2: configureNativePlayback (session plan + pipeline warmup) ──
       const tConfigureStart = performance.now();
