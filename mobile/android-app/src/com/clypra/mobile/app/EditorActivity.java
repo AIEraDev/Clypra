@@ -7,8 +7,10 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.ExifInterface;
@@ -19,6 +21,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import android.text.Editable;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -43,6 +46,7 @@ import com.clypra.mobile.app.ui.TimelineView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -1154,8 +1158,9 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         final String sceneJson = buildSceneJson(frame, ticks);
         renderExecutor.execute(() -> {
             try {
-                engine.loadScene(sceneJson);
-                engine.renderToSurface();
+                String lr = engine.loadScene(sceneJson);
+                String rr = engine.renderToSurface();
+                Log.i("ClypraEditor", "renderCurrentFrame frame=" + frame + " load=" + lr + " render=" + rr);
             } finally {
                 renderInFlight.set(false);
                 if (renderPending) {
@@ -1248,26 +1253,65 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         int h = canvasH;
         int rot = 0;
         if (isImg) {
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(path, opts);
-            if (opts.outWidth > 0 && opts.outHeight > 0) {
-                w = opts.outWidth;
-                h = opts.outHeight;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+            int sample = 1;
+            while (bounds.outWidth / sample > 1920 || bounds.outHeight / sample > 1920) {
+                sample *= 2;
             }
-            try {
-                ExifInterface exif = new ExifInterface(path);
-                int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                if (orientation == ExifInterface.ORIENTATION_ROTATE_90) {
-                    rot = 90;
-                    int tmp = w; w = h; h = tmp;
-                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) {
-                    rot = 270;
-                    int tmp = w; w = h; h = tmp;
-                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) {
-                    rot = 180;
+            BitmapFactory.Options decOpts = new BitmapFactory.Options();
+            decOpts.inSampleSize = sample;
+            decOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            Bitmap bmp = BitmapFactory.decodeFile(path, decOpts);
+            if (bmp != null) {
+                int exifRot = 0;
+                try {
+                    ExifInterface exif = new ExifInterface(path);
+                    int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                    if (orientation == ExifInterface.ORIENTATION_ROTATE_90) exifRot = 90;
+                    else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) exifRot = 180;
+                    else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) exifRot = 270;
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
+                if (exifRot != 0) {
+                    Matrix m = new Matrix();
+                    m.postRotate(exifRot);
+                    Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                    if (rotated != bmp) bmp.recycle();
+                    bmp = rotated;
+                }
+                int maxSide = Math.max(bmp.getWidth(), bmp.getHeight());
+                if (maxSide > 1920) {
+                    float scale = 1920f / (float) maxSide;
+                    int sw = Math.max(1, Math.round(bmp.getWidth() * scale));
+                    int sh = Math.max(1, Math.round(bmp.getHeight() * scale));
+                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, sw, sh, true);
+                    if (scaled != bmp) bmp.recycle();
+                    bmp = scaled;
+                }
+                w = bmp.getWidth();
+                h = bmp.getHeight();
+                rot = 0;
+                String rgbaPath = path + ".rgba";
+                try (FileOutputStream fos = new FileOutputStream(rgbaPath)) {
+                    byte[] hdr = new byte[8];
+                    hdr[0] = (byte) (w & 0xFF);
+                    hdr[1] = (byte) ((w >> 8) & 0xFF);
+                    hdr[2] = (byte) ((w >> 16) & 0xFF);
+                    hdr[3] = (byte) ((w >> 24) & 0xFF);
+                    hdr[4] = (byte) (h & 0xFF);
+                    hdr[5] = (byte) ((h >> 8) & 0xFF);
+                    hdr[6] = (byte) ((h >> 16) & 0xFF);
+                    hdr[7] = (byte) ((h >> 24) & 0xFF);
+                    fos.write(hdr);
+                    ByteBuffer buf = ByteBuffer.allocate(w * h * 4);
+                    bmp.copyPixelsToBuffer(buf);
+                    fos.write(buf.array());
+                    path = rgbaPath;
+                } catch (Exception ignored) {
+                }
+                bmp.recycle();
             }
         } else {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();

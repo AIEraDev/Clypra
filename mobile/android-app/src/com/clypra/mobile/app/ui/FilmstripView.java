@@ -13,6 +13,9 @@ import android.graphics.RectF;
 import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.view.View;
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -118,6 +121,40 @@ public class FilmstripView extends View {
 
         THUMB_EXEC.execute(() -> {
             String lower = path.toLowerCase();
+            if (lower.endsWith(".rgba")) {
+                try (FileInputStream fis = new FileInputStream(new File(path))) {
+                    byte[] hdr = new byte[8];
+                    if (fis.read(hdr) == 8) {
+                        int w = (hdr[0] & 0xFF) | ((hdr[1] & 0xFF) << 8) | ((hdr[2] & 0xFF) << 16) | ((hdr[3] & 0xFF) << 24);
+                        int h = (hdr[4] & 0xFF) | ((hdr[5] & 0xFF) << 8) | ((hdr[6] & 0xFF) << 16) | ((hdr[7] & 0xFF) << 24);
+                        if (w > 0 && h > 0) {
+                            byte[] pixels = new byte[w * h * 4];
+                            int off = 0;
+                            while (off < pixels.length) {
+                                int n = fis.read(pixels, off, pixels.length - off);
+                                if (n <= 0) break;
+                                off += n;
+                            }
+                            if (off == pixels.length && gen == loadGeneration) {
+                                Bitmap raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                                raw.copyPixelsFromBuffer(ByteBuffer.wrap(pixels));
+                                int targetH = 96;
+                                int targetW = Math.max(1, Math.round((float) w * targetH / Math.max(1, h)));
+                                Bitmap scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true);
+                                if (scaled != raw) raw.recycle();
+                                synchronized (frames) {
+                                    if (gen == loadGeneration) {
+                                        frames.add(scaled);
+                                    }
+                                }
+                                postInvalidate();
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                return;
+            }
             if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
                     || lower.endsWith(".webp") || lower.endsWith(".bmp")) {
                 try {

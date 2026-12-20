@@ -798,7 +798,9 @@ impl Engine {
             };
 
             let lower_path = resolved_path.to_ascii_lowercase();
-            let is_still_image = lower_path.ends_with(".png")
+            let is_raw_rgba = lower_path.ends_with(".rgba");
+            let is_still_image = is_raw_rgba
+                || lower_path.ends_with(".png")
                 || lower_path.ends_with(".jpg")
                 || lower_path.ends_with(".jpeg")
                 || lower_path.ends_with(".webp")
@@ -820,6 +822,63 @@ impl Engine {
                     });
                     continue;
                 }
+            }
+            if is_raw_rgba {
+                let bytes = std::fs::read(&resolved_path).map_err(|e| {
+                    EngineError::new(
+                        EngineErrorCode::MediaOpenFailed,
+                        format!("Failed to read raw RGBA image {resolved_path}: {e}"),
+                    )
+                })?;
+                if bytes.len() < 8 {
+                    return Err(EngineError::new(
+                        EngineErrorCode::DecodeFailed,
+                        "Raw RGBA image header too short",
+                    ));
+                }
+                let width = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]).max(1);
+                let height = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]).max(1);
+                let expected = 8usize + (width as usize) * (height as usize) * 4;
+                if bytes.len() < expected {
+                    return Err(EngineError::new(
+                        EngineErrorCode::DecodeFailed,
+                        "Raw RGBA image payload truncated",
+                    ));
+                }
+                let tex = gpu.device.create_texture_with_data(
+                    &gpu.queue,
+                    &wgpu::TextureDescriptor {
+                        label: Some("Engine Raw RGBA Image Layer"),
+                        size: wgpu::Extent3d {
+                            width,
+                            height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        view_formats: &[],
+                    },
+                    wgpu::util::TextureDataOrder::LayerMajor,
+                    &bytes[8..expected],
+                );
+                let tex_view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+                {
+                    let mut img_guard = self.inner.image_texture_cache.lock();
+                    if img_guard.len() >= 16 {
+                        img_guard.remove(0);
+                    }
+                    img_guard.push((resolved_path.clone(), tex_view.clone()));
+                }
+                layer_textures.push(DecodedLayerView {
+                    view: tex_view,
+                    opacity: layer.opacity,
+                    z_index: layer.z_index,
+                    transform: layer_transform,
+                });
+                continue;
             }
 
             let mut cache_guard = self.inner.decoder_cache.lock();
