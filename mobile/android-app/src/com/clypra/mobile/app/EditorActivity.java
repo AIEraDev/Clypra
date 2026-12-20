@@ -90,6 +90,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private View playheadKnob;
     private LinearLayout defaultToolbar;
     private LinearLayout clipToolbar;
+    private LinearLayout overlayToolbar;
     private LinearLayout videoTrackContainer;
     private TextView videoClipPill;
     private LinearLayout addTextSheet;
@@ -383,6 +384,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
         toolbarScroll = new HorizontalScrollView(this);
         toolbarScroll.setHorizontalScrollBarEnabled(false);
+        toolbarScroll.setFillViewport(true);
         FrameLayout toolbarHost = new FrameLayout(this);
 
         defaultToolbar = new LinearLayout(this);
@@ -394,7 +396,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         defaultToolbar.addView(makeToolItem(2, "Text", v -> showAddTextSheet(true), Theme.fg()));
         defaultToolbar.addView(makeToolItem(3, "Stickers", null, Theme.fg()));
         defaultToolbar.addView(makeToolItem(4, "Clips", v -> openVideoPicker(false), Theme.fg()));
-        defaultToolbar.addView(makeToolItem(6, "Overlay", v -> openVideoPicker(true), Theme.fg()));
+        defaultToolbar.addView(makeToolItem(6, "Overlay", v -> showOverlayToolbar(true), Theme.fg()));
         defaultToolbar.addView(makeToolItem(5, "Effects", null, Theme.fg()));
         defaultToolbar.addView(makeToolItem(6, "Captions", null, Theme.fg()));
 
@@ -460,8 +462,52 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
         }, "#EF4444"));
 
+        overlayToolbar = new LinearLayout(this);
+        overlayToolbar.setOrientation(LinearLayout.HORIZONTAL);
+        overlayToolbar.setGravity(Gravity.CENTER_VERTICAL);
+        overlayToolbar.setPadding(dp(8), dp(2), dp(8), dp(2));
+        overlayToolbar.setVisibility(View.GONE);
+
+        TextView overlayBackBtn = new TextView(this);
+        overlayBackBtn.setText("\u2039");
+        overlayBackBtn.setTextColor(Color.parseColor(Theme.fg()));
+        overlayBackBtn.setTextSize(22f);
+        overlayBackBtn.setGravity(Gravity.CENTER);
+        overlayBackBtn.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 8));
+        overlayBackBtn.setOnClickListener(v -> showOverlayToolbar(false));
+        overlayToolbar.addView(overlayBackBtn, new LinearLayout.LayoutParams(dp(36), dp(46)));
+
+        overlayToolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        LinearLayout addOverlayBtn = new LinearLayout(this);
+        addOverlayBtn.setOrientation(LinearLayout.VERTICAL);
+        addOverlayBtn.setGravity(Gravity.CENTER);
+        addOverlayBtn.setPadding(dp(12), dp(4), dp(12), dp(4));
+        addOverlayBtn.setOnClickListener(v -> openVideoPicker(true));
+
+        ImageView addOverlayIcon = new ImageView(this);
+        addOverlayIcon.setImageDrawable(Theme.plusIcon(this, Theme.fg()));
+        addOverlayIcon.setPadding(dp(4), dp(4), dp(4), dp(4));
+        addOverlayIcon.setBackground(roundedRect(Theme.bg(), Theme.fg(), 4));
+        addOverlayBtn.addView(addOverlayIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+
+        TextView addOverlayLbl = new TextView(this);
+        addOverlayLbl.setText("Add overlay");
+        addOverlayLbl.setTextColor(Color.parseColor(Theme.fg()));
+        addOverlayLbl.setTextSize(12f);
+        addOverlayLbl.setTypeface(Theme.fontBold());
+        LinearLayout.LayoutParams aolLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        aolLp.topMargin = dp(4);
+        addOverlayBtn.addView(addOverlayLbl, aolLp);
+        overlayToolbar.addView(addOverlayBtn);
+
+        overlayToolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
         toolbarHost.addView(defaultToolbar);
         toolbarHost.addView(clipToolbar);
+        toolbarHost.addView(overlayToolbar);
         toolbarScroll.addView(toolbarHost);
         root.addView(toolbarScroll, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(60)
@@ -717,11 +763,27 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         return card;
     }
 
+    private void showOverlayToolbar(boolean show) {
+        if (show) {
+            clipSelected = false;
+            selectedClipId = "";
+            if (timelineView != null) { timelineView.setClipSelected(""); }
+            defaultToolbar.setVisibility(View.GONE);
+            clipToolbar.setVisibility(View.GONE);
+            overlayToolbar.setVisibility(View.VISIBLE);
+        } else {
+            overlayToolbar.setVisibility(View.GONE);
+            defaultToolbar.setVisibility(clipSelected ? View.GONE : View.VISIBLE);
+            clipToolbar.setVisibility(clipSelected ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void setClipSelected(boolean selected) {
         clipSelected = selected;
         if (!selected) {
             selectedClipId = "";
         }
+        if (overlayToolbar != null) { overlayToolbar.setVisibility(View.GONE); }
         defaultToolbar.setVisibility(selected ? View.GONE : View.VISIBLE);
         clipToolbar.setVisibility(selected ? View.VISIBLE : View.GONE);
         if (timelineView != null) { timelineView.setClipSelected(selectedClipId); }
