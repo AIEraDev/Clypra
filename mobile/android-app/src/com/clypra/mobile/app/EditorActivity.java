@@ -104,6 +104,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private EditText textInput;
     private final LinearLayout[] styleCards = new LinearLayout[6];
 
+    private String projectId = "";
     private String currentVideoPath = "";
     private String currentVideoName = "";
     private final List<TimelineClip> clips = new ArrayList<>();
@@ -205,25 +206,36 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             selectedAspect = "9:16";
         }
         applyAspectPreset(selectedAspect);
+        String extraProjectId = getIntent() != null ? getIntent().getStringExtra("projectId") : null;
+        projectId = (extraProjectId != null && !extraProjectId.isEmpty())
+            ? extraProjectId
+            : ("proj_" + System.currentTimeMillis());
         String extraUri = getIntent() != null ? getIntent().getStringExtra("videoUri") : null;
         String extraPath = getIntent() != null ? getIntent().getStringExtra("videoPath") : null;
         String extraName = getIntent() != null ? getIntent().getStringExtra("videoName") : null;
-        if (extraUri != null && !extraUri.isEmpty()) {
+        String savedProjectSnap = (extraProjectId != null && !extraProjectId.isEmpty())
+            ? getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("project_state_" + projectId, "")
+            : "";
+        if (!savedProjectSnap.isEmpty()) {
+            applySnapshotData(savedProjectSnap);
+            syncLegacyFromClips();
+            persistProjectState();
+        } else if (extraUri != null && !extraUri.isEmpty()) {
             String copied = copyUriToFiles(Uri.parse(extraUri), "camera_booth.mp4");
             if (!copied.isEmpty()) {
                 TimelineClip c = probeMediaClip(copied, "camera_booth.mp4", 0, 0.0);
                 clips.add(c);
                 syncLegacyFromClips();
-                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
+                persistProjectState();
             }
         } else if (extraPath != null && !extraPath.isEmpty() && new File(extraPath).exists()) {
             String name = (extraName != null && !extraName.isEmpty()) ? extraName : new File(extraPath).getName();
             TimelineClip c = probeMediaClip(extraPath, name, 0, 0.0);
             clips.add(c);
             syncLegacyFromClips();
-            saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
+            persistProjectState();
         } else if (getIntent() == null || !getIntent().getBooleanExtra("openPicker", false)) {
-            saveRecentProject("Untitled project", "00:00", selectedAspect, "");
+            persistProjectState();
         }
         engine.create();
         if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
@@ -931,7 +943,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         return sb.toString();
     }
 
-    private void restoreSnapshot(String snap) {
+    private void applySnapshotData(String snap) {
         if (snap == null || snap.isEmpty()) return;
         String[] lines = snap.split("\n", -1);
         String[] header = lines[0].split("\\|", -1);
@@ -948,6 +960,11 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 clips.add(c);
             }
         }
+    }
+
+    private void restoreSnapshot(String snap) {
+        if (snap == null || snap.isEmpty()) return;
+        applySnapshotData(snap);
         clipSelected = !selectedClipId.isEmpty();
         defaultToolbar.setVisibility(clipSelected ? View.GONE : View.VISIBLE);
         clipToolbar.setVisibility(clipSelected ? View.VISIBLE : View.GONE);
@@ -1151,9 +1168,6 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
                 fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
             }
-            if (!currentVideoPath.isEmpty()) {
-                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
-            }
         }
     }
 
@@ -1201,6 +1215,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     protected void onPause() {
         super.onPause();
         pausePlayback();
+        persistProjectState();
         engine.suspend();
     }
 
@@ -1490,6 +1505,19 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         }
         updatePlayheadPosition();
         renderCurrentFrame();
+        persistProjectState();
+    }
+
+    private void persistProjectState() {
+        if (projectId == null || projectId.isEmpty()) return;
+        String displayName = (currentVideoName != null && !currentVideoName.isEmpty())
+            ? currentVideoName
+            : "Untitled project";
+        getSharedPreferences("clypra_prefs", MODE_PRIVATE)
+            .edit()
+            .putString("project_state_" + projectId, snapshotState())
+            .apply();
+        saveRecentProject(displayName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
     }
 
     private void applyAspectPreset(String ratio) {
@@ -1514,11 +1542,15 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (!safePath.isEmpty()) {
             ThumbnailCache.pregenerate(this, safePath);
         }
-        String entry = name + "|" + duration + "|" + resolution + "|" + safePath;
+        String entry = name + "|" + duration + "|" + resolution + "|" + safePath + "|" + projectId;
         String existing = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
         StringBuilder sb = new StringBuilder(entry);
         for (String line : existing.split("\n")) {
-            if (!line.isEmpty() && !line.startsWith(name + "|")) {
+            if (line.isEmpty()) continue;
+            String[] p = line.split("\\|", -1);
+            boolean sameProject = (p.length >= 5 && !projectId.isEmpty() && projectId.equals(p[4]))
+                || (p.length < 5 && line.startsWith(name + "|"));
+            if (!sameProject) {
                 sb.append("\n").append(line);
             }
         }

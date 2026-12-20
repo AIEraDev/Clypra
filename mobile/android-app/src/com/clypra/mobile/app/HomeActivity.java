@@ -46,6 +46,7 @@ public class HomeActivity extends Activity {
     private String drawerProjectTitle = "";
     private String drawerProjectAspect = "9:16";
     private String drawerProjectPath = "";
+    private String drawerProjectId = "";
     private float drawerDragStartY = 0f;
     private final LinearLayout[] aspectCards = new LinearLayout[4];
     private final String[] aspectValues = {"16:9", "9:16", "1:1", "21:9"};
@@ -272,7 +273,8 @@ public class HomeActivity extends Activity {
                 String[] parts = line.split("\\|", -1);
                 if (parts.length >= 3) {
                     String path = parts.length >= 4 ? parts[3] : "";
-                    recentListContainer.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2], parts[2], path));
+                    String projId = parts.length >= 5 ? parts[4] : "";
+                    recentListContainer.addView(makeRecentCard(parts[0], parts[1] + " \u00B7 " + parts[2], parts[2], path, projId));
                 }
             }
         }
@@ -363,13 +365,13 @@ public class HomeActivity extends Activity {
         return card;
     }
 
-    private View makeRecentCard(String titleText, String subtitleText, String aspect, String videoPath) {
+    private View makeRecentCard(String titleText, String subtitleText, String aspect, String videoPath, String projectId) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(roundedRect(Theme.card(), Theme.border(), 10));
         card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setOnClickListener(v -> openSavedProject(titleText, aspect, videoPath));
+        card.setOnClickListener(v -> openSavedProject(titleText, aspect, videoPath, projectId));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -410,7 +412,7 @@ public class HomeActivity extends Activity {
         card.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         card.setOnLongClickListener(v -> {
-            showProjectDrawer(titleText, aspect, videoPath);
+            showProjectDrawer(titleText, aspect, videoPath, projectId);
             return true;
         });
         return card;
@@ -448,7 +450,7 @@ public class HomeActivity extends Activity {
         openRow.setPadding(dp(14), dp(12), dp(14), dp(12));
         openRow.setOnClickListener(v -> {
             hideProjectDrawer();
-            openSavedProject(drawerProjectTitle, drawerProjectAspect, drawerProjectPath);
+            openSavedProject(drawerProjectTitle, drawerProjectAspect, drawerProjectPath, drawerProjectId);
         });
         LinearLayout.LayoutParams orLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -465,7 +467,7 @@ public class HomeActivity extends Activity {
         delRow.setPadding(dp(14), dp(12), dp(14), dp(12));
         delRow.setOnClickListener(v -> {
             hideProjectDrawer();
-            deleteRecentProject(drawerProjectTitle);
+            deleteRecentProject(drawerProjectTitle, drawerProjectId);
         });
         drawer.addView(delRow);
 
@@ -491,10 +493,11 @@ public class HomeActivity extends Activity {
         return drawer;
     }
 
-    private void showProjectDrawer(String title, String aspect, String videoPath) {
+    private void showProjectDrawer(String title, String aspect, String videoPath, String projectId) {
         drawerProjectTitle = title;
         drawerProjectAspect = aspect;
         drawerProjectPath = videoPath;
+        drawerProjectId = projectId != null ? projectId : "";
         if (drawerTitle != null) {
             drawerTitle.setText(title);
         }
@@ -536,16 +539,26 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private void deleteRecentProject(String titleToRemove) {
+    private void deleteRecentProject(String titleToRemove, String projectIdToRemove) {
         String saved = getSharedPreferences("clypra_prefs", MODE_PRIVATE).getString("recent_projects", "");
         StringBuilder sb = new StringBuilder();
         for (String line : saved.split("\n")) {
-            if (!line.isEmpty() && !line.startsWith(titleToRemove + "|")) {
+            if (line.isEmpty()) continue;
+            String[] p = line.split("\\|", -1);
+            boolean match = (projectIdToRemove != null && !projectIdToRemove.isEmpty() && p.length >= 5 && projectIdToRemove.equals(p[4]))
+                || ((projectIdToRemove == null || projectIdToRemove.isEmpty()) && line.startsWith(titleToRemove + "|"));
+            if (!match) {
                 if (sb.length() > 0) sb.append("\n");
                 sb.append(line);
             }
         }
-        getSharedPreferences("clypra_prefs", MODE_PRIVATE).edit().putString("recent_projects", sb.toString()).apply();
+        android.content.SharedPreferences.Editor ed = getSharedPreferences("clypra_prefs", MODE_PRIVATE)
+            .edit()
+            .putString("recent_projects", sb.toString());
+        if (projectIdToRemove != null && !projectIdToRemove.isEmpty()) {
+            ed.remove("project_state_" + projectIdToRemove);
+        }
+        ed.apply();
         recreate();
     }
 
@@ -560,9 +573,12 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private void openSavedProject(String name, String aspect, String videoPath) {
+    private void openSavedProject(String name, String aspect, String videoPath, String projectId) {
         Intent intent = new Intent(this, EditorActivity.class);
         intent.putExtra("aspectRatio", aspect != null && !aspect.isEmpty() ? aspect : selectedAspect);
+        if (projectId != null && !projectId.isEmpty()) {
+            intent.putExtra("projectId", projectId);
+        }
         if (videoPath != null && !videoPath.isEmpty()) {
             intent.putExtra("videoPath", videoPath);
             intent.putExtra("videoName", name);
