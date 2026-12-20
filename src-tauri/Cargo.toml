@@ -73,6 +73,7 @@ uuid = { version = "1", features = ["v4"] }
 unicode-segmentation = "1"
 reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls", "rustls-tls-native-roots", "http2"] }
 flate2 = "1"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 futures-util = "0.3"
 axum = { version = "0.7", features = ["multipart"] }
 tower = "0.4"
@@ -131,6 +132,7 @@ regex = "1"
 #       → Compositor → Timeline → Encoder (VideoToolbox H.264/HEVC)
 ndarray = "0.17"
 sha2 = "0.10"
+hmac-sha256 = "1.1"
 naga = { version = "24", features = ["wgsl-in"] }
 
 # Use the macOS Metal backend for local Whisper inference. Keep the portable

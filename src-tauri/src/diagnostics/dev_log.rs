@@ -19,6 +19,7 @@ use crate::diagnostics::dev_log_categories::{
 use crossbeam::channel::{Receiver, Sender, TrySendError};
 use once_cell::sync::OnceCell;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Write};
@@ -105,6 +106,14 @@ pub struct DevLogSessionInfo {
     pub events_path: String,
     pub writer_alive: bool,
     pub dropped: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevLogUploadResult {
+    pub session_id: String,
+    pub location: String,
+    pub archive_size: u64,
 }
 
 // ── Global State ──────────────────────────────────────────────────────────────
@@ -928,6 +937,343 @@ pub async fn devlog_get_session_info() -> Result<Option<DevLogSessionInfo>, Stri
     }))
 }
 
+fn sha256_bytes(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn hmac_sha256(key: &[u8], message: &str) -> Vec<u8> {
+    hmac_sha256::HMAC::mac(message.as_bytes(), key).to_vec()
+}
+
+fn r2_timestamp() -> (String, String) {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let days = (seconds / 86_400) as i64;
+    let day_seconds = seconds % 86_400;
+
+    // Civil date conversion from Unix days, valid across the supported range.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let month_part = (5 * doy + 2) / 153;
+    let day = doy - (153 * month_part + 2) / 5 + 1;
+    let month = month_part + if month_part < 10 { 3 } else { -9 };
+    let year = year + i64::from(month <= 2);
+    let date = format!("{year:04}{month:02}{day:02}");
+    let time = format!(
+        "{:02}{:02}{:02}",
+        day_seconds / 3_600,
+        (day_seconds % 3_600) / 60,
+        day_seconds % 60
+    );
+    (date.clone(), format!("{date}T{time}Z"))
+}
+
+fn r2_signature(
+    method: &str,
+    host: &str,
+    canonical_uri: &str,
+    payload_hash: &str,
+    access_key: &str,
+    secret_key: &str,
+) -> (String, String, String) {
+    let (date_stamp, amz_timestamp) = r2_timestamp();
+    let canonical_headers = format!(
+        "host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_timestamp}\n"
+    );
+    let signed_headers = "host;x-amz-content-sha256;x-amz-date";
+    let canonical_request = format!(
+        "{method}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+    );
+    let canonical_request_hash = sha256_bytes(canonical_request.as_bytes());
+    let credential_scope = format!("{date_stamp}/auto/s3/aws4_request");
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_timestamp}\n{credential_scope}\n{canonical_request_hash}"
+    );
+    let date_key = hmac_sha256(format!("AWS4{secret_key}").as_bytes(), &date_stamp);
+    let region_key = hmac_sha256(&date_key, "auto");
+    let service_key = hmac_sha256(&region_key, "s3");
+    let signing_key = hmac_sha256(&service_key, "aws4_request");
+    let signature = hex_bytes(&hmac_sha256(&signing_key, &string_to_sign));
+    let authorization = format!(
+        "AWS4-HMAC-SHA256 Credential={access_key}/{credential_scope}, SignedHeaders={signed_headers}, Signature={signature}"
+    );
+    (authorization, amz_timestamp, payload_hash.to_string())
+}
+
+fn r2_should_retry(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+fn archive_session(session_dir: &Path, archive_path: &Path) -> Result<(u64, String), String> {
+    let archive_file = File::create(archive_path)
+        .map_err(|error| format!("failed to create diagnostic archive: {error}"))?;
+    let mut archive = zip::ZipWriter::new(archive_file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut entries = fs::read_dir(session_dir)
+        .map_err(|error| format!("failed to read diagnostic session: {error}"))?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+            return Err("diagnostic session contains an unsafe file name".to_string());
+        }
+        archive
+            .start_file(name, options)
+            .map_err(|error| format!("failed to add diagnostic file to archive: {error}"))?;
+        let mut input = File::open(entry.path())
+            .map_err(|error| format!("failed to open diagnostic file: {error}"))?;
+        std::io::copy(&mut input, &mut archive)
+            .map_err(|error| format!("failed to archive diagnostic file: {error}"))?;
+    }
+
+    let archive_file = archive
+        .finish()
+        .map_err(|error| format!("failed to finalize diagnostic archive: {error}"))?;
+    archive_file
+        .sync_all()
+        .map_err(|error| format!("failed to flush diagnostic archive: {error}"))?;
+    drop(archive_file);
+
+    let bytes = fs::read(archive_path)
+        .map_err(|error| format!("failed to read diagnostic archive: {error}"))?;
+    Ok((bytes.len() as u64, sha256_bytes(&bytes)))
+}
+
+async fn r2_request(
+    client: &reqwest::Client,
+    method: reqwest::Method,
+    url: &str,
+    host: &str,
+    canonical_uri: &str,
+    access_key: &str,
+    secret_key: &str,
+    body: Vec<u8>,
+    content_type: Option<&'static str>,
+) -> Result<reqwest::Response, String> {
+    let payload_hash = sha256_bytes(&body);
+    let mut last_error = String::from("unknown R2 request error");
+    for attempt in 0..10u32 {
+        let (authorization, amz_timestamp, signed_payload_hash) = r2_signature(
+            method.as_str(),
+            host,
+            canonical_uri,
+            &payload_hash,
+            access_key,
+            secret_key,
+        );
+        let mut request = client
+            .request(method.clone(), url)
+            .header("Authorization", authorization)
+            .header("x-amz-date", amz_timestamp)
+            .header("x-amz-content-sha256", signed_payload_hash)
+            .body(body.clone());
+        if let Some(content_type) = content_type {
+            request = request.header(reqwest::header::CONTENT_TYPE, content_type);
+        }
+        match request.send().await {
+            Ok(response) if response.status().is_success() => return Ok(response),
+            Ok(response) if !r2_should_retry(response.status()) => {
+                let status = response.status();
+                let detail = response
+                    .text()
+                    .await
+                    .unwrap_or_else(|_| "response body unavailable".to_string());
+                return Err(format!(
+                    "R2 returned HTTP {status}: {}",
+                    detail.chars().take(300).collect::<String>()
+                ));
+            }
+            Ok(response) => last_error = format!("R2 returned HTTP {}", response.status()),
+            Err(error) => last_error = format!("R2 request failed: {error}"),
+        }
+        tokio::time::sleep(Duration::from_secs(2u64.saturating_pow(attempt.min(4)))).await;
+    }
+    Err(last_error)
+}
+
+async fn download_r2_object(
+    client: &reqwest::Client,
+    url: &str,
+    host: &str,
+    canonical_uri: &str,
+    access_key: &str,
+    secret_key: &str,
+) -> Result<Vec<u8>, String> {
+    r2_request(
+        client,
+        reqwest::Method::GET,
+        url,
+        host,
+        canonical_uri,
+        access_key,
+        secret_key,
+        Vec::new(),
+        None,
+    )
+    .await?
+    .bytes()
+    .await
+    .map(|bytes| bytes.to_vec())
+    .map_err(|error| format!("failed to read R2 response: {error}"))
+}
+
+#[tauri::command]
+pub async fn devlog_upload_latest_session() -> Result<DevLogUploadResult, String> {
+    let runtime = RUNTIME
+        .get()
+        .ok_or_else(|| "No development diagnostic session is active".to_string())?;
+    flush_on_exit();
+
+    let access_key = std::env::var("CLOUDFLARE_R2_ACCESS_KEY_ID")
+        .map_err(|_| "CLOUDFLARE_R2_ACCESS_KEY_ID is not configured".to_string())?
+        .trim()
+        .to_string();
+    let secret_key = std::env::var("CLOUDFLARE_R2_SECRET_ACCESS_KEY")
+        .map_err(|_| "CLOUDFLARE_R2_SECRET_ACCESS_KEY is not configured".to_string())?
+        .trim()
+        .to_string();
+    let account_id = std::env::var("CLOUDFLARE_ACCOUNT_ID")
+        .map_err(|_| "CLOUDFLARE_ACCOUNT_ID is not configured".to_string())?
+        .trim()
+        .to_string();
+    let bucket = std::env::var("CLOUDFLARE_R2_BUCKET")
+        .unwrap_or_else(|_| "clypra-dev-logs".to_string())
+        .trim()
+        .to_string();
+    if access_key.is_empty() || secret_key.is_empty() || account_id.is_empty() {
+        return Err("Cloudflare R2 credentials are incomplete".to_string());
+    }
+
+    let session_id = runtime
+        .session_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.starts_with("session-") && name.len() <= 128)
+        .ok_or_else(|| "Invalid development diagnostic session name".to_string())?
+        .to_string();
+    let temp_root = std::env::temp_dir().join(format!("clypra-devlog-upload-{session_id}"));
+    fs::create_dir_all(&temp_root)
+        .map_err(|error| format!("failed to create upload staging directory: {error}"))?;
+    let archive_path = temp_root.join("events.zip");
+
+    let result = async {
+        let (archive_size, archive_sha256) = archive_session(&runtime.session_dir, &archive_path)?;
+        if archive_size > 300 * 1024 * 1024 {
+            return Err("Diagnostic archive exceeds the 300 MB Cloudflare API limit".to_string());
+        }
+        let meta = serde_json::json!({
+            "sessionId": session_id.clone(),
+            "sha": std::env::var("CLYPRA_GIT_SHA").ok(),
+            "branch": std::env::var("CLYPRA_GIT_BRANCH").ok(),
+            "dirty": std::env::var("CLYPRA_GIT_DIRTY").ok().as_deref() == Some("true"),
+            "scenario": "manual-settings-upload",
+            "date": chrono_like_now(),
+            "archive": "events.zip",
+            "archiveSize": archive_size,
+            "archiveSha256": archive_sha256.clone(),
+        });
+        let meta_bytes = serde_json::to_vec(&meta)
+            .map_err(|error| format!("failed to serialize diagnostic metadata: {error}"))?;
+        let archive_bytes = fs::read(&archive_path)
+            .map_err(|error| format!("failed to read diagnostic archive: {error}"))?;
+        if !bucket
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+            || !(3..=63).contains(&bucket.len())
+        {
+            return Err(
+                "Invalid R2 bucket name; expected 3-63 lowercase letters, digits, or hyphens"
+                    .to_string(),
+            );
+        }
+        if account_id.len() != 32 || !account_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(
+                "Invalid Cloudflare account ID; expected 32 hexadecimal characters".to_string(),
+            );
+        }
+        let host = format!("{account_id}.r2.cloudflarestorage.com");
+        let archive_uri = format!("/{bucket}/sessions/{session_id}/events.zip");
+        let meta_uri = format!("/{bucket}/sessions/{session_id}/meta.json");
+        let archive_url = format!("https://{host}{archive_uri}");
+        let meta_url = format!("https://{host}{meta_uri}");
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|error| format!("failed to create Cloudflare client: {error}"))?;
+        r2_request(
+            &client,
+            reqwest::Method::PUT,
+            &archive_url,
+            &host,
+            &archive_uri,
+            &access_key,
+            &secret_key,
+            archive_bytes.clone(),
+            Some("application/zip"),
+        )
+        .await?;
+        r2_request(
+            &client,
+            reqwest::Method::PUT,
+            &meta_url,
+            &host,
+            &meta_uri,
+            &access_key,
+            &secret_key,
+            meta_bytes.clone(),
+            Some("application/json"),
+        )
+        .await?;
+
+        let verified_archive =
+            download_r2_object(&client, &archive_url, &host, &archive_uri, &access_key, &secret_key)
+                .await?;
+        let verified_meta =
+            download_r2_object(&client, &meta_url, &host, &meta_uri, &access_key, &secret_key)
+                .await?;
+        if verified_archive.len() != archive_bytes.len() || sha256_bytes(&verified_archive) != archive_sha256 {
+            return Err("Cloudflare R2 archive verification failed".to_string());
+        }
+        if verified_meta != meta_bytes {
+            return Err("Cloudflare R2 metadata verification failed".to_string());
+        }
+        Ok(DevLogUploadResult {
+            session_id,
+            location: format!("R2 API: {bucket}/sessions/"),
+            archive_size,
+        })
+    }
+    .await;
+
+    let _ = fs::remove_dir_all(&temp_root);
+    result
+}
+
+fn chrono_like_now() -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    now.to_string()
+}
+
 // ── Macros & RAII Span Guard ──────────────────────────────────────────────────
 
 pub enum DevLogSpan {
@@ -1470,5 +1816,31 @@ mod tests {
         assert!(contents.contains("\"durNs\":"));
 
         CATEGORY_LEVELS[DevLogCategory::Preview as usize].store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn r2_retry_policy_does_not_retry_auth_or_client_errors() {
+        assert!(!r2_should_retry(reqwest::StatusCode::UNAUTHORIZED));
+        assert!(!r2_should_retry(reqwest::StatusCode::FORBIDDEN));
+        assert!(!r2_should_retry(reqwest::StatusCode::BAD_REQUEST));
+        assert!(r2_should_retry(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(r2_should_retry(reqwest::StatusCode::BAD_GATEWAY));
+    }
+
+    #[test]
+    fn r2_signature_contains_sigv4_authorization_without_secret_material() {
+        let (authorization, timestamp, payload_hash) = r2_signature(
+            "PUT",
+            "account.r2.cloudflarestorage.com",
+            "/clypra-dev-logs/sessions/session-test/events.zip",
+            &sha256_bytes(b"test"),
+            "access-key",
+            "secret-key",
+        );
+        assert!(authorization.starts_with("AWS4-HMAC-SHA256 Credential=access-key/"));
+        assert!(authorization.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"));
+        assert!(!authorization.contains("secret-key"));
+        assert_eq!(timestamp.len(), 16);
+        assert_eq!(payload_hash.len(), 64);
     }
 }

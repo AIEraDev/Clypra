@@ -33,6 +33,19 @@ export type { NativeFramesBySource };
 export const isTauriRuntime = () =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+export interface DevLogUploadResult {
+  sessionId: string;
+  location: string;
+  archiveSize: number;
+}
+
+export async function uploadLatestDevLogSession(): Promise<DevLogUploadResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Diagnostic log upload requires the desktop runtime");
+  }
+  return invoke<DevLogUploadResult>("devlog_upload_latest_session");
+}
+
 export interface NativeMediaStream {
   index: number;
   type: "audio" | "video" | "data" | "subtitle" | "unknown";

@@ -903,6 +903,8 @@ pub fn run() {
             crate::diagnostics::dev_log::devlog_set_levels,
             #[cfg(any(debug_assertions, feature = "devlog"))]
             crate::diagnostics::dev_log::devlog_get_session_info,
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::devlog_upload_latest_session,
         ]);
 
     let builder = builder.on_window_event(|window, event| {

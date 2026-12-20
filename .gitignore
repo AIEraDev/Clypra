@@ -15,6 +15,9 @@ src-tauri/ffmpeg-static/
 *.log
 *.tmp
 dev_logs/
+/logs/
+*.zip
+*.zst
 src-tauri/temp/
 
 # Scratch/experimental files
