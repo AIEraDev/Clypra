@@ -6,6 +6,7 @@ import {
   recordColdStartSpan,
   recordFrontendLaunchMilestones,
 } from "@/lib/platform/tauri";
+import { dlog } from "@/lib/devLog";
 import { warmBackgroundWorkersAndCachesAtIdle } from "@/services/idleWarmup";
 
 export const CANVAS_DIMENSIONS: Record<
@@ -67,6 +68,7 @@ export function drawNativeFrameToCanvas(
 }
 
 let hasRecordedFirstFramePainted = false;
+let hasRecordedCanvasFirstPaint = false;
 let hasRecordedSmoothPlayback = false;
 const smoothPlaybackTimestamps: number[] = [];
 let lastSmoothFrameKey: string | number | null = null;
@@ -80,8 +82,23 @@ export function onFramePresentedOrPainted(
   isPlaying: boolean,
   targetFps: number = 30,
   frameKey?: string | number,
+  presenter: "webview-canvas" | "native-surface" = "webview-canvas",
 ): void {
   const now = performance.now();
+  if (presenter === "webview-canvas" && !hasRecordedCanvasFirstPaint) {
+    hasRecordedCanvasFirstPaint = true;
+    dlog.info("preview", "preview.canvas_first_paint", {
+      presenter,
+      isPlaying,
+      frameKey: frameKey ?? null,
+      firstFramePaintedFromOpenMs: (() => {
+        const openWallMs = (window as any).__clypraProjectOpenRequestedWallMs;
+        return openWallMs
+          ? Math.max(0, performance.timeOrigin + performance.now() - openWallMs)
+          : null;
+      })(),
+    });
+  }
   if (!hasRecordedFirstFramePainted) {
     hasRecordedFirstFramePainted = true;
     (window as any).__clypraFirstFramePainted = true;

@@ -25,6 +25,7 @@ import {
   releaseNativeSurfaceReadiness,
 } from "@/core/runtime/nativeSurfaceLifecycle";
 import { appLifecycleCoordinator } from "@/core/runtime/AppLifecycleCoordinator";
+import { dlog } from "@/lib/devLog";
 
 interface NativeSurfaceControllerOptions {
   projectId: string | undefined;
@@ -198,6 +199,12 @@ export function useNativeSurfaceController({
             markNativeSurfaceReady(readinessToken);
             readyRevisionRef.current += 1;
             if (!wasReady) {
+              dlog.info("preview", "preview.native_surface_ready", {
+                presenter: "native-surface",
+                geometrySettled: true,
+                readyRevision: readyRevisionRef.current,
+                geometryKey: nextGeometryKey,
+              });
               onSurfaceReady();
             }
           }

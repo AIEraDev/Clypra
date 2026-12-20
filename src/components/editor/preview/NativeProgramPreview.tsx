@@ -786,6 +786,24 @@ export const NativeProgramPreview: React.FC = () => {
     );
 
     let nativeSurfaceShown = false;
+    let startupCanvasFramePainted = false;
+    const setNativeSurfaceShown = (
+      shown: boolean,
+      reason: string,
+      fields: Record<string, unknown> = {},
+    ): void => {
+      if (nativeSurfaceShown === shown) return;
+      const previousPresenter = nativeSurfaceShown
+        ? "native-surface"
+        : "webview-canvas";
+      nativeSurfaceShown = shown;
+      dlog.info("preview", "preview.presenter_handoff", {
+        from: previousPresenter,
+        to: shown ? "native-surface" : "webview-canvas",
+        reason,
+        ...fields,
+      });
+    };
     const nativePlaybackWatchdog = new NativePlaybackWatchdog();
     let pendingHandoverSurfaceHide = false;
     let handoverSafetyTimer: number | null = null;
@@ -800,7 +818,10 @@ export const NativeProgramPreview: React.FC = () => {
     if (isTauriRuntime()) {
       void listenForNativePlaybackStartup(({ stage }) => {
         if (stage === "first-native-frame-presented") {
-          nativeSurfaceShown = true;
+          setNativeSurfaceShown(true, stage, {
+            timelineTime: renderStateRef.current.clock.time,
+            timelineEpoch: renderStateRef.current.epoch,
+          });
         }
       }).then((fn) => {
         if (!isActive) fn();
@@ -809,7 +830,11 @@ export const NativeProgramPreview: React.FC = () => {
 
       void listenForNativePlaybackStats((stats) => {
         if (stats.framesRendered > 0) {
-          nativeSurfaceShown = true;
+          setNativeSurfaceShown(true, "playback-stats-first-frame", {
+            framesRendered: stats.framesRendered,
+            timelineTime: renderStateRef.current.clock.time,
+            timelineEpoch: renderStateRef.current.epoch,
+          });
         }
       }).then((fn) => {
         if (!isActive) fn();
@@ -847,7 +872,11 @@ export const NativeProgramPreview: React.FC = () => {
           frameIndex,
           performance.now(),
         );
-        nativeSurfaceShown = true;
+        setNativeSurfaceShown(true, "native-playback-progress-first-frame", {
+          frameIndex,
+          timelineTime: clock.time,
+          timelineEpoch: renderStateRef.current.epoch,
+        });
       }).then((fn) => {
         if (!isActive) fn();
         else unlistenPlaybackProgress = fn;
@@ -1054,11 +1083,16 @@ export const NativeProgramPreview: React.FC = () => {
       if (presentation.presented) {
         const settlesCurrentSeek =
           pending.generation === visibleRequestGeneration;
-        nativeSurfaceShown = true;
+        setNativeSurfaceShown(true, "paused-native-demand-presented", {
+          frameIndex: pending.frameIndex,
+          timelineTime: clock.time,
+          timelineEpoch: renderStateRef.current.epoch,
+        });
         onFramePresentedOrPainted(
           false,
           project.frameRate ?? 30,
           pending.frameIndex,
+          "native-surface",
         );
         if (settlesCurrentSeek && clock.isSeeking) {
           clock.completeSeek();
@@ -1429,6 +1463,7 @@ export const NativeProgramPreview: React.FC = () => {
           isPlaying,
           project.frameRate ?? 30,
           request.frameTime.frameIndex,
+          "native-surface",
         );
         return result;
       } catch (error) {
@@ -1444,6 +1479,7 @@ export const NativeProgramPreview: React.FC = () => {
           isPlaying,
           project.frameRate ?? 30,
           request.frameTime.frameIndex,
+          "native-surface",
         );
         return result;
       } finally {
@@ -1692,6 +1728,7 @@ export const NativeProgramPreview: React.FC = () => {
         if (justStartedPlaying) {
           nativePlaybackWatchdog.beginPlayback(performance.now());
           lastNativePlaybackRequestKey = "";
+          startupCanvasFramePainted = false;
         } else if (justStoppedPlaying) {
           nativePlaybackWatchdog.endPlayback();
         }
@@ -2379,12 +2416,11 @@ export const NativeProgramPreview: React.FC = () => {
         const qualificationForcesWebView =
           qualification.status === "running" &&
           qualification.path === "webview";
-        // Do not make the CPU readback path race native-surface startup. On
-        // affected macOS sessions the temporary fallback spent ~700ms moving a
-        // full RGBA frame through IPC, even though the retained surface became
-        // usable moments later. Keep the neutral/last canvas frame until that
-        // transition completes; explicit GPU errors and qualification runs
-        // remain eligible for the compatibility renderer.
+        // Keep native startup from turning into continuous dual rendering. The
+        // bounded startupCanvasWarmupPath below may paint one real current
+        // frame into the WebView canvas, then holds it until native presents;
+        // explicit GPU errors and qualification runs remain eligible for the
+        // compatibility renderer.
         const deferWebViewFallbackForNativeStartup =
           !EMBEDDED_PREVIEW_ONLY &&
           isTauriRuntime() &&
@@ -2421,6 +2457,13 @@ export const NativeProgramPreview: React.FC = () => {
           (nativePlaybackPath || pausedNativeSurfaceEligible) &&
           !qualificationForcesWebView &&
           !pausedOverlayStateRef.current.compareWipeEnabled;
+        const startupCanvasWarmupPath =
+          isPlaying &&
+          nativePlaybackPath &&
+          !nativeSurfaceShown &&
+          !nativeSurfaceErrorNow &&
+          Boolean(nativeRequest) &&
+          !qualificationForcesWebView;
         setActiveProgramPreviewPresenter(
           nativeDirectSurfacePath ? "native-surface" : "dom-canvas",
         );
@@ -2609,7 +2652,10 @@ export const NativeProgramPreview: React.FC = () => {
               handoverSafetyTimer = null;
             }
             pendingHandoverSurfaceHide = false;
-            nativeSurfaceShown = false;
+            setNativeSurfaceShown(false, "surface-unusable-or-modal", {
+              timelineTime: clock.time,
+              timelineEpoch: renderStateRef.current.epoch,
+            });
             lastNativePlaybackRequestKey = "";
             void hideNativeSurfaceWhenIdle().catch(() => undefined);
           } else if (
@@ -3131,7 +3177,11 @@ export const NativeProgramPreview: React.FC = () => {
                         canRetainPresentedSurface &&
                         currentRequestIsStillAuthoritative
                       ) {
-                        nativeSurfaceShown = true;
+                        setNativeSurfaceShown(true, "native-frame-presented", {
+                          frameIndex: requestToPresent.frameTime.frameIndex,
+                          timelineTime: state.clock.time,
+                          timelineEpoch: state.epoch,
+                        });
                       } else if (
                         canRetainPresentedSurface &&
                         presentation.presented
@@ -3172,7 +3222,10 @@ export const NativeProgramPreview: React.FC = () => {
                     }
                     nativeRetryAt = performance.now() + 250;
                     if (isActive && nativeSurfaceShown) {
-                      nativeSurfaceShown = false;
+                      setNativeSurfaceShown(false, "native-presentation-failed", {
+                        timelineTime: clock.time,
+                        timelineEpoch: renderStateRef.current.epoch,
+                      });
                       lastNativePlaybackRequestKey = "";
                       void hideNativeSurfaceWhenIdle().catch(() => undefined);
                     }
@@ -3340,9 +3393,10 @@ export const NativeProgramPreview: React.FC = () => {
             shouldRenderPausedCanvasDuringNativeHandover(
               pendingHandoverSurfaceHide,
             )) &&
+          (!startupCanvasWarmupPath || !startupCanvasFramePainted) &&
           !nativeOnlySceneBlocked &&
-          !nativeDirectSurfacePath &&
-          !deferWebViewFallbackForNativeStartup
+          (!nativeDirectSurfacePath || startupCanvasWarmupPath) &&
+          (!deferWebViewFallbackForNativeStartup || startupCanvasWarmupPath)
         ) {
           try {
             // Hold the previous native image while a new seek is decoding. It
@@ -3363,15 +3417,16 @@ export const NativeProgramPreview: React.FC = () => {
               // Paused seeks await an exact native frame. Continuous native
               // playback is scheduled asynchronously in nativePlaybackInFlight
               // and never blocks the RAF render loop.
-              !isPlaying &&
-              !nativeDirectSurfacePath &&
+              (!isPlaying || startupCanvasWarmupPath) &&
+              (!nativeDirectSurfacePath || startupCanvasWarmupPath) &&
+              (!startupCanvasWarmupPath || !startupCanvasFramePainted) &&
               performance.now() >= nativeRetryAt &&
               nativeBlockedKey !== nativeRequestKey;
 
             if (
               canUseNativePreview &&
               requestForRender &&
-              !nativeDirectSurfacePath
+              (!nativeDirectSurfacePath || startupCanvasWarmupPath)
             ) {
               const readbackRequest = clampReadbackRequest(requestForRender);
               const readbackRequestKey =
@@ -3495,6 +3550,9 @@ export const NativeProgramPreview: React.FC = () => {
                     "Native preview returned a frame that could not be drawn to the preview canvas",
                   );
                 }
+                if (startupCanvasWarmupPath) {
+                  startupCanvasFramePainted = true;
+                }
                 lastPaintedFrameRef.current = nativeFrame;
                 canvasPaintMs = performance.now() - canvasPaintStarted;
                 onFramePresentedOrPainted(
@@ -3516,7 +3574,10 @@ export const NativeProgramPreview: React.FC = () => {
                   handoverSafetyTimer = null;
                 }
                 pendingHandoverSurfaceHide = false;
-                nativeSurfaceShown = false;
+                setNativeSurfaceShown(false, "canvas-handover-complete", {
+                  timelineTime: clock.time,
+                  timelineEpoch: renderStateRef.current.epoch,
+                });
                 lastNativePlaybackRequestKey = "";
                 void hideNativeSurfaceWhenIdle().catch(() => undefined);
               }
@@ -3820,7 +3881,10 @@ export const NativeProgramPreview: React.FC = () => {
       pendingHandoverSurfaceHide = false;
       setActiveProgramPreviewPresenter(null);
       if (nativeSurfaceShown) {
-        nativeSurfaceShown = false;
+        setNativeSurfaceShown(false, "preview-disposed", {
+          timelineTime: clock.time,
+          timelineEpoch: renderStateRef.current.epoch,
+        });
         void hideNativeSurfaceWhenIdle().catch(() => undefined);
       }
       disposeBodyMaskPipeline();

@@ -48,6 +48,7 @@ export class PlaybackClock {
   private _duration: number = 0;
   private _frameRate: number = 30;
   private _isSeeking: boolean = false;
+  private _activeSeekIntent: ReturnType<typeof getActivePlaybackIntent> = null;
   /** Wall-clock ms when the most recent seek() call started (for timeout safety valve). */
   private _seekStartedAtMs: number = 0;
   /** BUG-5 fix: Maximum time allowed in seeking state before auto-resolving.
@@ -829,6 +830,7 @@ export class PlaybackClock {
    */
   seek(time: number, options?: { keepPlaying?: boolean } | boolean): void {
     const intent = getActivePlaybackIntent() ?? makeDirectPlaybackIntent(time);
+    this._activeSeekIntent = intent;
     logPlaybackIntent("PlaybackClock.seek", {
       ...intent,
       target: time,
@@ -897,6 +899,7 @@ export class PlaybackClock {
     if (!this._isSeeking) return null;
 
     const elapsedMs = Math.max(0, performance.now() - this._seekStartedAtMs);
+    const seekIntent = this._activeSeekIntent;
 
     this._isSeeking = false;
     if (this._nativeClockAuthority || this._nativeClockPosition) {
@@ -913,6 +916,14 @@ export class PlaybackClock {
       this._playStartAudioTime = this._audioContext.currentTime;
       this._playStartClockTime = this._time;
     }
+    dlog.info("preview", "preview.timeline_settled", {
+      intentId: seekIntent?.intentId ?? null,
+      targetTime: this._time,
+      settleMs: elapsedMs,
+      clockGeneration: this._generation,
+      reason: "presented-frame",
+    });
+    this._activeSeekIntent = null;
     this._notifyListeners();
     return elapsedMs;
   }

@@ -1905,6 +1905,16 @@ impl NativeRenderSession {
                                 "elapsedUs": elapsed_us,
                             }),
                         );
+                        crate::diagnostics::dev_log::push_json(
+                            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                            "preview.native_first_frame",
+                            serde_json::json!({
+                                "presenter": "native-surface",
+                                "elapsedUs": elapsed_us,
+                                "readyAfterUs": (ready_after_us > 0).then_some(ready_after_us),
+                            }),
+                        );
                         let _ = app.emit(
                             "clypra://native-playback-startup",
                             NativePlaybackStartupMilestone {
