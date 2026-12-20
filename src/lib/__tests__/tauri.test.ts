@@ -24,6 +24,7 @@ import {
   presentNativeFrame,
   configureNativePlaybackRender,
   getNativePreviewSurfaceGeometry,
+  prepareNativeShutdown,
 } from "../platform/tauri";
 import { DensityLevel } from "@/types";
 
@@ -390,6 +391,24 @@ describe("decodeFramesStreaming", () => {
 describe("native preview bridge", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.clearAllMocks());
+
+  it("stops native preview in shutdown order and continues after a stale IPC error", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("surface already closed"));
+
+    await expect(prepareNativeShutdown()).resolves.toBeUndefined();
+
+    expect(mockInvoke.mock.calls.map(([command]) => command)).toEqual([
+      "hide_native_surface",
+      "cancel_native_preview_requests",
+      "stop_native_audio",
+      "reset_native_preview_runtime",
+    ]);
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      2,
+      "cancel_native_preview_requests",
+      { generation: Number.MAX_SAFE_INTEGER },
+    );
+  });
 
   it("requests the complete native render metadata contract", async () => {
     const metadata = { width: 1920, height: 1080, color: { range: "limited" } };

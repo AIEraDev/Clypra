@@ -1090,6 +1090,22 @@ export async function resetNativeRuntime(): Promise<void> {
   await invoke("reset_native_preview_runtime");
 }
 
+/**
+ * Stop native preview before an application-close prompt or final exit.
+ *
+ * The order is intentional: remove the visible child surface first, invalidate
+ * queued work, stop audio, then reset the native render session and surface.
+ * Each step is best-effort so one stale IPC operation cannot leave the native
+ * preview above the close dialog or block application shutdown.
+ */
+export async function prepareNativeShutdown(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await hideNativeSurface().catch(() => undefined);
+  await cancelNativePreviewRequests(Number.MAX_SAFE_INTEGER).catch(() => undefined);
+  await stopNativeAudio().catch(() => undefined);
+  await resetNativeRuntime().catch(() => undefined);
+}
+
 function uint8ArrayToBase64(bytes: Uint8Array | Uint8ClampedArray): string {
   let binary = "";
   const len = bytes.byteLength;

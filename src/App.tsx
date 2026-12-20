@@ -53,6 +53,7 @@ import {
   writeBenchReport,
   markInteractive,
   markProjectOpenRequested,
+  prepareNativeShutdown,
   type BenchRunConfig,
 } from "@/lib/platform/tauri";
 import { invoke } from "@tauri-apps/api/core";
@@ -1198,22 +1199,27 @@ const App = () => {
 
   const requestAppClose = useCallback(async (force = false) => {
     if (closingWindowRef.current) return;
-    const currentProject = useProjectStore.getState().project;
-    if (!currentProject) {
-      closingWindowRef.current = true;
-      await exitApp();
-      return;
-    }
-
-    const isDirty = !force && useProjectStore.getState().hasUnsavedChanges();
-    if (isDirty) {
-      setShowUnsavedDialog(true);
-      return;
-    }
-
-    // Clean project or forced close: close smoothly and exit
     closingWindowRef.current = true;
+    let unsavedDialogOpened = false;
     try {
+      // Hide and stop native preview before the unsaved-changes dialog is
+      // allowed to mount. The child surface must never remain above that modal.
+      await prepareNativeShutdown();
+
+      const currentProject = useProjectStore.getState().project;
+      if (!currentProject) {
+        await exitApp();
+        return;
+      }
+
+      const isDirty = !force && useProjectStore.getState().hasUnsavedChanges();
+      if (isDirty) {
+        unsavedDialogOpened = true;
+        setShowUnsavedDialog(true);
+        return;
+      }
+
+      // Clean project or forced close: close smoothly and exit.
       const { disposeActiveSession } =
         await import("@/core/runtime/ProjectSession");
       await disposeActiveSession().catch(() => {});
@@ -1226,7 +1232,9 @@ const App = () => {
       console.error("[App] Failed to cleanly exit app:", err);
       await exitApp();
     } finally {
-      closingWindowRef.current = false;
+      // Keep the close lock while the unsaved-changes dialog is open. The
+      // cancel handler releases it after restoring the native coordinator.
+      if (!unsavedDialogOpened) closingWindowRef.current = false;
     }
   }, []);
 
@@ -1274,6 +1282,11 @@ const App = () => {
   const handleCancelExit = () => {
     setShowUnsavedDialog(false);
     closingWindowRef.current = false;
+    void import("@/core/runtime/nativeSurfaceLifecycle").then(
+      ({ resetGlobalNativeSurfaceCoordinator }) => {
+        resetGlobalNativeSurfaceCoordinator();
+      },
+    );
   };
 
   // Intercept window close requests across OS platforms.

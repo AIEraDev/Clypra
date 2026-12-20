@@ -241,12 +241,21 @@ impl NativeSurfaceRuntime {
                     }
                 }
 
+                let parent_focus_restored = if show_ok {
+                    parent_window
+                        .as_ref()
+                        .map(|parent| parent.set_focus().is_ok())
+                } else {
+                    None
+                };
+
                 crate::diagnostics::dev_log::push_json(
                     crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
                     crate::diagnostics::dev_log_categories::DevLogLevel::Info,
                     "native_surface.show_completed",
                     serde_json::json!({
                         "ok": show_ok,
+                        "parentFocusRestored": parent_focus_restored,
                         "parentFocused": parent_window
                             .as_ref()
                             .and_then(|window| window.is_focused().ok()),
