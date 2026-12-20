@@ -1044,7 +1044,25 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             activeMediaPlayerClipStartSec = clip.startSec;
             activeMediaPlayerClipEndSec = clip.startSec + clip.durationSec;
             activeMediaPlayerTrimStartSec = clip.trimStartSec;
-            playbackSurfaceView.setLayoutParams(surfaceView.getLayoutParams());
+            int surfW = surfaceView.getWidth() > 0 ? surfaceView.getWidth() : previewContainer.getWidth();
+            int surfH = surfaceView.getHeight() > 0 ? surfaceView.getHeight() : previewContainer.getHeight();
+            float clipAspect = (clip.mediaWidth > 0 && clip.mediaHeight > 0)
+                ? ((float) clip.mediaWidth / (float) clip.mediaHeight)
+                : videoAspect;
+            int pbW = surfW;
+            int pbH = surfH;
+            if (surfW > 0 && surfH > 0) {
+                float surfAspect = (float) surfW / (float) surfH;
+                if (surfAspect > clipAspect) {
+                    pbH = surfH;
+                    pbW = Math.max(1, Math.round(surfH * clipAspect));
+                } else {
+                    pbW = surfW;
+                    pbH = Math.max(1, Math.round(surfW / clipAspect));
+                }
+            }
+            FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(pbW, pbH, Gravity.CENTER);
+            playbackSurfaceView.setLayoutParams(pbLp);
             playbackSurfaceView.setVisibility(View.VISIBLE);
             if (playbackSurfaceReady) {
                 mediaPlayer.setDisplay(playbackSurfaceView.getHolder());

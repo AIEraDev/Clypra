@@ -949,6 +949,14 @@ impl Engine {
                                     .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<f32>().ok()))
                             })
                         {
+                            let meta_rot = (rot.round() as i32).rem_euclid(360);
+                            let (mw, mh) = if meta_rot == 90 || meta_rot == 270 {
+                                (layer_h, layer_w)
+                            } else {
+                                (layer_w, layer_h)
+                            };
+                            final_transform.scale_x = mw / canvas_w;
+                            final_transform.scale_y = mh / canvas_h;
                             final_transform.rotation_rad = -rot.to_radians();
                         }
                     }
