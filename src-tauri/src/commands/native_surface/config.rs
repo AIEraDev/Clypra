@@ -140,6 +140,7 @@ pub(super) fn configure_surface(
             .visible(false)
             .build()
             .map_err(|error| format!("Unable to create native preview surface window: {error}"))?;
+        #[cfg(not(target_os = "windows"))]
         surface_window
             .set_ignore_cursor_events(true)
             .map_err(|error| format!("Unable to disable native surface pointer events: {error}"))?;
@@ -193,7 +194,6 @@ pub(super) fn configure_surface(
             const WS_EX_LAYERED: isize = 0x0008_0000;
             const WS_EX_TRANSPARENT: isize = 0x0000_0020;
             const WS_EX_NOACTIVATE: isize = 0x0800_0000;
-            const LWA_ALPHA: u32 = 0x0000_0002;
             const SWP_NOSIZE: u32 = 0x0001;
             const SWP_NOMOVE: u32 = 0x0002;
             const SWP_NOZORDER: u32 = 0x0004;
@@ -210,12 +210,6 @@ pub(super) fn configure_surface(
                     n_index: i32,
                     dw_new_long: isize,
                 ) -> isize;
-                fn SetLayeredWindowAttributes(
-                    hwnd: *mut std::ffi::c_void,
-                    cr_key: u32,
-                    b_alpha: u8,
-                    dw_flags: u32,
-                ) -> i32;
                 fn SetWindowPos(
                     hwnd: *mut std::ffi::c_void,
                     hwnd_insert_after: *mut std::ffi::c_void,
@@ -232,16 +226,13 @@ pub(super) fn configure_surface(
                 // field is *mut c_void — extract it without importing the type.
                 let raw: *mut std::ffi::c_void = hwnd.0;
                 let ex_style = GetWindowLongPtrW(raw, GWL_EXSTYLE);
+                // Strip WS_EX_LAYERED: DXGI flip-model swapchains (CreateSwapChainForHwnd)
+                // cannot composite onto WS_EX_LAYERED + SetLayeredWindowAttributes windows in DWM.
                 SetWindowLongPtrW(
                     raw,
                     GWL_EXSTYLE,
-                    ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                    (ex_style & !WS_EX_LAYERED) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
                 );
-                if SetLayeredWindowAttributes(raw, 0, 255, LWA_ALPHA) == 0 {
-                    log::warn!(
-                        "[NativeSurface] SetLayeredWindowAttributes failed for preview surface HWND"
-                    );
-                }
                 // Flush the style change to DWM immediately.
                 SetWindowPos(
                     raw,

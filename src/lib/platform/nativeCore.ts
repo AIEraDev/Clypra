@@ -153,6 +153,10 @@ export interface NativeAudioStatus {
   callbackTimeUs: number;
   callbackMaxTimeUs: number;
   callbackOverBudgetCount: number;
+  /** Output callbacks that rendered silence because the mixer could not be read. */
+  underrunCount: number;
+  /** CPAL stream errors observed by the non-real-time error callback. */
+  streamErrorCount: number;
   /** Total seek() calls since the stream was last started. */
   seekCount: number;
   /** Cumulative seek latency in microseconds since the stream was last started. */

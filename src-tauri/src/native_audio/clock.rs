@@ -37,6 +37,8 @@ pub(crate) struct NativeAudioClockInner {
     pub(crate) callback_time_us: Arc<AtomicU64>,
     pub(crate) callback_max_time_us: Arc<AtomicU64>,
     pub(crate) callback_over_budget_count: Arc<AtomicU64>,
+    pub(crate) underrun_count: Arc<AtomicU64>,
+    pub(crate) stream_error_count: Arc<AtomicU64>,
     /// Incremented by `seek()` on every call.
     pub(crate) seek_count: Arc<AtomicU64>,
     /// Accumulated seek latency in microseconds. Incremented by `seek()`.
@@ -96,6 +98,8 @@ impl NativeAudioClock {
                 callback_time_us: Arc::new(AtomicU64::new(0)),
                 callback_max_time_us: Arc::new(AtomicU64::new(0)),
                 callback_over_budget_count: Arc::new(AtomicU64::new(0)),
+                underrun_count: Arc::new(AtomicU64::new(0)),
+                stream_error_count: Arc::new(AtomicU64::new(0)),
                 seek_count: Arc::new(AtomicU64::new(0)),
                 seek_latency_total_us: Arc::new(AtomicU64::new(0)),
                 mixer: Arc::new(RwLock::new(NativeAudioMixer::default())),
@@ -144,6 +148,8 @@ impl NativeAudioClock {
         self.inner
             .callback_over_budget_count
             .store(0, Ordering::Release);
+        self.inner.underrun_count.store(0, Ordering::Release);
+        self.inner.stream_error_count.store(0, Ordering::Release);
         self.inner.seek_count.store(0, Ordering::Release);
         self.inner.seek_latency_total_us.store(0, Ordering::Release);
         // Reset the freshness tracker so the new stream starts with a clean slate.
@@ -157,6 +163,15 @@ impl NativeAudioClock {
         self.inner.interval_cursor.store(0, Ordering::Release);
         self.inner.output_latency.reset();
 
+        // Investigation-only sub-span: compare device/stream open time with
+        // the later first-audible-sample measurement. This observes the
+        // existing startup path without changing its ordering or policy.
+        let _device_open_span = crate::dspan!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            0,
+            "audio.device_open"
+        );
         let host = cpal::default_host();
         let host_name = format!("{:?}", host.id());
         let device = host
@@ -173,6 +188,10 @@ impl NativeAudioClock {
         let channels = supported.channels();
         let sample_format = supported.sample_format();
         let config: cpal::StreamConfig = supported.into();
+        let buffer_size = match config.buffer_size {
+            cpal::BufferSize::Default => "default".to_string(),
+            cpal::BufferSize::Fixed(size) => size.to_string(),
+        };
 
         let played_frames = self.inner.played_frames.clone();
         let callback_count = self.inner.callback_count.clone();
@@ -187,6 +206,8 @@ impl NativeAudioClock {
         let callback_time_us = self.inner.callback_time_us.clone();
         let callback_max_time_us = self.inner.callback_max_time_us.clone();
         let callback_over_budget_count = self.inner.callback_over_budget_count.clone();
+        let underrun_count = self.inner.underrun_count.clone();
+        let stream_error_count = self.inner.stream_error_count.clone();
         let mixer = self.inner.mixer.clone();
         let last_error = self.inner.last_error.clone();
         // Freshness tracker — cloned into every format variant of build_audio_stream.
@@ -215,6 +236,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -241,6 +264,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -267,6 +292,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -293,6 +320,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -319,6 +348,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -345,6 +376,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -371,6 +404,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -397,6 +432,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -423,6 +460,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -449,6 +488,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -475,6 +516,8 @@ impl NativeAudioClock {
                 callback_time_us.clone(),
                 callback_max_time_us.clone(),
                 callback_over_budget_count.clone(),
+                underrun_count.clone(),
+                stream_error_count.clone(),
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -501,6 +544,8 @@ impl NativeAudioClock {
                 callback_time_us,
                 callback_max_time_us,
                 callback_over_budget_count,
+                underrun_count,
+                stream_error_count,
                 mixer,
                 last_error,
                 last_callback_ns.clone(),
@@ -530,6 +575,18 @@ impl NativeAudioClock {
         self.inner.sample_format = Some(format!("{sample_format:?}"));
         self.inner.stream = Some(stream);
         self.inner.playing.store(false, Ordering::Release);
+        crate::diagnostics::dev_log::push_json(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "audio.device_start",
+            serde_json::json!({
+                "deviceName": self.inner.device_name.clone(),
+                "sampleRate": sample_rate,
+                "channels": channels,
+                "sampleFormat": format!("{sample_format:?}"),
+                "bufferSize": buffer_size,
+            }),
+        );
         Ok(self.status())
     }
 
@@ -893,6 +950,11 @@ impl NativeAudioClock {
                 .inner
                 .callback_over_budget_count
                 .load(Ordering::Acquire),
+            underrun_count: self.inner.underrun_count.load(Ordering::Acquire),
+            stream_error_count: self
+                .inner
+                .stream_error_count
+                .load(Ordering::Acquire),
             seek_count: self.inner.seek_count.load(Ordering::Acquire),
             seek_latency_total_us: self.inner.seek_latency_total_us.load(Ordering::Acquire),
             output_latency_us_histogram: if self
@@ -1014,6 +1076,8 @@ fn build_audio_stream<T>(
     callback_time_us: Arc<AtomicU64>,
     callback_max_time_us: Arc<AtomicU64>,
     callback_over_budget_count: Arc<AtomicU64>,
+    underrun_count: Arc<AtomicU64>,
+    stream_error_count: Arc<AtomicU64>,
     mixer: Arc<RwLock<NativeAudioMixer>>,
     last_error: Arc<Mutex<Option<String>>>,
     // Nanoseconds from `clock_epoch` written at the start of each callback.
@@ -1157,6 +1221,7 @@ where
             } else {
                 // Lock contention fallback (render silence rather than block the audio thread)
                 mixer_lock_misses.fetch_add(1, Ordering::Relaxed);
+                underrun_count.fetch_add(1, Ordering::Relaxed);
                 for sample in data.iter_mut() {
                     *sample = T::EQUILIBRIUM;
                 }
@@ -1188,6 +1253,7 @@ where
             position_ticks.fetch_add(elapsed_ticks, Ordering::Release);
         },
         move |error| {
+            stream_error_count.fetch_add(1, Ordering::Relaxed);
             if let Ok(mut last_error) = last_error.lock() {
                 *last_error = Some(error.to_string());
             }

@@ -18,8 +18,11 @@ if ([string]::IsNullOrWhiteSpace($SessionId)) {
   $SessionId = $latest.Trim()
 }
 
-$eventsPath = Join-Path (Join-Path $logRoot $SessionId) "events.jsonl"
-if (!(Test-Path -LiteralPath $eventsPath)) { throw "Missing session log: $eventsPath" }
+$sessionPath = Join-Path $logRoot $SessionId
+$eventsPath = Join-Path $sessionPath "events.jsonl"
+if (!(Test-Path -LiteralPath $eventsPath)) {
+  throw "Missing session log: $eventsPath"
+}
 
 $sha = (git rev-parse --short HEAD).Trim()
 $branch = (git branch --show-current).Trim()
@@ -42,15 +45,23 @@ if (!$Finalize) {
 }
 
 $perfLog = Join-Path $perfRoot "PERF_LOG.md"
-if (!(Test-Path -LiteralPath $perfLog)) { throw "Missing $perfLog" }
+if (!(Test-Path -LiteralPath $perfLog)) {
+  throw "Missing $perfLog. Add the required analysis entry before finalizing."
+}
+
 $currentBranch = (git branch --show-current).Trim()
 git switch $ReportsBranch 2>$null
-if ($LASTEXITCODE -ne 0) { git switch -c $ReportsBranch origin/master }
+if ($LASTEXITCODE -ne 0) {
+  git switch -c $ReportsBranch origin/master
+}
 git add perf scripts/perf-cycle.ps1
 git diff --cached --name-only | ForEach-Object {
   if ($_ -notlike "perf/*" -and $_ -ne "scripts/perf-cycle.ps1") { throw "Refusing to commit outside allowed report paths: $_" }
 }
 git commit -m "perf: report $SessionId"
 git push origin $ReportsBranch
-if ($LASTEXITCODE -ne 0) { Write-Host "Push failed; the perf commit remains local."; exit 1 }
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "Push failed; the perf commit remains local."
+  exit 1
+}
 Write-Host "Pushed $ReportsBranch. Return to $currentBranch for code work."
