@@ -803,6 +803,10 @@ export const NativeProgramPreview: React.FC = () => {
       reason: string,
       fields: Record<string, unknown> = {},
     ): void => {
+      // Windows keeps paused editing on the DOM route because the native child
+      // HWND cannot participate in WebView hit-testing. Late native playback
+      // notifications must not resurrect that surface after a handoff.
+      if (shown && isWindowsPlatform() && clock.state !== "playing") return;
       if (nativeSurfaceShown === shown) return;
       const previousPresenter = nativeSurfaceShown
         ? "native-surface"

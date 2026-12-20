@@ -8,7 +8,10 @@
 
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { resolveConform, resolveTextTemplateArtifact } from "@clypra-studio/engine";
-import { calculateTextClipAuthoredSize } from "@/lib/text/textClip";
+import {
+  calculateTextClipAuthoredSize,
+  resolveTextClipContentTransform,
+} from "@/lib/text/textClip";
 import { calculateOptimalTemplateLayout } from "@/core/render/templateScale";
 import { toCompositorClip } from "@/core/timeline/adapter";
 import { compareCompositorClips } from "@/core/compositor/ordering";
@@ -439,6 +442,44 @@ export function resolveClipVisualBounds(
 }
 
 /**
+ * Hit-testing may use the live measured point-text bounds, while transform
+ * commits continue to use the authored layout box. This keeps visible glyphs
+ * clickable without changing the coordinate system used for movement or
+ * resize deltas.
+ */
+export function resolveClipHitTestBounds(
+  clip: Clip,
+  canvasWidth?: number,
+  canvasHeight?: number,
+  currentTime?: number,
+): CanvasVisualBounds {
+  if (
+    clip.kind === "text" &&
+    canvasWidth &&
+    canvasHeight &&
+    typeof (clip as TextClip).text === "string" &&
+    !clip.visualKeyframes?.x?.length &&
+    !clip.visualKeyframes?.y?.length &&
+    !clip.visualKeyframes?.width?.length &&
+    !clip.visualKeyframes?.height?.length
+  ) {
+    const resolved = resolveTextClipContentTransform(
+      clip as TextClip,
+      canvasWidth,
+      canvasHeight,
+      "preview-hit-test-bounds",
+    );
+    return {
+      x: resolved.x,
+      y: resolved.y,
+      width: resolved.width,
+      height: resolved.height,
+    };
+  }
+  return resolveClipVisualBounds(clip, canvasWidth, canvasHeight, null, currentTime);
+}
+
+/**
  * During an active transform the native raster snapshot legitimately changes
  * every pointer frame. The selection box already receives the same movement
  * as an imperative CSS transform, so rebasing its React layout onto that live
@@ -523,11 +564,10 @@ export function getHitTestCandidateDiagnostics(
       return isClipActiveAtTime(clip, currentTime);
     })
     .map(({ clip, index, compositorClip }) => {
-      const visual = resolveClipVisualBounds(
+      const visual = resolveClipHitTestBounds(
         clip,
         canvasWidth,
         canvasHeight,
-        null,
         currentTime,
       );
       const bounds = {

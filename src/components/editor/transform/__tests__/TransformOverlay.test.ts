@@ -8,6 +8,7 @@ import {
   getCompactCornerOutset,
   getVisibleTransformHandles,
   getHitTestCandidates,
+  resolveClipHitTestBounds,
   isClipActiveAtTime,
   shouldScaleTextFontForHandle,
   getUpdatedConformForClipBounds,
@@ -413,6 +414,61 @@ describe("resolveClipVisualBounds", () => {
 
     const bounds = resolveClipVisualBounds(clip, 1920, 1080);
     expect(bounds).toEqual({ x: 50, y: 100, width: 400, height: 300 });
+  });
+
+  it("keeps authored bounds for plain-text transforms", () => {
+    const clip = {
+      id: "plain-text",
+      kind: "text",
+      text: "A much longer plain text title",
+      fontFamily: "Arial",
+      fontSize: 48,
+      fontWeight: "normal",
+      fontStyle: "normal",
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      x: 800,
+      y: 500,
+      width: 80,
+      height: 40,
+      rotation: 0,
+    } as TextClip;
+
+    const bounds = resolveClipVisualBounds(clip, 1920, 1080);
+
+    expect(bounds).toMatchObject({
+      x: clip.x,
+      y: clip.y,
+      width: clip.width,
+      height: clip.height,
+    });
+  });
+
+  it("uses measured point-text bounds for preview hit-testing", () => {
+    const clip = {
+      id: "plain-text-hit",
+      kind: "text",
+      text: "A much longer plain text title",
+      fontFamily: "Arial",
+      fontSize: 48,
+      fontWeight: "normal",
+      fontStyle: "normal",
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      x: 800,
+      y: 500,
+      width: 80,
+      height: 40,
+      rotation: 0,
+    } as TextClip;
+
+    const bounds = resolveClipHitTestBounds(clip, 1920, 1080);
+
+    expect(bounds.width).toBeGreaterThan(clip.width);
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(
+      clip.x + clip.width / 2,
+      5,
+    );
   });
 
   it("CLY-TEXT-017: never uses an unbounded legacy texture as a plain-text selection", () => {
