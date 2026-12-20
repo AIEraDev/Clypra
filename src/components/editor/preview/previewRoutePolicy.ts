@@ -46,7 +46,9 @@ export interface PreviewRoutePolicyInput {
 function resolveDomRoute(
   input: PreviewRoutePolicyInput,
 ): PreviewRoute {
-  const overlayOwner: PreviewOverlayOwner = input.overlayNeeded ? "dom" : "none";
+  // A paused DOM route must own interaction before a clip is selected: this
+  // layer performs the hit test that creates the first selection.
+  const overlayOwner: PreviewOverlayOwner = input.isPlaying ? "none" : "dom";
   const interactionOwner: PreviewInteractionOwner = input.isPlaying
     ? "none"
     : "dom";

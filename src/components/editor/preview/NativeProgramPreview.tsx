@@ -2507,6 +2507,29 @@ export const NativeProgramPreview: React.FC = () => {
           Boolean(nativeRequest) &&
           !qualificationForcesWebView;
         setActivePreviewRoute(previewRoute);
+        // WebView2 cannot receive pointer input through the retained native
+        // child HWND. On Windows, hand ownership to the DOM as soon as paused
+        // interaction is possible instead of waiting for the later canvas
+        // handover branch. The canvas/readback path continues rendering on the
+        // next loop, while the DOM interaction layer becomes authoritative.
+        if (
+          previewPlatform === "windows" &&
+          !isPlaying &&
+          previewRoute.interactionOwner === "dom" &&
+          nativeSurfaceShown
+        ) {
+          pendingHandoverSurfaceHide = false;
+          if (handoverSafetyTimer !== null) {
+            window.clearTimeout(handoverSafetyTimer);
+            handoverSafetyTimer = null;
+          }
+          setNativeSurfaceShown(false, "windows-dom-interaction-required", {
+            timelineTime: clock.time,
+            timelineEpoch: renderStateRef.current.epoch,
+          });
+          lastNativePlaybackRequestKey = "";
+          void hideNativeSurfaceWhenIdle().catch(() => undefined);
+        }
         if (nativeDirectSurfacePath && pendingHandoverSurfaceHide) {
           pendingHandoverSurfaceHide = false;
           if (handoverSafetyTimer !== null) {

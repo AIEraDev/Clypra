@@ -29,6 +29,19 @@ describe("choosePreviewRoute", () => {
     });
   });
 
+  it("keeps the DOM hit-test layer mounted before the first clip is selected", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "windows",
+      capabilities: getPreviewPlatformCapabilities("windows"),
+      overlayNeeded: false,
+    });
+
+    expect(route.presenter).toBe("dom-canvas");
+    expect(route.overlayOwner).toBe("dom");
+    expect(route.interactionOwner).toBe("dom");
+  });
+
   it("keeps macOS paused editing on the native surface with native ownership", () => {
     const route = choosePreviewRoute({
       ...baseInput,
