@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -764,6 +765,40 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             setClipSelected(!selectedClipId.isEmpty());
         }
     }
+    @Override public void onClipMoved(String clipId, int newTrackIndex, double newStartSec) {
+        for (TimelineClip c : clips) {
+            if (c.id.equals(clipId)) {
+                pushUndo();
+                c.trackIndex = Math.max(0, newTrackIndex);
+                c.startSec = Math.max(0.0, newStartSec);
+                if (c.trackIndex == 0) {
+                    c.scale = 1.0f;
+                    c.offsetX = 0.0f;
+                    c.offsetY = 0.0f;
+                } else if (c.scale >= 0.99f) {
+                    c.scale = 0.55f;
+                }
+                selectedClipId = c.id;
+                setClipSelected(true);
+                refreshTimelineAndRender();
+                break;
+            }
+        }
+    }
+    @Override public void onClipTrimmed(String clipId, double newStartSec, double newDurationSec, double newTrimStartSec) {
+        for (TimelineClip c : clips) {
+            if (c.id.equals(clipId)) {
+                pushUndo();
+                c.startSec = Math.max(0.0, newStartSec);
+                c.durationSec = Math.max(0.2, newDurationSec);
+                c.trimStartSec = Math.max(0.0, newTrimStartSec);
+                selectedClipId = c.id;
+                setClipSelected(true);
+                refreshTimelineAndRender();
+                break;
+            }
+        }
+    }
     @Override public void onAddClipClicked() { openVideoPicker(false); }
     @Override public void onAddTextClicked() { showAddTextSheet(true); }
     @Override public void onMuteToggled(boolean muted) { pushUndo(); isMuted = muted; }
@@ -1212,6 +1247,20 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             if (opts.outWidth > 0 && opts.outHeight > 0) {
                 w = opts.outWidth;
                 h = opts.outHeight;
+            }
+            try {
+                ExifInterface exif = new ExifInterface(path);
+                int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                if (orientation == ExifInterface.ORIENTATION_ROTATE_90) {
+                    rot = 90;
+                    int tmp = w; w = h; h = tmp;
+                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) {
+                    rot = 270;
+                    int tmp = w; w = h; h = tmp;
+                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) {
+                    rot = 180;
+                }
+            } catch (Exception ignored) {
             }
         } else {
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();

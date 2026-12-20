@@ -25,6 +25,7 @@ public class FilmstripView extends View {
     private final List<Bitmap> frames = new ArrayList<>();
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF clipRect = new RectF();
@@ -46,6 +47,7 @@ public class FilmstripView extends View {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(Theme.dp(ctx, 2));
         borderPaint.setColor(Color.parseColor("#33559E"));
+        handlePaint.setColor(Color.WHITE);
         badgeBgPaint.setColor(Color.parseColor("#BF0D0F14"));
         textPaint.setColor(Color.WHITE);
         textPaint.setTextSize(Theme.dp(ctx, 10));
@@ -56,6 +58,14 @@ public class FilmstripView extends View {
         this.selected = selected;
         borderPaint.setColor(selected ? Color.WHITE : Color.parseColor(accentBorderHex));
         invalidate();
+    }
+
+    public boolean isInLeftHandle(float x) {
+        return selected && x <= Theme.dp(getContext(), 16);
+    }
+
+    public boolean isInRightHandle(float x) {
+        return selected && x >= getWidth() - Theme.dp(getContext(), 16);
     }
 
     public void setTrackAccent(int trackIndex) {
@@ -210,5 +220,11 @@ public class FilmstripView extends View {
         canvas.restore();
 
         canvas.drawRoundRect(clipRect, radius, radius, borderPaint);
+
+        if (selected && w >= Theme.dp(getContext(), 28)) {
+            int hw = Theme.dp(getContext(), 7);
+            canvas.drawRect(0, 0, hw, h, handlePaint);
+            canvas.drawRect(w - hw, 0, w, h, handlePaint);
+        }
     }
 }

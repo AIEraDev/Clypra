@@ -778,11 +778,17 @@ impl Engine {
 
             let layer_w = if layer.width > 0.0 { layer.width } else { canvas_w };
             let layer_h = if layer.height > 0.0 { layer.height } else { canvas_h };
+            let rot_mod = (layer.rotation.round() as i32).rem_euclid(360);
+            let (eff_w, eff_h) = if rot_mod == 90 || rot_mod == 270 {
+                (layer_h, layer_w)
+            } else {
+                (layer_w, layer_h)
+            };
             let layer_transform = LayerTransform {
                 translate_x: ((layer.x + layer_w * 0.5) - canvas_w * 0.5) / (canvas_w * 0.5),
                 translate_y: -((layer.y + layer_h * 0.5) - canvas_h * 0.5) / (canvas_h * 0.5),
-                scale_x: layer_w / canvas_w,
-                scale_y: layer_h / canvas_h,
+                scale_x: eff_w / canvas_w,
+                scale_y: eff_h / canvas_h,
                 rotation_rad: -(layer.rotation.to_radians()),
                 canvas_aspect_ratio: canvas_aspect,
             };
