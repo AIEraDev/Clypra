@@ -5,10 +5,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.view.View;
 import java.util.ArrayList;
@@ -130,6 +132,22 @@ public class FilmstripView extends View {
                     decOpts.inSampleSize = sample;
                     Bitmap raw = BitmapFactory.decodeFile(path, decOpts);
                     if (raw != null && gen == loadGeneration) {
+                        int rotDeg = 0;
+                        try {
+                            ExifInterface exif = new ExifInterface(path);
+                            int ori = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                            if (ori == ExifInterface.ORIENTATION_ROTATE_90) rotDeg = 90;
+                            else if (ori == ExifInterface.ORIENTATION_ROTATE_180) rotDeg = 180;
+                            else if (ori == ExifInterface.ORIENTATION_ROTATE_270) rotDeg = 270;
+                        } catch (Exception ignored) {
+                        }
+                        if (rotDeg != 0) {
+                            Matrix m = new Matrix();
+                            m.postRotate(rotDeg);
+                            Bitmap rotated = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
+                            if (rotated != raw) raw.recycle();
+                            raw = rotated;
+                        }
                         int rw = raw.getWidth();
                         int rh = raw.getHeight();
                         int targetH = 96;

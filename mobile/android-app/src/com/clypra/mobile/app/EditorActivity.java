@@ -60,6 +60,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService renderExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean renderInFlight = new AtomicBoolean(false);
+    private volatile boolean renderPending = false;
 
     private SurfaceView surfaceView;
     private SurfaceView playbackSurfaceView;
@@ -1145,8 +1146,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         updateTimecodeText(sec);
 
         if (!renderInFlight.compareAndSet(false, true)) {
+            renderPending = true;
             return;
         }
+        renderPending = false;
         final long ticks = Math.round(sec * 1_000_000.0);
         final String sceneJson = buildSceneJson(frame, ticks);
         renderExecutor.execute(() -> {
@@ -1155,6 +1158,10 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
                 engine.renderToSurface();
             } finally {
                 renderInFlight.set(false);
+                if (renderPending) {
+                    renderPending = false;
+                    mainHandler.post(this::renderCurrentFrame);
+                }
             }
         });
     }

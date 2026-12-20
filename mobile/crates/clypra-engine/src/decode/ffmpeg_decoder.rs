@@ -158,8 +158,11 @@ impl PortableVideoDecoder {
             33_333,
             false,
         );
-        if matches!(action, DecoderSeekAction::Seek) && target_micros >= 0 {
-            let ts = (target_micros as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
+        if (matches!(action, DecoderSeekAction::Seek) && target_micros >= 0)
+            || (target_micros <= 0 && self.last_pts_micros >= 0)
+        {
+            let seek_us = target_micros.max(0);
+            let ts = (seek_us as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
             let _ = self.input_ctx.seek(ts, ..ts);
             self.decoder.flush();
         }

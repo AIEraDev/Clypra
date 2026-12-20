@@ -42,6 +42,8 @@ struct EngineInner {
     next_session_id: AtomicU64,
     #[cfg(feature = "ffmpeg")]
     decoder_cache: Mutex<Vec<(String, crate::decode::PortableVideoDecoder)>>,
+    #[cfg(feature = "ffmpeg")]
+    image_texture_cache: Mutex<Vec<(String, wgpu::TextureView)>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -97,6 +99,8 @@ impl Engine {
                 next_session_id: AtomicU64::new(1),
                 #[cfg(feature = "ffmpeg")]
                 decoder_cache: Mutex::new(Vec::new()),
+                #[cfg(feature = "ffmpeg")]
+                image_texture_cache: Mutex::new(Vec::new()),
             }),
         })
     }
@@ -793,6 +797,31 @@ impl Engine {
                 canvas_aspect_ratio: canvas_aspect,
             };
 
+            let lower_path = resolved_path.to_ascii_lowercase();
+            let is_still_image = lower_path.ends_with(".png")
+                || lower_path.ends_with(".jpg")
+                || lower_path.ends_with(".jpeg")
+                || lower_path.ends_with(".webp")
+                || lower_path.ends_with(".bmp");
+            if is_still_image {
+                let mut img_guard = self.inner.image_texture_cache.lock();
+                if let Some(pos) = img_guard.iter().position(|(p, _)| p == &resolved_path) {
+                    let view = img_guard[pos].1.clone();
+                    let last = img_guard.len() - 1;
+                    if pos != last {
+                        let item = img_guard.remove(pos);
+                        img_guard.push(item);
+                    }
+                    layer_textures.push(DecodedLayerView {
+                        view,
+                        opacity: layer.opacity,
+                        z_index: layer.z_index,
+                        transform: layer_transform,
+                    });
+                    continue;
+                }
+            }
+
             let mut cache_guard = self.inner.decoder_cache.lock();
             if let Some(pos) = cache_guard.iter().position(|(p, _)| p == &resolved_path) {
                 let last = cache_guard.len() - 1;
@@ -843,6 +872,14 @@ impl Engine {
                         wgpu::util::TextureDataOrder::LayerMajor,
                         &rgba,
                     );
+                    let tex_view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+                    if is_still_image {
+                        let mut img_guard = self.inner.image_texture_cache.lock();
+                        if img_guard.len() >= 16 {
+                            img_guard.remove(0);
+                        }
+                        img_guard.push((resolved_path.clone(), tex_view.clone()));
+                    }
                     let mut final_transform = layer_transform;
                     if layer.rotation == 0.0 {
                         if let Some(rot) = ffmpeg_next::format::input(&resolved_path)
@@ -857,7 +894,7 @@ impl Engine {
                         }
                     }
                     layer_textures.push(DecodedLayerView {
-                        view: tex.create_view(&wgpu::TextureViewDescriptor::default()),
+                        view: tex_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
                         transform: final_transform,
