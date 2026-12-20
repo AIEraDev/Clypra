@@ -41,7 +41,7 @@ struct EngineInner {
     telemetry: Arc<TelemetryCollector>,
     next_session_id: AtomicU64,
     #[cfg(feature = "ffmpeg")]
-    decoder_cache: Mutex<Option<(String, crate::decode::PortableVideoDecoder)>>,
+    decoder_cache: Mutex<Vec<(String, crate::decode::PortableVideoDecoder)>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -56,7 +56,7 @@ struct DecodedLayerView {
     view: wgpu::TextureView,
     opacity: f32,
     z_index: i32,
-    rotation_deg: u32,
+    transform: LayerTransform,
 }
 
 impl Engine {
@@ -96,7 +96,7 @@ impl Engine {
                 telemetry,
                 next_session_id: AtomicU64::new(1),
                 #[cfg(feature = "ffmpeg")]
-                decoder_cache: Mutex::new(None),
+                decoder_cache: Mutex::new(Vec::new()),
             }),
         })
     }
@@ -484,10 +484,7 @@ impl Engine {
             .iter()
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
-                transform: LayerTransform {
-                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
-                    ..LayerTransform::default()
-                },
+                transform: layer.transform,
                 crop: CropMargins::default(),
                 opacity: layer.opacity,
                 blend_mode: BlendMode::Normal,
@@ -691,10 +688,7 @@ impl Engine {
             .iter()
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
-                transform: LayerTransform {
-                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
-                    ..LayerTransform::default()
-                },
+                transform: layer.transform,
                 crop: CropMargins::default(),
                 opacity: layer.opacity,
                 blend_mode: BlendMode::Normal,
@@ -764,6 +758,10 @@ impl Engine {
         #[allow(unused_mut)]
         let mut actual_render_path = RenderPathKind::CpuUpload;
 
+        let canvas_w = (scene.project.canvas_width as f32).max(1.0);
+        let canvas_h = (scene.project.canvas_height as f32).max(1.0);
+        let canvas_aspect = canvas_w / canvas_h;
+
         for layer in &scene.project.video_layers {
             self.inner.telemetry.record_decode_attempt();
             let resolved_path = if let Some(media_src) = &self.inner.services.media_source {
@@ -778,17 +776,33 @@ impl Engine {
                 layer.video_path.clone()
             };
 
-            let mut cache_guard = self.inner.decoder_cache.lock();
-            let need_open = match cache_guard.as_ref() {
-                Some((cached_path, _)) => cached_path != &resolved_path,
-                None => true,
+            let layer_w = if layer.width > 0.0 { layer.width } else { canvas_w };
+            let layer_h = if layer.height > 0.0 { layer.height } else { canvas_h };
+            let layer_transform = LayerTransform {
+                translate_x: ((layer.x + layer_w * 0.5) - canvas_w * 0.5) / (canvas_w * 0.5),
+                translate_y: -((layer.y + layer_h * 0.5) - canvas_h * 0.5) / (canvas_h * 0.5),
+                scale_x: layer_w / canvas_w,
+                scale_y: layer_h / canvas_h,
+                rotation_rad: -(layer.rotation.to_radians()),
+                canvas_aspect_ratio: canvas_aspect,
             };
-            if need_open {
+
+            let mut cache_guard = self.inner.decoder_cache.lock();
+            if let Some(pos) = cache_guard.iter().position(|(p, _)| p == &resolved_path) {
+                let last = cache_guard.len() - 1;
+                if pos != last {
+                    let item = cache_guard.remove(pos);
+                    cache_guard.push(item);
+                }
+            } else {
+                if cache_guard.len() >= 8 {
+                    cache_guard.remove(0);
+                }
                 let opened = PortableVideoDecoder::open(&resolved_path, config, prefer_hw)
                     .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
-                *cache_guard = Some((resolved_path.clone(), opened));
+                cache_guard.push((resolved_path.clone(), opened));
             }
-            let decoder = &mut cache_guard.as_mut().unwrap().1;
+            let decoder = &mut cache_guard.last_mut().unwrap().1;
             let frame = decoder
                 .decode_at_micros(layer.source_time.media_time()?.as_micros())
                 .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
@@ -823,19 +837,24 @@ impl Engine {
                         wgpu::util::TextureDataOrder::LayerMajor,
                         &rgba,
                     );
-                    let rotation_deg = ffmpeg_next::format::input(&resolved_path)
-                        .ok()
-                        .and_then(|ictx| {
-                            ictx.streams()
-                                .best(ffmpeg_next::media::Type::Video)
-                                .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<u32>().ok()))
-                        })
-                        .unwrap_or(layer.rotation.round() as u32);
+                    let mut final_transform = layer_transform;
+                    if layer.rotation == 0.0 {
+                        if let Some(rot) = ffmpeg_next::format::input(&resolved_path)
+                            .ok()
+                            .and_then(|ictx| {
+                                ictx.streams()
+                                    .best(ffmpeg_next::media::Type::Video)
+                                    .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<f32>().ok()))
+                            })
+                        {
+                            final_transform.rotation_rad = -rot.to_radians();
+                        }
+                    }
                     layer_textures.push(DecodedLayerView {
                         view: tex.create_view(&wgpu::TextureViewDescriptor::default()),
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        rotation_deg,
+                        transform: final_transform,
                     });
                 }
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -928,6 +947,7 @@ impl Engine {
                         view: rgba_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
+                        transform: layer_transform,
                     });
                 }
             }

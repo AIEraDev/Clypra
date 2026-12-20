@@ -2,6 +2,7 @@ package com.clypra.mobile.app.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -34,6 +35,7 @@ public class FilmstripView extends View {
     private String label = "";
     private String loadedPath = "";
     private boolean selected = false;
+    private String accentBorderHex = "#33559E";
     private int loadGeneration = 0;
     private int stickyOffsetPx = 0;
     private int trackKind = 4; // 4=Video/Clips, 1=Audio, 2=Text, 3=Stickers
@@ -52,7 +54,19 @@ public class FilmstripView extends View {
 
     public void setClipSelected(boolean selected) {
         this.selected = selected;
-        borderPaint.setColor(selected ? Color.WHITE : Color.parseColor("#33559E"));
+        borderPaint.setColor(selected ? Color.WHITE : Color.parseColor(accentBorderHex));
+        invalidate();
+    }
+
+    public void setTrackAccent(int trackIndex) {
+        if (trackIndex == 0) {
+            bgPaint.setColor(Color.parseColor("#28477F"));
+            accentBorderHex = "#33559E";
+        } else {
+            bgPaint.setColor(Color.parseColor("#3B2D6E"));
+            accentBorderHex = "#8B5CF6";
+        }
+        borderPaint.setColor(selected ? Color.WHITE : Color.parseColor(accentBorderHex));
         invalidate();
     }
 
@@ -91,6 +105,38 @@ public class FilmstripView extends View {
         invalidate();
 
         THUMB_EXEC.execute(() -> {
+            String lower = path.toLowerCase();
+            if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".webp") || lower.endsWith(".bmp")) {
+                try {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(path, opts);
+                    int sample = 1;
+                    while (opts.outHeight / sample > 240 && opts.outWidth / sample > 240) {
+                        sample *= 2;
+                    }
+                    BitmapFactory.Options decOpts = new BitmapFactory.Options();
+                    decOpts.inSampleSize = sample;
+                    Bitmap raw = BitmapFactory.decodeFile(path, decOpts);
+                    if (raw != null && gen == loadGeneration) {
+                        int rw = raw.getWidth();
+                        int rh = raw.getHeight();
+                        int targetH = 96;
+                        int targetW = Math.max(1, Math.round((float) rw * targetH / Math.max(1, rh)));
+                        Bitmap scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true);
+                        if (scaled != raw) raw.recycle();
+                        synchronized (frames) {
+                            if (gen == loadGeneration) {
+                                frames.add(scaled);
+                            }
+                        }
+                        postInvalidate();
+                    }
+                } catch (Exception ignored) {
+                }
+                return;
+            }
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
                 retriever.setDataSource(path);

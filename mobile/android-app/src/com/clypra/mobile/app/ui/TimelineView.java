@@ -11,15 +11,18 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Desktop-inspired 2D-scrollable, pinch-zoomable timeline with sticky ruler and center playhead.
+ * Desktop-inspired 2D-scrollable, pinch-zoomable multi-track timeline with sticky ruler and center playhead.
  */
 public class TimelineView extends FrameLayout implements ScaleGestureDetector.OnScaleGestureListener, View.OnScrollChangeListener {
     public interface Listener {
         void onScrub(double timeSec);
-        void onClipClicked();
+        void onClipClicked(String clipId);
         void onAddClipClicked();
         void onAddTextClicked();
         void onMuteToggled(boolean muted);
@@ -28,23 +31,25 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
     private float pixelsPerSecond;
     private float minPps;
     private float maxPps;
-    private double totalDurationSec = 5.0;
+    private double totalDurationSec = 0.0;
     private boolean isProgrammaticScroll = false;
-    private boolean isMuted = false;
 
     private final TextView timecodeView;
     private final RulerView rulerView;
     private final HorizontalScrollView rulerScroll;
     private final HorizontalScrollView tracksHScroll;
     private final LinearLayout tracksColumn;
-    private final FilmstripView videoClipPill;
-    private TextView textTrackPill;
     private final View leadingSpacerRuler;
     private final View trailingSpacerRuler;
     private final View leadingSpacerTracks;
     private final View trailingSpacerTracks;
     private final ScaleGestureDetector scaleDetector;
     private Listener listener;
+
+    private final List<TimelineClip> clips = new ArrayList<>();
+    private final List<FilmstripView> clipViews = new ArrayList<>();
+    private final List<TimelineClip> clipViewModels = new ArrayList<>();
+    private String selectedClipId = "";
 
     public TimelineView(Context ctx) {
         super(ctx);
@@ -112,23 +117,6 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         tracksColumn.setOrientation(LinearLayout.VERTICAL);
         trailingSpacerTracks = new View(ctx);
 
-        // Video Clip Row (56dp): [Clip] [+]
-        LinearLayout videoRow = new LinearLayout(ctx);
-        videoRow.setOrientation(LinearLayout.HORIZONTAL);
-        videoRow.setGravity(Gravity.CENTER_VERTICAL);
-        videoRow.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
-
-        videoClipPill = new FilmstripView(ctx);
-        videoClipPill.setVisibility(View.INVISIBLE);
-        videoClipPill.setOnClickListener(v -> {
-            if (listener != null) listener.onClipClicked();
-        });
-        videoRow.addView(videoClipPill, new LinearLayout.LayoutParams(400, Theme.dp(ctx, 42)));
-
-        tracksColumn.addView(videoRow, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ctx, 56)
-        ));
-
         hStrip.addView(leadingSpacerTracks, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT));
         hStrip.addView(tracksColumn, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -139,7 +127,6 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // Sticky Left Controls Column removed (Mute, + Add audio, + Add text)
         yScroll.addView(tracksHost);
 
         rootCol.addView(yScroll, new LinearLayout.LayoutParams(
@@ -173,7 +160,12 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
             }
         }
         int leadW = leadingSpacerTracks.getLayoutParams().width;
-        videoClipPill.setStickyOffset(scrollX - leadW);
+        for (int i = 0; i < clipViews.size(); i++) {
+            FilmstripView fv = clipViews.get(i);
+            TimelineClip c = clipViewModels.get(i);
+            int clipLeft = (int) Math.round(c.startSec * pixelsPerSecond);
+            fv.setStickyOffset((scrollX - leadW) - clipLeft);
+        }
         if (!isProgrammaticScroll && listener != null) {
             double sec = Math.max(0.0, Math.min(totalDurationSec, scrollX / (double) pixelsPerSecond));
             listener.onScrub(sec);
@@ -217,20 +209,83 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
         this.listener = l;
     }
 
-    public void setClipInfo(String path, String name, double durationSec, boolean hasClip) {
-        this.totalDurationSec = Math.max(1.0, durationSec);
-        videoClipPill.setClip(path, name, durationSec);
-        videoClipPill.setVisibility(hasClip ? View.VISIBLE : View.INVISIBLE);
+    public void setClips(List<TimelineClip> newClips, String selectedId, double totalDurationSec) {
+        this.clips.clear();
+        if (newClips != null) {
+            this.clips.addAll(newClips);
+        }
+        this.selectedClipId = selectedId != null ? selectedId : "";
+        this.totalDurationSec = Math.max(0.0, totalDurationSec);
+        rebuildTrackRows();
         updateDimensions();
     }
 
-    public void setClipSelected(boolean selected) {
-        videoClipPill.setClipSelected(selected);
+    public void setClipSelected(String clipId) {
+        this.selectedClipId = clipId != null ? clipId : "";
+        for (int i = 0; i < clipViews.size(); i++) {
+            clipViews.get(i).setClipSelected(clipViewModels.get(i).id.equals(this.selectedClipId));
+        }
     }
 
-    public void setTextTrackLabel(String text) {
-        if (textTrackPill != null) {
-            textTrackPill.setText(text == null || text.isEmpty() ? "" : text);
+    private void rebuildTrackRows() {
+        tracksColumn.removeAllViews();
+        clipViews.clear();
+        clipViewModels.clear();
+        if (clips.isEmpty()) {
+            return;
+        }
+
+        int maxTrack = 0;
+        for (TimelineClip c : clips) {
+            if (c.trackIndex > maxTrack) {
+                maxTrack = c.trackIndex;
+            }
+        }
+
+        Context ctx = getContext();
+        int minPillW = Theme.dp(ctx, 24);
+        int contentW = Math.max(Theme.dp(ctx, 120), (int) Math.round(Math.max(1.0, totalDurationSec) * pixelsPerSecond));
+
+        for (int t = 0; t <= maxTrack; t++) {
+            boolean hasTrackClips = false;
+            for (TimelineClip c : clips) {
+                if (c.trackIndex == t) {
+                    hasTrackClips = true;
+                    break;
+                }
+            }
+            if (!hasTrackClips && t > 0) {
+                continue;
+            }
+
+            int rowH = t == 0 ? Theme.dp(ctx, 50) : Theme.dp(ctx, 42);
+            int pillH = t == 0 ? Theme.dp(ctx, 42) : Theme.dp(ctx, 34);
+            FrameLayout rowFrame = new FrameLayout(ctx);
+            rowFrame.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
+
+            for (TimelineClip c : clips) {
+                if (c.trackIndex != t) continue;
+                FilmstripView fv = new FilmstripView(ctx);
+                fv.setTrackAccent(c.trackIndex);
+                fv.setClip(c.path, c.name, c.durationSec);
+                fv.setClipSelected(c.id.equals(this.selectedClipId));
+                final String clipId = c.id;
+                fv.setOnClickListener(v -> {
+                    if (listener != null) listener.onClipClicked(clipId);
+                });
+
+                int leftPx = Math.max(0, (int) Math.round(c.startSec * pixelsPerSecond));
+                int wPx = Math.max(minPillW, (int) Math.round(c.durationSec * pixelsPerSecond));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(wPx, pillH);
+                lp.leftMargin = leftPx;
+                lp.gravity = Gravity.CENTER_VERTICAL;
+                rowFrame.addView(fv, lp);
+
+                clipViews.add(fv);
+                clipViewModels.add(c);
+            }
+
+            tracksColumn.addView(rowFrame, new LinearLayout.LayoutParams(contentW, rowH));
         }
     }
 
@@ -252,7 +307,8 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
     private void updateDimensions() {
         int halfW = Math.max(100, getWidth() / 2);
-        int contentW = Math.max(Theme.dp(getContext(), 120), (int) Math.round(totalDurationSec * pixelsPerSecond));
+        double effectiveDur = Math.max(1.0, totalDurationSec);
+        int contentW = Math.max(Theme.dp(getContext(), 120), (int) Math.round(effectiveDur * pixelsPerSecond));
 
         leadingSpacerRuler.getLayoutParams().width = halfW;
         trailingSpacerRuler.getLayoutParams().width = halfW;
@@ -261,9 +317,22 @@ public class TimelineView extends FrameLayout implements ScaleGestureDetector.On
 
         leadingSpacerTracks.getLayoutParams().width = halfW;
         trailingSpacerTracks.getLayoutParams().width = halfW;
-        videoClipPill.getLayoutParams().width = contentW;
-        videoClipPill.requestLayout();
-        rulerView.setParams(pixelsPerSecond, totalDurationSec);
+
+        for (int i = 0; i < tracksColumn.getChildCount(); i++) {
+            View row = tracksColumn.getChildAt(i);
+            row.getLayoutParams().width = contentW;
+            row.requestLayout();
+        }
+        int minPillW = Theme.dp(getContext(), 24);
+        for (int i = 0; i < clipViews.size(); i++) {
+            FilmstripView fv = clipViews.get(i);
+            TimelineClip c = clipViewModels.get(i);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fv.getLayoutParams();
+            lp.leftMargin = Math.max(0, (int) Math.round(c.startSec * pixelsPerSecond));
+            lp.width = Math.max(minPillW, (int) Math.round(c.durationSec * pixelsPerSecond));
+            fv.setLayoutParams(lp);
+        }
+        rulerView.setParams(pixelsPerSecond, effectiveDur);
     }
 
     @Override

@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -36,10 +37,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.clypra.mobile.app.ui.Theme;
 import com.clypra.mobile.app.ui.ThumbnailCache;
+import com.clypra.mobile.app.ui.TimelineClip;
 import com.clypra.mobile.app.ui.TimelineView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -94,6 +99,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private String currentVideoPath = "";
     private String currentVideoName = "";
+    private final List<TimelineClip> clips = new ArrayList<>();
+    private String selectedClipId = "";
+    private boolean pendingImportAsOverlay = false;
+    private int nextClipSeq = 1;
+    private String activeMediaPlayerClipId = "";
+    private double activeMediaPlayerClipStartSec = 0.0;
+    private double activeMediaPlayerClipEndSec = 0.0;
+    private double activeMediaPlayerTrimStartSec = 0.0;
     private String selectedAspect = "9:16";
     private int canvasW = 720;
     private int canvasH = 1280;
@@ -126,10 +139,24 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             return;
         }
         if (mediaPlayer != null && mediaPlayer.isPlaying()) {
-            currentFrame = Math.min(Math.max(0, totalFrames - 1),
-                (int) Math.round((mediaPlayer.getCurrentPosition() / 1000.0) * FPS));
+            double localSec = mediaPlayer.getCurrentPosition() / 1000.0;
+            double timelineSec = activeMediaPlayerClipStartSec + Math.max(0.0, localSec - activeMediaPlayerTrimStartSec);
+            if (timelineSec >= activeMediaPlayerClipEndSec - 0.02) {
+                if (timelineSec + 0.02 >= totalDurationSec) {
+                    currentFrame = Math.max(0, totalFrames - 1);
+                    updatePlayheadPosition();
+                    pausePlayback();
+                    return;
+                }
+                currentFrame = Math.min(Math.max(0, totalFrames - 1), (int) Math.round(timelineSec * FPS));
+                updatePlayheadPosition();
+                updateTimecodeText(timelineSec);
+                startHardwarePlayback();
+                return;
+            }
+            currentFrame = Math.min(Math.max(0, totalFrames - 1), (int) Math.round(timelineSec * FPS));
             updatePlayheadPosition();
-            updateTimecodeText((double) currentFrame / (double) FPS);
+            updateTimecodeText(timelineSec);
             mainHandler.postDelayed(this, 33L);
             return;
         }
@@ -140,6 +167,14 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             return;
         }
         currentFrame = currentFrame + 1;
+        double nextSec = (double) currentFrame / (double) FPS;
+        List<TimelineClip> nextActive = getActiveClipsAtTime(nextSec);
+        if (nextActive.size() == 1 && !nextActive.get(0).isImage) {
+            updatePlayheadPosition();
+            updateTimecodeText(nextSec);
+            startHardwarePlayback();
+            return;
+        }
         updatePlayheadPosition();
         renderCurrentFrame();
         mainHandler.postDelayed(this, Math.max(16L, Math.round(33.0 / playbackSpeed)));
@@ -169,22 +204,23 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (extraUri != null && !extraUri.isEmpty()) {
             String copied = copyUriToFiles(Uri.parse(extraUri), "camera_booth.mp4");
             if (!copied.isEmpty()) {
-                currentVideoPath = copied;
-                currentVideoName = "camera_booth.mp4";
-                updateVideoMetadata(currentVideoPath);
+                TimelineClip c = probeMediaClip(copied, "camera_booth.mp4", 0, 0.0);
+                clips.add(c);
+                syncLegacyFromClips();
                 saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
             }
         } else if (extraPath != null && !extraPath.isEmpty() && new File(extraPath).exists()) {
-            currentVideoPath = extraPath;
-            currentVideoName = (extraName != null && !extraName.isEmpty()) ? extraName : new File(extraPath).getName();
-            updateVideoMetadata(currentVideoPath);
+            String name = (extraName != null && !extraName.isEmpty()) ? extraName : new File(extraPath).getName();
+            TimelineClip c = probeMediaClip(extraPath, name, 0, 0.0);
+            clips.add(c);
+            syncLegacyFromClips();
             saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
         } else if (getIntent() == null || !getIntent().getBooleanExtra("openPicker", false)) {
             saveRecentProject("Untitled project", "00:00", selectedAspect, "");
         }
         engine.create();
         if (getIntent() != null && getIntent().getBooleanExtra("openPicker", false)) {
-            mainHandler.post(this::openVideoPicker);
+            mainHandler.post(() -> openVideoPicker(false));
         }
 
         LinearLayout root = new LinearLayout(this);
@@ -213,7 +249,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         addTopBtn.setImageDrawable(Theme.plusIcon(this, Theme.fg()));
         addTopBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
         addTopBtn.setBackground(roundedRect(Theme.cardRaised(), Theme.border(), 5));
-        addTopBtn.setOnClickListener(v -> openVideoPicker());
+        addTopBtn.setOnClickListener(v -> openVideoPicker(false));
         LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(dp(32), dp(32));
         abLp.rightMargin = dp(8);
         topBar.addView(addTopBtn, abLp);
@@ -326,7 +362,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         // 4. 2D-Scrollable, Pinch-Zoomable TimelineView with Sticky Ruler
         timelineView = new TimelineView(this);
         timelineView.setListener(this);
-        timelineView.setClipInfo(currentVideoPath, currentVideoName, totalDurationSec, !currentVideoPath.isEmpty());
+        timelineView.setClips(clips, selectedClipId, totalDurationSec);
         timelineArea = timelineView;
         root.addView(timelineView, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(176)
@@ -351,7 +387,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         defaultToolbar.addView(makeToolItem(1, "Audio", null, Theme.fg()));
         defaultToolbar.addView(makeToolItem(2, "Text", v -> showAddTextSheet(true), Theme.fg()));
         defaultToolbar.addView(makeToolItem(3, "Stickers", null, Theme.fg()));
-        defaultToolbar.addView(makeToolItem(4, "Clips", v -> openVideoPicker(), Theme.fg()));
+        defaultToolbar.addView(makeToolItem(4, "Clips", v -> openVideoPicker(false), Theme.fg()));
+        defaultToolbar.addView(makeToolItem(6, "Overlay", v -> openVideoPicker(true), Theme.fg()));
         defaultToolbar.addView(makeToolItem(5, "Effects", null, Theme.fg()));
         defaultToolbar.addView(makeToolItem(6, "Captions", null, Theme.fg()));
 
@@ -381,20 +418,40 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
         }, Theme.fg()));
         clipToolbar.addView(makeToolItem(4, "Duplicate", v -> {
-            if (clipBadgeView != null) {
+            TimelineClip sel = findSelectedClip();
+            if (sel != null) {
                 pushUndo();
-            clipBadgeView.setText(currentVideoName + " x2");
+                double insertAt = getTrackEndSec(sel.trackIndex);
+                TimelineClip dup = sel.copy("clip-" + (nextClipSeq++), sel.trackIndex, insertAt);
+                clips.add(dup);
+                selectedClipId = dup.id;
+                refreshTimelineAndRender();
+            }
+        }, Theme.fg()));
+        clipToolbar.addView(makeToolItem(6, "Stack", v -> {
+            TimelineClip sel = findSelectedClip();
+            if (sel != null) {
+                pushUndo();
+                int newTrack = nextOverlayTrackIndex();
+                TimelineClip stacked = sel.copy("clip-" + (nextClipSeq++), newTrack, sel.startSec);
+                clips.add(stacked);
+                selectedClipId = stacked.id;
+                refreshTimelineAndRender();
             }
         }, Theme.fg()));
         clipToolbar.addView(makeToolItem(5, "Delete", v -> {
-            pushUndo();
-            currentVideoPath = "";
-            currentVideoName = "Empty";
-            if (clipBadgeView != null) {
-                clipBadgeView.setText("No clip");
+            if (!selectedClipId.isEmpty()) {
+                pushUndo();
+                for (int i = clips.size() - 1; i >= 0; i--) {
+                    if (clips.get(i).id.equals(selectedClipId)) {
+                        clips.remove(i);
+                        break;
+                    }
+                }
+                selectedClipId = "";
+                setClipSelected(false);
+                refreshTimelineAndRender();
             }
-            setClipSelected(false);
-            renderCurrentFrame();
         }, "#EF4444"));
 
         toolbarHost.addView(defaultToolbar);
@@ -656,12 +713,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
 
     private void setClipSelected(boolean selected) {
         clipSelected = selected;
+        if (!selected) {
+            selectedClipId = "";
+        }
         defaultToolbar.setVisibility(selected ? View.GONE : View.VISIBLE);
         clipToolbar.setVisibility(selected ? View.VISIBLE : View.GONE);
-        if (timelineView != null) { timelineView.setClipSelected(selected); }
-        if (videoClipPill != null) {
-            videoClipPill.setBackground(roundedRect("#28477F", selected ? "#FFFFFF" : "#33559E", 6));
-        }
+        if (timelineView != null) { timelineView.setClipSelected(selectedClipId); }
     }
 
     private LinearLayout makeToolItem(int iconKind, String label, View.OnClickListener onClick, String colorHex) {
@@ -699,8 +756,15 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         currentFrame = Math.min(Math.max(0, totalFrames - 1), (int) Math.round(timeSec * FPS));
         renderCurrentFrame();
     }
-    @Override public void onClipClicked() { setClipSelected(!clipSelected); }
-    @Override public void onAddClipClicked() { openVideoPicker(); }
+    @Override public void onClipClicked(String clipId) {
+        if (clipId != null && clipId.equals(selectedClipId) && clipSelected) {
+            setClipSelected(false);
+        } else {
+            selectedClipId = clipId != null ? clipId : "";
+            setClipSelected(!selectedClipId.isEmpty());
+        }
+    }
+    @Override public void onAddClipClicked() { openVideoPicker(false); }
     @Override public void onAddTextClicked() { showAddTextSheet(true); }
     @Override public void onMuteToggled(boolean muted) { pushUndo(); isMuted = muted; }
 
@@ -757,26 +821,35 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     }
 
     private String snapshotState() {
-        return currentVideoPath + "|" + currentVideoName + "|" + playbackSpeed + "|" + isMuted + "|" + activeTextContent;
+        StringBuilder sb = new StringBuilder();
+        sb.append(playbackSpeed).append("|").append(isMuted).append("|").append(activeTextContent).append("|").append(selectedClipId);
+        for (TimelineClip c : clips) {
+            sb.append("\n").append(c.serialize());
+        }
+        return sb.toString();
     }
 
     private void restoreSnapshot(String snap) {
-        String[] p = snap.split("\\|", -1);
-        if (p.length >= 5) {
-            currentVideoPath = p[0];
-            currentVideoName = p[1];
-            playbackSpeed = Float.parseFloat(p[2]);
-            isMuted = Boolean.parseBoolean(p[3]);
-            activeTextContent = p[4];
-            if (clipBadgeView != null) {
-                clipBadgeView.setText(currentVideoName.isEmpty() ? "" : currentVideoName);
-                clipBadgeView.setVisibility(currentVideoPath.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-            }
-            if (textTrackPill != null) {
-                textTrackPill.setText(activeTextContent.isEmpty() ? "  + Add text" : activeTextContent);
-            }
-            renderCurrentFrame();
+        if (snap == null || snap.isEmpty()) return;
+        String[] lines = snap.split("\n", -1);
+        String[] header = lines[0].split("\\|", -1);
+        if (header.length >= 4) {
+            playbackSpeed = Float.parseFloat(header[0]);
+            isMuted = Boolean.parseBoolean(header[1]);
+            activeTextContent = header[2];
+            selectedClipId = header[3];
         }
+        clips.clear();
+        for (int i = 1; i < lines.length; i++) {
+            TimelineClip c = TimelineClip.deserialize(lines[i]);
+            if (c != null) {
+                clips.add(c);
+            }
+        }
+        clipSelected = !selectedClipId.isEmpty();
+        defaultToolbar.setVisibility(clipSelected ? View.GONE : View.VISIBLE);
+        clipToolbar.setVisibility(clipSelected ? View.VISIBLE : View.GONE);
+        refreshTimelineAndRender();
     }
 
     private void pushUndo() {
@@ -822,8 +895,12 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (isPlaying) {
             pausePlayback();
         } else {
-            if (currentVideoPath == null || currentVideoPath.isEmpty()) {
+            if (clips.isEmpty()) {
                 return;
+            }
+            if (currentFrame >= Math.max(0, totalFrames - 1)) {
+                currentFrame = 0;
+                updatePlayheadPosition();
             }
             isPlaying = true;
             playPauseBtn.setImageDrawable(Theme.transportIcon(this, Theme.fg(), 2));
@@ -832,27 +909,53 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
     }
 
     private void startHardwarePlayback() {
+        double t = (double) currentFrame / (double) FPS;
+        List<TimelineClip> active = getActiveClipsAtTime(t);
+        if (active.size() != 1 || active.get(0).isImage) {
+            if (mediaPlayer != null) {
+                try {
+                    mediaPlayer.release();
+                } catch (Exception ignored) {
+                }
+                mediaPlayer = null;
+            }
+            activeMediaPlayerClipId = "";
+            if (playbackSurfaceView != null) {
+                playbackSurfaceView.setVisibility(View.GONE);
+            }
+            renderCurrentFrame();
+            mainHandler.removeCallbacks(this);
+            mainHandler.postDelayed(this, Math.max(16L, Math.round(33.0 / playbackSpeed)));
+            return;
+        }
+        TimelineClip clip = active.get(0);
         try {
             if (mediaPlayer != null) {
                 mediaPlayer.release();
                 mediaPlayer = null;
             }
             mediaPlayer = new MediaPlayer();
-            mediaPlayer.setDataSource(currentVideoPath);
+            mediaPlayer.setDataSource(clip.path);
             mediaPlayer.setLooping(false);
             mediaPlayer.setOnCompletionListener(this);
+            activeMediaPlayerClipId = clip.id;
+            activeMediaPlayerClipStartSec = clip.startSec;
+            activeMediaPlayerClipEndSec = clip.startSec + clip.durationSec;
+            activeMediaPlayerTrimStartSec = clip.trimStartSec;
             playbackSurfaceView.setLayoutParams(surfaceView.getLayoutParams());
             playbackSurfaceView.setVisibility(View.VISIBLE);
             if (playbackSurfaceReady) {
                 mediaPlayer.setDisplay(playbackSurfaceView.getHolder());
             }
             mediaPlayer.prepare();
-            int seekMs = (int) Math.round(((double) currentFrame / (double) FPS) * 1000.0);
+            int seekMs = (int) Math.round(Math.max(0.0, (t - clip.startSec) + clip.trimStartSec) * 1000.0);
             mediaPlayer.seekTo(seekMs);
             mediaPlayer.start();
+            mainHandler.removeCallbacks(this);
             mainHandler.post(this);
         } catch (Exception e) {
             playbackSurfaceView.setVisibility(View.GONE);
+            mainHandler.removeCallbacks(this);
             mainHandler.post(this);
         }
     }
@@ -879,36 +982,57 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         renderCurrentFrame();
     }
 
-    private void openVideoPicker() {
+    private void openVideoPicker(boolean asOverlay) {
         pausePlayback();
+        pendingImportAsOverlay = asOverlay;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("video/*");
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*"});
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(intent, PICK_VIDEO_REQ);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_VIDEO_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            String displayName = queryDisplayName(uri, "video_clip.mp4");
-            String copied = copyUriToFiles(uri, displayName);
-            if (!copied.isEmpty()) {
-                pushUndo();
-                currentVideoPath = copied;
-                currentVideoName = displayName;
-                updateVideoMetadata(currentVideoPath);
-                if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
-                    fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
+        if (requestCode == PICK_VIDEO_REQ && resultCode == RESULT_OK && data != null) {
+            List<Uri> uris = new ArrayList<>();
+            ClipData clipData = data.getClipData();
+            if (clipData != null && clipData.getItemCount() > 0) {
+                for (int i = 0; i < clipData.getItemCount(); i++) {
+                    Uri u = clipData.getItemAt(i).getUri();
+                    if (u != null) uris.add(u);
                 }
-                if (timelineView != null) {
-                    timelineView.setClipInfo(currentVideoPath, currentVideoName, totalDurationSec, true);
-                }
-                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+            if (uris.isEmpty()) return;
+
+            pushUndo();
+            double playheadSec = (double) currentFrame / (double) FPS;
+            boolean wasEmpty = clips.isEmpty();
+            for (Uri uri : uris) {
+                String displayName = queryDisplayName(uri, "media_clip.mp4");
+                String uniqueName = System.currentTimeMillis() + "_" + displayName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                String copied = copyUriToFiles(uri, uniqueName);
+                if (copied.isEmpty()) continue;
+
+                int targetTrack = pendingImportAsOverlay ? nextOverlayTrackIndex() : 0;
+                double startAt = pendingImportAsOverlay ? playheadSec : getTrackEndSec(0);
+                TimelineClip clip = probeMediaClip(copied, displayName, targetTrack, startAt);
+                clips.add(clip);
+                selectedClipId = clip.id;
+            }
+            if (wasEmpty && !clips.isEmpty()) {
                 currentFrame = 0;
-                updatePlayheadPosition();
-                renderCurrentFrame();
+            }
+            refreshTimelineAndRender();
+            if (previewContainer.getWidth() > 0 && previewContainer.getHeight() > 0) {
+                fitSurfaceToAspect(previewContainer.getWidth(), previewContainer.getHeight(), videoAspect);
+            }
+            if (!currentVideoPath.isEmpty()) {
+                saveRecentProject(currentVideoName, formatDuration(totalDurationSec), selectedAspect, currentVideoPath);
             }
         }
     }
@@ -989,7 +1113,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             return;
         }
         final long ticks = Math.round(sec * 1_000_000.0);
-        final String sceneJson = buildSceneJson(currentVideoPath, frame, ticks);
+        final String sceneJson = buildSceneJson(frame, ticks);
         renderExecutor.execute(() -> {
             try {
                 engine.loadScene(sceneJson);
@@ -1000,17 +1124,46 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         });
     }
 
-    private String buildSceneJson(String videoPath, int frameIndex, long ticks) {
-        String escaped = videoPath.replace("\\", "\\\\").replace("\"", "\\\"");
-        String videoLayers = escaped.isEmpty() ? "[]" : "[{"
-            + "\"layerId\":\"clip-1\","
-            + "\"assetId\":\"active-clip\","
-            + "\"videoPath\":\"" + escaped + "\","
-            + "\"sourceTime\":{\"frameIndex\":" + frameIndex + ",\"ticks\":" + ticks + ",\"timescale\":1000000},"
-            + "\"x\":0.0,\"y\":0.0,\"width\":" + canvasW + ".0,\"height\":" + canvasH + ".0,"
-            + "\"rotation\":" + videoRotationDeg + ".0,"
-            + "\"opacity\":1.0,\"zIndex\":0,\"blendMode\":\"normal\""
-            + "}]";
+    private String buildSceneJson(int frameIndex, long ticks) {
+        double t = (double) frameIndex / (double) FPS;
+        List<TimelineClip> active = getActiveClipsAtTime(t);
+        StringBuilder layersJson = new StringBuilder("[");
+        for (int i = 0; i < active.size(); i++) {
+            TimelineClip c = active.get(i);
+            String escaped = c.path.replace("\\", "\\\\").replace("\"", "\\\"");
+            double localSec = c.isImage ? 0.0 : Math.max(0.0, (t - c.startSec) + c.trimStartSec);
+            long clipTicks = Math.round(localSec * 1_000_000.0);
+            int clipFrame = (int) Math.round(localSec * FPS);
+
+            float boxW = canvasW * c.scale;
+            float boxH = canvasH * c.scale;
+            float mediaAspect = (c.mediaWidth > 0 && c.mediaHeight > 0)
+                ? ((float) c.mediaWidth / (float) c.mediaHeight)
+                : ((float) canvasW / (float) canvasH);
+            float drawW;
+            float drawH;
+            if ((boxW / boxH) > mediaAspect) {
+                drawH = boxH;
+                drawW = boxH * mediaAspect;
+            } else {
+                drawW = boxW;
+                drawH = boxW / mediaAspect;
+            }
+            float drawX = canvasW * (0.5f + c.offsetX) - drawW * 0.5f;
+            float drawY = canvasH * (0.5f + c.offsetY) - drawH * 0.5f;
+
+            if (i > 0) layersJson.append(",");
+            layersJson.append("{")
+                .append("\"layerId\":\"").append(c.id).append("\",")
+                .append("\"assetId\":\"").append(c.id).append("\",")
+                .append("\"videoPath\":\"").append(escaped).append("\",")
+                .append("\"sourceTime\":{\"frameIndex\":").append(clipFrame).append(",\"ticks\":").append(clipTicks).append(",\"timescale\":1000000},")
+                .append("\"x\":").append(drawX).append(",\"y\":").append(drawY).append(",\"width\":").append(drawW).append(",\"height\":").append(drawH).append(",")
+                .append("\"rotation\":").append(c.rotationDeg).append(".0,")
+                .append("\"opacity\":").append(c.opacity).append(",\"zIndex\":").append(c.trackIndex).append(",\"blendMode\":\"normal\"")
+                .append("}");
+        }
+        layersJson.append("]");
         return "{"
             + "\"contractVersion\":2,"
             + "\"requestId\":\"ui-" + (generation++) + "\","
@@ -1022,7 +1175,7 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "  \"canvasWidth\":" + canvasW + ","
             + "  \"canvasHeight\":" + canvasH + ","
             + "  \"clearColor\":[0.05,0.06,0.08,1.0],"
-            + "  \"videoLayers\":" + videoLayers
+            + "  \"videoLayers\":" + layersJson.toString()
             + "},"
             + "\"outputWidth\":" + canvasW + ","
             + "\"outputHeight\":" + canvasH + ","
@@ -1037,6 +1190,126 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             + "\"renderGraphVersion\":1,"
             + "\"generation\":" + generation
             + "}";
+    }
+
+    private boolean isImageName(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.US);
+        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+            || lower.endsWith(".webp") || lower.endsWith(".bmp");
+    }
+
+    private TimelineClip probeMediaClip(String path, String displayName, int trackIndex, double startSec) {
+        boolean isImg = isImageName(displayName) || isImageName(path);
+        double dur = 3.0;
+        int w = canvasW;
+        int h = canvasH;
+        int rot = 0;
+        if (isImg) {
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, opts);
+            if (opts.outWidth > 0 && opts.outHeight > 0) {
+                w = opts.outWidth;
+                h = opts.outHeight;
+            }
+        } else {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(path);
+                String wStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+                String hStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                String rStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                String dStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (dStr != null) {
+                    dur = Math.max(0.2, Long.parseLong(dStr) / 1000.0);
+                }
+                w = wStr != null ? Integer.parseInt(wStr) : 1280;
+                h = hStr != null ? Integer.parseInt(hStr) : 720;
+                rot = rStr != null ? Integer.parseInt(rStr) : 0;
+                if (rot == 90 || rot == 270) {
+                    int tmp = w;
+                    w = h;
+                    h = tmp;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try {
+                    retriever.release();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return new TimelineClip("clip-" + (nextClipSeq++), trackIndex, path, displayName, isImg, startSec, dur, rot, w, h);
+    }
+
+    private double getTrackEndSec(int trackIndex) {
+        double end = 0.0;
+        for (TimelineClip c : clips) {
+            if (c.trackIndex == trackIndex) {
+                end = Math.max(end, c.startSec + c.durationSec);
+            }
+        }
+        return end;
+    }
+
+    private int nextOverlayTrackIndex() {
+        int max = 0;
+        for (TimelineClip c : clips) {
+            if (c.trackIndex > max) max = c.trackIndex;
+        }
+        return max + 1;
+    }
+
+    private TimelineClip findSelectedClip() {
+        if (selectedClipId.isEmpty()) return null;
+        for (TimelineClip c : clips) {
+            if (c.id.equals(selectedClipId)) return c;
+        }
+        return null;
+    }
+
+    private List<TimelineClip> getActiveClipsAtTime(double t) {
+        List<TimelineClip> out = new ArrayList<>();
+        for (TimelineClip c : clips) {
+            double end = c.startSec + c.durationSec;
+            if (t >= c.startSec && (t < end || (totalDurationSec > 0.0 && Math.abs(t - totalDurationSec) < 0.04 && Math.abs(end - totalDurationSec) < 0.04))) {
+                out.add(c);
+            }
+        }
+        Collections.sort(out, (a, b) -> Integer.compare(a.trackIndex, b.trackIndex));
+        return out;
+    }
+
+    private void syncLegacyFromClips() {
+        double maxEnd = 0.0;
+        for (TimelineClip c : clips) {
+            maxEnd = Math.max(maxEnd, c.startSec + c.durationSec);
+        }
+        totalDurationSec = maxEnd;
+        totalFrames = Math.max(1, (int) Math.round(totalDurationSec * FPS));
+        if (clips.isEmpty()) {
+            currentVideoPath = "";
+            currentVideoName = "";
+            videoRotationDeg = 0;
+        } else {
+            TimelineClip first = clips.get(0);
+            currentVideoPath = first.path;
+            currentVideoName = first.name;
+            videoRotationDeg = first.rotationDeg;
+        }
+    }
+
+    private void refreshTimelineAndRender() {
+        syncLegacyFromClips();
+        if (currentFrame >= totalFrames) {
+            currentFrame = Math.max(0, totalFrames - 1);
+        }
+        if (timelineView != null) {
+            timelineView.setClips(clips, selectedClipId, totalDurationSec);
+        }
+        updatePlayheadPosition();
+        renderCurrentFrame();
     }
 
     private void applyAspectPreset(String ratio) {
