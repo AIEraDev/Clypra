@@ -1,4 +1,5 @@
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import { dlog } from "@/lib/devLog";
 
 export type AppLifecycleState = "foreground" | "backgrounded";
 export type LifecycleListener = () => void;
@@ -35,7 +36,15 @@ export class AppLifecycleCoordinator {
 
     this.state = this.evaluateState();
 
-    const handleEvent = () => this.scheduleEvaluation();
+    const handleEvent = (event: Event) => {
+      dlog.info("general", "app.focus_changed", {
+        source: event.type,
+        focused: event.type === "focus",
+        documentHasFocus: document.hasFocus(),
+        visibilityState: document.visibilityState,
+      });
+      this.scheduleEvaluation();
+    };
 
     document.addEventListener("visibilitychange", handleEvent);
     window.addEventListener("focus", handleEvent);
@@ -48,6 +57,12 @@ export class AppLifecycleCoordinator {
           const win = getCurrentWindow();
           return win.onFocusChanged(({ payload: focused }) => {
             if (this.disposed) return;
+            dlog.info("general", "app.focus_changed", {
+              source: "tauri-window",
+              focused,
+              documentHasFocus: document.hasFocus(),
+              visibilityState: document.visibilityState,
+            });
             this.scheduleEvaluation(focused ? "foreground" : undefined);
           });
         })

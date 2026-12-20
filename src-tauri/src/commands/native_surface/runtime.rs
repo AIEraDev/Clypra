@@ -159,12 +159,29 @@ impl NativeSurfaceRuntime {
         // a failed show indicates a window lifecycle problem that configure_surface should
         // resolve on the next session.
         let sw = surface_window.clone();
+        let parent_window = self.parent_window.clone();
 
         #[cfg(target_os = "macos")]
-        let parent_clone = self.parent_window.clone();
+        let parent_clone = parent_window.clone();
 
         surface_window
             .run_on_main_thread(move || {
+                let parent_focused_before = parent_window
+                    .as_ref()
+                    .and_then(|window| window.is_focused().ok());
+                let surface_focused_before = sw.is_focused().ok();
+                crate::diagnostics::dev_log::push_json(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "native_surface.show_started",
+                    serde_json::json!({
+                        "parentFocused": parent_focused_before,
+                        "surfaceFocused": surface_focused_before,
+                        "surfaceVisible": sw.is_visible().ok(),
+                    }),
+                );
+
+                let mut show_ok = false;
                 // Re-assert child-window stacking on every show to survive macOS
                 // Spaces / full-screen transitions that can unparent the child.
                 #[cfg(target_os = "macos")]
@@ -189,6 +206,7 @@ impl NativeSurfaceRuntime {
                 if let Err(e) = sw.show() {
                     log::warn!("[NativeSurface] show_surface: window.show() failed: {e}");
                 } else {
+                    show_ok = true;
                     // On Windows, ensure the surface is at the top of its z-order tier
                     // after being revealed, in case DWM has reordered windows.
                     #[cfg(target_os = "windows")]
@@ -222,6 +240,20 @@ impl NativeSurfaceRuntime {
                         }
                     }
                 }
+
+                crate::diagnostics::dev_log::push_json(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "native_surface.show_completed",
+                    serde_json::json!({
+                        "ok": show_ok,
+                        "parentFocused": parent_window
+                            .as_ref()
+                            .and_then(|window| window.is_focused().ok()),
+                        "surfaceFocused": sw.is_focused().ok(),
+                        "surfaceVisible": sw.is_visible().ok(),
+                    }),
+                );
             })
             .map_err(|error| format!("Unable to dispatch show_surface to main thread: {error}"))?;
 
