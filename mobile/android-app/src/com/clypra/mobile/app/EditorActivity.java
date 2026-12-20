@@ -45,7 +45,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher, TimelineView.Listener {
+public class EditorActivity extends Activity implements SurfaceHolder.Callback, Runnable, TextWatcher, TimelineView.Listener, MediaPlayer.OnCompletionListener {
     private static final int PICK_VIDEO_REQ = 1001;
     private static final int FPS = 30;
     private int totalFrames = 150; private double totalDurationSec = 0.0;
@@ -125,10 +125,31 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
         if (!isPlaying) {
             return;
         }
-        currentFrame = (currentFrame + 1) % Math.max(1, totalFrames);
+        if (mediaPlayer != null && mediaPlayer.isPlaying()) {
+            currentFrame = Math.min(Math.max(0, totalFrames - 1),
+                (int) Math.round((mediaPlayer.getCurrentPosition() / 1000.0) * FPS));
+            updatePlayheadPosition();
+            updateTimecodeText((double) currentFrame / (double) FPS);
+            mainHandler.postDelayed(this, 33L);
+            return;
+        }
+        if (currentFrame + 1 >= Math.max(1, totalFrames)) {
+            currentFrame = Math.max(0, totalFrames - 1);
+            updatePlayheadPosition();
+            pausePlayback();
+            return;
+        }
+        currentFrame = currentFrame + 1;
         updatePlayheadPosition();
         renderCurrentFrame();
         mainHandler.postDelayed(this, Math.max(16L, Math.round(33.0 / playbackSpeed)));
+    }
+
+    @Override
+    public void onCompletion(MediaPlayer mp) {
+        currentFrame = Math.max(0, totalFrames - 1);
+        updatePlayheadPosition();
+        pausePlayback();
     }
 
     @Override
@@ -818,7 +839,8 @@ public class EditorActivity extends Activity implements SurfaceHolder.Callback, 
             }
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setDataSource(currentVideoPath);
-            mediaPlayer.setLooping(true);
+            mediaPlayer.setLooping(false);
+            mediaPlayer.setOnCompletionListener(this);
             playbackSurfaceView.setLayoutParams(surfaceView.getLayoutParams());
             playbackSurfaceView.setVisibility(View.VISIBLE);
             if (playbackSurfaceReady) {
