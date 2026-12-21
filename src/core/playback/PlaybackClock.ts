@@ -428,6 +428,16 @@ export class PlaybackClock {
       : this._speed;
     const clampedTime = Math.max(0, Math.min(time, this._duration));
     const backwardTolerance = Math.max(0.05, 1 / this._frameRate);
+    // Observation-only telemetry contract: `pollRttMs` never alters `currentTime`,
+    // but widens the backward-resync tolerance by half-RTT (bounded to 250ms) so
+    // transient Windows WebView2 IPC poll delays do not trigger false resyncs.
+    const rttToleranceSec =
+      this._state === "playing" &&
+      typeof pollRttMs === "number" &&
+      Number.isFinite(pollRttMs) &&
+      pollRttMs > 0
+        ? (Math.min(pollRttMs, 500) / 2000) * validSpeed
+        : 0;
 
     // CLY-PERF-001: While an explicit seek is in flight, the hardware audio engine
     // has not yet settled at the seek target. Any incoming poll whose position is
@@ -473,7 +483,7 @@ export class PlaybackClock {
     if (
       this._state === "playing" &&
       !this._isSeeking &&
-      backwardDivergence > backwardTolerance
+      backwardDivergence > backwardTolerance + rttToleranceSec
     ) {
       this._consecutiveBackwardPollCount += 1;
       // CLY-PERF-001: If the hardware audio engine persistently reports a backward

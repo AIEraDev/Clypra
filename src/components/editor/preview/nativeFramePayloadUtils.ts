@@ -55,6 +55,30 @@ export function isUnchangedFramePayload(
 }
 
 /**
+ * Returns `true` when `buffer` is a compact `JPG1` interactive frame payload
+ * returned by Rust for non-Full quality scrub/drag requests.
+ *
+ * Wire format (little-endian):
+ *   bytes 0–3  : magic 0x4A 0x50 0x47 0x31 ("JPG1")
+ *   bytes 4–7  : width as LE u32
+ *   bytes 8–11 : height as LE u32
+ *   bytes 12.. : baseline JPEG image bytes
+ */
+export function isJpg1FramePayload(
+  buffer: ArrayBuffer | null | undefined,
+): boolean {
+  if (!buffer || typeof buffer.byteLength !== "number" || buffer.byteLength <= 12)
+    return false;
+  const view = new Uint8Array(buffer, 0, 4);
+  return (
+    view[0] === 0x4a &&
+    view[1] === 0x50 &&
+    view[2] === 0x47 &&
+    view[3] === 0x31
+  );
+}
+
+/**
  * Validate the native frame transport without inspecting pixel content.
  */
 export function isRenderableNativePreviewFrame(
@@ -66,6 +90,7 @@ export function isRenderableNativePreviewFrame(
   // Accept the lightweight UNCH sentinel (12 bytes) — the frontend retains the
   // existing canvas content for that case, so no RGBA bytes are needed.
   if (isUnchangedFramePayload(rgba)) return true;
+  if (isJpg1FramePayload(rgba)) return width > 0 && height > 0;
   return width > 0 && height > 0 && rgba.byteLength === width * height * 4;
 }
 

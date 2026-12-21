@@ -41,13 +41,32 @@ function getReusableCanvasImageData(
 
 export function drawNativeFrameToCanvas(
   canvas: HTMLCanvasElement,
-  frame: { rgba: ArrayBuffer; width: number; height: number },
+  frame: {
+    rgba: ArrayBuffer;
+    width: number;
+    height: number;
+    bitmap?: ImageBitmap;
+  },
 ): boolean {
-  if (
-    frame.width <= 0 ||
-    frame.height <= 0 ||
-    frame.rgba.byteLength !== frame.width * frame.height * 4
-  ) {
+  if (frame.width <= 0 || frame.height <= 0) {
+    return false;
+  }
+
+  // Fast GPU-composited path for pre-decoded ImageBitmap payloads (e.g. JPG1 scrub/drag frames).
+  // A closed ImageBitmap reports width === 0 / height === 0 per HTML spec, so guard against it.
+  if (frame.bitmap) {
+    if (frame.bitmap.width <= 0 || frame.bitmap.height <= 0) {
+      return false;
+    }
+    if (canvas.width !== frame.width) canvas.width = frame.width;
+    if (canvas.height !== frame.height) canvas.height = frame.height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) return false;
+    context.drawImage(frame.bitmap, 0, 0, frame.width, frame.height);
+    return true;
+  }
+
+  if (frame.rgba.byteLength !== frame.width * frame.height * 4) {
     return false;
   }
 

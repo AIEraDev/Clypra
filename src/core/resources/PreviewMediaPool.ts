@@ -62,6 +62,13 @@ export interface PreviewSyncState {
 export interface PreviewMediaPoolOptions {
   /** Enable the legacy HTML audio path. Native Tauri preview disables it. */
   audioEnabled?: boolean;
+  /**
+   * Enable legacy hidden HTML `<video>` elements. Native Tauri desktop preview
+   * decodes video in Rust/FFmpeg/wgpu and disables this so WebKit/WebView2
+   * does not waste file handles or log decode errors on MKV/HEVC files
+   * (clips with active bodyEffect still opt in when needed).
+   */
+  videoEnabled?: boolean;
 }
 
 interface ManagedVideo {
@@ -301,6 +308,7 @@ export class PreviewMediaPool {
   private _projectId: string | null = null;
   private _sessionId: string | null = null;
   private readonly audioEnabled: boolean;
+  private readonly videoEnabled: boolean;
 
   // ─── BOUNDARY COMPONENTS ─────────────────────────────────────────────────
   private scheduler: PreviewPlaybackScheduler;
@@ -314,6 +322,7 @@ export class PreviewMediaPool {
     this._projectId = projectId ?? null;
     this._sessionId = sessionId ?? null;
     this.audioEnabled = options.audioEnabled ?? true;
+    this.videoEnabled = options.videoEnabled ?? true;
 
     // Initialize boundary components
     this.scheduler = new PreviewPlaybackScheduler();
@@ -534,6 +543,9 @@ export class PreviewMediaPool {
         clipId,
         { cacheKey, clip, asset, isActive },
       ] of desiredVideoBindings) {
+        if (!this.videoEnabled && !(clip as { bodyEffect?: unknown }).bodyEffect) {
+          continue;
+        }
         newActiveBindings.set(clipId, cacheKey);
 
         // Get or create cached element
@@ -919,6 +931,7 @@ export class PreviewMediaPool {
     sourcePath: string,
     trimIn: number,
   ): void {
+    if (!this.videoEnabled) return;
     const managed = this.createVideo(cacheKey, clipId, mediaId, sourcePath);
 
     const element = managed.element;

@@ -7,6 +7,7 @@ import {
   getNativePreviewBlockers,
   getNativePreviewReadinessBlockers,
   getNativeFrameRequestKey,
+  isJpg1FramePayload,
   isRenderableNativePreviewFrame,
   isUnchangedFramePayload,
 } from "../nativeVideoPreview";
@@ -1406,6 +1407,24 @@ describe("buildNativeFrameRequest", () => {
 
       expect(isUnchangedFramePayload(buffer)).toBe(false);
       expect(isRenderableNativePreviewFrame(buffer, 1920, 1080)).toBe(false);
+    });
+
+    it("accepts compact JPG1 interactive scrub payloads and rejects truncated ones", () => {
+      const valid = new ArrayBuffer(24);
+      const view = new Uint8Array(valid);
+      view[0] = 0x4a; // 'J'
+      view[1] = 0x50; // 'P'
+      view[2] = 0x47; // 'G'
+      view[3] = 0x31; // '1'
+      expect(isJpg1FramePayload(valid)).toBe(true);
+      expect(isRenderableNativePreviewFrame(valid, 960, 540)).toBe(true);
+      expect(isRenderableNativePreviewFrame(valid, 0, 540)).toBe(false);
+
+      // Header-only (12 bytes, no JPEG body) must be rejected
+      const headerOnly = new ArrayBuffer(12);
+      new Uint8Array(headerOnly).set([0x4a, 0x50, 0x47, 0x31]);
+      expect(isJpg1FramePayload(headerOnly)).toBe(false);
+      expect(isRenderableNativePreviewFrame(headerOnly, 960, 540)).toBe(false);
     });
   });
 

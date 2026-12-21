@@ -174,6 +174,7 @@ import {
   getNativePreviewReadinessBlockers,
   getNativeFrameRequestKey,
   isRenderableNativePreviewFrame,
+  isJpg1FramePayload,
   isUnchangedFramePayload,
   isExpectedStaleNativePreviewError,
 } from "./nativeVideoPreview";
@@ -1370,6 +1371,24 @@ export const NativeProgramPreview: React.FC = () => {
           throw new Error(
             "Native preview returned UNCH but no frame has been displayed yet",
           );
+        }
+
+        if (isJpg1FramePayload(rgba)) {
+          if (typeof createImageBitmap !== "function") {
+            throw new Error(
+              "Native preview returned JPG1 payload but createImageBitmap is unavailable",
+            );
+          }
+          const jpegBytes = new Uint8Array(rgba, 12);
+          const bitmap = await createImageBitmap(
+            new Blob([jpegBytes], { type: "image/jpeg" }),
+          );
+          return {
+            rgba,
+            bitmap,
+            width: request.outputWidth,
+            height: request.outputHeight,
+          };
         }
 
         return {

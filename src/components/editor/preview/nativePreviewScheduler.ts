@@ -4,6 +4,8 @@ export interface NativePreviewFrame {
   rgba: ArrayBuffer;
   width: number;
   height: number;
+  /** Optional pre-decoded GPU bitmap (e.g. from compact JPG1 scrub payloads). */
+  bitmap?: ImageBitmap;
 }
 
 export interface NativePreviewRequestSource {
@@ -71,6 +73,7 @@ export class NativePreviewFrameScheduler {
       rgba: entry.rgba,
       width: entry.width,
       height: entry.height,
+      bitmap: entry.bitmap,
     };
   }
 
@@ -159,6 +162,9 @@ export class NativePreviewFrameScheduler {
   }
 
   clear(): void {
+    for (const entry of this.cache.values()) {
+      entry.bitmap?.close();
+    }
     this.cache.clear();
     this.replacePending(null);
   }
@@ -222,6 +228,10 @@ export class NativePreviewFrameScheduler {
   }
 
   private store(source: NativePreviewRequestSource, frame: NativePreviewFrame): void {
+    const existing = this.cache.get(source.requestKey);
+    if (existing?.bitmap && existing.bitmap !== frame.bitmap) {
+      existing.bitmap.close();
+    }
     this.cache.set(source.requestKey, {
       ...frame,
       requestKey: source.requestKey,
@@ -233,6 +243,7 @@ export class NativePreviewFrameScheduler {
       const leastRecentlyUsed = [...this.cache.values()].reduce((oldest, entry) =>
         entry.lastUsed < oldest.lastUsed ? entry : oldest,
       );
+      leastRecentlyUsed.bitmap?.close();
       this.cache.delete(leastRecentlyUsed.requestKey);
     }
   }

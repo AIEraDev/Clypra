@@ -475,13 +475,16 @@ export class ProjectSession {
       // Default to program context
       this._transportAuthority.setActiveContext("program");
 
-      // Keep the hidden video pool for native frame extraction, but never let
-      // it create a second audible HTML-media path in Tauri.
+      // On Tauri desktop, Rust/FFmpeg/wgpu owns video decode and CPAL owns
+      // audio. Disable legacy HTML audio and hidden HTML <video> elements
+      // (body-effect clips still opt in when needed) to avoid WebView MKV
+      // decode errors and file-handle contention during cold open.
       this._previewMediaPool = new PreviewMediaPool(
         this.projectId,
         this.sessionId,
         {
           audioEnabled: !isTauriRuntime(),
+          videoEnabled: !isTauriRuntime(),
         },
       );
 
@@ -1432,20 +1435,54 @@ export class ProjectSession {
 
   private _deferredNativeRasterStartIndex: number | null = null;
 
+  private _runAfterFirstFrameOrIdle(
+    setTimer: (id: ReturnType<typeof setTimeout> | null) => void,
+    task: () => void,
+    idleDelayMs: number = 300,
+    maxWaitMs: number = 4000,
+  ): void {
+    const startedAt = performance.now();
+    const poll = () => {
+      setTimer(null);
+      if (this._state !== "active") return;
+      const firstFramePainted =
+        typeof window === "undefined" ||
+        Boolean((window as any).__clypraFirstFramePainted);
+      const timedOut = performance.now() - startedAt >= maxWaitMs;
+      if (firstFramePainted || timedOut) {
+        setTimer(
+          setTimeout(() => {
+            setTimer(null);
+            if (this._state !== "active") return;
+            task();
+          }, idleDelayMs),
+        );
+        return;
+      }
+      setTimer(setTimeout(poll, 150));
+    };
+    setTimer(setTimeout(poll, 250));
+  }
+
   private _scheduleDeferredProjectFontPrewarm(): void {
     if (this._fontIdlePrewarmTimer !== null) return;
-    this._fontIdlePrewarmTimer = setTimeout(() => {
-      this._fontIdlePrewarmTimer = null;
-      if (this._state !== "active") return;
-      void this._measureInitializationStage("fonts", () =>
-        this._prewarmProjectFonts(),
-      ).catch((error) => {
-        console.warn("[ProjectSession] Deferred font prewarm failed", {
-          projectId: this.projectId,
-          error: error instanceof Error ? error.message : String(error),
+    this._runAfterFirstFrameOrIdle(
+      (id) => {
+        this._fontIdlePrewarmTimer = id;
+      },
+      () => {
+        void this._measureInitializationStage("fonts", () =>
+          this._prewarmProjectFonts(),
+        ).catch((error) => {
+          console.warn("[ProjectSession] Deferred font prewarm failed", {
+            projectId: this.projectId,
+            error: error instanceof Error ? error.message : String(error),
+          });
         });
-      });
-    }, 250);
+      },
+      300,
+      4000,
+    );
   }
 
   private _scheduleDeferredNativeRasterPrewarm(startIndex: number): void {
@@ -1457,21 +1494,26 @@ export class ProjectSession {
     if (startIndex === null || this._nativeRasterIdlePrewarmTimer !== null) {
       return;
     }
-    this._nativeRasterIdlePrewarmTimer = setTimeout(() => {
-      this._nativeRasterIdlePrewarmTimer = null;
-      if (this._state !== "active") return;
-      void this._measureInitializationStage("native-raster-deferred", () =>
-        this._prewarmNativeRasterAssets({
-          startIndex,
-          yieldBetweenBoundaries: true,
-        }),
-      ).catch((error) => {
-        console.warn("[ProjectSession] Deferred native raster prewarm failed", {
-          projectId: this.projectId,
-          error: error instanceof Error ? error.message : String(error),
+    this._runAfterFirstFrameOrIdle(
+      (id) => {
+        this._nativeRasterIdlePrewarmTimer = id;
+      },
+      () => {
+        void this._measureInitializationStage("native-raster-deferred", () =>
+          this._prewarmNativeRasterAssets({
+            startIndex,
+            yieldBetweenBoundaries: true,
+          }),
+        ).catch((error) => {
+          console.warn("[ProjectSession] Deferred native raster prewarm failed", {
+            projectId: this.projectId,
+            error: error instanceof Error ? error.message : String(error),
+          });
         });
-      });
-    }, 250);
+      },
+      350,
+      4000,
+    );
   }
 
   /**

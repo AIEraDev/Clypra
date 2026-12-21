@@ -1368,3 +1368,37 @@ fn test_cull_occluded_video_layers_preserves_lower_when_top_is_transparent_pip_o
     assert_eq!(super::cull_occluded_video_layers(&mut req_webm), 0);
     assert_eq!(req_webm.layers.len(), 2);
 }
+
+#[test]
+fn encode_interactive_jpg1_payload_compresses_rgba_with_header_and_validates_bounds() {
+    let width = 320u32;
+    let height = 180u32;
+    let mut rgba = vec![0u8; (width * height * 4) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let idx = ((y * width + x) * 4) as usize;
+            rgba[idx] = (x % 256) as u8;
+            rgba[idx + 1] = (y % 256) as u8;
+            rgba[idx + 2] = 128;
+            rgba[idx + 3] = 255;
+        }
+    }
+
+    let encoded = super::encode_interactive_jpg1_payload(&rgba, width, height)
+        .expect("320x180 RGBA frame must compress into smaller JPG1 payload");
+    assert_eq!(&encoded[0..4], b"JPG1");
+    assert_eq!(u32::from_le_bytes(encoded[4..8].try_into().unwrap()), width);
+    assert_eq!(u32::from_le_bytes(encoded[8..12].try_into().unwrap()), height);
+    // JPEG SOI marker (0xFF 0xD8) immediately follows the 12-byte header.
+    assert_eq!(&encoded[12..14], &[0xFF, 0xD8]);
+    assert!(
+        encoded.len() < rgba.len() / 10,
+        "expected >10x compression on gradient frame, got {} vs {} bytes",
+        encoded.len(),
+        rgba.len()
+    );
+
+    // Mismatched buffer size must return None.
+    assert!(super::encode_interactive_jpg1_payload(&rgba[..100], width, height).is_none());
+    assert!(super::encode_interactive_jpg1_payload(&[], 0, 0).is_none());
+}

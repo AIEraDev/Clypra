@@ -6598,7 +6598,17 @@ pub async fn render_native_frame(
                 lookahead_clamp_reason: None,
             });
             record_successful_readback_metrics(&app, &request);
-            return Ok(tauri::ipc::Response::new(packet.data));
+            let wire_payload = if should_encode_interactive_jpg1(&request) {
+                encode_interactive_jpg1_payload(
+                    &packet.data,
+                    request.output_width,
+                    request.output_height,
+                )
+                .unwrap_or(packet.data)
+            } else {
+                packet.data
+            };
+            return Ok(tauri::ipc::Response::new(wire_payload));
         }
     }
     }
@@ -6786,7 +6796,63 @@ pub async fn render_native_frame(
     }
 
     record_successful_readback_metrics(&app, &request);
-    Ok(tauri::ipc::Response::new(rgba))
+    let wire_payload = if should_encode_interactive_jpg1(&request) {
+        encode_interactive_jpg1_payload(&rgba, request.output_width, request.output_height)
+            .unwrap_or(rgba)
+    } else {
+        rgba
+    };
+    Ok(tauri::ipc::Response::new(wire_payload))
+}
+
+/// Returns `true` when an interactive (non-Full quality) readback frame should
+/// be encoded as a compact `JPG1` wire payload (~28–40 KB vs 1.1–12.5 MB raw
+/// RGBA) to eliminate WebView2 IPC transfer and main-thread `putImageData` stalls
+/// during scrubbing and interactive move/resize drags.
+/// Settled `QualityTier::Full` frames always remain 100% lossless raw RGBA.
+#[inline]
+fn should_encode_interactive_jpg1(request: &FrameRequest) -> bool {
+    request.quality != crate::native_core::QualityTier::Full
+}
+
+/// Encodes raw RGBA pixels into the compact `JPG1` wire format:
+///   bytes 0..4  : magic "JPG1" (0x4A 0x50 0x47 0x31)
+///   bytes 4..8  : width as LE u32
+///   bytes 8..12 : height as LE u32
+///   bytes 12..  : baseline JPEG payload (quality 82)
+///
+/// Returns `None` if dimensions do not match or if JPEG output is not smaller
+/// than the raw RGBA buffer (caller falls back to raw RGBA).
+pub(crate) fn encode_interactive_jpg1_payload(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Option<Vec<u8>> {
+    let pixel_count = (width as usize).checked_mul(height as usize)?;
+    if pixel_count == 0 || rgba.len() != pixel_count.checked_mul(4)? {
+        return None;
+    }
+
+    let mut rgb = Vec::with_capacity(pixel_count.saturating_mul(3));
+    for px in rgba.as_chunks::<4>().0 {
+        rgb.extend_from_slice(&px[..3]);
+    }
+
+    let mut out = Vec::with_capacity(12 + (pixel_count / 4).max(1024));
+    out.extend_from_slice(b"JPG1");
+    out.extend_from_slice(&width.to_le_bytes());
+    out.extend_from_slice(&height.to_le_bytes());
+
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);
+    encoder
+        .encode(&rgb, width, height, image::ExtendedColorType::Rgb8)
+        .ok()?;
+
+    if out.len() < rgba.len() {
+        Some(out)
+    } else {
+        None
+    }
 }
 
 /// Read-only diagnostics for the native frame service. This is intentionally

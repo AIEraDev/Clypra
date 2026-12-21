@@ -22,6 +22,7 @@ export {
   getNativeFrameRequestKey,
   isExpectedStaleNativePreviewError,
   isRenderableNativePreviewFrame,
+  isJpg1FramePayload,
   isUnchangedFramePayload,
 } from "./nativeFramePayloadUtils";
 

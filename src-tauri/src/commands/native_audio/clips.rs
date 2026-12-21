@@ -12,6 +12,25 @@ use tauri::{AppHandle, Emitter};
 
 static STREAM_PREFETCH_PUMP_EPOCH: AtomicU64 = AtomicU64::new(0);
 
+/// 3 ms anti-click micro-fade applied automatically at hard clip boundaries
+/// when no explicit fade is configured and the clip is at least 20 ms long.
+/// Prevents audible DC-step pops at clip cuts, trims, and splits without
+/// altering user-facing fade parameters or breaking pure mixer unit-test math.
+pub(crate) const ANTI_CLICK_MICRO_FADE_TICKS: i64 = 3_000;
+const ANTI_CLICK_MIN_CLIP_DURATION_TICKS: i64 = 20_000;
+
+#[inline]
+pub(crate) fn effective_anti_click_fade_ticks(requested_ticks: i64, duration_ticks: i64) -> i64 {
+    let clamped = requested_ticks.max(0);
+    if clamped > 0 {
+        clamped
+    } else if duration_ticks >= ANTI_CLICK_MIN_CLIP_DURATION_TICKS {
+        ANTI_CLICK_MICRO_FADE_TICKS
+    } else {
+        0
+    }
+}
+
 /// Ensures all windowed-stream audio clips active at `position_ticks` have
 /// their current 8-second PCM chunk decoded and resident (with a bounded
 /// 250ms timeout so playback/seeking never deadlocks on a corrupt file), and
@@ -231,8 +250,8 @@ pub async fn load_native_audio_clip(
         duration_ticks,
         gain,
         pan,
-        fade_in_ticks,
-        fade_out_ticks,
+        effective_anti_click_fade_ticks(fade_in_ticks, duration_ticks),
+        effective_anti_click_fade_ticks(fade_out_ticks, duration_ticks),
         fade_in_curve,
         fade_out_curve,
         volume_keyframes,
@@ -304,8 +323,8 @@ pub async fn replace_native_audio_clips(
                     duration_ticks: request.duration_ticks,
                     gain: 0.0,
                     pan: request.pan.clamp(-1.0, 1.0),
-                    fade_in_ticks: request.fade_in_ticks.max(0),
-                    fade_out_ticks: request.fade_out_ticks.max(0),
+                    fade_in_ticks: effective_anti_click_fade_ticks(request.fade_in_ticks, request.duration_ticks),
+                    fade_out_ticks: effective_anti_click_fade_ticks(request.fade_out_ticks, request.duration_ticks),
                     fade_in_curve: request.fade_in_curve,
                     fade_out_curve: request.fade_out_curve,
                     volume_keyframes: request.volume_keyframes,
@@ -373,8 +392,8 @@ pub async fn replace_native_audio_clips(
                     duration_ticks: request.duration_ticks,
                     gain: request.gain.clamp(0.0, 4.0),
                     pan: request.pan.clamp(-1.0, 1.0),
-                    fade_in_ticks: request.fade_in_ticks.max(0),
-                    fade_out_ticks: request.fade_out_ticks.max(0),
+                    fade_in_ticks: effective_anti_click_fade_ticks(request.fade_in_ticks, request.duration_ticks),
+                    fade_out_ticks: effective_anti_click_fade_ticks(request.fade_out_ticks, request.duration_ticks),
                     fade_in_curve: request.fade_in_curve,
                     fade_out_curve: request.fade_out_curve,
                     volume_keyframes,
@@ -415,8 +434,8 @@ pub async fn replace_native_audio_clips(
                     duration_ticks: request.duration_ticks,
                     gain: request.gain.clamp(0.0, 4.0),
                     pan: request.pan.clamp(-1.0, 1.0),
-                    fade_in_ticks: request.fade_in_ticks.max(0),
-                    fade_out_ticks: request.fade_out_ticks.max(0),
+                    fade_in_ticks: effective_anti_click_fade_ticks(request.fade_in_ticks, request.duration_ticks),
+                    fade_out_ticks: effective_anti_click_fade_ticks(request.fade_out_ticks, request.duration_ticks),
                     fade_in_curve: request.fade_in_curve,
                     fade_out_curve: request.fade_out_curve,
                     volume_keyframes,
@@ -437,8 +456,8 @@ pub async fn replace_native_audio_clips(
                 request.duration_ticks,
                 request.gain,
                 request.pan,
-                request.fade_in_ticks,
-                request.fade_out_ticks,
+                effective_anti_click_fade_ticks(request.fade_in_ticks, request.duration_ticks),
+                effective_anti_click_fade_ticks(request.fade_out_ticks, request.duration_ticks),
                 request.fade_in_curve,
                 request.fade_out_curve,
                 request.volume_keyframes,
@@ -580,8 +599,8 @@ pub fn update_native_audio_clip_parameters(
             &clip_id,
             gain,
             pan,
-            fade_in_ticks,
-            fade_out_ticks,
+            if fade_in_ticks > 0 { fade_in_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
+            if fade_out_ticks > 0 { fade_out_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
             fade_in_curve,
             fade_out_curve,
             volume_keyframes,
@@ -608,8 +627,8 @@ pub fn update_native_audio_clip_parameters_batch(
             &update.clip_id,
             update.gain,
             update.pan,
-            update.fade_in_ticks,
-            update.fade_out_ticks,
+            if update.fade_in_ticks > 0 { update.fade_in_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
+            if update.fade_out_ticks > 0 { update.fade_out_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
             update.fade_in_curve,
             update.fade_out_curve,
             update.volume_keyframes,
@@ -722,5 +741,16 @@ mod tests {
             2.0f32.to_bits(),
         );
         assert!(cache_get_or_slice(&speed_key, 2.0).is_none());
+    }
+
+    #[test]
+    fn anti_click_fade_ticks_adds_3ms_floor_only_for_unconfigured_real_clips() {
+        // Explicit user fade is preserved verbatim.
+        assert_eq!(effective_anti_click_fade_ticks(250_000, 1_000_000), 250_000);
+        // Unconfigured fade on a normal clip (>= 20 ms) gets 3 ms micro-fade.
+        assert_eq!(effective_anti_click_fade_ticks(0, 1_000_000), ANTI_CLICK_MICRO_FADE_TICKS);
+        assert_eq!(effective_anti_click_fade_ticks(-10, 20_000), ANTI_CLICK_MICRO_FADE_TICKS);
+        // Very short impulse clip (< 20 ms) stays 0 so it is not attenuated away.
+        assert_eq!(effective_anti_click_fade_ticks(0, 10_000), 0);
     }
 }
