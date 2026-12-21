@@ -826,11 +826,12 @@ export const NativeInteractionOverlay: React.FC<
           ? "absolute inset-0 z-[10001] pointer-events-none overflow-visible"
           : "absolute inset-0 z-[10001] pointer-events-auto overflow-visible"
       }
-      style={{ width: displayWidth, height: displayHeight }}
+      style={{ width: displayWidth, height: displayHeight, touchAction: "none" }}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
+      onLostPointerCapture={end}
     >
       <div
         ref={verticalGuideRef}

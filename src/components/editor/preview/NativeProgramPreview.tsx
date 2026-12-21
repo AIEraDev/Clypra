@@ -1826,10 +1826,13 @@ export const NativeProgramPreview: React.FC = () => {
         );
         const webViewTargetRequired =
           qualificationState.path === "webview" || !nativeSurfaceCanOwnPlayback;
-        // Paused frames on the DOM canvas (including active drags, since warm
-        // readbacks complete in 2-4ms) render at crisp high resolution so
-        // elements never pop or shift sub-pixels between drag and mouse-up.
-        const isHighResPausedCanvasFrame = !isPlaying && !isScrubbing;
+        // Settled paused frames on the DOM canvas render at crisp 1:1 physical
+        // pixel resolution. Active scrubbing and active move/resize drags use
+        // a fast interactive readback cap (~11x fewer RGBA bytes over IPC) so
+        // Windows WebView2 & macOS sustain silky 60fps, then snap to exact 1:1
+        // physical pixels on pointer-up / settle.
+        const isHighResPausedCanvasFrame =
+          !isPlaying && !isScrubbing && !isDraggingTransform;
         const renderTarget = isHighResPausedCanvasFrame
           ? resolvePausedCanvasRenderTarget({
               canvasWidth: state.canvasWidth || 1920,
@@ -1867,6 +1870,17 @@ export const NativeProgramPreview: React.FC = () => {
             quality: (isReverseShuttle || latestSeekIntent?.quality === "proxy"
               ? "proxy"
               : "quarter") as NativeFrameRequest["quality"],
+          };
+        } else if (isDraggingTransform && !isPlaying) {
+          const maxDragDim = 720;
+          const dragScale = Math.min(
+            1,
+            maxDragDim / Math.max(renderTarget.width, renderTarget.height),
+          );
+          effectiveRenderTarget = {
+            width: Math.max(1, Math.round(renderTarget.width * dragScale)),
+            height: Math.max(1, Math.round(renderTarget.height * dragScale)),
+            quality: "half" as NativeFrameRequest["quality"],
           };
         } else if (isSettling || isHighResPausedCanvasFrame) {
           effectiveRenderTarget = {
@@ -2117,6 +2131,7 @@ export const NativeProgramPreview: React.FC = () => {
           // snapshot with updated animated transforms while registration settles.
           nonBlockingImages:
             isPlaying ||
+            isDraggingTransform ||
             Boolean(requestIntent?.isScrubbing) ||
             requestIntent?.mode === "scrub",
         });
@@ -3677,11 +3692,12 @@ export const NativeProgramPreview: React.FC = () => {
                 generation: targetGeneration,
               };
 
-              // Active paused scrubbing uses a non-blocking, latest-only
-              // progressive path so heavy multi-clip seeks never freeze the
-              // canvas on the pre-scrub frame while dragging.
+              // Active paused scrubbing and active move/resize drags use a
+              // non-blocking, latest-only progressive path so heavy multi-clip
+              // frames or high-rate Windows mouse events never freeze the
+              // canvas or stall the RAF loop while dragging.
               const useProgressivePausedScrub =
-                isScrubbing &&
+                (isScrubbing || isDraggingTransform) &&
                 !isSettling &&
                 !isPlaying &&
                 !startupCanvasWarmupPath;
@@ -3693,6 +3709,7 @@ export const NativeProgramPreview: React.FC = () => {
                   const capturedEpoch = state.epoch;
                   const capturedGeneration = targetGeneration;
                   const capturedFrameIndex = frameIndex;
+                  const capturedDragRevision = dragPreviewState.revision;
                   const capturedTimeToRender = timeToRender;
                   void nativePreviewScheduler
                     .requestVisible(visibleSource)
@@ -3753,7 +3770,8 @@ export const NativeProgramPreview: React.FC = () => {
                       );
                       if (
                         latestFrameIndex !== capturedFrameIndex ||
-                        visibleRequestGeneration !== capturedGeneration
+                        visibleRequestGeneration !== capturedGeneration ||
+                        dragPreviewState.revision !== capturedDragRevision
                       ) {
                         forceRenderNeeded = true;
                       }
@@ -4141,6 +4159,8 @@ export const NativeProgramPreview: React.FC = () => {
           sessionId,
           revision,
         );
+        visibleRequestGeneration += 1;
+        nativePreviewScheduler.setVisibleGeneration(visibleRequestGeneration);
         dispatchDragGeometryFrame({
           isActive,
           renderInFlight,
