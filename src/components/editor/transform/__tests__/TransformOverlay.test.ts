@@ -471,6 +471,36 @@ describe("resolveClipVisualBounds", () => {
     );
   });
 
+  it("honors committed authored bounds after plain-text resize", () => {
+    const clip = {
+      id: "resized-plain-text",
+      kind: "text",
+      text: "A short title",
+      fontFamily: "Arial",
+      fontSize: 48,
+      fontWeight: "normal",
+      fontStyle: "normal",
+      lineHeight: 1.2,
+      letterSpacing: 0,
+      x: 600,
+      y: 400,
+      width: 720,
+      height: 180,
+      baseWidth: 720,
+      baseHeight: 180,
+      rotation: 0,
+    } as TextClip;
+
+    const bounds = resolveClipHitTestBounds(clip, 1920, 1080);
+
+    expect(bounds).toMatchObject({
+      x: clip.x,
+      y: clip.y,
+      width: clip.width,
+      height: clip.height,
+    });
+  });
+
   it("CLY-TEXT-017: never uses an unbounded legacy texture as a plain-text selection", () => {
     const getActiveSession = vi.spyOn(ProjectSession, "getActiveSessionOrNull").mockReturnValue({
       nativeRasterBridge: {

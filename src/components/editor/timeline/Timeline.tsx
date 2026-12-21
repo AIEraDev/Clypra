@@ -16,6 +16,7 @@ import { GapManager } from "@/lib/timeline/gapManager";
 import {
   EditingActions,
   isDialogBlockingEditorShortcuts,
+  getPreviewInteractionCoordinator,
 } from "@/core/interactions";
 import { usePreviewMode } from "@/hooks/usePreviewMode";
 import {
@@ -606,6 +607,10 @@ export const Timeline: React.FC = () => {
         return;
       }
 
+      // Every timeline keyboard action is an editing boundary. Pause before
+      // dispatching the command so the preview ownership handoff happens first.
+      getPreviewInteractionCoordinator().requestPause();
+
       const uiState = useUIStore.getState();
       const store = useTimelineStore.getState();
       // Delete/Backspace: Remove selected clips or gaps
@@ -689,6 +694,7 @@ export const Timeline: React.FC = () => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (target.closest('[data-timeline-interactive="true"]')) return;
+      getPreviewInteractionCoordinator().requestPause();
       useUIStore.getState().clearSelection();
     },
     [dragState],
@@ -725,6 +731,8 @@ export const Timeline: React.FC = () => {
       if (target.closest('[data-timeline-interactive="true"]')) return;
       // Don't seek when clicking on track labels (sticky left column)
       if (target.closest("[data-track-label]")) return;
+
+      getPreviewInteractionCoordinator().requestPause();
 
       clearSelection();
       setClipContextMenu(null);

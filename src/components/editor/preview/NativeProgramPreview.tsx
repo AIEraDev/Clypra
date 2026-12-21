@@ -389,6 +389,7 @@ export const NativeProgramPreview: React.FC = () => {
         setAspectMenuOpen(false);
         nativeDisplayedFrameRef.current = null;
         lastPaintedFrameRef.current = null;
+        useUIStore.getState().clearSelection();
         useUIStore.getState().dismissAllOverlaysForPlayback();
       }
       wasPlaying = isNowPlaying;
@@ -538,6 +539,7 @@ export const NativeProgramPreview: React.FC = () => {
   // use this wake-up hook to request exactly one new frame instead of keeping
   // an idle RAF loop alive.
   const wakeNativeRenderLoopRef = useRef<(() => void) | null>(null);
+  const timelineMutationKeyRef = useRef<string | null>(null);
   const { playbackStats } = useProgramTelemetryAndMetrics({
     previewPerformancePolicyRef,
     nativeGpuAdapterNameRef,
@@ -789,6 +791,9 @@ export const NativeProgramPreview: React.FC = () => {
     let lastRenderLoopError = "";
     let lastLoggedMissingTextSignature = "";
     let lastLoggedTextDropSignature = "";
+    let lastDomHandoffKey = "";
+    let domHandoffStartedAt = 0;
+    let lastLoggedDomCanvasPaintKey = "";
     let lastCompositionRollupAt = 0;
     const compositionSamples: CompositionMetricSample[] = [];
     let nativeReadinessQueueKey = "";
@@ -803,10 +808,14 @@ export const NativeProgramPreview: React.FC = () => {
       reason: string,
       fields: Record<string, unknown> = {},
     ): void => {
-      // Windows keeps paused editing on the DOM route because the native child
-      // HWND cannot participate in WebView hit-testing. Late native playback
-      // notifications must not resurrect that surface after a handoff.
-      if (shown && isWindowsPlatform() && clock.state !== "playing") return;
+      // Paused editing uses the shared DOM interaction route on both desktop
+      // platforms. Late native playback notifications must not resurrect the
+      // native child surface after that handoff.
+      if (
+        shown &&
+        (isWindowsPlatform() || isMacOSPlatform()) &&
+        clock.state !== "playing"
+      ) return;
       if (nativeSurfaceShown === shown) return;
       const previousPresenter = nativeSurfaceShown
         ? "native-surface"
@@ -2161,6 +2170,15 @@ export const NativeProgramPreview: React.FC = () => {
           nativeSurfaceGeometrySettledRef.current &&
           !EMBEDDED_PREVIEW_ONLY &&
           !qualificationForcesWebView;
+        // A platform route that owns interaction in the DOM must not retain a
+        // previously uploaded native selection raster. Otherwise a clip change
+        // can leave a stale box painted without the current DOM handles.
+        if (
+          !nativeOverlayRouteCandidateAvailable &&
+          nativeEditorOverlayManager.hasActiveOverlay()
+        ) {
+          await nativeEditorOverlayManager.cleanupLingeringAssets();
+        }
         const activeGuides = transformController.getActiveGuides();
         const overlayNeeded =
           !isPlaying &&
@@ -2503,6 +2521,57 @@ export const NativeProgramPreview: React.FC = () => {
         // true again after the overlay closes, deadlocking native re-engagement.
         const nativeDirectSurfacePath =
           previewRoute.presenter === "native-surface";
+        // DOM/canvas owns every paused editing frame on desktop. Cancel and
+        // hide the native presenter at the ownership boundary, even when the
+        // local JS flag says it is already hidden: an older Rust presentation
+        // may have completed after the previous handoff and made the child
+        // surface visible again.
+        if (
+          !isPlaying &&
+          previewRoute.interactionOwner === "dom" &&
+          previewRoute.presenter === "dom-canvas"
+        ) {
+          const domHandoffKey = `${state.project?.id ?? "unknown-project"}:${state.epoch}`;
+          if (domHandoffKey !== lastDomHandoffKey) {
+            lastDomHandoffKey = domHandoffKey;
+            domHandoffStartedAt = performance.now();
+            const hadLocalNativeSurface = nativeSurfaceShown;
+            visibleRequestGeneration += 1;
+            nativePreviewScheduler.setVisibleGeneration(visibleRequestGeneration);
+            abandonPausedNativeDemand("superseded", false);
+            void cancelNativePreviewRequests(visibleRequestGeneration).catch(
+              () => undefined,
+            );
+            setNativeSurfaceShown(false, "dom-editing-ownership", {
+              timelineTime: state.clock.time,
+              timelineEpoch: state.epoch,
+              handoffGeneration: visibleRequestGeneration,
+            });
+            const hideStartedAt = performance.now();
+            void hideNativeSurfaceWhenIdle()
+              .then(() => {
+                dlog.info("preview", "preview.dom_surface_hide_complete", {
+                  timelineEpoch: state.epoch,
+                  frameIndex,
+                  hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
+                });
+              })
+              .catch((error) => {
+                dlog.warn("preview", "preview.dom_surface_hide_failed", {
+                  timelineEpoch: state.epoch,
+                  frameIndex,
+                  hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              });
+            dlog.info("preview", "preview.dom_editing_ownership", {
+              timelineEpoch: state.epoch,
+              frameIndex,
+              hadLocalNativeSurface,
+              handoffGeneration: visibleRequestGeneration,
+            });
+          }
+        }
         const startupCanvasWarmupPath =
           isPlaying &&
           nativePlaybackPath &&
@@ -2511,13 +2580,12 @@ export const NativeProgramPreview: React.FC = () => {
           Boolean(nativeRequest) &&
           !qualificationForcesWebView;
         setActivePreviewRoute(previewRoute);
-        // WebView2 cannot receive pointer input through the retained native
-        // child HWND. On Windows, hand ownership to the DOM as soon as paused
-        // interaction is possible instead of waiting for the later canvas
-        // handover branch. The canvas/readback path continues rendering on the
-        // next loop, while the DOM interaction layer becomes authoritative.
+        // Hand paused editing to the shared DOM interaction route on both
+        // desktop platforms instead of allowing a native child surface to
+        // cover the WebView hit-test layer. The canvas/readback path continues
+        // rendering on the next loop, while DOM interaction is authoritative.
         if (
-          previewPlatform === "windows" &&
+          (previewPlatform === "windows" || previewPlatform === "macos") &&
           !isPlaying &&
           previewRoute.interactionOwner === "dom" &&
           nativeSurfaceShown
@@ -3675,6 +3743,23 @@ export const NativeProgramPreview: React.FC = () => {
                 { shouldPaint: targetStillCurrent },
               );
               canvasPaintMs = performance.now() - browserPaintStarted;
+              if (!isPlaying) {
+                const domCanvasPaintKey = `${state.project?.id ?? "unknown-project"}:${state.epoch}`;
+                if (lastLoggedDomCanvasPaintKey !== domCanvasPaintKey) {
+                  lastLoggedDomCanvasPaintKey = domCanvasPaintKey;
+                  dlog.info("preview", "preview.dom_canvas_editable_ready", {
+                    timelineEpoch: state.epoch,
+                    frameIndex,
+                    textLayerCount: sceneTextLayers.length,
+                    visualLayerCount: scene.visualLayers.length,
+                    canvasPaintMs: Number(canvasPaintMs.toFixed(3)),
+                    handoffMs:
+                      domHandoffStartedAt > 0
+                        ? Number((performance.now() - domHandoffStartedAt).toFixed(3))
+                        : null,
+                  });
+                }
+              }
             }
             if (nativeFrame && canvasEl) {
               const paintedRequestKey =
@@ -3977,6 +4062,29 @@ export const NativeProgramPreview: React.FC = () => {
   // Wake the paused native renderer for timeline edits, text input, seeks,
   // and viewport changes. When actively playing, the RAF loop runs continuously;
   // do not trigger wake loops on every clock tick.
+  useEffect(() => {
+    const timelineKey = `${project?.id ?? "unknown-project"}:${epoch}`;
+    const previousTimelineKey = timelineMutationKeyRef.current;
+    timelineMutationKeyRef.current = timelineKey;
+    if (previousTimelineKey === null || previousTimelineKey === timelineKey) {
+      return;
+    }
+
+    const wasPlaying = clock.state === "playing";
+    const pauseStartedAt = performance.now();
+    previewInteractionCoordinator.requestPause();
+    if (wasPlaying) {
+      useUIStore.getState().clearSelection();
+    }
+    dlog.info("timeline", "timeline.edit_pause_boundary", {
+      timelineEpoch: epoch,
+      wasPlaying,
+      selectedClipsCleared: wasPlaying,
+      pauseRequestMs: Number((performance.now() - pauseStartedAt).toFixed(3)),
+    });
+    forceRepaintNativeProgramPreview();
+  }, [clock, epoch, previewInteractionCoordinator, project?.id]);
+
   useEffect(() => {
     setProxyConfig({
       enabled: proxyEditingEnabled,

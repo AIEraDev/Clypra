@@ -4674,6 +4674,16 @@ pub(crate) async fn present_native_frame_internal(
                 .await
                 .is_generation_current(generation)
             {
+                #[cfg(any(debug_assertions, feature = "devlog"))]
+                crate::diagnostics::dev_log::push_json(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "native_preview.presentation_rejected_stale_generation",
+                    serde_json::json!({
+                        "generation": generation,
+                        "reason": "dom_editing_ownership",
+                    }),
+                );
                 return Err(NativePresentationError::Stale);
             }
         }
@@ -5034,6 +5044,23 @@ pub(crate) async fn present_native_frame_internal(
                 Err(_) => 0,
             };
             source_rotations.push(rot);
+        }
+    }
+    // The frontend can hand paused editing back to the WebView while a native
+    // presentation is still unwinding. Re-check the native request generation
+    // immediately before touching the surface so cancelled work cannot
+    // resurrect the child window over the DOM interaction layer.
+    if let Some(generation) = request.generation {
+        if let Some(queue) = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>() {
+            if !queue
+                .inner()
+                .clone()
+                .lock()
+                .await
+                .is_generation_current(generation)
+            {
+                return Err(NativePresentationError::Stale);
+            }
         }
     }
     let mut surface = surface_state.lock().unwrap_or_else(|poisoned| {

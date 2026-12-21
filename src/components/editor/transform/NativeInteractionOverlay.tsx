@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useHistoryStore } from "@/store/historyStore";
 import { useUIStore } from "@/store/uiStore";
@@ -32,6 +32,8 @@ import type { Clip, TextClip, TransformHandle } from "@/types";
 import { useI18n } from "@/i18n";
 import { applyNativeTransformSnapping } from "./nativeSnap";
 import { resolveSnapGuidePositions } from "@/components/editor/preview/nativeEditorOverlay";
+import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintCoordinator";
+import { dlog } from "@/lib/devLog";
 
 const MIN_TEXT_CLIP_WIDTH = 24;
 const MIN_TEXT_CLIP_HEIGHT = 16;
@@ -133,11 +135,13 @@ export const NativeInteractionOverlay: React.FC<
 }) => {
   const { t } = useI18n();
   const selectedClipId = useUIStore((state) => state.selectedClipIds[0]);
+  const [previewSelectionId, setPreviewSelectionId] = useState<string>();
   const selectClip = useUIStore((state) => state.selectClip);
   const clearSelection = useUIStore((state) => state.clearSelection);
+  const effectiveSelectedClipId = selectedClipId ?? previewSelectionId;
   const tracks = useTimelineStore((state) => state.tracks);
   const clip = useTimelineStore((state) =>
-    state.clips.find((candidate) => candidate.id === selectedClipId),
+    state.clips.find((candidate) => candidate.id === effectiveSelectedClipId),
   );
   const activeClips = useTimelineStore(
     useShallow((state) =>
@@ -149,7 +153,7 @@ export const NativeInteractionOverlay: React.FC<
   const execute = useHistoryStore((state) => state.execute);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const selectedClipIdRef = useRef<string | undefined>(selectedClipId);
-  selectedClipIdRef.current = selectedClipId;
+  selectedClipIdRef.current = effectiveSelectedClipId;
   const sessionRef = useRef<{
     pointerId: number;
     handle: TransformHandle;
@@ -160,6 +164,12 @@ export const NativeInteractionOverlay: React.FC<
     cornerPrimaryAxis?: CornerResizePrimaryAxis;
     startedAt: number;
     interactionToken: PreviewInteractionToken;
+  } | null>(null);
+  const pendingPressRef = useRef<{
+    pointerId: number;
+    clip: Clip;
+    geometry: ResolvedClipGeometry;
+    start: { x: number; y: number };
   } | null>(null);
   const controller = getTransformController();
   const previewInteractionCoordinator = getPreviewInteractionCoordinator();
@@ -197,11 +207,13 @@ export const NativeInteractionOverlay: React.FC<
     geometry,
     effectiveScaleX,
     effectiveScaleY,
+    currentTime,
   });
   layoutSyncRef.current = {
     geometry,
     effectiveScaleX,
     effectiveScaleY,
+    currentTime,
   };
 
   useEffect(() => {
@@ -271,7 +283,25 @@ export const NativeInteractionOverlay: React.FC<
     const unsubEnd = controller.onDragEnd(() => {
       const { geometry: baseGeo, effectiveScaleX: sx, effectiveScaleY: sy } =
         layoutSyncRef.current;
-      applyGeometryToDom(baseGeo, sx, sy);
+      // historyStore.execute() runs before TransformController.endTransform(),
+      // but React may not have committed the new clip object yet. Re-read the
+      // committed clip here instead of restoring the pre-drag geometry from
+      // the render snapshot. Otherwise mouse-up briefly shows the old text
+      // size and playback is the first later event that corrects it.
+      const committedClip = selectedClipIdRef.current
+        ? useTimelineStore
+            .getState()
+            .clips.find((candidate) => candidate.id === selectedClipIdRef.current)
+        : undefined;
+      const committedGeometry = committedClip
+        ? resolveClipGeometry(
+            committedClip,
+            canvasWidth,
+            canvasHeight,
+            layoutSyncRef.current.currentTime,
+          )
+        : null;
+      applyGeometryToDom(committedGeometry ?? baseGeo, sx, sy);
       applyGuidesToDom(null, sx, sy);
     });
 
@@ -291,7 +321,7 @@ export const NativeInteractionOverlay: React.FC<
 
   const activeTransform = controller.getActiveTransform();
   const activeDragGeometry =
-    activeTransform?.clipId === selectedClipId
+    activeTransform?.clipId === effectiveSelectedClipId
       ? controller.getCurrentDragGeometry()
       : null;
   const liveGeometry =
@@ -325,12 +355,13 @@ export const NativeInteractionOverlay: React.FC<
       handle: TransformHandle,
       targetClip: Clip,
       targetGeometry: ResolvedClipGeometry,
+      startOverride?: { x: number; y: number },
     ) => {
       if (!visible || disabled) return;
       if (event.button !== 0 && event.pointerType === "mouse") return;
       event.preventDefault();
       event.stopPropagation();
-      const start = toCanvasPoint(event);
+      const start = startOverride ?? toCanvasPoint(event);
       const startClip: Clip = {
         ...targetClip,
         ...targetGeometry,
@@ -386,12 +417,19 @@ export const NativeInteractionOverlay: React.FC<
           begin(event, "move", clip, geometry);
           return;
         }
+        setPreviewSelectionId(undefined);
         clearSelection();
         return;
       }
 
       const hitClip = candidates[0];
+      event.preventDefault();
+      event.stopPropagation();
       if (hitClip.id !== selectedClipId) {
+        // Paint the selection immediately. The store update is synchronous in
+        // intent but React may commit it after this pointer event; without a
+        // local visual selection the transform can begin before the box exists.
+        setPreviewSelectionId(hitClip.id);
         selectClip(hitClip.id);
       }
       const hitGeometry = resolveClipGeometry(
@@ -400,7 +438,13 @@ export const NativeInteractionOverlay: React.FC<
         canvasHeight,
         currentTime,
       );
-      begin(event, "move", hitClip, hitGeometry);
+      pendingPressRef.current = {
+        pointerId: event.pointerId,
+        clip: hitClip,
+        geometry: hitGeometry,
+        start: point,
+      };
+      overlayRef.current?.setPointerCapture?.(event.pointerId);
     },
     [
       activeClips,
@@ -422,7 +466,28 @@ export const NativeInteractionOverlay: React.FC<
 
   const move = useCallback(
     (event: React.PointerEvent) => {
-      const session = sessionRef.current;
+      let session = sessionRef.current;
+      if (!session) {
+        const pending = pendingPressRef.current;
+        if (pending && pending.pointerId === event.pointerId) {
+          const currentPoint = toCanvasPoint(event);
+          const distance = Math.max(
+            Math.abs(currentPoint.x - pending.start.x),
+            Math.abs(currentPoint.y - pending.start.y),
+          );
+          if (distance >= 2) {
+            pendingPressRef.current = null;
+            begin(
+              event,
+              "move",
+              pending.clip,
+              pending.geometry,
+              pending.start,
+            );
+            session = sessionRef.current;
+          }
+        }
+      }
       if (!session || session.pointerId !== event.pointerId) return;
       event.preventDefault();
       const currentPoint = toCanvasPoint(event);
@@ -515,6 +580,7 @@ export const NativeInteractionOverlay: React.FC<
     },
     [
       activeClips,
+      begin,
       canvasHeight,
       canvasWidth,
       controller,
@@ -526,7 +592,13 @@ export const NativeInteractionOverlay: React.FC<
   const end = useCallback(
     (event: React.PointerEvent) => {
       const session = sessionRef.current;
-      if (!session || session.pointerId !== event.pointerId) return;
+      if (!session || session.pointerId !== event.pointerId) {
+        if (pendingPressRef.current?.pointerId === event.pointerId) {
+          pendingPressRef.current = null;
+          overlayRef.current?.releasePointerCapture?.(event.pointerId);
+        }
+        return;
+      }
       event.preventDefault();
       const finalGeometry = controller.getCurrentDragGeometry();
       if (finalGeometry) {
@@ -585,9 +657,51 @@ export const NativeInteractionOverlay: React.FC<
         execute(
           new TransformClipCommand(session.clip.id, oldTransform, newTransform),
         );
+        if (
+          session.clip.kind === "text" &&
+          shouldScaleTextFontForHandle(session.handle)
+        ) {
+          const committedClip = useTimelineStore
+            .getState()
+            .clips.find((candidate) => candidate.id === session.clip.id);
+          const committedText = committedClip?.kind === "text"
+            ? (committedClip as TextClip)
+            : undefined;
+          dlog.info("preview", "preview.text_resize_mouseup_revalidation", {
+            clipId: session.clip.id,
+            handle: session.handle,
+            before: {
+              fontSize: (session.clip as TextClip).fontSize,
+              width: session.startTransform.width,
+              height: session.startTransform.height,
+              baseWidth: (session.clip as TextClip).baseWidth ?? null,
+              baseHeight: (session.clip as TextClip).baseHeight ?? null,
+            },
+            drag: {
+              fontSize: finalGeometry.fontSize ?? null,
+              width: finalGeometry.width,
+              height: finalGeometry.height,
+            },
+            afterMouseUp: committedText
+              ? {
+                  fontSize: committedText.fontSize,
+                  width: committedText.width,
+                  height: committedText.height,
+                  baseWidth: committedText.baseWidth ?? null,
+                  baseHeight: committedText.baseHeight ?? null,
+                }
+              : null,
+            timelineEpoch: useTimelineStore.getState().epoch,
+          });
+        }
       }
       controller.endTransform();
-      previewInteractionCoordinator.commit(session.interactionToken);
+      // A transform is an editing boundary: remain paused and immediately
+      // wake the authoritative canvas/native handoff after the command has
+      // updated the timeline. Without this, a paused preview can retain the
+      // pre-mouseup frame until the next play/pause transport boundary.
+      previewInteractionCoordinator.commit(session.interactionToken, false);
+      forceRepaintNativeProgramPreview();
       sessionRef.current = null;
     },
     [canvasHeight, canvasWidth, controller, execute, previewInteractionCoordinator],

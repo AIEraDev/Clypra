@@ -21,8 +21,10 @@ export function getPreviewPlatformCapabilities(
       };
     case "macos":
       return {
-        nativePausedSurface: true,
-        nativeOverlayHitTesting: true,
+        // Paused editing uses the shared DOM frame and interaction layer. The
+        // native surface remains the playback presenter, not an input owner.
+        nativePausedSurface: false,
+        nativeOverlayHitTesting: false,
       };
     case "linux":
     case "unknown":

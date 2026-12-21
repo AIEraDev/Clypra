@@ -247,6 +247,7 @@ const ClipInner: React.FC<ClipProps> = ({
 
     // Selection & multi-selection
     if (e.key === "Enter") {
+      getPreviewInteractionCoordinator().requestPause();
       e.preventDefault();
       e.stopPropagation();
       if (e.shiftKey || e.metaKey || e.ctrlKey) {
@@ -292,6 +293,7 @@ const ClipInner: React.FC<ClipProps> = ({
 
     // Keyboard nudge with Alt/Option + Left/Right arrows
     if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      getPreviewInteractionCoordinator().requestPause();
       e.preventDefault();
       e.stopPropagation();
       const step = e.shiftKey ? 1.0 : 1 / 30; // 1 sec with Shift, 1 frame (1/30s) without
@@ -327,6 +329,11 @@ const ClipInner: React.FC<ClipProps> = ({
     if (isPointerOnResizeHandle(e.target)) {
       return;
     }
+
+    // Timeline interaction is an editing boundary. Pause before selection so
+    // the preview can hand ownership to the DOM/canvas before the user starts
+    // dragging or inspecting a clip.
+    getPreviewInteractionCoordinator().requestPause();
 
     // Start drag
     e.stopPropagation();
@@ -823,7 +830,7 @@ const ClipInner: React.FC<ClipProps> = ({
         });
       }
       if (previewInteractionRef.current) {
-        previewInteractionCoordinator.commit(previewInteractionRef.current);
+        previewInteractionCoordinator.commit(previewInteractionRef.current, false);
         previewInteractionRef.current = null;
       }
     };

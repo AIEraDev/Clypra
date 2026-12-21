@@ -42,7 +42,7 @@ describe("choosePreviewRoute", () => {
     expect(route.interactionOwner).toBe("dom");
   });
 
-  it("keeps macOS paused editing on the native surface with native ownership", () => {
+  it("uses the shared DOM route for paused macOS editing", () => {
     const route = choosePreviewRoute({
       ...baseInput,
       platform: "macos",
@@ -50,12 +50,27 @@ describe("choosePreviewRoute", () => {
     });
 
     expect(route).toEqual({
-      presenter: "native-surface",
-      sceneSource: "native-surface",
-      overlayOwner: "native",
-      interactionOwner: "native",
-      nativeSurfaceVisible: true,
+      presenter: "dom-canvas",
+      sceneSource: "native-readback",
+      overlayOwner: "dom",
+      interactionOwner: "dom",
+      nativeSurfaceVisible: false,
     });
+  });
+
+  it("keeps macOS playback on the native surface", () => {
+    const route = choosePreviewRoute({
+      ...baseInput,
+      platform: "macos",
+      capabilities: getPreviewPlatformCapabilities("macos"),
+      isPlaying: true,
+      overlayNeeded: false,
+    });
+
+    expect(route.presenter).toBe("native-surface");
+    expect(route.sceneSource).toBe("native-surface");
+    expect(route.overlayOwner).toBe("none");
+    expect(route.interactionOwner).toBe("none");
   });
 
   it("keeps clean Windows playback native and renders no editor overlay", () => {

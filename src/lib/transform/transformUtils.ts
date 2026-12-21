@@ -458,6 +458,8 @@ export function resolveClipHitTestBounds(
     canvasWidth &&
     canvasHeight &&
     typeof (clip as TextClip).text === "string" &&
+    (clip as TextClip).baseWidth == null &&
+    (clip as TextClip).baseHeight == null &&
     !clip.visualKeyframes?.x?.length &&
     !clip.visualKeyframes?.y?.length &&
     !clip.visualKeyframes?.width?.length &&
