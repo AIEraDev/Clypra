@@ -434,6 +434,44 @@ describe("Project Serialization Layer", () => {
     expect(snapshot.migrated).toBe(true);
   });
 
+  it("deduplicates duplicate gaps, transitions, markers, and media assets and drops orphan gaps", () => {
+    const payload = {
+      id: "proj-dup-gaps",
+      name: "Duplicate Gaps Recovery",
+      created_at: 1000,
+      modified_at: 2000,
+      media_assets: [
+        { id: "asset-1", name: "clip.mp4", path: "/tmp/clip.mp4", kind: "video", duration: 10 },
+        { id: "asset-1", name: "clip.mp4", path: "/tmp/clip.mp4", kind: "video", duration: 10 },
+      ],
+      tracks: [
+        { id: "track-1", type: "video", name: "Video 1", muted: false, locked: false, visible: true, height: 64 },
+      ],
+      clips: [],
+      gaps: [
+        { id: "gap-dup-8", track_id: "track-1", start_time: 0, duration: 2, type: "auto", source: "unknown", protected: false },
+        { id: "gap-dup-8", track_id: "track-1", start_time: 0, duration: 2, type: "auto", source: "unknown", protected: false },
+        { id: "gap-orphan", track_id: "missing-track", start_time: 2, duration: 1, type: "auto", source: "unknown", protected: false },
+      ],
+      transitions: [
+        { id: "tr-1", placement: { trackId: "track-1" } },
+        { id: "tr-1", placement: { trackId: "track-1" } },
+      ],
+      markers: [
+        { id: "m-1", time: 1, label: "A" },
+        { id: "m-1", time: 1, label: "A" },
+      ],
+    };
+
+    const snapshot = validateAndMigrateProjectPayload(payload);
+    expect(snapshot.mediaAssets).toHaveLength(1);
+    expect(snapshot.gaps).toHaveLength(1);
+    expect(snapshot.gaps[0].id).toBe("gap-dup-8");
+    expect(snapshot.transitions).toHaveLength(1);
+    expect(snapshot.markers).toHaveLength(1);
+    expect(snapshot.migrated).toBe(true);
+  });
+
   it("preserves track muted, solo, volume, and heightPreset across save and reopen", () => {
     const tracks: Track[] = [
       { id: "track-muted", type: "video", name: "Video 1", muted: true, solo: false, locked: false, visible: true, height: 68, volume: 0.75, heightPreset: "small" },

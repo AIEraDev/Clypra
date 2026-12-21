@@ -1998,8 +1998,14 @@ export const useTimelineStore = create<TimelineStore>(
         newGaps = [...newGaps, ...validProtectedGaps, ...detectedGaps];
       }
 
-      // Merge adjacent auto-detected gaps to reduce visual clutter
-      const mergedGaps = mergeAdjacentGaps(newGaps);
+      // Merge adjacent auto-detected gaps to reduce visual clutter, and guarantee
+      // unique gap IDs so Track rendering never hits duplicate React keys.
+      const seenGapIds = new Set<string>();
+      const mergedGaps = mergeAdjacentGaps(newGaps).filter((gap) => {
+        if (!gap.id || seenGapIds.has(gap.id)) return false;
+        seenGapIds.add(gap.id);
+        return true;
+      });
 
       // Local helper to check if two gaps arrays are equal to avoid unnecessary updates/re-renders
       const areGapsEqual = (a: Gap[], b: Gap[]): boolean => {

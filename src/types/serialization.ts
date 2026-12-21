@@ -320,13 +320,27 @@ export function validateAndMigrateProjectPayload(
         seenIds.add(id);
         return true;
       });
-    // Re-assign deduplicated arrays (mutate local vars only)
+    // Re-assign deduplicated arrays (mutate local vars only) across all
+    // editable item collections so duplicate gap/transition/marker/media IDs
+    // cannot survive recovery and trigger React duplicate-key errors.
+    const dedupedMediaAssets = dedup(mediaAssets as any[]) as typeof mediaAssets;
     const dedupedTracks = dedup(tracks as any[]) as typeof tracks;
     const dedupedClips = dedup(clips as any[]) as typeof clips;
+    const dedupedTransitions = dedup(transitions as any[]) as typeof transitions;
+    const dedupedGaps = dedup(gaps as any[]) as typeof gaps;
+    const dedupedMarkers = dedup(markers as any[]) as typeof markers;
+    mediaAssets.length = 0;
+    mediaAssets.push(...dedupedMediaAssets);
     tracks.length = 0;
     tracks.push(...dedupedTracks);
     clips.length = 0;
     clips.push(...dedupedClips);
+    transitions.length = 0;
+    transitions.push(...dedupedTransitions);
+    gaps.length = 0;
+    gaps.push(...dedupedGaps);
+    markers.length = 0;
+    markers.push(...dedupedMarkers);
     // Force migrated=true below so the repaired project is auto-saved
     hasDuplicates = true;
   }
@@ -344,6 +358,12 @@ export function validateAndMigrateProjectPayload(
     const validClips = clips.filter((c: any) => trackIds.has(c.trackId));
     clips.length = 0;
     clips.push(...validClips);
+  }
+  const validGaps = gaps.filter((g: Gap) => trackIds.has(g.trackId));
+  if (validGaps.length !== gaps.length) {
+    gaps.length = 0;
+    gaps.push(...validGaps);
+    hasDuplicates = true;
   }
   for (const clip of clips) {
     if (!trackIds.has(clip.trackId))
