@@ -184,6 +184,7 @@ pub async fn get_render_artifact(
 #[serde(rename_all = "camelCase")]
 pub struct RenderArtifactsBatchOutcome {
     pub cancelled: bool,
+    pub has_missing: bool,
 }
 
 #[tauri::command]
@@ -194,6 +195,7 @@ pub async fn get_render_artifacts_batch(
     effect_graph_version: u32,
     request_id: Option<String>,
     priority: Option<u8>,
+    cache_only: Option<bool>,
     on_artifact: tauri::ipc::Channel<RenderArtifact>,
 ) -> Result<RenderArtifactsBatchOutcome, String> {
     use crate::filmstrip_engine::atlas::get_atlas_manager;
@@ -330,9 +332,14 @@ pub async fn get_render_artifacts_batch(
         }
     }
 
-    if missing_timestamps.is_empty() {
+    if missing_timestamps.is_empty() || cache_only.unwrap_or(false) {
+        if atlas_hits > 0 || tier_cache_hits > 0 {
+            GLOBAL_ATLAS_HITS.fetch_add(atlas_hits as u64, Ordering::Relaxed);
+            GLOBAL_TIER_CACHE_HITS.fetch_add(tier_cache_hits as u64, Ordering::Relaxed);
+        }
         return Ok(RenderArtifactsBatchOutcome {
             cancelled: cancel_flag.load(Ordering::Relaxed),
+            has_missing: !missing_timestamps.is_empty(),
         });
     }
 
@@ -394,6 +401,7 @@ pub async fn get_render_artifacts_batch(
         GLOBAL_DECODES.fetch_add(decodes as u64, Ordering::Relaxed);
         return Ok(RenderArtifactsBatchOutcome {
             cancelled: cancel_flag.load(Ordering::Relaxed),
+            has_missing: false,
         });
     }
 
@@ -490,7 +498,10 @@ pub async fn get_render_artifacts_batch(
                 .source
                 .latest_only_dropped_timestamps
                 .fetch_add((timestamp_count - completed_turns) as u64, Ordering::Relaxed);
-            return Ok(RenderArtifactsBatchOutcome { cancelled: true });
+            return Ok(RenderArtifactsBatchOutcome {
+                cancelled: true,
+                has_missing: true,
+            });
         }
         let decoded_batch = result?;
         if !decoded_batch.frames.is_empty() {
@@ -515,7 +526,10 @@ pub async fn get_render_artifacts_batch(
         .await?
         {
             decode_tasks.abort_all();
-            return Ok(RenderArtifactsBatchOutcome { cancelled: cancel_flag.load(Ordering::Relaxed) });
+            return Ok(RenderArtifactsBatchOutcome {
+                cancelled: cancel_flag.load(Ordering::Relaxed),
+                has_missing: true,
+            });
         }
         completed_turns += 1;
         if completed_turns < timestamp_count && !cancel_flag.load(Ordering::Relaxed) {
@@ -541,6 +555,7 @@ pub async fn get_render_artifacts_batch(
 
     Ok(RenderArtifactsBatchOutcome {
         cancelled: cancel_flag.load(Ordering::Relaxed),
+        has_missing: cancel_flag.load(Ordering::Relaxed),
     })
 }
 

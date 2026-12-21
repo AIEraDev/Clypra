@@ -27,12 +27,22 @@ describe("choosePreviewPresenter", () => {
     ).toBe("dom-canvas");
   });
 
-  it("preserves the native paused presenter on macOS when eligible", () => {
+  it("uses the WebView canvas on macOS whenever playback is paused (unified Option A)", () => {
     expect(
       choosePreviewPresenter({
         ...available,
         platform: "macos",
         isPlaying: false,
+      }),
+    ).toBe("dom-canvas");
+  });
+
+  it("keeps macOS playback on the native surface", () => {
+    expect(
+      choosePreviewPresenter({
+        ...available,
+        platform: "macos",
+        isPlaying: true,
       }),
     ).toBe("native-surface");
   });

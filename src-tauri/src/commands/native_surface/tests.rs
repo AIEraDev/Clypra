@@ -156,4 +156,21 @@ mod tests {
             !cfg!(target_os = "windows")
         );
     }
+
+    #[test]
+    fn hide_and_reset_advance_visibility_epoch_to_fence_queued_shows() {
+        let mut runtime = NativeSurfaceRuntime::new();
+        let initial = runtime.visibility_epoch();
+        runtime.is_shown.store(true, Ordering::Release);
+
+        let _ = runtime.hide_surface();
+        let after_hide = runtime.visibility_epoch();
+        assert!(after_hide > initial);
+        assert!(!runtime.is_shown());
+
+        runtime.is_shown.store(true, Ordering::Release);
+        let _ = runtime.take_for_ui_reset();
+        assert!(runtime.visibility_epoch() > after_hide);
+        assert!(!runtime.is_shown());
+    }
 }

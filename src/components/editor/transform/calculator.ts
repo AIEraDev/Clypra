@@ -171,20 +171,23 @@ export function calculateTransform(
 
 /**
  * Handle move operation (drag border).
- * Constrains position to canvas bounds.
+ * Allows full off-canvas positioning (for slide-in/slide-out keyframes,
+ * tickers, and pan moves) while keeping a generous numeric guardrail against
+ * runaway coordinates.
  */
 function handleMove(clip: Clip, delta: { x: number; y: number }, constraints: TransformConstraints): Partial<Clip> {
-  let newX = clip.x + delta.x;
-  let newY = clip.y + delta.y;
+  const rawX = clip.x + delta.x;
+  const rawY = clip.y + delta.y;
 
-  // Constrain to canvas bounds (allow partial off-canvas)
-  const minX = -clip.width * 0.5;
-  const maxX = constraints.canvasWidth - clip.width * 0.5;
-  const minY = -clip.height * 0.5;
-  const maxY = constraints.canvasHeight - clip.height * 0.5;
+  const offCanvasMarginX = Math.max(constraints.canvasWidth * 3, clip.width);
+  const offCanvasMarginY = Math.max(constraints.canvasHeight * 3, clip.height);
+  const minX = -clip.width - offCanvasMarginX;
+  const maxX = constraints.canvasWidth + offCanvasMarginX;
+  const minY = -clip.height - offCanvasMarginY;
+  const maxY = constraints.canvasHeight + offCanvasMarginY;
 
-  newX = Math.max(minX, Math.min(maxX, newX));
-  newY = Math.max(minY, Math.min(maxY, newY));
+  const newX = Number.isFinite(rawX) ? Math.max(minX, Math.min(maxX, rawX)) : clip.x;
+  const newY = Number.isFinite(rawY) ? Math.max(minY, Math.min(maxY, rawY)) : clip.y;
 
   return { x: newX, y: newY };
 }

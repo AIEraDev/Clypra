@@ -34,10 +34,12 @@ rendering decisions.
 The route is shared by the render loop and `NativeProgramPreviewStage`. A
 visual editor overlay may be generated only for its route owner:
 
-- Windows paused editing: DOM canvas/readback scene, DOM interaction overlay,
-  no native editor-overlay pixels.
-- macOS eligible paused editing: native surface and native editor overlay.
-- Native playback: native surface, no paused editor overlay.
+- **Paused editing (all desktop OSes — macOS, Windows, Linux):** high-resolution
+  DOM canvas/readback scene (`resolvePausedCanvasRenderTarget`, up to 2560×1440 /
+  1440×2560 orientation-agnostic), DOM interaction overlay (`NativeInteractionOverlay`),
+  no native editor-overlay pixels, native child surface hidden (retained warm).
+- **Active playback (all desktop OSes):** zero-copy native GPU surface
+  (Metal / DX12 / Vulkan), no paused editor overlay, selection preserved in UI state.
 
 The route state is ephemeral session state, not project state, and is published
 through the existing preview presenter state module. Project semantics,

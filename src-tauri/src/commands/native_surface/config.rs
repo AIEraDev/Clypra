@@ -95,21 +95,24 @@ pub(super) fn configure_surface(
     });
     let parent = app.get_window("main").unwrap_or(window);
     runtime_state.parent_window = Some(parent.clone());
+    let was_shown = runtime_state.is_shown.load(Ordering::Acquire);
     let surface_window = if let Some(surface_window) = runtime_state.surface_window.clone() {
         #[cfg(target_os = "macos")]
-        unsafe {
-            if let (Ok(ns_win), Ok(parent_ns_win)) =
-                (surface_window.ns_window(), parent.ns_window())
-            {
-                let _: () = objc2::msg_send![
-                    parent_ns_win as *mut objc2::runtime::AnyObject,
-                    addChildWindow: ns_win as *mut objc2::runtime::AnyObject,
-                    ordered: 1isize
-                ];
-                let _: () = objc2::msg_send![
-                    ns_win as *mut objc2::runtime::AnyObject,
-                    setIgnoresMouseEvents: true
-                ];
+        if was_shown {
+            unsafe {
+                if let (Ok(ns_win), Ok(parent_ns_win)) =
+                    (surface_window.ns_window(), parent.ns_window())
+                {
+                    let _: () = objc2::msg_send![
+                        parent_ns_win as *mut objc2::runtime::AnyObject,
+                        addChildWindow: ns_win as *mut objc2::runtime::AnyObject,
+                        ordered: 1isize
+                    ];
+                    let _: () = objc2::msg_send![
+                        ns_win as *mut objc2::runtime::AnyObject,
+                        setIgnoresMouseEvents: true
+                    ];
+                }
             }
         }
         surface_window
@@ -394,23 +397,24 @@ pub(super) fn configure_surface(
         }
     }
 
-    // The native surface window was configured and prewarmed on the UI thread.
-    // Ensure it is explicitly hidden until active native playback calls show_surface();
-    // otherwise the OS child window sits on top of the WebView and blocks the
-    // HTML5 canvas readback preview during paused inspection.
-    #[cfg(target_os = "macos")]
-    unsafe {
-        if let (Ok(ns_win), Ok(parent_ns_win)) =
-            (surface_window.ns_window(), parent.ns_window())
-        {
-            let _: () = objc2::msg_send![
-                parent_ns_win as *mut objc2::runtime::AnyObject,
-                removeChildWindow: ns_win as *mut objc2::runtime::AnyObject
-            ];
+    // Preserve visibility across geometry reconfigurations (e.g., window move,
+    // resize, or DPI sync during active playback). Only keep the window hidden
+    // and detached when it was NOT already shown (initial setup / paused state).
+    if !was_shown {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            if let (Ok(ns_win), Ok(parent_ns_win)) =
+                (surface_window.ns_window(), parent.ns_window())
+            {
+                let _: () = objc2::msg_send![
+                    parent_ns_win as *mut objc2::runtime::AnyObject,
+                    removeChildWindow: ns_win as *mut objc2::runtime::AnyObject
+                ];
+            }
         }
+        let _ = surface_window.hide();
+        runtime_state.is_shown.store(false, Ordering::Release);
     }
-    let _ = surface_window.hide();
-    runtime_state.is_shown.store(false, Ordering::Release);
 
     Ok(probe)
     }

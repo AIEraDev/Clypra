@@ -10,6 +10,14 @@ export interface NativeSnapResult {
   guides: ActiveSnapGuides | null;
 }
 
+const isSnappableVisualClip = (clip: Clip): boolean =>
+  clip.kind !== "audio" &&
+  clip.kind !== "filter" &&
+  clip.kind !== "video-effect" &&
+  clip.kind !== "body-effect" &&
+  clip.width > 0 &&
+  clip.height > 0;
+
 /** Apply alignment and canvas-edge snapping to a native preview drag. */
 export function applyNativeTransformSnapping(input: {
   geometry: DragGeometry;
@@ -30,7 +38,7 @@ export function applyNativeTransformSnapping(input: {
   const xCandidates = [0, input.canvasWidth / 2, input.canvasWidth];
   const yCandidates = [0, input.canvasHeight / 2, input.canvasHeight];
   for (const clip of input.activeClips) {
-    if (clip.id === input.clip.id) continue;
+    if (clip.id === input.clip.id || !isSnappableVisualClip(clip)) continue;
     xCandidates.push(clip.x, clip.x + clip.width / 2, clip.x + clip.width);
     yCandidates.push(clip.y, clip.y + clip.height / 2, clip.y + clip.height);
   }
@@ -54,6 +62,12 @@ export function applyNativeTransformSnapping(input: {
     };
   }
 
+  const isCornerHandle =
+    input.handle === "nw" ||
+    input.handle === "ne" ||
+    input.handle === "sw" ||
+    input.handle === "se";
+
   const minDimension =
     input.clip.kind === "text"
       ? 16
@@ -71,6 +85,108 @@ export function applyNativeTransformSnapping(input: {
     : input.handle.includes("s")
       ? "end"
       : null;
+
+  // Aspect-locked corner resize: snap to the closest edge candidate and scale
+  // BOTH axes uniformly around the opposite fixed anchor corner so the clip
+  // snaps cleanly to 100% of the canvas without distorting its aspect ratio.
+  if (isCornerHandle && (input.clip.aspectRatioLocked ?? true) && horizontalEdge && verticalEdge) {
+    const aspect =
+      input.geometry.width / Math.max(1, input.geometry.height);
+    const anchorX =
+      horizontalEdge === "start"
+        ? input.geometry.x + input.geometry.width
+        : input.geometry.x;
+    const anchorY =
+      verticalEdge === "start"
+        ? input.geometry.y + input.geometry.height
+        : input.geometry.y;
+
+    const xCandidate = snapResizeAxis(
+      input.geometry.x,
+      input.geometry.width,
+      xCandidates,
+      threshold,
+      horizontalEdge,
+      minDimension,
+    );
+    const yCandidate = snapResizeAxis(
+      input.geometry.y,
+      input.geometry.height,
+      yCandidates,
+      threshold,
+      verticalEdge,
+      minDimension,
+    );
+
+    if (!xCandidate.snapped && !yCandidate.snapped) {
+      return { geometry: input.geometry, guides: null };
+    }
+
+    const useX =
+      xCandidate.snapped &&
+      (!yCandidate.snapped ||
+        Math.abs(xCandidate.size - input.geometry.width) <=
+          Math.abs(yCandidate.size - input.geometry.height));
+
+    const nextWidth = useX
+      ? xCandidate.size
+      : Math.max(minDimension, yCandidate.size * aspect);
+    const nextHeight = useX
+      ? Math.max(minDimension, xCandidate.size / aspect)
+      : yCandidate.size;
+    let nextX = horizontalEdge === "start" ? anchorX - nextWidth : anchorX;
+    let nextY = verticalEdge === "start" ? anchorY - nextHeight : anchorY;
+
+    // Snap cleanly to exact full-canvas bounds when uniformly scaled edges
+    // land within threshold of the canvas boundary (100% canvas fit).
+    const fitsCanvasX =
+      Math.abs(nextX) <= threshold &&
+      Math.abs(nextX + nextWidth - input.canvasWidth) <= threshold;
+    const fitsCanvasY =
+      Math.abs(nextY) <= threshold &&
+      Math.abs(nextY + nextHeight - input.canvasHeight) <= threshold;
+    const finalX = fitsCanvasX ? 0 : nextX;
+    const finalY = fitsCanvasY ? 0 : nextY;
+    const finalWidth = fitsCanvasX ? input.canvasWidth : nextWidth;
+    const finalHeight = fitsCanvasY ? input.canvasHeight : nextHeight;
+
+    const snappedX = useX || fitsCanvasX;
+    const snappedY = !useX || fitsCanvasY;
+    const guideX = useX
+      ? xCandidate.guide
+      : fitsCanvasX
+        ? horizontalEdge === "start"
+          ? 0
+          : input.canvasWidth
+        : null;
+    const guideY = !useX
+      ? yCandidate.guide
+      : fitsCanvasY
+        ? verticalEdge === "start"
+          ? 0
+          : input.canvasHeight
+        : null;
+
+    return {
+      geometry: {
+        ...input.geometry,
+        x: finalX,
+        y: finalY,
+        width: finalWidth,
+        height: finalHeight,
+      },
+      guides: {
+        snappedX,
+        snappedY,
+        snappedLeft: snappedX && horizontalEdge === "start",
+        snappedRight: snappedX && horizontalEdge === "end",
+        snappedTop: snappedY && verticalEdge === "start",
+        snappedBottom: snappedY && verticalEdge === "end",
+        snapGuideX: guideX,
+        snapGuideY: guideY,
+      },
+    };
+  }
   const x = horizontalEdge
     ? snapResizeAxis(
         input.geometry.x,

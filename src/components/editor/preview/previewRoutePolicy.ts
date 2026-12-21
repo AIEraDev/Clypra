@@ -15,22 +15,15 @@ export function getPreviewPlatformCapabilities(
 ): PreviewPlatformCapabilities {
   switch (platform) {
     case "windows":
-      return {
-        nativePausedSurface: false,
-        nativeOverlayHitTesting: false,
-      };
     case "macos":
-      return {
-        // Paused editing uses the shared DOM frame and interaction layer. The
-        // native surface remains the playback presenter, not an input owner.
-        nativePausedSurface: false,
-        nativeOverlayHitTesting: false,
-      };
     case "linux":
     case "unknown":
       return {
-        nativePausedSurface: true,
-        nativeOverlayHitTesting: true,
+        // Unified Option A architecture: all desktop platforms use the shared
+        // high-resolution DOM canvas and DOM interaction overlay while paused,
+        // and the zero-copy native GPU surface for active playback.
+        nativePausedSurface: false,
+        nativeOverlayHitTesting: false,
       };
   }
 }

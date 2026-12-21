@@ -222,21 +222,74 @@ export function capWebViewRenderTarget(
   };
 }
 
-const MAX_READBACK_WIDTH = 1920;
-const MAX_READBACK_HEIGHT = 1080;
+const MAX_READBACK_LONG_EDGE = 2560;
+const MAX_READBACK_SHORT_EDGE = 1440;
+
+/**
+ * Resolves a crisp 1:1 physical-pixel render target for paused frames on the
+ * WebView canvas. Matching `displayWidth * dpr` x `displayHeight * dpr`
+ * eliminates browser bilinear resampling blur (exact 1:1 pixel parity with
+ * Metal CAMetalLayer / DX12 swapchains) while preserving project aspect ratio
+ * and bounding zoomed-in 4K+ canvases to 2560x1440 (or 1440x2560).
+ */
+export function resolvePausedCanvasRenderTarget(input: {
+  canvasWidth: number;
+  canvasHeight: number;
+  displayWidth: number;
+  displayHeight: number;
+  devicePixelRatio?: number;
+}): {
+  width: number;
+  height: number;
+  quality: NativeFrameRequest["quality"];
+} {
+  const safeCanvasW = Math.max(1, Math.round(input.canvasWidth || 1920));
+  const safeCanvasH = Math.max(1, Math.round(input.canvasHeight || 1080));
+  const dpr = Math.max(1, Math.min(3, input.devicePixelRatio || 1));
+  const physicalW = Math.max(
+    1,
+    Math.round((input.displayWidth || safeCanvasW) * dpr),
+  );
+  const physicalH = Math.max(
+    1,
+    Math.round((input.displayHeight || safeCanvasH) * dpr),
+  );
+
+  // Target exact physical viewport pixels (1:1 with the OS display), bounded
+  // by the readback ceiling so zoomed viewports stay fast and sharp.
+  const canvasLongEdge = Math.max(safeCanvasW, safeCanvasH);
+  const physicalLongEdge = Math.max(physicalW, physicalH);
+  const desiredLongEdge = Math.min(
+    MAX_READBACK_LONG_EDGE,
+    Math.max(1, physicalLongEdge),
+  );
+  const scale = desiredLongEdge / canvasLongEdge;
+  let width = Math.max(1, Math.round(safeCanvasW * scale));
+  let height = Math.max(1, Math.round(safeCanvasH * scale));
+
+  // Respect short-edge ceiling for ultra-tall or ultra-wide canvases.
+  const shortEdge = Math.min(width, height);
+  if (shortEdge > MAX_READBACK_SHORT_EDGE) {
+    const shortScale = MAX_READBACK_SHORT_EDGE / shortEdge;
+    width = Math.max(1, Math.round(width * shortScale));
+    height = Math.max(1, Math.round(height * shortScale));
+  }
+
+  return { width, height, quality: "full" };
+}
 
 export function clampReadbackRequest(
   request: NativeFrameRequest,
 ): NativeFrameRequest {
-  if (
-    request.outputWidth <= MAX_READBACK_WIDTH &&
-    request.outputHeight <= MAX_READBACK_HEIGHT
-  ) {
+  const isPortrait = request.outputHeight > request.outputWidth;
+  const maxWidth = isPortrait ? MAX_READBACK_SHORT_EDGE : MAX_READBACK_LONG_EDGE;
+  const maxHeight = isPortrait ? MAX_READBACK_LONG_EDGE : MAX_READBACK_SHORT_EDGE;
+  if (request.outputWidth <= maxWidth && request.outputHeight <= maxHeight) {
     return request;
   }
   const scale = Math.min(
-    MAX_READBACK_WIDTH / request.outputWidth,
-    MAX_READBACK_HEIGHT / request.outputHeight,
+    maxWidth / request.outputWidth,
+    maxHeight / request.outputHeight,
   );
   return {
     ...request,

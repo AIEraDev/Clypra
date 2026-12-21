@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useHistoryStore } from "@/store/historyStore";
 import { useUIStore } from "@/store/uiStore";
@@ -32,6 +32,11 @@ import type { Clip, TextClip, TransformHandle } from "@/types";
 import { useI18n } from "@/i18n";
 import { applyNativeTransformSnapping } from "./nativeSnap";
 import { resolveSnapGuidePositions } from "@/components/editor/preview/nativeEditorOverlay";
+import {
+  getActivePreviewRoute,
+  subscribeToActivePreviewRoute,
+  type ProgramPreviewPresenter,
+} from "@/components/editor/preview/programPreviewPresenterState";
 import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintCoordinator";
 import { dlog } from "@/lib/devLog";
 
@@ -80,6 +85,34 @@ interface ResolvedClipGeometry {
   rotation: number;
 }
 
+const safeSetPointerCapture = (
+  el: HTMLElement | null,
+  pointerId: number,
+): void => {
+  if (!el?.setPointerCapture) return;
+  try {
+    if (!el.hasPointerCapture?.(pointerId)) {
+      el.setPointerCapture(pointerId);
+    }
+  } catch {
+    // WKWebView/Safari may reject duplicate or non-pointerdown capture calls.
+  }
+};
+
+const safeReleasePointerCapture = (
+  el: HTMLElement | null,
+  pointerId: number,
+): void => {
+  if (!el?.releasePointerCapture) return;
+  try {
+    if (!el.hasPointerCapture || el.hasPointerCapture(pointerId)) {
+      el.releasePointerCapture(pointerId);
+    }
+  } catch {
+    // Ignore if pointer capture was already released by the browser.
+  }
+};
+
 export const isNativeResizeHandle = (handle: TransformHandle): boolean =>
   handle !== "move";
 
@@ -94,12 +127,13 @@ const resolveClipGeometry = (
   canvasWidth: number,
   canvasHeight: number,
   currentTime: number,
+  presenter: ProgramPreviewPresenter | null,
 ): ResolvedClipGeometry => {
   const visual = resolveClipVisualBounds(
     clip,
     canvasWidth,
     canvasHeight,
-    "native-surface",
+    presenter,
     currentTime,
   );
   return {
@@ -134,14 +168,19 @@ export const NativeInteractionOverlay: React.FC<
   disabled = false,
 }) => {
   const { t } = useI18n();
+  const activePreviewRoute = useSyncExternalStore(
+    subscribeToActivePreviewRoute,
+    getActivePreviewRoute,
+    getActivePreviewRoute,
+  );
+  const activePresenter: ProgramPreviewPresenter | null =
+    activePreviewRoute?.presenter ?? null;
   const selectedClipId = useUIStore((state) => state.selectedClipIds[0]);
-  const [previewSelectionId, setPreviewSelectionId] = useState<string>();
   const selectClip = useUIStore((state) => state.selectClip);
   const clearSelection = useUIStore((state) => state.clearSelection);
-  const effectiveSelectedClipId = selectedClipId ?? previewSelectionId;
   const tracks = useTimelineStore((state) => state.tracks);
   const clip = useTimelineStore((state) =>
-    state.clips.find((candidate) => candidate.id === effectiveSelectedClipId),
+    state.clips.find((candidate) => candidate.id === selectedClipId),
   );
   const activeClips = useTimelineStore(
     useShallow((state) =>
@@ -153,7 +192,7 @@ export const NativeInteractionOverlay: React.FC<
   const execute = useHistoryStore((state) => state.execute);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const selectedClipIdRef = useRef<string | undefined>(selectedClipId);
-  selectedClipIdRef.current = effectiveSelectedClipId;
+  selectedClipIdRef.current = selectedClipId;
   const sessionRef = useRef<{
     pointerId: number;
     handle: TransformHandle;
@@ -200,20 +239,28 @@ export const NativeInteractionOverlay: React.FC<
     if (track && (track.visible === false || track.locked === true)) {
       return null;
     }
-    return resolveClipGeometry(clip, canvasWidth, canvasHeight, currentTime);
-  }, [canvasHeight, canvasWidth, clip, currentTime, tracks]);
+    return resolveClipGeometry(
+      clip,
+      canvasWidth,
+      canvasHeight,
+      currentTime,
+      activePresenter,
+    );
+  }, [activePresenter, canvasHeight, canvasWidth, clip, currentTime, tracks]);
 
   const layoutSyncRef = useRef({
     geometry,
     effectiveScaleX,
     effectiveScaleY,
     currentTime,
+    activePresenter,
   });
   layoutSyncRef.current = {
     geometry,
     effectiveScaleX,
     effectiveScaleY,
     currentTime,
+    activePresenter,
   };
 
   useEffect(() => {
@@ -299,6 +346,7 @@ export const NativeInteractionOverlay: React.FC<
             canvasWidth,
             canvasHeight,
             layoutSyncRef.current.currentTime,
+            layoutSyncRef.current.activePresenter,
           )
         : null;
       applyGeometryToDom(committedGeometry ?? baseGeo, sx, sy);
@@ -321,7 +369,7 @@ export const NativeInteractionOverlay: React.FC<
 
   const activeTransform = controller.getActiveTransform();
   const activeDragGeometry =
-    activeTransform?.clipId === effectiveSelectedClipId
+    activeTransform?.clipId === selectedClipId
       ? controller.getCurrentDragGeometry()
       : null;
   const liveGeometry =
@@ -358,7 +406,12 @@ export const NativeInteractionOverlay: React.FC<
       startOverride?: { x: number; y: number },
     ) => {
       if (!visible || disabled) return;
-      if (event.button !== 0 && event.pointerType === "mouse") return;
+      // Per W3C Pointer Events spec, `event.button` is 0 on primary pointerdown
+      // and -1 on pointermove (where held state is reported via `event.buttons`).
+      if (event.pointerType === "mouse") {
+        if (event.type === "pointerdown" && event.button !== 0) return;
+        if (event.type === "pointermove" && (event.buttons & 1) === 0) return;
+      }
       event.preventDefault();
       event.stopPropagation();
       const start = startOverride ?? toCanvasPoint(event);
@@ -377,7 +430,7 @@ export const NativeInteractionOverlay: React.FC<
         startedAt: performance.now(),
         interactionToken,
       };
-      overlayRef.current?.setPointerCapture?.(event.pointerId);
+      safeSetPointerCapture(overlayRef.current, event.pointerId);
       controller.startTransform({
         clipId: targetClip.id,
         handle,
@@ -395,7 +448,12 @@ export const NativeInteractionOverlay: React.FC<
   const handleSurfacePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (!visible || disabled) return;
-      if (event.button !== 0 && event.pointerType === "mouse") return;
+      // Per W3C Pointer Events spec, `event.button` is 0 on primary pointerdown
+      // and -1 on pointermove (where held state is reported via `event.buttons`).
+      if (event.pointerType === "mouse") {
+        if (event.type === "pointerdown" && event.button !== 0) return;
+        if (event.type === "pointermove" && (event.buttons & 1) === 0) return;
+      }
       const point = toCanvasPoint(event);
       const candidates = getHitTestCandidates(
         activeClips,
@@ -407,47 +465,60 @@ export const NativeInteractionOverlay: React.FC<
         canvasHeight,
       );
 
+      const target = event.target as HTMLElement | null;
+      const clickedSelectedMoveBox = Boolean(
+        clip && geometry && target?.closest('[data-transform-handle="move"]'),
+      );
+
       if (candidates.length === 0) {
-        const target = event.target as HTMLElement | null;
-        if (
-          clip &&
-          geometry &&
-          target?.closest('[data-transform-handle="move"]')
-        ) {
+        if (clickedSelectedMoveBox && clip && geometry) {
           begin(event, "move", clip, geometry);
           return;
         }
-        setPreviewSelectionId(undefined);
         clearSelection();
         return;
       }
 
-      const hitClip = candidates[0];
+      // If the user clicked directly inside the already-selected clip's move
+      // box, only switch selection when a *higher-priority* foreground clip
+      // (e.g. text on top of a selected background video) is under the cursor.
+      // Never let a background video clip steal a drag from an already-selected
+      // text/overlay clip whose visual selection box is slightly wider than its
+      // tight glyph hit bounds.
+      let hitClip = candidates[0];
+      if (clickedSelectedMoveBox && clip && geometry && hitClip.id !== clip.id) {
+        const selectedIsOverlay = clip.kind !== "video";
+        const candidateIsVideo = hitClip.kind === "video";
+        if (selectedIsOverlay && candidateIsVideo) {
+          hitClip = clip;
+        }
+      }
       event.preventDefault();
       event.stopPropagation();
       if (hitClip.id !== selectedClipId) {
-        // Paint the selection immediately. The store update is synchronous in
-        // intent but React may commit it after this pointer event; without a
-        // local visual selection the transform can begin before the box exists.
-        setPreviewSelectionId(hitClip.id);
         selectClip(hitClip.id);
       }
-      const hitGeometry = resolveClipGeometry(
-        hitClip,
-        canvasWidth,
-        canvasHeight,
-        currentTime,
-      );
+      const hitGeometry =
+        hitClip.id === clip?.id && geometry
+          ? geometry
+          : resolveClipGeometry(
+              hitClip,
+              canvasWidth,
+              canvasHeight,
+              currentTime,
+              activePresenter,
+            );
       pendingPressRef.current = {
         pointerId: event.pointerId,
         clip: hitClip,
         geometry: hitGeometry,
         start: point,
       };
-      overlayRef.current?.setPointerCapture?.(event.pointerId);
+      safeSetPointerCapture(overlayRef.current, event.pointerId);
     },
     [
       activeClips,
+      activePresenter,
       begin,
       canvasHeight,
       canvasWidth,
@@ -560,10 +631,15 @@ export const NativeInteractionOverlay: React.FC<
         rotation: resolvedNext.rotation ?? session.startTransform.rotation,
         ...(nextFontSize !== undefined ? { fontSize: nextFontSize } : {}),
       };
+      const visibleSnapClips = activeClips.filter((candidate) => {
+        if (!isTransformableClipKind(candidate.kind)) return false;
+        const track = tracks.find((t) => t.id === candidate.trackId);
+        return !track || track.visible !== false;
+      });
       const snapped = applyNativeTransformSnapping({
         geometry: nextGeometry,
         clip: session.clip,
-        activeClips,
+        activeClips: visibleSnapClips,
         canvasWidth,
         canvasHeight,
         scale: effectiveScale,
@@ -586,6 +662,7 @@ export const NativeInteractionOverlay: React.FC<
       controller,
       effectiveScale,
       toCanvasPoint,
+      tracks,
     ],
   );
 
@@ -595,7 +672,7 @@ export const NativeInteractionOverlay: React.FC<
       if (!session || session.pointerId !== event.pointerId) {
         if (pendingPressRef.current?.pointerId === event.pointerId) {
           pendingPressRef.current = null;
-          overlayRef.current?.releasePointerCapture?.(event.pointerId);
+          safeReleasePointerCapture(overlayRef.current, event.pointerId);
         }
         return;
       }
@@ -696,6 +773,7 @@ export const NativeInteractionOverlay: React.FC<
         }
       }
       controller.endTransform();
+      safeReleasePointerCapture(overlayRef.current, event.pointerId);
       // A transform is an editing boundary: remain paused and immediately
       // wake the authoritative canvas/native handoff after the command has
       // updated the timeline. Without this, a paused preview can retain the
@@ -708,6 +786,20 @@ export const NativeInteractionOverlay: React.FC<
   );
 
   if (!visible) return null;
+  const activeGuides = controller.getActiveGuides();
+  const resolvedGuides = resolveSnapGuidePositions(
+    activeGuides,
+    canvasWidth,
+    canvasHeight,
+  );
+  const verticalGuideLeft =
+    resolvedGuides.vertical.length > 0
+      ? `${resolvedGuides.vertical[0] * effectiveScaleX}px`
+      : "0px";
+  const horizontalGuideTop =
+    resolvedGuides.horizontal.length > 0
+      ? `${resolvedGuides.horizontal[0] * effectiveScaleY}px`
+      : "0px";
   const left = liveGeometry ? liveGeometry.x * effectiveScaleX : 0;
   const top = liveGeometry ? liveGeometry.y * effectiveScaleY : 0;
   const width = liveGeometry ? liveGeometry.width * effectiveScaleX : 0;
@@ -745,14 +837,20 @@ export const NativeInteractionOverlay: React.FC<
         data-snap-guide="vertical"
         aria-hidden="true"
         className="pointer-events-none absolute top-0 bottom-0 z-[10002] w-[1px] -translate-x-1/2 bg-white shadow-[0_0_4px_rgba(255,255,255,0.85)]"
-        style={{ display: "none", left: "0px" }}
+        style={{
+          display: resolvedGuides.vertical.length > 0 ? "block" : "none",
+          left: verticalGuideLeft,
+        }}
       />
       <div
         ref={horizontalGuideRef}
         data-snap-guide="horizontal"
         aria-hidden="true"
         className="pointer-events-none absolute left-0 right-0 z-[10002] h-[1px] -translate-y-1/2 bg-white shadow-[0_0_4px_rgba(255,255,255,0.85)]"
-        style={{ display: "none", top: "0px" }}
+        style={{
+          display: resolvedGuides.horizontal.length > 0 ? "block" : "none",
+          top: horizontalGuideTop,
+        }}
       />
       {clip && liveGeometry && (
         <div

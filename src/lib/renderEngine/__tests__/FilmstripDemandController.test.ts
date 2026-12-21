@@ -3,6 +3,7 @@ import {
   FilmstripDemandController,
   type FilmstripDemand,
 } from "../FilmstripDemandController";
+import { resolvePlaybackFilmstripStrategy } from "../transport";
 
 const demand = (clipId: string, pixelsPerSecond: number): FilmstripDemand => ({
   clipId,
@@ -115,5 +116,92 @@ describe("FilmstripDemandController", () => {
 
     expect(dispatch).toHaveBeenCalledTimes(2);
     controller.dispose();
+  });
+});
+
+describe("resolvePlaybackFilmstripStrategy (Tier 1 + Tier 2)", () => {
+  it("runs full batch decode immediately when paused", () => {
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: false,
+        isSeeking: false,
+        playbackSpeed: 1,
+        priority: 10,
+        cacheChecked: false,
+      }),
+    ).toEqual({ mode: "full" });
+  });
+
+  it("runs Tier 1 cache-only even during a seek, then defers decode while seeking", () => {
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: true,
+        playbackSpeed: 1,
+        priority: 10,
+        cacheChecked: false,
+      }),
+    ).toEqual({ mode: "cache-only" });
+
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: true,
+        playbackSpeed: 1,
+        priority: 10,
+        cacheChecked: true,
+      }),
+    ).toEqual({ mode: "defer", delayMs: 100 });
+  });
+
+  it("runs Tier 1 cache-only pass first during steady playback", () => {
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: false,
+        playbackSpeed: 1,
+        priority: 10,
+        cacheChecked: false,
+      }),
+    ).toEqual({ mode: "cache-only" });
+  });
+
+  it("runs Tier 2 single-shard micro-batch for visible cache misses at normal speed", () => {
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: false,
+        playbackSpeed: 1,
+        priority: 10,
+        cacheChecked: true,
+      }),
+    ).toEqual({
+      mode: "micro-batch",
+      maxTiles: 3,
+      priority: 5,
+      cooldownMs: 180,
+    });
+  });
+
+  it("defers background overscan prefetch and high-speed shuttle during playback", () => {
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: false,
+        playbackSpeed: 1,
+        priority: 1,
+        cacheChecked: true,
+      }),
+    ).toEqual({ mode: "defer", delayMs: 120 });
+
+    expect(
+      resolvePlaybackFilmstripStrategy({
+        isPlaying: true,
+        isSeeking: false,
+        playbackSpeed: 2,
+        priority: 10,
+        cacheChecked: true,
+      }),
+    ).toEqual({ mode: "defer", delayMs: 120 });
   });
 });

@@ -9,6 +9,7 @@ import {
   getWebViewReadbackLimit,
   capWebViewRenderTarget,
   clampReadbackRequest,
+  resolvePausedCanvasRenderTarget,
 } from "./programReadbackCanvas";
 export { wakeNativeProgramPreviewRenderLoop };
 import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
@@ -61,7 +62,10 @@ import {
   endDragPreview,
   resolveDragPreviewRenderClips,
 } from "./dragPreviewGeometry";
-import { setActivePreviewRoute } from "./programPreviewPresenterState";
+import {
+  getActivePreviewRoute,
+  setActivePreviewRoute,
+} from "./programPreviewPresenterState";
 import {
   choosePreviewRoute,
   getPreviewPlatformCapabilities,
@@ -87,6 +91,7 @@ import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
 import { toast } from "@/lib/toast";
 import { useI18n } from "@/i18n";
 import {
+  isLinuxPlatform,
   isMacOSPlatform,
   isWindowsPlatform,
 } from "@/lib/platform/windowPlatform";
@@ -389,7 +394,6 @@ export const NativeProgramPreview: React.FC = () => {
         setAspectMenuOpen(false);
         nativeDisplayedFrameRef.current = null;
         lastPaintedFrameRef.current = null;
-        useUIStore.getState().clearSelection();
         useUIStore.getState().dismissAllOverlaysForPlayback();
       }
       wasPlaying = isNowPlaying;
@@ -801,6 +805,15 @@ export const NativeProgramPreview: React.FC = () => {
       getWebViewReadbackLimit(),
     );
 
+    const detectPreviewPlatform = (): PreviewPlatform =>
+      isWindowsPlatform()
+        ? "windows"
+        : isMacOSPlatform()
+          ? "macos"
+          : isLinuxPlatform()
+            ? "linux"
+            : "unknown";
+
     let nativeSurfaceShown = false;
     let startupCanvasFramePainted = false;
     const setNativeSurfaceShown = (
@@ -808,14 +821,13 @@ export const NativeProgramPreview: React.FC = () => {
       reason: string,
       fields: Record<string, unknown> = {},
     ): void => {
-      // Paused editing uses the shared DOM interaction route on both desktop
+      // Paused editing uses the shared DOM interaction route across desktop
       // platforms. Late native playback notifications must not resurrect the
       // native child surface after that handoff.
-      if (
-        shown &&
-        (isWindowsPlatform() || isMacOSPlatform()) &&
-        clock.state !== "playing"
-      ) return;
+      const caps = getPreviewPlatformCapabilities(detectPreviewPlatform());
+      if (shown && !caps.nativePausedSurface && clock.state !== "playing") {
+        return;
+      }
       if (nativeSurfaceShown === shown) return;
       const previousPresenter = nativeSurfaceShown
         ? "native-surface"
@@ -1686,6 +1698,9 @@ export const NativeProgramPreview: React.FC = () => {
       }
       if (
         renderStateRef.current.clock.state === "playing" ||
+        getActivePreviewRoute()?.presenter !== "native-surface" ||
+        !getPreviewPlatformCapabilities(detectPreviewPlatform())
+          .nativePausedSurface ||
         dragPreviewState.forceFullRender ||
         dragPreviewState.pendingCommit ||
         !dragPreviewState.clipId ||
@@ -1797,6 +1812,7 @@ export const NativeProgramPreview: React.FC = () => {
           nativeContinuousBlockedRevision !== nativeRevisionForTarget;
         const isScrubbing = Boolean(latestSeekIntent?.isScrubbing);
         const isSettling = Boolean(latestSeekIntent?.isSettling);
+        const isDraggingTransform = Boolean(dragPreviewState.clipId);
         const isInteracting = (!isPlaying && clock.isSeeking) || isScrubbing;
         const baseRenderTarget = getNativeRenderTarget(
           state,
@@ -1804,12 +1820,25 @@ export const NativeProgramPreview: React.FC = () => {
         );
         const webViewTargetRequired =
           qualificationState.path === "webview" || !nativeSurfaceCanOwnPlayback;
-        const renderTarget = webViewTargetRequired
-          ? capWebViewRenderTarget(
-              baseRenderTarget,
-              adaptiveReadbackPolicy.maxDimension,
-            )
-          : baseRenderTarget;
+        // Paused frames on the DOM canvas (including active drags, since warm
+        // readbacks complete in 2-4ms) render at crisp high resolution so
+        // elements never pop or shift sub-pixels between drag and mouse-up.
+        const isHighResPausedCanvasFrame = !isPlaying && !isScrubbing;
+        const renderTarget = isHighResPausedCanvasFrame
+          ? resolvePausedCanvasRenderTarget({
+              canvasWidth: state.canvasWidth || 1920,
+              canvasHeight: state.canvasHeight || 1080,
+              displayWidth: state.displayWidth || state.canvasWidth || 1920,
+              displayHeight: state.displayHeight || state.canvasHeight || 1080,
+              devicePixelRatio:
+                typeof window !== "undefined" ? window.devicePixelRatio : 1,
+            })
+          : webViewTargetRequired
+            ? capWebViewRenderTarget(
+                baseRenderTarget,
+                adaptiveReadbackPolicy.maxDimension,
+              )
+            : baseRenderTarget;
 
         // Dual-lane preview:
         // Lane 1: Low-resolution proxy scrub lane (capped <= 480px, proxy/quarter quality)
@@ -1817,10 +1846,11 @@ export const NativeProgramPreview: React.FC = () => {
         const isReverseShuttle = isPlaying && clock.speed < 0;
         let effectiveRenderTarget = renderTarget;
         const isCoarseSeek = Boolean(
-          isReverseShuttle || (latestSeekIntent?.allowKeyframeApprox && !isSettling),
+          isReverseShuttle ||
+            (isScrubbing && latestSeekIntent?.allowKeyframeApprox && !isSettling),
         );
         if (isScrubbing || isCoarseSeek) {
-          const maxScrubDim = 480;
+          const maxScrubDim = 720;
           const scrubScale = Math.min(
             1,
             maxScrubDim / Math.max(renderTarget.width, renderTarget.height),
@@ -1832,7 +1862,7 @@ export const NativeProgramPreview: React.FC = () => {
               ? "proxy"
               : "quarter") as NativeFrameRequest["quality"],
           };
-        } else if (isSettling) {
+        } else if (isSettling || isHighResPausedCanvasFrame) {
           effectiveRenderTarget = {
             ...renderTarget,
             quality: "full" as NativeFrameRequest["quality"],
@@ -2068,10 +2098,12 @@ export const NativeProgramPreview: React.FC = () => {
           // publishes the prepared asset for a later frame.
           nonBlockingText:
             isPlaying ||
+            isDraggingTransform ||
             Boolean(requestIntent?.isScrubbing) ||
             requestIntent?.mode === "scrub",
           nonBlockingStickers:
             isPlaying ||
+            isDraggingTransform ||
             Boolean(requestIntent?.isScrubbing) ||
             requestIntent?.mode === "scrub",
           // Still images with animations (visualKeyframes) go black during
@@ -2149,11 +2181,7 @@ export const NativeProgramPreview: React.FC = () => {
                   isClipActiveAtTime(c, state.clock.currentTime),
               )
             : [];
-        const previewPlatform: PreviewPlatform = isWindowsPlatform()
-          ? "windows"
-          : isMacOSPlatform()
-            ? "macos"
-            : "unknown";
+        const previewPlatform: PreviewPlatform = detectPreviewPlatform();
         const previewPlatformCapabilities = getPreviewPlatformCapabilities(
           previewPlatform,
         );
@@ -2185,8 +2213,13 @@ export const NativeProgramPreview: React.FC = () => {
           (selectedClips.length > 0 ||
             pausedOverlayStateRef.current.safeOverlayVisible ||
             activeGuides !== null);
-        if (overlayNeeded) {
+        if (overlayNeeded && nativeOverlayRouteCandidateAvailable) {
+          if (
+          getPreviewPlatformCapabilities(detectPreviewPlatform())
+            .nativeOverlayHitTesting
+        ) {
           void nativeEditorOverlayManager.ensureGuidePixelRegistered();
+        }
         }
         const projectCanvasWidth = state.canvasWidth || 1920;
         const projectCanvasHeight = state.canvasHeight || 1080;
@@ -2384,7 +2417,7 @@ export const NativeProgramPreview: React.FC = () => {
           visibleRequestGeneration = interactionGeneration;
           nativePreviewScheduler.setVisibleGeneration(visibleRequestGeneration);
         }
-        const targetGeneration = visibleRequestGeneration;
+        let targetGeneration = visibleRequestGeneration;
         // One session-owned epoch fences every asynchronous transport result.
         // Scheduler generations only describe frame demand; they cannot prove
         // a native audio position belongs to the current play/seek run.
@@ -2531,43 +2564,89 @@ export const NativeProgramPreview: React.FC = () => {
           previewRoute.interactionOwner === "dom" &&
           previewRoute.presenter === "dom-canvas"
         ) {
-          const domHandoffKey = `${state.project?.id ?? "unknown-project"}:${state.epoch}`;
-          if (domHandoffKey !== lastDomHandoffKey) {
+          // Only trigger a DOM ownership handoff when entering a new project
+          // session, transitioning from playback -> pause, or when the native
+          // surface is still marked shown. Do NOT spam cancel+hide on every
+          // paused scrub/seek tick when DOM already owns presentation.
+          const domHandoffKey = `${state.project?.id ?? "unknown-project"}`;
+          if (
+            domHandoffKey !== lastDomHandoffKey ||
+            justStoppedPlaying ||
+            (nativeSurfaceShown && !pendingHandoverSurfaceHide)
+          ) {
             lastDomHandoffKey = domHandoffKey;
             domHandoffStartedAt = performance.now();
             const hadLocalNativeSurface = nativeSurfaceShown;
             visibleRequestGeneration += 1;
+            // Keep targetGeneration synchronized with the bumped generation so
+            // THIS tick's paused readback is never self-cancelled as stale.
+            targetGeneration = visibleRequestGeneration;
             nativePreviewScheduler.setVisibleGeneration(visibleRequestGeneration);
             abandonPausedNativeDemand("superseded", false);
             void cancelNativePreviewRequests(visibleRequestGeneration).catch(
               () => undefined,
             );
-            setNativeSurfaceShown(false, "dom-editing-ownership", {
-              timelineTime: state.clock.time,
-              timelineEpoch: state.epoch,
-              handoffGeneration: visibleRequestGeneration,
-            });
-            const hideStartedAt = performance.now();
-            void hideNativeSurfaceWhenIdle()
-              .then(() => {
-                dlog.info("preview", "preview.dom_surface_hide_complete", {
-                  timelineEpoch: state.epoch,
-                  frameIndex,
-                  hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
+            lastNativePlaybackRequestKey = "";
+
+            // Retain the native surface across the ~3-6ms paused readback so
+            // Play -> Pause never flashes a stale/black canvas frame. Hide
+            // immediately if no native surface was shown or no readback can run.
+            const canSeamlessHandover =
+              hadLocalNativeSurface &&
+              Boolean(nativeRequest) &&
+              Boolean(canvasEl) &&
+              nativeSurfaceUsable &&
+              !pausedOverlayStateRef.current.isAnyModalOpen;
+            if (canSeamlessHandover) {
+              pendingHandoverSurfaceHide = true;
+              if (handoverSafetyTimer !== null) {
+                window.clearTimeout(handoverSafetyTimer);
+              }
+              handoverSafetyTimer = window.setTimeout(() => {
+                handoverSafetyTimer = null;
+                if (!isActive || !pendingHandoverSurfaceHide) return;
+                pendingHandoverSurfaceHide = false;
+                setNativeSurfaceShown(false, "handover-safety-timeout", {
+                  timelineTime: renderStateRef.current.clock.time,
+                  timelineEpoch: renderStateRef.current.epoch,
                 });
-              })
-              .catch((error) => {
-                dlog.warn("preview", "preview.dom_surface_hide_failed", {
-                  timelineEpoch: state.epoch,
-                  frameIndex,
-                  hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
-                  error: error instanceof Error ? error.message : String(error),
-                });
+                lastNativePlaybackRequestKey = "";
+                void hideNativeSurfaceWhenIdle().catch(() => undefined);
+              }, 150);
+            } else {
+              pendingHandoverSurfaceHide = false;
+              if (handoverSafetyTimer !== null) {
+                window.clearTimeout(handoverSafetyTimer);
+                handoverSafetyTimer = null;
+              }
+              setNativeSurfaceShown(false, "dom-editing-ownership", {
+                timelineTime: state.clock.time,
+                timelineEpoch: state.epoch,
+                handoffGeneration: visibleRequestGeneration,
               });
+              const hideStartedAt = performance.now();
+              void hideNativeSurfaceWhenIdle()
+                .then(() => {
+                  dlog.info("preview", "preview.dom_surface_hide_complete", {
+                    timelineEpoch: state.epoch,
+                    frameIndex,
+                    hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
+                  });
+                })
+                .catch((error) => {
+                  dlog.warn("preview", "preview.dom_surface_hide_failed", {
+                    timelineEpoch: state.epoch,
+                    frameIndex,
+                    hideMs: Number((performance.now() - hideStartedAt).toFixed(3)),
+                    error: error instanceof Error ? error.message : String(error),
+                  });
+                });
+            }
             dlog.info("preview", "preview.dom_editing_ownership", {
               timelineEpoch: state.epoch,
               frameIndex,
               hadLocalNativeSurface,
+              canSeamlessHandover,
               handoffGeneration: visibleRequestGeneration,
             });
           }
@@ -2580,22 +2659,21 @@ export const NativeProgramPreview: React.FC = () => {
           Boolean(nativeRequest) &&
           !qualificationForcesWebView;
         setActivePreviewRoute(previewRoute);
-        // Hand paused editing to the shared DOM interaction route on both
-        // desktop platforms instead of allowing a native child surface to
-        // cover the WebView hit-test layer. The canvas/readback path continues
-        // rendering on the next loop, while DOM interaction is authoritative.
+        // Ensure any remaining visible native surface is hidden whenever the
+        // active paused route owns interaction in the DOM and is NOT in the
+        // middle of a bounded seamless canvas handover.
         if (
-          (previewPlatform === "windows" || previewPlatform === "macos") &&
           !isPlaying &&
           previewRoute.interactionOwner === "dom" &&
-          nativeSurfaceShown
+          previewRoute.presenter === "dom-canvas" &&
+          nativeSurfaceShown &&
+          !pendingHandoverSurfaceHide
         ) {
-          pendingHandoverSurfaceHide = false;
           if (handoverSafetyTimer !== null) {
             window.clearTimeout(handoverSafetyTimer);
             handoverSafetyTimer = null;
           }
-          setNativeSurfaceShown(false, "windows-dom-interaction-required", {
+          setNativeSurfaceShown(false, "dom-interaction-required", {
             timelineTime: clock.time,
             timelineEpoch: renderStateRef.current.epoch,
           });
@@ -2805,8 +2883,16 @@ export const NativeProgramPreview: React.FC = () => {
               window.clearTimeout(handoverSafetyTimer);
             }
             handoverSafetyTimer = window.setTimeout(() => {
-              // Handover remains pending until canvas paint completes.
-            }, 1000);
+              handoverSafetyTimer = null;
+              if (!isActive || !pendingHandoverSurfaceHide) return;
+              pendingHandoverSurfaceHide = false;
+              setNativeSurfaceShown(false, "handover-safety-timeout", {
+                timelineTime: renderStateRef.current.clock.time,
+                timelineEpoch: renderStateRef.current.epoch,
+              });
+              lastNativePlaybackRequestKey = "";
+              void hideNativeSurfaceWhenIdle().catch(() => undefined);
+            }, 200);
           }
         }
         const clampedNativeRequestKey = nativeRequest
@@ -3288,6 +3374,7 @@ export const NativeProgramPreview: React.FC = () => {
                       // waiting for its replacement.
                       const canRetainPausedSurface =
                         !isPlaying &&
+                        previewPlatformCapabilities.nativePausedSurface &&
                         canPresentPausedFrameOnNativeSurface({
                           surfaceUsable: nativeSurfaceUsable,
                           qualificationForcesWebView:
@@ -3564,11 +3651,19 @@ export const NativeProgramPreview: React.FC = () => {
               requestForRender &&
               (!nativeDirectSurfacePath || startupCanvasWarmupPath)
             ) {
-              const readbackRequest = clampReadbackRequest(requestForRender);
+              const clampedReadbackRequest = clampReadbackRequest(requestForRender);
+              // Stamp the current monotonic targetGeneration onto the IPC
+              // payload itself so Rust's `is_generation_current(request.generation)`
+              // never rejects valid paused/scrub readbacks due to an older
+              // SeekController generation carried by requestIntent.
+              const readbackRequest: NativeFrameRequest = {
+                ...clampedReadbackRequest,
+                generation: targetGeneration,
+              };
               const readbackRequestKey =
-                readbackRequest === requestForRender
+                clampedReadbackRequest === requestForRender
                   ? nativeRequestKey
-                  : getNativeFrameRequestKey(readbackRequest);
+                  : getNativeFrameRequestKey(clampedReadbackRequest);
               try {
                 const visibleSource: NativePreviewRequestSource = {
                   requestKey: readbackRequestKey,
@@ -3867,7 +3962,12 @@ export const NativeProgramPreview: React.FC = () => {
         const active = transformController.getActiveTransform();
         if (!active) return;
 
-        void nativeEditorOverlayManager.ensureGuidePixelRegistered();
+        if (
+          getPreviewPlatformCapabilities(detectPreviewPlatform())
+            .nativeOverlayHitTesting
+        ) {
+          void nativeEditorOverlayManager.ensureGuidePixelRegistered();
+        }
         beginOrUpdateDragPreview(
           dragPreviewState,
           active.clipId,
@@ -4070,20 +4170,13 @@ export const NativeProgramPreview: React.FC = () => {
       return;
     }
 
-    const wasPlaying = clock.state === "playing";
-    const pauseStartedAt = performance.now();
-    previewInteractionCoordinator.requestPause();
-    if (wasPlaying) {
-      useUIStore.getState().clearSelection();
+    // Wake the paused DOM canvas immediately on timeline mutations without
+    // force-pausing active playback or wiping clip selection (background
+    // hydration and live inspector adjustments also bump epoch).
+    if (clock.state !== "playing") {
+      forceRepaintNativeProgramPreview();
     }
-    dlog.info("timeline", "timeline.edit_pause_boundary", {
-      timelineEpoch: epoch,
-      wasPlaying,
-      selectedClipsCleared: wasPlaying,
-      pauseRequestMs: Number((performance.now() - pauseStartedAt).toFixed(3)),
-    });
-    forceRepaintNativeProgramPreview();
-  }, [clock, epoch, previewInteractionCoordinator, project?.id]);
+  }, [clock, epoch, project?.id]);
 
   useEffect(() => {
     setProxyConfig({

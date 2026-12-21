@@ -123,17 +123,30 @@ describe("Live move & resize transform calculations", () => {
     expect(result.y).toBeCloseTo(170); // 100 + (310-240)
   });
 
-  it("constrains movement within canvas limits", () => {
+  it("allows full off-canvas movement while clamping runaway coordinates", () => {
     const startClip = buildTransformStartClip(baseVideoClip, makeActiveTransform("move"));
-    const result = calculateTransform(
+    // Full off-canvas positioning (e.g., slide-in keyframe to the left of canvas)
+    const offCanvasLeft = calculateTransform(
       startClip,
       "move",
       { x: 350, y: 240 },
-      { x: 5000, y: 5000 },
+      { x: -650, y: 240 },
       constraints,
     );
-    expect(result.x!).toBeLessThanOrEqual(constraints.canvasWidth - startClip.width * 0.5);
-    expect(result.y!).toBeLessThanOrEqual(constraints.canvasHeight - startClip.height * 0.5);
+    expect(offCanvasLeft.x).toBeCloseTo(-900);
+
+    // Extreme runaway drag is still clamped to the safe guardrail
+    const runaway = calculateTransform(
+      startClip,
+      "move",
+      { x: 350, y: 240 },
+      { x: 50000, y: 50000 },
+      constraints,
+    );
+    const maxX = constraints.canvasWidth + Math.max(constraints.canvasWidth * 3, startClip.width);
+    const maxY = constraints.canvasHeight + Math.max(constraints.canvasHeight * 3, startClip.height);
+    expect(runaway.x!).toBeLessThanOrEqual(maxX);
+    expect(runaway.y!).toBeLessThanOrEqual(maxY);
   });
 
   it("scales dimensions proportionally on corner drag (aspect locked)", () => {

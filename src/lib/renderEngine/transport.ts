@@ -24,6 +24,7 @@ import {
 } from "@/lib/platform/nativeCore";
 import { recordFirstArtifactLatency } from "./filmstripMetrics";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
+import { dlog } from "@/lib/devLog";
 
 // ─── SAB Detection ────────────────────────────────────────────────────────────
 
@@ -370,6 +371,8 @@ interface FilmstripBatchSubscriber {
   epochId: RenderEpochId;
   spatialTier: SpatialTier;
   timestamps: Set<number>;
+  receivedTimestamps: Set<number>;
+  cacheChecked: boolean;
   priority: number;
   queuedAt: number;
   cancelled: boolean;
@@ -387,6 +390,7 @@ interface VideoFilmstripLane {
     clipIds: Set<string>;
     subscribers: FilmstripBatchSubscriber[];
     cancelFn?: () => void;
+    playbackSafe: boolean;
   } | null;
   queued: FilmstripBatchSubscriber[];
 }
@@ -445,56 +449,113 @@ async function fanOutFilmstripArtifact(
   }
 }
 
+const PLAYBACK_MICRO_BATCH_SIZE = 3;
+const PLAYBACK_MICRO_BATCH_COOLDOWN_MS = 180;
+const PLAYBACK_VISIBLE_PRIORITY_FLOOR = 10;
+const PLAYBACK_SINGLE_SHARD_PRIORITY = 5;
+
+export interface PlaybackFilmstripPolicyInput {
+  isPlaying: boolean;
+  isSeeking: boolean;
+  playbackSpeed: number;
+  priority: number;
+  cacheChecked: boolean;
+}
+
+export type PlaybackFilmstripStrategy =
+  | { mode: "full" }
+  | { mode: "cache-only" }
+  | { mode: "micro-batch"; maxTiles: number; priority: number; cooldownMs: number }
+  | { mode: "defer"; delayMs: number };
+
+/**
+ * Tier 1 + Health-Gated Tier 2 filmstrip playback policy:
+ * - Paused: full immediate batch decode.
+ * - Playing + seeking: defer so P0 seek has 100% decoder priority.
+ * - Playing + un-checked batch: Tier 1 zero-decode cache/Atlas-only pass (<5ms).
+ * - Playing + cache misses on visible viewport at normal speed: Tier 2 single-shard
+ *   micro-batches (3 tiles + 180ms cooldown) so new clips stream gently without A/V drift.
+ * - Playing + overscan prefetch or high-speed shuttle: defer until pause.
+ */
+export function resolvePlaybackFilmstripStrategy(
+  input: PlaybackFilmstripPolicyInput,
+): PlaybackFilmstripStrategy {
+  if (!input.isPlaying) return { mode: "full" };
+  // Tier 1 (cache/Atlas-only) does zero video decoding (<5ms) so it can serve
+  // cached tiles immediately even while a playback seek is settling.
+  if (!input.cacheChecked) return { mode: "cache-only" };
+  if (input.isSeeking) return { mode: "defer", delayMs: 100 };
+  if (
+    input.priority >= PLAYBACK_VISIBLE_PRIORITY_FLOOR &&
+    Math.abs(input.playbackSpeed) <= 1.5
+  ) {
+    return {
+      mode: "micro-batch",
+      maxTiles: PLAYBACK_MICRO_BATCH_SIZE,
+      priority: PLAYBACK_SINGLE_SHARD_PRIORITY,
+      cooldownMs: PLAYBACK_MICRO_BATCH_COOLDOWN_MS,
+    };
+  }
+  return { mode: "defer", delayMs: 120 };
+}
+
 function pumpFilmstripLane(videoPath: string): void {
   const lane = getFilmstripLane(videoPath);
-  // Filmstrip requests share native decode and GPU resources with the program
-  // preview. They are always preemptible while transport is playing: cancel
-  // the current batch, preserve its subscribers, and retry after playback has
-  // yielded the hardware queues.
-  if (getPlaybackClock().state === "playing") {
-    if (lane.inFlight) {
+  const clock = getPlaybackClock();
+  const isPlaying = clock.state === "playing";
+
+  if (lane.inFlight) {
+    // If playback just started while a large paused multi-shard batch is in
+    // flight, preempt it and re-queue its remaining undelivered timestamps so
+    // Tier 1 (cache-only) and Tier 2 (single-shard micro-batch) can take over.
+    if (isPlaying && !lane.inFlight.playbackSafe) {
       lane.inFlight.cancelFn?.();
       for (const sub of lane.inFlight.subscribers) {
         if (!sub.cancelled) lane.queued.push(sub);
       }
       lane.inFlight = null;
-    }
-    if (lane.queued.some((sub) => !sub.cancelled)) {
-      window.setTimeout(() => pumpFilmstripLane(videoPath), 100);
-    }
-    return;
-  }
-  if (lane.inFlight) {
-    // If all subscribers in the current in-flight batch have cancelled (e.g. user scrolled/zoomed away),
-    // preempt it immediately so queued requests for the new viewport start without waiting.
-    const allCancelled = lane.inFlight.subscribers.every(
-      (sub) => sub.cancelled,
-    );
-    const inFlightPriority = Math.max(
-      ...lane.inFlight.subscribers.map((sub) => sub.priority),
-      0,
-    );
-    const maxQueuedPriority = Math.max(
-      ...lane.queued.filter((sub) => !sub.cancelled).map((sub) => sub.priority),
-      0,
-    );
-    const shouldPreemptForHighPriority =
-      maxQueuedPriority >= 10 && inFlightPriority <= 3;
-
-    if (allCancelled || shouldPreemptForHighPriority) {
+    } else if (isPlaying && clock.isSeeking) {
       lane.inFlight.cancelFn?.();
-      if (shouldPreemptForHighPriority) {
-        // Re-queue non-cancelled subscribers from the preempted background batch
-        // so background preload/prefetch can resume once the interactive viewport has finished.
-        for (const sub of lane.inFlight.subscribers) {
-          if (!sub.cancelled) {
-            lane.queued.push(sub);
-          }
-        }
+      for (const sub of lane.inFlight.subscribers) {
+        if (!sub.cancelled) lane.queued.push(sub);
       }
       lane.inFlight = null;
-    } else {
+      if (lane.queued.some((sub) => !sub.cancelled)) {
+        window.setTimeout(() => pumpFilmstripLane(videoPath), 100);
+      }
       return;
+    } else {
+      // If all subscribers in the current in-flight batch have cancelled (e.g. user scrolled/zoomed away),
+      // preempt it immediately so queued requests for the new viewport start without waiting.
+      const allCancelled = lane.inFlight.subscribers.every(
+        (sub) => sub.cancelled,
+      );
+      const inFlightPriority = Math.max(
+        ...lane.inFlight.subscribers.map((sub) => sub.priority),
+        0,
+      );
+      const maxQueuedPriority = Math.max(
+        ...lane.queued
+          .filter((sub) => !sub.cancelled)
+          .map((sub) => sub.priority),
+        0,
+      );
+      const shouldPreemptForHighPriority =
+        maxQueuedPriority >= 10 && inFlightPriority <= 3;
+
+      if (allCancelled || shouldPreemptForHighPriority) {
+        lane.inFlight.cancelFn?.();
+        if (shouldPreemptForHighPriority) {
+          for (const sub of lane.inFlight.subscribers) {
+            if (!sub.cancelled) {
+              lane.queued.push(sub);
+            }
+          }
+        }
+        lane.inFlight = null;
+      } else {
+        return;
+      }
     }
   }
 
@@ -523,17 +584,61 @@ function pumpFilmstripLane(videoPath: string): void {
       defer.push(sub);
     }
   }
+
+  const allCacheChecked = runNow.every((sub) => sub.cacheChecked);
+  const strategy = resolvePlaybackFilmstripStrategy({
+    isPlaying,
+    isSeeking: clock.isSeeking,
+    playbackSpeed: clock.speed,
+    priority: preferredPriority,
+    cacheChecked: allCacheChecked,
+  });
+
+  if (strategy.mode === "defer") {
+    window.setTimeout(() => pumpFilmstripLane(videoPath), strategy.delayMs);
+    return;
+  }
+
   lane.queued = defer;
 
-  const timestamps = Array.from(
-    new Set(runNow.flatMap((sub) => Array.from(sub.timestamps))),
+  const remainingTimestamps = Array.from(
+    new Set(
+      runNow.flatMap((sub) =>
+        Array.from(sub.timestamps).filter(
+          (ts) => !sub.receivedTimestamps.has(ts),
+        ),
+      ),
+    ),
   ).sort((a, b) => a - b);
-  if (timestamps.length === 0) {
+
+  if (remainingTimestamps.length === 0) {
     for (const sub of runNow) {
       if (!sub.cancelled) sub.onComplete?.();
     }
     pumpFilmstripLane(videoPath);
     return;
+  }
+
+  const isCacheOnlyPass = strategy.mode === "cache-only";
+  const isMicroBatch = strategy.mode === "micro-batch";
+  const timestamps = isMicroBatch
+    ? remainingTimestamps.slice(0, strategy.maxTiles)
+    : remainingTimestamps;
+  const effectivePriority = isMicroBatch ? strategy.priority : preferredPriority;
+  const playbackSafe = isCacheOnlyPass || isMicroBatch;
+  if (isCacheOnlyPass) {
+    for (const sub of runNow) sub.cacheChecked = true;
+  }
+  if (isPlaying) {
+    dlog.info("preview", "filmstrip.playback_dispatch", {
+      mode: strategy.mode,
+      priority: preferredPriority,
+      effectivePriority,
+      tileCount: timestamps.length,
+      remainingCount: remainingTimestamps.length,
+      isSeeking: clock.isSeeking,
+      speed: clock.speed,
+    });
   }
 
   const batchToken = Symbol("batch");
@@ -544,17 +649,65 @@ function pumpFilmstripLane(videoPath: string): void {
     spatialTiers: [preferredTier],
     epochId: runNow[0].epochId,
     clipId: runNow[0].clipId,
-    priority: preferredPriority,
+    priority: effectivePriority,
+    cacheOnly: isCacheOnlyPass,
     onArtifact: (artifact) => {
+      const roundedTs = Math.round(artifact.timestampMs);
+      for (const sub of runNow) {
+        if (sub.cancelled) continue;
+        for (const requested of sub.timestamps) {
+          if (Math.abs(requested - roundedTs) <= 25) {
+            sub.receivedTimestamps.add(requested);
+          }
+        }
+      }
       void fanOutFilmstripArtifact(runNow, artifact, dispatchedAt);
     },
-    onComplete: () => {
-      for (const sub of runNow) {
-        if (!sub.cancelled) sub.onComplete?.();
-      }
+    onComplete: (outcome) => {
       const current = getFilmstripLane(videoPath);
-      if (current.inFlight?.token === batchToken) {
+      const stillOwned = current.inFlight?.token === batchToken;
+      if (stillOwned) {
         current.inFlight = null;
+      }
+
+      const hasMoreAfterSlice =
+        isMicroBatch && remainingTimestamps.length > timestamps.length;
+      const needsFollowUpDecode =
+        (isCacheOnlyPass && outcome?.hasMissing) || hasMoreAfterSlice;
+
+      if (needsFollowUpDecode) {
+        const remainingSubs: FilmstripBatchSubscriber[] = [];
+        for (const sub of runNow) {
+          if (sub.cancelled) continue;
+          const subHasRemaining = Array.from(sub.timestamps).some(
+            (ts) => !sub.receivedTimestamps.has(ts),
+          );
+          if (subHasRemaining) {
+            remainingSubs.push(sub);
+          } else {
+            sub.onComplete?.();
+          }
+        }
+        if (remainingSubs.length > 0) {
+          current.queued.push(...remainingSubs);
+          const delayMs =
+            isMicroBatch && getPlaybackClock().state === "playing"
+              ? strategy.cooldownMs
+              : 0;
+          if (delayMs > 0) {
+            window.setTimeout(() => pumpFilmstripLane(videoPath), delayMs);
+          } else {
+            pumpFilmstripLane(videoPath);
+          }
+          return;
+        }
+      } else {
+        for (const sub of runNow) {
+          if (!sub.cancelled) sub.onComplete?.();
+        }
+      }
+
+      if (stillOwned) {
         pumpFilmstripLane(videoPath);
       }
     },
@@ -587,6 +740,7 @@ function pumpFilmstripLane(videoPath: string): void {
     clipIds: new Set(runNow.map((sub) => sub.clipId)),
     subscribers: runNow,
     cancelFn: cancelBatch,
+    playbackSafe,
   };
 }
 
@@ -599,6 +753,8 @@ function enqueueFilmstripBatch(
     epochId: opts.epochId,
     spatialTier: opts.spatialTier,
     timestamps: new Set(timestamps),
+    receivedTimestamps: new Set<number>(),
+    cacheChecked: false,
     priority: opts.priority ?? DEFAULT_FILMSTRIP_BATCH_PRIORITY,
     queuedAt: performance.now(),
     cancelled: false,
@@ -932,12 +1088,14 @@ export interface RequestBatchRenderArtifactsOptions {
   epochId: RenderEpochId;
   clipId: string;
   onArtifact: (artifact: TransportArtifact) => void;
-  onComplete?: () => void;
+  onComplete?: (outcome?: { hasMissing?: boolean }) => void;
   onInterrupted?: () => void;
   onError?: (err: unknown) => void;
   requestId?: string; // For tracing
   /** Native work priority: 10 visible viewport, 1 overscan/prefetch. */
   priority?: number;
+  /** Tier 1 playback pass: return only Atlas/TIER_CACHE hits with 0ms decode. */
+  cacheOnly?: boolean;
 }
 
 /**
@@ -960,6 +1118,7 @@ export function requestBatchRenderArtifacts(
     onError,
     requestId,
     priority,
+    cacheOnly,
   } = opts;
 
   const reqId = requestId || generateId("req");
@@ -1037,6 +1196,7 @@ export function requestBatchRenderArtifacts(
     effectGraphVersion: 0,
     requestId: reqId,
     priority,
+    cacheOnly: cacheOnly ?? false,
     onArtifact: channel,
   })
     .then((outcome) => {
@@ -1046,10 +1206,15 @@ export function requestBatchRenderArtifacts(
           outcome !== null &&
           "cancelled" in outcome &&
           outcome.cancelled === true;
+        const hasMissing =
+          typeof outcome === "object" &&
+          outcome !== null &&
+          "hasMissing" in outcome &&
+          outcome.hasMissing === true;
         if (wasInterrupted) {
           onInterrupted?.();
         } else {
-          onComplete?.();
+          onComplete?.({ hasMissing });
         }
       }
     })

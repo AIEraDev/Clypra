@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NativeInteractionOverlay } from "../NativeInteractionOverlay";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
@@ -644,5 +644,108 @@ describe("NativeInteractionOverlay preview selection and drag", () => {
     });
     expect(vGuide!.style.display).toBe("none");
     expect(hGuide!.style.display).toBe("none");
+  });
+
+  it("removes the selection box immediately when clearSelection is called externally", () => {
+    const textClip = makeTextClip();
+    useTimelineStore.setState({
+      tracks: makeTracks(),
+      clips: [textClip],
+    });
+
+    const { container } = render(
+      <NativeInteractionOverlay
+        canvasWidth={1920}
+        canvasHeight={1080}
+        scale={1}
+        zoom={1}
+        displayWidth={1920}
+        displayHeight={1080}
+        currentTime={1}
+        visible={true}
+      />,
+    );
+
+    const overlay = container.querySelector(
+      '[data-transform-overlay="native-interaction"]',
+    )!;
+    mockOverlayRect(overlay);
+
+    fireEvent.pointerDown(overlay, {
+      button: 0,
+      pointerId: 9,
+      clientX: 200,
+      clientY: 140,
+    });
+    expect(
+      container.querySelector('[data-transform-handle="move"]'),
+    ).not.toBeNull();
+
+    // External clear (e.g., Escape, timeline empty click, clip deletion)
+    // must not leave a ghost selection box rendered.
+    act(() => {
+      useUIStore.getState().clearSelection();
+    });
+
+    expect(container.querySelector('[data-transform-handle="move"]')).toBeNull();
+  });
+
+  it("moves a text clip when pointermove reports W3C spec button=-1, buttons=1, pointerType=mouse", () => {
+    const textClip = makeTextClip();
+    useTimelineStore.setState({
+      tracks: makeTracks(),
+      clips: [textClip],
+    });
+    useUIStore.getState().selectClip("text-1");
+
+    const { container } = render(
+      <NativeInteractionOverlay
+        canvasWidth={1920}
+        canvasHeight={1080}
+        scale={1}
+        zoom={1}
+        displayWidth={1920}
+        displayHeight={1080}
+        currentTime={1}
+        visible={true}
+      />,
+    );
+
+    const overlay = container.querySelector(
+      '[data-transform-overlay="native-interaction"]',
+    )!;
+    const moveBox = container.querySelector('[data-transform-handle="move"]')!;
+    mockOverlayRect(overlay);
+
+    fireEvent.pointerDown(moveBox, {
+      button: 0,
+      buttons: 1,
+      pointerType: "mouse",
+      pointerId: 12,
+      clientX: 200,
+      clientY: 140,
+    });
+    fireEvent.pointerMove(overlay, {
+      button: -1,
+      buttons: 1,
+      pointerType: "mouse",
+      pointerId: 12,
+      clientX: 320,
+      clientY: 220,
+    });
+    fireEvent.pointerUp(overlay, {
+      button: 0,
+      buttons: 0,
+      pointerType: "mouse",
+      pointerId: 12,
+      clientX: 320,
+      clientY: 220,
+    });
+
+    const updated = useTimelineStore
+      .getState()
+      .clips.find((c) => c.id === "text-1");
+    expect(updated?.x).toBeCloseTo(220, 0);
+    expect(updated?.y).toBeCloseTo(180, 0);
   });
 });
