@@ -1850,8 +1850,21 @@ export const NativeProgramPreview: React.FC = () => {
         // a fast interactive readback cap (~11x fewer RGBA bytes over IPC) so
         // Windows WebView2 & macOS sustain silky 60fps, then snap to exact 1:1
         // physical pixels on pointer-up / settle.
+        // During Native -> Canvas pause handover (the single frame bridging
+        // native playback to paused DOM editing), use a compact 1280p JPG1
+        // frame ("half" quality, ~40 KB vs 8-14 MB raw RGBA) so Windows
+        // WebView2 paints in ~15-25 ms instead of tripping the handover safety
+        // timeout, then immediately upgrades to 1:1 lossless RGBA on the next tick.
+        const isPauseHandoverFrame =
+          !isPlaying &&
+          !isScrubbing &&
+          !isDraggingTransform &&
+          (pendingHandoverSurfaceHide || nativeSurfaceShown);
         const isHighResPausedCanvasFrame =
-          !isPlaying && !isScrubbing && !isDraggingTransform;
+          !isPlaying &&
+          !isScrubbing &&
+          !isDraggingTransform &&
+          !isPauseHandoverFrame;
         const renderTarget = isHighResPausedCanvasFrame
           ? resolvePausedCanvasRenderTarget({
               canvasWidth: state.canvasWidth || 1920,
@@ -1901,6 +1914,17 @@ export const NativeProgramPreview: React.FC = () => {
             height: Math.max(1, Math.round(renderTarget.height * dragScale)),
             quality: "half" as NativeFrameRequest["quality"],
           };
+        } else if (isPauseHandoverFrame) {
+          const maxHandoverDim = 1280;
+          const handoverScale = Math.min(
+            1,
+            maxHandoverDim / Math.max(renderTarget.width, renderTarget.height),
+          );
+          effectiveRenderTarget = {
+            width: Math.max(1, Math.round(renderTarget.width * handoverScale)),
+            height: Math.max(1, Math.round(renderTarget.height * handoverScale)),
+            quality: "half" as NativeFrameRequest["quality"],
+          };
         } else if (isSettling || isHighResPausedCanvasFrame) {
           effectiveRenderTarget = {
             ...renderTarget,
@@ -1916,7 +1940,10 @@ export const NativeProgramPreview: React.FC = () => {
                   ? ("playback" as const)
                   : latestSeekIntent.mode,
               quality:
-                isScrubbing || isCoarseSeek
+                isScrubbing ||
+                isCoarseSeek ||
+                isDraggingTransform ||
+                isPauseHandoverFrame
                   ? effectiveRenderTarget.quality
                   : isSettling
                     ? ("full" as const)
@@ -2652,7 +2679,7 @@ export const NativeProgramPreview: React.FC = () => {
                 });
                 lastNativePlaybackRequestKey = "";
                 void hideNativeSurfaceWhenIdle().catch(() => undefined);
-              }, 150);
+              }, 350);
             } else {
               pendingHandoverSurfaceHide = false;
               if (handoverSafetyTimer !== null) {
@@ -2932,7 +2959,7 @@ export const NativeProgramPreview: React.FC = () => {
               });
               lastNativePlaybackRequestKey = "";
               void hideNativeSurfaceWhenIdle().catch(() => undefined);
-            }, 200);
+            }, 350);
           }
         }
         const clampedNativeRequestKey = nativeRequest
@@ -4014,6 +4041,13 @@ export const NativeProgramPreview: React.FC = () => {
                 });
                 lastNativePlaybackRequestKey = "";
                 void hideNativeSurfaceWhenIdle().catch(() => undefined);
+                // If this handover painted a fast JPG1 transition frame, immediately
+                // schedule the 1:1 lossless Full-quality upgrade now that the native
+                // surface is hidden and DOM editing owns the canvas.
+                if (isPauseHandoverFrame) {
+                  forceRenderNeeded = true;
+                  wakeNativeRenderLoopRef.current?.();
+                }
               }
             }
             // Browser/local development has no retained native surface. Paint
