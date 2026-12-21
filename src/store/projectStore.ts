@@ -1292,30 +1292,11 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     });
     get().scheduleAutoSave();
 
-    // Trigger eager background baseline preload for video assets on project import.
-    // Bounded to <=300 L0 tiles at low concurrency so tiles are warm before timeline drop.
-    if (
-      asset.type === "video" &&
-      asset.path &&
-      typeof asset.duration === "number" &&
-      asset.duration > 0
-    ) {
-      try {
-        const session = getActiveSessionOrNull();
-        if (session && session.state === "active") {
-          session.renderRuntime.preloadAssetCoarseBaseline({
-            videoPath: asset.path,
-            duration: asset.duration,
-          });
-        }
-      } catch (err) {
-        console.warn(
-          "[projectStore] Failed to trigger coarse baseline preload for asset:",
-          asset.path,
-          err,
-        );
-      }
-    }
+    // Do NOT eagerly decode a full-duration coarse baseline across unplaced
+    // Media Library videos (a 1-hour file would trigger up to 300 random GOP
+    // seeks even if the user only uses a 10-second slice). Media Library cards
+    // only need their single poster thumbnail; timeline placement owns
+    // range-scoped `[trimIn, trimOut]` filmstrip extraction via useFilmstrip.
 
     // Eagerly probe streams in background if not already known
     if (asset.type === "video" && asset.path && !asset.streams) {

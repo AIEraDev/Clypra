@@ -99,4 +99,29 @@ describe("Filmstrip Disk / Tier Cache Restoration", () => {
     const decodeOpts = vi.mocked(transport.requestFilmstripArtifacts).mock.calls[0][0];
     expect(decodeOpts.timestampsMs).toEqual([15000, 20000, 25000, 30000]);
   });
+
+  it("scopes both disk cache lookup and decode strictly to [trimIn, trimOut] for a 10s slice of a 1-hour video", () => {
+    const cache = new FilmstripCache();
+    const videoPath = "/test/one-hour-video.mp4";
+    const duration = 3600; // 1 hour
+
+    vi.mocked(transport.checkCoarseBaselineCache).mockImplementation((opts: any) => {
+      opts.onComplete?.();
+      return () => {};
+    });
+
+    cache.preloadAssetCoarseBaseline({
+      videoPath,
+      duration,
+      ranges: [{ trimIn: 1800, trimOut: 1810 }],
+    });
+
+    expect(transport.checkCoarseBaselineCache).toHaveBeenCalledTimes(1);
+    const cacheCheckOpts = vi.mocked(transport.checkCoarseBaselineCache).mock.calls[0][0];
+    expect(cacheCheckOpts.timestampsMs).toEqual([1800000, 1805000, 1810000]);
+
+    expect(transport.requestFilmstripArtifacts).toHaveBeenCalledTimes(1);
+    const decodeOpts = vi.mocked(transport.requestFilmstripArtifacts).mock.calls[0][0];
+    expect(decodeOpts.timestampsMs).toEqual([1800000, 1805000, 1810000]);
+  });
 });

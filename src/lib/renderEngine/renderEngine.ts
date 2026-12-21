@@ -326,7 +326,12 @@ export class RenderEngine {
   }
 
   /** Restore coarse baseline tiles from Rust in-memory tier cache or on-disk WebP atlases. */
-  restoreCoarseBaselineFromDisk(options: { videoPath: string; duration: number; onComplete?: (restoredCount: number) => void }): () => void {
+  restoreCoarseBaselineFromDisk(options: {
+    videoPath: string;
+    duration: number;
+    ranges?: Array<{ trimIn: number; trimOut: number }>;
+    onComplete?: (restoredCount: number) => void;
+  }): () => void {
     return this._filmstripCache.restoreCoarseBaselineFromDisk(options);
   }
 

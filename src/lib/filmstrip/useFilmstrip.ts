@@ -139,14 +139,20 @@ export function useFilmstrip(opts: UseFilmstripOptions): UseFilmstripResult {
     renderState.epochId,
   ]);
 
-  // Trigger asset-wide bounded coarse preload on timeline mount so horizontal scrolling hits cache 100% of the time.
+  // Trigger range-scoped coarse preload strictly for this clip's [trimIn, trimOut]
+  // window (never the entire unplaced source video, so a 10s slice from a 1hr
+  // video only preloads tiles inside that 10s slice).
   useEffect(() => {
     if (!runtime || !enabled || !opts.videoPath || !opts.duration) return;
+    const clampedTrimIn = Math.max(0, Math.min(opts.trimIn, opts.duration));
+    const clampedTrimOut = Math.max(0, Math.min(opts.trimOut, opts.duration));
+    if (clampedTrimOut <= clampedTrimIn) return;
     runtime.preloadAssetCoarseBaseline({
       videoPath: opts.videoPath,
       duration: opts.duration,
+      ranges: [{ trimIn: clampedTrimIn, trimOut: clampedTrimOut }],
     });
-  }, [runtime, enabled, opts.videoPath, opts.duration]);
+  }, [runtime, enabled, opts.videoPath, opts.duration, opts.trimIn, opts.trimOut]);
 
   // Return immutable projection
   return {
