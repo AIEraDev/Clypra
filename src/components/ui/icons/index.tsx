@@ -1868,3 +1868,223 @@ export const SpinnerIcon: React.FC<IconProps> = ({
     />
   </svg>
 );
+
+// ─── Launch Sidebar Icons ────────────────────────────────────────────────────
+
+/**
+ * Launch sidebar — New Project (plus cross).
+ */
+export const LaunchPlusIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Import Media (tray with down-arrow).
+ */
+export const LaunchImportMediaIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    <path d="M12 3v11M8.5 10.5L12 14l3.5-3.5" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Open Project File (document with folded corner and lines).
+ */
+export const LaunchOpenProjectIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="M9 13h5M11 17h4" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Templates (grid with dividers).
+ */
+export const LaunchTemplatesIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 10h18M12 10v10" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Record Screen & Camera (monitor with recording dot).
+ */
+export const LaunchRecordScreenIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="3" width="18" height="13" rx="2" />
+    <path d="M12 16v4M8 20h8" />
+    <path d="M7 8h.01" />
+    <circle cx="15" cy="10" r="2" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Camera Booth (camera with lens circle).
+ */
+export const LaunchCameraBoothIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M5 7h3l1.5-3h5L16 7h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
+    <circle cx="12" cy="14" r="3" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Phone Transfer (phone with left-pointing arrow).
+ */
+export const LaunchPhoneTransferIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="13" y="3" width="8" height="18" rx="2" />
+    <path d="M17 17h.01" />
+    <path d="M11 12H3M6 9l-3 3 3 3" />
+  </svg>
+);
+
+/**
+ * Launch sidebar — Account toggle (chevrons up-down).
+ */
+export const LaunchChevronsUpDownIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+  </svg>
+);

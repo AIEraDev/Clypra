@@ -1,15 +1,15 @@
 import React, { useState, useRef, useEffect } from "react";
+import { UserCog, LogOut, User } from "lucide-react";
 import {
-  FileCode,
-  LayoutTemplate,
-  Camera,
-  Smartphone,
-  User,
-  ChevronsUpDown,
-  UserCog,
-  LogOut,
-} from "lucide-react";
-import { PlusIcon, FolderIcon, VideoIcon } from "@/components/ui/icons";
+  LaunchPlusIcon,
+  LaunchImportMediaIcon,
+  LaunchOpenProjectIcon,
+  LaunchTemplatesIcon,
+  LaunchRecordScreenIcon,
+  LaunchCameraBoothIcon,
+  LaunchPhoneTransferIcon,
+  LaunchChevronsUpDownIcon,
+} from "@/components/ui/icons";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useAccountStore } from "@/store/accountStore";
 import { useUIStore } from "@/store/uiStore";
@@ -92,7 +92,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
           onClick={onStartBlank}
           className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-accent text-white hover:bg-accent/90 text-[13px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shadow-xs"
         >
-          <PlusIcon className="w-4 h-4" aria-hidden="true" />
+          <LaunchPlusIcon className="w-4 h-4" aria-hidden="true" />
           <span>{t("project.newProject")}</span>
         </button>
 
@@ -106,7 +106,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onImportMedia}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <FolderIcon
+            <LaunchImportMediaIcon
               className="w-4 h-4 shrink-0 text-text-muted"
               aria-hidden="true"
             />
@@ -117,7 +117,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onOpenProjectFile}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <FileCode
+            <LaunchOpenProjectIcon
               className="w-4 h-4 shrink-0 text-text-muted"
               aria-hidden="true"
             />
@@ -128,7 +128,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             onClick={onOpenTemplates}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
           >
-            <LayoutTemplate
+            <LaunchTemplatesIcon
               className="w-4 h-4 shrink-0 text-text-muted"
               aria-hidden="true"
             />
@@ -150,7 +150,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenDualRecord}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <VideoIcon
+              <LaunchRecordScreenIcon
                 className="w-4 h-4 shrink-0 text-text-muted"
                 aria-hidden="true"
               />
@@ -161,7 +161,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenCameraBooth}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <Camera
+              <LaunchCameraBoothIcon
                 className="w-4 h-4 shrink-0 text-text-muted"
                 aria-hidden="true"
               />
@@ -172,7 +172,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               onClick={onOpenPhoneTransfer}
               className="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] text-text-secondary hover:bg-surface-elevated hover:text-text-primary transition-colors text-left cursor-pointer"
             >
-              <Smartphone
+              <LaunchPhoneTransferIcon
                 className="w-4 h-4 shrink-0 text-text-muted"
                 aria-hidden="true"
               />
@@ -259,7 +259,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
               {user ? user.email : t("launch.localWorkspace")}
             </p>
           </div>
-          <ChevronsUpDown
+          <LaunchChevronsUpDownIcon
             className="w-4 h-4 text-text-muted shrink-0"
             aria-hidden="true"
           />
