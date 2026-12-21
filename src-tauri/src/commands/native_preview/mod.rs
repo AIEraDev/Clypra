@@ -6833,10 +6833,11 @@ pub(crate) fn encode_interactive_jpg1_payload(
         return None;
     }
 
-    let mut rgb = Vec::with_capacity(pixel_count.saturating_mul(3));
-    for px in rgba.as_chunks::<4>().0 {
-        rgb.extend_from_slice(&px[..3]);
-    }
+    // Strip alpha inside the `image` crate's non-generic `DynamicImage::to_rgb8()`
+    // (compiled with `opt-level = 3` even in dev builds) to avoid an unoptimized
+    // per-pixel loop in our crate.
+    let rgba_img = image::RgbaImage::from_raw(width, height, rgba.to_vec())?;
+    let rgb_img = image::DynamicImage::ImageRgba8(rgba_img).to_rgb8();
 
     let mut out = Vec::with_capacity(12 + (pixel_count / 4).max(1024));
     out.extend_from_slice(b"JPG1");
@@ -6845,7 +6846,12 @@ pub(crate) fn encode_interactive_jpg1_payload(
 
     let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);
     encoder
-        .encode(&rgb, width, height, image::ExtendedColorType::Rgb8)
+        .encode(
+            rgb_img.as_raw(),
+            width,
+            height,
+            image::ExtendedColorType::Rgb8,
+        )
         .ok()?;
 
     if out.len() < rgba.len() {
