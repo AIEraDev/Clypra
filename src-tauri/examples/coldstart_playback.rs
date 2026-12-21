@@ -48,6 +48,7 @@ fn main() {
         channel_map: None,
         preserve_pitch: false,
         clip_speed: 1.0,
+        stream: None,
     };
 
     if let Err(e) = clock.install_clip(clip) {
