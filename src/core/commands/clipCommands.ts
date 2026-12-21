@@ -36,6 +36,7 @@ import {
   CopyIcon,
   TrashIcon,
   ToolbarSplitIcon,
+  SplitAtPlayheadIcon,
 } from "@/components/ui/icons";
 import type { PlaybackMapping } from "@/types";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
@@ -486,7 +487,7 @@ export const clipCommands: ClipCommand[] = [
     id: "clip.splitAllAtPlayhead",
     label: "Split All at Playhead",
     shortcutLabel: "S",
-    icon: ToolbarSplitIcon,
+    icon: SplitAtPlayheadIcon,
     group: "trim",
     isVisible: () => true,
     isEnabled: (ctx) =>
@@ -508,7 +509,7 @@ export const clipCommands: ClipCommand[] = [
     label: "Split at Playhead",
     shortcutId: "split-selected-at-playhead",
     shortcutLabel: "⌘K",
-    icon: ToolbarSplitIcon,
+    icon: SplitAtPlayheadIcon,
     group: "trim",
     isVisible: () => true,
     isEnabled: (ctx) => {

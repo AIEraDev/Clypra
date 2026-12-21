@@ -6,7 +6,7 @@ import {
   ToolbarRedoIcon,
   ToolbarDeleteLeftIcon,
   ToolbarDeleteRightIcon,
-  ToolbarSplitIcon,
+  SplitAtPlayheadIcon,
   ToolbarDeleteIcon,
   ToolbarDuplicateIcon,
   ToolbarCloseGapIcon,
@@ -422,7 +422,7 @@ const TimelineToolbarComponent: React.FC = () => {
               onClick={() => executeClipCommand("clip.splitAtPlayhead")}
               disabled={!getClipCommand("clip.splitAtPlayhead")?.isEnabled}
             >
-              <ToolbarSplitIcon size="1rem" className="w-4 h-4" />
+              <SplitAtPlayheadIcon size="1rem" className="w-4 h-4" />
             </button>
           </Tool>
 
