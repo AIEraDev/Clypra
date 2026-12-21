@@ -33,10 +33,18 @@ pub(crate) async fn ensure_streams_ready_at(
     if targets.is_empty() {
         return;
     }
-    let futs = targets.into_iter().map(|(stream, rel_ticks, speed)| async move {
-        let _ = stream.ensure_window_at(rel_ticks, speed, prefetch_ahead).await;
-    });
-    let _ = tokio::time::timeout(Duration::from_millis(250), join_all(futs)).await;
+    // Spawn each chunk decode as a detached task so hitting the wait timeout
+    // NEVER cancels an in-flight FFmpeg decode (critical on slower Windows
+    // disks where a cold 8s MKV chunk may take 300-450ms).
+    let handles: Vec<_> = targets
+        .into_iter()
+        .map(|(stream, rel_ticks, speed)| {
+            tauri::async_runtime::spawn(async move {
+                let _ = stream.ensure_window_at(rel_ticks, speed, prefetch_ahead).await;
+            })
+        })
+        .collect();
+    let _ = tokio::time::timeout(Duration::from_millis(350), join_all(handles)).await;
 }
 
 fn start_stream_prefetch_pump(app: AppHandle) {

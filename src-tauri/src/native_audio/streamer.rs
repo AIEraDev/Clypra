@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
-use tokio::sync::{Mutex as AsyncMutex, Notify};
+use std::sync::{Arc, Mutex as SyncMutex, RwLock};
+use tokio::sync::Notify;
 
 use crate::audio::decoder::decode_audio_clip;
 use crate::audio::mixer::AudioClipConfig;
@@ -33,7 +33,25 @@ pub struct WindowedAudioStream {
     /// Real-time audio callback reads via `try_read()` so it never blocks.
     chunks: RwLock<BTreeMap<usize, Arc<[f32]>>>,
     /// Deduplicates concurrent async decodes of the same chunk index.
-    in_flight: AsyncMutex<HashMap<usize, Arc<Notify>>>,
+    /// Uses a sync Mutex (held only for map insert/remove, never across await)
+    /// so an RAII Drop guard can ALWAYS clean up and wake waiters even if an
+    /// awaiting future is cancelled by a timeout.
+    in_flight: Arc<SyncMutex<HashMap<usize, Arc<Notify>>>>,
+}
+
+struct InFlightChunkGuard {
+    in_flight: Arc<SyncMutex<HashMap<usize, Arc<Notify>>>>,
+    chunk_index: usize,
+    notify: Arc<Notify>,
+}
+
+impl Drop for InFlightChunkGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = self.in_flight.lock() {
+            map.remove(&self.chunk_index);
+        }
+        self.notify.notify_waiters();
+    }
 }
 
 impl WindowedAudioStream {
@@ -62,7 +80,7 @@ impl WindowedAudioStream {
             chunk_frames,
             total_chunks,
             chunks: RwLock::new(BTreeMap::new()),
-            in_flight: AsyncMutex::new(HashMap::new()),
+            in_flight: Arc::new(SyncMutex::new(HashMap::new())),
         }
     }
 
@@ -142,19 +160,35 @@ impl WindowedAudioStream {
         }
 
         // Deduplicate concurrent decodes for the same chunk index.
-        let notify = {
-            let mut in_flight = self.in_flight.lock().await;
-            if self.is_chunk_loaded(chunk_index) {
-                return Ok(());
+        // The RAII guard guarantees cleanup + waiter wakeup even if this
+        // future is cancelled mid-decode (e.g. by a caller timeout).
+        let _guard = loop {
+            let existing = {
+                let mut map = self
+                    .in_flight
+                    .lock()
+                    .map_err(|_| "WindowedAudioStream in_flight lock poisoned".to_string())?;
+                if self.is_chunk_loaded(chunk_index) {
+                    return Ok(());
+                }
+                if let Some(existing) = map.get(&chunk_index).cloned() {
+                    Some(existing)
+                } else {
+                    let created = Arc::new(Notify::new());
+                    map.insert(chunk_index, Arc::clone(&created));
+                    break InFlightChunkGuard {
+                        in_flight: Arc::clone(&self.in_flight),
+                        chunk_index,
+                        notify: created,
+                    };
+                }
+            };
+            if let Some(notify) = existing {
+                notify.notified().await;
+                if self.is_chunk_loaded(chunk_index) {
+                    return Ok(());
+                }
             }
-            if let Some(existing) = in_flight.get(&chunk_index).cloned() {
-                drop(in_flight);
-                existing.notified().await;
-                return Ok(());
-            }
-            let created = Arc::new(Notify::new());
-            in_flight.insert(chunk_index, Arc::clone(&created));
-            created
         };
 
         let chunk_offset_ticks = (chunk_index as i64).saturating_mul(AUDIO_STREAM_CHUNK_TICKS);
@@ -183,9 +217,6 @@ impl WindowedAudioStream {
         match decode_result {
             Ok(decoded) => {
                 self.insert_chunk_and_evict(chunk_index, decoded.samples);
-                let mut in_flight = self.in_flight.lock().await;
-                in_flight.remove(&chunk_index);
-                notify.notify_waiters();
                 Ok(())
             }
             Err(error) => {
@@ -194,9 +225,6 @@ impl WindowedAudioStream {
                 // or prefetch ticks never hammer FFmpeg in a loop on the same
                 // unplayable chunk.
                 self.insert_chunk_and_evict(chunk_index, Arc::from(Vec::<f32>::new()));
-                let mut in_flight = self.in_flight.lock().await;
-                in_flight.remove(&chunk_index);
-                notify.notify_waiters();
                 Err(error)
             }
         }
