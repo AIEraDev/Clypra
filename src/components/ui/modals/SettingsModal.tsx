@@ -4,10 +4,9 @@ import {
   SlidersHorizontal,
   Info,
   HardDrive,
-  Keyboard,
   MessageSquarePlus,
 } from "lucide-react";
-import { CaptionsTabIcon } from "@/components/ui/icons";
+import { CaptionsTabIcon, ShortcutsIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
 import { Modal } from "../primitives/Modal";
 import { useUIStore } from "@/store/uiStore";
@@ -65,7 +64,7 @@ const TABS: TabDefinition[] = [
     id: "shortcuts",
     labelKey: "settings.tabs.shortcuts",
     defaultLabel: "Shortcuts",
-    icon: Keyboard,
+    icon: ShortcutsIcon,
   },
   {
     id: "captions",

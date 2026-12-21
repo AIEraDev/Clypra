@@ -121,17 +121,32 @@ impl NativePreviewSession {
             }
         };
         let transparent_mask_placeholder = Self::create_transparent_mask_placeholder(&gpu);
-        // Eagerly warm the compositor WGSL/MSL shader pipelines during app
-        // startup (off the project-open critical path) so macOS Metal caches
-        // the compiled PSOs before the first paused canvas frame renders.
-        let _warmup_compositor = MultiTrackCompositor::new_with_target_format(
-            &gpu.device,
-            &gpu.queue,
-            64,
-            64,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-        );
-        drop(_warmup_compositor);
+        // Eagerly compile and retain persistent compositors for both the
+        // paused-canvas readback format (Rgba8UnormSrgb) and the native GPU
+        // swapchain format (Bgra8UnormSrgb) during app startup. Because
+        // MultiTrackCompositor pipelines depend ONLY on target_format (not
+        // dimensions), retaining both eliminates 2-3s DX12/Metal shader
+        // recompiles on first seek (540p), drag (720p), Canvas->Native Play
+        // handover, and window resizes.
+        let mut compositors = Vec::with_capacity(2);
+        for (format, init_w, init_h) in [
+            (wgpu::TextureFormat::Rgba8UnormSrgb, 1920, 1080),
+            (wgpu::TextureFormat::Bgra8UnormSrgb, 64, 64),
+        ] {
+            let compositor = MultiTrackCompositor::new_with_target_format(
+                &gpu.device,
+                &gpu.queue,
+                init_w,
+                init_h,
+                format,
+            );
+            compositors.push(CachedCompositor {
+                width: init_w,
+                height: init_h,
+                target_format: format,
+                compositor,
+            });
+        }
         _span.finish_ok();
 
         let rgba_layers = Arc::clone(&gpu.rgba_layers);
@@ -152,7 +167,7 @@ impl NativePreviewSession {
             text_cache,
             text_pipeline,
             matte_prefetchers: HashMap::new(),
-            compositors: Vec::new(),
+            compositors,
             capability_policy: None,
             capability_probe_us: None,
         }
@@ -229,9 +244,21 @@ impl NativePreviewSession {
         height: u32,
         target_format: wgpu::TextureFormat,
     ) -> &MultiTrackCompositor {
-        if let Some(index) = self.compositors.iter().position(|entry| {
-            entry.width == width && entry.height == height && entry.target_format == target_format
-        }) {
+        // MultiTrackCompositor's compiled wgpu::RenderPipelines depend ONLY on
+        // target_format, never on (width, height). Reusing the format-matched
+        // compositor and updating its width/height avoids 2-3s DX12/Metal
+        // shader recompiles whenever switching between 540p scrub, 720p drag,
+        // full-res paused canvas, and native swapchain playback.
+        if let Some(index) = self
+            .compositors
+            .iter()
+            .position(|entry| entry.target_format == target_format)
+        {
+            let entry = &mut self.compositors[index];
+            entry.width = width;
+            entry.height = height;
+            entry.compositor.width = width;
+            entry.compositor.height = height;
             return &self.compositors[index].compositor;
         }
 
@@ -253,9 +280,6 @@ impl NativePreviewSession {
             compositor,
         });
 
-        // Keep the session bounded when a window is resized repeatedly or a
-        // diagnostic target changes dimensions. The newest entry is the one
-        // currently used by the caller; old GPU graphs can be released.
         const MAX_CACHED_COMPOSITORS: usize = 4;
         if self.compositors.len() > MAX_CACHED_COMPOSITORS {
             self.compositors.remove(0);
@@ -265,13 +289,13 @@ impl NativePreviewSession {
 
     pub fn has_compositor(
         &self,
-        width: u32,
-        height: u32,
+        _width: u32,
+        _height: u32,
         target_format: wgpu::TextureFormat,
     ) -> bool {
-        self.compositors.iter().any(|entry| {
-            entry.width == width && entry.height == height && entry.target_format == target_format
-        })
+        self.compositors
+            .iter()
+            .any(|entry| entry.target_format == target_format)
     }
 
     /// Pre-compile and prime Metal/wgpu render pipelines for the project canvas

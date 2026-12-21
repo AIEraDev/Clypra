@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
-  Search,
   Check,
   Download,
   Trash2,
-  X,
   AlertCircle,
   Sparkles,
   RefreshCw,
 } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18n } from "@/i18n";
@@ -207,7 +206,7 @@ function LanguageSelector() {
             )}
             {selectedLanguage?.name || "Select language"}
           </span>
-          <Search className="w-3.5 h-3.5 text-text-muted" />
+          <SearchIcon className="w-3.5 h-3.5 text-text-muted" />
         </button>
 
         {isOpen && (

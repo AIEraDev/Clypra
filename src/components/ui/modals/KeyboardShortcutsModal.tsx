@@ -1,13 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Keyboard,
-  Search,
-  X,
-  SlidersHorizontal,
-  Scissors,
-  Upload,
-  Compass,
-} from "lucide-react";
+import { SlidersHorizontal, Scissors, Upload, Compass } from "lucide-react";
+import { SearchIcon, CloseIcon, ShortcutsIcon } from "@/components/ui/icons";
 import {
   useShortcutStore,
   formatBinding,
@@ -62,9 +55,7 @@ const EDITING_IDS = [
 ];
 
 function bindingToParts(binding: KeyBinding): string[] {
-  return formatBinding(binding)
-    .split(" ")
-    .filter(Boolean);
+  return formatBinding(binding).split(" ").filter(Boolean);
 }
 
 function KeyCapGroup({ keys }: { keys: string[] }) {
@@ -119,13 +110,14 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         label: action.label,
         category,
         keys: parts,
-        searchTokens: `${action.label} ${parts.join(" ")} ${action.id}`.toLowerCase(),
+        searchTokens:
+          `${action.label} ${parts.join(" ")} ${action.id}`.toLowerCase(),
       };
     };
 
-    const navItems = NAVIGATION_IDS.map((id) => mapAction(id, "navigation")).filter(
-      (item): item is ShortcutItem => item !== null,
-    );
+    const navItems = NAVIGATION_IDS.map((id) =>
+      mapAction(id, "navigation"),
+    ).filter((item): item is ShortcutItem => item !== null);
     const editItems = EDITING_IDS.map((id) => mapAction(id, "editing")).filter(
       (item): item is ShortcutItem => item !== null,
     );
@@ -142,7 +134,8 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         label: t("shortcutsModal.exportQuick"),
         category: "export",
         keys: [modKey, "E"],
-        searchTokens: `${t("shortcutsModal.exportQuick")} ${modKey} e export`.toLowerCase(),
+        searchTokens:
+          `${t("shortcutsModal.exportQuick")} ${modKey} e export`.toLowerCase(),
       },
       {
         id: "export-range",
@@ -151,11 +144,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         keys: bindingToParts(
           shortcuts["mark-source-in"]?.binding ?? { key: "i" },
         ).concat(
-          bindingToParts(
-            shortcuts["mark-source-out"]?.binding ?? { key: "o" },
-          ),
+          bindingToParts(shortcuts["mark-source-out"]?.binding ?? { key: "o" }),
         ),
-        searchTokens: `${t("shortcutsModal.exportRange")} i o mark in out range`.toLowerCase(),
+        searchTokens:
+          `${t("shortcutsModal.exportRange")} i o mark in out range`.toLowerCase(),
       },
     ];
 
@@ -169,7 +161,9 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       (q === "" || item.searchTokens.includes(q));
 
     return {
-      navigation: allItems.filter((i) => i.category === "navigation" && matches(i)),
+      navigation: allItems.filter(
+        (i) => i.category === "navigation" && matches(i),
+      ),
       editing: allItems.filter((i) => i.category === "editing" && matches(i)),
       export: allItems.filter((i) => i.category === "export" && matches(i)),
     };
@@ -209,7 +203,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-md bg-surface-elevated border border-border-default flex items-center justify-center text-accent shrink-0">
-                <Keyboard className="w-4 h-4" aria-hidden="true" />
+                <ShortcutsIcon className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <h1
@@ -234,7 +228,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                 aria-label={t("shortcutsModal.closeAria")}
                 className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-surface-panel border border-border-default text-text-muted hover:bg-surface-elevated hover:text-text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                <CloseIcon className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -246,7 +240,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               onSubmit={(e) => e.preventDefault()}
               className="relative flex items-center w-full sm:w-80 h-9 rounded-md bg-surface-input border border-border-default px-3 focus-within:border-accent transition-colors"
             >
-              <Search
+              <SearchIcon
                 className="w-4 h-4 text-text-muted mr-2 shrink-0 pointer-events-none"
                 aria-hidden="true"
               />
@@ -267,7 +261,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                   aria-label={t("launch.clearSearch")}
                   className="ml-1.5 text-text-muted hover:text-text-primary cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <CloseIcon className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </form>
@@ -311,7 +305,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               {filteredByCategory.navigation.length > 0 && (
                 <section className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 pb-1.5 border-b border-border-default">
-                    <Compass className="w-4 h-4 text-accent" aria-hidden="true" />
+                    <Compass
+                      className="w-4 h-4 text-accent"
+                      aria-hidden="true"
+                    />
                     <h2 className="text-[13px] font-semibold text-text-primary">
                       {t("shortcutsModal.categoryNavigation")}
                     </h2>
@@ -335,7 +332,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               {filteredByCategory.editing.length > 0 && (
                 <section className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 pb-1.5 border-b border-border-default">
-                    <Scissors className="w-4 h-4 text-accent" aria-hidden="true" />
+                    <Scissors
+                      className="w-4 h-4 text-accent"
+                      aria-hidden="true"
+                    />
                     <h2 className="text-[13px] font-semibold text-text-primary">
                       {t("shortcutsModal.categoryEditing")}
                     </h2>
@@ -359,7 +359,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               {filteredByCategory.export.length > 0 && (
                 <section className="md:col-span-2 flex flex-col gap-3 pt-1">
                   <div className="flex items-center gap-2 pb-1.5 border-b border-border-default">
-                    <Upload className="w-4 h-4 text-accent" aria-hidden="true" />
+                    <Upload
+                      className="w-4 h-4 text-accent"
+                      aria-hidden="true"
+                    />
                     <h2 className="text-[13px] font-semibold text-text-primary">
                       {t("shortcutsModal.categoryExport")}
                     </h2>

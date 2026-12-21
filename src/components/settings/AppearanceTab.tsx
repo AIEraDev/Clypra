@@ -1,5 +1,5 @@
 import React from "react";
-import { Moon, Sun } from "lucide-react";
+import { ThemeDarkIcon, ThemeLightIcon } from "@/components/ui/icons";
 import { CheckIcon } from "@/components/ui/icons";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorMode } from "@/store/settingsTypes";
@@ -63,9 +63,9 @@ export const AppearanceTab: React.FC = () => {
                 }`}
               >
                 {mode === "dark" ? (
-                  <Moon className="w-4 h-4" />
+                  <ThemeDarkIcon className="w-4 h-4" />
                 ) : (
-                  <Sun className="w-4 h-4" />
+                  <ThemeLightIcon className="w-4 h-4" />
                 )}
                 <span>
                   {mode === "dark"

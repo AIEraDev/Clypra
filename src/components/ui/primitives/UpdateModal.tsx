@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Download,
-  X,
   Sparkles,
   ArrowRight,
   Zap,
   Layers,
-  Settings,
   CheckCircle2,
 } from "lucide-react";
+import { CloseIcon, SettingsIcon } from "@/components/ui/icons";
 import type { UseAutoUpdaterReturn } from "@/hooks/useAutoUpdater";
 import { useI18n } from "@/i18n";
 
@@ -116,7 +115,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
       desc: t("update.modal.features.newFeaturesDesc"),
     },
     {
-      icon: Settings,
+      icon: SettingsIcon,
       title: t("update.modal.features.bugFixes"),
       desc: t("update.modal.features.bugFixesDesc"),
     },
@@ -179,7 +178,16 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
         />
 
         {/* Atmospheric glow orbs */}
-        <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: 0, overflow: "hidden", pointerEvents: "none" }}>
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 0,
+            overflow: "hidden",
+            pointerEvents: "none",
+          }}
+        >
           <div
             style={{
               position: "absolute",
@@ -203,7 +211,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
               borderRadius: "50%",
               background:
                 "radial-gradient(circle, color-mix(in srgb, var(--clypra-clip-effect-bg) 8%, transparent) 0%, transparent 70%)",
-              animation: "um-orb-drift 10s ease-in-out infinite alternate-reverse",
+              animation:
+                "um-orb-drift 10s ease-in-out infinite alternate-reverse",
             }}
           />
         </div>
@@ -254,7 +263,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                 "color-mix(in srgb, var(--clypra-text-primary) 12%, transparent)";
             }}
           >
-            <X style={{ width: "18px", height: "18px" }} />
+            <CloseIcon style={{ width: "18px", height: "18px" }} />
           </button>
         </div>
 
@@ -662,7 +671,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                       letterSpacing: "0.1px",
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px) scale(1.01)";
+                      e.currentTarget.style.transform =
+                        "translateY(-2px) scale(1.01)";
                       e.currentTarget.style.boxShadow =
                         "0 10px 32px color-mix(in srgb, var(--clypra-interaction-focus) 50%, transparent), 0 4px 12px rgba(0,0,0,0.25)";
                     }}
@@ -672,10 +682,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                         "0 6px 24px color-mix(in srgb, var(--clypra-interaction-focus) 40%, transparent), 0 2px 8px rgba(0,0,0,0.2)";
                     }}
                     onMouseDown={(e) => {
-                      e.currentTarget.style.transform = "translateY(0) scale(0.99)";
+                      e.currentTarget.style.transform =
+                        "translateY(0) scale(0.99)";
                     }}
                     onMouseUp={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px) scale(1.01)";
+                      e.currentTarget.style.transform =
+                        "translateY(-2px) scale(1.01)";
                     }}
                   >
                     <Download style={{ width: "18px", height: "18px" }} />
@@ -709,7 +721,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                       letterSpacing: "0.1px",
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px) scale(1.01)";
+                      e.currentTarget.style.transform =
+                        "translateY(-2px) scale(1.01)";
                       e.currentTarget.style.boxShadow =
                         "0 10px 32px color-mix(in srgb, var(--clypra-interaction-focus) 50%, transparent), 0 4px 12px rgba(0,0,0,0.25)";
                     }}
@@ -719,10 +732,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                         "0 6px 24px color-mix(in srgb, var(--clypra-interaction-focus) 40%, transparent), 0 2px 8px rgba(0,0,0,0.2)";
                     }}
                     onMouseDown={(e) => {
-                      e.currentTarget.style.transform = "translateY(0) scale(0.99)";
+                      e.currentTarget.style.transform =
+                        "translateY(0) scale(0.99)";
                     }}
                     onMouseUp={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px) scale(1.01)";
+                      e.currentTarget.style.transform =
+                        "translateY(-2px) scale(1.01)";
                     }}
                   >
                     {t("update.modal.restartAndUpdate")}
@@ -757,12 +772,15 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
                   onMouseLeave={(e) => {
                     e.currentTarget.style.background =
                       "color-mix(in srgb, var(--clypra-text-primary) 5%, transparent)";
-                    e.currentTarget.style.color = "var(--clypra-text-secondary)";
+                    e.currentTarget.style.color =
+                      "var(--clypra-text-secondary)";
                     e.currentTarget.style.borderColor =
                       "color-mix(in srgb, var(--clypra-text-primary) 14%, transparent)";
                   }}
                 >
-                  {isDownloaded ? t("update.modal.remindLater") : t("update.modal.later")}
+                  {isDownloaded
+                    ? t("update.modal.remindLater")
+                    : t("update.modal.later")}
                 </button>
               </div>
             )}

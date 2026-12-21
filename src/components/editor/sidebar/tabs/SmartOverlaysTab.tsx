@@ -7,13 +7,11 @@ import {
   Quote,
   Columns,
   Code,
-  List,
-  Clock,
   Share2,
   User,
   ExternalLink,
 } from "lucide-react";
-import { PlusIcon } from "@/components/ui/icons";
+import { PlusIcon, ViewListIcon, RecentIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
@@ -77,8 +75,8 @@ export const SmartOverlaysTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
     { id: "quote", label: "Quotes", icon: Quote },
     { id: "comparison", label: "Compare", icon: Columns },
     { id: "code", label: "Code", icon: Code },
-    { id: "list", label: "Lists", icon: List },
-    { id: "timeline", label: "Timeline", icon: Clock },
+    { id: "list", label: "Lists", icon: ViewListIcon },
+    { id: "timeline", label: "Timeline", icon: RecentIcon },
     { id: "social", label: "Social", icon: Share2 },
     { id: "lower-third", label: "Lower 3rd", icon: User },
   ];

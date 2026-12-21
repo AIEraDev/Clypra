@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { LayoutGrid } from "lucide-react";
-import { CheckIcon } from "@/components/ui/icons";
+import { ViewGridIcon, CheckIcon } from "@/components/ui/icons";
 import { useSettingsStore, type LayoutPreset } from "@/store/settingsStore";
 import { useUIStore } from "@/store/uiStore";
 import { useClickOutside } from "@/hooks";
@@ -160,7 +159,7 @@ export const LayoutPresetMenu: React.FC = () => {
         title={t("layout.presets.switchWorkspace")}
         aria-label={t("layout.presets.switchWorkspace")}
       >
-        <LayoutGrid className="w-3.5 h-3.5" />
+        <ViewGridIcon className="w-3.5 h-3.5" />
       </button>
 
       {isOpen &&

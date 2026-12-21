@@ -1,15 +1,13 @@
 import React, { useState } from "react";
+import { FileCode, LayoutTemplate, ChevronDown } from "lucide-react";
 import {
-  Plus,
-  FolderOpen,
-  FileCode,
-  LayoutTemplate,
-  Monitor,
-  Smartphone,
-  Square,
-  Film,
-  ChevronDown,
-} from "lucide-react";
+  RevealFolderIcon,
+  RatioWidescreenIcon,
+  RatioVerticalIcon,
+  RatioSquareIcon,
+  RatioUltrawideIcon,
+  PlusIcon,
+} from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { AspectRatio } from "@/types";
@@ -40,28 +38,28 @@ export const StudioActionHub: React.FC<StudioActionHubProps> = ({
     {
       ratio: "16:9",
       nameKey: "launch.aspectRatio.widescreen",
-      icon: Monitor,
+      icon: RatioWidescreenIcon,
       tag: "16:9",
       description: "YouTube • Desktop • 1920×1080",
     },
     {
       ratio: "9:16",
       nameKey: "launch.aspectRatio.vertical",
-      icon: Smartphone,
+      icon: RatioVerticalIcon,
       tag: "9:16",
       description: "Reels • TikTok • Shorts • 1080×1920",
     },
     {
       ratio: "1:1",
       nameKey: "launch.aspectRatio.square",
-      icon: Square,
+      icon: RatioSquareIcon,
       tag: "1:1",
       description: "Social Feed • Square • 1080×1080",
     },
     {
       ratio: "21:9",
       nameKey: "launch.aspectRatio.ultrawide",
-      icon: Film,
+      icon: RatioUltrawideIcon,
       tag: "21:9",
       description: "Cinematic • Anamorphic • 2560×1080",
     },
@@ -133,7 +131,7 @@ export const StudioActionHub: React.FC<StudioActionHubProps> = ({
                   onClick={() => onStartBlank("16:9")}
                   className="flex-1 py-2.5 px-4 text-xs font-semibold rounded-r-none rounded-l-xl cursor-pointer shadow-sm bg-accent hover:bg-accent/90 text-white flex items-center justify-center gap-2"
                 >
-                  <Plus className="w-4 h-4" />
+                  <PlusIcon className="w-4 h-4" />
                   {t("project.newProject")}
                 </Button>
                 <button
@@ -178,7 +176,7 @@ export const StudioActionHub: React.FC<StudioActionHubProps> = ({
               className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-surface-elevated border border-border-default hover:bg-surface-hover hover:border-accent/40 text-text-primary transition-all duration-200 cursor-pointer shadow-2xs"
             >
               <div className="w-7 h-7 rounded-lg bg-surface-panel border border-border-subtle flex items-center justify-center text-accent shrink-0">
-                <FolderOpen className="w-3.5 h-3.5" />
+                <RevealFolderIcon className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col text-left min-w-0">
                 <span className="text-xs font-semibold truncate">

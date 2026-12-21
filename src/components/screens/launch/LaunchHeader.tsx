@@ -1,13 +1,13 @@
 import React from "react";
 import {
-  Search,
-  Settings,
-  Moon,
-  Sun,
-  LayoutGrid,
-  List,
-  X,
-} from "lucide-react";
+  SearchIcon,
+  SettingsIcon,
+  ThemeDarkIcon,
+  ThemeLightIcon,
+  ViewGridIcon,
+  ViewListIcon,
+  CloseIcon,
+} from "@/components/ui/icons";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -41,7 +41,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
         onSubmit={(e) => e.preventDefault()}
         className="relative flex items-center w-full sm:w-80 h-9 rounded-md bg-surface-input border border-border-default px-3 focus-within:border-accent transition-colors"
       >
-        <Search
+        <SearchIcon
           className="w-4 h-4 text-text-muted mr-2 shrink-0 pointer-events-none"
           aria-hidden="true"
         />
@@ -62,7 +62,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
             title={t("launch.clearSearch")}
             aria-label={t("launch.clearSearch")}
           >
-            <X className="w-3 h-3" aria-hidden="true" />
+            <CloseIcon className="w-3 h-3" aria-hidden="true" />
           </button>
         )}
       </form>
@@ -98,7 +98,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
                 : "text-text-muted hover:text-text-primary"
             }`}
           >
-            <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+            <ViewGridIcon className="w-4 h-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -111,7 +111,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
                 : "text-text-muted hover:text-text-primary"
             }`}
           >
-            <List className="w-4 h-4" aria-hidden="true" />
+            <ViewListIcon className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -128,7 +128,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
             title="Dark Mode"
             aria-label="Dark Mode"
           >
-            <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+            <ThemeDarkIcon className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -141,7 +141,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
             title="Light Mode"
             aria-label="Light Mode"
           >
-            <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+            <ThemeLightIcon className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
 
@@ -153,7 +153,7 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
           aria-label={t("settings.modal.title") || "Settings"}
           className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-surface-panel border border-border-default text-text-muted hover:bg-surface-elevated hover:text-text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <Settings className="w-4 h-4" aria-hidden="true" />
+          <SettingsIcon className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </header>

@@ -7,13 +7,13 @@ import {
   Sparkles,
   Sticker,
   Type,
-  UserRound,
 } from "lucide-react";
 import {
   EyeIcon,
   EyeOffIcon,
   LayersIcon,
   LockIcon,
+  AccountIcon,
   UnlockIcon,
   VideoIcon,
   VolumeIcon,
@@ -46,7 +46,7 @@ const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof VideoIcon> = {
   sticker: Sticker,
   filter: SlidersHorizontal,
   "video-effect": Sparkles,
-  "body-effect": UserRound,
+  "body-effect": AccountIcon,
   "animated-overlay": LayersIcon,
   adjustment: LayersIcon,
 };

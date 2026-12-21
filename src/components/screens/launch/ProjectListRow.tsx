@@ -1,12 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import {
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-  FolderOpen,
-  Film,
-  AlertTriangle,
-} from "lucide-react";
+import { Pencil, Trash2, Film, AlertTriangle } from "lucide-react";
+import { MoreIcon, RevealFolderIcon } from "@/components/ui/icons";
 import type { RecentProjectEntry } from "@/core/platform/platform";
 import type { Project } from "@/types";
 import {
@@ -145,7 +139,7 @@ export const ProjectListRow: React.FC<ProjectListRowProps> = ({
           title={t("launch.moreOptions")}
           aria-label={t("launch.moreOptions")}
         >
-          <MoreHorizontal className="w-4 h-4" />
+          <MoreIcon className="w-4 h-4" />
         </button>
 
         {menuOpen && (
@@ -161,7 +155,7 @@ export const ProjectListRow: React.FC<ProjectListRowProps> = ({
               }}
               className="w-full px-3 py-1.5 text-left flex items-center gap-2 text-xs text-text-primary hover:bg-surface-elevated transition-colors cursor-pointer"
             >
-              <FolderOpen className="w-3.5 h-3.5" />
+              <RevealFolderIcon className="w-3.5 h-3.5" />
               {t("project.openProject")}
             </button>
             <button

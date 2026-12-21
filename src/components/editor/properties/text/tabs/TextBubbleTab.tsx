@@ -12,14 +12,8 @@
  */
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import {
-  Ban,
-  ArrowDown,
-  Check,
-  SlidersHorizontal,
-  Search,
-  X,
-} from "lucide-react";
+import { Ban, ArrowDown, Check, SlidersHorizontal } from "lucide-react";
+import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import { useTranslation } from "@/i18n";
 import type { TextClip } from "@/types";
 import {
@@ -150,7 +144,7 @@ export const TextBubbleTab: React.FC<TextBubbleTabProps> = ({
     <div className="space-y-2.5 pb-6">
       {/* ── Search Input ── */}
       <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
+        <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
         <input
           type="text"
           value={searchQuery}
@@ -164,7 +158,7 @@ export const TextBubbleTab: React.FC<TextBubbleTabProps> = ({
             onClick={() => setSearchQuery("")}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
           >
-            <X className="w-3.5 h-3.5" />
+            <CloseIcon className="w-3.5 h-3.5" />
           </button>
         )}
       </div>

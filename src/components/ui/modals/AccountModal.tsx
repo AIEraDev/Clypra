@@ -13,11 +13,9 @@ import {
   Sparkles,
   Trash2,
   User,
-  X,
 } from "lucide-react";
-import {
-  normalizeTextTemplateArtifact,
-} from "@clypra-studio/engine";
+import { CloseIcon } from "@/components/ui/icons";
+import { normalizeTextTemplateArtifact } from "@clypra-studio/engine";
 import { useI18n } from "@/i18n";
 import { useAccountStore } from "@/store/accountStore";
 import {
@@ -57,7 +55,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   initialTab = "account",
 }) => {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<"account" | "library" | "privacy">(initialTab);
+  const [activeTab, setActiveTab] = useState<"account" | "library" | "privacy">(
+    initialTab,
+  );
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
 
   // Auth form fields
@@ -72,18 +72,23 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
   // Private Library authoring fields
-  const [creationKind, setCreationKind] = useState<PrivateLibraryKind>("text-effect");
+  const [creationKind, setCreationKind] =
+    useState<PrivateLibraryKind>("text-effect");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
   const [itemCategory, setItemCategory] = useState("neon");
-  const [syncMode, setSyncMode] = useState<PrivateLibrarySyncMode>("device-only");
+  const [syncMode, setSyncMode] =
+    useState<PrivateLibrarySyncMode>("device-only");
   const [fillColor, setFillColor] = useState("#ffffff");
   const [strokeColor, setStrokeColor] = useState("#00e5ff");
   const [strokeWidth, setStrokeWidth] = useState(2);
   const [headlineText, setHeadlineText] = useState("Title Text");
   const [fontSize, setFontSize] = useState(64);
   const [templateDuration, setTemplateDuration] = useState(4);
-  const [libraryFeedback, setLibraryFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [libraryFeedback, setLibraryFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const user = useAccountStore((s) => s.user);
   const token = useAccountStore((s) => s.token);
@@ -104,7 +109,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const updateItemSyncMode = usePrivateLibraryStore((s) => s.setSyncMode);
   const deleteItem = usePrivateLibraryStore((s) => s.deleteItem);
   const syncNow = usePrivateLibraryStore((s) => s.syncNow);
-  const clearCloudBindings = usePrivateLibraryStore((s) => s.clearCloudBindingsOnAccountDelete);
+  const clearCloudBindings = usePrivateLibraryStore(
+    (s) => s.clearCloudBindingsOnAccountDelete,
+  );
 
   const visibleItems = useMemo(
     () => items.filter((i) => !i.deletedAt),
@@ -189,7 +196,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     e.preventDefault();
     setLibraryFeedback(null);
 
-    const id = editingId || slugifyId(itemName, creationKind === "text-effect" ? "fx" : "tpl");
+    const id =
+      editingId ||
+      slugifyId(itemName, creationKind === "text-effect" ? "fx" : "tpl");
     const payload: Record<string, unknown> =
       creationKind === "text-effect"
         ? {
@@ -209,7 +218,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             fills: [{ type: "solid", color: fillColor }],
             strokes:
               strokeWidth > 0
-                ? [{ color: strokeColor, width: strokeWidth, position: "outside" }]
+                ? [
+                    {
+                      color: strokeColor,
+                      width: strokeWidth,
+                      position: "outside",
+                    },
+                  ]
                 : [],
             shadows: [],
           }
@@ -274,8 +289,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     const p = item.payload as Record<string, any>;
     if (item.kind === "text-effect") {
       setFillColor(p.fills?.[0]?.color || p.style?.color || "#ffffff");
-      setStrokeColor(p.strokes?.[0]?.color || p.style?.strokeColor || "#00e5ff");
-      setStrokeWidth(Number(p.strokes?.[0]?.width ?? p.style?.strokeWidth ?? 2));
+      setStrokeColor(
+        p.strokes?.[0]?.color || p.style?.strokeColor || "#00e5ff",
+      );
+      setStrokeWidth(
+        Number(p.strokes?.[0]?.width ?? p.style?.strokeWidth ?? 2),
+      );
     } else {
       const node = p.document?.nodes?.[0] ?? {};
       setHeadlineText(node.text || "Title Text");
@@ -299,7 +318,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       : -1;
     const textTrack =
       timeline.tracks.find(
-        (tr, idx) => tr.type === "text" && !tr.locked && (mainIdx < 0 || idx < mainIdx),
+        (tr, idx) =>
+          tr.type === "text" && !tr.locked && (mainIdx < 0 || idx < mainIdx),
       ) || null;
     const trackId = textTrack?.id ?? timeline.insertTrackAt("text", 0);
     const p = item.payload as Record<string, any>;
@@ -338,8 +358,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             stroke:
               (p.strokes?.[0]?.width ?? p.style?.strokeWidth ?? 0) > 0
                 ? {
-                    color: p.strokes?.[0]?.color || p.style?.strokeColor || "#00e5ff",
-                    width: Number(p.strokes?.[0]?.width ?? p.style?.strokeWidth ?? 2),
+                    color:
+                      p.strokes?.[0]?.color ||
+                      p.style?.strokeColor ||
+                      "#00e5ff",
+                    width: Number(
+                      p.strokes?.[0]?.width ?? p.style?.strokeWidth ?? 2,
+                    ),
                   }
                 : undefined,
           }
@@ -375,7 +400,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
     useHistoryStore.getState().execute(new AddClipCommand(newClip as Clip));
     useUIStore.getState().selectClip(clipId);
-    setLibraryFeedback({ type: "ok", text: t("account.library.appliedToTimeline") });
+    setLibraryFeedback({
+      type: "ok",
+      text: t("account.library.appliedToTimeline"),
+    });
   };
 
   return (
@@ -405,7 +433,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             aria-label={t("common.actions.close")}
             className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <CloseIcon className="w-4 h-4" />
           </button>
         </div>
 
@@ -444,9 +472,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {user && token ? (
                 <div className="space-y-4">
                   <div className="rounded-xl border border-border-default bg-surface-elevated p-4 space-y-2">
-                    <div className="text-xs text-text-muted">{t("account.signedInAs")}</div>
-                    <div className="text-sm font-semibold text-text-primary">{user.username}</div>
-                    <div className="text-xs text-text-secondary">{user.email}</div>
+                    <div className="text-xs text-text-muted">
+                      {t("account.signedInAs")}
+                    </div>
+                    <div className="text-sm font-semibold text-text-primary">
+                      {user.username}
+                    </div>
+                    <div className="text-xs text-text-secondary">
+                      {user.email}
+                    </div>
                     <div className="pt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -630,7 +664,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         <input
                           type="text"
                           value={recoveryTokenInput}
-                          onChange={(e) => setRecoveryTokenInput(e.target.value)}
+                          onChange={(e) =>
+                            setRecoveryTokenInput(e.target.value)
+                          }
                           className="w-full rounded-lg border border-border-default bg-surface-elevated px-3 py-2 text-xs text-text-primary"
                         />
                       </label>
@@ -643,7 +679,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                             type={showNewPassword ? "text" : "password"}
                             minLength={6}
                             value={newPasswordInput}
-                            onChange={(e) => setNewPasswordInput(e.target.value)}
+                            onChange={(e) =>
+                              setNewPasswordInput(e.target.value)
+                            }
                             className="w-full rounded-lg border border-border-default bg-surface-elevated pl-3 pr-9 py-2 text-xs text-text-primary"
                           />
                           <button
@@ -671,14 +709,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       </label>
                       <button
                         type="button"
-                        disabled={loading || !recoveryTokenInput || newPasswordInput.length < 6}
+                        disabled={
+                          loading ||
+                          !recoveryTokenInput ||
+                          newPasswordInput.length < 6
+                        }
                         onClick={() => void handleConfirmRecovery()}
                         className="px-4 py-2 rounded-lg bg-accent-primary text-white text-xs font-semibold hover:bg-accent-hover cursor-pointer disabled:opacity-50"
                       >
                         {t("account.actions.resetPassword")}
                       </button>
                       {recoveryStatus && (
-                        <p className="text-xs text-text-secondary">{recoveryStatus}</p>
+                        <p className="text-xs text-text-secondary">
+                          {recoveryStatus}
+                        </p>
                       )}
                     </div>
                   )}
@@ -733,7 +777,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       onClick={() => void syncNow()}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border-default bg-surface-panel text-xs text-text-primary hover:bg-surface-hover cursor-pointer disabled:opacity-50"
                     >
-                      <RefreshCw className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`} />
+                      <RefreshCw
+                        className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`}
+                      />
                       {t("account.library.syncNow")}
                     </button>
                   )}
@@ -750,7 +796,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={itemName}
                       onChange={(e) => setItemName(e.target.value)}
                       placeholder={
-                        creationKind === "text-effect" ? "Neon Cyan Glow" : "Clean Lower Third"
+                        creationKind === "text-effect"
+                          ? "Neon Cyan Glow"
+                          : "Clean Lower Third"
                       }
                       className="w-full rounded-lg border border-border-default bg-surface-panel px-2.5 py-1.5 text-xs text-text-primary"
                     />
@@ -792,7 +840,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         max={60}
                         step={0.5}
                         value={templateDuration}
-                        onChange={(e) => setTemplateDuration(Number(e.target.value))}
+                        onChange={(e) =>
+                          setTemplateDuration(Number(e.target.value))
+                        }
                         className="w-full rounded-lg border border-border-default bg-surface-panel px-2.5 py-1.5 text-xs text-text-primary"
                       />
                     </label>
@@ -953,7 +1003,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                             void updateItemSyncMode(
                               item.kind,
                               item.id,
-                              item.syncMode === "device-only" ? "cloud-sync" : "device-only",
+                              item.syncMode === "device-only"
+                                ? "cloud-sync"
+                                : "device-only",
                             )
                           }
                           className="px-2 py-1 rounded-md border border-border-default text-[11px] text-text-secondary hover:text-text-primary cursor-pointer"

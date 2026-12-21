@@ -1,6 +1,11 @@
 import React from "react";
-import { Clock, ShieldCheck, ShieldAlert } from "lucide-react";
-import { LockIcon, UnlockIcon, TrashIcon } from "@/components/ui/icons";
+import { ShieldCheck, ShieldAlert } from "lucide-react";
+import {
+  LockIcon,
+  UnlockIcon,
+  TrashIcon,
+  RecentIcon,
+} from "@/components/ui/icons";
 import {
   ContextMenu,
   type ContextMenuGroup,
@@ -70,7 +75,7 @@ export const GapContextMenu: React.FC<GapContextMenuProps> = ({
         {
           id: "gap.info.duration",
           label: `Duration: ${formatDuration(gap.duration)}`,
-          icon: Clock,
+          icon: RecentIcon,
           disabled: true,
           onClick: () => {},
         },

@@ -1,11 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import {
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-  FolderOpen,
-  AlertTriangle,
-} from "lucide-react";
+import { Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { MoreIcon, RevealFolderIcon } from "@/components/ui/icons";
 import type { RecentProjectEntry } from "@/core/platform/platform";
 import type { Project } from "@/types";
 import {
@@ -156,7 +151,9 @@ export const ProjectGridCard: React.FC<ProjectGridCardProps> = ({
           </h3>
           <p className="text-[12px] text-text-muted tabular-nums mt-0.5 truncate">
             {project.aspectRatio}
-            {(project as any).frameRate ? ` · ${(project as any).frameRate}fps` : ""}
+            {(project as any).frameRate
+              ? ` · ${(project as any).frameRate}fps`
+              : ""}
             {` · ${formatDate(project.updatedAt || project.createdAt)}`}
           </p>
         </div>
@@ -173,7 +170,7 @@ export const ProjectGridCard: React.FC<ProjectGridCardProps> = ({
             title={t("launch.moreOptions")}
             aria-label={t("launch.moreOptions")}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreIcon className="w-4 h-4" />
           </button>
 
           {/* Context Dropdown */}
@@ -190,7 +187,7 @@ export const ProjectGridCard: React.FC<ProjectGridCardProps> = ({
                 }}
                 className="w-full px-3 py-1.5 text-left flex items-center gap-2 text-xs text-text-primary hover:bg-surface-elevated transition-colors cursor-pointer"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
+                <RevealFolderIcon className="w-3.5 h-3.5" />
                 {t("project.openProject")}
               </button>
               <button

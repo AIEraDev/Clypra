@@ -7,17 +7,16 @@ import React, {
   Suspense,
 } from "react";
 import { createPortal } from "react-dom";
+import { Video as VideoIcon, User } from "lucide-react";
 import {
-  Upload,
-  Home,
-  Settings,
-  PanelLeft,
-  PanelRight,
-  ChevronDown,
-  Video as VideoIcon,
-  User,
-  Keyboard,
-} from "lucide-react";
+  SettingsIcon,
+  HomeIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  ChevronDownIcon,
+  ShortcutsIcon,
+  ExportIcon,
+} from "@/components/ui/icons";
 import { Button } from "../ui/Button";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
@@ -182,7 +181,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <Home className="w-4 h-4" />
+            <HomeIcon className="w-4 h-4" />
           </Button>
           <div className="h-4 w-px bg-border-default/70" aria-hidden="true" />
           <span
@@ -228,7 +227,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <PanelLeft className="w-3.5 h-3.5" />
+            <PanelLeftIcon className="w-3.5 h-3.5" />
           </Button>
 
           <Button
@@ -255,7 +254,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <PanelRight className="w-3.5 h-3.5" />
+            <PanelRightIcon className="w-3.5 h-3.5" />
           </Button>
 
           <div className="w-px h-3.5 bg-border-default/60 mx-0.5" />
@@ -293,7 +292,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <Keyboard className="w-3.5 h-3.5" />
+            <ShortcutsIcon className="w-3.5 h-3.5" />
           </Button>
 
           <Button
@@ -310,7 +309,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <Settings className="w-3.5 h-3.5" />
+            <SettingsIcon className="w-3.5 h-3.5" />
           </Button>
 
           {/* Export & Thumbnail Dropdown */}
@@ -330,7 +329,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 title={t("export.video")}
                 aria-label={t("export.video")}
               >
-                <Upload className="w-3.5 h-3.5 mr-1" />
+                <ExportIcon className="w-3.5 h-3.5 mr-1" />
                 {t("common.actions.export")}
               </Button>
               <Button
@@ -349,7 +348,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                 title={t("common.actions.moreOptions")}
                 aria-label={t("common.actions.moreOptions")}
               >
-                <ChevronDown className="w-3 h-3" />
+                <ChevronDownIcon className="w-3 h-3" />
               </Button>
             </div>
           </div>

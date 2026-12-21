@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { UserCog, LogOut, User } from "lucide-react";
+import { UserCog, LogOut } from "lucide-react";
 import {
   LaunchPlusIcon,
   LaunchImportMediaIcon,
@@ -9,6 +9,7 @@ import {
   LaunchCameraBoothIcon,
   LaunchPhoneTransferIcon,
   LaunchChevronsUpDownIcon,
+  AccountIcon,
 } from "@/components/ui/icons";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useAccountStore } from "@/store/accountStore";
@@ -246,7 +247,10 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
         >
           <div className="w-8 h-8 rounded-full border border-border-default bg-surface-elevated flex items-center justify-center shrink-0 text-xs font-semibold text-accent">
             {userInitials ?? (
-              <User className="w-4 h-4 text-text-muted" aria-hidden="true" />
+              <AccountIcon
+                className="w-4 h-4 text-text-muted"
+                aria-hidden="true"
+              />
             )}
           </div>
           <div className="min-w-0 flex-1">

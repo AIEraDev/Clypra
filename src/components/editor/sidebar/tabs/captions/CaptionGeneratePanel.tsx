@@ -1,6 +1,6 @@
 import React, { useCallback } from "react";
-import { AlertCircle, Settings, Sparkles } from "lucide-react";
-import { SpinnerIcon } from "@/components/ui/icons";
+import { AlertCircle, Sparkles } from "lucide-react";
+import { SpinnerIcon, SettingsIcon } from "@/components/ui/icons";
 import { ClypraProgressBar } from "@/components/ui/primitives";
 import { toast } from "@/lib/toast";
 import { useCaptionGenerationStore } from "@/store/captionGenerationStore";
@@ -74,7 +74,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
           onClick={onOpenSettings}
           className="text-[11px] text-accent hover:underline flex items-center gap-1 font-medium cursor-pointer"
         >
-          <Settings className="w-3 h-3" />
+          <SettingsIcon className="w-3 h-3" />
           {selectedModel} ({captionLanguage})
         </button>
       </div>

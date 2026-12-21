@@ -19,7 +19,6 @@
  */
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
-  X,
   Smartphone,
   Wifi,
   CheckCircle,
@@ -38,16 +37,15 @@ import {
   Send,
   Laptop,
   Folder,
-  FolderOpen,
   Eye,
   Image as ImageIcon,
-  HelpCircle,
   Cable,
   ShieldCheck,
   ChevronRight,
   Info,
   Radio,
 } from "lucide-react";
+import { CloseIcon, RevealFolderIcon, HelpIcon } from "@/components/ui/icons";
 import {
   useSettingsStore,
   syncThemeToTransferService,
@@ -688,7 +686,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
             onClick={onClose}
             className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <CloseIcon className="w-5 h-5" />
           </button>
         </div>
 
@@ -734,7 +732,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                 : "border-transparent text-text-muted hover:text-text-primary"
             }`}
           >
-            <HelpCircle className="w-4 h-4" />
+            <HelpIcon className="w-4 h-4" />
             <span>Connection Guide</span>
           </button>
         </div>
@@ -762,7 +760,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                 className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-text-primary text-[11px] font-medium border border-white/10 transition-colors cursor-pointer flex items-center gap-1"
                 title="Reveal folder in Finder / Explorer"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
+                <RevealFolderIcon className="w-3.5 h-3.5" />
                 <span>Open</span>
               </button>
               <button
@@ -814,7 +812,8 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Hotspot tip: Keep Mobile Data turned ON on your phone
                     </p>
                     <p className="text-[11px] text-text-muted truncate">
-                      Required for phone routing · 0 MB mobile data is consumed · 100% local Wi-Fi
+                      Required for phone routing · 0 MB mobile data is consumed
+                      · 100% local Wi-Fi
                     </p>
                   </div>
                 </div>
@@ -843,10 +842,18 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       <span>How to download on phone</span>
                     </h4>
                     <ol className="text-xs text-text-muted space-y-1 list-decimal list-inside leading-relaxed">
-                      <li>Add files on the right to stage them for your phone.</li>
+                      <li>
+                        Add files on the right to stage them for your phone.
+                      </li>
                       <li>Scan QR code with phone camera to open Web Hub.</li>
-                      <li>Tap <strong>"Download"</strong> or <strong>"View 👁️"</strong>.</li>
-                      <li>If Chrome warns, tap <strong>"Keep"</strong> (it's 100% offline & safe).</li>
+                      <li>
+                        Tap <strong>"Download"</strong> or{" "}
+                        <strong>"View 👁️"</strong>.
+                      </li>
+                      <li>
+                        If Chrome warns, tap <strong>"Keep"</strong> (it's 100%
+                        offline & safe).
+                      </li>
                     </ol>
                   </div>
                 </div>
@@ -918,7 +925,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                             className="text-text-muted hover:text-red-400 p-1 cursor-pointer"
                             title="Remove"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <CloseIcon className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ))}
@@ -1044,7 +1051,8 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Hotspot tip: Keep Mobile Data turned ON on your phone
                     </p>
                     <p className="text-[11px] text-text-muted truncate">
-                      Required for phone routing · 0 MB mobile data is consumed · 100% local Wi-Fi
+                      Required for phone routing · 0 MB mobile data is consumed
+                      · 100% local Wi-Fi
                     </p>
                   </div>
                 </div>
@@ -1145,7 +1153,9 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                         Lossless Direct Local Transfer
                       </p>
                       <p className="text-[11px] text-text-muted/80 leading-relaxed">
-                        Transfers occur untouched directly between devices over local radio hardware. No cloud, no quality degradation, and 0 MB mobile data used.
+                        Transfers occur untouched directly between devices over
+                        local radio hardware. No cloud, no quality degradation,
+                        and 0 MB mobile data used.
                       </p>
                     </div>
                   </div>
@@ -1310,7 +1320,7 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                                           className="p-1.5 rounded-lg hover:bg-white/10 border border-transparent hover:border-white/10 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
                                           title="Reveal in Finder / Explorer"
                                         >
-                                          <FolderOpen className="w-3.5 h-3.5" />
+                                          <RevealFolderIcon className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                     </div>
@@ -1350,14 +1360,17 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       100% Offline & Zero Data Consumed
                     </h3>
                     <p className="text-xs text-text-muted">
-                      Transfers occur strictly between devices over local radio hardware. No cloud or internet.
+                      Transfers occur strictly between devices over local radio
+                      hardware. No cloud or internet.
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                   <div className="flex items-center gap-2 p-2 rounded-lg bg-black/25 border border-white/5 text-[11px]">
-                    <span className="text-emerald-400 font-bold text-sm">0 MB</span>
+                    <span className="text-emerald-400 font-bold text-sm">
+                      0 MB
+                    </span>
                     <span className="text-text-muted">Mobile data used</span>
                   </div>
                   <div className="flex items-center gap-2 p-2 rounded-lg bg-black/25 border border-white/5 text-[11px]">
@@ -1365,7 +1378,9 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     <span className="text-text-muted">Offline & private</span>
                   </div>
                   <div className="flex items-center gap-2 p-2 rounded-lg bg-black/25 border border-white/5 text-[11px]">
-                    <span className="text-amber-400 font-bold text-sm">Lossless</span>
+                    <span className="text-amber-400 font-bold text-sm">
+                      Lossless
+                    </span>
                     <span className="text-text-muted">Original 4K / Audio</span>
                   </div>
                 </div>
@@ -1398,11 +1413,19 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     </span>
                   </div>
                   <ol className="text-xs text-text-muted space-y-1.5 list-decimal list-inside leading-relaxed pl-1">
-                    <li>Connect both your laptop and phone to the <strong>same Wi-Fi router</strong>.</li>
                     <li>
-                      <strong>No internet required:</strong> Even if your router has no active internet subscription, devices communicate directly over the local network.
+                      Connect both your laptop and phone to the{" "}
+                      <strong>same Wi-Fi router</strong>.
                     </li>
-                    <li>Point your phone camera at the QR code in Clypra to start transferring!</li>
+                    <li>
+                      <strong>No internet required:</strong> Even if your router
+                      has no active internet subscription, devices communicate
+                      directly over the local network.
+                    </li>
+                    <li>
+                      Point your phone camera at the QR code in Clypra to start
+                      transferring!
+                    </li>
                   </ol>
                 </div>
 
@@ -1433,19 +1456,37 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       <span>Important: Turn Mobile Data ON on your phone</span>
                     </div>
                     <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                      <strong>Why won't Hotspot work if Mobile Data is off?</strong><br />
-                      Android and iOS automatically disable their local network DHCP router and socket bridges if Mobile Data is toggled off. When Mobile Data is off, your phone refuses to assign an IP address or route packets to your laptop.
+                      <strong>
+                        Why won't Hotspot work if Mobile Data is off?
+                      </strong>
+                      <br />
+                      Android and iOS automatically disable their local network
+                      DHCP router and socket bridges if Mobile Data is toggled
+                      off. When Mobile Data is off, your phone refuses to assign
+                      an IP address or route packets to your laptop.
                     </p>
                     <p className="text-[11px] text-emerald-300 font-medium">
-                      🛡️ <strong>Zero Data Consumption Guarantee:</strong> Even with Mobile Data toggled ON, <strong>0 MB of your cellular data plan is used</strong>. Clypra transfers files strictly over the phone-to-laptop Wi-Fi radio frequencies at up to 80+ MB/s.
+                      🛡️ <strong>Zero Data Consumption Guarantee:</strong> Even
+                      with Mobile Data toggled ON,{" "}
+                      <strong>0 MB of your cellular data plan is used</strong>.
+                      Clypra transfers files strictly over the phone-to-laptop
+                      Wi-Fi radio frequencies at up to 80+ MB/s.
                     </p>
                   </div>
 
                   <ol className="text-xs text-text-muted space-y-1.5 list-decimal list-inside leading-relaxed pl-1">
-                    <li>Turn <strong>Mobile Data ON</strong> on your phone.</li>
-                    <li>Turn <strong>Personal Hotspot</strong> ON on your phone.</li>
-                    <li>Connect your laptop's Wi-Fi to your phone's hotspot.</li>
-                    <li>Scan the QR code in Clypra to send or receive files.</li>
+                    <li>
+                      Turn <strong>Mobile Data ON</strong> on your phone.
+                    </li>
+                    <li>
+                      Turn <strong>Personal Hotspot</strong> ON on your phone.
+                    </li>
+                    <li>
+                      Connect your laptop's Wi-Fi to your phone's hotspot.
+                    </li>
+                    <li>
+                      Scan the QR code in Clypra to send or receive files.
+                    </li>
                   </ol>
                 </div>
 
@@ -1471,16 +1512,27 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                   </div>
                   <div className="text-xs text-text-muted space-y-2 leading-relaxed">
                     <p>
-                      If you want to keep your phone completely offline or don't have a SIM card:
+                      If you want to keep your phone completely offline or don't
+                      have a SIM card:
                     </p>
                     <ul className="space-y-1 list-disc list-inside text-[11px]">
                       <li>
-                        <strong>macOS:</strong> Open <em>System Settings → General → Sharing → Internet Sharing</em>. Turn it on to create a local Wi-Fi hotspot from your Mac.
+                        <strong>macOS:</strong> Open{" "}
+                        <em>
+                          System Settings → General → Sharing → Internet Sharing
+                        </em>
+                        . Turn it on to create a local Wi-Fi hotspot from your
+                        Mac.
                       </li>
                       <li>
-                        <strong>Windows:</strong> Open <em>Settings → Network & Internet → Mobile Hotspot</em>. Toggle it ON.
+                        <strong>Windows:</strong> Open{" "}
+                        <em>Settings → Network & Internet → Mobile Hotspot</em>.
+                        Toggle it ON.
                       </li>
-                      <li>Connect your phone's Wi-Fi to the laptop's network and scan the QR code.</li>
+                      <li>
+                        Connect your phone's Wi-Fi to the laptop's network and
+                        scan the QR code.
+                      </li>
                     </ul>
                   </div>
                 </div>
@@ -1497,7 +1549,8 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                           Method 4: USB Cable Tethering
                         </span>
                         <p className="text-[11px] text-text-muted">
-                          Fastest speeds (up to 10 Gbps wired) & zero wireless interference
+                          Fastest speeds (up to 10 Gbps wired) & zero wireless
+                          interference
                         </p>
                       </div>
                     </div>
@@ -1506,9 +1559,20 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                     </span>
                   </div>
                   <ol className="text-xs text-text-muted space-y-1.5 list-decimal list-inside leading-relaxed pl-1">
-                    <li>Connect phone to laptop using a USB-C or Lightning cable.</li>
-                    <li>On phone, open <strong>Settings → Hotspot / Tethering → enable USB Tethering</strong>.</li>
-                    <li>Clypra will detect the wired adapter automatically. Great for transferring 50+ GB 4K footage!</li>
+                    <li>
+                      Connect phone to laptop using a USB-C or Lightning cable.
+                    </li>
+                    <li>
+                      On phone, open{" "}
+                      <strong>
+                        Settings → Hotspot / Tethering → enable USB Tethering
+                      </strong>
+                      .
+                    </li>
+                    <li>
+                      Clypra will detect the wired adapter automatically. Great
+                      for transferring 50+ GB 4K footage!
+                    </li>
                   </ol>
                 </div>
               </div>
@@ -1526,10 +1590,19 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       Android Chrome: "File can't be downloaded securely"
                     </p>
                     <p className="text-[11px] leading-relaxed">
-                      Because Clypra runs directly on your private home/hotspot IP (<code className="text-accent">http://192.168.x.x</code>) without routing through public cloud servers, Chrome shows this routine security check. Tap the prompt or 3 dots and select <strong>"Keep"</strong> or <strong>"Download anyway"</strong>.
+                      Because Clypra runs directly on your private home/hotspot
+                      IP (
+                      <code className="text-accent">http://192.168.x.x</code>)
+                      without routing through public cloud servers, Chrome shows
+                      this routine security check. Tap the prompt or 3 dots and
+                      select <strong>"Keep"</strong> or{" "}
+                      <strong>"Download anyway"</strong>.
                     </p>
                     <p className="text-[11px] text-accent">
-                      💡 <em>Alternative:</em> You can also tap <strong>"View 👁️"</strong> in the Clypra mobile web hub to view or stream photos and videos directly in your browser tab without downloading!
+                      💡 <em>Alternative:</em> You can also tap{" "}
+                      <strong>"View 👁️"</strong> in the Clypra mobile web hub to
+                      view or stream photos and videos directly in your browser
+                      tab without downloading!
                     </p>
                   </div>
 
@@ -1538,7 +1611,10 @@ export const TransferPanel: React.FC<TransferPanelProps> = ({
                       iPhone / iPad Safari: "Do you want to download?"
                     </p>
                     <p className="text-[11px] leading-relaxed">
-                      Tap <strong>"Download"</strong> when Safari asks. Once downloaded, tap the blue arrow circle in the Safari URL bar to open the file or save it directly into your Photos app.
+                      Tap <strong>"Download"</strong> when Safari asks. Once
+                      downloaded, tap the blue arrow circle in the Safari URL
+                      bar to open the file or save it directly into your Photos
+                      app.
                     </p>
                   </div>
                 </div>

@@ -287,8 +287,8 @@ export const SettingsIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
+    <path d="M19.24 10.46 L20.93 10.90 L20.93 13.10 L19.24 13.54 L18.21 16.03 L19.09 17.54 L17.54 19.09 L16.03 18.21 L13.54 19.24 L13.10 20.93 L10.90 20.93 L10.46 19.24 L7.97 18.21 L6.46 19.09 L4.91 17.54 L5.79 16.03 L4.76 13.54 L3.07 13.10 L3.07 10.90 L4.76 10.46 L5.79 7.97 L4.91 6.46 L6.46 4.91 L7.97 5.79 L10.46 4.76 L10.90 3.07 L13.10 3.07 L13.54 4.76 L16.03 5.79 L17.54 4.91 L19.09 6.46 L18.21 7.97z" />
     <circle cx="12" cy="12" r="3" />
-    <path d="M12 1v6m0 6v6m9-9h-6m-6 0H3m15.364 6.364l-4.243-4.243m-6 0l-4.242-4.242m12.485 0l-4.243 4.242m-6 0l-4.242 4.243" />
   </svg>
 );
 
@@ -605,8 +605,7 @@ export const CloseIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
+    <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
 
@@ -656,8 +655,8 @@ export const SearchIcon: React.FC<IconProps> = ({
     className={className}
     {...props}
   >
-    <circle cx="11" cy="11" r="8" />
-    <path d="m21 21-4.35-4.35" />
+    <circle cx="10" cy="10" r="7" />
+    <path d="M15 15l5 5" />
   </svg>
 );
 
@@ -2086,5 +2085,574 @@ export const LaunchChevronsUpDownIcon: React.FC<IconProps> = ({
     {...props}
   >
     <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+  </svg>
+);
+
+// ─── General App Icons ───────────────────────────────────────────────────────
+
+/**
+ * Help / question mark (circle with question mark).
+ */
+export const HelpIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5" />
+    <path d="M12 17h.01" />
+  </svg>
+);
+
+/**
+ * More / overflow (three horizontal dots).
+ */
+export const MoreIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0" />
+  </svg>
+);
+
+/**
+ * Recent / clock (circle with clock hands).
+ */
+export const RecentIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 8v4l3 2" />
+  </svg>
+);
+
+/**
+ * Reveal in Finder / Explorer (folder with arrow).
+ */
+export const RevealFolderIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M11 15l3-3M11 12h3v3" />
+  </svg>
+);
+
+/**
+ * Dark theme (crescent moon).
+ */
+export const ThemeDarkIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M10 4a8 8 0 1 0 10 10 7.5 7.5 0 0 1-10-10z" />
+  </svg>
+);
+
+/**
+ * Light theme (sun with rays).
+ */
+export const ThemeLightIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 4h.01M12 20h.01M4 12h.01M20 12h.01M6.34 6.34h.01M17.66 6.34h.01M6.34 17.66h.01M17.66 17.66h.01" />
+  </svg>
+);
+
+/**
+ * View grid (four equal squares).
+ */
+export const ViewGridIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+  </svg>
+);
+
+/**
+ * View list (rows with leading dots).
+ */
+export const ViewListIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M9 6h12M9 12h12M9 18h12" />
+    <path d="M4 6h.01M4 12h.01M4 18h.01" />
+  </svg>
+);
+
+/**
+ * Custom size / free-form canvas (rect with corner handles).
+ */
+export const CustomSizeIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="5" y="6" width="14" height="12" />
+    <path d="M3.5 6a1.5 1.5 0 1 0 3.0 0 1.5 1.5 0 1 0-3.0 0M17.5 6a1.5 1.5 0 1 0 3.0 0 1.5 1.5 0 1 0-3.0 0M3.5 18a1.5 1.5 0 1 0 3.0 0 1.5 1.5 0 1 0-3.0 0M17.5 18a1.5 1.5 0 1 0 3.0 0 1.5 1.5 0 1 0-3.0 0" />
+  </svg>
+);
+
+/**
+ * Aspect ratio — square (1:1).
+ */
+export const RatioSquareIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="5" y="5" width="14" height="14" rx="2" />
+  </svg>
+);
+
+/**
+ * Aspect ratio — widescreen (16:9).
+ */
+export const RatioWidescreenIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="7" width="18" height="10" rx="2" />
+  </svg>
+);
+
+/**
+ * Aspect ratio — vertical (9:16).
+ */
+export const RatioVerticalIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="7" y="3" width="10" height="18" rx="2" />
+  </svg>
+);
+
+/**
+ * Aspect ratio — ultrawide (21:9).
+ */
+export const RatioUltrawideIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="8" width="18" height="8" rx="2" />
+  </svg>
+);
+
+// ─── Additional App Icons ────────────────────────────────────────────────────
+
+/**
+ * Account / user avatar (person silhouette).
+ */
+export const AccountIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <circle cx="12" cy="8" r="3" />
+    <path d="M4 21a8 6 0 0 1 16 0" />
+  </svg>
+);
+
+/**
+ * Chevron down (single downward chevron).
+ */
+export const ChevronDownIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+/**
+ * Export (tray with up-arrow).
+ */
+export const ExportIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    <path d="M12 15V4M8.5 7.5L12 4l3.5 3.5" />
+  </svg>
+);
+
+/**
+ * Home (house outline with door).
+ */
+export const HomeIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M3 11l9-8 9 8" />
+    <path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
+    <path d="M10 21v-5a2 2 0 0 1 4 0v5" />
+  </svg>
+);
+
+/**
+ * Layouts (panel layout with sub-divisions).
+ */
+export const LayoutsIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M9 14h12" />
+  </svg>
+);
+
+/**
+ * Panel left (sidebar panel on the left).
+ */
+export const PanelLeftIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+  </svg>
+);
+
+/**
+ * Panel right (sidebar panel on the right).
+ */
+export const PanelRightIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M15 4v16" />
+  </svg>
+);
+
+/**
+ * Keyboard shortcuts (keyboard with highlight bar).
+ */
+export const ShortcutsIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M7 10h.01M11 10h.01M15 10h.01" />
+    <path d="M8 14h8" />
   </svg>
 );

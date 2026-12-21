@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef } from "react";
-import { RotateCcw, Keyboard, AlertTriangle } from "lucide-react";
-import { SearchIcon } from "@/components/ui/icons";
+import { RotateCcw, AlertTriangle } from "lucide-react";
+import { SearchIcon, ShortcutsIcon } from "@/components/ui/icons";
 import {
   useShortcutStore,
   formatBinding,
@@ -280,7 +280,7 @@ export function KeyboardShortcutsSettings() {
       {/* Preset selector */}
       <div className="flex items-center justify-between bg-surface-raised p-2.5 rounded-lg border border-border">
         <div className="flex items-center gap-2">
-          <Keyboard className="w-4 h-4 text-accent" />
+          <ShortcutsIcon className="w-4 h-4 text-accent" />
           <div>
             <span className="text-[11px] font-medium text-text-primary block">
               Hotkey Layout Preset

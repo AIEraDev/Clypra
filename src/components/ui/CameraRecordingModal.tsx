@@ -20,12 +20,12 @@ import {
   Mic,
   MicOff,
   RotateCcw,
-  X,
   Circle,
   Square,
   ChevronDown,
   Check,
 } from "lucide-react";
+import { CloseIcon, SettingsIcon } from "@/components/ui/icons";
 import { useCameraStore, type CameraAspectRatio } from "@/store/cameraStore";
 import {
   CameraRecordService,
@@ -949,7 +949,7 @@ export const CameraRecordingModal: React.FC<CameraRecordingModalProps> = ({
           className="absolute top-5 right-5 z-20 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
           title="Close"
         >
-          <X className="w-5 h-5" />
+          <CloseIcon className="w-5 h-5" />
         </button>
       )}
 

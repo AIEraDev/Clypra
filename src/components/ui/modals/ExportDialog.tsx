@@ -22,20 +22,17 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   AlertCircle,
   Film,
-  Clock,
   Monitor,
   HardDrive,
-  FolderOpen,
   RotateCcw,
-  X,
   Pencil,
   Check,
   XCircle,
   Download,
   CheckCircle2,
   Cloud,
-  History,
 } from "lucide-react";
+import { CloseIcon, RevealFolderIcon, RecentIcon } from "@/components/ui/icons";
 import { Modal } from "../primitives/Modal";
 import { Button } from "../primitives/Button";
 import { platform } from "@/core/platform";
@@ -241,7 +238,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       ) {
         return;
       }
-      const thumbnailOutputPath = videoPath.replace(/\.mp4$/i, "-thumbnail.jpg");
+      const thumbnailOutputPath = videoPath.replace(
+        /\.mp4$/i,
+        "-thumbnail.jpg",
+      );
       const { embedVideoCoverArt } = await import("@/lib/platform/tauri");
       await embedVideoCoverArt({
         videoPath,
@@ -598,7 +598,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               try {
                 await embedProjectCoverArt(outputPath);
               } catch (coverArtError) {
-                console.warn("[ExportDialog] Cover art embedding failed:", coverArtError);
+                console.warn(
+                  "[ExportDialog] Cover art embedding failed:",
+                  coverArtError,
+                );
               }
               const completedResult = {
                 totalFrames: nativeResult.completedFrames,
@@ -660,7 +663,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           try {
             await embedProjectCoverArt(outputPath);
           } catch (coverArtError) {
-            console.warn("[ExportDialog] Cover art embedding failed:", coverArtError);
+            console.warn(
+              "[ExportDialog] Cover art embedding failed:",
+              coverArtError,
+            );
           }
           const completedResult = {
             totalFrames: exportResult.totalFrames,
@@ -908,7 +914,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                               className="text-text-muted hover:text-text-primary disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded hover:bg-surface-hover cursor-pointer flex items-center justify-center shrink-0"
                               title="Cancel"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <CloseIcon className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         ) : (
@@ -928,7 +934,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       <DetailRow
                         label="Duration"
                         value={formatDuration(sequenceDuration)}
-                        icon={Clock}
+                        icon={RecentIcon}
                       />
                       <DetailRow
                         label="Canvas"
@@ -1027,7 +1033,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       <div
                         className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] min-w-0 ${outputPath ? "border-border bg-surface-input text-text-primary" : "border-border-subtle bg-surface-panel/40 text-text-muted"}`}
                       >
-                        <FolderOpen className="w-3.5 h-3.5 shrink-0 text-text-muted" />
+                        <RevealFolderIcon className="w-3.5 h-3.5 shrink-0 text-text-muted" />
                         <span className="truncate">
                           {displayPath || "No output file selected…"}
                         </span>
@@ -1047,7 +1053,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                 {recentProjectExports.length > 0 && (
                   <section>
                     <h3 className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-2.5 flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5" />
+                      <RecentIcon className="w-3.5 h-3.5" />
                       Recent Exports
                     </h3>
                     <div className="rounded-lg border border-border/40 bg-surface-raised/40 divide-y divide-border-subtle">
