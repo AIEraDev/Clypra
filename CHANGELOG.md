@@ -6,6 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-22
+
+### Added
+
+- **Unified Cross-Platform Preview Ownership (Canvas-on-Pause / Native GPU-on-Play)**: Paused editing on both macOS and Windows now uses a crisp 1:1 physical-pixel DOM canvas for direct hit-testing, moving, resizing, snapping, and live text/property editing, handing over seamlessly to the native Metal / DirectX 12 GPU surface during playback.
+- **Windowed 8-Second Audio Streamer (`WindowedAudioStream`)**: Long audio/video clips (> 16 s) now stream bounded 8-second PCM chunks (max 5 resident chunks / ~14 MiB per stream) with cancellation-safe RAII `InFlightChunkGuard` tracking and detached background chunk decodes — eliminating 256 MiB PCM cap truncations and FFmpeg CLI fallbacks on multi-hour timelines.
+- **Progressive Streaming Waveforms**: Waveform extraction streams O(1)-memory RMS chunks progressively (`clypra://waveform-chunk`) so bars render incrementally on timeline clips as soon as they decode.
+- **Compact `JPG1` Wire Format for Interactive Scrub, Drag & Pause Handover**: Non-`Full` quality readback frames (`Proxy`, `Quarter`, `Half`) encode to a compact `JPG1` payload (decoded off-main-thread via `createImageBitmap` and painted with `ctx.drawImage`, with explicit `ImageBitmap.close()` lifecycle cleanup), while settled paused frames remain 100% lossless 1:1 RGBA.
+- **3 ms Anti-Click Micro-Fades**: Automatic 3 ms linear micro-fades at hard clip boundaries (for clips ≥ 20 ms without explicit user fades) eliminate DC-step pops at cuts, trims, and splits.
+- **Multi-Vendor Windows GPU Resilience & Preflight Telemetry**:
+  - Hardware-only DX12 adapter scoring so Microsoft WARP (CPU) can never outscore a real hardware GPU.
+  - Cross-adapter D3D11VA guard on dual-GPU laptops (NVIDIA Optimus / AMD Switchable) to skip `SHARED_NTHANDLE` when decode and wgpu adapters differ.
+  - Graceful `DeviceLost` / TDR recovery signaling in `NativeSurfaceRuntime`.
+  - Structured `gpu.adapter_selected` startup telemetry (vendor, driver, backend, DXGI adapter index, NV12/DXGI status) and API-only Cloudflare R2 session log fetcher (`scripts/devlog-r2-fetch.mjs`).
+- **Editing, Finishing, Accounts & UI Upgrades**:
+  - Pro Finishing & Motion (`#603`), Accounts & Private Library (`#602`), Draw on Video & Images with shared vector geometry (`#601`), Audio export/ducking/loudness/cover picker (`#600`), Release 2 editing workflows (`#599`), OS-aware edit proxies (`#605`), LaunchScreen redesign & KeyboardShortcutsModal (`#606`), custom Clypra SVG icon set app-wide, and accessible keyboard-navigable context menus with full i18n parity (`#596`–`#598`).
+
+### Performance
+
+- **Format-Keyed Persistent `MultiTrackCompositor` Cache & Startup Warmup**: Eliminated multi-second Windows DX12 Canvas↔Native handover and seek stalls (`present_native_frame` max reduced from ~6.97 s to ~41 ms; p50 ~4.5 ms on Windows and ~1.1 ms on macOS).
+- **Two-Stage Fast Pause Handover**: Native→Canvas pause transitions now paint a fast `1280px` `JPG1` handover frame first and upgrade to 1:1 lossless RGBA on the next tick — reducing Windows pause handover timeouts from 75% to 0% and cutting WebView2 IPC overhead by 73% (p50 28.6 ms → 7.6 ms).
+- **Parallel Cancellable Multi-Layer Readback & Occlusion Culling**: Parallelized Metal/DXGI layer decoding with conservative opaque-layer occlusion culling (`cull_occluded_video_layers`) and non-blocking 720p progressive drag/resize readback.
+- **Range-Scoped Filmstrip Preloading & Playback Streaming**: Scoped baseline filmstrip preloads and disk cache restores to `[trimIn, trimOut]`, and capped playback deferral so filmstrip tiles stream during continuous playback without blocking.
+- **Reduced Cold-Start Contention**: Skipped hidden HTML `<video>` pool elements in Tauri desktop sessions, gated deferred font/raster prewarms behind first-frame paint, and stripped alpha via `opt-level = 3` `DynamicImage::to_rgb8()` for fast `JPG1` encoding even in dev builds.
+
+### Fixed
+
+- **Duplicate Editable Item / Gap Recovery**: `validateAndMigrateProjectPayload` now deduplicates all six collections (`mediaAssets`, `tracks`, `clips`, `transitions`, `gaps`, `markers`) and drops orphan gaps, eliminating repeated React duplicate-key errors on recovered projects.
+- **Transform Moving, Resizing & Snapping**: Fixed text/clip dragging on the paused canvas, full-canvas 100% edge snapping, white alignment guidelines, unbounded off-canvas dragging, and Windows WebView2 pointer capture (`touchAction: "none"` + `onLostPointerCapture`).
+- **Audio Seek & Clock Stability**: Made `seek_native_audio` non-blocking, cached EOF chunk sentinels, widened `PlaybackClock` backward-resync tolerance by half-RTT while preserving observation-only `currentTime`, and achieved 0 silent starts and 0 underruns across macOS and Windows telemetry sessions.
+- **Cross-Platform CI**: Resolved Windows Clippy `-D warnings` lints and Linux Rust test/example struct updates.
+
+### Known Limits
+
+- Real-world DXGI zero-copy hit rates and driver behavior on discrete NVIDIA (including Optimus) and AMD Radeon Windows GPUs require manual smoke-testing on each GPU vendor; automatic scoped-latch fallback to CPU-upload GPU compositing is active as a safety net.
+
 ## [1.9.3] - 2026-12-11
 
 ### Fixed
