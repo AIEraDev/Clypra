@@ -21,6 +21,8 @@ interface UseWaveformDataProps {
 
 interface UseWaveformDataResult {
   waveformData: WaveformBucket[];
+  /** Fraction [0..1] of clip waveform bars currently available from progressive streaming. */
+  availableFraction?: number;
   isLoading: boolean;
   hasError: boolean;
 }
@@ -47,6 +49,7 @@ export function useWaveformData({
   trimOut,
 }: UseWaveformDataProps): UseWaveformDataResult {
   const [waveformData, setWaveformData] = useState<WaveformBucket[]>([]);
+  const [availableFraction, setAvailableFraction] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
 
@@ -69,6 +72,7 @@ export function useWaveformData({
   useEffect(() => {
     if (!audioPath || !audioPath.trim()) {
       setWaveformData([]);
+      setAvailableFraction(1);
       setIsLoading(false);
       setHasError(false);
       return;
@@ -84,29 +88,79 @@ export function useWaveformData({
         setHasError(false);
 
         try {
-          const canUseSourceCache = Number.isFinite(mediaDuration) && mediaDuration! > 0;
+          const isMiddleTrimSlice =
+            sourceStart > 1.0 &&
+            Number.isFinite(mediaDuration) &&
+            mediaDuration! > 0 &&
+            visibleSourceDuration > 0 &&
+            visibleSourceDuration < mediaDuration! * 0.75;
+          const canUseSourceCache =
+            !isMiddleTrimSlice &&
+            Number.isFinite(mediaDuration) &&
+            mediaDuration! > 0;
           let buckets: WaveformBucket[] = [];
           if (canUseSourceCache) {
-            const sourceBuckets = await getNativeWaveformData(sourceCacheKey, {
-              path: normalizePathForTauriInvoke(audioPath),
-              numBuckets: WAVEFORM_SOURCE_BUCKETS,
-              startTime: 0,
-              duration: mediaDuration,
-            });
+            const rangeStartFrac = sourceStart / mediaDuration!;
+            const rangeEndFrac = (sourceStart + visibleSourceDuration) / mediaDuration!;
+            const rangeSpan = Math.max(1e-6, rangeEndFrac - rangeStartFrac);
+            const sourceBuckets = await getNativeWaveformData(
+              sourceCacheKey,
+              {
+                path: normalizePathForTauriInvoke(audioPath),
+                numBuckets: WAVEFORM_SOURCE_BUCKETS,
+                startTime: 0,
+                duration: mediaDuration,
+              },
+              (partialSource, completed, total) => {
+                if (isCancelled || total <= 0) return;
+                const completedFrac = completed / total;
+                if (completedFrac <= rangeStartFrac) return;
+                const localAvail = Math.max(
+                  0,
+                  Math.min(1, (completedFrac - rangeStartFrac) / rangeSpan),
+                );
+                const partialClip = sampleWaveformRange(
+                  partialSource,
+                  rangeStartFrac,
+                  rangeEndFrac,
+                  sampleCount,
+                );
+                if (partialClip.length > 0) {
+                  setWaveformData(partialClip);
+                  setAvailableFraction(localAvail);
+                  setIsLoading(false);
+                }
+              },
+            );
             buckets = sourceBuckets?.length
-              ? sampleWaveformRange(sourceBuckets, sourceStart / mediaDuration!, (sourceStart + visibleSourceDuration) / mediaDuration!, sampleCount)
+              ? sampleWaveformRange(
+                  sourceBuckets,
+                  rangeStartFrac,
+                  rangeEndFrac,
+                  sampleCount,
+                )
               : [];
           } else {
-            buckets = await getNativeWaveformData(cacheKey, {
-              path: normalizePathForTauriInvoke(audioPath),
-              numBuckets: sampleCount,
-              startTime: sourceStart,
-              duration: visibleSourceDuration || duration,
-            });
+            buckets = await getNativeWaveformData(
+              cacheKey,
+              {
+                path: normalizePathForTauriInvoke(audioPath),
+                numBuckets: sampleCount,
+                startTime: sourceStart,
+                duration: visibleSourceDuration || duration,
+              },
+              (partialBuckets, completed, total) => {
+                if (isCancelled || total <= 0 || completed <= 0) return;
+                setWaveformData(partialBuckets);
+                setAvailableFraction(Math.max(0, Math.min(1, completed / total)));
+                setIsLoading(false);
+              },
+            );
           }
 
           if (!isCancelled && buckets && buckets.length > 0) {
             setWaveformData(buckets);
+            setAvailableFraction(1);
             setIsLoading(false);
             return;
           }
@@ -126,6 +180,7 @@ export function useWaveformData({
 
           if (!isCancelled) {
             setWaveformData(buckets);
+            setAvailableFraction(1);
             setIsLoading(false);
           }
         } catch {
@@ -134,6 +189,7 @@ export function useWaveformData({
       } catch {
         if (!isCancelled) {
           setWaveformData([]);
+          setAvailableFraction(1);
           setHasError(true);
           setIsLoading(false);
         }
@@ -146,5 +202,5 @@ export function useWaveformData({
     };
   }, [resolvedPath, sampleCount, sourceStart, visibleSourceDuration, mediaDuration, duration, audioPath]);
 
-  return { waveformData, isLoading, hasError };
+  return { waveformData, availableFraction, isLoading, hasError };
 }

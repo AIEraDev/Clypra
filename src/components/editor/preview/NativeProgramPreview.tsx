@@ -1754,6 +1754,7 @@ export const NativeProgramPreview: React.FC = () => {
     let wasPlayingInLastFrame = false;
     let pausedScrubReadbackInFlight = false;
     let lastPaintedPausedGeneration = 0;
+    let coldPosterPaintedKey = "";
 
     const renderLoop = async () => {
       if (!isActive || renderInFlight) return;
@@ -3775,6 +3776,60 @@ export const NativeProgramPreview: React.FC = () => {
                   forceRenderNeeded = true;
                 }
                 return;
+              }
+
+              // Instant cold-start poster paint: before the very first native
+              // GPU frame arrives on a fresh project open, paint the already-
+              // cached Media Library thumbnail onto canvasEl so the user sees
+              // their frame in <20ms while VideoToolbox cold-initializes.
+              if (
+                lastPaintedFrameRef.current === null &&
+                !isPlaying &&
+                canvasEl
+              ) {
+                const mediaAssets = useProjectStore.getState().project?.mediaAssets;
+                if (mediaAssets && mediaAssets.length > 0) {
+                  const topVideoLayer = [...scene.visualLayers]
+                    .reverse()
+                    .find(
+                      (
+                        layer,
+                      ): layer is Extract<
+                        (typeof scene.visualLayers)[number],
+                        { layerType: "media" }
+                      > =>
+                        layer.layerType === "media" &&
+                        layer.mediaType === "video",
+                    );
+                  const posterUrl = topVideoLayer
+                    ? mediaAssets.find((a) => a.id === topVideoLayer.mediaId)
+                        ?.posterFrame
+                    : undefined;
+                  const posterKey = `${state.project?.id ?? ""}:${posterUrl ?? ""}`;
+                  if (posterUrl && posterKey !== coldPosterPaintedKey) {
+                    coldPosterPaintedKey = posterKey;
+                    const posterImg = new Image();
+                    posterImg.decoding = "async";
+                    posterImg.onload = () => {
+                      if (
+                        !isActive ||
+                        lastPaintedFrameRef.current !== null ||
+                        renderStateRef.current.clock.state === "playing"
+                      ) {
+                        return;
+                      }
+                      const w = Math.max(1, posterImg.naturalWidth || canvasWidth);
+                      const h = Math.max(1, posterImg.naturalHeight || canvasHeight);
+                      if (canvasEl.width !== w) canvasEl.width = w;
+                      if (canvasEl.height !== h) canvasEl.height = h;
+                      const ctx = canvasEl.getContext("2d", { alpha: false });
+                      if (ctx) {
+                        ctx.drawImage(posterImg, 0, 0, w, h);
+                      }
+                    };
+                    posterImg.src = posterUrl;
+                  }
+                }
               }
 
               try {

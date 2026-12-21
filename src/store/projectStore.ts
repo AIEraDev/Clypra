@@ -1183,22 +1183,25 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             (a) => a.type === "video",
           );
           if (videoAssets.length > 0) {
-            const videoPaths = videoAssets.map((a) => a.path).filter(Boolean);
-            const streamKeys: string[] = [];
+            // Only prewarm the stream-isolated preview decoder(s) for clip(s)
+            // active at the initial playhead (t <= 1.0s). Prewarming every
+            // 1-hour MKV in the Media Library at project open spawns 8+
+            // concurrent FFmpeg/VideoToolbox opens that directly contend with
+            // cold frame 0 decode.
+            const initialStreamKeys: string[] = [];
             for (const track of payload?.tracks ?? []) {
               for (const clip of track.clips ?? []) {
+                const startTime = typeof clip.startTime === "number" ? clip.startTime : 0;
+                if (startTime > 1.0) continue;
                 const asset = videoAssets.find((a) => a.id === clip.mediaId);
                 if (asset?.path && clip.id) {
-                  streamKeys.push(`${asset.path}::stream::${clip.id}`);
+                  initialStreamKeys.push(`${asset.path}::stream::${clip.id}`);
                 }
               }
             }
-            // Decoder prewarm is deliberately not part of the open barrier.
-            // On large projects the native actor can spend seconds creating a
-            // stream decoder for every clip before the editor becomes usable.
-            // The media pool continues warming the active/look-ahead clips,
-            // while this best-effort pass fills the persistent decoder pool.
-            void prewarmDecoders([...new Set([...videoPaths, ...streamKeys])]);
+            if (initialStreamKeys.length > 0) {
+              void prewarmDecoders([...new Set(initialStreamKeys)].slice(0, 2));
+            }
           }
         } catch (err) {
           // The platform helper already degrades safely; keep opening if the

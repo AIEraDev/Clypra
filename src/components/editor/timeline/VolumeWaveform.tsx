@@ -138,7 +138,7 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
   // visual wave never flashes empty or disappears during zoom transitions or
   // background LOD queries.
   const committedWaveformRef = useRef<WaveformBucket[]>([]);
-  const { waveformData, isLoading, hasError } = useWaveformData({
+  const { waveformData, availableFraction = 1, isLoading, hasError } = useWaveformData({
     audioPath,
     clipWidthPx,
     duration,
@@ -212,15 +212,22 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
     const endBarIdx = isWindowed
       ? Math.min(totalBars - 1, Math.ceil((windowRight / width) * totalBars) + 1)
       : totalBars - 1;
+    // Progressive streaming: only draw bars that have already arrived from
+    // Rust so available bars appear immediately left-to-right instead of
+    // rendering placeholder flat lines for not-yet-decoded audio.
+    const availableEndBarIdx =
+      availableFraction < 0.999
+        ? Math.min(endBarIdx, Math.floor(availableFraction * totalBars) - 1)
+        : endBarIdx;
 
     const drawSpan = dspan("timeline", "timeline.waveform.draw", {
       isWindowed,
       windowWidth,
       totalBars,
-      drawnBars: Math.max(0, endBarIdx - startBarIdx + 1),
+      drawnBars: Math.max(0, availableEndBarIdx - startBarIdx + 1),
     });
 
-    for (let barIdx = startBarIdx; barIdx <= endBarIdx; barIdx++) {
+    for (let barIdx = startBarIdx; barIdx <= availableEndBarIdx; barIdx++) {
       const barFraction = totalBars > 1 ? barIdx / (totalBars - 1) : 0;
       const time = barFraction * Math.max(0, duration);
       const envelopeVolume = applyFadeToWaveform
@@ -278,6 +285,7 @@ export const VolumeWaveform: React.FC<VolumeWaveformProps> = ({
     drawSpan.end();
   }, [
     activeData,
+    availableFraction,
     width,
     windowLeft,
     windowRight,

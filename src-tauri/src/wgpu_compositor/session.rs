@@ -121,6 +121,17 @@ impl NativePreviewSession {
             }
         };
         let transparent_mask_placeholder = Self::create_transparent_mask_placeholder(&gpu);
+        // Eagerly warm the compositor WGSL/MSL shader pipelines during app
+        // startup (off the project-open critical path) so macOS Metal caches
+        // the compiled PSOs before the first paused canvas frame renders.
+        let _warmup_compositor = MultiTrackCompositor::new_with_target_format(
+            &gpu.device,
+            &gpu.queue,
+            64,
+            64,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+        );
+        drop(_warmup_compositor);
         _span.finish_ok();
 
         let rgba_layers = Arc::clone(&gpu.rgba_layers);

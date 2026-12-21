@@ -82,27 +82,134 @@ function waveformCacheGet(key: string): WaveformBucket[] | undefined {
   return value;
 }
 
+export type WaveformProgressCallback = (
+  buckets: WaveformBucket[],
+  completedBuckets: number,
+  totalBuckets: number,
+) => void;
+
+interface WaveformStreamChunkPayload {
+  streamId: string;
+  totalBuckets: number;
+  startBucket: number;
+  buckets: WaveformBucket[];
+  isFinal: boolean;
+}
+
+interface ActiveWaveformStream {
+  cacheKey: string;
+  totalBuckets: number;
+  completedBuckets: number;
+  buckets: WaveformBucket[];
+  listeners: Set<WaveformProgressCallback>;
+}
+
+const activeWaveformStreamsById = new Map<string, ActiveWaveformStream>();
+const activeWaveformStreamsByCacheKey = new Map<string, ActiveWaveformStream>();
+let waveformStreamSeq = 0;
+let waveformEventListenerReady = false;
+
+function ensureWaveformChunkListener(): void {
+  if (waveformEventListenerReady) return;
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    return;
+  }
+  waveformEventListenerReady = true;
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen<WaveformStreamChunkPayload>("clypra://waveform-chunk", (event) => {
+        const payload = event.payload;
+        if (!payload?.streamId) return;
+        const stream = activeWaveformStreamsById.get(payload.streamId);
+        if (!stream) return;
+        const incoming = payload.buckets ?? [];
+        for (let i = 0; i < incoming.length; i++) {
+          const targetIdx = payload.startBucket + i;
+          if (targetIdx >= 0 && targetIdx < stream.buckets.length) {
+            stream.buckets[targetIdx] = incoming[i];
+          }
+        }
+        stream.completedBuckets = Math.max(
+          stream.completedBuckets,
+          Math.min(
+            stream.totalBuckets,
+            payload.startBucket + incoming.length,
+          ),
+        );
+        const snapshot = stream.buckets.slice();
+        for (const listener of stream.listeners) {
+          listener(snapshot, stream.completedBuckets, stream.totalBuckets);
+        }
+      }),
+    )
+    .catch(() => {
+      waveformEventListenerReady = false;
+    });
+}
+
 /**
  * Gets native waveform data while coalescing concurrent requests for the
- * same cache key. A rejected request is removed from the in-flight map so a
- * later render can retry and fall back normally.
+ * same cache key. When `onProgress` is provided, emits progressive snapshots
+ * as `clypra://waveform-chunk` batches arrive from Rust so the timeline can
+ * draw available audio bars immediately instead of waiting for 100% decode.
  */
 export function getNativeWaveformData(
   cacheKey: string,
   request: NativeWaveformRequest,
+  onProgress?: WaveformProgressCallback,
 ): Promise<WaveformBucket[]> {
   const cached = waveformCacheGet(cacheKey);
   if (cached) return Promise.resolve(cached);
 
   const existing = waveformRequests.get(cacheKey);
-  if (existing) return existing;
+  if (existing) {
+    const activeStream = activeWaveformStreamsByCacheKey.get(cacheKey);
+    if (onProgress && activeStream) {
+      activeStream.listeners.add(onProgress);
+      if (activeStream.completedBuckets > 0) {
+        onProgress(
+          activeStream.buckets.slice(),
+          activeStream.completedBuckets,
+          activeStream.totalBuckets,
+        );
+      }
+    }
+    return existing;
+  }
 
-  const pending = invoke<WaveformBucket[]>("extract_waveform_data", {
+  const streamId =
+    typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+      ? `wf-${++waveformStreamSeq}`
+      : undefined;
+
+  let streamEntry: ActiveWaveformStream | null = null;
+  if (streamId) {
+    ensureWaveformChunkListener();
+    streamEntry = {
+      cacheKey,
+      totalBuckets: request.numBuckets,
+      completedBuckets: 0,
+      buckets: Array.from({ length: request.numBuckets }, () => ({
+        peak: 0,
+        rms: 0,
+      })),
+      listeners: new Set(onProgress ? [onProgress] : []),
+    };
+    activeWaveformStreamsById.set(streamId, streamEntry);
+    activeWaveformStreamsByCacheKey.set(cacheKey, streamEntry);
+  }
+
+  const invokeArgs: Record<string, unknown> = {
     path: request.path,
     numBuckets: request.numBuckets,
     startTime: request.startTime,
     duration: request.duration,
-  })
+  };
+  if (streamId) {
+    invokeArgs.streamId = streamId;
+  }
+
+  const pending = invoke<WaveformBucket[]>("extract_waveform_data", invokeArgs)
     .then((buckets) => {
       const result = buckets ?? [];
       cacheWaveformData(cacheKey, result);
@@ -110,6 +217,10 @@ export function getNativeWaveformData(
     })
     .finally(() => {
       waveformRequests.delete(cacheKey);
+      if (streamId) {
+        activeWaveformStreamsById.delete(streamId);
+        activeWaveformStreamsByCacheKey.delete(cacheKey);
+      }
     });
 
   waveformRequests.set(cacheKey, pending);
