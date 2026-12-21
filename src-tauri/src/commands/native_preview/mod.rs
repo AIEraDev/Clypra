@@ -1687,100 +1687,155 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             target_dimensions: None,
         };
 
-        let mut frames = Vec::with_capacity(request.layers.len());
-        let mut all_succeeded = true;
-        let mut max_dec_us = 0u32;
-        let mut total_wait_us = 0u64;
-
-        for layer in &request.layers {
-            let stream_id = if !layer.layer_id.is_empty() {
-                &layer.layer_id
-            } else {
-                ""
-            };
-            let lock_started = Instant::now();
-            let decoder = match get_preview_decoder_for_stream(&layer.video_path, stream_id).await {
-                Ok(d) => d,
-                Err(_) => {
-                    all_succeeded = false;
-                    break;
+        // Decode all visible layers in parallel on Tokio's blocking pool with
+        // atomic generation cancellation (matching macOS Metal parity) so
+        // multi-clip Windows scrubbing never stalls Tokio workers or queues
+        // up un-cancellable D3D11VA seeks.
+        let mut tasks = Vec::with_capacity(request.layers.len());
+        for (layer_index, layer) in request.layers.iter().cloned().enumerate() {
+            let cancellation = cancellation.clone();
+            tasks.push(tauri::async_runtime::spawn(async move {
+                if layer_index > 0 {
+                    tokio::task::yield_now().await;
                 }
-            };
-            let mut guard = decoder.lock().await;
-            let stream_metadata = guard.metadata();
-            let stream_class = crate::wgpu_compositor::StreamClass::from_stream_metadata(
-                stream_metadata.codec_name.clone(),
-                stream_metadata.codec_profile.clone(),
-                stream_metadata.bits_per_raw_sample,
-                &stream_metadata.pixel_format,
-                stream_metadata.width,
-                stream_metadata.height,
-            );
-            if !crate::wgpu_compositor::adapter_selector::is_dxgi_enabled_for(&stream_class) {
-                all_succeeded = false;
-                break;
-            }
-            let wait_us = lock_started.elapsed().as_micros() as u64;
-            total_wait_us = total_wait_us.saturating_add(wait_us);
+                if cancellation.as_ref().is_some_and(|(latest, expected)| {
+                    latest.load(Ordering::Acquire) > *expected
+                }) {
+                    return Err("Native preview frame request is stale".to_string());
+                }
 
-            let mut frame_color = VideoColorMetadata::default();
-            let mut width = 0u32;
-            let mut height = 0u32;
-            let decode_started = Instant::now();
-            match guard.decode_frame_dxgi_windows(
-                layer.time_secs,
-                decode_options,
-                || false,
-                &mut frame_color,
-                &mut width,
-                &mut height,
-            ) {
-                Ok(Some(shared)) => {
-                    let dec_us = decode_started.elapsed().as_micros().min(u32::MAX as u128) as u32;
-                    max_dec_us = max_dec_us.max(dec_us);
-                    crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_probe_success(
-                        &stream_class,
-                    );
-                    let stream_metadata = guard.metadata();
-                    let color = merge_color_metadata(frame_color, &stream_metadata.color);
-                    let stream_key = if layer.layer_id.is_empty() {
-                        "layer-0"
-                    } else {
-                        layer.layer_id.as_str()
+                let stream_id = if !layer.layer_id.is_empty() {
+                    layer.layer_id.clone()
+                } else {
+                    String::new()
+                };
+                let lock_started = Instant::now();
+                let decoder = match get_preview_decoder_for_stream(&layer.video_path, &stream_id).await {
+                    Ok(d) => d,
+                    Err(_) => return Ok(None),
+                };
+                let mut guard = decoder.lock_owned().await;
+                let wait_us = lock_started.elapsed().as_micros() as u64;
+
+                if cancellation.as_ref().is_some_and(|(latest, expected)| {
+                    latest.load(Ordering::Acquire) > *expected
+                }) {
+                    return Err("Native preview frame request is stale".to_string());
+                }
+
+                let stream_metadata = guard.metadata().clone();
+                let stream_class = crate::wgpu_compositor::StreamClass::from_stream_metadata(
+                    stream_metadata.codec_name.clone(),
+                    stream_metadata.codec_profile.clone(),
+                    stream_metadata.bits_per_raw_sample,
+                    &stream_metadata.pixel_format,
+                    stream_metadata.width,
+                    stream_metadata.height,
+                );
+                if !crate::wgpu_compositor::adapter_selector::is_dxgi_enabled_for(&stream_class) {
+                    return Ok(None);
+                }
+
+                let time_secs = layer.time_secs;
+                let cancel_for_blocking = cancellation.clone();
+                let decode_started = Instant::now();
+                let blocking_res = tokio::task::spawn_blocking(move || {
+                    let mut frame_color = VideoColorMetadata::default();
+                    let mut width = 0u32;
+                    let mut height = 0u32;
+                    let is_cancelled = || {
+                        cancel_for_blocking.as_ref().is_some_and(|(latest, expected)| {
+                            latest.load(Ordering::Acquire) > *expected
+                        })
                     };
-                    crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
-                        stream_key,
-                        stream_metadata.codec_name.clone(),
-                        stream_metadata.codec_profile.clone(),
-                        stream_metadata.pixel_format.clone(),
-                        stream_metadata.color.range.clone(),
-                        None,
+                    let res = guard.decode_frame_dxgi_windows(
+                        time_secs,
+                        decode_options,
+                        is_cancelled,
+                        &mut frame_color,
+                        &mut width,
+                        &mut height,
                     );
-                    crate::engine::ENGINE_TELEMETRY.record_stream_adapter_facts(
-                        stream_key,
-                        stream_metadata.default_device_retry,
-                        stream_metadata.decode_adapter_vendor_id,
-                        stream_metadata.decode_adapter_device_id,
-                    );
-                    frames.push((shared, width, height, color, stream_class));
-                }
-                Ok(None) => {
-                    crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
-                        &stream_class,
-                        crate::wgpu_compositor::ScopedDxgiFailureReason::NonD3d11Surface,
-                    );
-                    all_succeeded = false;
-                    break;
-                }
-                Err(error) => {
-                    if !error.contains("cancelled") {
+                    let meta = guard.metadata().clone();
+                    (res, frame_color, width, height, meta)
+                })
+                .await;
+
+                let (decode_outcome, frame_color, width, height, stream_metadata) = match blocking_res
+                {
+                    Ok(tuple) => tuple,
+                    Err(_) => return Ok(None),
+                };
+
+                match decode_outcome {
+                    Ok(Some(shared)) => {
+                        let dec_us =
+                            decode_started.elapsed().as_micros().min(u32::MAX as u128) as u32;
+                        crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_probe_success(
+                            &stream_class,
+                        );
+                        let color = merge_color_metadata(frame_color, &stream_metadata.color);
+                        let stream_key = if layer.layer_id.is_empty() {
+                            "layer-0"
+                        } else {
+                            layer.layer_id.as_str()
+                        };
+                        crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
+                            stream_key,
+                            stream_metadata.codec_name.clone(),
+                            stream_metadata.codec_profile.clone(),
+                            stream_metadata.pixel_format.clone(),
+                            stream_metadata.color.range.clone(),
+                            None,
+                        );
+                        crate::engine::ENGINE_TELEMETRY.record_stream_adapter_facts(
+                            stream_key,
+                            stream_metadata.default_device_retry,
+                            stream_metadata.decode_adapter_vendor_id,
+                            stream_metadata.decode_adapter_device_id,
+                        );
+                        Ok(Some(((shared, width, height, color, stream_class), dec_us, wait_us)))
+                    }
+                    Ok(None) => {
+                        crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
+                            &stream_class,
+                            crate::wgpu_compositor::ScopedDxgiFailureReason::NonD3d11Surface,
+                        );
+                        Ok(None)
+                    }
+                    Err(error) if error.contains("cancelled") => {
+                        Err("Native preview frame request is stale".to_string())
+                    }
+                    Err(_) => {
                         crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
                             &stream_class,
                             crate::wgpu_compositor::ScopedDxgiFailureReason::DecodeFailed,
                         );
+                        Ok(None)
                     }
+                }
+            }));
+        }
+
+        let mut frames = Vec::with_capacity(request.layers.len());
+        let mut all_succeeded = true;
+        let mut max_dec_us = 0u32;
+        let mut total_wait_us = 0u64;
+        for task in tasks {
+            match task.await {
+                Ok(Ok(Some((frame, dec_us, wait_us)))) => {
+                    max_dec_us = max_dec_us.max(dec_us);
+                    total_wait_us = total_wait_us.saturating_add(wait_us);
+                    frames.push(frame);
+                }
+                Ok(Ok(None)) => {
                     all_succeeded = false;
-                    break;
+                }
+                Ok(Err(stale_err)) => {
+                    return Err(stale_err);
+                }
+                Err(_) => {
+                    all_succeeded = false;
                 }
             }
         }

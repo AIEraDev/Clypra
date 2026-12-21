@@ -6,7 +6,7 @@
 //! container seek and native PCM mixing paths.
 
 use super::TICKS_PER_SECOND;
-use crate::commands::media::extract_waveform_data;
+use crate::commands::media::waveform::extract_waveform_data_core;
 use crate::native_audio::{decode_native_audio_clip, NativeAudioMixer, NativePcmClip};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -90,11 +90,12 @@ async fn split_clip_matrix_preserves_source_segments_and_scopes_waveforms() {
 
         // The native waveform command is passed the trimmed source range. The
         // amplitude-coded fixture makes the scoped result observable.
-        let scoped = extract_waveform_data(
+        let scoped = extract_waveform_data_core(
             fixture.to_string_lossy().to_string(),
             8,
             Some(2.0),
             Some(2.0),
+            None,
         )
         .await
         .expect("scoped waveform extraction should succeed");

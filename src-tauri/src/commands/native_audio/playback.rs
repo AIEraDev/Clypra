@@ -105,6 +105,11 @@ pub async fn seek_native_audio(
         .lock()
         .map_err(|_| "Native audio clock lock is poisoned".to_string())?
         .seek(position_ticks);
-    super::clips::ensure_streams_ready_at(&app, position_ticks, 1).await;
+    // Keep seek_native_audio instant (<1ms) so clock-resync seeks during
+    // playback never stall on FFmpeg chunk decode and trigger drift spirals.
+    // Warm the target chunk asynchronously in the background.
+    tauri::async_runtime::spawn(async move {
+        super::clips::ensure_streams_ready_at(&app, position_ticks, 1).await;
+    });
     Ok(())
 }

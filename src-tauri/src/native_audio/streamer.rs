@@ -189,6 +189,11 @@ impl WindowedAudioStream {
                 Ok(())
             }
             Err(error) => {
+                // Cache an empty sentinel for permanent non-retryable outcomes
+                // (no audio stream, EOF, or decode failure) so repeated seeks
+                // or prefetch ticks never hammer FFmpeg in a loop on the same
+                // unplayable chunk.
+                self.insert_chunk_and_evict(chunk_index, Arc::from(Vec::<f32>::new()));
                 let mut in_flight = self.in_flight.lock().await;
                 in_flight.remove(&chunk_index);
                 notify.notify_waiters();

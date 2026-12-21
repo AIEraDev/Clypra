@@ -42,6 +42,17 @@ pub async fn extract_waveform_data(
     duration: Option<f64>,
     stream_id: Option<String>,
 ) -> Result<Vec<WaveformBucket>, String> {
+    let emitter = stream_id.map(|sid| (app, sid));
+    extract_waveform_data_core(path, num_buckets, start_time, duration, emitter).await
+}
+
+pub async fn extract_waveform_data_core(
+    path: String,
+    num_buckets: usize,
+    start_time: Option<f64>,
+    duration: Option<f64>,
+    emitter: Option<(AppHandle, String)>,
+) -> Result<Vec<WaveformBucket>, String> {
     if num_buckets == 0 {
         return Ok(Vec::new());
     }
@@ -194,7 +205,7 @@ pub async fn extract_waveform_data(
                     carry_len = rem;
                 }
 
-                if let Some(ref sid) = stream_id {
+                if let Some((ref app, ref sid)) = emitter {
                     let completed = cur_bucket.min(num_buckets);
                     let newly_ready = completed.saturating_sub(emitted_up_to);
                     if newly_ready >= emit_batch_size
@@ -236,7 +247,7 @@ pub async fn extract_waveform_data(
                 return Err("No audio samples extracted".to_string());
             }
 
-            if let Some(ref sid) = stream_id {
+            if let Some((ref app, ref sid)) = emitter {
                 let completed = cur_bucket.min(num_buckets);
                 let slice = if completed > emitted_up_to {
                     buckets[emitted_up_to..completed].to_vec()
