@@ -167,8 +167,9 @@ pub async fn extract_waveform_data_core(
                 }
 
                 let aligned_end = offset + ((n - offset) / 4) * 4;
-                for chunk in read_buf[offset..aligned_end].chunks_exact(4) {
-                    let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                let (sample_chunks, _) = read_buf[offset..aligned_end].as_chunks::<4>();
+                for chunk in sample_chunks {
+                    let s = f32::from_le_bytes(*chunk);
                     if s.is_finite() {
                         let abs_s = s.abs();
                         if abs_s > cur_peak {

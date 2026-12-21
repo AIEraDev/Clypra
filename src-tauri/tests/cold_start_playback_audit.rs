@@ -61,6 +61,7 @@ fn test_m1_cold_start_playback_stream_and_non_silent_callbacks() {
         channel_map: None,
         preserve_pitch: false,
         clip_speed: 1.0,
+        stream: None,
     };
 
     assert!(clock.install_clip(clip).is_ok());
