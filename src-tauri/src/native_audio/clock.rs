@@ -867,6 +867,41 @@ impl NativeAudioClock {
             .unwrap_or_default()
     }
 
+    pub fn position_ticks(&self) -> i64 {
+        self.inner.position_ticks.load(Ordering::Acquire).max(0)
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.inner.playing.load(Ordering::Acquire)
+    }
+
+    /// Returns `(stream, relative_ticks, clip_speed)` for every windowed-stream
+    /// clip whose timeline span overlaps `[position_ticks - 2s, position_ticks + lookahead_ticks]`.
+    pub fn active_stream_targets_at(
+        &self,
+        position_ticks: i64,
+        lookahead_ticks: i64,
+    ) -> Vec<(Arc<super::streamer::WindowedAudioStream>, i64, f32)> {
+        let window_start = position_ticks.saturating_sub(2_000_000).max(0);
+        let window_end = position_ticks.saturating_add(lookahead_ticks.max(0));
+        let Ok(mixer) = self.inner.mixer.read() else {
+            return Vec::new();
+        };
+        let mut targets = Vec::new();
+        for clip in &mixer.clips {
+            let Some(stream) = &clip.stream else {
+                continue;
+            };
+            let clip_start = clip.timeline_start_ticks;
+            let clip_end = clip_start.saturating_add(clip.duration_ticks.max(0));
+            if clip_end > window_start && clip_start <= window_end {
+                let rel = position_ticks.saturating_sub(clip_start).max(0);
+                targets.push((Arc::clone(stream), rel, clip.clip_speed));
+            }
+        }
+        targets
+    }
+
     pub fn status(&self) -> NativeAudioStatus {
         let sample_rate = self.inner.sample_rate;
         let audio_position_ticks = self.inner.position_ticks.load(Ordering::Acquire).max(0) as u64;

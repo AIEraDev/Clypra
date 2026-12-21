@@ -846,12 +846,22 @@ impl VideoDecoder {
         if let Some(p) = purpose {
             probe_guard.set_purpose(p);
         }
-        let input_ctx = match ffmpeg::format::input(&path) {
-            Ok(ctx) => ctx,
-            Err(e) => {
-                probe_guard.set_ok(false);
-                return Err(format!("Cannot open: {}", e));
-            }
+        // Bound FFmpeg stream-info probing on preview/filmstrip opens so cold
+        // 4K MP4s and 1-hour MKVs do not scan 5 MB / 5s of packets before the
+        // first frame. Fall back to default probing if a container needs more
+        // bytes to expose its video stream.
+        let mut fast_opts = ffmpeg::Dictionary::new();
+        fast_opts.set("probesize", "1048576");
+        fast_opts.set("analyzeduration", "500000");
+        let input_ctx = match ffmpeg::format::input_with_dictionary(&path, fast_opts) {
+            Ok(ctx) if ctx.streams().best(ffmpeg::media::Type::Video).is_some() => ctx,
+            _ => match ffmpeg::format::input(&path) {
+                Ok(ctx) => ctx,
+                Err(e) => {
+                    probe_guard.set_ok(false);
+                    return Err(format!("Cannot open: {}", e));
+                }
+            },
         };
         let file_size = std::fs::metadata(path).ok().map(|m| m.len());
         let media_loc = crate::cold_start::classify_media_location(std::path::Path::new(path));

@@ -1,12 +1,78 @@
 use crate::native_audio::{
     decode_native_audio_clip, NativeAudioClipStatus, NativeAudioKeyframe, NativePcmClip,
+    WindowedAudioStream, AUDIO_STREAM_THRESHOLD_TICKS,
 };
 use futures_util::future::join_all;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+
+static STREAM_PREFETCH_PUMP_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// Ensures all windowed-stream audio clips active at `position_ticks` have
+/// their current 8-second PCM chunk decoded and resident (with a bounded
+/// 250ms timeout so playback/seeking never deadlocks on a corrupt file), and
+/// kicks off background prefetch for upcoming chunks.
+pub(crate) async fn ensure_streams_ready_at(
+    app: &AppHandle,
+    position_ticks: i64,
+    prefetch_ahead: usize,
+) {
+    let targets = {
+        let Ok(clock) = audio_clock(app) else {
+            return;
+        };
+        let Ok(guard) = clock.lock() else {
+            return;
+        };
+        guard.active_stream_targets_at(position_ticks, 2_000_000)
+    };
+    if targets.is_empty() {
+        return;
+    }
+    let futs = targets.into_iter().map(|(stream, rel_ticks, speed)| async move {
+        let _ = stream.ensure_window_at(rel_ticks, speed, prefetch_ahead).await;
+    });
+    let _ = tokio::time::timeout(Duration::from_millis(250), join_all(futs)).await;
+}
+
+fn start_stream_prefetch_pump(app: AppHandle) {
+    let epoch = STREAM_PREFETCH_PUMP_EPOCH.fetch_add(1, Ordering::AcqRel) + 1;
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(200));
+        loop {
+            interval.tick().await;
+            if STREAM_PREFETCH_PUMP_EPOCH.load(Ordering::Acquire) != epoch {
+                break;
+            }
+            let (is_playing, targets) = {
+                let Ok(clock) = audio_clock(&app) else {
+                    break;
+                };
+                let Ok(guard) = clock.lock() else {
+                    continue;
+                };
+                let playing = guard.is_playing();
+                let pos = guard.position_ticks();
+                let targets = if playing {
+                    guard.active_stream_targets_at(pos, 20_000_000)
+                } else {
+                    Vec::new()
+                };
+                (playing, targets)
+            };
+            if !is_playing || targets.is_empty() {
+                continue;
+            }
+            for (stream, rel_ticks, speed) in targets {
+                let _ = stream.ensure_window_at(rel_ticks, speed, 2).await;
+            }
+        }
+    });
+}
 
 use super::audio_clock;
 use super::types::{NativeAudioClipFailure, NativeAudioClipRequest};
@@ -190,7 +256,7 @@ pub async fn replace_native_audio_clips(
     log::debug!("[TR5] replace_native_audio_clips: {} clips requested", clips.len());
     
     let clock = audio_clock(&app)?;
-    let (sample_rate, channels) = {
+    let (sample_rate, channels, current_position_ticks) = {
         let mut clock_guard = clock
             .lock()
             .map_err(|_| "Native audio clock lock is poisoned".to_string())?;
@@ -202,6 +268,7 @@ pub async fn replace_native_audio_clips(
             status
                 .channels
                 .ok_or_else(|| "Native audio output did not report channel count".to_string())?,
+            clock_guard.position_ticks(),
         )
     };
 
@@ -239,6 +306,7 @@ pub async fn replace_native_audio_clips(
                     channel_map: request.channel_map,
                     preserve_pitch: request.preserve_pitch,
                     clip_speed: request.clip_speed,
+                    stream: None,
                 };
             }
 
@@ -251,6 +319,66 @@ pub async fn replace_native_audio_clips(
                 _ => "auto".to_string(),
             };
             let decode_channels = resolve_decode_channels(&channel_mode, &downmix, channels);
+
+            // Long clips (> 16s) use windowed 8-second chunk streaming instead
+            // of decoding their entire PCM into RAM (eliminates 256 MiB cap
+            // truncation on 30-min/2-hr MKVs and keeps cold play latency ~20ms).
+            let effective_speed = request.clip_speed.max(0.001);
+            let source_duration_ticks = if request.duration_ticks > 0 {
+                ((request.duration_ticks as f64) * (effective_speed as f64))
+                    .round()
+                    .max(1.0) as i64
+            } else {
+                request.duration_ticks
+            };
+            if source_duration_ticks > AUDIO_STREAM_THRESHOLD_TICKS {
+                let stream = Arc::new(WindowedAudioStream::new(
+                    PathBuf::from(&request.path),
+                    request.clip_id.clone(),
+                    request.source_start_ticks,
+                    source_duration_ticks,
+                    sample_rate,
+                    decode_channels,
+                ));
+                let clip_start = request.timeline_start_ticks;
+                let clip_end = clip_start.saturating_add(request.duration_ticks.max(0));
+                if clip_end > current_position_ticks.saturating_sub(2_000_000)
+                    && clip_start <= current_position_ticks.saturating_add(16_000_000)
+                {
+                    let rel = current_position_ticks.saturating_sub(clip_start).max(0);
+                    if let Err(error) = stream.ensure_window_at(rel, request.clip_speed, 1).await {
+                        log::warn!(
+                            "[NativeAudio] Initial chunk decode failed for streamed clip {}: {}",
+                            request.clip_id,
+                            error
+                        );
+                    }
+                }
+                let mut volume_keyframes = request.volume_keyframes;
+                volume_keyframes.sort_by_key(|point| point.time);
+                return NativePcmClip {
+                    id: request.clip_id,
+                    sample_rate,
+                    channels: decode_channels,
+                    samples: Arc::from(Vec::<f32>::new()),
+                    timeline_start_ticks: request.timeline_start_ticks,
+                    duration_ticks: request.duration_ticks,
+                    gain: request.gain.clamp(0.0, 4.0),
+                    pan: request.pan.clamp(-1.0, 1.0),
+                    fade_in_ticks: request.fade_in_ticks.max(0),
+                    fade_out_ticks: request.fade_out_ticks.max(0),
+                    fade_in_curve: request.fade_in_curve,
+                    fade_out_curve: request.fade_out_curve,
+                    volume_keyframes,
+                    channel_mode,
+                    downmix,
+                    channel_map: request.channel_map.filter(|map| !map.is_empty()),
+                    preserve_pitch: request.preserve_pitch,
+                    clip_speed: request.clip_speed,
+                    stream: Some(stream),
+                };
+            }
+
             let cache_key = (
                 request.path.clone(),
                 request.source_start_ticks,
@@ -289,6 +417,7 @@ pub async fn replace_native_audio_clips(
                     channel_map: request.channel_map.filter(|map| !map.is_empty()),
                     preserve_pitch: request.preserve_pitch,
                     clip_speed: request.clip_speed,
+                    stream: None,
                 };
             }
 
@@ -355,6 +484,7 @@ pub async fn replace_native_audio_clips(
                         channel_map: None,
                         preserve_pitch: false,
                         clip_speed: 1.0,
+                        stream: None,
                     }
                 }
             }
@@ -409,10 +539,16 @@ pub async fn replace_native_audio_clips(
             .map(|s| (&s.id, s.duration_ticks))
             .collect::<Vec<_>>()
     );
+    let has_streamed = decoded.iter().any(|clip| clip.stream.is_some());
     clock
         .lock()
         .map_err(|_| "Native audio clock lock is poisoned".to_string())?
         .replace_clips(decoded)?;
+    if has_streamed {
+        start_stream_prefetch_pump(app);
+    } else {
+        STREAM_PREFETCH_PUMP_EPOCH.fetch_add(1, Ordering::AcqRel);
+    }
     Ok(statuses)
 }
 

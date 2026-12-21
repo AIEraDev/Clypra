@@ -100,6 +100,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+                stream: None,
             }
         });
 

@@ -56,8 +56,16 @@ pub fn pause_native_audio(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn resume_native_audio(app: AppHandle) -> Result<(), String> {
+pub async fn resume_native_audio(app: AppHandle) -> Result<(), String> {
     let clock = audio_clock(&app)?;
+    let position_ticks = clock
+        .lock()
+        .map_err(|_| "Native audio clock lock is poisoned".to_string())?
+        .position_ticks();
+    // Synchronized start-of-play barrier: ensure all active windowed-stream
+    // tracks have their current 8-second chunk decoded before releasing CPAL
+    // playback so tracks start balanced and in-sync with zero silent-start.
+    super::clips::ensure_streams_ready_at(&app, position_ticks, 2).await;
     clock
         .lock()
         .map_err(|_| "Native audio clock lock is poisoned".to_string())?
@@ -86,7 +94,7 @@ pub fn set_native_audio_output(app: AppHandle, volume: f32, muted: bool) -> Resu
 }
 
 #[tauri::command]
-pub fn seek_native_audio(
+pub async fn seek_native_audio(
     app: AppHandle,
     position_ticks: i64,
     generation: Option<u64>,
@@ -97,5 +105,6 @@ pub fn seek_native_audio(
         .lock()
         .map_err(|_| "Native audio clock lock is poisoned".to_string())?
         .seek(position_ticks);
+    super::clips::ensure_streams_ready_at(&app, position_ticks, 1).await;
     Ok(())
 }

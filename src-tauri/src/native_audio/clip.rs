@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use crate::audio::decoder::decode_audio_clip;
 use crate::audio::mixer::{AudioClipConfig, DecodedAudioClip};
+use super::streamer::WindowedAudioStream;
 use super::types::NativeAudioClipStatus;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,9 +38,18 @@ pub struct NativePcmClip {
     /// Applied in `sample_at` to remap relative timeline ticks to source-media
     /// sample position: source_position = relative_ticks * clip_speed.
     pub clip_speed: f32,
+    /// Optional windowed chunk streamer for long clips (> 16s). When present,
+    /// `samples` is empty and the mixer reads lock-free from `stream`'s
+    /// bounded sliding window of 8-second PCM chunks.
+    pub stream: Option<Arc<WindowedAudioStream>>,
 }
 
 impl NativePcmClip {
+    #[inline]
+    pub fn has_audio_data(&self) -> bool {
+        !self.samples.is_empty() || self.stream.is_some()
+    }
+
     pub fn status(&self) -> NativeAudioClipStatus {
         NativeAudioClipStatus {
             id: self.id.clone(),
@@ -81,6 +91,7 @@ impl From<DecodedAudioClip> for NativePcmClip {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            stream: None,
         }
     }
 }

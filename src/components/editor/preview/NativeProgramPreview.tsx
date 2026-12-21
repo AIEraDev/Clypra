@@ -1596,12 +1596,14 @@ export const NativeProgramPreview: React.FC = () => {
           }
           // Task 2: Prime lookahead after snapshot settles while paused so
           // frames are decoded before the user presses play. Skip when an
-          // explicit paused demand is active so submitNativePlaybackDemand's
-          // recency barrier doesn't immediately cancel the prefetch queue.
+          // explicit paused demand is active OR before the first canvas frame
+          // has painted (cold frame 0 must never contend with 6 speculative
+          // lookahead decodes on the same decoder/GPU).
           if (
             isActive &&
             renderStateRef.current.clock.state !== "playing" &&
-            !pendingPausedNativeDemand
+            !pendingPausedNativeDemand &&
+            lastPaintedFrameRef.current !== null
           ) {
             const currentFrame = getFrameIndexAtTime(
               renderStateRef.current.clock.time,

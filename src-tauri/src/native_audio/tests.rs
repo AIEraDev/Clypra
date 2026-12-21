@@ -70,6 +70,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             });
         }
         let result = mixer.replace_clips(clips);
@@ -199,6 +200,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -231,6 +233,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -263,6 +266,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -304,6 +308,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -339,6 +344,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -387,6 +393,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -419,6 +426,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            stream: None,
         };
         let mut mixer = NativeAudioMixer::default();
         mixer.install_clip(clip).unwrap();
@@ -448,6 +456,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            stream: None,
         };
         let mut mixer = NativeAudioMixer::default();
         mixer.install_clip(base.clone()).unwrap();
@@ -489,6 +498,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: true,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
         let mut output = [0.0_f32; 20];
@@ -517,6 +527,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: true,
             clip_speed: 1.0,
+            stream: None,
         };
         let mut mixer = NativeAudioMixer::default();
         mixer.install_clip(clip).unwrap();
@@ -551,6 +562,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: true,
             clip_speed: 2.0,
+            stream: None,
         };
         let mut mixer = NativeAudioMixer::default();
         mixer.install_clip(clip).unwrap();
@@ -590,6 +602,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: true,
                 clip_speed: 2.0,
+            stream: None,
             })
             .unwrap();
         let mut output = [0.0_f32; 20];
@@ -620,6 +633,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -655,6 +669,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
         mixer
@@ -677,6 +692,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -704,6 +720,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
         let mut replaced = [0.0_f32; 1];
@@ -737,6 +754,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -782,6 +800,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .unwrap();
 
@@ -805,6 +824,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+            stream: None,
             })
             .collect();
         assert!(mixer.replace_clips(oversized).is_err());
@@ -928,6 +948,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            stream: None,
         };
         mixer.install_clip(clip).unwrap();
 
@@ -985,6 +1006,7 @@ mod tests {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            stream: None,
         };
         mixer.install_clip(clip).unwrap();
 
@@ -1005,5 +1027,109 @@ mod tests {
         let has_audio_after = mixer.mix_into(&mut output_after, 2, 48_000, 200_000_000, 1.0, 1.0);
         assert!(!has_audio_after, "Buffer at t=20s must report no audio for clip ended at t=11s");
         assert!(output_after.iter().all(|&s| s == 0.0), "Output buffer must remain silent");
+    }
+
+    #[test]
+    fn windowed_audio_stream_evicts_distant_chunks_and_interpolates_seam() {
+        use super::streamer::{WindowedAudioStream, MAX_RESIDENT_CHUNKS_PER_STREAM};
+        use std::path::PathBuf;
+
+        // 1-hour stereo clip @ 100 Hz (small rate for fast deterministic test):
+        // chunk_frames = 8 * 100 = 800 frames = 1600 interleaved stereo samples.
+        let stream = WindowedAudioStream::new(
+            PathBuf::from("/tmp/long_movie.mkv"),
+            "long-clip".to_string(),
+            0,
+            3_600 * 1_000_000,
+            100,
+            2,
+        );
+        assert_eq!(stream.chunk_frames(), 800);
+        assert_eq!(stream.total_chunks(), 450);
+
+        // Insert 8 chunks sequentially; resident count must stay bounded to 5.
+        for idx in 0..8usize {
+            let mut data = vec![0.0_f32; 800 * 2];
+            for f in 0..800 {
+                data[f * 2] = (idx as f32) * 0.1;
+                data[f * 2 + 1] = -(idx as f32) * 0.1;
+            }
+            stream.insert_chunk_and_evict(idx, Arc::from(data));
+        }
+        assert!(
+            stream.resident_chunk_count() <= MAX_RESIDENT_CHUNKS_PER_STREAM,
+            "resident chunks {} exceeded max {}",
+            stream.resident_chunk_count(),
+            MAX_RESIDENT_CHUNKS_PER_STREAM
+        );
+        // Most recent chunk (7) and its neighbor (6) must still be resident.
+        assert!(stream.is_chunk_loaded(7));
+        assert!(stream.is_chunk_loaded(6));
+        assert!(!stream.is_chunk_loaded(0));
+
+        // Verify seamless linear interpolation across chunk 6 -> chunk 7 boundary:
+        // Last frame of chunk 6 is index 6*800 + 799 = 5599 (value 0.6);
+        // First frame of chunk 7 is index 5600 (value 0.7). Midpoint 5599.5 -> 0.65.
+        let seam_sample = stream.sample_at(5599.5, 0).expect("seam sample should exist");
+        assert!(
+            (seam_sample - 0.65).abs() < 0.001,
+            "expected 0.65 across chunk seam, got {seam_sample}"
+        );
+    }
+
+    #[test]
+    fn native_mixer_plays_one_hour_streamed_clip_at_thirty_minutes() {
+        use super::streamer::WindowedAudioStream;
+        use std::path::PathBuf;
+
+        let sample_rate = 1000u32;
+        let stream = Arc::new(WindowedAudioStream::new(
+            PathBuf::from("/tmp/sacred_jewel.mkv"),
+            "sacred-1h".to_string(),
+            0,
+            3_600 * 1_000_000, // 1 hour (would exceed 256 MiB if decoded whole!)
+            sample_rate,
+            2,
+        ));
+
+        // Playhead at t = 30m (1_800s -> chunk 225, since 1800 / 8 = 225)
+        let target_ticks = 1_800 * 1_000_000;
+        let chunk_idx = stream.chunk_index_for_relative_ticks(target_ticks, 1.0);
+        assert_eq!(chunk_idx, 225);
+        stream.insert_chunk_and_evict(chunk_idx, Arc::from(vec![0.42_f32; 8 * 1000 * 2]));
+
+        let mut mixer = NativeAudioMixer::default();
+        mixer
+            .replace_clips(vec![NativePcmClip {
+                id: "sacred-1h".to_string(),
+                sample_rate,
+                channels: 2,
+                samples: Arc::from(Vec::<f32>::new()),
+                timeline_start_ticks: 0,
+                duration_ticks: 3_600 * 1_000_000,
+                gain: 1.0,
+                pan: 0.0,
+                fade_in_ticks: 0,
+                fade_out_ticks: 0,
+                fade_in_curve: "linear".to_string(),
+                fade_out_curve: "linear".to_string(),
+                volume_keyframes: Vec::new(),
+                channel_mode: "stereo".to_string(),
+                downmix: "stereo".to_string(),
+                channel_map: None,
+                preserve_pitch: false,
+                clip_speed: 1.0,
+                stream: Some(stream),
+            }])
+            .expect("1-hour streamed clip must install without hitting PCM cap");
+
+        let mut output = vec![0.0_f32; 64];
+        let has_audio = mixer.mix_into(&mut output, 2, sample_rate, target_ticks, 1.0, 1.0);
+        assert!(has_audio, "mixer must produce audio from streamed chunk at t=30m");
+        assert!(
+            output.iter().all(|&s| (s - 0.42).abs() < 0.01),
+            "expected streamed samples ~0.42, got {:?}",
+            &output[..4]
+        );
     }
 }

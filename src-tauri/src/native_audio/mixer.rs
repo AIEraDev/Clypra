@@ -357,7 +357,7 @@ impl NativeAudioMixer {
         let mut heap_clips: Option<Vec<&NativePcmClip>> = None;
 
         for clip in &self.clips {
-            if clip.sample_rate == 0 || clip.channels == 0 || clip.samples.is_empty() {
+            if clip.sample_rate == 0 || clip.channels == 0 || !clip.has_audio_data() {
                 continue;
             }
             let clip_channels = usize::from(clip.channels) as i64;
@@ -443,7 +443,7 @@ pub(crate) fn sample_at_with_cache(
     output_channel: usize,
     playback_speed: f32,
 ) -> Option<f32> {
-    if clip.sample_rate == 0 || clip.channels == 0 || clip.samples.is_empty() {
+    if clip.sample_rate == 0 || clip.channels == 0 || !clip.has_audio_data() {
         return None;
     }
     let clip_channels = usize::from(clip.channels);
@@ -479,8 +479,13 @@ pub(crate) fn sample_at_with_cache(
             .unwrap_or(first);
         Some(first + (second - first) * source_fraction)
     };
-    let interpolate_channel =
-        |position: f64, channel: usize| interpolate(&clip.samples, position, channel);
+    let interpolate_channel = |position: f64, channel: usize| {
+        if let Some(stream) = &clip.stream {
+            stream.sample_at(position, channel)
+        } else {
+            interpolate(&clip.samples, position, channel)
+        }
+    };
     let effective_speed =
         (playback_speed.clamp(0.1, 4.0) as f64) * (clip.clip_speed.max(0.001) as f64);
     let pitch_preserved_channel = |source_channel: usize| {

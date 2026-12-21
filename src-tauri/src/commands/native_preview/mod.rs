@@ -1849,7 +1849,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                         return Ok(None);
                     }
                 };
-                let mut guard = decoder.lock().await;
+                let mut guard = decoder.lock_owned().await;
                 let wait_us = lock_started.elapsed().as_micros() as u64;
 
                 if cancellation.as_ref().is_some_and(|(latest, expected)| {
@@ -1858,29 +1858,52 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                     return Err("Native preview frame request is stale".to_string());
                 }
 
-                let mut frame_color = VideoColorMetadata::default();
-                let mut width = 0u32;
-                let mut height = 0u32;
+                // Offload blocking FFmpeg/VideoToolbox decode to Tokio's
+                // blocking pool so cold 4K/MKV initialization never starves
+                // async IPC, audio streaming, or timers on Tokio workers.
+                let time_secs = layer.time_secs;
+                let cancel_for_blocking = cancellation.clone();
                 let decode_started = Instant::now();
                 let attempt = crate::engine::ENGINE_TELEMETRY
                     .begin_metal_decode_attempt_tagged("render_frame_bytes");
-                let is_cancelled = || {
-                    cancellation.as_ref().is_some_and(|(latest, expected)| {
-                        latest.load(Ordering::Acquire) > *expected
-                    })
+                let blocking_res = tokio::task::spawn_blocking(move || {
+                    let mut frame_color = VideoColorMetadata::default();
+                    let mut width = 0u32;
+                    let mut height = 0u32;
+                    let is_cancelled = || {
+                        cancel_for_blocking.as_ref().is_some_and(|(latest, expected)| {
+                            latest.load(Ordering::Acquire) > *expected
+                        })
+                    };
+                    let res = guard.decode_frame_metal_macos(
+                        time_secs,
+                        decode_options,
+                        is_cancelled,
+                        &mut frame_color,
+                        &mut width,
+                        &mut height,
+                    );
+                    let meta = guard.metadata().clone();
+                    (res, frame_color, width, height, meta)
+                })
+                .await;
+
+                let (decode_outcome, frame_color, width, height, stream_metadata) = match blocking_res
+                {
+                    Ok(tuple) => tuple,
+                    Err(join_err) => {
+                        attempt.fail(
+                            crate::native_core::performance::MetalDecodeFailureReason::DecodeError,
+                        );
+                        log::warn!("[NativePreview] Metal decode task panicked: {join_err}");
+                        return Ok(None);
+                    }
                 };
-                match guard.decode_frame_metal_macos(
-                    layer.time_secs,
-                    decode_options,
-                    is_cancelled,
-                    &mut frame_color,
-                    &mut width,
-                    &mut height,
-                ) {
+
+                match decode_outcome {
                     Ok(Some(shared)) => {
                         let fourcc = shared.pixel_format_fourcc();
                         if !metal_zero_copy_fourcc_verified(&fourcc) {
-                            let stream_metadata = guard.metadata().clone();
                             crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
                                 if layer.layer_id.is_empty() {
                                     stream_id.as_str()
@@ -1911,8 +1934,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                         attempt.succeed();
                         let dec_us =
                             decode_started.elapsed().as_micros().min(u32::MAX as u128) as u32;
-                        let stream_color = guard.metadata().color;
-                        let stream_metadata = guard.metadata();
+                        let stream_color = stream_metadata.color;
                         crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
                             if layer.layer_id.is_empty() {
                                 stream_id.as_str()
