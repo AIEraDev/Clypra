@@ -1269,3 +1269,102 @@ fn test_apply_source_rotation_to_spec_geometry() {
     assert_eq!(x2 + w2 * 0.5, 960.0);
     assert_eq!(y2 + h2 * 0.5, 960.0);
 }
+
+fn make_test_video_layer(
+    id: &str,
+    path: &str,
+    z_index: i32,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> super::NativeProjectVideoLayer {
+    super::NativeProjectVideoLayer {
+        layer_id: id.to_string(),
+        video_path: path.to_string(),
+        time_secs: 50.0,
+        x,
+        y,
+        width,
+        height,
+        rotation: 0.0,
+        opacity: 1.0,
+        z_index,
+        blend_mode: "normal".to_string(),
+        crop: None,
+        color_grade: None,
+        body_effect: None,
+    }
+}
+
+fn make_test_video_request(
+    layers: Vec<super::NativeProjectVideoLayer>,
+) -> super::NativeVideoProjectFrameRequest {
+    super::NativeVideoProjectFrameRequest {
+        request_id: "test-req".to_string(),
+        canvas_width: 1920,
+        canvas_height: 1080,
+        clear_color: [0.0, 0.0, 0.0, 1.0],
+        layers,
+        raster_layers: vec![],
+        text_layers: vec![],
+        effect_layers: vec![],
+        effect_packs: vec![],
+        transition: None,
+        quality: crate::native_core::QualityTier::Full,
+        compare_wipe_x: None,
+        mode: Some("seek".to_string()),
+        is_scrubbing: Some(true),
+        allow_keyframe_approx: Some(true),
+        generation: Some(1),
+    }
+}
+
+#[test]
+fn test_cull_occluded_video_layers_culls_hidden_lower_fullscreen_clip() {
+    let bottom = make_test_video_layer("track-1", "/tmp/sacred.mkv", 0, 0.0, 0.0, 1920.0, 1080.0);
+    let top = make_test_video_layer("track-2", "/tmp/nine_to_six.mkv", 1, 0.0, 0.0, 1920.0, 1080.0);
+    let mut req = make_test_video_request(vec![bottom, top]);
+
+    let culled = super::cull_occluded_video_layers(&mut req);
+    assert_eq!(culled, 1);
+    assert_eq!(req.layers.len(), 1);
+    assert_eq!(req.layers[0].layer_id, "track-2");
+}
+
+#[test]
+fn test_cull_occluded_video_layers_preserves_lower_when_top_is_transparent_pip_or_rotated() {
+    // Semi-transparent top layer must NOT cull lower layer
+    let bottom = make_test_video_layer("track-1", "/tmp/a.mkv", 0, 0.0, 0.0, 1920.0, 1080.0);
+    let mut top_alpha = make_test_video_layer("track-2", "/tmp/b.mkv", 1, 0.0, 0.0, 1920.0, 1080.0);
+    top_alpha.opacity = 0.8;
+    let mut req = make_test_video_request(vec![bottom.clone(), top_alpha]);
+    assert_eq!(super::cull_occluded_video_layers(&mut req), 0);
+    assert_eq!(req.layers.len(), 2);
+
+    // Picture-in-picture top layer must NOT cull lower layer
+    let top_pip = make_test_video_layer("track-2", "/tmp/b.mkv", 1, 100.0, 100.0, 640.0, 360.0);
+    let mut req_pip = make_test_video_request(vec![bottom.clone(), top_pip]);
+    assert_eq!(super::cull_occluded_video_layers(&mut req_pip), 0);
+    assert_eq!(req_pip.layers.len(), 2);
+
+    // Rotated top layer must NOT cull lower layer
+    let mut top_rot = make_test_video_layer("track-2", "/tmp/b.mkv", 1, 0.0, 0.0, 1920.0, 1080.0);
+    top_rot.rotation = 5.0;
+    let mut req_rot = make_test_video_request(vec![bottom.clone(), top_rot]);
+    assert_eq!(super::cull_occluded_video_layers(&mut req_rot), 0);
+    assert_eq!(req_rot.layers.len(), 2);
+
+    // Non-normal blend mode must NOT cull lower layer
+    let mut top_blend = make_test_video_layer("track-2", "/tmp/b.mkv", 1, 0.0, 0.0, 1920.0, 1080.0);
+    top_blend.blend_mode = "screen".to_string();
+    let mut req_blend = make_test_video_request(vec![bottom.clone(), top_blend]);
+    assert_eq!(super::cull_occluded_video_layers(&mut req_blend), 0);
+    assert_eq!(req_blend.layers.len(), 2);
+
+    // WebM alpha container must NOT cull lower layer
+    let top_webm = make_test_video_layer("track-2", "/tmp/overlay.webm", 1, 0.0, 0.0, 1920.0, 1080.0);
+    let mut req_webm = make_test_video_request(vec![bottom, top_webm]);
+    assert_eq!(super::cull_occluded_video_layers(&mut req_webm), 0);
+    assert_eq!(req_webm.layers.len(), 2);
+}

@@ -113,8 +113,15 @@ async fn get_or_create_decoder_entry_in_pool(
     }
 
     // 3. Create new decoder with explicit purpose tag — performed outside any DashMap lock
-    let decoder = VideoDecoder::open_with_purpose(path, prefer_hardware, Some(purpose))
-        .map_err(|e| format!("Failed to open {}: {}", path, e))?;
+    //    and offloaded to Tokio's blocking pool so cold-opening long MKV/4K files
+    //    never stalls async IPC or parallel layer decodes.
+    let path_owned = path.to_string();
+    let decoder = tokio::task::spawn_blocking(move || {
+        VideoDecoder::open_with_purpose(&path_owned, prefer_hardware, Some(purpose))
+    })
+    .await
+    .map_err(|e| format!("Decoder open task failed for {}: {}", path, e))?
+    .map_err(|e| format!("Failed to open {}: {}", path, e))?;
 
     let arc_decoder = Arc::new(Mutex::new(decoder));
     let entry = Arc::new(DecoderEntry {

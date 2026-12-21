@@ -1530,12 +1530,108 @@ async fn render_native_video_project_frame_bytes_timed(
     render_native_video_project_frame_bytes_timed_with_session(app, session, request).await
 }
 
+/// Conservatively culls video layers completely occluded by a higher opaque
+/// fullscreen video layer so multi-track stacks do not decode hidden 1-hour
+/// clips during paused seeking/scrubbing.
+pub(crate) fn cull_occluded_video_layers(request: &mut NativeVideoProjectFrameRequest) -> usize {
+    if request.layers.len() <= 1 || request.transition.is_some() {
+        return 0;
+    }
+    let canvas_w = request.canvas_width as f32;
+    let canvas_h = request.canvas_height as f32;
+    if canvas_w <= 0.0 || canvas_h <= 0.0 {
+        return 0;
+    }
+
+    // Find the highest-priority (topmost in compositor order: highest z_index,
+    // then latest slice index) layer that guarantees 100% opaque coverage of
+    // the entire canvas.
+    let mut occluder_key: Option<(i32, usize)> = None;
+    for (idx, layer) in request.layers.iter().enumerate() {
+        let is_opaque = layer.opacity >= 0.999;
+        let is_normal_blend = layer.blend_mode.eq_ignore_ascii_case("normal");
+        let is_unrotated = layer.rotation.abs() <= 0.001;
+        let has_no_body_effect = layer.body_effect.is_none();
+        let has_no_crop = layer.crop.as_ref().is_none_or(|c| {
+            c.left <= 0.0001 && c.right <= 0.0001 && c.top <= 0.0001 && c.bottom <= 0.0001
+        });
+        let may_have_alpha_container = layer
+            .video_path
+            .to_ascii_lowercase()
+            .ends_with(".webm");
+        let covers_canvas = layer.x <= 0.5
+            && layer.y <= 0.5
+            && (layer.x + layer.width) >= (canvas_w - 0.5)
+            && (layer.y + layer.height) >= (canvas_h - 0.5);
+
+        if is_opaque
+            && is_normal_blend
+            && is_unrotated
+            && has_no_body_effect
+            && has_no_crop
+            && !may_have_alpha_container
+            && covers_canvas
+        {
+            let key = (layer.z_index, idx);
+            if occluder_key.is_none_or(|best| key > best) {
+                occluder_key = Some(key);
+            }
+        }
+    }
+
+    let Some(cutoff) = occluder_key else {
+        return 0;
+    };
+
+    let before = request.layers.len();
+    let mut idx = 0usize;
+    request.layers.retain(|layer| {
+        let keep = (layer.z_index, idx) >= cutoff;
+        idx += 1;
+        keep
+    });
+    before.saturating_sub(request.layers.len())
+}
+
 async fn render_native_video_project_frame_bytes_timed_with_session(
     app: tauri::AppHandle,
     state: Arc<tokio::sync::Mutex<NativePreviewSession>>,
-    request: NativeVideoProjectFrameRequest,
+    mut request: NativeVideoProjectFrameRequest,
 ) -> Result<(Vec<u8>, NativeRenderStageTimings), String> {
     validate_video_project_request(&request)?;
+    let culled_layers = cull_occluded_video_layers(&mut request);
+    if culled_layers > 0 {
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Debug,
+            "rust.render_native_frame.occluded_layers_culled",
+            culled = culled_layers as u64,
+            remaining = request.layers.len() as u64
+        );
+    }
+
+    // Wire atomic generation cancellation from NativePreviewFrameQueue so
+    // rapid scrubbing aborts in-flight FFmpeg seeks instead of queueing up.
+    let cancellation: Option<(Arc<AtomicU64>, u64)> = if request.mode.as_deref() != Some("frameStep")
+    {
+        if let Some(expected_gen) = request.generation {
+            if let Some(queue) =
+                app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()
+            {
+                let latest_gen = queue.inner().lock().await.latest_generation.clone();
+                if latest_gen.load(Ordering::Acquire) > expected_gen {
+                    return Err("Native preview frame request is stale".to_string());
+                }
+                Some((latest_gen, expected_gen))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let lut_cache = app
         .try_state::<Arc<LutCache>>()
@@ -1720,126 +1816,171 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             target_dimensions: None,
         };
 
-        let mut frames = Vec::with_capacity(request.layers.len());
-        let mut all_succeeded = true;
-        let mut max_dec_us = 0u32;
-        let mut total_wait_us = 0u64;
-
-        for layer in &request.layers {
-            let stream_id = if !layer.layer_id.is_empty() {
-                &layer.layer_id
-            } else {
-                ""
-            };
-            let lock_started = Instant::now();
-            let decoder = match get_preview_decoder_for_stream(&layer.video_path, stream_id).await {
-                Ok(d) => d,
-                Err(_) => {
-                    let attempt = crate::engine::ENGINE_TELEMETRY.begin_metal_decode_attempt_tagged("render_frame_bytes");
-                    attempt.fail(
-                        crate::native_core::performance::MetalDecodeFailureReason::DecoderUnavailable,
-                    );
-                    all_succeeded = false;
-                    break;
+        // Decode all visible layers in parallel with atomic generation
+        // cancellation so multi-clip stacks pay max(T1..TN) instead of sum
+        // and rapid scrubbing aborts stale FFmpeg seeks immediately.
+        let mut tasks = Vec::with_capacity(request.layers.len());
+        for (layer_index, layer) in request.layers.iter().cloned().enumerate() {
+            let cancellation = cancellation.clone();
+            tasks.push(tauri::async_runtime::spawn(async move {
+                if layer_index > 0 {
+                    tokio::task::yield_now().await;
                 }
-            };
-            let mut guard = decoder.lock().await;
-            let wait_us = lock_started.elapsed().as_micros() as u64;
-            total_wait_us = total_wait_us.saturating_add(wait_us);
+                if cancellation.as_ref().is_some_and(|(latest, expected)| {
+                    latest.load(Ordering::Acquire) > *expected
+                }) {
+                    return Err("Native preview frame request is stale".to_string());
+                }
 
-            let mut frame_color = VideoColorMetadata::default();
-            let mut width = 0u32;
-            let mut height = 0u32;
-            let decode_started = Instant::now();
-            let attempt = crate::engine::ENGINE_TELEMETRY.begin_metal_decode_attempt_tagged("render_frame_bytes");
-            match guard.decode_frame_metal_macos(
-                layer.time_secs,
-                decode_options,
-                || false,
-                &mut frame_color,
-                &mut width,
-                &mut height,
-            ) {
-                Ok(Some(shared)) => {
-                    let fourcc = shared.pixel_format_fourcc();
-                    if !metal_zero_copy_fourcc_verified(&fourcc) {
-                        let stream_metadata = guard.metadata().clone();
+                let stream_id = if !layer.layer_id.is_empty() {
+                    layer.layer_id.clone()
+                } else {
+                    String::new()
+                };
+                let lock_started = Instant::now();
+                let decoder = match get_preview_decoder_for_stream(&layer.video_path, &stream_id).await {
+                    Ok(d) => d,
+                    Err(_) => {
+                        let attempt = crate::engine::ENGINE_TELEMETRY
+                            .begin_metal_decode_attempt_tagged("render_frame_bytes");
+                        attempt.fail(
+                            crate::native_core::performance::MetalDecodeFailureReason::DecoderUnavailable,
+                        );
+                        return Ok(None);
+                    }
+                };
+                let mut guard = decoder.lock().await;
+                let wait_us = lock_started.elapsed().as_micros() as u64;
+
+                if cancellation.as_ref().is_some_and(|(latest, expected)| {
+                    latest.load(Ordering::Acquire) > *expected
+                }) {
+                    return Err("Native preview frame request is stale".to_string());
+                }
+
+                let mut frame_color = VideoColorMetadata::default();
+                let mut width = 0u32;
+                let mut height = 0u32;
+                let decode_started = Instant::now();
+                let attempt = crate::engine::ENGINE_TELEMETRY
+                    .begin_metal_decode_attempt_tagged("render_frame_bytes");
+                let is_cancelled = || {
+                    cancellation.as_ref().is_some_and(|(latest, expected)| {
+                        latest.load(Ordering::Acquire) > *expected
+                    })
+                };
+                match guard.decode_frame_metal_macos(
+                    layer.time_secs,
+                    decode_options,
+                    is_cancelled,
+                    &mut frame_color,
+                    &mut width,
+                    &mut height,
+                ) {
+                    Ok(Some(shared)) => {
+                        let fourcc = shared.pixel_format_fourcc();
+                        if !metal_zero_copy_fourcc_verified(&fourcc) {
+                            let stream_metadata = guard.metadata().clone();
+                            crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
+                                if layer.layer_id.is_empty() {
+                                    stream_id.as_str()
+                                } else {
+                                    layer.layer_id.as_str()
+                                },
+                                stream_metadata.codec_name,
+                                stream_metadata.codec_profile,
+                                stream_metadata.pixel_format,
+                                stream_metadata.color.range,
+                                Some(fourcc.clone()),
+                            );
+                            crate::engine::ENGINE_TELEMETRY.record_stream_decode_decision(
+                                if layer.layer_id.is_empty() {
+                                    stream_id.as_str()
+                                } else {
+                                    layer.layer_id.as_str()
+                                },
+                                FrameTransferPath::CpuNv12,
+                                Some("capability-unverified"),
+                            );
+                            crate::engine::ENGINE_TELEMETRY.record_cpu_nv12_bit_depth_reduced();
+                            attempt.fail(
+                                crate::native_core::performance::MetalDecodeFailureReason::CapabilityUnverified,
+                            );
+                            return Ok(None);
+                        }
+                        attempt.succeed();
+                        let dec_us =
+                            decode_started.elapsed().as_micros().min(u32::MAX as u128) as u32;
+                        let stream_color = guard.metadata().color;
+                        let stream_metadata = guard.metadata();
                         crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
                             if layer.layer_id.is_empty() {
-                                stream_id
+                                stream_id.as_str()
                             } else {
                                 layer.layer_id.as_str()
                             },
                             stream_metadata.codec_name,
                             stream_metadata.codec_profile,
                             stream_metadata.pixel_format,
-                            stream_metadata.color.range,
-                            Some(fourcc.clone()),
+                            stream_color.range.clone(),
+                            Some(shared.pixel_format_fourcc()),
                         );
                         crate::engine::ENGINE_TELEMETRY.record_stream_decode_decision(
                             if layer.layer_id.is_empty() {
-                                stream_id
+                                stream_id.as_str()
                             } else {
                                 layer.layer_id.as_str()
                             },
-                            FrameTransferPath::CpuNv12,
-                            Some("capability-unverified"),
+                            metal_transfer_path_for_fourcc(&fourcc),
+                            None,
                         );
-                        crate::engine::ENGINE_TELEMETRY.record_cpu_nv12_bit_depth_reduced();
-                        attempt.fail(
-                            crate::native_core::performance::MetalDecodeFailureReason::CapabilityUnverified,
-                        );
-                        all_succeeded = false;
-                        break;
+                        let color = merge_color_metadata(frame_color, &stream_color);
+                        Ok(Some((
+                            (DecodedFrame::Metal(Arc::new(shared)), width, height, color),
+                            dec_us,
+                            wait_us,
+                        )))
                     }
-                    attempt.succeed();
-                    let dec_us = decode_started.elapsed().as_micros().min(u32::MAX as u128) as u32;
+                    Ok(None) => {
+                        attempt.fail(
+                            crate::native_core::performance::MetalDecodeFailureReason::NoMetalFrame,
+                        );
+                        Ok(None)
+                    }
+                    Err(error) if error.contains("cancelled") => {
+                        attempt.cancelled();
+                        Err("Native preview frame request is stale".to_string())
+                    }
+                    Err(error) => {
+                        attempt.fail(
+                            crate::native_core::performance::MetalDecodeFailureReason::DecodeError,
+                        );
+                        log::warn!("[NativePreview] Metal decode failed: {error}");
+                        Ok(None)
+                    }
+                }
+            }));
+        }
+
+        let mut frames = Vec::with_capacity(request.layers.len());
+        let mut all_succeeded = true;
+        let mut max_dec_us = 0u32;
+        let mut total_wait_us = 0u64;
+        for task in tasks {
+            match task.await {
+                Ok(Ok(Some((frame, dec_us, wait_us)))) => {
                     max_dec_us = max_dec_us.max(dec_us);
-                    let stream_color = guard.metadata().color;
-                    let stream_metadata = guard.metadata();
-                    crate::engine::ENGINE_TELEMETRY.record_stream_telemetry(
-                        if layer.layer_id.is_empty() {
-                            stream_id
-                        } else {
-                            layer.layer_id.as_str()
-                        },
-                        stream_metadata.codec_name,
-                        stream_metadata.codec_profile,
-                        stream_metadata.pixel_format,
-                        stream_color.range.clone(),
-                        Some(shared.pixel_format_fourcc()),
-                    );
-                    crate::engine::ENGINE_TELEMETRY.record_stream_decode_decision(
-                        if layer.layer_id.is_empty() {
-                            stream_id
-                        } else {
-                            layer.layer_id.as_str()
-                        },
-                        metal_transfer_path_for_fourcc(&fourcc),
-                        None,
-                    );
-                    let color = merge_color_metadata(frame_color, &stream_color);
-                    frames.push((DecodedFrame::Metal(Arc::new(shared)), width, height, color));
+                    total_wait_us = total_wait_us.saturating_add(wait_us);
+                    frames.push(frame);
                 }
-                Ok(None) => {
-                    attempt.fail(
-                        crate::native_core::performance::MetalDecodeFailureReason::NoMetalFrame,
-                    );
+                Ok(Ok(None)) => {
                     all_succeeded = false;
-                    break;
                 }
-                Err(error) if error.contains("cancelled") => {
-                    attempt.cancelled();
-                    all_succeeded = false;
-                    break;
+                Ok(Err(stale_err)) => {
+                    return Err(stale_err);
                 }
-                Err(error) => {
-                    attempt.fail(
-                        crate::native_core::performance::MetalDecodeFailureReason::DecodeError,
-                    );
-                    log::warn!("[NativePreview] Metal decode failed: {error}");
+                Err(_) => {
                     all_succeeded = false;
-                    break;
                 }
             }
         }
@@ -2112,7 +2253,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
 
         let frames_res = if need_cpu_decode {
             let (frames, timings, _returned_context) =
-                decode_native_video_layers(&request, None, RenderLifecycleContext::empty())
+                decode_native_video_layers(&request, cancellation.clone(), RenderLifecycleContext::empty())
                     .await
                     .map_err(|error| error.to_string())?;
             decode_time_us = timings.decode_time_us;
@@ -6129,22 +6270,17 @@ pub async fn render_native_frame(
         "rust.render_native_frame.start",
         frame = frame_idx
     );
-    let heartbeat_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let heartbeat_done_bg = heartbeat_done.clone();
     let _heartbeat_guard = {
-        struct HeartbeatGuard(Arc<std::sync::atomic::AtomicBool>);
+        struct HeartbeatGuard(tauri::async_runtime::JoinHandle<()>);
         impl Drop for HeartbeatGuard {
             fn drop(&mut self) {
-                self.0.store(true, Ordering::Release);
+                self.0.abort();
             }
         }
-        std::thread::spawn(move || {
+        HeartbeatGuard(tauri::async_runtime::spawn(async move {
             let mut tick = 0u64;
-            while !heartbeat_done_bg.load(Ordering::Acquire) {
-                std::thread::sleep(std::time::Duration::from_secs(1));
-                if heartbeat_done_bg.load(Ordering::Acquire) {
-                    break;
-                }
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 tick += 1;
                 crate::dlog!(
                     crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
@@ -6154,8 +6290,7 @@ pub async fn render_native_frame(
                     elapsed_s = tick
                 );
             }
-        });
-        HeartbeatGuard(heartbeat_done)
+        }))
     };
     log::debug!(
         "[preview-diag][rust] render_native_frame called: frame={} mode={:?} quality={:?}",

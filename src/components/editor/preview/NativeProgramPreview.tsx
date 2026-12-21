@@ -10,6 +10,7 @@ import {
   capWebViewRenderTarget,
   clampReadbackRequest,
   resolvePausedCanvasRenderTarget,
+  shouldAcceptProgressiveScrubFrame,
 } from "./programReadbackCanvas";
 export { wakeNativeProgramPreviewRenderLoop };
 import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
@@ -1749,6 +1750,8 @@ export const NativeProgramPreview: React.FC = () => {
     // Task 3: Track whether the previous RAF was in play state so we can detect the
     // first RAF after a pause→play transition and prime the lookahead buffer eagerly.
     let wasPlayingInLastFrame = false;
+    let pausedScrubReadbackInFlight = false;
+    let lastPaintedPausedGeneration = 0;
 
     const renderLoop = async () => {
       if (!isActive || renderInFlight) return;
@@ -1850,7 +1853,7 @@ export const NativeProgramPreview: React.FC = () => {
             (isScrubbing && latestSeekIntent?.allowKeyframeApprox && !isSettling),
         );
         if (isScrubbing || isCoarseSeek) {
-          const maxScrubDim = 720;
+          const maxScrubDim = 540;
           const scrubScale = Math.min(
             1,
             maxScrubDim / Math.max(renderTarget.width, renderTarget.height),
@@ -3664,13 +3667,115 @@ export const NativeProgramPreview: React.FC = () => {
                 clampedReadbackRequest === requestForRender
                   ? nativeRequestKey
                   : getNativeFrameRequestKey(clampedReadbackRequest);
+              const visibleSource: NativePreviewRequestSource = {
+                requestKey: readbackRequestKey,
+                frameIndex,
+                request: readbackRequest,
+                generation: targetGeneration,
+              };
+
+              // Active paused scrubbing uses a non-blocking, latest-only
+              // progressive path so heavy multi-clip seeks never freeze the
+              // canvas on the pre-scrub frame while dragging.
+              const useProgressivePausedScrub =
+                isScrubbing &&
+                !isSettling &&
+                !isPlaying &&
+                !startupCanvasWarmupPath;
+
+              if (useProgressivePausedScrub) {
+                if (!pausedScrubReadbackInFlight) {
+                  pausedScrubReadbackInFlight = true;
+                  const capturedProjectId = state.project?.id;
+                  const capturedEpoch = state.epoch;
+                  const capturedGeneration = targetGeneration;
+                  const capturedFrameIndex = frameIndex;
+                  const capturedTimeToRender = timeToRender;
+                  void nativePreviewScheduler
+                    .requestVisible(visibleSource)
+                    .then((loadedFrame) => {
+                      const current = renderStateRef.current;
+                      const accept = shouldAcceptProgressiveScrubFrame({
+                        isActive,
+                        sameProject: current.project?.id === capturedProjectId,
+                        sameEpoch: current.epoch === capturedEpoch,
+                        isCurrentlyPlaying: current.clock.state === "playing",
+                        requestGeneration: capturedGeneration,
+                        lastPaintedGeneration: lastPaintedPausedGeneration,
+                      });
+                      if (!accept) return;
+                      nativeDisplayedFrameRef.current = loadedFrame;
+                      nativeDisplayedFrameRequestKeyRef.current =
+                        readbackRequestKey;
+                      nativeRetryAt = 0;
+                      const targetCanvas = canvasEl;
+                      if (
+                        targetCanvas &&
+                        (loadedFrame !== lastPaintedFrameRef.current ||
+                          targetCanvas.width !== loadedFrame.width ||
+                          targetCanvas.height !== loadedFrame.height)
+                      ) {
+                        if (drawNativeFrameToCanvas(targetCanvas, loadedFrame)) {
+                          lastPaintedFrameRef.current = loadedFrame;
+                          lastPaintedPausedGeneration = Math.max(
+                            lastPaintedPausedGeneration,
+                            capturedGeneration,
+                          );
+                          onFramePresentedOrPainted(
+                            false,
+                            current.project?.frameRate ?? 30,
+                            capturedTimeToRender,
+                          );
+                        }
+                      }
+                      if (
+                        pendingHandoverSurfaceHide ||
+                        (nativeSurfaceShown && !nativeDirectSurfacePath)
+                      ) {
+                        if (handoverSafetyTimer !== null) {
+                          window.clearTimeout(handoverSafetyTimer);
+                          handoverSafetyTimer = null;
+                        }
+                        pendingHandoverSurfaceHide = false;
+                        setNativeSurfaceShown(false, "canvas-handover-complete", {
+                          timelineTime: current.clock.time,
+                          timelineEpoch: current.epoch,
+                        });
+                        lastNativePlaybackRequestKey = "";
+                        void hideNativeSurfaceWhenIdle().catch(() => undefined);
+                      }
+                      const latestFrameIndex = getFrameIndexAtTime(
+                        current.clock.time,
+                        current.project?.frameRate ?? frameRate,
+                      );
+                      if (
+                        latestFrameIndex !== capturedFrameIndex ||
+                        visibleRequestGeneration !== capturedGeneration
+                      ) {
+                        forceRenderNeeded = true;
+                      }
+                    })
+                    .catch((error) => {
+                      if (isExpectedStaleNativePreviewError(error)) {
+                        nativeRetryAt = 0;
+                        return;
+                      }
+                      nativeRetryAt = performance.now() + 80;
+                    })
+                    .finally(() => {
+                      pausedScrubReadbackInFlight = false;
+                      if (isActive) {
+                        forceRenderNeeded = true;
+                        wakeNativeRenderLoopRef.current?.();
+                      }
+                    });
+                } else {
+                  forceRenderNeeded = true;
+                }
+                return;
+              }
+
               try {
-                const visibleSource: NativePreviewRequestSource = {
-                  requestKey: readbackRequestKey,
-                  frameIndex,
-                  request: readbackRequest,
-                  generation: targetGeneration,
-                };
                 // Capture policy at dispatch time and create the span before
                 // requestVisible() so cache hits are recorded, not just misses.
                 const pausedReadbackPolicy = {
@@ -3785,6 +3890,10 @@ export const NativeProgramPreview: React.FC = () => {
                   startupCanvasFramePainted = true;
                 }
                 lastPaintedFrameRef.current = nativeFrame;
+                lastPaintedPausedGeneration = Math.max(
+                  lastPaintedPausedGeneration,
+                  targetGeneration,
+                );
                 canvasPaintMs = performance.now() - canvasPaintStarted;
                 onFramePresentedOrPainted(
                   isPlaying,

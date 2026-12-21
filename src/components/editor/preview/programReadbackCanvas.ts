@@ -297,3 +297,27 @@ export function clampReadbackRequest(
     outputHeight: Math.max(1, Math.round(request.outputHeight * scale)),
   };
 }
+
+/**
+ * Determines whether a completed paused-scrub readback frame should be painted
+ * progressively onto the preview canvas. Unlike settled exact-frame renders,
+ * active scrubbing accepts any newer monotonic generation even if the playhead
+ * has already advanced further, preventing the canvas from freezing on frame 0
+ * while dragging across heavy multi-clip timelines.
+ */
+export function shouldAcceptProgressiveScrubFrame(input: {
+  isActive: boolean;
+  sameProject: boolean;
+  sameEpoch: boolean;
+  isCurrentlyPlaying: boolean;
+  requestGeneration: number;
+  lastPaintedGeneration: number;
+}): boolean {
+  return (
+    input.isActive &&
+    input.sameProject &&
+    input.sameEpoch &&
+    !input.isCurrentlyPlaying &&
+    input.requestGeneration >= input.lastPaintedGeneration
+  );
+}
