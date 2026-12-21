@@ -25,6 +25,65 @@ pub struct SelectedGpuInfo {
 static SELECTED_DXGI_ADAPTER_INDEX: std::sync::atomic::AtomicI32 =
     std::sync::atomic::AtomicI32::new(-1);
 
+/// Packed `(vendor_id << 32) | device_id` of the active wgpu adapter (0 = unset).
+/// Used on Windows dual-GPU systems (Optimus / AMD Switchable) so D3D11VA can
+/// detect cross-adapter fallbacks before requesting DXGI shared handles.
+static SELECTED_ADAPTER_VENDOR_DEVICE: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Human-readable GPU vendor name for preflight diagnostics and R2 telemetry.
+pub fn vendor_name_from_id(vendor_id: u32) -> &'static str {
+    match vendor_id {
+        0x10DE => "NVIDIA",
+        0x1002 | 0x1022 => "AMD",
+        0x8086 => "Intel",
+        0x1414 => "Microsoft-WARP",
+        0x106B => "Apple",
+        0x5143 => "Qualcomm",
+        _ => "Unknown",
+    }
+}
+
+/// Returns `true` when `(vendor_id, device_id)` matches the active wgpu adapter,
+/// or when no wgpu adapter has been recorded yet.
+pub fn is_selected_adapter_match(vendor_id: u32, device_id: u32) -> bool {
+    let packed = SELECTED_ADAPTER_VENDOR_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+    if packed == 0 {
+        return true;
+    }
+    let expected_vendor = (packed >> 32) as u32;
+    let expected_device = (packed & 0xFFFF_FFFF) as u32;
+    vendor_id == expected_vendor && device_id == expected_device
+}
+
+/// Deterministic adapter scoring: prioritizes hardware Discrete GPUs (1000),
+/// then Integrated GPUs (200), then Virtual GPUs (50), then CPU/WARP (10).
+/// On Windows, hardware adapters with DX12 get a +500 boost for D3D11VA DXGI
+/// zero-copy interop, while CPU/WARP software adapters never receive the boost
+/// so WARP can never outscore a real hardware Vulkan/DX12 GPU.
+pub fn score_adapter_for_platform(
+    device_type: DeviceType,
+    backend: wgpu::Backend,
+    is_windows: bool,
+) -> u32 {
+    let base = match device_type {
+        DeviceType::DiscreteGpu => 1000,
+        DeviceType::IntegratedGpu => 200,
+        DeviceType::VirtualGpu => 50,
+        DeviceType::Cpu => 10,
+        DeviceType::Other => 0,
+    };
+    let is_hardware_gpu = matches!(
+        device_type,
+        DeviceType::DiscreteGpu | DeviceType::IntegratedGpu
+    );
+    if is_windows && is_hardware_gpu && backend == wgpu::Backend::Dx12 {
+        base + 500
+    } else {
+        base
+    }
+}
+
 /// Query the DXGI adapter index that matches the active discrete wgpu GPU.
 /// Used by FFmpeg D3D11VA hardware initialization to bind to the same physical adapter.
 #[cfg(target_os = "windows")]
@@ -505,24 +564,17 @@ impl GpuContext {
         let best_adapter = {
             let adapters = instance.enumerate_adapters(wgpu::Backends::all());
             if !adapters.is_empty() {
-                // Score adapters: Prioritize Discrete GPUs (1000), then Integrated (200), penalize CPU/Virtual
+                // Score adapters: Prioritize hardware Discrete GPUs (1000), then Integrated (200),
+                // penalize CPU/WARP so Microsoft Basic Render Driver never beats a real GPU.
                 let mut scored_adapters: Vec<(u32, Adapter)> = adapters
                     .into_iter()
                     .map(|adapter| {
                         let info = adapter.get_info();
-                        #[allow(unused_mut)]
-                        let mut score = match info.device_type {
-                            DeviceType::DiscreteGpu => 1000,
-                            DeviceType::IntegratedGpu => 200,
-                            DeviceType::VirtualGpu => 50,
-                            DeviceType::Cpu => 10,
-                            DeviceType::Other => 0,
-                        };
-                        #[cfg(target_os = "windows")]
-                        if info.backend == wgpu::Backend::Dx12 {
-                            // Boost DX12 backend on Windows so D3D11VA DXGI shared texture import succeeds
-                            score += 500;
-                        }
+                        let score = score_adapter_for_platform(
+                            info.device_type,
+                            info.backend,
+                            cfg!(target_os = "windows"),
+                        );
                         (score, adapter)
                     })
                     .collect();
@@ -654,22 +706,31 @@ impl GpuContext {
             capabilities.hdr,
         );
 
+        SELECTED_ADAPTER_VENDOR_DEVICE.store(
+            ((info.vendor as u64) << 32) | (info.device as u64),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+
         #[allow(unused_mut)]
         let mut dxgi_adapter_index = None;
         #[cfg(target_os = "windows")]
-        if info.backend == wgpu::Backend::Dx12 {
-            use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+        if info.backend == wgpu::Backend::Dx12 && info.device_type != DeviceType::Cpu {
+            use windows::Win32::Graphics::Dxgi::{
+                CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
+            };
             if let Ok(factory) = unsafe { CreateDXGIFactory1::<IDXGIFactory1>() } {
                 let mut i = 0u32;
                 while let Ok(dxgi_adapter) = unsafe { factory.EnumAdapters1(i) } {
                     if let Ok(desc) = unsafe { dxgi_adapter.GetDesc1() } {
-                        if desc.VendorId == info.vendor && desc.DeviceId == info.device {
+                        let is_sw = (desc.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32)) != 0;
+                        if !is_sw && desc.VendorId == info.vendor && desc.DeviceId == info.device {
                             SELECTED_DXGI_ADAPTER_INDEX
                                 .store(i as i32, std::sync::atomic::Ordering::Relaxed);
                             dxgi_adapter_index = Some(i);
                             log::info!(
-                                "🔗 [adapter_selector] Matched wgpu DX12 adapter '{}' to DXGI adapter index {}",
+                                "🔗 [adapter_selector] Matched wgpu DX12 adapter '{}' ({}) to DXGI adapter index {}",
                                 info.name,
+                                vendor_name_from_id(info.vendor),
                                 i
                             );
                             break;
@@ -679,6 +740,28 @@ impl GpuContext {
                 }
             }
         }
+
+        #[cfg(all(not(target_arch = "wasm32"), any(debug_assertions, feature = "devlog")))]
+        crate::diagnostics::dev_log::push_json(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "gpu.adapter_selected",
+            serde_json::json!({
+                "vendor": vendor_name_from_id(gpu_info.vendor_id),
+                "vendorId": format!("0x{:04x}", gpu_info.vendor_id),
+                "deviceId": format!("0x{:04x}", gpu_info.device_id),
+                "name": gpu_info.name,
+                "backend": gpu_info.backend,
+                "deviceType": gpu_info.device_type,
+                "driver": gpu_info.driver,
+                "driverInfo": gpu_info.driver_info,
+                "isDiscrete": gpu_info.is_discrete,
+                "isSoftware": gpu_info.is_software_adapter,
+                "dxgiAdapterIndex": dxgi_adapter_index,
+                "nv12Supported": nv12_supported,
+                "dxgiImportEnabled": capabilities.dxgi_import,
+            }),
+        );
 
         Ok(Self {
             instance: instance.clone(),
@@ -1227,5 +1310,28 @@ mod tests {
             deserialized.is_software_adapter, false,
             "is_software_adapter must survive serialization"
         );
+    }
+
+    #[test]
+    fn test_windows_warp_cpu_never_outscores_hardware_gpu() {
+        let warp_dx12 = score_adapter_for_platform(DeviceType::Cpu, wgpu::Backend::Dx12, true);
+        let igpu_vk =
+            score_adapter_for_platform(DeviceType::IntegratedGpu, wgpu::Backend::Vulkan, true);
+        let igpu_dx12 =
+            score_adapter_for_platform(DeviceType::IntegratedGpu, wgpu::Backend::Dx12, true);
+        let dgpu_dx12 =
+            score_adapter_for_platform(DeviceType::DiscreteGpu, wgpu::Backend::Dx12, true);
+        let virtual_vk =
+            score_adapter_for_platform(DeviceType::VirtualGpu, wgpu::Backend::Vulkan, true);
+
+        assert!(
+            warp_dx12 < virtual_vk && virtual_vk < igpu_vk && igpu_vk < igpu_dx12 && igpu_dx12 < dgpu_dx12,
+            "expected WARP({warp_dx12}) < Virtual({virtual_vk}) < iGPU-Vk({igpu_vk}) < iGPU-DX12({igpu_dx12}) < dGPU-DX12({dgpu_dx12})"
+        );
+        assert_eq!(vendor_name_from_id(0x10DE), "NVIDIA");
+        assert_eq!(vendor_name_from_id(0x1002), "AMD");
+        assert_eq!(vendor_name_from_id(0x8086), "Intel");
+        assert_eq!(vendor_name_from_id(0x1414), "Microsoft-WARP");
+        assert_eq!(vendor_name_from_id(0x106B), "Apple");
     }
 }

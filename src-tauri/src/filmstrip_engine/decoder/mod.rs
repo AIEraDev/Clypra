@@ -1363,6 +1363,25 @@ impl VideoDecoder {
         }
 
         let hwctx = (*frames_ctx).hwctx as *mut AVD3D11VAFramesContext;
+        // On dual-GPU Windows laptops (NVIDIA Optimus / AMD Switchable), if D3D11VA
+        // fell back to a different physical adapter than wgpu DX12, do not request
+        // SHARED_NTHANDLE (cross-adapter shared handles fail on import).
+        let (decode_vendor, decode_device) = Self::d3d11va_adapter_ids((*ctx).hw_device_ctx);
+        let adapter_matches_wgpu = match (decode_vendor, decode_device) {
+            (Some(v), Some(d)) => {
+                crate::wgpu_compositor::adapter_selector::is_selected_adapter_match(v, d)
+            }
+            _ => true,
+        };
+        if !adapter_matches_wgpu {
+            log::warn!(
+                "[VideoDecoder] D3D11VA adapter ({:?}:{:?}) differs from wgpu DX12 adapter; skipping SHARED_NTHANDLE to avoid cross-adapter DXGI failures",
+                decode_vendor,
+                decode_device
+            );
+            ffmpeg::ffi::av_buffer_unref(&mut frames_ref);
+            return;
+        }
         if !hwctx.is_null() {
             // D3D11_RESOURCE_MISC_SHARED (0x2) | D3D11_RESOURCE_MISC_SHARED_NTHANDLE (0x800)
             (*hwctx).misc_flags |= 0x802;

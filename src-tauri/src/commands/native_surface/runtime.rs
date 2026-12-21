@@ -22,6 +22,8 @@ pub struct NativeSurfaceRuntime {
     /// closures so out-of-order main-thread execution cannot resurrect a hidden
     /// surface or hide a newly shown surface.
     pub(super) visibility_epoch: Arc<AtomicU64>,
+    pub(super) consecutive_recovery_failures: u32,
+    pub(super) device_lost: bool,
 }
 
 /// Snapshot of native surface lifecycle state attached to a failed
@@ -54,6 +56,8 @@ impl NativeSurfaceRuntime {
             runtime_epoch: 0,
             is_shown: AtomicBool::new(false),
             visibility_epoch: Arc::new(AtomicU64::new(0)),
+            consecutive_recovery_failures: 0,
+            device_lost: false,
         }
     }
 
@@ -72,6 +76,8 @@ impl NativeSurfaceRuntime {
 
         match surface.get_current_texture() {
             Ok(texture) => {
+                self.consecutive_recovery_failures = 0;
+                self.device_lost = false;
                 self.output_in_flight.store(true, Ordering::Release);
                 Ok(texture)
             }
@@ -84,18 +90,53 @@ impl NativeSurfaceRuntime {
                     .ok_or_else(|| "Native surface has no recovery configuration".to_string())?
                     .clone();
                 surface.configure(device, &configuration);
-                surface
-                    .get_current_texture()
-                    .inspect(|_| {
+                match surface.get_current_texture() {
+                    Ok(texture) => {
+                        self.consecutive_recovery_failures = 0;
+                        self.device_lost = false;
                         self.output_in_flight.store(true, Ordering::Release);
-                    })
-                    .map_err(|error| format!("Native surface recovery failed: {error}"))
+                        Ok(texture)
+                    }
+                    Err(error) => {
+                        self.consecutive_recovery_failures =
+                            self.consecutive_recovery_failures.saturating_add(1);
+                        if self.consecutive_recovery_failures >= 2 {
+                            self.device_lost = true;
+                            #[cfg(any(debug_assertions, feature = "devlog"))]
+                            crate::diagnostics::dev_log::push_json(
+                                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                                crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                                "gpu.surface_device_lost",
+                                serde_json::json!({
+                                    "error": format!("{error}"),
+                                    "consecutiveFailures": self.consecutive_recovery_failures,
+                                }),
+                            );
+                            Err(format!(
+                                "DEVICE_LOST: Native surface recovery failed repeatedly ({error})"
+                            ))
+                        } else {
+                            Err(format!("Native surface recovery failed: {error}"))
+                        }
+                    }
+                }
             }
             Err(wgpu::SurfaceError::Timeout) => {
                 Err("Native surface acquisition timed out".to_string())
             }
             Err(wgpu::SurfaceError::OutOfMemory) => {
-                Err("Native surface ran out of memory".to_string())
+                self.device_lost = true;
+                #[cfg(any(debug_assertions, feature = "devlog"))]
+                crate::diagnostics::dev_log::push_json(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                    "gpu.surface_device_lost",
+                    serde_json::json!({
+                        "error": "OutOfMemory",
+                        "consecutiveFailures": self.consecutive_recovery_failures.saturating_add(1),
+                    }),
+                );
+                Err("DEVICE_LOST: Native surface ran out of memory".to_string())
             }
         }
     }
