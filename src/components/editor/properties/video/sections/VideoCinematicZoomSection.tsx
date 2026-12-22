@@ -21,6 +21,11 @@ import {
   hasFilmLookApplied,
   toggleFilmLookOnClip,
 } from "@/lib/video/filmLookPreset";
+import {
+  buildAutoReframeKeyframes,
+  getTargetDimensionsForAspect,
+  type ReframeAspectRatio,
+} from "@/features/social-shorts/autoReframe";
 import { SliderTrack } from "../../primitives/SliderTrack";
 
 interface VideoCinematicZoomSectionProps {
@@ -89,6 +94,19 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
     const nextEffects = toggleFilmLookOnClip(selectedClip);
     handleUpdate("effects", nextEffects);
   }, [selectedClip, handleUpdate]);
+
+  const handleAutoReframe = useCallback(
+    (aspect: ReframeAspectRatio) => {
+      const dims = getTargetDimensionsForAspect(aspect);
+      const nextKfs = buildAutoReframeKeyframes(selectedClip, {
+        targetAspect: aspect,
+        targetCanvasWidth: dims.width,
+        targetCanvasHeight: dims.height,
+      });
+      handleUpdate("visualKeyframes", nextKfs);
+    },
+    [selectedClip, handleUpdate],
+  );
 
   return (
     <div className="space-y-3 pt-1">
@@ -240,6 +258,30 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
         >
           {filmLookActive ? "Film Look Active (Click to Remove)" : "Apply Film Look"}
         </button>
+      </div>
+
+      <div className="border-t border-border-default my-2" />
+
+      {/* 9a Auto-Reframe */}
+      <div className="space-y-2">
+        <span className="text-xs font-semibold text-text-primary block">
+          Auto-Reframe (Social Shorts)
+        </span>
+        <p className="text-[10px] text-text-muted leading-snug">
+          Reframes this clip for vertical or square social formats using smooth pan/scale keyframes.
+        </p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {(["9:16", "1:1", "4:5"] as const).map((aspect) => (
+            <button
+              key={aspect}
+              type="button"
+              onClick={() => handleAutoReframe(aspect)}
+              className="px-2 py-1.5 text-[11px] font-semibold rounded border bg-surface-elevated border-border-default text-text-primary hover:border-cyan-400 transition-colors cursor-pointer"
+            >
+              {aspect}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

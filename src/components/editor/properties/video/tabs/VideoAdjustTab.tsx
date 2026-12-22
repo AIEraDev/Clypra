@@ -5,6 +5,13 @@ import { filterCacheManager } from "@/features/filters/cache/filterCache";
 import type { ColorAdjustments } from "@clypra-studio/engine";
 import { LUTSection } from "../sections/LUTSection";
 import { PropertySectionHeader } from "../../primitives/PropertySectionHeader";
+import {
+  extractColorLook,
+  buildShotMatchPatch,
+  type ColorLookSnapshot,
+} from "@/features/polish/shotMatching";
+
+let copiedColorLook: ColorLookSnapshot | null = null;
 import { GradientSliderControl } from "../../primitives/GradientSliderControl";
 import { HSLSection } from "../sections/HSLSection";
 
@@ -113,6 +120,34 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
       {/* Basic Sub-tab Content */}
       {activeSubTab === "basic" && (
         <div className="p-3 space-y-3">
+          {/* Release 11d: One-Step Shot Matching */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                copiedColorLook = extractColorLook(selectedClip as any);
+              }}
+              className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
+            >
+              Copy Colour Look
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!copiedColorLook) return;
+                const patch = buildShotMatchPatch(copiedColorLook, 1.0);
+                for (const [k, v] of Object.entries(patch)) {
+                  handleUpdate(k, v);
+                }
+              }}
+              className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
+            >
+              Match Shot
+            </button>
+          </div>
+
+          <div className="h-px bg-border-default/60" />
+
           {/* LUT Section */}
           <div className="space-y-2">
             <PropertySectionHeader
