@@ -6371,6 +6371,13 @@ pub async fn present_native_frame(
         .map(|state| state.begin_operation())
         .transpose()
         .map_err(|error| error.to_string())?;
+    if let Some(surface) = app
+        .try_state::<Arc<std::sync::Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
+    {
+        if let Ok(surface) = surface.inner().clone().lock() {
+            surface.set_presentation_allowed(true);
+        }
+    }
     let render = present_native_frame_internal(app, request, RenderLifecycleContext::empty(), None);
     let result = if let Some(operation) = operation {
         tokio::select! {

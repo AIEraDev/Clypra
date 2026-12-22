@@ -18,6 +18,11 @@ pub struct NativeSurfaceRuntime {
     pub(super) last_presentation_sequence: u64,
     pub(super) runtime_epoch: u64,
     pub(super) is_shown: AtomicBool,
+    /// Authoritative visibility gate: when false (set by `hide_surface()`),
+    /// background render loops cannot pop the native child window over the
+    /// WebView canvas until playback or an explicit direct presentation
+    /// re-authorizes it via `set_presentation_allowed(true)`.
+    pub(super) presentation_allowed: AtomicBool,
     /// Monotonic counter guarding fire-and-forget `run_on_main_thread` show/hide
     /// closures so out-of-order main-thread execution cannot resurrect a hidden
     /// surface or hide a newly shown surface.
@@ -55,6 +60,7 @@ impl NativeSurfaceRuntime {
             last_presentation_sequence: 0,
             runtime_epoch: 0,
             is_shown: AtomicBool::new(false),
+            presentation_allowed: AtomicBool::new(true),
             visibility_epoch: Arc::new(AtomicU64::new(0)),
             consecutive_recovery_failures: 0,
             device_lost: false,
@@ -192,7 +198,31 @@ impl NativeSurfaceRuntime {
         self.visibility_epoch.load(Ordering::Acquire)
     }
 
+    pub(crate) fn set_presentation_allowed(&self, allowed: bool) {
+        self.presentation_allowed.store(allowed, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_presentation_allowed(&self) -> bool {
+        self.presentation_allowed.load(Ordering::Acquire)
+    }
+
     pub(crate) fn show_surface(&self) -> Result<(), String> {
+        if !self.presentation_allowed.load(Ordering::Acquire) {
+            #[cfg(any(debug_assertions, feature = "devlog"))]
+            crate::diagnostics::dev_log::push_json(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                "native_surface.show_blocked_by_authority",
+                serde_json::json!({
+                    "visibilityEpoch": self.visibility_epoch.load(Ordering::Acquire),
+                }),
+            );
+            return Err(
+                "Native surface presentation is not authorized while canvas owns preview"
+                    .to_string(),
+            );
+        }
         if self.is_shown.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -236,6 +266,7 @@ impl NativeSurfaceRuntime {
                         crate::diagnostics::dev_log_categories::DevLogLevel::Info,
                         "native_surface.show_started",
                         serde_json::json!({
+                            "visibilityEpoch": expected_epoch,
                             "parentFocused": parent_focused_before,
                             "surfaceFocused": surface_focused_before,
                             "surfaceVisible": sw.is_visible().ok(),
@@ -349,6 +380,7 @@ impl NativeSurfaceRuntime {
         // earlier queued show_surface() closure on the main thread aborts safely.
         // window.hide() is dispatched to the main thread per Invariant 16.
         self.is_shown.store(false, Ordering::Release);
+        self.presentation_allowed.store(false, Ordering::Release);
         let expected_epoch = self.visibility_epoch.fetch_add(1, Ordering::AcqRel) + 1;
         if let Some(window) = &self.surface_window {
             let w = window.clone();
@@ -373,9 +405,24 @@ impl NativeSurfaceRuntime {
                         }
                     }
                 }
+                let mut hide_ok = false;
                 if let Err(e) = w.hide() {
                     log::warn!("[NativeSurface] hide_surface: window.hide() failed: {e}");
+                } else {
+                    hide_ok = true;
                 }
+                #[cfg(any(debug_assertions, feature = "devlog"))]
+                crate::diagnostics::dev_log::push_json(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "native_surface.hide_completed",
+                    serde_json::json!({
+                        "ok": hide_ok,
+                        "visibilityEpoch": expected_epoch,
+                        "surfaceVisible": w.is_visible().ok(),
+                    }),
+                );
+                let _ = hide_ok;
             });
         }
         Ok(())
@@ -403,6 +450,7 @@ impl NativeSurfaceRuntime {
     pub(crate) fn clear_for_test(&mut self) {
         self.output_in_flight.store(false, Ordering::Release);
         self.is_shown.store(false, Ordering::Release);
+        self.presentation_allowed.store(true, Ordering::Release);
         self.visibility_epoch.fetch_add(1, Ordering::AcqRel);
         self.surface = None;
         self.surface_window = None;
@@ -418,6 +466,7 @@ impl NativeSurfaceRuntime {
     pub(crate) fn take_for_ui_reset(&mut self) -> (Option<wgpu::Surface<'static>>, Option<Window>) {
         self.output_in_flight.store(false, Ordering::Release);
         self.is_shown.store(false, Ordering::Release);
+        self.presentation_allowed.store(true, Ordering::Release);
         self.visibility_epoch.fetch_add(1, Ordering::AcqRel);
         let surface = self.surface.take();
         let surface_window = self.surface_window.take();
