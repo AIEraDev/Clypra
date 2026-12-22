@@ -239,9 +239,18 @@ async fn layer_b_raster_centered_magenta_on_black() {
         canvas_aspect_ratio: 1.0,
     };
 
-    let hidden_result = gpu.render(&[CompositeLayer::new(&bg_view), fg_hidden]).await;
+    let hidden_result = gpu
+        .render(&[CompositeLayer::new(&bg_view), fg_hidden])
+        .await;
     // Centre must now be black, not magenta
-    gpu.assert_pixel(&hidden_result, 64, 64, [0, 0, 0, 255], 2, "neg-hidden-center");
+    gpu.assert_pixel(
+        &hidden_result,
+        64,
+        64,
+        [0, 0, 0, 255],
+        2,
+        "neg-hidden-center",
+    );
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -367,7 +376,14 @@ async fn layer_b_opacity_blending() {
     fg_full.opacity = 1.0;
 
     let full_result = gpu.render(&[CompositeLayer::new(&bg_view), fg_full]).await;
-    gpu.assert_pixel(&full_result, 32, 32, [255, 0, 0, 255], 2, "neg-full-opacity-red");
+    gpu.assert_pixel(
+        &full_result,
+        32,
+        32,
+        [255, 0, 0, 255],
+        2,
+        "neg-full-opacity-red",
+    );
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -395,7 +411,7 @@ async fn layer_b_replay_determinism() {
             scale_x: 0.6,
             scale_y: 0.6,
             rotation_rad: 0.3,
-        canvas_aspect_ratio: 1.0,
+            canvas_aspect_ratio: 1.0,
         };
 
         vec![bg, fg]

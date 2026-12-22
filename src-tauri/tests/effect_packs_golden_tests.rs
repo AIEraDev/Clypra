@@ -40,10 +40,8 @@ fn create_test_device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let adapter = tauri::async_runtime::block_on(
         instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
     )?;
-    tauri::async_runtime::block_on(
-        adapter.request_device(&wgpu::DeviceDescriptor::default(), None),
-    )
-    .ok()
+    tauri::async_runtime::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None))
+        .ok()
 }
 
 fn make_gradient_rgba(width: u32, height: u32) -> Vec<u8> {
@@ -199,10 +197,14 @@ fn encode_and_decode_mp4(
         {
             let stdin = child.stdin.as_mut().unwrap();
             for f in frames {
-                stdin.write_all(f).map_err(|e| format!("ffmpeg stdin write failed: {}", e))?;
+                stdin
+                    .write_all(f)
+                    .map_err(|e| format!("ffmpeg stdin write failed: {}", e))?;
             }
         }
-        child.wait_with_output().map_err(|e| format!("ffmpeg wait failed: {}", e))?
+        child
+            .wait_with_output()
+            .map_err(|e| format!("ffmpeg wait failed: {}", e))?
     };
 
     if !enc_out.status.success() {
@@ -212,9 +214,7 @@ fn encode_and_decode_mp4(
              Check that the installed ffmpeg has libx264 support \
              (`ffmpeg -encoders | grep x264`).\n\
              ffmpeg stderr:\n{}",
-            ffmpeg_path,
-            enc_out.status,
-            stderr
+            ffmpeg_path, enc_out.status, stderr
         ));
     }
 
@@ -329,7 +329,10 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         .filter_map(|e| e.ok())
         .filter(|e| e.path().is_dir())
         .collect();
-    assert!(!entries.is_empty(), "packs/ must contain at least pixel-dissolve");
+    assert!(
+        !entries.is_empty(),
+        "packs/ must contain at least pixel-dissolve"
+    );
 
     let w = 256u32;
     let h = 144u32;
@@ -337,21 +340,31 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
 
     for entry in entries {
         let pack_dir = entry.path();
-        let manifest: PackManifest = serde_json::from_str(
-            &fs::read_to_string(pack_dir.join("manifest.json")).unwrap(),
-        )
-        .unwrap();
+        let manifest: PackManifest =
+            serde_json::from_str(&fs::read_to_string(pack_dir.join("manifest.json")).unwrap())
+                .unwrap();
         assert_eq!(manifest.kind, "pack");
         assert!(manifest.engine_min >= 1);
         let wgsl = fs::read_to_string(pack_dir.join("shader.wgsl")).unwrap();
-        assert!(verify_shader_sha256(wgsl.as_bytes(), &manifest.shader_sha256));
+        assert!(verify_shader_sha256(
+            wgsl.as_bytes(),
+            &manifest.shader_sha256
+        ));
         validate_pack_wgsl(&wgsl).expect("pack WGSL must pass naga validation");
 
         let preview_comp = MultiTrackCompositor::new_with_target_format(
-            &device, &queue, w, h, wgpu::TextureFormat::Rgba8Unorm,
+            &device,
+            &queue,
+            w,
+            h,
+            wgpu::TextureFormat::Rgba8Unorm,
         );
         let export_comp = MultiTrackCompositor::new_with_target_format(
-            &device, &queue, w, h, wgpu::TextureFormat::Rgba8Unorm,
+            &device,
+            &queue,
+            w,
+            h,
+            wgpu::TextureFormat::Rgba8Unorm,
         );
 
         let def_p0 = manifest.params[0].default.as_f64().unwrap_or(1.0) as f32;
@@ -369,10 +382,26 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
                 params: [[def_p0, def_p1, def_p2, 0.0], [0.0; 4], [0.0; 4], [0.0; 4]],
             };
             let (pf, ok_p) = render_pack_frame(
-                &preview_comp, &device, &queue, w, h, &input, &wgsl, &manifest.shader_sha256, &uniforms,
+                &preview_comp,
+                &device,
+                &queue,
+                w,
+                h,
+                &input,
+                &wgsl,
+                &manifest.shader_sha256,
+                &uniforms,
             );
             let (ef, ok_e) = render_pack_frame(
-                &export_comp, &device, &queue, w, h, &input, &wgsl, &manifest.shader_sha256, &uniforms,
+                &export_comp,
+                &device,
+                &queue,
+                w,
+                h,
+                &input,
+                &wgsl,
+                &manifest.shader_sha256,
+                &uniforms,
             );
             assert!(ok_p && ok_e);
             preview_frames.push(pf);
@@ -386,7 +415,11 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             let (mean_diff, ssim) = mean_abs_diff_and_ssim(&preview_frames[idx], &decoded_mp4[idx]);
             println!(
                 "GOLDEN {} t={:.1}s (progress={:.1}) preview_vs_mp4: mean_diff={:.4} ssim={:.6}",
-                manifest.id, t, t * def_p1, mean_diff, ssim
+                manifest.id,
+                t,
+                t * def_p1,
+                mean_diff,
+                ssim
             );
             assert!(mean_diff <= 4.0, "mean_diff {} > 4.0", mean_diff);
             assert!(ssim >= 0.95, "ssim {} < 0.95", ssim);
@@ -396,7 +429,18 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         let thumb_path = pack_dir.join("thumbnail.png");
         if !thumb_path.exists() {
             if let Ok(mut child) = Command::new("ffmpeg")
-                .args(["-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", w, h), "-i", "-", thumb_path.to_str().unwrap()])
+                .args([
+                    "-y",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgba",
+                    "-s",
+                    &format!("{}x{}", w, h),
+                    "-i",
+                    "-",
+                    thumb_path.to_str().unwrap(),
+                ])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -407,7 +451,10 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             }
         }
         let (diff_vs_in, _) = mean_abs_diff_and_ssim(&input, &preview_frames[1]);
-        println!("GOLDEN {} distinctness_vs_input: mean_diff={:.4}", manifest.id, diff_vs_in);
+        println!(
+            "GOLDEN {} distinctness_vs_input: mean_diff={:.4}",
+            manifest.id, diff_vs_in
+        );
         assert!(diff_vs_in > 5.0);
 
         // 3. Negative control: intensity=0 equals input
@@ -417,16 +464,37 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             params: [[0.0, def_p1, def_p2, 0.0], [0.0; 4], [0.0; 4], [0.0; 4]],
         };
         let (zero_frame, _) = render_pack_frame(
-            &preview_comp, &device, &queue, w, h, &input, &wgsl, &manifest.shader_sha256, &uniforms,
+            &preview_comp,
+            &device,
+            &queue,
+            w,
+            h,
+            &input,
+            &wgsl,
+            &manifest.shader_sha256,
+            &uniforms,
         );
         let (zero_diff, zero_ssim) = mean_abs_diff_and_ssim(&input, &zero_frame);
         assert!(zero_diff <= 1.0 && zero_ssim >= 0.999);
 
         // 4. Extreme bounds: progress=0 not all-black
         uniforms.time_duration_progress_aspect[0] = 0.0;
-        uniforms.params[0] = [1.0, manifest.params[1].max.unwrap_or(2.0), manifest.params[2].max.unwrap_or(64.0), 0.0];
+        uniforms.params[0] = [
+            1.0,
+            manifest.params[1].max.unwrap_or(2.0),
+            manifest.params[2].max.unwrap_or(64.0),
+            0.0,
+        ];
         let (t0_frame, _) = render_pack_frame(
-            &preview_comp, &device, &queue, w, h, &input, &wgsl, &manifest.shader_sha256, &uniforms,
+            &preview_comp,
+            &device,
+            &queue,
+            w,
+            h,
+            &input,
+            &wgsl,
+            &manifest.shader_sha256,
+            &uniforms,
         );
         assert!(mean_luminance(&t0_frame) > 20.0);
 
@@ -435,7 +503,15 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         for step in 0..90 {
             uniforms.time_duration_progress_aspect[0] = step as f32 / 30.0;
             let (f, _) = render_pack_frame(
-                &preview_comp, &device, &queue, w, h, &input, &wgsl, &manifest.shader_sha256, &uniforms,
+                &preview_comp,
+                &device,
+                &queue,
+                w,
+                h,
+                &input,
+                &wgsl,
+                &manifest.shader_sha256,
+                &uniforms,
             );
             lums.push(mean_luminance(&f));
         }
@@ -444,9 +520,13 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         let mut anchor_lum = lums[0];
         for &lum in &lums[1..] {
             let delta = lum - anchor_lum;
-            if delta.abs() < 25.0 { continue; }
+            if delta.abs() < 25.0 {
+                continue;
+            }
             let dir = if delta > 0.0 { 1 } else { -1 };
-            if prev_dir != 0 && dir != prev_dir { reversals += 1; }
+            if prev_dir != 0 && dir != prev_dir {
+                reversals += 1;
+            }
             prev_dir = dir;
             anchor_lum = lum;
         }
@@ -458,21 +538,44 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
         let (w1080, h1080) = (1920u32, 1080u32);
         let input1080 = make_gradient_rgba(w1080, h1080);
         let comp1080 = MultiTrackCompositor::new_with_target_format(
-            &device, &queue, w1080, h1080, wgpu::TextureFormat::Rgba8Unorm,
+            &device,
+            &queue,
+            w1080,
+            h1080,
+            wgpu::TextureFormat::Rgba8Unorm,
         );
         uniforms.resolution_pad = [w1080 as f32, h1080 as f32, 0.0, 0.0];
         uniforms.time_duration_progress_aspect[0] = 0.5;
         let t_cold = Instant::now();
         let _ = render_pack_frame(
-            &comp1080, &device, &queue, w1080, h1080, &input1080, &wgsl, &manifest.shader_sha256, &uniforms,
+            &comp1080,
+            &device,
+            &queue,
+            w1080,
+            h1080,
+            &input1080,
+            &wgsl,
+            &manifest.shader_sha256,
+            &uniforms,
         );
         let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
         let t_warm = Instant::now();
         let _ = render_pack_frame(
-            &comp1080, &device, &queue, w1080, h1080, &input1080, &wgsl, &manifest.shader_sha256, &uniforms,
+            &comp1080,
+            &device,
+            &queue,
+            w1080,
+            h1080,
+            &input1080,
+            &wgsl,
+            &manifest.shader_sha256,
+            &uniforms,
         );
         let warm_ms = t_warm.elapsed().as_secs_f64() * 1000.0;
-        println!("PERF {} 1080p: cold={:.2}ms warm={:.2}ms", manifest.id, cold_ms, warm_ms);
+        println!(
+            "PERF {} 1080p: cold={:.2}ms warm={:.2}ms",
+            manifest.id, cold_ms, warm_ms
+        );
         assert!(cold_ms < 500.0 && warm_ms < 50.0);
 
         // 7. Export-path failure test (real MP4): compile failure AND sha256 mismatch match no-effect MP4
@@ -480,10 +583,26 @@ fn effect_packs_golden_parity_photosensitivity_perf_and_passthrough() {
             .expect("baseline MP4 encode/decode must succeed");
         let bad_wgsl = "fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> { return broken; }";
         let (fb_compile, ok_c) = render_pack_frame(
-            &export_comp, &device, &queue, w, h, &input, bad_wgsl, "0000", &uniforms,
+            &export_comp,
+            &device,
+            &queue,
+            w,
+            h,
+            &input,
+            bad_wgsl,
+            "0000",
+            &uniforms,
         );
         let (fb_sha, ok_s) = render_pack_frame(
-            &export_comp, &device, &queue, w, h, &input, &wgsl, &"f".repeat(64), &uniforms,
+            &export_comp,
+            &device,
+            &queue,
+            w,
+            h,
+            &input,
+            &wgsl,
+            &"f".repeat(64),
+            &uniforms,
         );
         assert!(!ok_c && !ok_s);
         let mp4_compile = encode_and_decode_mp4(&[fb_compile], w, h, "fb_compile")

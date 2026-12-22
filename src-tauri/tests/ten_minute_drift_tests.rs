@@ -34,7 +34,11 @@ fn test_ten_minute_audio_clock_zero_drift_at_44100hz() {
     println!("--- 10-Minute Audio Clock Drift (44.1 kHz) ---");
     println!("Target Ticks:      {} µs (600.000s)", target_ticks);
     println!("Accumulated Ticks: {} µs", accumulated_ticks);
-    println!("Total Drift:       {} µs ({:.6} ms)", drift_us, drift_us as f64 / 1000.0);
+    println!(
+        "Total Drift:       {} µs ({:.6} ms)",
+        drift_us,
+        drift_us as f64 / 1000.0
+    );
 
     // Invariant: Drift across 10 minutes must be strictly <= 1 microsecond
     assert!(
@@ -77,9 +81,17 @@ fn test_ten_minute_audio_clock_zero_drift_at_48000hz() {
     println!("--- 10-Minute Audio Clock Drift (48.0 kHz) ---");
     println!("Target Ticks:      {} µs (600.000s)", target_ticks);
     println!("Accumulated Ticks: {} µs", accumulated_ticks);
-    println!("Total Drift:       {} µs ({:.6} ms)", drift_us, drift_us as f64 / 1000.0);
+    println!(
+        "Total Drift:       {} µs ({:.6} ms)",
+        drift_us,
+        drift_us as f64 / 1000.0
+    );
 
-    assert!(drift_us <= 1, "Audio clock drifted by {} µs at 48kHz", drift_us);
+    assert!(
+        drift_us <= 1,
+        "Audio clock drifted by {} µs at 48kHz",
+        drift_us
+    );
 }
 
 #[test]
@@ -96,7 +108,8 @@ fn test_ten_minute_video_vs_audio_frame_alignment() {
 
         // Exact audio samples elapsed for this duration
         let audio_samples = (video_time_secs * sample_rate as f64).round() as u64;
-        let audio_ticks = (audio_samples as i128 * TICKS_PER_SECOND as i128 / sample_rate as i128) as i64;
+        let audio_ticks =
+            (audio_samples as i128 * TICKS_PER_SECOND as i128 / sample_rate as i128) as i64;
 
         let diff_us = (video_time_ticks - audio_ticks).abs();
         // At second intervals, time code math must agree within 1 tick (1 microsecond)

@@ -102,7 +102,9 @@ pub(crate) fn build_audio_export_args(
     }
     if let Some(true_peak_dbtp) = request.true_peak_dbtp {
         let limit = 10_f64.powf(true_peak_dbtp / 20.0);
-        filters.push(format!("alimiter=limit={limit:.6}:attack=5:release=50:level=0"));
+        filters.push(format!(
+            "alimiter=limit={limit:.6}:attack=5:release=50:level=0"
+        ));
     }
     if !filters.is_empty() {
         args.extend(["-af".to_string(), filters.join(",")]);
@@ -133,8 +135,14 @@ fn temporary_output_path(output_path: &Path) -> Result<PathBuf, String> {
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("audio-export");
-    let extension = output_path.extension().and_then(|value| value.to_str()).unwrap_or("m4a");
-    Ok(parent.join(format!(".{stem}.clypra-{}.partial.{extension}", uuid::Uuid::new_v4())))
+    let extension = output_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("m4a");
+    Ok(parent.join(format!(
+        ".{stem}.clypra-{}.partial.{extension}",
+        uuid::Uuid::new_v4()
+    )))
 }
 
 /// Render a trimmed, speed-adjusted, volume-adjusted audio clip atomically.
@@ -194,7 +202,9 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["-ss", "4.250000"]));
         assert!(args.windows(2).any(|pair| pair == ["-t", "8.500000"]));
         assert!(args.windows(2).any(|pair| pair == ["-map", "0:2"]));
-        assert!(args.windows(2).any(|pair| pair == ["-af", "atempo=2.0,atempo=1.500000,volume=0.750000"]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["-af", "atempo=2.0,atempo=1.500000,volume=0.750000"]));
         assert!(args.windows(2).any(|pair| pair == ["-c:a", "aac"]));
 
         // -ss and -t must precede -i so FFmpeg trims input source_duration_seconds
@@ -202,7 +212,10 @@ mod tests {
         let ss_pos = args.iter().position(|a| a == "-ss").unwrap();
         let t_pos = args.iter().position(|a| a == "-t").unwrap();
         let i_pos = args.iter().position(|a| a == "-i").unwrap();
-        assert!(ss_pos < i_pos && t_pos < i_pos, "expected -ss and -t before -i, got {args:?}");
+        assert!(
+            ss_pos < i_pos && t_pos < i_pos,
+            "expected -ss and -t before -i, got {args:?}"
+        );
     }
 
     #[test]

@@ -3,10 +3,7 @@
 use std::io::Write;
 
 fn git_output(args: &[&str]) -> Option<Vec<u8>> {
-    let output = std::process::Command::new("git")
-        .args(args)
-        .output()
-        .ok()?;
+    let output = std::process::Command::new("git").args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }

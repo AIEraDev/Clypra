@@ -78,7 +78,11 @@ pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
         match std::fs::read_to_string(path) {
             Ok(s) => {
                 let trimmed = s.trim().to_string();
-                Ok(if trimmed.is_empty() { None } else { Some(trimmed) })
+                Ok(if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed)
+                })
             }
             Err(_) => Ok(None),
         }

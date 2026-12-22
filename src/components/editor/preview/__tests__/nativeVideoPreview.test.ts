@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
 import {
   buildNativeFrameRequest,
+  createCanvasBaseNativeFrameRequest,
   buildNativeVideoProjectRequest,
   buildTestEffectLayer,
   getNativePreviewBlockers,
   getNativePreviewReadinessBlockers,
   getNativeFrameRequestKey,
+  shouldUseNativeFrameRequest,
   isJpg1FramePayload,
   isRenderableNativePreviewFrame,
   isUnchangedFramePayload,
@@ -339,6 +341,36 @@ describe("buildNativeVideoProjectRequest", () => {
     expect(request?.textLayers).toBeUndefined();
     expect(request?.clearColor).toEqual([0, 0, 0, 1]);
     expect(getNativePreviewBlockers(scene)).toEqual([]);
+  });
+
+  it("preserves transparent clear pixels for an active cutout with no explicit canvas background", () => {
+    const scene = makeScene([
+      makeVideoLayer({
+        effects: [{
+          id: "cutout",
+          effectId: "body_cutout",
+          renderer: "body_cutout",
+          type: "effect",
+          intensity: 1,
+          startTime: 0,
+          duration: 10,
+          parameters: { feather: 0.15 },
+        } as any],
+      }),
+    ]);
+
+    expect(buildNativeVideoProjectRequest(scene, [{
+      assetId: "clip-1_body_cutout:mask",
+      width: 1920,
+      height: 1080,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      opacity: 0,
+      zIndex: -2147483648,
+      blendMode: "normal",
+      isMask: true,
+    }])).toMatchObject({ clearColor: [0, 0, 0, 0] });
   });
 
   it("uses a registered native raster background for non-solid canvas backgrounds", () => {
@@ -1008,6 +1040,31 @@ describe("buildNativeVideoProjectRequest", () => {
   });
 });
 
+describe("shouldUseNativeFrameRequest", () => {
+  it("rejects an empty native video graph for a video scene", () => {
+    const scene = makeScene([makeVideoLayer()]);
+    const request = {
+      project: { videoLayers: [] },
+    } as unknown as Parameters<typeof shouldUseNativeFrameRequest>[1];
+
+    expect(shouldUseNativeFrameRequest(scene, request)).toBe(false);
+  });
+
+  it("allows zero-video requests for image/text-only scenes", () => {
+    const image = makeVideoLayer({
+      layerId: "image-1",
+      clipId: "image-1",
+      clipKind: "image",
+      mediaType: "image",
+    });
+    const request = {
+      project: { videoLayers: [] },
+    } as unknown as Parameters<typeof shouldUseNativeFrameRequest>[1];
+
+    expect(shouldUseNativeFrameRequest(makeScene([image]), request)).toBe(true);
+  });
+});
+
 describe("native preview readiness", () => {
   it("separates pending raster assets from unsupported native contracts", () => {
     expect(
@@ -1038,6 +1095,81 @@ describe("isRenderableNativePreviewFrame", () => {
 });
 
 describe("buildNativeFrameRequest", () => {
+  it("removes native text overlays from the canvas-owned base frame", () => {
+    const request = buildNativeFrameRequest(
+      makeScene([makeVideoLayer()]),
+      "project-1:7",
+      0,
+      30,
+      1920,
+      1080,
+    )!;
+    request.project.textLayers = [
+      {
+        layerId: "title",
+        text: "Title",
+        fontId: "Inter",
+        fontSize: 48,
+        x: 0,
+        y: 0,
+      },
+    ];
+    request.project.rasterLayers = [
+      {
+        layerId: "title-raster",
+        assetId: "title-raster",
+        rgba: new Uint8ClampedArray([255, 255, 255, 255]),
+        width: 1,
+        height: 1,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 1,
+        blendMode: "normal",
+        isText: true,
+      },
+      {
+        layerId: "image-overlay",
+        assetId: "image-overlay",
+        rgba: new Uint8ClampedArray([255, 255, 255, 255]),
+        width: 1,
+        height: 1,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 1,
+        blendMode: "normal",
+      },
+      {
+        layerId: "subject-mask",
+        assetId: "subject-mask",
+        rgba: new Uint8ClampedArray([255, 255, 255, 255]),
+        width: 1,
+        height: 1,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 0,
+        blendMode: "normal",
+        isMask: true,
+      },
+    ];
+
+    const base = createCanvasBaseNativeFrameRequest(
+      request,
+      new Set(["image-overlay"]),
+    );
+
+    expect(base.project.textLayers).toEqual([]);
+    expect(base.project.rasterLayers?.map((layer) => layer.layerId)).toEqual([
+      "subject-mask",
+    ]);
+    expect(request.project.textLayers).toHaveLength(1);
+  });
+
   it("uses integer frame addressing and includes the project revision", () => {
     const request = buildNativeFrameRequest(makeScene([makeVideoLayer({ sourceTime: 2.25 })]), "project-1:7", 67, 30, 960, 540);
 

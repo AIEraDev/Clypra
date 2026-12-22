@@ -28,9 +28,9 @@ docs/engineering/ @clypra/core-team
 
 # Agent rules and skills (standards enforcement)
 .agents/rules/ @clypra/core-team
-.agents/skills/bugfix-regression/ @clypra/core-team
+.agents/skills/testing-regression/ @clypra/core-team
 .agents/skills/feature-implementation/ @clypra/core-team
-.agents/skills/behavior-coverage/ @clypra/core-team
+.agents/skills/testing-regression/ @clypra/core-team
 
 # CI workflows
 .github/workflows/ @clypra/core-team

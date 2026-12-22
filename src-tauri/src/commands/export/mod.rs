@@ -252,8 +252,6 @@ pub async fn start_video_export(
     Ok(session_id)
 }
 
-
-
 /// Write a frame to the export session.
 ///
 /// Frame data should be raw RGBA bytes (width * height * 4) sent as raw request payload.
@@ -593,14 +591,15 @@ pub async fn render_and_write_export_frame(
         session.preview_session.clone()
     };
 
-    let (rgba, used_source_eof_fallback) = match crate::commands::native_preview::render_frame_request_rgba_with_session(
-        &app,
-        &export_preview_session,
-        &request,
-    )
-    .await
-    {
-        Ok(rgba) => (Arc::<[u8]>::from(rgba), false),
+    let (rgba, used_source_eof_fallback) =
+        match crate::commands::native_preview::render_frame_request_rgba_with_session(
+            &app,
+            &export_preview_session,
+            &request,
+        )
+        .await
+        {
+            Ok(rgba) => (Arc::<[u8]>::from(rgba), false),
             Err(error) if is_terminal_source_eof_error(&error) => {
                 // A demuxer/container duration can extend just past the final decodable
                 // source frame. Only recover the terminal export frame; an earlier miss
@@ -1183,4 +1182,3 @@ pub async fn run_native_document_wgpu_export(
         output_path
     ))
 }
-

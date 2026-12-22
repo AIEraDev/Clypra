@@ -43,7 +43,11 @@ mod tests {
         )
         .await;
 
-        assert!(result.is_err(), "Expected decode_native_audio_clip to return Err for nonexistent file, got: {:?}", result);
+        assert!(
+            result.is_err(),
+            "Expected decode_native_audio_clip to return Err for nonexistent file, got: {:?}",
+            result
+        );
     }
 
     #[test]
@@ -70,11 +74,15 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             });
         }
         let result = mixer.replace_clips(clips);
-        assert!(result.is_ok(), "Expected replace_clips to support 128 clips, got: {:?}", result);
+        assert!(
+            result.is_ok(),
+            "Expected replace_clips to support 128 clips, got: {:?}",
+            result
+        );
     }
 
     #[tokio::test]
@@ -200,7 +208,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -233,7 +241,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -266,7 +274,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -308,7 +316,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -344,7 +352,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -393,7 +401,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -498,7 +506,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: true,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
         let mut output = [0.0_f32; 20];
@@ -602,7 +610,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: true,
                 clip_speed: 2.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
         let mut output = [0.0_f32; 20];
@@ -633,7 +641,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -669,7 +677,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
         mixer
@@ -692,7 +700,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -720,7 +728,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
         let mut replaced = [0.0_f32; 1];
@@ -754,7 +762,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -800,7 +808,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .unwrap();
 
@@ -824,7 +832,7 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
-            stream: None,
+                stream: None,
             })
             .collect();
         assert!(mixer.replace_clips(oversized).is_err());
@@ -956,11 +964,10 @@ mod tests {
         let frame_index = 480_usize;
         let speed = 0.1_f32;
 
-        let frame_ticks_unclamped = ((frame_index as f64
-            * TICKS_PER_SECOND as f64
-            * speed.clamp(0.1, 4.0) as f64)
-            / output_sample_rate as f64)
-            .round() as i64;
+        let frame_ticks_unclamped =
+            ((frame_index as f64 * TICKS_PER_SECOND as f64 * speed.clamp(0.1, 4.0) as f64)
+                / output_sample_rate as f64)
+                .round() as i64;
         assert_eq!(frame_ticks_unclamped, 1000);
 
         let inspection = mixer.inspect(2, 48_000, 0, 1.0, 0.1);
@@ -972,7 +979,10 @@ mod tests {
         // CLY-BUG-005: clock.start() must preserve a pre-existing seek position
         let mut clock = NativeAudioClock::new();
         clock.seek(5_000_000);
-        assert_eq!(clock.inner.position_ticks.load(Ordering::Acquire), 5_000_000);
+        assert_eq!(
+            clock.inner.position_ticks.load(Ordering::Acquire),
+            5_000_000
+        );
 
         if clock.start().is_ok() {
             assert_eq!(
@@ -1013,20 +1023,38 @@ mod tests {
         // 1. Buffer at 0 seconds (0 ticks) - 512 frames @ 48kHz is ~10.6ms
         let mut output = vec![0.0_f32; 1024];
         let has_audio = mixer.mix_into(&mut output, 2, 48_000, 0, 1.0, 1.0);
-        assert!(!has_audio, "Buffer at t=0 must report no audio for clip at t=10s");
-        assert!(output.iter().all(|&s| s == 0.0), "Output buffer must remain silent");
+        assert!(
+            !has_audio,
+            "Buffer at t=0 must report no audio for clip at t=10s"
+        );
+        assert!(
+            output.iter().all(|&s| s == 0.0),
+            "Output buffer must remain silent"
+        );
 
         // 2. Buffer at 10 seconds (100_000_000 ticks) - overlapping clip start
         let mut output_active = vec![0.0_f32; 1024];
         let has_audio_active = mixer.mix_into(&mut output_active, 2, 48_000, 100_000_000, 1.0, 1.0);
-        assert!(has_audio_active, "Buffer overlapping clip start must report active audio");
-        assert!(output_active.iter().any(|&s| s > 0.1), "Output buffer must contain audio samples");
+        assert!(
+            has_audio_active,
+            "Buffer overlapping clip start must report active audio"
+        );
+        assert!(
+            output_active.iter().any(|&s| s > 0.1),
+            "Output buffer must contain audio samples"
+        );
 
         // 3. Buffer at 20 seconds (200_000_000 ticks) - after clip end
         let mut output_after = vec![0.0_f32; 1024];
         let has_audio_after = mixer.mix_into(&mut output_after, 2, 48_000, 200_000_000, 1.0, 1.0);
-        assert!(!has_audio_after, "Buffer at t=20s must report no audio for clip ended at t=11s");
-        assert!(output_after.iter().all(|&s| s == 0.0), "Output buffer must remain silent");
+        assert!(
+            !has_audio_after,
+            "Buffer at t=20s must report no audio for clip ended at t=11s"
+        );
+        assert!(
+            output_after.iter().all(|&s| s == 0.0),
+            "Output buffer must remain silent"
+        );
     }
 
     #[test]
@@ -1070,7 +1098,9 @@ mod tests {
         // Verify seamless linear interpolation across chunk 6 -> chunk 7 boundary:
         // Last frame of chunk 6 is index 6*800 + 799 = 5599 (value 0.6);
         // First frame of chunk 7 is index 5600 (value 0.7). Midpoint 5599.5 -> 0.65.
-        let seam_sample = stream.sample_at(5599.5, 0).expect("seam sample should exist");
+        let seam_sample = stream
+            .sample_at(5599.5, 0)
+            .expect("seam sample should exist");
         assert!(
             (seam_sample - 0.65).abs() < 0.001,
             "expected 0.65 across chunk seam, got {seam_sample}"
@@ -1125,7 +1155,10 @@ mod tests {
 
         let mut output = vec![0.0_f32; 64];
         let has_audio = mixer.mix_into(&mut output, 2, sample_rate, target_ticks, 1.0, 1.0);
-        assert!(has_audio, "mixer must produce audio from streamed chunk at t=30m");
+        assert!(
+            has_audio,
+            "mixer must produce audio from streamed chunk at t=30m"
+        );
         assert!(
             output.iter().all(|&s| (s - 0.42).abs() < 0.01),
             "expected streamed samples ~0.42, got {:?}",

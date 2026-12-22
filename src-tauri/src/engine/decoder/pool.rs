@@ -1,6 +1,6 @@
+use super::types::{StreamProfile, SurfacePoolConfig};
 use crate::engine::surface::SurfaceBackend;
 use crate::engine::types::CodecType;
-use super::types::{StreamProfile, SurfacePoolConfig};
 
 /// Dynamic pool managing hardware-backed decoder surfaces.
 #[derive(Debug, Clone)]

@@ -8,8 +8,8 @@ use crate::cold_start::milestones::{
     collect_audio_metrics, collect_launch_milestones, get_first_frame_painted_at_us,
 };
 use crate::cold_start::models::{
-    bucket_file_size_log2_mb, get_milestone_definitions, ColdSpan, ColdStartReport,
-    StageAggregate, WaitedMode, CURRENT_REPORT_VERSION, MAX_DISTINCT_STAGES, RING_BUFFER_CAPACITY,
+    bucket_file_size_log2_mb, get_milestone_definitions, ColdSpan, ColdStartReport, StageAggregate,
+    WaitedMode, CURRENT_REPORT_VERSION, MAX_DISTINCT_STAGES, RING_BUFFER_CAPACITY,
 };
 use crate::cold_start::os::{get_process_creation_epoch_ms, get_system_uptime_secs};
 
@@ -348,9 +348,15 @@ pub fn get_report() -> ColdStartReport {
         process_epoch_ms: state.process_epoch_ms,
         pre_main_ms: state.pre_main_ms,
         system_uptime_secs: state.system_uptime_secs,
-        build_profile: if cfg!(debug_assertions) { "debug" } else { "release" },
+        build_profile: if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        },
         git_commit: option_env!("CLYPRA_GIT_COMMIT"),
-        git_dirty: option_env!("CLYPRA_GIT_DIRTY").map(|s| s == "true").unwrap_or(false),
+        git_dirty: option_env!("CLYPRA_GIT_DIRTY")
+            .map(|s| s == "true")
+            .unwrap_or(false),
         milestones,
         audio_metrics,
         aggregates: state.aggregates.clone(),

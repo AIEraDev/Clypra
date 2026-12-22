@@ -76,10 +76,7 @@ impl NativePlaybackRuntime {
             .submit(demand)
     }
 
-    pub(crate) fn demand_requires_recency_barrier(
-        &self,
-        generation: u64,
-    ) -> Result<bool, String> {
+    pub(crate) fn demand_requires_recency_barrier(&self, generation: u64) -> Result<bool, String> {
         self.render_session
             .as_ref()
             .map(|session| session.demand_requires_recency_barrier(generation))
@@ -173,9 +170,9 @@ impl NativePlaybackRuntime {
             };
             self.session = Some(PlaybackSession::new(plan)?);
         }
-        self.session
-            .as_mut()
-            .ok_or_else(|| NativeCoreError::InvalidContract("Playback session was not initialized".to_string()))
+        self.session.as_mut().ok_or_else(|| {
+            NativeCoreError::InvalidContract("Playback session was not initialized".to_string())
+        })
     }
 
     pub fn state(&mut self) -> Result<PlaybackState, NativeCoreError> {
@@ -312,6 +309,33 @@ pub fn audio_clock_time(
         return Err(status
             .last_error
             .unwrap_or_else(|| "Native audio clock is not running".to_string()));
+    }
+    let ticks = i64::try_from(status.audio_position_ticks)
+        .map_err(|_| "Native audio clock position exceeds the supported time range".to_string())?;
+    FrameTime::new(0, ticks, DEFAULT_TIME_SCALE).map_err(|error| error.to_string())
+}
+
+/// Returns the native audio clock position ONLY when the CPAL stream is open
+/// AND actively playing (`status.running && status.playing`).
+///
+/// The CPAL output stream stays open in standby while paused (`running=true,
+/// playing=false`) to avoid OS audio device cold-start latency. Continuous
+/// native video presentation must never treat a paused standby stream as active
+/// playback, otherwise paused seeks/scrubs update `audio_position_ticks` and
+/// trick `NativeRenderSession` into presenting stale frames and re-showing the
+/// native child window over the WebView canvas.
+pub fn audio_clock_playing_time(app: &AppHandle) -> Result<FrameTime, String> {
+    let state = app
+        .try_state::<Arc<Mutex<NativeAudioClock>>>()
+        .ok_or_else(|| "Native audio clock is not initialized".to_string())?;
+    let clock = state
+        .lock()
+        .map_err(|_| "Native audio clock lock is poisoned".to_string())?;
+    let status = clock.status();
+    if !status.running || !status.playing {
+        return Err(status
+            .last_error
+            .unwrap_or_else(|| "Native audio clock is not playing".to_string()));
     }
     let ticks = i64::try_from(status.audio_position_ticks)
         .map_err(|_| "Native audio clock position exceeds the supported time range".to_string())?;

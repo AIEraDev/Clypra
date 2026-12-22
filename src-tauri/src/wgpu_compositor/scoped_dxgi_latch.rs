@@ -330,10 +330,7 @@ impl ScopedDxgiLatch {
                 let mut entry = self.classes.entry(class.clone()).or_default();
                 if entry.probe_in_flight {
                     entry.probe_in_flight = false;
-                    entry.backoff_ms = entry
-                        .backoff_ms
-                        .saturating_mul(2)
-                        .min(MAX_PROBE_BACKOFF_MS);
+                    entry.backoff_ms = entry.backoff_ms.saturating_mul(2).min(MAX_PROBE_BACKOFF_MS);
                     entry.next_probe_at_ms = Some(now_ms.saturating_add(entry.backoff_ms));
                 } else {
                     entry.backoff_ms = INITIAL_PROBE_BACKOFF_MS;
@@ -351,13 +348,9 @@ impl ScopedDxgiLatch {
                 entry.frame_failures_ms.push_back(now_ms);
                 if entry.probe_in_flight {
                     entry.probe_in_flight = false;
-                    entry.backoff_ms = entry
-                        .backoff_ms
-                        .saturating_mul(2)
-                        .min(MAX_PROBE_BACKOFF_MS);
+                    entry.backoff_ms = entry.backoff_ms.saturating_mul(2).min(MAX_PROBE_BACKOFF_MS);
                     entry.next_probe_at_ms = Some(now_ms.saturating_add(entry.backoff_ms));
-                } else if entry.frame_failures_ms.len() >= FRAME_FAILURE_THRESHOLD
-                    && !entry.latched
+                } else if entry.frame_failures_ms.len() >= FRAME_FAILURE_THRESHOLD && !entry.latched
                 {
                     entry.latched = true;
                     entry.backoff_ms = INITIAL_PROBE_BACKOFF_MS;

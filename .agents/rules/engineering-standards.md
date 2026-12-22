@@ -1,6 +1,6 @@
 # Clypra — Senior Engineering Standards & Discipline Rules
 # Loaded automatically from .agents/rules/ by all agent tools.
-# Supplements AGENTS.md, .agents/skills/senior-engineer-decision-making/SKILL.md, and .agents/skills/clypra-bug-hunter/SKILL.md.
+# Supplements AGENTS.md, .agents/skills/senior-engineer-decision-making/SKILL.md, and .agents/skills/testing-regression/references/bug-hunting.md.
 
 ## 1. Problem Framing Before Editing
 - Understand the existing code paths, call trees, and store structures before making changes.

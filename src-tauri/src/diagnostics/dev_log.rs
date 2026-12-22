@@ -118,7 +118,8 @@ pub struct DevLogUploadResult {
 
 // ── Global State ──────────────────────────────────────────────────────────────
 
-pub static CATEGORY_LEVELS: [AtomicU8; NUM_CATEGORIES] = [const { AtomicU8::new(0) }; NUM_CATEGORIES];
+pub static CATEGORY_LEVELS: [AtomicU8; NUM_CATEGORIES] =
+    [const { AtomicU8::new(0) }; NUM_CATEGORIES];
 
 static APP_DATA_DIR: OnceCell<PathBuf> = OnceCell::new();
 static RUNTIME: OnceCell<DevLogRuntime> = OnceCell::new();
@@ -198,7 +199,9 @@ pub fn parse_level_spec(spec: &str) -> Vec<(DevLogCategory, DevLogLevel)> {
             ) {
                 out.push((cat, lvl));
             } else {
-                eprintln!("[dev_log] warning: unknown category or level in CLYPRA_DEVLOG token: {token}");
+                eprintln!(
+                    "[dev_log] warning: unknown category or level in CLYPRA_DEVLOG token: {token}"
+                );
             }
         } else if let Some(cat) = DevLogCategory::from_name(token) {
             out.push((cat, cat.default_level()));
@@ -229,9 +232,7 @@ fn apply_config_file(app_data_dir: &Path) {
         }
     } else if let Some(obj) = json.get("levels").and_then(|v| v.as_object()) {
         for (k, v) in obj {
-            if let (Some(cat), Some(lvl_name)) =
-                (DevLogCategory::from_name(k), v.as_str())
-            {
+            if let (Some(cat), Some(lvl_name)) = (DevLogCategory::from_name(k), v.as_str()) {
                 if let Some(lvl) = DevLogLevel::from_name(lvl_name) {
                     CATEGORY_LEVELS[cat as usize].store(lvl as u8, Ordering::Relaxed);
                 }
@@ -568,7 +569,10 @@ fn format_item_json(item: &QueueItem, buf: &mut String) {
     let seq = RS_SEQ.fetch_add(1, Ordering::Relaxed);
     match item {
         QueueItem::Static(rec) => {
-            let cat_name = CATEGORY_NAMES.get(rec.cat as usize).copied().unwrap_or("general");
+            let cat_name = CATEGORY_NAMES
+                .get(rec.cat as usize)
+                .copied()
+                .unwrap_or("general");
             let lvl_name = DevLogLevel::from_u8(rec.lvl).as_str();
             let _ = write!(
                 buf,
@@ -621,7 +625,10 @@ fn format_item_json(item: &QueueItem, buf: &mut String) {
             );
         }
         QueueItem::Json(rec) => {
-            let cat_name = CATEGORY_NAMES.get(rec.cat as usize).copied().unwrap_or("general");
+            let cat_name = CATEGORY_NAMES
+                .get(rec.cat as usize)
+                .copied()
+                .unwrap_or("general");
             let line = serde_json::json!({
                 "t": rec.t,
                 "src": "rs",
@@ -636,7 +643,10 @@ fn format_item_json(item: &QueueItem, buf: &mut String) {
             let _ = writeln!(buf, "{line}");
         }
         QueueItem::Dynamic(rec) => {
-            let cat_name = CATEGORY_NAMES.get(rec.cat as usize).copied().unwrap_or("general");
+            let cat_name = CATEGORY_NAMES
+                .get(rec.cat as usize)
+                .copied()
+                .unwrap_or("general");
             let lvl_name = DevLogLevel::from_u8(rec.lvl).as_str();
             let _ = writeln!(
                 buf,
@@ -989,18 +999,16 @@ fn r2_signature(
     secret_key: &str,
 ) -> (String, String, String) {
     let (date_stamp, amz_timestamp) = r2_timestamp();
-    let canonical_headers = format!(
-        "host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_timestamp}\n"
-    );
+    let canonical_headers =
+        format!("host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_timestamp}\n");
     let signed_headers = "host;x-amz-content-sha256;x-amz-date";
     let canonical_request = format!(
         "{method}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
     );
     let canonical_request_hash = sha256_bytes(canonical_request.as_bytes());
     let credential_scope = format!("{date_stamp}/auto/s3/aws4_request");
-    let string_to_sign = format!(
-        "AWS4-HMAC-SHA256\n{amz_timestamp}\n{credential_scope}\n{canonical_request_hash}"
-    );
+    let string_to_sign =
+        format!("AWS4-HMAC-SHA256\n{amz_timestamp}\n{credential_scope}\n{canonical_request_hash}");
     let date_key = hmac_sha256(format!("AWS4{secret_key}").as_bytes(), &date_stamp);
     let region_key = hmac_sha256(&date_key, "auto");
     let service_key = hmac_sha256(&region_key, "s3");
@@ -1242,13 +1250,27 @@ pub async fn devlog_upload_latest_session() -> Result<DevLogUploadResult, String
         )
         .await?;
 
-        let verified_archive =
-            download_r2_object(&client, &archive_url, &host, &archive_uri, &access_key, &secret_key)
-                .await?;
-        let verified_meta =
-            download_r2_object(&client, &meta_url, &host, &meta_uri, &access_key, &secret_key)
-                .await?;
-        if verified_archive.len() != archive_bytes.len() || sha256_bytes(&verified_archive) != archive_sha256 {
+        let verified_archive = download_r2_object(
+            &client,
+            &archive_url,
+            &host,
+            &archive_uri,
+            &access_key,
+            &secret_key,
+        )
+        .await?;
+        let verified_meta = download_r2_object(
+            &client,
+            &meta_url,
+            &host,
+            &meta_uri,
+            &access_key,
+            &secret_key,
+        )
+        .await?;
+        if verified_archive.len() != archive_bytes.len()
+            || sha256_bytes(&verified_archive) != archive_sha256
+        {
             return Err("Cloudflare R2 archive verification failed".to_string());
         }
         if verified_meta != meta_bytes {
@@ -1429,40 +1451,117 @@ macro_rules! dlog_dyn {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __dlog_field_names {
-    () => { ["", "", "", ""] };
-    ($k0:ident) => { [stringify!($k0), "", "", ""] };
-    ($k0:ident, $k1:ident) => { [stringify!($k0), stringify!($k1), "", ""] };
-    ($k0:ident, $k1:ident, $k2:ident) => { [stringify!($k0), stringify!($k1), stringify!($k2), ""] };
-    ($k0:ident, $k1:ident, $k2:ident, $k3:ident) => { [stringify!($k0), stringify!($k1), stringify!($k2), stringify!($k3)] };
+    () => {
+        ["", "", "", ""]
+    };
+    ($k0:ident) => {
+        [stringify!($k0), "", "", ""]
+    };
+    ($k0:ident, $k1:ident) => {
+        [stringify!($k0), stringify!($k1), "", ""]
+    };
+    ($k0:ident, $k1:ident, $k2:ident) => {
+        [stringify!($k0), stringify!($k1), stringify!($k2), ""]
+    };
+    ($k0:ident, $k1:ident, $k2:ident, $k3:ident) => {
+        [
+            stringify!($k0),
+            stringify!($k1),
+            stringify!($k2),
+            stringify!($k3),
+        ]
+    };
 }
 
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __dlog_field_vals {
-    () => { (0u8, [$crate::diagnostics::dev_log::Val::None; 4]) };
+    () => {
+        (0u8, [$crate::diagnostics::dev_log::Val::None; 4])
+    };
     ($v0:expr) => {
-        (1u8, [$v0.into(), $crate::diagnostics::dev_log::Val::None, $crate::diagnostics::dev_log::Val::None, $crate::diagnostics::dev_log::Val::None])
+        (
+            1u8,
+            [
+                $v0.into(),
+                $crate::diagnostics::dev_log::Val::None,
+                $crate::diagnostics::dev_log::Val::None,
+                $crate::diagnostics::dev_log::Val::None,
+            ],
+        )
     };
     ($v0:expr, $v1:expr) => {
-        (2u8, [$v0.into(), $v1.into(), $crate::diagnostics::dev_log::Val::None, $crate::diagnostics::dev_log::Val::None])
+        (
+            2u8,
+            [
+                $v0.into(),
+                $v1.into(),
+                $crate::diagnostics::dev_log::Val::None,
+                $crate::diagnostics::dev_log::Val::None,
+            ],
+        )
     };
     ($v0:expr, $v1:expr, $v2:expr) => {
-        (3u8, [$v0.into(), $v1.into(), $v2.into(), $crate::diagnostics::dev_log::Val::None])
+        (
+            3u8,
+            [
+                $v0.into(),
+                $v1.into(),
+                $v2.into(),
+                $crate::diagnostics::dev_log::Val::None,
+            ],
+        )
     };
     ($v0:expr, $v1:expr, $v2:expr, $v3:expr) => {
         (4u8, [$v0.into(), $v1.into(), $v2.into(), $v3.into()])
     };
 }
 
-impl From<i64> for Val { fn from(v: i64) -> Self { Val::I(v) } }
-impl From<i32> for Val { fn from(v: i32) -> Self { Val::I(v as i64) } }
-impl From<u64> for Val { fn from(v: u64) -> Self { Val::U(v) } }
-impl From<u32> for Val { fn from(v: u32) -> Self { Val::U(v as u64) } }
-impl From<usize> for Val { fn from(v: usize) -> Self { Val::U(v as u64) } }
-impl From<f64> for Val { fn from(v: f64) -> Self { Val::F(v) } }
-impl From<f32> for Val { fn from(v: f32) -> Self { Val::F(v as f64) } }
-impl From<bool> for Val { fn from(v: bool) -> Self { Val::B(v) } }
-impl From<&'static str> for Val { fn from(v: &'static str) -> Self { Val::S(v) } }
+impl From<i64> for Val {
+    fn from(v: i64) -> Self {
+        Val::I(v)
+    }
+}
+impl From<i32> for Val {
+    fn from(v: i32) -> Self {
+        Val::I(v as i64)
+    }
+}
+impl From<u64> for Val {
+    fn from(v: u64) -> Self {
+        Val::U(v)
+    }
+}
+impl From<u32> for Val {
+    fn from(v: u32) -> Self {
+        Val::U(v as u64)
+    }
+}
+impl From<usize> for Val {
+    fn from(v: usize) -> Self {
+        Val::U(v as u64)
+    }
+}
+impl From<f64> for Val {
+    fn from(v: f64) -> Self {
+        Val::F(v)
+    }
+}
+impl From<f32> for Val {
+    fn from(v: f32) -> Self {
+        Val::F(v as f64)
+    }
+}
+impl From<bool> for Val {
+    fn from(v: bool) -> Self {
+        Val::B(v)
+    }
+}
+impl From<&'static str> for Val {
+    fn from(v: &'static str) -> Self {
+        Val::S(v)
+    }
+}
 
 // ── Unit Tests ────────────────────────────────────────────────────────────────
 
@@ -1552,7 +1651,11 @@ mod tests {
             .unwrap();
 
         let tmp = std::env::temp_dir().join(format!("clypra_prio_{}", now_ns()));
-        let file = OpenOptions::new().create(true).write(true).open(&tmp).unwrap();
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(&tmp)
+            .unwrap();
         let mut bw = BufWriter::new(file);
         let mut buf = String::new();
         let (written, _) = drain_into_writer(&priority_rx, &normal_rx, &mut bw, &mut buf);
@@ -1563,7 +1666,10 @@ mod tests {
         let _ = fs::remove_file(&tmp);
         let p_pos = contents.find("priority-msg").unwrap();
         let n_pos = contents.find("normal-msg").unwrap();
-        assert!(p_pos < n_pos, "priority event must drain before normal event");
+        assert!(
+            p_pos < n_pos,
+            "priority event must drain before normal event"
+        );
     }
 
     #[test]
@@ -1581,8 +1687,14 @@ mod tests {
         fs::write(dev_logs.join("latest"), "session-1").unwrap();
         enforce_retention(&dev_logs, "session-13");
 
-        assert!(dev_logs.join("session-13").exists(), "active session preserved");
-        assert!(dev_logs.join("session-1").exists(), "latest pointer session preserved");
+        assert!(
+            dev_logs.join("session-13").exists(),
+            "active session preserved"
+        );
+        assert!(
+            dev_logs.join("session-1").exists(),
+            "latest pointer session preserved"
+        );
         let remaining = fs::read_dir(&dev_logs)
             .unwrap()
             .filter_map(|e| e.ok())
@@ -1600,8 +1712,18 @@ mod tests {
             .store(DevLogLevel::Info as u8, Ordering::Relaxed);
 
         // Push normal + priority events and immediately trigger panic flush
-        dlog!(DevLogCategory::Preview, DevLogLevel::Info, "queued-before-panic", frame = 7u64);
-        dlog!(DevLogCategory::Preview, DevLogLevel::Error, "priority-before-panic", code = 99i64);
+        dlog!(
+            DevLogCategory::Preview,
+            DevLogLevel::Info,
+            "queued-before-panic",
+            frame = 7u64
+        );
+        dlog!(
+            DevLogCategory::Preview,
+            DevLogLevel::Error,
+            "priority-before-panic",
+            code = 99i64
+        );
         flush_on_panic("simulated panic");
 
         let rt = RUNTIME.get().unwrap();
@@ -1702,7 +1824,11 @@ mod tests {
             .store(DevLogLevel::Info as u8, Ordering::Relaxed);
 
         let held_guard = rt.writer.lock().unwrap_or_else(|e| e.into_inner());
-        dlog!(DevLogCategory::Preview, DevLogLevel::Info, "while-lock-held");
+        dlog!(
+            DevLogCategory::Preview,
+            DevLogLevel::Info,
+            "while-lock-held"
+        );
         let t0 = Instant::now();
         flush_on_panic("lock-held-panic");
         let elapsed = t0.elapsed();
@@ -1724,7 +1850,11 @@ mod tests {
             .open(&current)
             .unwrap();
         let mut bw = BufWriter::new(f);
-        writeln!(bw, "{{\"msg\":\"0123456789abcdef0123456789abcdef0123456789abcdef\"}}").unwrap();
+        writeln!(
+            bw,
+            "{{\"msg\":\"0123456789abcdef0123456789abcdef0123456789abcdef\"}}"
+        )
+        .unwrap();
         bw.flush().unwrap();
 
         let mut idx = 0u32;
@@ -1803,7 +1933,12 @@ mod tests {
             .store(DevLogLevel::Info as u8, Ordering::Relaxed);
 
         {
-            let _s = dspan!(DevLogCategory::Preview, DevLogLevel::Info, 4242, "test.span");
+            let _s = dspan!(
+                DevLogCategory::Preview,
+                DevLogLevel::Info,
+                4242,
+                "test.span"
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
         flush_on_exit();

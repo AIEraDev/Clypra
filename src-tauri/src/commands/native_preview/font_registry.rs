@@ -1,5 +1,5 @@
-use std::path::Path;
 use crate::diagnostics;
+use std::path::Path;
 
 /// Register an editor font before a frame request references it. The native
 /// renderer never substitutes a different family for an unregistered font.
@@ -79,4 +79,3 @@ pub fn clear_native_font_warnings() -> Result<(), String> {
     clypra_native_core::font_registry::global_font_registry().clear_missing_font_warnings();
     Ok(())
 }
-

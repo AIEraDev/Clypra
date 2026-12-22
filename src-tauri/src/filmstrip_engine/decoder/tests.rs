@@ -785,10 +785,20 @@ mod still_image_tests {
             shared1.pixel_buffer, shared2.pixel_buffer,
             "Repeated paused queries at same timestamp must retain/duplicate the cached CVPixelBuffer instead of re-decoding"
         );
-        assert_eq!(decoder.last_demux_us(), 0, "Cache hit must perform zero demux/seek");
+        assert_eq!(
+            decoder.last_demux_us(),
+            0,
+            "Cache hit must perform zero demux/seek"
+        );
         let activity = decoder.last_decode_activity();
-        assert_eq!(activity.0, 0, "Seek count must be 0 on same-frame Metal cache hit");
-        assert_eq!(activity.2, 0, "Decoded frame count must be 0 on same-frame Metal cache hit");
+        assert_eq!(
+            activity.0, 0,
+            "Seek count must be 0 on same-frame Metal cache hit"
+        );
+        assert_eq!(
+            activity.2, 0,
+            "Decoded frame count must be 0 on same-frame Metal cache hit"
+        );
         assert_eq!(activity.6, super::ServedFrom::ReadyCache);
     }
 
@@ -1155,13 +1165,17 @@ mod still_image_tests {
         use std::time::Instant;
 
         fn fixture_path() -> PathBuf {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/test-effect-fixture.mov")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../tests/fixtures/test-effect-fixture.mov")
         }
 
         #[test]
         fn test_1_yuva444p12le_fixture_decodes_successfully() {
             let fixture = fixture_path();
-            assert!(fixture.exists(), "test-effect-fixture.mov fixture must exist");
+            assert!(
+                fixture.exists(),
+                "test-effect-fixture.mov fixture must exist"
+            );
 
             let mut decoder = VideoDecoder::open(fixture.to_str().unwrap())
                 .expect("Failed to open test-effect-fixture.mov");
@@ -1170,7 +1184,9 @@ mod still_image_tests {
             assert_eq!(decoder.height, 360);
             assert!(decoder.duration >= 1.9 && decoder.duration <= 2.1);
 
-            let frame = decoder.decode_video_frame(0.0).expect("Decode frame 0 failed");
+            let frame = decoder
+                .decode_video_frame(0.0)
+                .expect("Decode frame 0 failed");
             assert_eq!(frame.width, 640);
             assert_eq!(frame.height, 360);
             assert_eq!(frame.pixel_format, PixelFormat::Rgba8);
@@ -1191,12 +1207,20 @@ mod still_image_tests {
             assert_eq!(frame.alpha_mode, AlphaMode::Straight);
 
             // Unit test dynamic format inspection on diverse FFmpeg pixel formats
-            assert!(ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::YUVA444P12LE));
-            assert!(ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::YUVA444P10LE));
-            assert!(ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::YUVA420P));
+            assert!(ffmpeg_pixel_format_has_alpha(
+                ffmpeg::format::Pixel::YUVA444P12LE
+            ));
+            assert!(ffmpeg_pixel_format_has_alpha(
+                ffmpeg::format::Pixel::YUVA444P10LE
+            ));
+            assert!(ffmpeg_pixel_format_has_alpha(
+                ffmpeg::format::Pixel::YUVA420P
+            ));
             assert!(ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::RGBA));
             assert!(ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::BGRA));
-            assert!(!ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::YUV420P));
+            assert!(!ffmpeg_pixel_format_has_alpha(
+                ffmpeg::format::Pixel::YUV420P
+            ));
             assert!(!ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::NV12));
             assert!(!ffmpeg_pixel_format_has_alpha(ffmpeg::format::Pixel::RGB24));
         }
@@ -1239,8 +1263,7 @@ mod still_image_tests {
                 // 1. Transparent: [255, 100, 50, 0] -> [0, 0, 0, 0]
                 255, 100, 50, 0,
                 // 2. Fully opaque: [254, 12, 34, 255] -> [254, 12, 34, 255]
-                254, 12, 34, 255,
-                // 3. 50% semi: [0, 0, 254, 128] -> [0, 0, 127, 128]
+                254, 12, 34, 255, // 3. 50% semi: [0, 0, 254, 128] -> [0, 0, 127, 128]
                 0, 0, 254, 128,
                 // 4. Gradient sample: [0, 255, 0, 64] -> (255 * 64 + 127)/255 = 64 -> [0, 64, 0, 64]
                 0, 255, 0, 64,
@@ -1250,8 +1273,16 @@ mod still_image_tests {
 
             assert_eq!(&buffer[0..4], &[0, 0, 0, 0], "Transparent pixel zeroed");
             assert_eq!(&buffer[4..8], &[254, 12, 34, 255], "Opaque unchanged");
-            assert_eq!(&buffer[8..12], &[0, 0, 127, 128], "Semi correctly premultiplied");
-            assert_eq!(&buffer[12..16], &[0, 64, 0, 64], "Gradient correctly premultiplied");
+            assert_eq!(
+                &buffer[8..12],
+                &[0, 0, 127, 128],
+                "Semi correctly premultiplied"
+            );
+            assert_eq!(
+                &buffer[12..16],
+                &[0, 64, 0, 64],
+                "Gradient correctly premultiplied"
+            );
 
             // Test frame methods and idempotence (no double-premultiplication)
             let fixture = fixture_path();
@@ -1269,7 +1300,10 @@ mod still_image_tests {
             // Second call MUST be a no-op!
             frame.to_premultiplied();
             let second_call_semi = frame.get_pixel(160, 270);
-            assert_eq!(premult_semi, second_call_semi, "to_premultiplied must be idempotent");
+            assert_eq!(
+                premult_semi, second_call_semi,
+                "to_premultiplied must be idempotent"
+            );
         }
 
         #[test]
@@ -1295,8 +1329,14 @@ mod still_image_tests {
             // 3. Bottom-left: semi blue (alpha ~ 128, B >= 250 in straight alpha)
             let bl = frame.get_pixel(10, 350);
             let bl_center = frame.get_pixel(160, 270);
-            assert!((bl[3] as i32 - 128).abs() <= 2, "Bottom-left alpha must be ~128");
-            assert!(bl[2] >= 250, "Bottom-left blue in straight alpha must be >= 250");
+            assert!(
+                (bl[3] as i32 - 128).abs() <= 2,
+                "Bottom-left alpha must be ~128"
+            );
+            assert!(
+                bl[2] >= 250,
+                "Bottom-left blue in straight alpha must be >= 250"
+            );
             assert!((bl_center[3] as i32 - 128).abs() <= 2);
             assert!(bl_center[2] >= 250);
 
@@ -1315,7 +1355,8 @@ mod still_image_tests {
             let seek_frames = [30, 0, 59, 15, 45];
             for &f in &seek_frames {
                 let ts = (f as f64) / 30.0;
-                let frame = decoder.decode_video_frame(ts)
+                let frame = decoder
+                    .decode_video_frame(ts)
                     .unwrap_or_else(|e| panic!("Failed to seek and decode frame {}: {}", f, e));
                 assert_eq!(frame.width, 640);
                 assert_eq!(frame.height, 360);
@@ -1337,7 +1378,12 @@ mod still_image_tests {
                 let frame = decoder.decode_video_frame(ts).unwrap();
                 assert_eq!(frame.time_base, (tb_num, tb_den));
                 if let Some(prev) = prev_pts {
-                    assert!(frame.pts >= prev, "PTS must increase monotonically: {} vs {}", frame.pts, prev);
+                    assert!(
+                        frame.pts >= prev,
+                        "PTS must increase monotonically: {} vs {}",
+                        frame.pts,
+                        prev
+                    );
                 }
                 prev_pts = Some(frame.pts);
             }
@@ -1349,11 +1395,18 @@ mod still_image_tests {
             let mut decoder = VideoDecoder::open(fixture.to_str().unwrap()).unwrap();
 
             // Legacy decode_frame returns raw bytes matching DecodedVideoFrame.data
-            let legacy_bytes = decoder.decode_frame(0.0, 640, 360).expect("Legacy decode_frame");
-            let canonical_frame = decoder.decode_video_frame_scaled(0.0, 640, 360).expect("Canonical decode_video_frame");
+            let legacy_bytes = decoder
+                .decode_frame(0.0, 640, 360)
+                .expect("Legacy decode_frame");
+            let canonical_frame = decoder
+                .decode_video_frame_scaled(0.0, 640, 360)
+                .expect("Canonical decode_video_frame");
 
             assert_eq!(legacy_bytes.len(), canonical_frame.data.len());
-            assert_eq!(legacy_bytes, canonical_frame.data, "Legacy decode_frame must match canonical data");
+            assert_eq!(
+                legacy_bytes, canonical_frame.data,
+                "Legacy decode_frame must match canonical data"
+            );
         }
 
         #[test]
@@ -1402,9 +1455,18 @@ mod still_image_tests {
             println!("\n=== Step 2 Benchmark Measurements ===");
             println!("  Frames evaluated (640x360): {}", n_frames);
             println!("  Total elapsed (640x360): {:.2} ms", total_ms);
-            println!("  Average frame decode + scale latency (640x360): {:.2} ms/frame", avg_ms_per_frame);
-            println!("  Alpha premultiplication latency (640x360): {:.4} ms/frame", premul_ms_per_frame);
-            println!("  Real-time throughput (640x360): {:.1}x real-time (budget: {:.2} ms/frame)", realtime_multiplier, frame_budget_30fps);
+            println!(
+                "  Average frame decode + scale latency (640x360): {:.2} ms/frame",
+                avg_ms_per_frame
+            );
+            println!(
+                "  Alpha premultiplication latency (640x360): {:.4} ms/frame",
+                premul_ms_per_frame
+            );
+            println!(
+                "  Real-time throughput (640x360): {:.1}x real-time (budget: {:.2} ms/frame)",
+                realtime_multiplier, frame_budget_30fps
+            );
 
             // Also benchmark 1920x1080 scaled decode
             let start_1080p = Instant::now();
@@ -1417,7 +1479,10 @@ mod still_image_tests {
             let total_1080p_ms = start_1080p.elapsed().as_secs_f64() * 1000.0;
             let avg_1080p_ms = total_1080p_ms / (n_1080p as f64);
             let realtime_1080p = frame_budget_30fps / avg_1080p_ms;
-            println!("  1080p scaled decode + premul: {:.2} ms/frame ({:.1}x real-time)", avg_1080p_ms, realtime_1080p);
+            println!(
+                "  1080p scaled decode + premul: {:.2} ms/frame ({:.1}x real-time)",
+                avg_1080p_ms, realtime_1080p
+            );
 
             #[cfg(debug_assertions)]
             let max_latency_ms = 33.333; // In unoptimized debug build, must meet real-time frame budget

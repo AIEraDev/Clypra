@@ -73,8 +73,16 @@ mod tests {
         // tick again with ticks=0
         let state2 = runtime.tick(clock(0)).unwrap();
         // Both ticks should give frame 0 — confirming zero-tick freezes playback
-        assert_eq!(state1.presented_frame, Some(0), "frame advanced unexpectedly on zero-tick");
-        assert_eq!(state2.presented_frame, Some(0), "frame advanced unexpectedly on zero-tick");
+        assert_eq!(
+            state1.presented_frame,
+            Some(0),
+            "frame advanced unexpectedly on zero-tick"
+        );
+        assert_eq!(
+            state2.presented_frame,
+            Some(0),
+            "frame advanced unexpectedly on zero-tick"
+        );
     }
 
     /// CLY-BUG-003 regression test:
@@ -303,6 +311,7 @@ mod tests {
             pending: Mutex::new(LatestPlaybackDemand::default()),
             notify: tokio::sync::Notify::new(),
             running: AtomicBool::new(false),
+            continuous_playback_active: AtomicBool::new(false),
             generation: AtomicU64::new(1),
             last_interactive_preempt_epoch: AtomicU64::new(u64::MAX),
             worker: Mutex::new(None),
@@ -320,12 +329,34 @@ mod tests {
     }
 
     #[test]
+    fn pause_disables_continuous_playback_polling_while_keeping_worker_alive() {
+        let session = test_session(test_snapshot());
+        session
+            .running
+            .store(true, std::sync::atomic::Ordering::Release);
+        session
+            .continuous_playback_active
+            .store(true, std::sync::atomic::Ordering::Release);
+        session.pause_continuous_playback();
+        assert!(
+            session.running.load(std::sync::atomic::Ordering::Acquire),
+            "render worker must stay alive for explicit P0 paused demands"
+        );
+        assert!(
+            !session
+                .continuous_playback_active
+                .load(std::sync::atomic::Ordering::Acquire),
+            "pause must disable continuous playback polling so paused audio seeks never re-show the native surface"
+        );
+    }
+
+    #[test]
     fn pause_keeps_render_worker_available_for_explicit_frame_demand() {
         let session = test_session(test_snapshot());
         session
             .running
             .store(true, std::sync::atomic::Ordering::Release);
-        
+
         // Use the public submit method to allocate internal ID
         let d = demand("obsolete-playback", 10);
         session.submit(d).expect("submit should succeed");
@@ -647,6 +678,7 @@ mod tests {
                     strength: 1.0,
                     radius: 4.0,
                     time: 3.33,
+                    stroke_opacity: 0.0,
                 }),
             },
         ];
@@ -697,6 +729,7 @@ mod tests {
                     strength: 1.0,
                     radius: 4.0,
                     time: 3.36,
+                    stroke_opacity: 0.0,
                 }),
             },
         ];

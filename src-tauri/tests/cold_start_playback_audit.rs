@@ -81,7 +81,10 @@ fn test_m1_cold_start_playback_stream_and_non_silent_callbacks() {
     println!("Callbacks: {}", playing_status.callback_count);
     println!("Rendered Frames: {}", playing_status.rendered_frames);
     println!("Non-Silent Frames: {}", playing_status.non_silent_frames);
-    println!("Audio Position Ticks: {}", playing_status.audio_position_ticks);
+    println!(
+        "Audio Position Ticks: {}",
+        playing_status.audio_position_ticks
+    );
 
     // Hardware verification assertions:
     assert!(

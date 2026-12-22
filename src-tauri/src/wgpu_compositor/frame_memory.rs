@@ -150,7 +150,11 @@ mod tests {
     fn transfer_ops_is_exactly_two_slots() {
         // Compile-time size invariant documented here as a runtime assertion.
         let mem = FrameMemoryTelemetry::cpu_upload();
-        assert_eq!(mem.transfer_ops.len(), 2, "transfer_ops must have exactly 2 slots");
+        assert_eq!(
+            mem.transfer_ops.len(),
+            2,
+            "transfer_ops must have exactly 2 slots"
+        );
     }
 
     #[test]

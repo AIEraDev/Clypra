@@ -156,6 +156,17 @@ describe("clymatteClient and Store", () => {
     expect(useClymatteStore.getState().bakedClips["clip-1"]).toBe(true);
   });
 
+  it("clears the active bake when a terminal error is received", () => {
+    const store = useClymatteStore.getState();
+    store.startBake("clip-1", "source.mp4");
+    expect(useClymatteStore.getState().bakingClips["clip-1"]).toBeDefined();
+
+    store.setBakeError("clip-1");
+
+    expect(useClymatteStore.getState().bakingClips["clip-1"]).toBeUndefined();
+    expect(useClymatteStore.getState().bakedClips["clip-1"]).toBeUndefined();
+  });
+
   it("keeps clip.bakeSubjectMask removed from clipCommands", () => {
     const cmd = clipCommands.find((c) => c.id === "clip.bakeSubjectMask");
     expect(cmd).toBeUndefined();

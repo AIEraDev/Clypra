@@ -53,6 +53,13 @@ pub async fn probe_native_surface(
     let result = receiver
         .await
         .map_err(|_| "Native surface probe was cancelled".to_string())?;
+    if result.is_ok() {
+        if let Some(lifecycle) =
+            app.try_state::<Arc<crate::commands::native_preview::NativePreviewLifecycle>>()
+        {
+            lifecycle.rearm();
+        }
+    }
     if let Err(error) = &result {
         diagnostics::error("native-surface", "probe-failed", error.clone());
     }
@@ -101,9 +108,7 @@ pub async fn resize_native_surface(
 /// Reset the retained preview surface without dropping wgpu resources from a
 /// Tokio worker. Resources are detached under the runtime mutex, then both the
 /// Surface and its native window are destroyed on the Tauri UI thread.
-pub(crate) async fn reset_native_surface_on_ui_thread(
-    app: tauri::AppHandle,
-) -> Result<(), String> {
+pub(crate) async fn reset_native_surface_on_ui_thread(app: tauri::AppHandle) -> Result<(), String> {
     let runtime = app
         .try_state::<Arc<Mutex<NativeSurfaceRuntime>>>()
         .ok_or_else(|| "Native surface runtime is not initialized".to_string())?

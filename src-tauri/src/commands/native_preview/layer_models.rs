@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
 use crate::native_core::{
     BodyEffectSnapshot, ColorGradeSnapshot, FrameRequest, FrameTime, QualityTier,
     TextLayerSnapshot, Transform2D, TransitionSnapshot,
 };
 use crate::wgpu_compositor::BlendMode;
+use serde::{Deserialize, Serialize};
 
 pub fn default_clear_color() -> [f32; 4] {
     [0.0, 0.0, 0.0, 1.0]
@@ -12,7 +12,6 @@ pub fn default_clear_color() -> [f32; 4] {
 pub fn default_opacity() -> f32 {
     1.0
 }
-
 
 pub fn default_blend_mode() -> String {
     "normal".to_string()
@@ -62,7 +61,6 @@ pub struct NativeProjectVideoLayer {
     #[serde(default)]
     pub body_effect: Option<BodyEffectSnapshot>,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,7 +162,10 @@ impl NativeProjectEffectLayer {
     }
 
     pub fn effective_rotation(&self) -> f32 {
-        self.transform.as_ref().map(|t| t.rotation).unwrap_or(self.rotation)
+        self.transform
+            .as_ref()
+            .map(|t| t.rotation)
+            .unwrap_or(self.rotation)
     }
 }
 
@@ -266,9 +267,7 @@ pub(crate) fn validate_transition(
     _raster_count: usize,
 ) -> Result<(), String> {
     if layer_ids.len() < 2 {
-        return Err(
-            "Native transitions currently require at least two video layers".to_string(),
-        );
+        return Err("Native transitions currently require at least two video layers".to_string());
     }
     if transition.outgoing_layer.trim().is_empty()
         || transition.incoming_layer.trim().is_empty()
@@ -364,7 +363,9 @@ pub fn validate_project_request(request: &NativeProjectFrameRequest) -> Result<(
     Ok(())
 }
 
-pub fn validate_video_project_request(request: &NativeVideoProjectFrameRequest) -> Result<(), String> {
+pub fn validate_video_project_request(
+    request: &NativeVideoProjectFrameRequest,
+) -> Result<(), String> {
     if request.canvas_width == 0 || request.canvas_height == 0 {
         return Err("Project canvas dimensions must be non-zero".to_string());
     }
@@ -406,6 +407,10 @@ pub fn validate_video_project_request(request: &NativeVideoProjectFrameRequest) 
                         | "body_particles"
                         | "body_cutout"
                         | "subject_cutout"
+                        | "body_cutout_stroke_straight"
+                        | "body_cutout_stroke_solid"
+                        | "body_cutout_stroke_offset"
+                        | "body_cutout_stroke_dotted"
                 )
                 || !effect.color_r.is_finite()
                 || !effect.color_g.is_finite()

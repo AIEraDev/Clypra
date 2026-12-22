@@ -550,33 +550,41 @@ fn test_cly_perf_004_regression_scrub_mode_engages_lookahead_reduction() {
 
     // Bug: evaluate_window was always called with PlaybackMode::Play, even during scrub.
     // Verify: with PlaybackMode::Play and no bottleneck, no scrub policies are applied.
-    let play_decision = controller.evaluate_window(
-        PlaybackMode::Play,
-        MediaTime(5_000_000),
-        &proxy_mgr,
-        None,
-    );
+    let play_decision =
+        controller.evaluate_window(PlaybackMode::Play, MediaTime(5_000_000), &proxy_mgr, None);
     // At start with no frame samples, healthy decision with full quality
-    assert_ne!(play_decision.reason, QoSReason::ScrubLatencyOptimization,
-        "Play mode must NOT trigger ScrubLatencyOptimization");
-    assert_eq!(play_decision.lookahead_reduction, 0.0,
-        "Play mode must have 0% lookahead reduction when healthy");
+    assert_ne!(
+        play_decision.reason,
+        QoSReason::ScrubLatencyOptimization,
+        "Play mode must NOT trigger ScrubLatencyOptimization"
+    );
+    assert_eq!(
+        play_decision.lookahead_reduction, 0.0,
+        "Play mode must have 0% lookahead reduction when healthy"
+    );
 
     // Fix: evaluate_window called with PlaybackMode::Scrub applies scrub policies immediately
-    let scrub_decision = controller.evaluate_window(
-        PlaybackMode::Scrub,
-        MediaTime(5_000_000),
-        &proxy_mgr,
-        None,
+    let scrub_decision =
+        controller.evaluate_window(PlaybackMode::Scrub, MediaTime(5_000_000), &proxy_mgr, None);
+    assert_eq!(
+        scrub_decision.reason,
+        QoSReason::ScrubLatencyOptimization,
+        "Scrub mode MUST engage ScrubLatencyOptimization reason"
     );
-    assert_eq!(scrub_decision.reason, QoSReason::ScrubLatencyOptimization,
-        "Scrub mode MUST engage ScrubLatencyOptimization reason");
-    assert_eq!(scrub_decision.lookahead_reduction, 0.5,
-        "Scrub mode MUST apply 50% lookahead reduction to prevent planner queue exhaustion");
-    assert_eq!(scrub_decision.render_quality, RenderQuality::Half,
-        "Scrub mode MUST downgrade to Half render quality for low-latency response");
-    assert_eq!(scrub_decision.effects_policy, EffectsPolicy::Reduced,
-        "Scrub mode MUST reduce effects policy");
+    assert_eq!(
+        scrub_decision.lookahead_reduction, 0.5,
+        "Scrub mode MUST apply 50% lookahead reduction to prevent planner queue exhaustion"
+    );
+    assert_eq!(
+        scrub_decision.render_quality,
+        RenderQuality::Half,
+        "Scrub mode MUST downgrade to Half render quality for low-latency response"
+    );
+    assert_eq!(
+        scrub_decision.effects_policy,
+        EffectsPolicy::Reduced,
+        "Scrub mode MUST reduce effects policy"
+    );
 }
 
 #[test]
@@ -608,20 +616,24 @@ fn test_cly_perf_004_regression_play_mode_does_not_apply_scrub_policies() {
         });
     }
 
-    let decision = controller.evaluate_window(
-        PlaybackMode::Play,
-        MediaTime(1_000_000),
-        &proxy_mgr,
-        None,
-    );
+    let decision =
+        controller.evaluate_window(PlaybackMode::Play, MediaTime(1_000_000), &proxy_mgr, None);
 
     // In healthy Play mode, quality must remain Full
-    assert_ne!(decision.reason, QoSReason::ScrubLatencyOptimization,
-        "Healthy Play mode must NOT trigger ScrubLatencyOptimization");
-    assert_eq!(decision.render_quality, RenderQuality::Full,
-        "Healthy Play mode must maintain Full render quality");
-    assert_eq!(decision.lookahead_reduction, 0.0,
-        "Healthy Play mode must have 0% lookahead reduction");
+    assert_ne!(
+        decision.reason,
+        QoSReason::ScrubLatencyOptimization,
+        "Healthy Play mode must NOT trigger ScrubLatencyOptimization"
+    );
+    assert_eq!(
+        decision.render_quality,
+        RenderQuality::Full,
+        "Healthy Play mode must maintain Full render quality"
+    );
+    assert_eq!(
+        decision.lookahead_reduction, 0.0,
+        "Healthy Play mode must have 0% lookahead reduction"
+    );
 }
 
 // ─── I10: Readback Bottleneck Triggers Render Quality Downgrade ───────────────

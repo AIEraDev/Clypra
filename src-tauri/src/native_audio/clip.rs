@@ -1,10 +1,10 @@
-use std::path::Path;
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
-use crate::audio::decoder::decode_audio_clip;
-use crate::audio::mixer::{AudioClipConfig, DecodedAudioClip};
 use super::streamer::WindowedAudioStream;
 use super::types::NativeAudioClipStatus;
+use crate::audio::decoder::decode_audio_clip;
+use crate::audio::mixer::{AudioClipConfig, DecodedAudioClip};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,7 +117,6 @@ impl From<NativePcmClip> for DecodedAudioClip {
     }
 }
 
-
 /// Decodes an audio clip file into a `NativePcmClip` using the high-performance
 /// format-agnostic audio decoder.
 pub async fn decode_native_audio_clip(
@@ -202,4 +201,3 @@ pub async fn decode_native_audio_clip(
     native.clip_speed = clip_speed.max(0.001);
     Ok(native)
 }
-

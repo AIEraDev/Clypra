@@ -415,7 +415,10 @@ async fn test_cly_bug_011_playback_mode_uses_latest_frame_wins_policy() {
 
     // decode_playback_frame activates latest_frame_wins and succeeds from cache
     let playback_res = handle.decode_playback_frame(1.8, opts, 0).await;
-    assert!(playback_res.is_ok(), "Playback mode must serve latest cached frame");
+    assert!(
+        playback_res.is_ok(),
+        "Playback mode must serve latest cached frame"
+    );
     assert_eq!(playback_res.unwrap().time_secs, 2.0);
 }
 
@@ -673,4 +676,3 @@ async fn test_actor_wait_decomposition_fields() {
     assert_eq!(res.decode_us, 0);
     assert!(res.actor_wait_us < 10_000); // Prime cache hit returns in <10ms
 }
-

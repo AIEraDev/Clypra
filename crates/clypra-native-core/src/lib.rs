@@ -46,14 +46,15 @@ pub mod native_core {
     pub use crate::cache::FrameCache;
     pub use crate::contracts::{
         BodyEffectSnapshot, ColorGradeSnapshot, ColorPolicy, DecodeCapabilityPolicy,
-        EffectLayerSnapshot, EffectPackSnapshot, FramePacket, FrameRequest, FrameTime, NativeCoreError,
-        NativePlaybackFrameDemand, NativePlaybackRasterLayerUpdate, NativePlaybackTextLayerUpdate,
-        NativePlaybackVideoLayerUpdate, NativeScrubDirection, PixelFormat, PlaybackClockStatus,
-        PlaybackPlan, PlaybackState, ProjectSnapshot, QualityTier, RasterLayerSnapshot,
-        TemplateDefinitionSnapshot, TemplateElementKind, TemplateElementSnapshot,
-        TextBackgroundSnapshot, TextEffectDefinitionSnapshot, TextEffectInstance,
-        TextEffectPassSnapshot, TextLayerSnapshot, TextParamValue, TextRunSnapshot, Transform2D,
-        TransitionSnapshot, VideoLayerSnapshot, DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
+        EffectLayerSnapshot, EffectPackSnapshot, FramePacket, FrameRequest, FrameTime,
+        NativeCoreError, NativePlaybackFrameDemand, NativePlaybackRasterLayerUpdate,
+        NativePlaybackTextLayerUpdate, NativePlaybackVideoLayerUpdate, NativeScrubDirection,
+        PixelFormat, PlaybackClockStatus, PlaybackPlan, PlaybackState, ProjectSnapshot,
+        QualityTier, RasterLayerSnapshot, TemplateDefinitionSnapshot, TemplateElementKind,
+        TemplateElementSnapshot, TextBackgroundSnapshot, TextEffectDefinitionSnapshot,
+        TextEffectInstance, TextEffectPassSnapshot, TextLayerSnapshot, TextParamValue,
+        TextRunSnapshot, Transform2D, TransitionSnapshot, VideoLayerSnapshot, DEFAULT_TIME_SCALE,
+        NATIVE_CORE_CONTRACT_VERSION,
     };
     pub use crate::font_registry::{global_font_registry, FontRegistry, DEFAULT_FONT_ID};
     pub use crate::glyph_cache::{

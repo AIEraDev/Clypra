@@ -190,8 +190,9 @@ impl NativeFrameService {
         request: &FrameRequest,
         cache_key: &str,
     ) {
-        self.last_delivered_playback =
-            Some(LastDeliveredPlaybackFrame::from_request(generation, request, cache_key));
+        self.last_delivered_playback = Some(LastDeliveredPlaybackFrame::from_request(
+            generation, request, cache_key,
+        ));
     }
 
     /// Clear the UNCH guard so the next playback frame is always delivered
@@ -424,8 +425,12 @@ impl NativeFrameService {
                     sample.decoder_mutex_wait_us
                 }),
                 actor_wait: optional_stage_percentiles(&samples, |sample| sample.actor_wait_us),
-                channel_enqueue: optional_stage_percentiles(&samples, |sample| sample.channel_enqueue_us),
-                actor_queue_wait: optional_stage_percentiles(&samples, |sample| sample.actor_queue_wait_us),
+                channel_enqueue: optional_stage_percentiles(&samples, |sample| {
+                    sample.channel_enqueue_us
+                }),
+                actor_queue_wait: optional_stage_percentiles(&samples, |sample| {
+                    sample.actor_queue_wait_us
+                }),
                 demux_wait: optional_stage_percentiles(&decoded_samples, |sample| {
                     sample.demux_wait_us
                 }),
@@ -453,15 +458,11 @@ impl NativeFrameService {
                 stage_overlap: optional_stage_percentiles(&samples, |sample| {
                     sample.stage_overlap_us
                 }),
-                unaccounted: optional_stage_percentiles(&samples, |sample| {
-                    sample.unaccounted_us
-                }),
+                unaccounted: optional_stage_percentiles(&samples, |sample| sample.unaccounted_us),
                 cache_lock_wait: optional_stage_percentiles(&samples, |sample| {
                     sample.cache_lock_wait_us
                 }),
-                cache_insert: optional_stage_percentiles(&samples, |sample| {
-                    sample.cache_insert_us
-                }),
+                cache_insert: optional_stage_percentiles(&samples, |sample| sample.cache_insert_us),
                 unique_frames_delivered,
                 repeated_frames_delivered,
                 delivered_unique_fps,
@@ -1047,8 +1048,14 @@ mod tests {
         service.record_sample(sample(1));
         let stats = service.stats();
         let s = stats.last_sample.as_ref().expect("sample present");
-        assert_eq!(s.dxgi_latched_off, None, "raw sample should have None until injected by Tauri command");
-        assert_eq!(s.dxgi_latch_reason, None, "raw sample should have None until injected by Tauri command");
+        assert_eq!(
+            s.dxgi_latched_off, None,
+            "raw sample should have None until injected by Tauri command"
+        );
+        assert_eq!(
+            s.dxgi_latch_reason, None,
+            "raw sample should have None until injected by Tauri command"
+        );
     }
 
     #[test]

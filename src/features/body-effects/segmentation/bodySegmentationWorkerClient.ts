@@ -2,6 +2,7 @@ import { bodyMaskCache } from "./maskCache";
 import { getBodySegmentationConfig } from "./segmentationConfig";
 import type { BodySegmentationOptions, BodySegmentationRequest, BodySegmentationResponse } from "./types";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
+import { dlog } from "@/lib/devLog";
 
 const REQUEST_TIMEOUT_MS = 900;
 const MASK_CADENCE_INTERVAL_S = 0.1;
@@ -16,6 +17,7 @@ const pending = new Map<number, {
   target: string;
   targetWidth: number;
   targetHeight: number;
+  priority: "visible" | "lookahead";
 }>();
 
 interface QueuedSegmentationTask {
@@ -25,10 +27,13 @@ interface QueuedSegmentationTask {
   target: string;
   targetWidth: number;
   targetHeight: number;
+  priority: "visible" | "lookahead";
 }
 
 const activeWorkerDispatches = new Map<string, number>();
 const nextQueuedTaskByClip = new Map<string, QueuedSegmentationTask>();
+const completedLookaheadKeys = new Map<string, number>();
+const MAX_COMPLETED_LOOKAHEAD_KEYS = 256;
 
 function dispatchOrQueue(clipKey: string, task: QueuedSegmentationTask): void {
   const activeWorker = getWorker();
@@ -41,15 +46,27 @@ function dispatchOrQueue(clipKey: string, task: QueuedSegmentationTask): void {
   // supersede any older pending task with this latest frame
   if (activeWorkerDispatches.has(clipKey)) {
     const previous = nextQueuedTaskByClip.get(clipKey);
-    if (previous) {
+    if (previous && (task.priority === "visible" || previous.priority === "lookahead")) {
       previous.resolve(null);
+      nextQueuedTaskByClip.set(clipKey, task);
+    } else if (!previous) {
+      nextQueuedTaskByClip.set(clipKey, task);
     }
-    nextQueuedTaskByClip.set(clipKey, task);
+    dlog("preview", "remove-bg:queue", {
+      clipId: clipKey,
+      priority: task.priority,
+      queueDepth: nextQueuedTaskByClip.size,
+    });
     return;
   }
 
   // Worker is idle for this clip: dispatch immediately
   activeWorkerDispatches.set(clipKey, task.payload.requestId);
+  dlog("preview", "remove-bg:dispatch", {
+    clipId: clipKey,
+    priority: task.priority,
+    queueDepth: nextQueuedTaskByClip.size,
+  });
   const startTime = performance.now();
   const timeout = window.setTimeout(() => {
     pending.delete(task.payload.requestId);
@@ -69,6 +86,7 @@ function dispatchOrQueue(clipKey: string, task: QueuedSegmentationTask): void {
     target: task.target,
     targetWidth: task.targetWidth,
     targetHeight: task.targetHeight,
+    priority: task.priority,
   });
 
   activeWorker.postMessage(task.payload);
@@ -113,6 +131,15 @@ function getWorker(): Worker | null {
         }
 
         bodyMaskCache.set(response.cacheKey, finalMask);
+        if (item.priority === "lookahead") {
+          completedLookaheadKeys.delete(response.cacheKey);
+          completedLookaheadKeys.set(response.cacheKey, performance.now());
+          while (completedLookaheadKeys.size > MAX_COMPLETED_LOOKAHEAD_KEYS) {
+            const oldest = completedLookaheadKeys.keys().next().value;
+            if (!oldest) break;
+            completedLookaheadKeys.delete(oldest);
+          }
+        }
         workerPerfCollector.record({
           domain: "BodySegmentationWorker",
           operation: "segment",
@@ -182,12 +209,28 @@ export function makeBodyMaskCacheKey(options: BodySegmentationOptions): string {
 export async function segmentBodyMask(
   source: CanvasImageSource,
   options: BodySegmentationOptions,
+  priority: "visible" | "lookahead" = "visible",
 ): Promise<ImageData | null> {
   const cacheKey = makeBodyMaskCacheKey(options);
   const cached = bodyMaskCache.get(cacheKey);
   if (cached) {
+    dlog("preview", "remove-bg:cache", {
+      clipId: options.clipId || "composition",
+      hit: true,
+      priority,
+      width: cached.width,
+      height: cached.height,
+      warmFromLookahead: priority === "visible" && completedLookaheadKeys.has(cacheKey),
+    });
     return cached;
   }
+  dlog("preview", "remove-bg:cache", {
+    clipId: options.clipId || "composition",
+    hit: false,
+    priority,
+    width: options.width,
+    height: options.height,
+  });
 
   const targetWidth = Math.max(1, Math.floor(options.width));
   const targetHeight = Math.max(1, Math.floor(options.height));
@@ -211,7 +254,7 @@ export async function segmentBodyMask(
   try {
     ctx.drawImage(source, 0, 0, segWidth, segHeight);
     const imageData = ctx.getImageData(0, 0, segWidth, segHeight);
-    return await requestWorkerMask(cacheKey, imageData, options, targetWidth, targetHeight);
+    return await requestWorkerMask(cacheKey, imageData, options, targetWidth, targetHeight, priority);
   } catch (error) {
     console.warn("[BodySegmentation] Failed to read frame pixels:", error);
     return null;
@@ -224,6 +267,7 @@ async function requestWorkerMask(
   options: BodySegmentationOptions,
   targetWidth: number,
   targetHeight: number,
+  priority: "visible" | "lookahead",
 ): Promise<ImageData | null> {
   const activeWorker = getWorker();
   if (!activeWorker) return Promise.resolve(null);
@@ -251,6 +295,7 @@ async function requestWorkerMask(
       target: options.renderer,
       targetWidth,
       targetHeight,
+      priority,
     });
   });
 }

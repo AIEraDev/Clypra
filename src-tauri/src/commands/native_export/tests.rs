@@ -172,8 +172,6 @@ async fn run_ffmpeg_captures_detailed_stderr_on_failure() {
     let err = result.unwrap_err();
     assert!(err.contains("FFmpeg exited with status"));
     assert!(
-        err.contains("No such filter")
-            || err.contains("Error")
-            || err.contains("an_invalid_lavfi")
+        err.contains("No such filter") || err.contains("Error") || err.contains("an_invalid_lavfi")
     );
 }

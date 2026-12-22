@@ -59,7 +59,10 @@ fn cover_art_temp_path(video_path: &Path) -> Result<PathBuf, String> {
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("export");
-    Ok(parent.join(format!(".{stem}.clypra-cover-{}.tmp.mp4", uuid::Uuid::new_v4())))
+    Ok(parent.join(format!(
+        ".{stem}.clypra-cover-{}.tmp.mp4",
+        uuid::Uuid::new_v4()
+    )))
 }
 
 /// Save a JPEG thumbnail beside an MP4 and atomically attach it as cover art.
@@ -153,8 +156,15 @@ mod tests {
     fn cover_art_temp_stays_next_to_the_mp4() {
         let temporary = cover_art_temp_path(Path::new("/exports/final.mp4")).expect("temp path");
         assert_eq!(temporary.parent(), Some(Path::new("/exports")));
-        assert!(temporary.file_name().unwrap().to_string_lossy().starts_with(".final.clypra-cover-"));
-        assert_eq!(temporary.extension().and_then(|value| value.to_str()), Some("mp4"));
+        assert!(temporary
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with(".final.clypra-cover-"));
+        assert_eq!(
+            temporary.extension().and_then(|value| value.to_str()),
+            Some("mp4")
+        );
     }
 }
 

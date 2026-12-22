@@ -1,7 +1,7 @@
+use super::layer_models::NativeRasterAssetRegistration;
+use crate::wgpu_compositor::NativePreviewSession;
 use std::sync::Arc;
 use tauri::Manager;
-use crate::wgpu_compositor::NativePreviewSession;
-use super::layer_models::NativeRasterAssetRegistration;
 
 /// Register immutable browser-rendered pixels in the native GPU asset cache.
 /// Subsequent versioned frame requests may reference the asset by id without

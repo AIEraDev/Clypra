@@ -1,8 +1,9 @@
 use crate::filmstrip_engine::decoder::get_preview_decoder_for_stream;
 use crate::native_audio::NativeAudioClock;
 use crate::native_core::{
-    DecodeCapabilityPolicy, FrameRequest, FrameTime, NativePlaybackFrameDemand, PlaybackPlan,
-    PlaybackState, QualityTier, NativeDemandOutcome, NativeScrubDirection, DEFAULT_TIME_SCALE,
+    DecodeCapabilityPolicy, FrameRequest, FrameTime, NativeDemandOutcome,
+    NativePlaybackFrameDemand, NativeScrubDirection, PlaybackPlan, PlaybackState, QualityTier,
+    DEFAULT_TIME_SCALE,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -180,7 +181,11 @@ pub async fn configure_native_playback_render(
             .lock()
             .map_err(|_| "Native playback runtime lock is poisoned".to_string())?;
         runtime.install_render_session(Arc::clone(&render_session));
-        let audio_running = audio_clock_time(&app, true, false).is_ok();
+        // Only auto-start continuous native presentation if audio is actively
+        // *playing* (not merely open in paused standby) or the session clock is
+        // actively running. Otherwise configuring the render graph while paused
+        // starts the worker and shows the native child surface over the WebView canvas.
+        let audio_playing = runtime::audio_clock_playing_time(&app).is_ok();
         let session_running = runtime
             .session
             .as_ref()
@@ -192,7 +197,7 @@ pub async fn configure_native_playback_render(
                 )
             })
             .unwrap_or(false);
-        audio_running || session_running
+        audio_playing || session_running
     };
     let target_format = if let Some(surface_runtime) = app
         .try_state::<Arc<std::sync::Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
@@ -432,8 +437,8 @@ pub async fn submit_native_playback_demand(
 ) -> Result<(), String> {
     let state = runtime(&app)?;
     let generation = demand.cancellation_epoch.or(demand.generation).unwrap_or(0);
-    let interactive_demand = demand.is_scrubbing
-        || matches!(demand.mode.as_deref(), Some("scrub") | Some("seek"));
+    let interactive_demand =
+        demand.is_scrubbing || matches!(demand.mode.as_deref(), Some("scrub") | Some("seek"));
     if interactive_demand {
         let runtime = state
             .lock()
@@ -485,6 +490,14 @@ pub fn get_native_playback_state(app: AppHandle) -> Result<PlaybackState, String
 #[tauri::command]
 pub fn native_play(app: AppHandle, clock: FrameTime) -> Result<PlaybackState, String> {
     let state = with_runtime(&app, |runtime| runtime.play(clock))?;
+    if let Some(surface) = app
+        .try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
+    {
+        if let Ok(surface) = surface.inner().clone().lock() {
+            surface.set_presentation_allowed(true);
+        }
+    }
+
     if let Some(runtime) = app.try_state::<Arc<Mutex<NativePlaybackRuntime>>>() {
         runtime
             .inner()
@@ -623,6 +636,14 @@ pub fn native_play_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
         }),
     );
 
+    if let Some(surface) = app
+        .try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
+    {
+        if let Ok(surface) = surface.inner().clone().lock() {
+            surface.set_presentation_allowed(true);
+        }
+    }
+
     if let Some(runtime) = app.try_state::<Arc<Mutex<NativePlaybackRuntime>>>() {
         runtime
             .inner()
@@ -636,8 +657,8 @@ pub fn native_play_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
 
 #[tauri::command]
 pub fn native_pause_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
-    let clock = audio_clock_time(&app, false, false)
-        .unwrap_or_else(|_| fallback_monotonic_frame_time());
+    let clock =
+        audio_clock_time(&app, false, false).unwrap_or_else(|_| fallback_monotonic_frame_time());
     let state = with_runtime(&app, |runtime| runtime.pause(clock));
     let _ = set_audio_playing(&app, false);
     if let Some(runtime) = app.try_state::<Arc<Mutex<NativePlaybackRuntime>>>() {

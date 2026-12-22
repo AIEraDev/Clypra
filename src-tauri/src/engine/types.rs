@@ -249,7 +249,6 @@ pub enum LayerVisibility {
     Occluded,
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::MediaTime;
@@ -326,7 +325,6 @@ mod tests {
         }
     }
 
-
     proptest! {
         #[test]
         fn absolute_frame_positions_match_filmcraft_tick_grid(frame in 0_i64..1_000_000_i64) {
@@ -351,7 +349,8 @@ mod tests {
         for &(fps_num, fps_den) in &[(24_000, 1_001), (30_000, 1_001), (60_000, 1_001)] {
             let fps = fps_num as f64 / fps_den as f64;
             let rounded_one_frame_us = i128::from(MediaTime::from_frame_index(1, fps).as_micros());
-            let absolute_us = i128::from(MediaTime::from_frame_index(FRAME_COUNT as i64, fps).as_micros());
+            let absolute_us =
+                i128::from(MediaTime::from_frame_index(FRAME_COUNT as i64, fps).as_micros());
             let accumulated_us = rounded_one_frame_us * FRAME_COUNT;
             let drift_us = accumulated_us - absolute_us;
             assert!(

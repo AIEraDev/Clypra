@@ -139,8 +139,18 @@ mod tests {
         let streams = parse_streams(&v);
         assert_eq!(streams.len(), 1);
         let s = &streams[0];
-        assert_eq!(s.is_vfr, Some(true), "60fps r_frame_rate vs 18.75fps avg_frame_rate must be flagged as VFR");
-        let risks = s.risk_factors.as_ref().expect("Risk factors must be populated for VFR");
-        assert!(risks.contains(&"variable-frame-rate".to_string()), "Must flag variable-frame-rate risk factor");
+        assert_eq!(
+            s.is_vfr,
+            Some(true),
+            "60fps r_frame_rate vs 18.75fps avg_frame_rate must be flagged as VFR"
+        );
+        let risks = s
+            .risk_factors
+            .as_ref()
+            .expect("Risk factors must be populated for VFR");
+        assert!(
+            risks.contains(&"variable-frame-rate".to_string()),
+            "Must flag variable-frame-rate risk factor"
+        );
     }
 }

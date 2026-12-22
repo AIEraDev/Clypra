@@ -142,28 +142,28 @@ pub struct ColorGradeUniforms {
     pub lift: f32,
     pub cross_process_amount: f32,
     // Tonal range luma adjustments (−1..1, 0 = neutral)
-    pub highlights: f32,   // Reduce/boost bright tones
-    pub shadows: f32,      // Reduce/boost dark tones
-    pub whites: f32,       // Hard clip ceiling adjustment
-    pub blacks: f32,       // Hard clip floor adjustment
-    pub fade: f32,         // Mix towards mid-gray (0..1)
+    pub highlights: f32,                     // Reduce/boost bright tones
+    pub shadows: f32,                        // Reduce/boost dark tones
+    pub whites: f32,                         // Hard clip ceiling adjustment
+    pub blacks: f32,                         // Hard clip floor adjustment
+    pub fade: f32,                           // Mix towards mid-gray (0..1)
     pub compare_wipe_px: f32, // Screen-space X threshold (< 0 disables before/after wipe)
-    pub _padding0: f32,    // align following vec4 uniforms to 16 bytes
-    pub channel_mix: [f32; 4],    // RGB weights + enabled flag
-    pub duotone_dark: [f32; 4],   // RGB + enabled flag
-    pub duotone_light: [f32; 4],  // RGB + padding
-    pub shadow_tint: [f32; 4],    // RGB + strength
+    pub _padding0: f32,       // align following vec4 uniforms to 16 bytes
+    pub channel_mix: [f32; 4], // RGB weights + enabled flag
+    pub duotone_dark: [f32; 4], // RGB + enabled flag
+    pub duotone_light: [f32; 4], // RGB + padding
+    pub shadow_tint: [f32; 4], // RGB + strength
     pub highlight_tint: [f32; 4], // RGB + strength
-    pub split_params: [f32; 4],   // balance + padding
+    pub split_params: [f32; 4], // balance + padding
     pub glow_color_strength: [f32; 4], // RGB + strength
-    pub glow_params: [f32; 4],    // radius + padding
+    pub glow_params: [f32; 4], // radius + padding
     pub flash_color_strength: [f32; 4], // RGB + strength
     pub temporal_effects: [f32; 4], // flicker, strobe frequency/time/strength
     pub light_leak_color_strength: [f32; 4], // RGB + strength
     pub light_leak_params: [f32; 4], // angle, time + padding
-    pub glitch_params: [f32; 4],  // intensity, time, slice count, color shift
+    pub glitch_params: [f32; 4], // intensity, time, slice count, color shift
     pub distortion_params: [f32; 4], // type, strength, time, frequency
-    pub fire_params: [f32; 4],    // height, particle count, intensity, time
+    pub fire_params: [f32; 4], // height, particle count, intensity, time
     pub fire_color_1: [f32; 4],
     pub fire_color_2: [f32; 4],
     pub fire_color_3: [f32; 4],
@@ -174,7 +174,7 @@ pub struct ColorGradeUniforms {
     // Per-channel HSL: up to 8 color-range targets (red/orange/yellow/green/cyan/blue/purple/magenta)
     // Each vec4: [hue_offset_rad, sat_offset (−1..1), bri_offset (−1..1), center_hue_rad]
     pub hsl_channel_count: u32,
-    pub _hsl_pad: [f32; 3],        // align to 16 bytes before the array
+    pub _hsl_pad: [f32; 3], // align to 16 bytes before the array
     pub hsl_channels: [[f32; 4]; 8],
 }
 
@@ -530,6 +530,7 @@ pub struct MultiTrackCompositor {
     pipeline_lighten: OnceLock<wgpu::RenderPipeline>,
     pipeline_color_dodge: OnceLock<wgpu::RenderPipeline>,
     pipeline_transition: OnceLock<wgpu::RenderPipeline>,
+    pipeline_checkerboard: OnceLock<wgpu::RenderPipeline>,
     layer_shader: wgpu::ShaderModule,
     transition_shader: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
@@ -764,6 +765,48 @@ impl MultiTrackCompositor {
                     targets: &[Some(wgpu::ColorTargetState {
                         format: self.target_format,
                         blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            })
+        })
+    }
+
+    fn checkerboard_pipeline(&self, device: &wgpu::Device) -> &wgpu::RenderPipeline {
+        self.pipeline_checkerboard.get_or_init(|| {
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Native Preview Transparency Checkerboard Shader"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!(
+                    "../shaders/transparency_checkerboard.wgsl"
+                ))),
+            });
+
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Native Preview Transparency Checkerboard Pipeline"),
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: self.target_format,
+                        blend: None,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
@@ -1318,6 +1361,7 @@ impl MultiTrackCompositor {
             pipeline_lighten: OnceLock::new(),
             pipeline_color_dodge: OnceLock::new(),
             pipeline_transition: OnceLock::new(),
+            pipeline_checkerboard: OnceLock::new(),
             layer_shader: shader,
             transition_shader,
             pipeline_layout,
@@ -1428,6 +1472,24 @@ impl MultiTrackCompositor {
         layers: &[CompositeLayer],
         clear_color: Option<wgpu::Color>,
     ) -> Result<(), String> {
+        self.composite_layers_with_options(device, queue, target_view, layers, clear_color, false)
+    }
+
+    /// Composite layers with an optional preview-only transparency backdrop.
+    ///
+    /// The backdrop is intentionally drawn into the target before the layers
+    /// and is never enabled by the normal compositor API. This preserves true
+    /// alpha for readback/export while allowing an opaque native preview
+    /// surface to show transparent pixels as a checkerboard.
+    pub fn composite_layers_with_options(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        target_view: &wgpu::TextureView,
+        layers: &[CompositeLayer],
+        clear_color: Option<wgpu::Color>,
+        draw_checkerboard: bool,
+    ) -> Result<(), String> {
         // Sort layer references ascending by z_index (back to front)
         let mut sorted_layers: Vec<&CompositeLayer> = layers.iter().collect();
         sorted_layers.sort_by_key(|l| l.z_index);
@@ -1494,7 +1556,9 @@ impl MultiTrackCompositor {
                     view: target_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if let Some(color) = clear_color {
+                        load: if draw_checkerboard {
+                            wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                        } else if let Some(color) = clear_color {
                             wgpu::LoadOp::Clear(color)
                         } else {
                             wgpu::LoadOp::Load
@@ -1506,6 +1570,11 @@ impl MultiTrackCompositor {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+
+            if draw_checkerboard {
+                render_pass.set_pipeline(self.checkerboard_pipeline(device));
+                render_pass.draw(0..3, 0..1);
+            }
 
             render_pass.set_vertex_buffer(0, self.quad_vertex_buffer.slice(..));
 
@@ -1692,7 +1761,9 @@ impl MultiTrackCompositor {
                             break receiver
                                 .await
                                 .map_err(|e| format!("Channel error: {}", e))
-                                .and_then(|res| res.map_err(|e| format!("Buffer map error: {:?}", e)));
+                                .and_then(|res| {
+                                    res.map_err(|e| format!("Buffer map error: {:?}", e))
+                                });
                         }
                         if spins.is_multiple_of(10) {
                             tokio::time::sleep(std::time::Duration::from_micros(100)).await;
@@ -2048,7 +2119,9 @@ impl MultiTrackCompositor {
                             break receiver
                                 .await
                                 .map_err(|e| format!("Channel error: {}", e))
-                                .and_then(|res| res.map_err(|e| format!("Buffer map error: {:?}", e)));
+                                .and_then(|res| {
+                                    res.map_err(|e| format!("Buffer map error: {:?}", e))
+                                });
                         }
                         if spins.is_multiple_of(10) {
                             tokio::time::sleep(std::time::Duration::from_micros(100)).await;

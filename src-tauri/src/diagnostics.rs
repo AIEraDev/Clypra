@@ -6,25 +6,33 @@ pub mod dev_log_categories;
 #[cfg(not(any(debug_assertions, feature = "devlog")))]
 #[macro_export]
 macro_rules! dlog {
-    ($($tt:tt)*) => { () };
+    ($($tt:tt)*) => {
+        ()
+    };
 }
 
 #[cfg(not(any(debug_assertions, feature = "devlog")))]
 #[macro_export]
 macro_rules! dlog_flow {
-    ($($tt:tt)*) => { () };
+    ($($tt:tt)*) => {
+        ()
+    };
 }
 
 #[cfg(not(any(debug_assertions, feature = "devlog")))]
 #[macro_export]
 macro_rules! dlog_dyn {
-    ($($tt:tt)*) => { () };
+    ($($tt:tt)*) => {
+        ()
+    };
 }
 
 #[cfg(not(any(debug_assertions, feature = "devlog")))]
 #[macro_export]
 macro_rules! dspan {
-    ($($tt:tt)*) => { () };
+    ($($tt:tt)*) => {
+        ()
+    };
 }
 
 pub use crash_handler::NativeCrashReport;

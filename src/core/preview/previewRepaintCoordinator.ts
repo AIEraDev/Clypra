@@ -6,12 +6,24 @@
  * active preview surface without importing NativeProgramPreview directly.
  */
 
-type RepaintHandler = () => void;
+import { dlog } from "@/lib/devLog";
+
+type RepaintHandler = (invalidation?: PreviewInvalidation) => void;
 type WakeHandler = () => void;
 
+export type PreviewInvalidationScope = "frame" | "layer" | "scene";
+
+export interface PreviewInvalidation {
+  generation: number;
+  reason: string;
+  scope: PreviewInvalidationScope;
+  targetTime: number | null;
+}
+
 let _repaintHandler: RepaintHandler | null = null;
-let _pendingRepaint = false;
+let _pendingRepaint: PreviewInvalidation | null = null;
 let _wakeHandler: WakeHandler | null = null;
+let _generation = 0;
 
 /**
  * Registers the active preview render loop's repaint handler.
@@ -19,10 +31,11 @@ let _wakeHandler: WakeHandler | null = null;
  */
 export function registerPreviewRepaintHandler(handler: RepaintHandler): () => void {
   _repaintHandler = handler;
-  if (_pendingRepaint) {
-    _pendingRepaint = false;
+  if (_pendingRepaint !== null) {
+    const pending = _pendingRepaint;
+    _pendingRepaint = null;
     try {
-      handler();
+      handler(pending);
     } catch (e) {
       console.warn("[previewRepaintCoordinator] Failed executing pending repaint:", e);
     }
@@ -53,12 +66,24 @@ export function registerPreviewWakeHandler(handler: WakeHandler): () => void {
  * Request an immediate or next-RAF repaint of the active program preview.
  * Safe to call at any time, even before the preview render loop is mounted.
  */
-export function requestPreviewRepaint(): void {
+export function requestPreviewRepaint(
+  reason = "external",
+  scope: PreviewInvalidationScope = "scene",
+  targetTime: number | null = null,
+): PreviewInvalidation {
+  const invalidation: PreviewInvalidation = {
+    generation: ++_generation,
+    reason,
+    scope,
+    targetTime,
+  };
+  dlog.debug("preview", "preview.invalidation", { ...invalidation });
   if (_repaintHandler) {
-    _repaintHandler();
+    _repaintHandler(invalidation);
   } else {
-    _pendingRepaint = true;
+    _pendingRepaint = invalidation;
   }
+  return invalidation;
 }
 
 /**
@@ -75,7 +100,17 @@ export function wakeNativeProgramPreviewRenderLoop(): void {
  * (Primarily useful for testing).
  */
 export function isPreviewRepaintPending(): boolean {
-  return _pendingRepaint;
+  return _pendingRepaint !== null;
+}
+
+/** Returns the latest monotonic preview invalidation generation. */
+export function getPreviewInvalidationGeneration(): number {
+  return _generation;
+}
+
+/** Returns whether an async preview result still belongs to the current invalidation. */
+export function isPreviewInvalidationCurrent(generation: number): boolean {
+  return generation === _generation;
 }
 
 /**
@@ -83,8 +118,9 @@ export function isPreviewRepaintPending(): boolean {
  */
 export function resetPreviewRepaintCoordinator(): void {
   _repaintHandler = null;
-  _pendingRepaint = false;
+  _pendingRepaint = null;
   _wakeHandler = null;
+  _generation = 0;
 }
 
 /**

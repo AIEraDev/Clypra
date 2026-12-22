@@ -1,11 +1,11 @@
-use std::sync::{Arc, OnceLock};
-use serde::Serialize;
-use tauri::Manager;
+use super::push_runtime::{NativePlaybackPushRuntime, NativePlaybackPushStatus};
 use crate::native_core::{
     ModeStats, NativeFrameService, NativeFrameServiceStats, NativeGpuRuntimeStatus, PreviewMode,
 };
 use crate::wgpu_compositor::RequestAccounting;
-use super::push_runtime::{NativePlaybackPushRuntime, NativePlaybackPushStatus};
+use serde::Serialize;
+use std::sync::{Arc, OnceLock};
+use tauri::Manager;
 
 /// Returns `true` when `CLYPRA_SKIP_PLAYBACK_CACHE_INSERT=1` (or `true`) is
 /// set in the environment. Evaluated once at first call; subsequent calls are
@@ -22,7 +22,6 @@ pub(crate) fn skip_playback_cache_insert_enabled() -> bool {
             .unwrap_or(false)
     })
 }
-
 
 /// A user-initiated, copyable snapshot of the native preview environment and
 /// telemetry. This endpoint is read-only: it never enables automatic field
@@ -184,11 +183,7 @@ pub(crate) fn diagnose_mode_stats(mode: &ModeStats) -> Option<NativePreviewStage
             mode.decoder_mutex_wait.p95,
             "prioritize-decode",
         ),
-        (
-            "actor_wait",
-            mode.actor_wait.p95,
-            "investigate-actor-queue",
-        ),
+        ("actor_wait", mode.actor_wait.p95, "investigate-actor-queue"),
         (
             "actor_queue_wait",
             mode.actor_queue_wait.p95,
@@ -291,7 +286,6 @@ pub(crate) fn diagnose_mode_stats(mode: &ModeStats) -> Option<NativePreviewStage
     })
 }
 
-
 /// Return a single JSON-ready snapshot suitable for a user to copy into a
 /// benchmark issue. It deliberately contains only local runtime metadata and
 /// aggregate performance counters; source paths, project contents, and media
@@ -300,7 +294,6 @@ pub(crate) fn diagnose_mode_stats(mode: &ModeStats) -> Option<NativePreviewStage
 pub async fn get_native_preview_performance_report(
     app: tauri::AppHandle,
 ) -> Result<NativePreviewPerformanceReport, String> {
-
     let gpu = app
         .try_state::<Arc<std::sync::Mutex<NativeGpuRuntimeStatus>>>()
         .and_then(|state| state.lock().ok().map(|status| status.clone()));
@@ -381,4 +374,3 @@ pub async fn get_native_preview_performance_report(
         lifecycle,
     })
 }
-

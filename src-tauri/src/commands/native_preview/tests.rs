@@ -5,6 +5,25 @@ use crate::native_core::TextLayerSnapshot;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[test]
+fn native_preview_checkerboard_is_only_requested_for_transparent_clear() {
+    assert!(should_draw_native_preview_checkerboard([
+        0.0, 0.0, 0.0, 0.0
+    ]));
+    assert!(!should_draw_native_preview_checkerboard([
+        0.0, 0.0, 0.0, 1.0
+    ]));
+    assert!(!should_draw_native_preview_checkerboard([
+        0.0, 0.0, 0.0, 0.25
+    ]));
+    assert!(!should_draw_native_preview_checkerboard([
+        0.0,
+        0.0,
+        0.0,
+        f32::NAN
+    ]));
+}
+
 fn lookahead_decision(
     current_frame: u64,
     end_frame: u64,
@@ -174,22 +193,33 @@ fn slower_than_real_time_decode_resyncs_but_keeps_making_progress() {
     let (decoded_frames, resyncs) = simulate_playback_decode(&[60], 40, 1_200);
 
     assert!(decoded_frames > 0, "slow decode must still produce frames");
-    assert!(resyncs > 0, "material lag must eventually trigger a planned resync");
+    assert!(
+        resyncs > 0,
+        "material lag must eventually trigger a planned resync"
+    );
 }
 
 #[test]
 fn decode_jitter_around_the_budget_does_not_resync() {
     let (decoded_frames, resyncs) = simulate_playback_decode(&[30, 50, 30, 50], 40, 1_200);
 
-    assert!(decoded_frames > 0, "jittering decode must continue making progress");
-    assert_eq!(resyncs, 0, "ordinary jitter must remain below resync hysteresis");
+    assert!(
+        decoded_frames > 0,
+        "jittering decode must continue making progress"
+    );
+    assert_eq!(
+        resyncs, 0,
+        "ordinary jitter must remain below resync hysteresis"
+    );
 }
 
 #[test]
 fn lookahead_scheduler_preserves_distinct_invalidation_reasons() {
     assert_eq!(
         lookahead_decision(10, 10, false, true, false),
-        LookaheadWorkerAction::Abort { reason: "generation" }
+        LookaheadWorkerAction::Abort {
+            reason: "generation"
+        }
     );
     assert_eq!(
         lookahead_decision(10, 10, true, false, false),
@@ -1013,8 +1043,7 @@ fn queue_observe_frame_index_snaps_backward_on_regression() {
 fn to_video_project_request_scales_raster_layers_proportionally_to_output_resolution() {
     use crate::native_core::contracts::{
         ColorPolicy, EffectPackSnapshot, FrameRequest, FrameTime, ProjectSnapshot, QualityTier,
-        RasterLayerSnapshot,
-        DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
+        RasterLayerSnapshot, DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
     };
 
     let request = FrameRequest {
@@ -1216,21 +1245,30 @@ fn test_catchup_target_frame_no_lag() {
 fn test_catchup_target_frame_small_lag() {
     // target is 3 frames behind live (< 4) — lead by +2
     let result = super::catchup_target_frame_for_lag(7, 10);
-    assert_eq!(result, 12, "Small lag (3): expected live+2=12, got {result}");
+    assert_eq!(
+        result, 12,
+        "Small lag (3): expected live+2=12, got {result}"
+    );
 }
 
 #[test]
 fn test_catchup_target_frame_large_lag() {
     // target is 4 frames behind live (>= 4) — lead by +4
     let result = super::catchup_target_frame_for_lag(6, 10);
-    assert_eq!(result, 14, "Large lag (4): expected live+4=14, got {result}");
+    assert_eq!(
+        result, 14,
+        "Large lag (4): expected live+4=14, got {result}"
+    );
 }
 
 #[test]
 fn test_catchup_target_frame_very_large_lag() {
     // target is 10 frames behind live — still lead by +4 (capped)
     let result = super::catchup_target_frame_for_lag(0, 10);
-    assert_eq!(result, 14, "Very large lag (10): expected live+4=14, got {result}");
+    assert_eq!(
+        result, 14,
+        "Very large lag (10): expected live+4=14, got {result}"
+    );
 }
 
 #[test]
@@ -1323,7 +1361,15 @@ fn make_test_video_request(
 #[test]
 fn test_cull_occluded_video_layers_culls_hidden_lower_fullscreen_clip() {
     let bottom = make_test_video_layer("track-1", "/tmp/sacred.mkv", 0, 0.0, 0.0, 1920.0, 1080.0);
-    let top = make_test_video_layer("track-2", "/tmp/nine_to_six.mkv", 1, 0.0, 0.0, 1920.0, 1080.0);
+    let top = make_test_video_layer(
+        "track-2",
+        "/tmp/nine_to_six.mkv",
+        1,
+        0.0,
+        0.0,
+        1920.0,
+        1080.0,
+    );
     let mut req = make_test_video_request(vec![bottom, top]);
 
     let culled = super::cull_occluded_video_layers(&mut req);
@@ -1363,7 +1409,8 @@ fn test_cull_occluded_video_layers_preserves_lower_when_top_is_transparent_pip_o
     assert_eq!(req_blend.layers.len(), 2);
 
     // WebM alpha container must NOT cull lower layer
-    let top_webm = make_test_video_layer("track-2", "/tmp/overlay.webm", 1, 0.0, 0.0, 1920.0, 1080.0);
+    let top_webm =
+        make_test_video_layer("track-2", "/tmp/overlay.webm", 1, 0.0, 0.0, 1920.0, 1080.0);
     let mut req_webm = make_test_video_request(vec![bottom, top_webm]);
     assert_eq!(super::cull_occluded_video_layers(&mut req_webm), 0);
     assert_eq!(req_webm.layers.len(), 2);
@@ -1388,7 +1435,10 @@ fn encode_interactive_jpg1_payload_compresses_rgba_with_header_and_validates_bou
         .expect("320x180 RGBA frame must compress into smaller JPG1 payload");
     assert_eq!(&encoded[0..4], b"JPG1");
     assert_eq!(u32::from_le_bytes(encoded[4..8].try_into().unwrap()), width);
-    assert_eq!(u32::from_le_bytes(encoded[8..12].try_into().unwrap()), height);
+    assert_eq!(
+        u32::from_le_bytes(encoded[8..12].try_into().unwrap()),
+        height
+    );
     // JPEG SOI marker (0xFF 0xD8) immediately follows the 12-byte header.
     assert_eq!(&encoded[12..14], &[0xFF, 0xD8]);
     assert!(

@@ -6,3 +6,4 @@
 
 pub mod mediapipe_tracker;
 pub mod model_manager;
+pub mod selfie_segmenter;

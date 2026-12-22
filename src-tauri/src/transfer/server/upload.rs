@@ -36,7 +36,9 @@ pub enum UploadError {
     Forbidden,
     NotFound(&'static str),
     /// Client offset disagrees with persisted bytes; client must resume from `received`.
-    Conflict { received: u64 },
+    Conflict {
+        received: u64,
+    },
     /// Another request for the same file is still being written.
     InFlight,
     TooLarge,
@@ -149,7 +151,9 @@ where
     let offset = decide_offset(persisted, params.offset)
         .map_err(|received| UploadError::Conflict { received })?;
     if offset > total {
-        return Err(UploadError::Conflict { received: persisted });
+        return Err(UploadError::Conflict {
+            received: persisted,
+        });
     }
 
     let dest_path: PathBuf = match service.partial_uploads.get(&key).map(|p| p.value().clone()) {
@@ -179,7 +183,10 @@ where
     let mut file = if offset == 0 {
         tokio::fs::File::create(&dest_path).await
     } else {
-        tokio::fs::OpenOptions::new().append(true).open(&dest_path).await
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .open(&dest_path)
+            .await
     }
     .map_err(|_| UploadError::Io("Cannot open file"))?;
 
@@ -307,7 +314,10 @@ mod tests {
         let b: Chunks = vec![ok(b"wor"), ok(b"ld")];
         let r = receive_upload_chunk(&svc, &at(&q, Some(5)), stream::iter(b), |_, _| {}).await;
         match r {
-            Ok(ChunkOutcome::Complete { session_complete, all_paths }) => {
+            Ok(ChunkOutcome::Complete {
+                session_complete,
+                all_paths,
+            }) => {
                 assert!(session_complete);
                 assert_eq!(std::fs::read(&all_paths[0]).unwrap(), b"helloworld");
             }
@@ -317,7 +327,8 @@ mod tests {
         // Lost final response: status reports done and a replay cannot re-complete.
         assert_eq!(upload_status(&svc, &q).await, Ok((10, 10)));
         let replay: Chunks = vec![];
-        let r = receive_upload_chunk(&svc, &at(&q, Some(10)), stream::iter(replay), |_, _| {}).await;
+        let r =
+            receive_upload_chunk(&svc, &at(&q, Some(10)), stream::iter(replay), |_, _| {}).await;
         assert_eq!(r, Err(UploadError::Conflict { received: 10 }));
         assert_eq!(svc.sessions.get("s1").unwrap().received_files.len(), 1);
         let _ = std::fs::remove_dir_all(dir);
@@ -329,7 +340,10 @@ mod tests {
         // Phone locks mid-request: 4 bytes arrive, then the body errors.
         let broken: Chunks = vec![
             ok(b"abcd"),
-            Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "lock")),
+            Err(std::io::Error::new(
+                std::io::ErrorKind::ConnectionReset,
+                "lock",
+            )),
         ];
         let r = receive_upload_chunk(&svc, &at(&q, Some(0)), stream::iter(broken), |_, _| {}).await;
         assert_eq!(r, Err(UploadError::BadBody));
@@ -367,11 +381,23 @@ mod tests {
         let (svc, q, dir) = setup(4);
         let mut bad = at(&q, Some(0));
         bad.token = "nope".into();
-        let r = receive_upload_chunk(&svc, &bad, stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()), |_, _| {}).await;
+        let r = receive_upload_chunk(
+            &svc,
+            &bad,
+            stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()),
+            |_, _| {},
+        )
+        .await;
         assert_eq!(r, Err(UploadError::Forbidden));
 
         let _held = InFlightGuard::acquire(&svc.uploads_in_flight, "s1:file-0").unwrap();
-        let r = receive_upload_chunk(&svc, &q, stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()), |_, _| {}).await;
+        let r = receive_upload_chunk(
+            &svc,
+            &q,
+            stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()),
+            |_, _| {},
+        )
+        .await;
         assert_eq!(r, Err(UploadError::InFlight));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -379,8 +405,20 @@ mod tests {
     #[tokio::test]
     async fn empty_file_completes_in_one_request() {
         let (svc, q, dir) = setup(0);
-        let r = receive_upload_chunk(&svc, &at(&q, Some(0)), stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()), |_, _| {}).await;
-        assert!(matches!(r, Ok(ChunkOutcome::Complete { session_complete: true, .. })));
+        let r = receive_upload_chunk(
+            &svc,
+            &at(&q, Some(0)),
+            stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()),
+            |_, _| {},
+        )
+        .await;
+        assert!(matches!(
+            r,
+            Ok(ChunkOutcome::Complete {
+                session_complete: true,
+                ..
+            })
+        ));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

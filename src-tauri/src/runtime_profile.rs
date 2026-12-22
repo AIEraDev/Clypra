@@ -128,13 +128,16 @@ fn env_value(name: &str) -> Option<String> {
 }
 
 fn parse_bool(value: Option<&str>) -> Option<bool> {
-    value?.trim().to_ascii_lowercase().parse::<bool>().ok().or_else(|| {
-        match value?.trim().to_ascii_lowercase().as_str() {
+    value?
+        .trim()
+        .to_ascii_lowercase()
+        .parse::<bool>()
+        .ok()
+        .or_else(|| match value?.trim().to_ascii_lowercase().as_str() {
             "1" | "yes" | "on" => Some(true),
             "0" | "no" | "off" => Some(false),
             _ => None,
-        }
-    })
+        })
 }
 
 fn resolve_bool(value: Option<&str>, default: bool) -> ResolvedRuntimeFlag {
@@ -196,10 +199,7 @@ mod tests {
 
     #[test]
     fn release_profile_keeps_correctness_and_experiments_off() {
-        let profile = resolve_runtime_flag_profile_from_inputs(
-            false,
-            RuntimeFlagInputs::default(),
-        );
+        let profile = resolve_runtime_flag_profile_from_inputs(false, RuntimeFlagInputs::default());
 
         assert_eq!(profile.profile, RuntimeProfile::Release);
         assert!(!profile.trace.enabled);
@@ -238,10 +238,7 @@ mod tests {
 
     #[test]
     fn debug_assertions_activate_dev_profile_without_environment_override() {
-        let profile = resolve_runtime_flag_profile_from_inputs(
-            true,
-            RuntimeFlagInputs::default(),
-        );
+        let profile = resolve_runtime_flag_profile_from_inputs(true, RuntimeFlagInputs::default());
         assert_eq!(profile.profile, RuntimeProfile::Dev);
         assert!(profile.trace.enabled);
         assert!(profile.require_zero_copy.enabled);

@@ -61,4 +61,3 @@ pub fn decide_decoder_action(
         }
     }
 }
-

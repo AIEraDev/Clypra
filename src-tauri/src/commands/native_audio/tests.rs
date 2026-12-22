@@ -34,7 +34,10 @@ mod tests {
         };
         let is_audible_muted = audible_req.gain <= 0.0001
             && (audible_req.volume_keyframes.is_empty()
-                || audible_req.volume_keyframes.iter().all(|k| k.gain <= 0.0001));
+                || audible_req
+                    .volume_keyframes
+                    .iter()
+                    .all(|k| k.gain <= 0.0001));
         assert!(!is_audible_muted);
     }
 

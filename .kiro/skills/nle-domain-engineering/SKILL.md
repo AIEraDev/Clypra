@@ -38,7 +38,7 @@ Activate this skill whenever a task touches:
 ## When NOT to Activate This Skill
 - Application theme or styling changes unrelated to timeline visuals.
 - Packaging scripts, CI pipeline configuration, or non-media documentation.
-- Small localized bug fixes where domain behavior is already established (use `bugfix-regression`).
+- Small localized bug fixes where domain behavior is already established (use `testing-regression`).
 
 ---
 

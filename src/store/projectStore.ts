@@ -1139,6 +1139,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           cleanEmptyTracks: true,
         });
 
+        // Restore durable body-matte artifacts after the native session exists.
+        // Cache misses are intentionally non-fatal; preview can regenerate them.
+        void import("@/features/body-effects/bake/clymatteClient").then(
+          ({ restorePersistedMattes }) =>
+            restorePersistedMattes(normalizedClips, () => currentLoadId === loadId).catch((error) => {
+              console.warn("[ProjectStore] Matte restoration failed", error);
+            }),
+        );
+
         if (currentLoadId !== loadId) return;
         markSubSpan("s2_hydrate_phase3_timeline_store", tTimeline);
 

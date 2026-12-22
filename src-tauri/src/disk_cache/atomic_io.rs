@@ -5,9 +5,9 @@ use uuid::Uuid;
 /// Atomically write a slice of bytes to disk using a temporary sibling file and rename.
 /// Guarantees that readers never observe partially written, truncated, or locked files.
 pub async fn atomic_write_file(dest_path: &Path, bytes: &[u8]) -> Result<u64, String> {
-    let parent = dest_path.parent().ok_or_else(|| {
-        format!("Destination path has no parent directory: {:?}", dest_path)
-    })?;
+    let parent = dest_path
+        .parent()
+        .ok_or_else(|| format!("Destination path has no parent directory: {:?}", dest_path))?;
 
     tokio::fs::create_dir_all(parent)
         .await

@@ -46,8 +46,6 @@ pub(crate) async fn has_audio_stream(path: &str) -> bool {
     }
 }
 
-
-
 pub(crate) fn build_atempo_filter_chain(mut speed: f64) -> String {
     let mut filters = Vec::new();
     while speed > 2.0 {
@@ -211,7 +209,6 @@ pub(crate) fn build_export_audio_filter_complex(
 
     filter_complex
 }
-
 
 /// Build a safe FFmpeg expression for rebased volume automation. Commas are
 /// escaped because this is embedded inside a filter_complex chain.

@@ -67,8 +67,17 @@ fn readback_texture(
     out
 }
 
-fn save_zoomed_crop(rgba: &[u8], full_w: u32, cx: u32, cy: u32, crop_size: u32, zoom: u32, out_path: &PathBuf) {
-    let img = image::RgbaImage::from_raw(full_w, rgba.len() as u32 / (full_w * 4), rgba.to_vec()).unwrap();
+fn save_zoomed_crop(
+    rgba: &[u8],
+    full_w: u32,
+    cx: u32,
+    cy: u32,
+    crop_size: u32,
+    zoom: u32,
+    out_path: &PathBuf,
+) {
+    let img = image::RgbaImage::from_raw(full_w, rgba.len() as u32 / (full_w * 4), rgba.to_vec())
+        .unwrap();
     let cropped = image::imageops::crop_imm(&img, cx, cy, crop_size, crop_size).to_image();
     let zoomed = image::imageops::resize(
         &cropped,
@@ -134,7 +143,8 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
         lookahead_horizon_frames: None,
         lookahead_clamp_reason: None,
     };
-    req.validate().expect("sticker-only FrameRequest must validate");
+    req.validate()
+        .expect("sticker-only FrameRequest must validate");
 
     let renderer = NativeWgpuRenderer::new().await.expect("wgpu renderer");
     let device = &renderer.device;
@@ -144,7 +154,11 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
 
     let stk_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("sticker_800"),
-        size: wgpu::Extent3d { width: 800, height: 800, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: 800,
+            height: 800,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -154,7 +168,11 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
     });
     let target_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("target_1080"),
-        size: wgpu::Extent3d { width: 1080, height: 1080, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: 1080,
+            height: 1080,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -173,8 +191,16 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
     queue.write_texture(
         stk_tex.as_image_copy(),
         &stk_bytes,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(800 * 4), rows_per_image: Some(800) },
-        wgpu::Extent3d { width: 800, height: 800, depth_or_array_layers: 1 },
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(800 * 4),
+            rows_per_image: Some(800),
+        },
+        wgpu::Extent3d {
+            width: 800,
+            height: 800,
+            depth_or_array_layers: 1,
+        },
     );
     let stk_view = stk_tex.create_view(&wgpu::TextureViewDescriptor::default());
     let target_view = target_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -186,19 +212,33 @@ async fn sticker_only_timeline_renders_through_native_compositor_without_null_bu
         ..LayerTransform::default()
     };
     composer
-        .composite_layers(device, queue, &target_view, &[layer], Some(wgpu::Color::BLACK))
+        .composite_layers(
+            device,
+            queue,
+            &target_view,
+            &[layer],
+            Some(wgpu::Color::BLACK),
+        )
         .unwrap();
     let rgba = readback_texture(device, queue, &target_tex, 1080, 1080);
     assert_eq!(rgba.len(), 1080 * 1080 * 4);
-    let non_black = rgba.chunks_exact(4).filter(|p| p[0] > 10 || p[1] > 10 || p[2] > 10).count();
-    assert!(non_black > 5000, "sticker-only native frame must render non-empty pixels, got {non_black}");
+    let non_black = rgba
+        .chunks_exact(4)
+        .filter(|p| p[0] > 10 || p[1] > 10 || p[2] > 10)
+        .count();
+    assert!(
+        non_black > 5000,
+        "sticker-only native frame must render non-empty pixels, got {non_black}"
+    );
 }
 
 #[tokio::test]
 #[ignore = "requires local fixture video and scratch worker frames"]
 async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
     let worker_dir = PathBuf::from("/Users/AIEraDev/.gemini/antigravity/brain/0b48013d-cfee-4e12-8487-888eb86cd4f4/scratch/worker_frames");
-    let scratch_dir = PathBuf::from("/Users/AIEraDev/.gemini/antigravity/brain/0b48013d-cfee-4e12-8487-888eb86cd4f4/scratch");
+    let scratch_dir = PathBuf::from(
+        "/Users/AIEraDev/.gemini/antigravity/brain/0b48013d-cfee-4e12-8487-888eb86cd4f4/scratch",
+    );
     let src_5s = scratch_dir.join("report_1_5/src_5s_640x360.mp4");
     let mut dec = VideoDecoder::open(src_5s.to_str().unwrap()).unwrap();
 
@@ -212,7 +252,11 @@ async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
     let make_tex = |w: u32, h: u32, usage: wgpu::TextureUsages| {
         device.create_texture(&wgpu::TextureDescriptor {
             label: None,
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -221,10 +265,26 @@ async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
             view_formats: &[],
         })
     };
-    let vid_tex = make_tex(640, 360, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
-    let stk_tex_400 = make_tex(400, 400, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
-    let stk_tex_800 = make_tex(800, 800, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
-    let tgt_prev = make_tex(640, 360, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
+    let vid_tex = make_tex(
+        640,
+        360,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    );
+    let stk_tex_400 = make_tex(
+        400,
+        400,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    );
+    let stk_tex_800 = make_tex(
+        800,
+        800,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    );
+    let tgt_prev = make_tex(
+        640,
+        360,
+        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    );
     let vid_view = vid_tex.create_view(&wgpu::TextureViewDescriptor::default());
     let stk_view_400 = stk_tex_400.create_view(&wgpu::TextureViewDescriptor::default());
     let stk_view_800 = stk_tex_800.create_view(&wgpu::TextureViewDescriptor::default());
@@ -235,14 +295,30 @@ async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
     queue.write_texture(
         stk_tex_400.as_image_copy(),
         &bytes_400,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(400 * 4), rows_per_image: Some(400) },
-        wgpu::Extent3d { width: 400, height: 400, depth_or_array_layers: 1 },
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(400 * 4),
+            rows_per_image: Some(400),
+        },
+        wgpu::Extent3d {
+            width: 400,
+            height: 400,
+            depth_or_array_layers: 1,
+        },
     );
     queue.write_texture(
         stk_tex_800.as_image_copy(),
         &bytes_800,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(800 * 4), rows_per_image: Some(800) },
-        wgpu::Extent3d { width: 800, height: 800, depth_or_array_layers: 1 },
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(800 * 4),
+            rows_per_image: Some(800),
+        },
+        wgpu::Extent3d {
+            width: 800,
+            height: 800,
+            depth_or_array_layers: 1,
+        },
     );
 
     for t in [0.0f64, 0.5, 1.5, 2.5, 3.5, 4.5] {
@@ -250,14 +326,34 @@ async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
         queue.write_texture(
             vid_tex.as_image_copy(),
             &vid,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(640 * 4), rows_per_image: Some(360) },
-            wgpu::Extent3d { width: 640, height: 360, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(640 * 4),
+                rows_per_image: Some(360),
+            },
+            wgpu::Extent3d {
+                width: 640,
+                height: 360,
+                depth_or_array_layers: 1,
+            },
         );
         let base = CompositeLayer::new(&vid_view);
         let mut ov = CompositeLayer::new(&stk_view_800);
         ov.z_index = 1;
-        ov.transform = LayerTransform { scale_x: 0.4, scale_y: 0.71, ..LayerTransform::default() };
-        comp_prev.composite_layers(device, queue, &tgt_prev_view, &[base, ov], Some(wgpu::Color::BLACK)).unwrap();
+        ov.transform = LayerTransform {
+            scale_x: 0.4,
+            scale_y: 0.71,
+            ..LayerTransform::default()
+        };
+        comp_prev
+            .composite_layers(
+                device,
+                queue,
+                &tgt_prev_view,
+                &[base, ov],
+                Some(wgpu::Color::BLACK),
+            )
+            .unwrap();
         let rgba = readback_texture(device, queue, &tgt_prev, 640, 360);
         assert_eq!(rgba.len(), 640 * 360 * 4);
     }
@@ -265,19 +361,63 @@ async fn video_plus_sticker_5s_and_1080p_zoomed_crops() {
 
     // Item 3: 1080p zoomed crop before (400x400 upscaled to 700x700) vs after (800x800 supersampled to 700x700)
     let comp_1080 = MultiTrackCompositor::new(device, queue, 1920, 1080);
-    let tgt_1080 = make_tex(1920, 1080, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
+    let tgt_1080 = make_tex(
+        1920,
+        1080,
+        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    );
     let tgt_1080_view = tgt_1080.create_view(&wgpu::TextureViewDescriptor::default());
 
     let mut before_layer = CompositeLayer::new(&stk_view_400);
-    before_layer.transform = LayerTransform { scale_x: 700.0 / 1920.0, scale_y: 700.0 / 1080.0, ..LayerTransform::default() };
-    comp_1080.composite_layers(device, queue, &tgt_1080_view, &[before_layer], Some(wgpu::Color::BLACK)).unwrap();
+    before_layer.transform = LayerTransform {
+        scale_x: 700.0 / 1920.0,
+        scale_y: 700.0 / 1080.0,
+        ..LayerTransform::default()
+    };
+    comp_1080
+        .composite_layers(
+            device,
+            queue,
+            &tgt_1080_view,
+            &[before_layer],
+            Some(wgpu::Color::BLACK),
+        )
+        .unwrap();
     let before_1080 = readback_texture(device, queue, &tgt_1080, 1920, 1080);
-    save_zoomed_crop(&before_1080, 1920, 760, 340, 180, 3, &scratch_dir.join("crop_before_1080p.png"));
+    save_zoomed_crop(
+        &before_1080,
+        1920,
+        760,
+        340,
+        180,
+        3,
+        &scratch_dir.join("crop_before_1080p.png"),
+    );
 
     let mut after_layer = CompositeLayer::new(&stk_view_800);
-    after_layer.transform = LayerTransform { scale_x: 700.0 / 1920.0, scale_y: 700.0 / 1080.0, ..LayerTransform::default() };
-    comp_1080.composite_layers(device, queue, &tgt_1080_view, &[after_layer], Some(wgpu::Color::BLACK)).unwrap();
+    after_layer.transform = LayerTransform {
+        scale_x: 700.0 / 1920.0,
+        scale_y: 700.0 / 1080.0,
+        ..LayerTransform::default()
+    };
+    comp_1080
+        .composite_layers(
+            device,
+            queue,
+            &tgt_1080_view,
+            &[after_layer],
+            Some(wgpu::Color::BLACK),
+        )
+        .unwrap();
     let after_1080 = readback_texture(device, queue, &tgt_1080, 1920, 1080);
-    save_zoomed_crop(&after_1080, 1920, 760, 340, 180, 3, &scratch_dir.join("crop_after_1080p.png"));
+    save_zoomed_crop(
+        &after_1080,
+        1920,
+        760,
+        340,
+        180,
+        3,
+        &scratch_dir.join("crop_after_1080p.png"),
+    );
     println!("ITEM3|saved_crops|before=crop_before_1080p.png|after=crop_after_1080p.png");
 }

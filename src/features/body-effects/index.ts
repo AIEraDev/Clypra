@@ -10,6 +10,7 @@ export type { BodySegmentationOptions, BodySegmentationRequest, BodySegmentation
 
 export * from "./bake/clymatteClient";
 export * from "./bake/clymatteStore";
+export * from "./bake/matteArtifact";
 export * from "./capabilities";
 export * from "./capture/cadenceDecimator";
 export * from "./capture/hybridJoinCoordinator";

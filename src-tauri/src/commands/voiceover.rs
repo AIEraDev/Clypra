@@ -153,9 +153,7 @@ fn encode_pcm_wav_i16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
 #[tauri::command]
 pub fn list_voiceover_input_devices() -> Result<Vec<VoiceoverInputDevice>, String> {
     let host = cpal::default_host();
-    let default_name = host
-        .default_input_device()
-        .map(|d| device_display_name(&d));
+    let default_name = host.default_input_device().map(|d| device_display_name(&d));
     let devices = host
         .input_devices()
         .map_err(|e| format!("Unable to enumerate microphone devices: {e}"))?;

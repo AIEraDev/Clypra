@@ -19,9 +19,7 @@ use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri_app_lib::filmstrip_engine::decoder::{
-    get_preview_decoder_for_stream, VideoDecoder,
-};
+use tauri_app_lib::filmstrip_engine::decoder::{get_preview_decoder_for_stream, VideoDecoder};
 use tauri_app_lib::native_core::{
     EffectLayerSnapshot, FrameRequest, FrameTime, ProjectSnapshot, VideoLayerSnapshot,
     DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
@@ -139,8 +137,7 @@ fn fixture_path() -> PathBuf {
 }
 
 fn validation_output_dir() -> PathBuf {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../tests/fixtures/validation_output");
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/validation_output");
     std::fs::create_dir_all(&p).unwrap();
     p
 }
@@ -195,7 +192,10 @@ async fn test_1_decoder_caching_and_alpha_channel_detection() {
 
     {
         let guard = decoder_arc.lock().await;
-        assert!(guard.has_alpha(), "ProRes 4444 fixture must report has_alpha = true");
+        assert!(
+            guard.has_alpha(),
+            "ProRes 4444 fixture must report has_alpha = true"
+        );
         let (dw, dh) = guard.display_dimensions();
         assert_eq!(dw, 640);
         assert_eq!(dh, 360);
@@ -235,7 +235,11 @@ async fn test_2_canonical_rgba8_format_and_premultiplied_invariants() {
     // 1. Top-Left: Fully transparent region -> A = 0 and RGB = (0, 0, 0)
     let tl = frame.get_pixel(160, 90);
     assert_eq!(tl[3], 0, "Top-left alpha must be 0 (transparent)");
-    assert_eq!([tl[0], tl[1], tl[2]], [0, 0, 0], "Transparent pixel RGB must be (0,0,0)");
+    assert_eq!(
+        [tl[0], tl[1], tl[2]],
+        [0, 0, 0],
+        "Transparent pixel RGB must be (0,0,0)"
+    );
 
     // 2. Top-Right: Fully opaque red -> A = 255 and R >= 250
     let tr = frame.get_pixel(480, 90);
@@ -282,12 +286,8 @@ async fn test_3_gpu_texture_upload_and_compositor_readback() {
     let mut decoder = VideoDecoder::open(fixture_path().to_str().unwrap()).unwrap();
     let frame = decoder.decode_video_frame(0.0).unwrap();
 
-    let (_tex, view) = ctx.create_texture_from_bytes(
-        width,
-        height,
-        &frame.data,
-        "Effect Layer Texture Frame 0",
-    );
+    let (_tex, view) =
+        ctx.create_texture_from_bytes(width, height, &frame.data, "Effect Layer Texture Frame 0");
 
     let compositor = MultiTrackCompositor::new(&ctx.device, &ctx.queue, width, height);
     let layer = CompositeLayer::new(&view).with_premultiplied(true);
@@ -308,7 +308,11 @@ async fn test_3_gpu_texture_upload_and_compositor_readback() {
 
     // Verify opaque red quadrant reaches the readback buffer accurately
     let tr = get_pixel(&rendered_bytes, width, 480, 90);
-    assert!(tr[0] >= 250, "Readback red channel must be >= 250, got {}", tr[0]);
+    assert!(
+        tr[0] >= 250,
+        "Readback red channel must be >= 250, got {}",
+        tr[0]
+    );
     assert_pixel_close(tr, [253, 0, 0, 255], 4, "GPU Readback Red Region");
 }
 
@@ -329,8 +333,7 @@ async fn test_4_z_index_ordering_above_and_below_base() {
         ctx.create_texture_from_bytes(width, height, &frame.data, "Effect Texture");
 
     // Base video layer: solid green [0, 255, 0, 255]
-    let (_base_tex, base_view) =
-        ctx.create_solid_texture(width, height, [0, 255, 0, 255]);
+    let (_base_tex, base_view) = ctx.create_solid_texture(width, height, [0, 255, 0, 255]);
 
     let compositor = MultiTrackCompositor::new(&ctx.device, &ctx.queue, width, height);
 
@@ -354,12 +357,25 @@ async fn test_4_z_index_ordering_above_and_below_base() {
 
         // Top-Left (transparent quadrant): Base green shows through
         let tl = get_pixel(&rendered, width, 160, 90);
-        assert_pixel_close(tl, [0, 255, 0, 255], 3, "Transparent effect over green base");
+        assert_pixel_close(
+            tl,
+            [0, 255, 0, 255],
+            3,
+            "Transparent effect over green base",
+        );
 
         // Top-Right (opaque red quadrant): Effect red occludes base green
         let tr = get_pixel(&rendered, width, 480, 90);
-        assert!(tr[0] >= 250, "Opaque red must occlude base green, got R={}", tr[0]);
-        assert!(tr[1] <= 10, "Base green must NOT show through opaque red, got G={}", tr[1]);
+        assert!(
+            tr[0] >= 250,
+            "Opaque red must occlude base green, got R={}",
+            tr[0]
+        );
+        assert!(
+            tr[1] <= 10,
+            "Base green must NOT show through opaque red, got G={}",
+            tr[1]
+        );
     }
 
     // Case B: Effect layer has z_index: -10 (BELOW base video z_index: 0)
@@ -382,7 +398,12 @@ async fn test_4_z_index_ordering_above_and_below_base() {
 
         // Base green is fully opaque and above effect layer -> ENTIRE canvas is green
         let tr = get_pixel(&rendered, width, 480, 90);
-        assert_pixel_close(tr, [0, 255, 0, 255], 3, "Base video occludes underlying effect layer");
+        assert_pixel_close(
+            tr,
+            [0, 255, 0, 255],
+            3,
+            "Base video occludes underlying effect layer",
+        );
     }
 }
 
@@ -482,7 +503,12 @@ async fn test_6_affine_transform_placement_and_scaling() {
 
     // Pixels outside the scaled layer (e.g. at 580, 45) must remain the clear color (black)
     let outside = get_pixel(&rendered, width, 580, 45);
-    assert_pixel_close(outside, [0, 0, 0, 255], 2, "Outside scaled bounds must be black");
+    assert_pixel_close(
+        outside,
+        [0, 0, 0, 255],
+        2,
+        "Outside scaled bounds must be black",
+    );
 }
 
 // =============================================================================
@@ -504,9 +530,24 @@ async fn test_7_random_frame_seeking_preserves_accuracy() {
     let seek_cases = [
         (45, 160, 90, "Frame 45 (270 deg): Red rotated to top-left"),
         (0, 480, 90, "Frame 0 (0 deg): Red at top-right"),
-        (30, 160, 270, "Frame 30 (180 deg): Red rotated to bottom-left"),
-        (15, 480, 270, "Frame 15 (90 deg): Red rotated to bottom-right"),
-        (59, 480, 90, "Frame 59 (354 deg): Red rotated back to top-right"),
+        (
+            30,
+            160,
+            270,
+            "Frame 30 (180 deg): Red rotated to bottom-left",
+        ),
+        (
+            15,
+            480,
+            270,
+            "Frame 15 (90 deg): Red rotated to bottom-right",
+        ),
+        (
+            59,
+            480,
+            90,
+            "Frame 59 (354 deg): Red rotated back to top-right",
+        ),
     ];
 
     for (frame_idx, sample_x, sample_y, desc) in seek_cases {
@@ -528,7 +569,11 @@ async fn test_7_random_frame_seeking_preserves_accuracy() {
             sample_y,
             pixel
         );
-        assert_eq!(pixel[3], 255, "{}: expected opaque alpha at ({}, {})", desc, sample_x, sample_y);
+        assert_eq!(
+            pixel[3], 255,
+            "{}: expected opaque alpha at ({}, {})",
+            desc, sample_x, sample_y
+        );
     }
 }
 
@@ -546,7 +591,9 @@ async fn test_8_missing_asset_returns_clean_error() {
     );
     let err_msg = result.err().unwrap();
     assert!(
-        err_msg.contains("non_existent_asset_xyz") || err_msg.contains("No such file") || err_msg.contains("failed"),
+        err_msg.contains("non_existent_asset_xyz")
+            || err_msg.contains("No such file")
+            || err_msg.contains("failed"),
         "Error message should explain failure: {}",
         err_msg
     );
@@ -591,11 +638,21 @@ async fn test_9_composite_over_checkerboard_background() {
 
     // 1. Top-Left: Transparent -> exact checkerboard dark tile (64)
     let tl_dark = get_pixel(&rendered, width, 16, 16);
-    assert_pixel_close(tl_dark, [64, 64, 64, 255], 3, "Checkerboard dark tile through transparent region");
+    assert_pixel_close(
+        tl_dark,
+        [64, 64, 64, 255],
+        3,
+        "Checkerboard dark tile through transparent region",
+    );
 
     // 2. Top-Left: Transparent -> exact checkerboard light tile (192)
     let tl_light = get_pixel(&rendered, width, 48, 16);
-    assert_pixel_close(tl_light, [192, 192, 192, 255], 3, "Checkerboard light tile through transparent region");
+    assert_pixel_close(
+        tl_light,
+        [192, 192, 192, 255],
+        3,
+        "Checkerboard light tile through transparent region",
+    );
 
     // 3. Top-Right: Opaque red completely occludes checkerboard
     let tr = get_pixel(&rendered, width, 480, 90);
@@ -619,12 +676,15 @@ async fn test_10_composite_over_base_video_frame() {
     let mut effect_frame = decoder.decode_video_frame(0.0).unwrap();
     effect_frame.to_premultiplied();
 
-    let (_effect_tex, effect_view) =
-        ctx.create_texture_from_bytes(width, height, &effect_frame.data, "Effect Texture (Premultiplied)");
+    let (_effect_tex, effect_view) = ctx.create_texture_from_bytes(
+        width,
+        height,
+        &effect_frame.data,
+        "Effect Texture (Premultiplied)",
+    );
 
     // Simulated base video: blue/teal scene [20, 80, 180, 255]
-    let (_base_tex, base_view) =
-        ctx.create_solid_texture(width, height, [20, 80, 180, 255]);
+    let (_base_tex, base_view) = ctx.create_solid_texture(width, height, [20, 80, 180, 255]);
 
     let compositor = MultiTrackCompositor::new(&ctx.device, &ctx.queue, width, height);
 
@@ -646,7 +706,12 @@ async fn test_10_composite_over_base_video_frame() {
 
     // Top-Left (transparent): 100% base video [20, 80, 180, 255]
     let tl = get_pixel(&rendered, width, 160, 90);
-    assert_pixel_close(tl, [20, 80, 180, 255], 3, "Base video through transparent region");
+    assert_pixel_close(
+        tl,
+        [20, 80, 180, 255],
+        3,
+        "Base video through transparent region",
+    );
 
     // Top-Right (opaque red): 100% effect red [253, 0, 0, 255]
     let tr = get_pixel(&rendered, width, 480, 90);

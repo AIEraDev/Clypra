@@ -1,14 +1,15 @@
+use super::path::normalize_file_path;
 use base64::Engine;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use super::path::normalize_file_path;
 
 const PREVIEW_CACHE_VERSION: &str = "v5";
 
-static PREVIEW_PROXY_LOCKS: OnceLock<tokio::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
-    OnceLock::new();
+static PREVIEW_PROXY_LOCKS: OnceLock<
+    tokio::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+> = OnceLock::new();
 static PREVIEW_TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 // Playback-aware edit-proxy scheduler state.
@@ -449,7 +450,11 @@ pub async fn get_or_create_preview_video(
     let cache_mgr = match crate::disk_cache::get_global_disk_cache() {
         Some(m) => m,
         None => {
-            let root = app.path().app_cache_dir().map_err(|e| format!("Failed to get app cache dir: {e}"))?.join("clypra_cache");
+            let root = app
+                .path()
+                .app_cache_dir()
+                .map_err(|e| format!("Failed to get app cache dir: {e}"))?
+                .join("clypra_cache");
             crate::disk_cache::init_global_disk_cache(root)
         }
     };
@@ -510,7 +515,8 @@ pub async fn get_or_create_preview_video(
     cache_mgr.record_miss();
 
     let temp_seq = PREVIEW_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let temp_path = output_path.with_extension(format!("tmp.{}.{}.mp4", std::process::id(), temp_seq));
+    let temp_path =
+        output_path.with_extension(format!("tmp.{}.{}.mp4", std::process::id(), temp_seq));
     let _temp_write_guard = cache_mgr.guard_active_write(temp_path.clone());
     let temp_str = temp_path.to_string_lossy().to_string();
     let is_hevc = matches!(codec_ref, Some("hevc" | "hvc1"));
@@ -557,7 +563,10 @@ pub async fn get_or_create_preview_video(
 
         if let Ok(ref output) = stage2_status {
             if output.status.success() && finalize_temp_preview(&temp_path, &output_path) {
-                log::debug!("🦀 [get_or_create_preview_video] Stage 2 (video copy + aac) succeeded for {}", path);
+                log::debug!(
+                    "🦀 [get_or_create_preview_video] Stage 2 (video copy + aac) succeeded for {}",
+                    path
+                );
                 let _ = cache_mgr.prune_if_needed().await;
                 return Ok(out_str);
             }
@@ -636,7 +645,9 @@ pub fn build_edit_proxy_cache_key(
 }
 
 /// Resolution-appropriate all-intra bitrate ladder (`(target_bitrate, maxrate, bufsize)`).
-pub fn edit_proxy_bitrate_for_height(target_height: u32) -> (&'static str, &'static str, &'static str) {
+pub fn edit_proxy_bitrate_for_height(
+    target_height: u32,
+) -> (&'static str, &'static str, &'static str) {
     if target_height >= 720 {
         ("4500k", "6000k", "9000k")
     } else {
@@ -730,7 +741,10 @@ pub async fn get_or_create_edit_proxy(
     let _temp_write_guard = cache_mgr.guard_active_write(temp_path.clone());
     let temp_str = temp_path.to_string_lossy().to_string();
 
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_mut))]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "windows")),
+        allow(unused_mut)
+    )]
     let mut encoded = false;
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let (bitrate, maxrate, bufsize) = edit_proxy_bitrate_for_height(target_height);
@@ -756,7 +770,10 @@ pub async fn get_or_create_edit_proxy(
             .ok()
             .and_then(|o| {
                 if o.status.success() {
-                    String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok()
+                    String::from_utf8_lossy(&o.stdout)
+                        .trim()
+                        .parse::<f64>()
+                        .ok()
                 } else {
                     None
                 }

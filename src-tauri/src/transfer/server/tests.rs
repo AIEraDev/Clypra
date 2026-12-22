@@ -38,11 +38,17 @@ fn test_sanitize_filename_traversal_prevention() {
     // Relative traversal
     assert_eq!(sanitize_filename("../escape.txt"), "escape.txt");
     assert_eq!(sanitize_filename("../../etc/passwd"), "passwd");
-    assert_eq!(sanitize_filename("..\\..\\windows\\system32\\cmd.exe"), "cmd.exe");
+    assert_eq!(
+        sanitize_filename("..\\..\\windows\\system32\\cmd.exe"),
+        "cmd.exe"
+    );
 
     // Absolute paths
     assert_eq!(sanitize_filename("/tmp/escape.txt"), "escape.txt");
-    assert_eq!(sanitize_filename("C:\\Windows\\System32\\calc.exe"), "calc.exe");
+    assert_eq!(
+        sanitize_filename("C:\\Windows\\System32\\calc.exe"),
+        "calc.exe"
+    );
 
     // Edge cases
     assert_eq!(sanitize_filename(".."), "upload.bin");
@@ -109,7 +115,8 @@ fn test_session_bounding_and_pruning() {
             total_bytes: 0,
         };
         svc.sessions.insert(sid.clone(), s);
-        svc.file_tokens.insert(format!("{}:file-0", sid), "token".to_string());
+        svc.file_tokens
+            .insert(format!("{}:file-0", sid), "token".to_string());
     }
 
     assert_eq!(svc.sessions.len(), 10);

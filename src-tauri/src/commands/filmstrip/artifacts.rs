@@ -440,10 +440,7 @@ pub async fn get_render_artifacts_batch(
         tokio::sync::mpsc::channel::<Result<BatchDecodeResult, String>>(shard_count * 2);
     let mut decode_tasks = tokio::task::JoinSet::new();
     let timestamps_per_shard = timestamp_count.div_ceil(shard_count);
-    for (shard, shard_timestamps) in missing_timestamps
-        .chunks(timestamps_per_shard)
-        .enumerate()
-    {
+    for (shard, shard_timestamps) in missing_timestamps.chunks(timestamps_per_shard).enumerate() {
         let decoder = decoders[shard].clone();
         let gate = gates[shard].clone();
         let cancelled = cancel_flag.clone();
@@ -469,7 +466,11 @@ pub async fn get_render_artifacts_batch(
                 }
                 let decoded = {
                     let mut decoder = decoder.lock().await;
-                    decoder.decode_frames_batch_scaled(&[timestamp_ms as f64 / 1000.0], max_w, max_h)
+                    decoder.decode_frames_batch_scaled(
+                        &[timestamp_ms as f64 / 1000.0],
+                        max_w,
+                        max_h,
+                    )
                 };
                 drop(frame_gate);
                 match decoded {
@@ -497,7 +498,10 @@ pub async fn get_render_artifacts_batch(
             crate::filmstrip_engine::metrics::METRICS
                 .source
                 .latest_only_dropped_timestamps
-                .fetch_add((timestamp_count - completed_turns) as u64, Ordering::Relaxed);
+                .fetch_add(
+                    (timestamp_count - completed_turns) as u64,
+                    Ordering::Relaxed,
+                );
             return Ok(RenderArtifactsBatchOutcome {
                 cancelled: true,
                 has_missing: true,
@@ -541,8 +545,8 @@ pub async fn get_render_artifacts_batch(
     }
 
     while let Some(result) = decode_tasks.join_next().await {
-        let dropped = result
-            .map_err(|error| format!("Filmstrip decoder shard failed: {error}"))??;
+        let dropped =
+            result.map_err(|error| format!("Filmstrip decoder shard failed: {error}"))??;
         crate::filmstrip_engine::metrics::METRICS
             .source
             .latest_only_dropped_timestamps
@@ -601,9 +605,13 @@ async fn stream_decoded_batch(
         let source_metrics = &crate::filmstrip_engine::metrics::METRICS.source;
         source_metrics.convert.record(decoded_frame.convert_elapsed);
         if decoded_frame.conversion_fast_path {
-            source_metrics.convert_fast_path.fetch_add(1, Ordering::Relaxed);
+            source_metrics
+                .convert_fast_path
+                .fetch_add(1, Ordering::Relaxed);
         } else {
-            source_metrics.convert_slow_path.fetch_add(1, Ordering::Relaxed);
+            source_metrics
+                .convert_slow_path
+                .fetch_add(1, Ordering::Relaxed);
         }
         let raw_arc = Arc::new(RawRgbaFrame::new(
             decoded_frame.rgba,
@@ -612,16 +620,18 @@ async fn stream_decoded_batch(
         ));
         FRAME_CACHE.insert(content_hash.clone(), raw_arc.clone());
         let tiers_for_frame = tiers.to_vec();
-        let tier_frames = tokio::task::spawn_blocking(move || {
-            downsample_pyramid(&raw_arc, &tiers_for_frame)
-        })
-        .await
-        .map_err(|error| format!("Downsample task failed: {error}"))?;
+        let tier_frames =
+            tokio::task::spawn_blocking(move || downsample_pyramid(&raw_arc, &tiers_for_frame))
+                .await
+                .map_err(|error| format!("Downsample task failed: {error}"))?;
 
         for (tier, result) in tier_frames {
             match result {
                 Ok(tier_frame) => {
-                    let key = TierCacheKey { content_hash: content_hash.clone(), tier };
+                    let key = TierCacheKey {
+                        content_hash: content_hash.clone(),
+                        tier,
+                    };
                     let artifact = RenderArtifact {
                         frame_id: frame_id.clone(),
                         content_hash: content_hash.0.clone(),

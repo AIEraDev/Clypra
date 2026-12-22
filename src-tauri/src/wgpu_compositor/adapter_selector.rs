@@ -179,8 +179,7 @@ fn u8_to_reason(val: u8) -> Option<DxgiLatchReasonCode> {
 static DXGI_RUNTIME_DISABLED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-static DXGI_LATCH_REASON: std::sync::atomic::AtomicU8 =
-    std::sync::atomic::AtomicU8::new(0);
+static DXGI_LATCH_REASON: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// Context captured at the moment the latch fires.
 /// Stored in a Mutex so it can hold variable-length strings.
@@ -235,8 +234,12 @@ fn record_dxgi_latch_event(reason: DxgiLatchReasonCode, context: Option<&DxgiLat
     let first_frame_index = None;
     if let Ok(mut events) = latch_events_lock().lock() {
         if let Some(existing) = events.iter_mut().find(|event| {
-            event.reason_code == reason_code && event.context.as_ref().map(|value| value.hw_device_type.as_deref())
-                == context.map(|value| value.hw_device_type.as_deref())
+            event.reason_code == reason_code
+                && event
+                    .context
+                    .as_ref()
+                    .map(|value| value.hw_device_type.as_deref())
+                    == context.map(|value| value.hw_device_type.as_deref())
         }) {
             existing.count = existing.count.saturating_add(1);
             return;
@@ -352,7 +355,11 @@ pub fn mark_dxgi_runtime_disabled() {
 /// (Rust → IPC → TypeScript → Worker → Neon) on a Mac without a Windows CI
 /// job, and is the only supported path for pre-release 1.6.1 verification.
 /// In release builds the non-Windows path always returns `(None, None, None)`.
-pub fn get_dxgi_latch_state() -> (Option<bool>, Option<DxgiLatchReasonCode>, Option<DxgiLatchContext>) {
+pub fn get_dxgi_latch_state() -> (
+    Option<bool>,
+    Option<DxgiLatchReasonCode>,
+    Option<DxgiLatchContext>,
+) {
     // ── Debug builds: expose the latch state on all platforms ─────────────
     // This block runs first on every OS when debug_assertions is on, so a
     // developer on macOS can call force_dxgi_latch via the Tauri DevTools and
@@ -417,21 +424,21 @@ pub fn reset_dxgi_latch_state_for_tests() {
 /// Used by the debug `force_dxgi_latch` command and round-trip tests.
 pub fn parse_dxgi_latch_reason(s: &str) -> Option<DxgiLatchReasonCode> {
     match s {
-        "env-var-disabled"       => Some(DxgiLatchReasonCode::EnvVarDisabled),
+        "env-var-disabled" => Some(DxgiLatchReasonCode::EnvVarDisabled),
         "capability-unavailable" => Some(DxgiLatchReasonCode::CapabilityUnavailable),
-        "unsupported-feature"    => Some(DxgiLatchReasonCode::UnsupportedFeature),
-        "import-failed"          => Some(DxgiLatchReasonCode::ImportFailed),
-        "invalid-texture"        => Some(DxgiLatchReasonCode::InvalidTexture),
-        "format-unsupported-p010"=> Some(DxgiLatchReasonCode::FormatUnsupportedP010),
-        "wrong-array-slice"      => Some(DxgiLatchReasonCode::WrongArraySlice),
-        "device-lost"            => Some(DxgiLatchReasonCode::DeviceLost),
-        "surface-creation-failed"=> Some(DxgiLatchReasonCode::SurfaceCreationFailed),
-        "dimension-mismatch"     => Some(DxgiLatchReasonCode::DimensionMismatch),
-        "non-d3d11-surface"      => Some(DxgiLatchReasonCode::NonD3d11Surface),
-        "dxgi-decode-failed"     => Some(DxgiLatchReasonCode::DxgiDecodeFailed),
-        "no-cpu-planes"          => Some(DxgiLatchReasonCode::NoCpuPlanes),
-        "admin-policy"           => Some(DxgiLatchReasonCode::AdminPolicy),
-        _                        => None,
+        "unsupported-feature" => Some(DxgiLatchReasonCode::UnsupportedFeature),
+        "import-failed" => Some(DxgiLatchReasonCode::ImportFailed),
+        "invalid-texture" => Some(DxgiLatchReasonCode::InvalidTexture),
+        "format-unsupported-p010" => Some(DxgiLatchReasonCode::FormatUnsupportedP010),
+        "wrong-array-slice" => Some(DxgiLatchReasonCode::WrongArraySlice),
+        "device-lost" => Some(DxgiLatchReasonCode::DeviceLost),
+        "surface-creation-failed" => Some(DxgiLatchReasonCode::SurfaceCreationFailed),
+        "dimension-mismatch" => Some(DxgiLatchReasonCode::DimensionMismatch),
+        "non-d3d11-surface" => Some(DxgiLatchReasonCode::NonD3d11Surface),
+        "dxgi-decode-failed" => Some(DxgiLatchReasonCode::DxgiDecodeFailed),
+        "no-cpu-planes" => Some(DxgiLatchReasonCode::NoCpuPlanes),
+        "admin-policy" => Some(DxgiLatchReasonCode::AdminPolicy),
+        _ => None,
     }
 }
 
@@ -494,9 +501,7 @@ pub fn record_scoped_dxgi_failure(
         .and_then(|mut latch| latch.record_failure(class, reason))
 }
 
-pub fn record_scoped_dxgi_probe_success(
-    class: &super::scoped_dxgi_latch::StreamClass,
-) -> bool {
+pub fn record_scoped_dxgi_probe_success(class: &super::scoped_dxgi_latch::StreamClass) -> bool {
     if !scoped_latch_enabled() {
         return false;
     }
@@ -506,9 +511,7 @@ pub fn record_scoped_dxgi_probe_success(
         .unwrap_or(false)
 }
 
-pub fn record_scoped_dxgi_probe_failure(
-    class: &super::scoped_dxgi_latch::StreamClass,
-) -> bool {
+pub fn record_scoped_dxgi_probe_failure(class: &super::scoped_dxgi_latch::StreamClass) -> bool {
     if !scoped_latch_enabled() {
         return false;
     }
@@ -528,7 +531,10 @@ pub fn get_scoped_dxgi_latch_snapshot() -> Option<super::scoped_dxgi_latch::Scop
     if !scoped_latch_enabled() {
         return None;
     }
-    scoped_dxgi_latch().lock().ok().map(|latch| latch.snapshot())
+    scoped_dxgi_latch()
+        .lock()
+        .ok()
+        .map(|latch| latch.snapshot())
 }
 
 pub struct GpuContext {
@@ -788,8 +794,7 @@ mod tests {
 
     /// Guard that serializes all tests that read/write the global DXGI latch atomics.
     /// Without this, parallel `cargo test` runs can see stale state from other tests.
-    static LATCH_MUTEX: std::sync::OnceLock<std::sync::Mutex<()>> =
-        std::sync::OnceLock::new();
+    static LATCH_MUTEX: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
     fn latch_lock<'a>() -> std::sync::MutexGuard<'a, ()> {
         LATCH_MUTEX
             .get_or_init(|| std::sync::Mutex::new(()))
@@ -837,9 +842,7 @@ mod tests {
         // The JSON lives at src/lib/platform/dxgi-latch-codes.json relative
         // to the workspace root.  include_str! resolves relative to this
         // source file, so we go up to the workspace root.
-        const JSON_SRC: &str = include_str!(
-            "../../../src/lib/platform/dxgi-latch-codes.json"
-        );
+        const JSON_SRC: &str = include_str!("../../../src/lib/platform/dxgi-latch-codes.json");
 
         // Minimal JSON parsing — extract the rustVariants array.
         // We avoid pulling in a full JSON crate just for this test.
@@ -902,8 +905,14 @@ mod tests {
         use super::super::render_path::DxgiFailureReason;
 
         let expected = [
-            (DxgiFailureReason::ImportFailed, DxgiLatchReasonCode::ImportFailed),
-            (DxgiFailureReason::InvalidTexture, DxgiLatchReasonCode::InvalidTexture),
+            (
+                DxgiFailureReason::ImportFailed,
+                DxgiLatchReasonCode::ImportFailed,
+            ),
+            (
+                DxgiFailureReason::InvalidTexture,
+                DxgiLatchReasonCode::InvalidTexture,
+            ),
             (
                 DxgiFailureReason::UnsupportedFormat,
                 DxgiLatchReasonCode::FormatUnsupportedP010,
@@ -912,7 +921,10 @@ mod tests {
                 DxgiFailureReason::WrongArraySlice,
                 DxgiLatchReasonCode::WrongArraySlice,
             ),
-            (DxgiFailureReason::DeviceLost, DxgiLatchReasonCode::DeviceLost),
+            (
+                DxgiFailureReason::DeviceLost,
+                DxgiLatchReasonCode::DeviceLost,
+            ),
             (
                 DxgiFailureReason::SurfaceCreationFailed,
                 DxgiLatchReasonCode::SurfaceCreationFailed,
@@ -979,7 +991,11 @@ mod tests {
         let (latched, reason, ctx) = get_dxgi_latch_state();
         #[cfg(debug_assertions)]
         {
-            assert_eq!(latched, Some(false), "debug: pre-latch should be Some(false) on all OS");
+            assert_eq!(
+                latched,
+                Some(false),
+                "debug: pre-latch should be Some(false) on all OS"
+            );
             assert!(reason.is_none(), "debug: no reason before latch");
             assert!(ctx.is_none());
         }
@@ -1001,7 +1017,11 @@ mod tests {
         let (latched2, reason2, ctx2) = get_dxgi_latch_state();
         #[cfg(debug_assertions)]
         {
-            assert_eq!(latched2, Some(true), "debug: post-latch should be Some(true)");
+            assert_eq!(
+                latched2,
+                Some(true),
+                "debug: post-latch should be Some(true)"
+            );
             assert_eq!(
                 reason2.map(|r| r.to_string()).as_deref(),
                 Some("dxgi-decode-failed"),
@@ -1140,7 +1160,10 @@ mod tests {
             driver_info: "10.0.22621.1".to_string(),
             is_software_adapter: true,
         };
-        assert!(warp_info.is_software_adapter, "WARP must be classified as software");
+        assert!(
+            warp_info.is_software_adapter,
+            "WARP must be classified as software"
+        );
 
         // Linux: llvmpipe
         let llvmpipe_info = SelectedGpuInfo {
@@ -1154,7 +1177,10 @@ mod tests {
             driver_info: "1.0.0".to_string(),
             is_software_adapter: true,
         };
-        assert!(llvmpipe_info.is_software_adapter, "llvmpipe must be classified as software");
+        assert!(
+            llvmpipe_info.is_software_adapter,
+            "llvmpipe must be classified as software"
+        );
 
         // SwiftShader
         let swiftshader_info = SelectedGpuInfo {
@@ -1305,7 +1331,10 @@ mod tests {
         let deserialized: SelectedGpuInfo =
             serde_json::from_str(&serialized).expect("Failed to deserialize");
 
-        assert_eq!(gpu_info, deserialized, "Serialization round-trip must preserve all fields");
+        assert_eq!(
+            gpu_info, deserialized,
+            "Serialization round-trip must preserve all fields"
+        );
         assert_eq!(
             deserialized.is_software_adapter, false,
             "is_software_adapter must survive serialization"

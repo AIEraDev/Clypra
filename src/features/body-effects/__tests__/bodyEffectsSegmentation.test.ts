@@ -59,6 +59,13 @@ describe("Body Effects — ML Segmentation & Mask Cache Safety", () => {
       cache.clear();
       expect(cache.get("k1")).toBeNull();
     });
+
+    it("should track cache hits and misses without changing LRU behavior", () => {
+      cache.set("key-1", createMockImageData(1, 1));
+      expect(cache.get("key-1")).not.toBeNull();
+      expect(cache.get("missing")).toBeNull();
+      expect(cache.getMetrics()).toMatchObject({ hits: 1, misses: 1, entryCount: 1 });
+    });
   });
 
   // ─── 2. SEGMENTATION CONFIG & NETWORK FALLBACK ───────────────────────────

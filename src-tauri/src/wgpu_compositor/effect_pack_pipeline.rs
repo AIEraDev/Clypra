@@ -19,12 +19,8 @@ fn poll_native_ready<F: Future>(future: F) -> Option<F::Output> {
     // The native wgpu-core backend resolves error-scope futures immediately.
     // Poll once instead of calling Tokio's block_on from a render worker,
     // which would attempt to start a second runtime on that worker thread.
-    const VTABLE: RawWakerVTable = RawWakerVTable::new(
-        |data| RawWaker::new(data, &VTABLE),
-        |_| {},
-        |_| {},
-        |_| {},
-    );
+    const VTABLE: RawWakerVTable =
+        RawWakerVTable::new(|data| RawWaker::new(data, &VTABLE), |_| {}, |_| {}, |_| {});
     let raw_waker = RawWaker::new(std::ptr::null(), &VTABLE);
     // SAFETY: VTABLE never dereferences its null data pointer and has no-op
     // clone/wake/drop operations. The future is only polled synchronously.
@@ -173,9 +169,8 @@ fn count_effective_samples_in_block(
             Statement::Switch { cases, .. } => {
                 let mut max_case = 0u32;
                 for c in cases {
-                    let s = count_effective_samples_in_block(
-                        &c.body, func, module, multiplier, depth,
-                    )?;
+                    let s =
+                        count_effective_samples_in_block(&c.body, func, module, multiplier, depth)?;
                     max_case = max_case.max(s);
                 }
                 total = total.saturating_add(max_case);
@@ -190,12 +185,10 @@ fn count_effective_samples_in_block(
                 if next_mult > MAX_PACK_SAMPLE_CALLS {
                     // Check if any sample_src is inside; still cap nested multiplication if it samples
                 }
-                let b_samples = count_effective_samples_in_block(
-                    body, func, module, next_mult, depth,
-                )?;
-                let c_samples = count_effective_samples_in_block(
-                    continuing, func, module, next_mult, depth,
-                )?;
+                let b_samples =
+                    count_effective_samples_in_block(body, func, module, next_mult, depth)?;
+                let c_samples =
+                    count_effective_samples_in_block(continuing, func, module, next_mult, depth)?;
                 total = total.saturating_add(b_samples).saturating_add(c_samples);
             }
             Statement::Call { function, .. } => {
@@ -242,10 +235,19 @@ pub fn validate_pack_wgsl(wgsl_src: &str) -> Result<(), String> {
     for (_, gv) in module.global_variables.iter() {
         let name = gv.name.as_deref().unwrap_or("");
         if !matches!(name, "u_tex" | "u_samp" | "u_pack") {
-            return Err(format!("Pack WGSL declares forbidden global variable: `{}`", name));
+            return Err(format!(
+                "Pack WGSL declares forbidden global variable: `{}`",
+                name
+            ));
         }
-        if matches!(gv.space, AddressSpace::Storage { .. } | AddressSpace::WorkGroup) {
-            return Err(format!("Pack WGSL uses forbidden address space on `{}`", name));
+        if matches!(
+            gv.space,
+            AddressSpace::Storage { .. } | AddressSpace::WorkGroup
+        ) {
+            return Err(format!(
+                "Pack WGSL uses forbidden address space on `{}`",
+                name
+            ));
         }
     }
 
@@ -259,7 +261,10 @@ pub fn validate_pack_wgsl(wgsl_src: &str) -> Result<(), String> {
     // 3. Only app-provided entry points (`vs_main`, `fs_main`) are allowed.
     for ep in &module.entry_points {
         if !matches!(ep.name.as_str(), "vs_main" | "fs_main") {
-            return Err(format!("Pack WGSL declares forbidden entry point: `{}`", ep.name));
+            return Err(format!(
+                "Pack WGSL declares forbidden entry point: `{}`",
+                ep.name
+            ));
         }
     }
 
@@ -504,7 +509,10 @@ impl EffectPackPipeline {
             return None;
         };
         if let Some(err) = err {
-            log::warn!("[EffectPack] WGSL compile failed (pass-through fallback): {:?}", err);
+            log::warn!(
+                "[EffectPack] WGSL compile failed (pass-through fallback): {:?}",
+                err
+            );
             return None;
         }
         Some(pipeline)
@@ -590,12 +598,19 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
     fn test_sha256_passes_and_mismatch_rejected() {
         let expected = compute_sha256_hex(VALID_WGSL.as_bytes());
         assert!(verify_shader_sha256(VALID_WGSL.as_bytes(), &expected));
-        assert!(!verify_shader_sha256(VALID_WGSL.as_bytes(), &"0".repeat(64)));
+        assert!(!verify_shader_sha256(
+            VALID_WGSL.as_bytes(),
+            &"0".repeat(64)
+        ));
     }
 
     #[test]
     fn test_static_check_rejects_oversized_shader() {
-        let huge = format!("{}\n// {}", VALID_WGSL, "a".repeat(MAX_PACK_WGSL_BYTES + 10));
+        let huge = format!(
+            "{}\n// {}",
+            VALID_WGSL,
+            "a".repeat(MAX_PACK_WGSL_BYTES + 10)
+        );
         assert!(validate_pack_wgsl(&huge).is_err());
     }
 
@@ -674,7 +689,10 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             .find(|(_, t)| t.name.as_deref() == Some("EffectPackUniforms"))
             .expect("EffectPackUniforms must exist in wrapped WGSL");
         let layout = layouter[ty_handle];
-        assert_eq!(layout.size as usize, std::mem::size_of::<EffectPackUniforms>());
+        assert_eq!(
+            layout.size as usize,
+            std::mem::size_of::<EffectPackUniforms>()
+        );
         assert_eq!(layout.size, 96);
         if let TypeInner::Struct { members, .. } = &module.types[ty_handle].inner {
             assert_eq!(members[0].offset, 0);
@@ -688,10 +706,14 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
     #[test]
     fn test_valid_pack_renders_expected_output_and_caches_by_sha() {
         let instance = wgpu::Instance::default();
-        let Some(adapter) = tauri::async_runtime::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        let Some(adapter) = tauri::async_runtime::block_on(
+            instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+        ) else {
             return;
         };
-        let Ok((device, queue)) = tauri::async_runtime::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None)) else {
+        let Ok((device, queue)) = tauri::async_runtime::block_on(
+            adapter.request_device(&wgpu::DeviceDescriptor::default(), None),
+        ) else {
             return;
         };
 
@@ -703,7 +725,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         let sha = compute_sha256_hex(invert_wgsl.as_bytes());
         let mut pipeline = EffectPackPipeline::new(&device);
 
-        let size = wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 };
+        let size = wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        };
         let src_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("src"),
             size,
@@ -711,7 +737,9 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let dst_tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -721,7 +749,9 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
 
@@ -729,7 +759,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         queue.write_texture(
             src_tex.as_image_copy(),
             &green,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(16), rows_per_image: Some(4) },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(16),
+                rows_per_image: Some(4),
+            },
             size,
         );
 
@@ -761,7 +795,10 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             &EffectPackUniforms::default(),
         );
         assert!(ok2);
-        assert_eq!(pipeline.compile_count, 1, "second get_or_compile must hit cache");
+        assert_eq!(
+            pipeline.compile_count, 1,
+            "second get_or_compile must hit cache"
+        );
 
         let readback = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
@@ -773,7 +810,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             dst_tex.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(4) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256),
+                    rows_per_image: Some(4),
+                },
             },
             size,
         );
@@ -783,16 +824,24 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         slice.map_async(wgpu::MapMode::Read, |_| {});
         device.poll(wgpu::Maintain::Wait);
         let data = slice.get_mapped_range();
-        assert_eq!(&*data, &[255, 0, 255, 255], "invert shader must turn green into magenta");
+        assert_eq!(
+            &*data,
+            &[255, 0, 255, 255],
+            "invert shader must turn green into magenta"
+        );
     }
 
     #[test]
     fn test_compile_failure_falls_back_to_passthrough() {
         let instance = wgpu::Instance::default();
-        let Some(adapter) = tauri::async_runtime::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        let Some(adapter) = tauri::async_runtime::block_on(
+            instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+        ) else {
             return;
         };
-        let Ok((device, queue)) = tauri::async_runtime::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None)) else {
+        let Ok((device, queue)) = tauri::async_runtime::block_on(
+            adapter.request_device(&wgpu::DeviceDescriptor::default(), None),
+        ) else {
             return;
         };
 
@@ -800,7 +849,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         let sha = compute_sha256_hex(bad_wgsl.as_bytes());
         let mut pipeline = EffectPackPipeline::new(&device);
 
-        let size = wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 };
+        let size = wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        };
         let src_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("src"),
             size,
@@ -808,7 +861,9 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let dst_tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -818,7 +873,9 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
 
@@ -826,7 +883,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         queue.write_texture(
             src_tex.as_image_copy(),
             &green,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(16), rows_per_image: Some(4) },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(16),
+                rows_per_image: Some(4),
+            },
             size,
         );
 
@@ -842,7 +903,10 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             &sha,
             &EffectPackUniforms::default(),
         );
-        assert!(!used_shader, "invalid WGSL should fall back to pass-through");
+        assert!(
+            !used_shader,
+            "invalid WGSL should fall back to pass-through"
+        );
 
         let readback = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
@@ -854,7 +918,11 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
             dst_tex.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(4) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256),
+                    rows_per_image: Some(4),
+                },
             },
             size,
         );
@@ -864,6 +932,10 @@ fn effect(uv: vec2<f32>, src: vec4<f32>, ctx: EffectCtx) -> vec4<f32> {
         slice.map_async(wgpu::MapMode::Read, |_| {});
         device.poll(wgpu::Maintain::Wait);
         let data = slice.get_mapped_range();
-        assert_eq!(&*data, &[0, 255, 0, 255], "pass-through must preserve input pixel, not output black");
+        assert_eq!(
+            &*data,
+            &[0, 255, 0, 255],
+            "pass-through must preserve input pixel, not output black"
+        );
     }
 }

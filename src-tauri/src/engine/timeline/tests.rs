@@ -288,15 +288,26 @@ mod tests {
             ]
         });
 
-        let state = ProjectModelAdapter::from_json_value(&json_project).expect("Parse JSON project");
+        let state =
+            ProjectModelAdapter::from_json_value(&json_project).expect("Parse JSON project");
         assert_eq!(state.sequence.tracks.len(), 2);
 
         let evaluator = PureTimelineEvaluator::new();
         let plan = evaluator.evaluate(&state, MediaTime::from_secs_f64(2.0), 1);
         assert_eq!(plan.layers.len(), 2);
 
-        let track_overlay = state.sequence.tracks.iter().find(|t| t.id == "t-overlay").unwrap();
-        let track_main = state.sequence.tracks.iter().find(|t| t.id == "t-main").unwrap();
+        let track_overlay = state
+            .sequence
+            .tracks
+            .iter()
+            .find(|t| t.id == "t-overlay")
+            .unwrap();
+        let track_main = state
+            .sequence
+            .tracks
+            .iter()
+            .find(|t| t.id == "t-main")
+            .unwrap();
         assert!(
             track_overlay.z_index > track_main.z_index,
             "Track 0 (top editor row) must have higher z_index than Track 1, got overlay z_index={} vs main z_index={}",
@@ -407,9 +418,8 @@ mod tests {
             ]
         });
 
-        let state = ProjectModelAdapter::from_json_value(&json_project).expect("Parse JSON project");
+        let state =
+            ProjectModelAdapter::from_json_value(&json_project).expect("Parse JSON project");
         assert_eq!(state.sequence.clips[0].blend_mode, BlendMode::Difference);
     }
 }
-
-

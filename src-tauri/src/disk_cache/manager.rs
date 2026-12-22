@@ -386,7 +386,10 @@ impl UnifiedDiskCacheManager {
                                             quarantined_bytes += bytes;
                                         }
                                         Err(e) => {
-                                            errors.push(format!("Failed to quarantine {:?}: {}", path, e));
+                                            errors.push(format!(
+                                                "Failed to quarantine {:?}: {}",
+                                                path, e
+                                            ));
                                         }
                                     }
                                 }
@@ -488,7 +491,10 @@ impl UnifiedDiskCacheManager {
                 app_cache_dir.join("preview_video"),
                 CacheNamespace::PreviewProxies,
             ),
-            (app_cache_dir.join("mattes"), CacheNamespace::RotoscopeMattes),
+            (
+                app_cache_dir.join("mattes"),
+                CacheNamespace::RotoscopeMattes,
+            ),
         ];
 
         for (legacy_dir, ns) in mappings {
@@ -596,7 +602,10 @@ pub fn init_global_disk_cache(root_dir: PathBuf) -> Arc<UnifiedDiskCacheManager>
     // Initialize the memory-mapped scrub cache inside the temp namespace (Option A: 60 pre-allocated slots)
     let temp_dir = root_dir.join(CacheNamespace::Temp.as_str());
     if let Err(e) = crate::filmstrip_engine::init_global_mmap_cache(temp_dir, 1920, 1080, 60) {
-        log::warn!("[UnifiedDiskCache] Could not initialize mmap scrub cache: {}", e);
+        log::warn!(
+            "[UnifiedDiskCache] Could not initialize mmap scrub cache: {}",
+            e
+        );
     }
 
     manager

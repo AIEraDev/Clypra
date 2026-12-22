@@ -42,8 +42,10 @@ impl StreamDecoderActorHandle {
     }
 
     pub fn touch(&self) {
-        self.last_accessed_ms
-            .store(crate::filmstrip_engine::decoder::current_timestamp_ms(), Ordering::Relaxed);
+        self.last_accessed_ms.store(
+            crate::filmstrip_engine::decoder::current_timestamp_ms(),
+            Ordering::Relaxed,
+        );
     }
 
     /// Decode a frame with priority awareness and prime-cache acceleration.
@@ -192,21 +194,19 @@ impl StreamDecoderActorHandle {
         };
 
         if is_prefetch {
-            self.prefetch_tx
-                .send(job)
-                .await
-                .map_err(|_| StreamDecodeError::Actor("Stream decoder actor is shut down".to_string()))?;
+            self.prefetch_tx.send(job).await.map_err(|_| {
+                StreamDecodeError::Actor("Stream decoder actor is shut down".to_string())
+            })?;
         } else {
-            self.urgent_tx
-                .send(job)
-                .await
-                .map_err(|_| StreamDecodeError::Actor("Stream decoder actor is shut down".to_string()))?;
+            self.urgent_tx.send(job).await.map_err(|_| {
+                StreamDecodeError::Actor("Stream decoder actor is shut down".to_string())
+            })?;
         }
         let channel_enqueue_us = enqueued_at.elapsed().as_micros().min(u64::MAX as u128) as u64;
 
-        let mut res = response_rx
-            .await
-            .map_err(|_| StreamDecodeError::Actor("Decoder actor dropped response channel".to_string()))??;
+        let mut res = response_rx.await.map_err(|_| {
+            StreamDecodeError::Actor("Decoder actor dropped response channel".to_string())
+        })??;
         res.actor_wait_us = start.elapsed().as_micros().min(u64::MAX as u128) as u64;
         res.channel_enqueue_us = channel_enqueue_us;
         Ok(res)

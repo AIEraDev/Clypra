@@ -41,7 +41,9 @@ pub async fn open_transfer_save_directory(app: AppHandle) -> Result<(), String> 
 
     #[cfg(target_os = "macos")]
     {
-        let _ = crate::process_util::hidden_command("open").arg(&target_dir).spawn();
+        let _ = crate::process_util::hidden_command("open")
+            .arg(&target_dir)
+            .spawn();
     }
     #[cfg(target_os = "windows")]
     {

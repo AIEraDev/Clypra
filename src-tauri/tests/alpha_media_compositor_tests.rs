@@ -4,9 +4,7 @@ use std::io::BufWriter;
 use std::path::PathBuf;
 use std::time::Instant;
 use tauri_app_lib::filmstrip_engine::decoder::VideoDecoder;
-use tauri_app_lib::wgpu_compositor::multi_track_composer::{
-    CompositeLayer, MultiTrackCompositor,
-};
+use tauri_app_lib::wgpu_compositor::multi_track_composer::{CompositeLayer, MultiTrackCompositor};
 use wgpu::util::DeviceExt;
 
 /// Headless GPU context for alpha compositor testing
@@ -117,8 +115,7 @@ fn fixture_path() -> PathBuf {
 }
 
 fn validation_output_dir() -> PathBuf {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../tests/fixtures/validation_output");
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/validation_output");
     std::fs::create_dir_all(&p).unwrap();
     p
 }
@@ -207,7 +204,12 @@ async fn test_1_composite_over_black_background() {
 
     // 4. Bottom-Right: Gradient Green at center (50% alpha) over Black -> Half Green [0, 127, 0, 255]
     let br_center = get_pixel(&rendered_bytes, width, 480, 270);
-    assert_pixel_close(br_center, [0, 127, 0, 255], 6, "Gradient Green at 50% over Black");
+    assert_pixel_close(
+        br_center,
+        [0, 127, 0, 255],
+        6,
+        "Gradient Green at 50% over Black",
+    );
 
     // 5. Antialiased Diagonal Edge: sample pixel on diagonal in transparent quadrant (230, 90) -> White
     let diag_pixel = get_pixel(&rendered_bytes, width, 230, 90);
@@ -271,7 +273,12 @@ async fn test_2_composite_over_white_background() {
 
     // 4. Bottom-Right: Gradient Green at 50% over White -> Pastel Green [128, 255, 128, 255]
     let br_center = get_pixel(&rendered_bytes, width, 480, 270);
-    assert_pixel_close(br_center, [128, 255, 128, 255], 6, "Gradient Green at 50% over White");
+    assert_pixel_close(
+        br_center,
+        [128, 255, 128, 255],
+        6,
+        "Gradient Green at 50% over White",
+    );
 
     let out_png = validation_output_dir().join("compositor_over_white.png");
     save_png(&out_png, width, height, &rendered_bytes);
@@ -321,7 +328,12 @@ async fn test_3_composite_over_checkerboard_background() {
     assert_pixel_close(dark_tile, [64, 64, 64, 255], 2, "Checkerboard Dark Tile");
     // Light tile at (48, 16): [192, 192, 192, 255]
     let light_tile = get_pixel(&rendered_bytes, width, 48, 16);
-    assert_pixel_close(light_tile, [192, 192, 192, 255], 2, "Checkerboard Light Tile");
+    assert_pixel_close(
+        light_tile,
+        [192, 192, 192, 255],
+        2,
+        "Checkerboard Light Tile",
+    );
 
     // 2. Top-Right: Opaque Red covers both dark and light tiles completely
     let tr_dark = get_pixel(&rendered_bytes, width, 400, 16);
@@ -418,18 +430,10 @@ async fn test_5_premultiplied_vs_straight_alpha_contract_parity() {
     let mut premult_frame = straight_frame.clone();
     premult_frame.to_premultiplied();
 
-    let (_straight_tex, straight_view) = ctx.create_texture_from_bytes(
-        width,
-        height,
-        &straight_frame.data,
-        "Straight Texture",
-    );
-    let (_premult_tex, premult_view) = ctx.create_texture_from_bytes(
-        width,
-        height,
-        &premult_frame.data,
-        "Premultiplied Texture",
-    );
+    let (_straight_tex, straight_view) =
+        ctx.create_texture_from_bytes(width, height, &straight_frame.data, "Straight Texture");
+    let (_premult_tex, premult_view) =
+        ctx.create_texture_from_bytes(width, height, &premult_frame.data, "Premultiplied Texture");
 
     let compositor = MultiTrackCompositor::new(&ctx.device, &ctx.queue, width, height);
 
@@ -476,7 +480,10 @@ async fn test_5_premultiplied_vs_straight_alpha_contract_parity() {
         }
     }
 
-    println!("Max difference between Straight and Premultiplied paths: {} LSB", max_diff);
+    println!(
+        "Max difference between Straight and Premultiplied paths: {} LSB",
+        max_diff
+    );
     assert!(
         max_diff <= 2,
         "Straight and Premultiplied rendering paths must match within 2 LSB (got {})",
@@ -523,7 +530,12 @@ async fn test_6_intermediate_render_target_alpha_preservation() {
     let tr = get_pixel(&pass1_bytes, width, 480, 90);
     assert_eq!(tr[3], 255, "Top-right intermediate alpha must be 255");
     let bl = get_pixel(&pass1_bytes, width, 160, 270);
-    assert_pixel_close(bl, [0, 0, 128, 128], 3, "Bottom-left intermediate must be premultiplied blue");
+    assert_pixel_close(
+        bl,
+        [0, 0, 128, 128],
+        3,
+        "Bottom-left intermediate must be premultiplied blue",
+    );
 
     // Pass 2: Use the intermediate target as an input layer over White
     let (_inter_tex, inter_view) =
@@ -544,7 +556,12 @@ async fn test_6_intermediate_render_target_alpha_preservation() {
 
     // Over white: 50% blue intermediate renders as pastel blue [128, 128, 255, 255]
     let bl_pass2 = get_pixel(&pass2_bytes, width, 160, 270);
-    assert_pixel_close(bl_pass2, [128, 128, 255, 255], 4, "Pass 2 50% Blue over White");
+    assert_pixel_close(
+        bl_pass2,
+        [128, 128, 255, 255],
+        4,
+        "Pass 2 50% Blue over White",
+    );
 }
 
 // =============================================================================
@@ -739,12 +756,27 @@ async fn test_8_compositor_performance_benchmark_640x360_and_1080p() {
 
     println!("\n--- [640x360 Native Resolution Breakdown] ---");
     println!("  1. CPU Decode:                {:.2} ms/frame", avg_dec_ms);
-    println!("  2. RGBA Premultiplication:     {:.4} ms/frame", avg_pre_ms);
-    println!("  3. CPU->GPU Texture Upload:    {:.4} ms/frame", avg_upl_ms);
-    println!("  4. GPU Compose (CPU submit):   {:.4} ms/frame", avg_cmp_ms);
+    println!(
+        "  2. RGBA Premultiplication:     {:.4} ms/frame",
+        avg_pre_ms
+    );
+    println!(
+        "  3. CPU->GPU Texture Upload:    {:.4} ms/frame",
+        avg_upl_ms
+    );
+    println!(
+        "  4. GPU Compose (CPU submit):   {:.4} ms/frame",
+        avg_cmp_ms
+    );
     println!("  5. GPU Execute + Readback:     {:.2} ms/frame", avg_rb_ms);
-    println!("  Total Frame Pipeline Latency:  {:.2} ms/frame", total_pip_ms);
-    println!("  Real-time Throughput (30fps):  {:.1}x real-time (budget: 33.33 ms)", 33.333 / total_pip_ms);
+    println!(
+        "  Total Frame Pipeline Latency:  {:.2} ms/frame",
+        total_pip_ms
+    );
+    println!(
+        "  Real-time Throughput (30fps):  {:.1}x real-time (budget: 33.33 ms)",
+        33.333 / total_pip_ms
+    );
 
     // -------------------------------------------------------------------------
     // Benchmark B: 1920x1080 Canvas Scaling Pipeline (Native 360p texture scaled on GPU)
@@ -780,15 +812,39 @@ async fn test_8_compositor_performance_benchmark_640x360_and_1080p() {
     let total_1080_ms = avg_dec_ms + avg_pre_ms + avg_upl_ms + avg_1080_cmp_ms + avg_1080_rb_ms;
 
     println!("\n--- [1920x1080 Canvas Viewport Breakdown (GPU Scaled)] ---");
-    println!("  1. CPU Decode (Native 360p):   {:.2} ms/frame", avg_dec_ms);
-    println!("  2. RGBA Premultiplication:     {:.4} ms/frame", avg_pre_ms);
-    println!("  3. CPU->GPU Texture Upload:    {:.4} ms/frame", avg_upl_ms);
-    println!("  4. GPU Compose (CPU submit):   {:.4} ms/frame", avg_1080_cmp_ms);
-    println!("  5. GPU Scale & Raster (1080p): {:.2} ms/frame", avg_1080_rb_ms);
-    println!("  Total 1080p Pipeline Latency:  {:.2} ms/frame", total_1080_ms);
-    println!("  Real-time Throughput (30fps):  {:.1}x real-time (budget: 33.33 ms)", 33.333 / total_1080_ms);
+    println!(
+        "  1. CPU Decode (Native 360p):   {:.2} ms/frame",
+        avg_dec_ms
+    );
+    println!(
+        "  2. RGBA Premultiplication:     {:.4} ms/frame",
+        avg_pre_ms
+    );
+    println!(
+        "  3. CPU->GPU Texture Upload:    {:.4} ms/frame",
+        avg_upl_ms
+    );
+    println!(
+        "  4. GPU Compose (CPU submit):   {:.4} ms/frame",
+        avg_1080_cmp_ms
+    );
+    println!(
+        "  5. GPU Scale & Raster (1080p): {:.2} ms/frame",
+        avg_1080_rb_ms
+    );
+    println!(
+        "  Total 1080p Pipeline Latency:  {:.2} ms/frame",
+        total_1080_ms
+    );
+    println!(
+        "  Real-time Throughput (30fps):  {:.1}x real-time (budget: 33.33 ms)",
+        33.333 / total_1080_ms
+    );
     println!("========================================================\n");
 
     assert!(total_pip_ms < 33.333, "640x360 pipeline must be real-time");
-    assert!(total_1080_ms < 33.333, "1920x1080 GPU-scaled pipeline must be real-time");
+    assert!(
+        total_1080_ms < 33.333,
+        "1920x1080 GPU-scaled pipeline must be real-time"
+    );
 }

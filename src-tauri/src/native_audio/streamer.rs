@@ -68,8 +68,8 @@ impl WindowedAudioStream {
         let chunk_frames = ((AUDIO_STREAM_CHUNK_TICKS as i128 * safe_sr as i128)
             / TICKS_PER_SECOND as i128)
             .max(1) as usize;
-        let total_chunks = ((safe_dur + AUDIO_STREAM_CHUNK_TICKS - 1) / AUDIO_STREAM_CHUNK_TICKS)
-            .max(1) as usize;
+        let total_chunks =
+            ((safe_dur + AUDIO_STREAM_CHUNK_TICKS - 1) / AUDIO_STREAM_CHUNK_TICKS).max(1) as usize;
         Self {
             path,
             clip_id,

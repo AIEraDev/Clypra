@@ -222,4 +222,3 @@ pub struct NativeMixerTelemetrySnapshot {
     /// Ratio of culled clips: `culled / (culled + mix_chunks)`.
     pub culling_efficiency: f32,
 }
-

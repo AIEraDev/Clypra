@@ -16,9 +16,15 @@ fn make_test_rgba(w: u32, h: u32) -> Vec<u8> {
             let u = x as f32 / (w - 1) as f32;
             let v = y as f32 / (h - 1) as f32;
             // Rich spatial detail + high-contrast edges so CA/RGB-split/pixelate/glitch/glow are all measurable
-            let checker = if ((x / 40) + (y / 40)) % 2 == 0 { 28 } else { 0 };
+            let checker = if ((x / 40) + (y / 40)) % 2 == 0 {
+                28
+            } else {
+                0
+            };
             let stripe = if (x % 80) < 6 { 55 } else { 0 };
-            let r = ((u * 165.0 + 30.0) as u8).saturating_add(checker).saturating_add(stripe);
+            let r = ((u * 165.0 + 30.0) as u8)
+                .saturating_add(checker)
+                .saturating_add(stripe);
             let g = ((v * 160.0 + 35.0) as u8).saturating_add(checker);
             let b = (((1.0 - u) * 150.0 + 40.0) as u8).saturating_add(stripe);
             out.extend_from_slice(&[r, g, b, 255]);
@@ -509,7 +515,10 @@ async fn video_effects_real_export_golden_and_distinctness() {
             .count();
         let total = (WIDTH * HEIGHT) as usize;
         println!("EXTREME_CHECK|{name}|white_pixels={white_pixels}/{total}");
-        assert!(white_pixels < total / 2, "Extreme {name} blew out {white_pixels}/{total}");
+        assert!(
+            white_pixels < total / 2,
+            "Extreme {name} blew out {white_pixels}/{total}"
+        );
     }
 }
 
@@ -541,7 +550,11 @@ async fn manual_60s_effect_playback_drops_and_freezes() {
 
     let src_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("pb60_src"),
-        size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -557,14 +570,26 @@ async fn manual_60s_effect_playback_drops_and_freezes() {
             aspect: wgpu::TextureAspect::All,
         },
         &base_rgba,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(WIDTH * 4), rows_per_image: Some(HEIGHT) },
-        wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(WIDTH * 4),
+            rows_per_image: Some(HEIGHT),
+        },
+        wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
     );
     let src_view = src_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
     let target_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("pb60_target"),
-        size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,

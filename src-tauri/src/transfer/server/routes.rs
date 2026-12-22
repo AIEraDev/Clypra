@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::io::SeekFrom;
+use std::net::SocketAddr;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Path, Query, State};
@@ -18,12 +18,12 @@ use crate::transfer::session::{IncomingFile, SessionState, TransferSession};
 
 use super::network::{sanitize_filename, unix_secs};
 use super::template::render_upload_page;
-use super::upload::{receive_upload_chunk, upload_status, ChunkOutcome, UploadError};
 use super::types::{
     AppState, CancelledEventPayload, CompleteEventPayload, IncomingEventPayload, IncomingFileBrief,
     PrepareUploadRequest, ProgressEventPayload, SessionQuery, StagedFileDto, StagedFileQuery,
     UploadQuery,
 };
+use super::upload::{receive_upload_chunk, upload_status, ChunkOutcome, UploadError};
 
 pub async fn get_upload_page(State(state): State<AppState>) -> impl IntoResponse {
     let theme = state.service.get_theme_colors();
@@ -90,7 +90,11 @@ pub async fn post_register(
     Json(serde_json::to_value(&state.service.device_info).unwrap_or_else(|_| json!({})))
 }
 
-fn is_authorized(headers: &HeaderMap, query_token: Option<&str>, service: &crate::transfer::TransferService) -> bool {
+fn is_authorized(
+    headers: &HeaderMap,
+    query_token: Option<&str>,
+    service: &crate::transfer::TransferService,
+) -> bool {
     let token = query_token.or_else(|| {
         headers
             .get(header::AUTHORIZATION)
@@ -203,15 +207,26 @@ pub async fn download_staged_file(
         }
     };
 
-    let (status, content_length, content_range, body) = if let Some((start, end)) = requested_range {
+    let (status, content_length, content_range, body) = if let Some((start, end)) = requested_range
+    {
         let length = end - start + 1;
         let mut file = opened;
         if file.seek(SeekFrom::Start(start)).await.is_err() {
             return (StatusCode::INTERNAL_SERVER_ERROR, "Cannot seek file").into_response();
         }
-        (StatusCode::PARTIAL_CONTENT, length, Some(format!("bytes {start}-{end}/{file_size}")), Body::from_stream(ReaderStream::new(file.take(length))))
+        (
+            StatusCode::PARTIAL_CONTENT,
+            length,
+            Some(format!("bytes {start}-{end}/{file_size}")),
+            Body::from_stream(ReaderStream::new(file.take(length))),
+        )
     } else {
-        (StatusCode::OK, file_size, None, Body::from_stream(ReaderStream::new(opened)))
+        (
+            StatusCode::OK,
+            file_size,
+            None,
+            Body::from_stream(ReaderStream::new(opened)),
+        )
     };
 
     let mime = if file.mime_type.is_empty() {
@@ -235,12 +250,12 @@ pub async fn download_staged_file(
         builder = builder.header(header::CONTENT_RANGE, content_range);
     }
     builder.body(body).unwrap_or_else(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Response construction failed",
-            )
-                .into_response()
-        })
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Response construction failed",
+        )
+            .into_response()
+    })
 }
 
 /// Streams a staged file to the mobile device for inline viewing / playing in browser without download prompt.
@@ -329,7 +344,11 @@ pub async fn post_prepare_upload(
         return (StatusCode::BAD_REQUEST, "File list cannot be empty").into_response();
     }
     if body.files.len() > 100 {
-        return (StatusCode::BAD_REQUEST, "Too many files in transfer request (max 100)").into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            "Too many files in transfer request (max 100)",
+        )
+            .into_response();
     }
 
     state.service.prune_stale_sessions();
@@ -466,7 +485,9 @@ pub async fn get_upload_status(
     Query(params): Query<UploadQuery>,
 ) -> Response {
     match upload_status(&state.service, &params).await {
-        Ok((received, total)) => Json(json!({ "received": received, "total": total })).into_response(),
+        Ok((received, total)) => {
+            Json(json!({ "received": received, "total": total })).into_response()
+        }
         Err(e) => upload_error_response(e),
     }
 }
@@ -498,7 +519,10 @@ pub async fn post_upload(
         Ok(ChunkOutcome::Partial { received }) => {
             Json(json!({ "received": received })).into_response()
         }
-        Ok(ChunkOutcome::Complete { session_complete, all_paths }) => {
+        Ok(ChunkOutcome::Complete {
+            session_complete,
+            all_paths,
+        }) => {
             if session_complete {
                 state.service.prune_stale_sessions();
                 let _ = state.app_handle.emit(

@@ -5,7 +5,9 @@ use crate::disk_cache::{
     PurgeResult, UnifiedCacheStats,
 };
 
-fn get_or_init_cache_manager(app: &AppHandle) -> Result<std::sync::Arc<crate::disk_cache::UnifiedDiskCacheManager>, String> {
+fn get_or_init_cache_manager(
+    app: &AppHandle,
+) -> Result<std::sync::Arc<crate::disk_cache::UnifiedDiskCacheManager>, String> {
     if let Some(m) = get_global_disk_cache() {
         return Ok(m);
     }
@@ -32,7 +34,10 @@ pub async fn set_unified_cache_limit(app: AppHandle, limit_bytes: u64) -> Result
     crate::filmstrip_engine::atlas::set_disk_cache_limit(limit_bytes);
     if let Ok(freed) = mgr.prune_if_needed().await {
         if freed > 0 {
-            let _ = app.emit("clypra://cache-eviction", serde_json::json!({ "freed_bytes": freed }));
+            let _ = app.emit(
+                "clypra://cache-eviction",
+                serde_json::json!({ "freed_bytes": freed }),
+            );
         }
     }
     Ok(())

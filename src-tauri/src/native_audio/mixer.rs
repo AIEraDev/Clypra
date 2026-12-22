@@ -1,12 +1,12 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use cpal::{FromSample, SizedSample};
 use super::clip::{NativeAudioKeyframe, NativePcmClip};
 use super::types::{
     NativeAudioClipDiagnostic, NativeAudioClipStatus, NativeAudioMixerInspection,
     NativeMixerTelemetrySnapshot, MAX_ACTIVE_CLIPS, MAX_MIXER_PCM_BYTES, TICKS_PER_SECOND,
 };
+use cpal::{FromSample, SizedSample};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 pub(crate) struct PitchCache {
@@ -121,7 +121,11 @@ impl NativeAudioMixer {
     }
 
     #[cfg(test)]
-    pub(crate) fn install_pitch_cache(&mut self, tempo_milli: u32, values: HashMap<String, Arc<[f32]>>) {
+    pub(crate) fn install_pitch_cache(
+        &mut self,
+        tempo_milli: u32,
+        values: HashMap<String, Arc<[f32]>>,
+    ) {
         self.pitch_cache = values
             .into_iter()
             .map(|(id, samples)| {
@@ -343,11 +347,10 @@ impl NativeAudioMixer {
         }
 
         let effective_speed = playback_speed.clamp(0.1, 4.0) as f64;
-        let buffer_duration_ticks = ((num_frames as f64
-            * TICKS_PER_SECOND as f64
-            * effective_speed)
-            / output_sample_rate as f64)
-            .ceil() as i64;
+        let buffer_duration_ticks =
+            ((num_frames as f64 * TICKS_PER_SECOND as f64 * effective_speed)
+                / output_sample_rate as f64)
+                .ceil() as i64;
         let buffer_end_ticks = timeline_start_ticks
             .saturating_add(buffer_duration_ticks)
             .saturating_add(2);
@@ -369,7 +372,8 @@ impl NativeAudioMixer {
                     / clip_sample_rate
             };
             let clip_end_ticks = clip.timeline_start_ticks.saturating_add(duration_ticks);
-            if clip.timeline_start_ticks < buffer_end_ticks && clip_end_ticks > timeline_start_ticks {
+            if clip.timeline_start_ticks < buffer_end_ticks && clip_end_ticks > timeline_start_ticks
+            {
                 if active_count < 32 {
                     stack_clips[active_count] = clip;
                     active_count += 1;
@@ -435,7 +439,6 @@ impl NativeAudioMixer {
     }
 }
 
-
 pub(crate) fn sample_at_with_cache(
     clip: &NativePcmClip,
     pitch_cache: Option<&PitchCache>,
@@ -463,10 +466,9 @@ pub(crate) fn sample_at_with_cache(
     // the timeline rate. This is independent of the global transport playback_speed
     // (which controls the overall clock rate). At clip_speed=2.0 the clip plays
     // twice as many source samples per timeline tick — i.e. 2× fast motion.
-    let source_position = relative_ticks as f64
-        * clip_sample_rate as f64
-        * clip.clip_speed.max(0.001) as f64
-        / TICKS_PER_SECOND as f64;
+    let source_position =
+        relative_ticks as f64 * clip_sample_rate as f64 * clip.clip_speed.max(0.001) as f64
+            / TICKS_PER_SECOND as f64;
     let interpolate = |samples: &[f32], source_position: f64, source_channel: usize| {
         let source_index = source_position.floor().max(0.0) as usize;
         let source_fraction = (source_position - source_index as f64) as f32;
@@ -647,4 +649,3 @@ pub(crate) fn evaluate_keyframes(points: &[NativeAudioKeyframe], time: i64) -> f
     }
     1.0
 }
-

@@ -80,8 +80,13 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
   const { exitSourceMode } = usePreviewMode();
   const { tracks, clips, addTrack, insertTrackAt, getTimelineEndTime } =
     useTimelineStore();
-  const { project, updateProject, addMediaAsset } = useProjectStore();
+  const { project, mediaAssets, updateProject, addMediaAsset } = useProjectStore();
   const frameRate = project?.frameRate ?? 30;
+  const sourcePosterFrame =
+    sourceAsset?.type === "video"
+      ? (mediaAssets.find((asset) => asset.id === sourceAsset.id)?.posterFrame ??
+        sourceAsset.posterFrame)
+      : sourceAsset?.posterFrame;
   const videoRef = useRef<HTMLVideoElement>(null);
   const nativeVideoRef = useRef<SourceNativeVideoHandle>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -668,7 +673,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
       className="flex-1 flex flex-col min-h-0 bg-surface-workspace"
     >
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between px-4 h-10 shrink-0 border-b border-border-default/70 bg-surface-panel">
+      <div className="flex items-center justify-between px-2 py-1 shrink-0 border-b border-border-default/70 bg-surface-panel">
         <div className="flex items-baseline gap-2">
           <span className="text-[13px] font-semibold text-text-primary tracking-tight">
             Previewing
@@ -679,7 +684,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
           onClick={() => {
             exitSourceMode(); // Auto-switches transport context
           }}
-          className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-hover transition-colors text-text-muted hover:text-text-primary cursor-pointer"
+          className="w-5 h-5 flex items-center justify-center rounded-xs hover:bg-surface-hover transition-colors text-text-muted hover:text-text-primary cursor-pointer"
           title="Close (Esc)"
         >
           <CloseIcon className="w-4 h-4" />
@@ -688,7 +693,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
 
       {/* ── Mark Info Bar ──────────────────────────────────────────── */}
       {hasMarks && (
-        <div className="px-4 py-2 bg-surface-elevated border-b border-border-default/60 flex items-center justify-between text-[11px]">
+        <div className="px-2 py-1 bg-surface-elevated border-b border-border-default/60 flex items-center justify-between text-[11px]">
           <div className="flex items-center gap-4">
             {sourceInPoint !== null && (
               <div className="flex items-center gap-1.5">
@@ -761,7 +766,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
               {useNativeSourceVideo ? (
                 <SourceNativeVideoPreview
                   ref={nativeVideoRef}
-                  asset={sourceAsset}
+                  asset={{ ...sourceAsset, posterFrame: sourcePosterFrame }}
                   frameRate={frameRate}
                   duration={duration}
                   inPoint={sourceInPoint}

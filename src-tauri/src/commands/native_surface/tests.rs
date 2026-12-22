@@ -116,7 +116,10 @@ mod tests {
         let runtime = NativeSurfaceRuntime::new();
         let result = runtime.show_surface();
         assert!(result.is_err(), "show_surface without window should error");
-        assert!(!runtime.is_shown(), "is_shown must remain false after error");
+        assert!(
+            !runtime.is_shown(),
+            "is_shown must remain false after error"
+        );
     }
 
     #[test]
@@ -147,6 +150,26 @@ mod tests {
         let _ = runtime.hide_surface();
         // is_shown must be cleared even without a window (no window configured here)
         assert!(!runtime.is_shown());
+    }
+
+    #[test]
+    fn hide_revokes_presentation_authority_and_blocks_subsequent_show() {
+        let runtime = NativeSurfaceRuntime::new();
+        assert!(runtime.is_presentation_allowed());
+        runtime.hide_surface().expect("hide should succeed");
+        assert!(
+            !runtime.is_presentation_allowed(),
+            "hide_surface must revoke presentation authority so paused background loops cannot re-show"
+        );
+        let err = runtime
+            .show_surface()
+            .expect_err("show_surface must be blocked while presentation authority is revoked");
+        assert!(
+            err.contains("not authorized"),
+            "unexpected error message: {err}"
+        );
+        runtime.set_presentation_allowed(true);
+        assert!(runtime.is_presentation_allowed());
     }
 
     #[test]

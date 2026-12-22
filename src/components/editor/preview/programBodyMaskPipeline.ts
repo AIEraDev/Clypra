@@ -1,5 +1,14 @@
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
-import { makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
+import { bodyMaskCache, makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
+import {
+  applyCustomMaskStrokesToRgba,
+  hashCustomMaskStrokes,
+  type CutoutBrushStroke,
+} from "@/store/cutoutBrushStore";
+import {
+  buildMaskLookaheadRequests,
+  makeMaskLookaheadWindowKey,
+} from "@/features/body-effects/segmentation/maskLookahead";
 import { dlog } from "@/lib/devLog";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
@@ -26,6 +35,7 @@ function extractMaskTime(assetId: string): number {
 export interface ProgramBodyMaskPipelineOptions {
   isActive: () => boolean;
   isPlaying: () => boolean;
+  getPlaybackDirection?: () => 1 | -1;
   scheduleNextFrame: () => void;
 }
 
@@ -55,6 +65,46 @@ export function createProgramBodyMaskPipeline(
     string,
     NativeRasterLayerSnapshot & { rgba?: Uint8ClampedArray | number[] }
   >();
+  const activeMaskAnalysesByClip = new Map<string, number>();
+  const lookaheadVideoCache = new Map<string, HTMLVideoElement>();
+  const lookaheadInFlightByClip = new Map<string, Promise<void>>();
+  const lookaheadWindowByClip = new Map<string, { key: string; generation: number }>();
+  const lookaheadGenerationByClip = new Map<string, number>();
+  const lastVisibleTimeByClip = new Map<string, number>();
+  let disposed = false;
+
+  const emitMaskStatus = (
+    clipId: string,
+    status: "analyzing" | "ready" | "idle",
+    durationMs?: number,
+  ): void => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("clypra:remove-bg-status", {
+        detail: { clipId, status, ...(durationMs !== undefined ? { durationMs } : {}) },
+      }),
+    );
+  };
+
+  const beginMaskAnalysis = (clipId: string, visibleFramePending: boolean): void => {
+    const active = (activeMaskAnalysesByClip.get(clipId) ?? 0) + 1;
+    activeMaskAnalysesByClip.set(clipId, active);
+    if (active === 1 && visibleFramePending) emitMaskStatus(clipId, "analyzing");
+  };
+
+  const endMaskAnalysis = (
+    clipId: string,
+    status: "ready" | "idle",
+    durationMs: number,
+  ): void => {
+    const active = Math.max(0, (activeMaskAnalysesByClip.get(clipId) ?? 1) - 1);
+    if (active === 0) {
+      activeMaskAnalysesByClip.delete(clipId);
+      emitMaskStatus(clipId, status, durationMs);
+    } else {
+      activeMaskAnalysesByClip.set(clipId, active);
+    }
+  };
 
   // Insertion-ordered (JS Maps preserve insertion order), so delete+re-set = LRU touch.
   const globalMaskRegistry = new Map<
@@ -100,6 +150,53 @@ export function createProgramBodyMaskPipeline(
       standaloneImageCache.set(sourcePath, img);
     }
     return img;
+  };
+
+  const getOrCreateLookaheadVideo = (
+    clipId: string,
+    source: HTMLVideoElement,
+    sourcePath: string,
+  ): HTMLVideoElement => {
+    let video = lookaheadVideoCache.get(clipId);
+    if (!video) {
+      video = source.cloneNode(false) as HTMLVideoElement;
+      video.crossOrigin = source.crossOrigin || "anonymous";
+      video.preload = "auto";
+      video.muted = true;
+      video.volume = 0;
+      video.playsInline = true;
+      video.style.cssText =
+        "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;";
+      video.src = source.currentSrc || source.src || sourcePath;
+      document.body.appendChild(video);
+      video.load();
+      lookaheadVideoCache.set(clipId, video);
+    }
+    return video;
+  };
+
+  const seekLookaheadVideo = async (video: HTMLVideoElement, time: number): Promise<boolean> => {
+    if (Math.abs(video.currentTime - time) <= 0.02 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      return true;
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        video.removeEventListener("seeked", onSeeked);
+        resolve(value);
+      };
+      const onSeeked = () => finish(!video.seeking && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
+      const timeout = window.setTimeout(() => finish(false), 900);
+      video.addEventListener("seeked", onSeeked, { once: true });
+      try {
+        video.currentTime = Math.max(0, time);
+      } catch {
+        finish(false);
+      }
+    });
   };
 
   const purgeMaskFromRegistry = (assetId: string): void => {
@@ -181,6 +278,136 @@ export function createProgramBodyMaskPipeline(
       purgeMaskFromRegistry(asset.assetId);
       throw err;
     }
+  };
+
+  const scheduleLookaheadForLayer = (
+    layer: EvaluatedMediaLayer,
+    bodyEffects: typeof layer.effects,
+    source: CanvasImageSource,
+    width: number,
+    height: number,
+  ): void => {
+    if (!(source instanceof HTMLVideoElement)) {
+      return;
+    }
+    const mode = options.isPlaying() ? "playback" : "paused";
+    const direction = options.getPlaybackDirection?.() ?? 1;
+    const previousTime = lastVisibleTimeByClip.get(layer.clipId);
+    const timeJumped = previousTime !== undefined && Math.abs(layer.sourceTime - previousTime) > 0.25;
+    const directionChanged = previousTime !== undefined && options.isPlaying() &&
+      Math.sign(layer.sourceTime - previousTime) !== direction &&
+      Math.abs(layer.sourceTime - previousTime) > 0.01;
+    lastVisibleTimeByClip.set(layer.clipId, layer.sourceTime);
+    if (timeJumped || directionChanged) {
+      const generation = (lookaheadGenerationByClip.get(layer.clipId) ?? 0) + 1;
+      lookaheadGenerationByClip.set(layer.clipId, generation);
+      lookaheadWindowByClip.delete(layer.clipId);
+      dlog("preview", "remove-bg:lookahead-invalidated", {
+        clipId: layer.clipId,
+        reason: timeJumped ? "seek-jump" : "direction-change",
+        generation,
+        timeDelta: previousTime === undefined ? 0 : layer.sourceTime - previousTime,
+      });
+    }
+    if (lookaheadInFlightByClip.has(layer.clipId)) return;
+    const windowKey = makeMaskLookaheadWindowKey(layer.sourceTime, mode, direction);
+    const generation = lookaheadGenerationByClip.get(layer.clipId) ?? 0;
+    if (lookaheadWindowByClip.get(layer.clipId)?.key === windowKey) return;
+    lookaheadWindowByClip.set(layer.clipId, { key: windowKey, generation });
+    const video = getOrCreateLookaheadVideo(layer.clipId, source, layer.sourcePath);
+    const requests = buildMaskLookaheadRequests({
+      currentTime: layer.sourceTime,
+      duration: video.duration,
+      mode,
+      direction,
+    }).slice(1);
+    if (requests.length === 0) return;
+
+    dlog("preview", "remove-bg:lookahead-window", {
+      clipId: layer.clipId,
+      mode,
+      direction,
+      windowKey,
+      generation,
+      requestCount: requests.length,
+    });
+
+    const job = (async () => {
+      for (const request of requests) {
+        if (
+          disposed ||
+          !options.isActive() ||
+          lookaheadGenerationByClip.get(layer.clipId) !== generation
+        ) return;
+        if (!(await seekLookaheadVideo(video, request.time))) continue;
+        for (const effect of bodyEffects ?? []) {
+          const renderer = (effect.renderer || effect.effectId)
+            .replace(/^fx-/, "")
+            .replace(/-/g, "_")
+            .toLowerCase();
+          const maskKey = makeBodyMaskCacheKey({
+            clipId: layer.clipId,
+            effectId: effect.effectId,
+            renderer,
+            time: request.time,
+            width,
+            height,
+          });
+          const baseAssetId = `${layer.layerId}_${effect.effectId}`;
+          const assetId = `${baseAssetId}:${maskKey}`;
+          if (nativeBodyMaskAssetsById.has(assetId) || nativeBodyMaskInFlight.has(assetId)) continue;
+
+          const startedAt = performance.now();
+          dlog("preview", "remove-bg:mask-request", {
+            clipId: layer.clipId,
+            renderer,
+            time: request.time,
+            width,
+            height,
+            priority: "lookahead",
+          });
+          const mask = await segmentBodyMask(video, {
+            clipId: layer.clipId,
+            effectId: effect.effectId,
+            renderer,
+            time: request.time,
+            width,
+            height,
+          }, "lookahead");
+          if (
+            disposed ||
+            !mask ||
+            lookaheadGenerationByClip.get(layer.clipId) !== generation
+          ) continue;
+          const nativeAsset: NativeRasterLayerSnapshot & { rgba: Uint8ClampedArray | number[] } = {
+            assetId,
+            rgba: mask.data,
+            width: mask.width,
+            height: mask.height,
+            x: 0,
+            y: 0,
+            rotation: 0,
+            opacity: 0,
+            zIndex: -2147483648,
+            blendMode: "normal",
+            isMask: true,
+          };
+          await ensureNativeBodyMaskAssetRegistered(baseAssetId, nativeAsset);
+          dlog("preview", "remove-bg:mask-ready", {
+            clipId: layer.clipId,
+            renderer,
+            width: mask.width,
+            height: mask.height,
+            durationMs: Math.round(performance.now() - startedAt),
+            priority: "lookahead",
+          });
+        }
+      }
+    })().finally(() => {
+      lookaheadInFlightByClip.delete(layer.clipId);
+      if (!disposed && options.isActive() && !options.isPlaying()) options.scheduleNextFrame();
+    });
+    lookaheadInFlightByClip.set(layer.clipId, job);
   };
 
   /**
@@ -302,8 +529,16 @@ export function createProgramBodyMaskPipeline(
           width,
           height,
         });
+        const customStrokes = Array.isArray(
+          effect.parameters?.customMaskStrokes,
+        )
+          ? (effect.parameters.customMaskStrokes as CutoutBrushStroke[])
+          : undefined;
+        const strokeHash = hashCustomMaskStrokes(customStrokes);
         const baseAssetId = `${layer.layerId}_${effect.effectId}`;
-        const assetId = `${baseAssetId}:${maskKey}`;
+        const assetId = strokeHash
+          ? `${baseAssetId}:${maskKey}:cs-${strokeHash}`
+          : `${baseAssetId}:${maskKey}`;
         const cachedAsset = nativeBodyMaskAssetsById.get(assetId);
         if (cachedAsset) {
           touchGlobalMask(assetId, baseAssetId, extractMaskTime(assetId));
@@ -320,14 +555,12 @@ export function createProgramBodyMaskPipeline(
             time: layer.sourceTime,
             width,
             height,
+            priority: "visible",
+            cacheBytes: bodyMaskCache.getBytesUsed(),
+            cacheEntries: bodyMaskCache.getMetrics().entryCount,
           });
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("clypra:remove-bg-status", {
-                detail: { clipId: layer.clipId, status: "analyzing" },
-              }),
-            );
-          }
+          const fallbackIdBeforeRequest = findNewestMaskForClip(baseAssetId);
+          beginMaskAnalysis(layer.clipId, !fallbackIdBeforeRequest);
           pending = segmentBodyMask(source, {
             clipId: layer.clipId,
             effectId: effect.effectId,
@@ -343,6 +576,11 @@ export function createProgramBodyMaskPipeline(
                   renderer,
                   durationMs: Math.round(performance.now() - segStartMs),
                 });
+                endMaskAnalysis(
+                  layer.clipId,
+                  "idle",
+                  Math.round(performance.now() - segStartMs),
+                );
                 return null;
               }
               dlog("preview", "remove-bg:mask-ready", {
@@ -351,24 +589,24 @@ export function createProgramBodyMaskPipeline(
                 width: mask.width,
                 height: mask.height,
                 durationMs: Math.round(performance.now() - segStartMs),
+                priority: "visible",
+                cacheBytes: bodyMaskCache.getBytesUsed(),
+                cacheEntries: bodyMaskCache.getMetrics().entryCount,
               });
-              if (typeof window !== "undefined") {
-                window.dispatchEvent(
-                  new CustomEvent("clypra:remove-bg-status", {
-                    detail: {
-                      clipId: layer.clipId,
-                      status: "ready",
-                      durationMs: Math.round(performance.now() - segStartMs),
-                    },
-                  }),
-                );
-              }
-
+              const maskRgba =
+                customStrokes && customStrokes.length > 0
+                  ? applyCustomMaskStrokesToRgba(
+                      mask.data,
+                      mask.width,
+                      mask.height,
+                      customStrokes,
+                    )
+                  : mask.data;
               const nativeAsset: NativeRasterLayerSnapshot & {
                 rgba: Uint8ClampedArray | number[];
               } = {
                 assetId,
-                rgba: mask.data,
+                rgba: maskRgba,
                 width: mask.width,
                 height: mask.height,
                 x: 0,
@@ -383,9 +621,21 @@ export function createProgramBodyMaskPipeline(
                 baseAssetId,
                 nativeAsset,
               );
+              endMaskAnalysis(
+                layer.clipId,
+                "ready",
+                Math.round(performance.now() - segStartMs),
+              );
               return nativeAsset;
             })
-            .catch(() => null)
+            .catch(() => {
+              endMaskAnalysis(
+                layer.clipId,
+                "idle",
+                Math.round(performance.now() - segStartMs),
+              );
+              return null;
+            })
             .finally(() => {
               nativeBodyMaskInFlight.delete(assetId);
             });
@@ -408,11 +658,13 @@ export function createProgramBodyMaskPipeline(
           assets.push({ ...fallbackAsset });
         }
       }
+      scheduleLookaheadForLayer(layer, bodyEffects, source, width, height);
     }
     return assets;
   };
 
   const dispose = () => {
+    disposed = true;
     standaloneVideoCache.forEach((video) => {
       try {
         video.pause();
@@ -425,6 +677,22 @@ export function createProgramBodyMaskPipeline(
     });
     standaloneVideoCache.clear();
     standaloneImageCache.clear();
+    lookaheadVideoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        video.remove();
+      } catch {
+        // ignore
+      }
+    });
+    lookaheadVideoCache.clear();
+    lookaheadInFlightByClip.clear();
+    lookaheadWindowByClip.clear();
+    lookaheadGenerationByClip.clear();
+    lastVisibleTimeByClip.clear();
+    activeMaskAnalysesByClip.clear();
   };
 
   return {

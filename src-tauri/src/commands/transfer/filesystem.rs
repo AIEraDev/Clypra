@@ -1,4 +1,3 @@
-
 /// Opens a specific file with the system default application (e.g. Preview for images, player for videos).
 #[tauri::command]
 pub async fn open_file_path(path: String) -> Result<(), String> {

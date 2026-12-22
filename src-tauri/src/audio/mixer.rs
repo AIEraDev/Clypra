@@ -426,9 +426,8 @@ impl AudioMixGraph {
         let output_channels = usize::from(output_channels);
         let output_sample_rate = i64::from(output_sample_rate);
         let total_frames = output.len() / output_channels;
-        let chunk_duration_ticks = (total_frames as i64)
-            .saturating_mul(TICKS_PER_SECOND)
-            / output_sample_rate;
+        let chunk_duration_ticks =
+            (total_frames as i64).saturating_mul(TICKS_PER_SECOND) / output_sample_rate;
         let timeline_end_ticks = timeline_start_ticks.saturating_add(chunk_duration_ticks);
 
         let has_any_solo = self.tracks.iter().any(|t| t.solo);
@@ -517,8 +516,7 @@ impl AudioMixGraph {
                 // timeline_start_ticks — in that case start_frame is 0 and the per-frame
                 // bounds check skips silent head samples.
                 let start_ticks = relative_start_ticks.max(0);
-                let start_frame = (start_ticks as u64)
-                    .saturating_mul(clip.sample_rate as u64)
+                let start_frame = (start_ticks as u64).saturating_mul(clip.sample_rate as u64)
                     / TICKS_PER_SECOND as u64;
                 Some(start_frame as usize)
             } else {
@@ -670,13 +668,27 @@ impl AudioMixGraph {
 
             // Mix stack-allocated active clips
             for active in stack_clips[..stack_count].iter().flatten() {
-                mix_one_clip!(active, frame_index, output_channels, output_frame, timeline_ticks, &mut has_audio);
+                mix_one_clip!(
+                    active,
+                    frame_index,
+                    output_channels,
+                    output_frame,
+                    timeline_ticks,
+                    &mut has_audio
+                );
             }
 
             // Mix overflow active clips if any
             if let Some(ref overflow) = overflow_clips {
                 for active in overflow {
-                    mix_one_clip!(active, frame_index, output_channels, output_frame, timeline_ticks, &mut has_audio);
+                    mix_one_clip!(
+                        active,
+                        frame_index,
+                        output_channels,
+                        output_frame,
+                        timeline_ticks,
+                        &mut has_audio
+                    );
                 }
             }
 
@@ -886,10 +898,7 @@ mod tests {
             pcm_data.push(0.2 * (i as f32));
         }
         // Clamp to safe PCM range so the mixer clamp step does not alter values in test range
-        let pcm_data: Vec<f32> = pcm_data
-            .into_iter()
-            .map(|s| s.clamp(-1.0, 1.0))
-            .collect();
+        let pcm_data: Vec<f32> = pcm_data.into_iter().map(|s| s.clamp(-1.0, 1.0)).collect();
 
         let clip_matched = DecodedAudioClip {
             config: AudioClipConfig {
@@ -961,7 +970,10 @@ mod tests {
         // Fallback output must be finite and within PCM range (sample_at returns 0.5 * gains)
         for &s in &output_fallback {
             assert!(s.is_finite(), "fallback sample must be finite");
-            assert!((-1.0..=1.0).contains(&s), "fallback sample must be in [-1,1]");
+            assert!(
+                (-1.0..=1.0).contains(&s),
+                "fallback sample must be in [-1,1]"
+            );
         }
 
         // ── Case 3: Fade active — must NOT take fast path ─────────────────────

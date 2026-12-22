@@ -61,4 +61,10 @@ describe("getCanvasBackgroundLayer", () => {
     expect(String(layer.style.background)).toContain("data:image/svg+xml");
     expect(layer.style.opacity).toBe(1);
   });
+
+  it("uses a checkerboard for an implicit background when body cutout owns transparency", () => {
+    const layer = getCanvasBackgroundLayer(undefined, { transparentForCutout: true });
+
+    expect(String(layer.style.background)).toContain("data:image/svg+xml");
+  });
 });

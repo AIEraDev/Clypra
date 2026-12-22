@@ -17,9 +17,9 @@ pub mod benchmark;
 pub mod clock;
 // The legacy decoder-planning scaffold is exercised by the engine unit tests,
 // but the production playback path uses `filmstrip_engine::decoder`.
+pub mod decode_policy;
 #[cfg(test)]
 pub mod decoder;
-pub mod decode_policy;
 #[cfg(test)]
 pub mod diagnostic;
 pub mod frame;
@@ -124,6 +124,6 @@ pub use timeline::{
     TimeMapping, TimelineEvaluator, Track, TrackId, TrackKind,
 };
 pub use types::{
-    AlphaMode, BlendMode, CanvasSpec, ChromaSubsampling, CodecProfile, CodecType, ColorSpace, LayerTransform,
-    LayerVisibility, MediaTime, PixelFormat,
+    AlphaMode, BlendMode, CanvasSpec, ChromaSubsampling, CodecProfile, CodecType, ColorSpace,
+    LayerTransform, LayerVisibility, MediaTime, PixelFormat,
 };

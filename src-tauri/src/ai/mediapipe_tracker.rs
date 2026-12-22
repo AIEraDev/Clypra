@@ -136,7 +136,7 @@ fn build_session(model_path: &str) -> Result<Session, String> {
         .map_err(|e| format!("Failed to load model '{model_path}': {e}"))
 }
 
-fn ort_environment() -> Result<&'static Environment, String> {
+pub(crate) fn ort_environment() -> Result<&'static Environment, String> {
     ORT_ENVIRONMENT
         .get_or_init(|| {
             ort::init()

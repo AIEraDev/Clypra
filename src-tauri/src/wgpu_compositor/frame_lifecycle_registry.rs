@@ -226,7 +226,9 @@ impl FrameLifecycleRegistry {
                 ));
             }
         }
-        self.require_frame_mut(id)?.state.finish(disposition.clone())?;
+        self.require_frame_mut(id)?
+            .state
+            .finish(disposition.clone())?;
         self.record_frame_terminal(&disposition);
         self.terminal_history.push_back(TerminalRecord {
             completed_at: Instant::now(),
@@ -400,12 +402,24 @@ impl FrameLifecycleRegistry {
                     }
                 }
                 TerminalRecordKind::Frame(id) => {
-                    if matches!(self.frames.get(&id), Some(RegisteredFrame { state: LifecycleState::Terminal(_), .. })) {
+                    if matches!(
+                        self.frames.get(&id),
+                        Some(RegisteredFrame {
+                            state: LifecycleState::Terminal(_),
+                            ..
+                        })
+                    ) {
                         self.frames.remove(&id);
                     }
                 }
                 TerminalRecordKind::Attempt(id) => {
-                    if matches!(self.attempts.get(&id), Some(RegisteredPresentationAttempt { state: LifecycleState::Terminal(_), .. })) {
+                    if matches!(
+                        self.attempts.get(&id),
+                        Some(RegisteredPresentationAttempt {
+                            state: LifecycleState::Terminal(_),
+                            ..
+                        })
+                    ) {
                         self.attempts.remove(&id);
                     }
                 }
@@ -507,11 +521,22 @@ impl FrameLifecycleRegistry {
 
     fn record_frame_terminal(&mut self, disposition: &FrameTerminalDisposition) {
         match disposition {
-            FrameTerminalDisposition::Presented { .. } => self.cumulative_frame_accounting.presented += 1,
-            FrameTerminalDisposition::DroppedUnderBackpressure => self.cumulative_frame_accounting.dropped_under_backpressure += 1,
-            FrameTerminalDisposition::ObsoleteBeforePresentation => self.cumulative_frame_accounting.obsolete_before_presentation += 1,
-            FrameTerminalDisposition::FailedAfterRecovery { .. } => self.cumulative_frame_accounting.failed_after_recovery += 1,
-            FrameTerminalDisposition::Abandoned { .. } => self.cumulative_frame_accounting.abandoned += 1,
+            FrameTerminalDisposition::Presented { .. } => {
+                self.cumulative_frame_accounting.presented += 1
+            }
+            FrameTerminalDisposition::DroppedUnderBackpressure => {
+                self.cumulative_frame_accounting.dropped_under_backpressure += 1
+            }
+            FrameTerminalDisposition::ObsoleteBeforePresentation => {
+                self.cumulative_frame_accounting
+                    .obsolete_before_presentation += 1
+            }
+            FrameTerminalDisposition::FailedAfterRecovery { .. } => {
+                self.cumulative_frame_accounting.failed_after_recovery += 1
+            }
+            FrameTerminalDisposition::Abandoned { .. } => {
+                self.cumulative_frame_accounting.abandoned += 1
+            }
         }
     }
 
@@ -987,14 +1012,26 @@ mod tests {
             })
             .unwrap();
         registry
-            .finish_frame(&second, FrameTerminalDisposition::ObsoleteBeforePresentation)
+            .finish_frame(
+                &second,
+                FrameTerminalDisposition::ObsoleteBeforePresentation,
+            )
             .unwrap();
 
         registry.prune_terminal_history(Instant::now());
 
-        assert!(matches!(registry.frame_state(&active), Ok(LifecycleState::Active)));
-        assert!(matches!(registry.frame_state(&first), Err(RegistryError::UnknownFrame(_))));
-        assert!(matches!(registry.frame_state(&second), Ok(LifecycleState::Terminal(_))));
+        assert!(matches!(
+            registry.frame_state(&active),
+            Ok(LifecycleState::Active)
+        ));
+        assert!(matches!(
+            registry.frame_state(&first),
+            Err(RegistryError::UnknownFrame(_))
+        ));
+        assert!(matches!(
+            registry.frame_state(&second),
+            Ok(LifecycleState::Terminal(_))
+        ));
         let accounting = registry.cumulative_frame_accounting();
         assert_eq!(accounting.produced, 3);
         assert_eq!(accounting.dropped_under_backpressure, 1);

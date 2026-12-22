@@ -1,9 +1,9 @@
+use super::types::ExportProgress;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tokio::process::Child;
 use tokio::sync::Mutex;
-use super::types::ExportProgress;
 
 /// Active export session.
 pub(crate) struct ExportSession {
@@ -56,7 +56,8 @@ pub(crate) struct ExportSession {
     /// Dedicated offscreen preview/composition session for this export,
     /// isolating export frame rendering from the interactive preview session
     /// to eliminate mutex lock contention. Mandatory: no silent fallback to interactive preview.
-    pub(crate) preview_session: Arc<tokio::sync::Mutex<crate::wgpu_compositor::NativePreviewSession>>,
+    pub(crate) preview_session:
+        Arc<tokio::sync::Mutex<crate::wgpu_compositor::NativePreviewSession>>,
 }
 
 /// Type alias for the shared export session map.
@@ -69,5 +70,5 @@ pub(crate) static EXPORT_SESSIONS: once_cell::sync::Lazy<ExportSessionMap> =
     once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
 
 /// Progress emission interval ceiling (15 Hz / ~66ms) to prevent IPC flooding and UI freezes
-pub(crate) const PROGRESS_THROTTLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(66);
-
+pub(crate) const PROGRESS_THROTTLE_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(66);

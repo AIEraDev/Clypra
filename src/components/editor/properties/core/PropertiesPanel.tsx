@@ -438,30 +438,11 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           );
         }
 
-        return (
-          <div className="sticky bottom-0 left-0 right-0 bg-surface-panel flex justify-end items-center gap-2 p-1.5 border-t border-border-default">
-            <button
-              type="button"
-              onClick={() => {
-                if (isTextClip) {
-                  handlers.handleUpdateMultiple({
-                    background: undefined,
-                  });
-                }
-              }}
-              className="bg-surface-elevated hover:bg-surface-hover border border-border-default text-text-primary font-medium text-xs px-3.5 py-1.5 rounded-md transition-colors cursor-pointer shadow-xs"
-            >
-              {t("common.actions.reset")}
-            </button>
-            <button
-              type="button"
-              onClick={() => {}}
-              className="bg-cyan-400 hover:bg-cyan-300 text-black font-semibold text-xs px-4 py-1.5 rounded-md transition-colors cursor-pointer shadow-sm"
-            >
-              {t("properties.text.saveAsPreset")}
-            </button>
-          </div>
-        );
+        // Presets and reset are owned by the text style sections. The old
+        // global footer rendered these actions for every clip/sub-tab, even
+        // when reset was a no-op and save had no handler. Do not add a generic
+        // footer here; new sections must explicitly own their actions.
+        return null;
       })()}
     </div>
   );

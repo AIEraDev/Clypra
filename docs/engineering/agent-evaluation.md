@@ -74,7 +74,7 @@ To prevent contamination of the production codebase:
 ## 5. Continuous Improvement Loop
 
 When a bug escapes into development or production:
-1. Root cause is forensically identified via `clypra-performance-log-analysis` or `clypra-bug-hunter`.
+1. Root cause is forensically identified via `performance-engineering` or `testing-regression`.
 2. A permanent regression test is added to the relevant suite.
 3. An architectural invariant or mechanical check is added to `scripts/harness/check-architecture.mjs`.
 4. A new seeded case is added to `agent-evals/cases/`.

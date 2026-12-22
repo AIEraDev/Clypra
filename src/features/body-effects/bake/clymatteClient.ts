@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import type { Clip, ClipEffect } from "@/types";
+import { getPersistedMatteArtifact } from "./matteArtifact";
 
 export interface ClymatteStatus {
   exists: boolean;
@@ -139,4 +141,39 @@ export async function onClymatteProgress(
   return listen<ClymatteProgressPayload>("clymatte-progress", (event) => {
     callback(event.payload);
   });
+}
+
+/** Restore valid persisted matte artifacts after the native preview session exists. */
+export async function restorePersistedMattes(
+  clips: Clip[],
+  isCurrent: () => boolean = () => true,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+
+  const registrations = clips.flatMap((clip) => {
+    const effect = (clip.effects ?? []).find(
+      (candidate: ClipEffect) =>
+        candidate.renderer === "body_cutout" || candidate.effectId === "body_cutout",
+    );
+    const artifact = getPersistedMatteArtifact(effect);
+    if (!artifact) return [];
+    return [{ clipId: clip.id, artifact }];
+  });
+
+  await Promise.all(
+    registrations.map(async ({ clipId, artifact }) => {
+      if (!isCurrent()) return;
+      try {
+        const status = await checkClymatteStatus(clipId, artifact.clipHash);
+        if (status.exists && isCurrent()) {
+          await registerActiveMatte(clipId, status.path, artifact.clipHash);
+        }
+      } catch (error) {
+        console.warn("[Clymatte] Failed to restore persisted matte", {
+          clipId,
+          error,
+        });
+      }
+    }),
+  );
 }

@@ -1,11 +1,15 @@
+use super::metadata::{normalize_converted_nv12_color, VideoColorMetadata};
 use crate::native_core::QualityTier;
 use ffmpeg_next as ffmpeg;
-use super::metadata::{normalize_converted_nv12_color, VideoColorMetadata};
 
 /// NV12 chroma planes require even pixel dimensions. Keep the preview source
 /// proportional while making reduced-quality CPU fallback material enough
 /// smaller to avoid uploading an unnecessary 4K texture every frame.
-pub(crate) fn nv12_dimensions_for_quality(width: u32, height: u32, quality: QualityTier) -> (u32, u32) {
+pub(crate) fn nv12_dimensions_for_quality(
+    width: u32,
+    height: u32,
+    quality: QualityTier,
+) -> (u32, u32) {
     let divisor = match quality {
         QualityTier::Full => 1,
         QualityTier::Half => 2,
@@ -63,7 +67,6 @@ pub(crate) fn scale_frame_to_nv12(
         normalize_converted_nv12_color(frame_color),
     ))
 }
-
 
 /// Rotate NV12 biplanar pixel data by `rotation` degrees (0, 90, 180, 270 CW).
 ///
@@ -190,4 +193,3 @@ pub fn rotate_nv12(
 // ─── Global Decoder Pool with LRU Eviction ──────────────────────────────────
 // One decoder per video path. Created on first use, reused with LRU tracking.
 // Mutex is per-video so decoders for different videos don't block each other.
-

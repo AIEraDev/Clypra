@@ -51,10 +51,14 @@ mod tests {
         assert!(thumb_path.parent().unwrap().exists());
         assert!(thumb_path.to_string_lossy().contains("thumbnails"));
 
-        atomic_write_file(&thumb_path, &[1, 2, 3, 4, 5, 6, 7, 8]).await.unwrap();
+        atomic_write_file(&thumb_path, &[1, 2, 3, 4, 5, 6, 7, 8])
+            .await
+            .unwrap();
 
         let proxy_path = manager.resolve_path(CacheNamespace::PreviewProxies, "proxy_001.mp4");
-        atomic_write_file(&proxy_path, &[10, 20, 30, 40]).await.unwrap();
+        atomic_write_file(&proxy_path, &[10, 20, 30, 40])
+            .await
+            .unwrap();
 
         manager.record_hit();
         manager.record_hit();
@@ -156,8 +160,12 @@ mod tests {
 
         let old_audio_file = old_audio.join("hash123.wav");
         let old_preview_file = old_preview.join("hash456.mp4");
-        tokio::fs::write(&old_audio_file, b"OLD_AUDIO").await.unwrap();
-        tokio::fs::write(&old_preview_file, b"OLD_PREVIEW").await.unwrap();
+        tokio::fs::write(&old_audio_file, b"OLD_AUDIO")
+            .await
+            .unwrap();
+        tokio::fs::write(&old_preview_file, b"OLD_PREVIEW")
+            .await
+            .unwrap();
 
         let migrated = manager.migrate_legacy_folders(&legacy_root).await.unwrap();
         assert_eq!(migrated, 2);
@@ -180,15 +188,21 @@ mod tests {
         let manager = UnifiedDiskCacheManager::new(temp_dir.clone());
 
         // Create nested asset subdirectories: assets/stickers and assets/smart-overlays
-        let stickers_dir = temp_dir.join(CacheNamespace::RemoteAssets.as_str()).join("stickers");
+        let stickers_dir = temp_dir
+            .join(CacheNamespace::RemoteAssets.as_str())
+            .join("stickers");
         tokio::fs::create_dir_all(&stickers_dir).await.unwrap();
         let s1 = stickers_dir.join("sticker1.png");
         atomic_write_file(&s1, &[1, 2, 3, 4, 5]).await.unwrap();
 
-        let overlays_dir = temp_dir.join(CacheNamespace::RemoteAssets.as_str()).join("smart-overlays");
+        let overlays_dir = temp_dir
+            .join(CacheNamespace::RemoteAssets.as_str())
+            .join("smart-overlays");
         tokio::fs::create_dir_all(&overlays_dir).await.unwrap();
         let o1 = overlays_dir.join("overlay1.json");
-        atomic_write_file(&o1, &[6, 7, 8, 9, 10, 11, 12]).await.unwrap();
+        atomic_write_file(&o1, &[6, 7, 8, 9, 10, 11, 12])
+            .await
+            .unwrap();
 
         let stats = manager.get_stats().await;
         assert_eq!(*stats.namespace_bytes.get("assets").unwrap(), 12);
@@ -204,7 +218,9 @@ mod tests {
 
         // 1. Healthy file
         let good_file = manager.resolve_path(CacheNamespace::Thumbnails, "good.webp");
-        atomic_write_file(&good_file, b"valid_frame_data").await.unwrap();
+        atomic_write_file(&good_file, b"valid_frame_data")
+            .await
+            .unwrap();
 
         // 2. Corrupted 0-byte file
         let zero_file = manager.resolve_path(CacheNamespace::Thumbnails, "corrupt.webp");
@@ -279,7 +295,10 @@ mod tests {
 
         let freed = manager.prune_if_needed().await.unwrap();
         assert!(freed >= 100);
-        assert!(hot.exists(), "recently touched hot proxy must survive LRU prune");
+        assert!(
+            hot.exists(),
+            "recently touched hot proxy must survive LRU prune"
+        );
         assert!(!cold.exists(), "untouched cold proxy must be evicted first");
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
