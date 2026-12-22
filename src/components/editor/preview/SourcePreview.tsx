@@ -514,8 +514,6 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     sourceCtxRef.current?.setOutPoint(t);
   }, [markSourceOut, currentTime, useNativeSourceVideo]);
 
-  if (!sourceAsset) return null;
-
   const handleAddToTimeline = async () => {
     if (!project || !sourceAsset) return;
 
@@ -580,11 +578,11 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     : "";
   const mediaLabel = isImage
     ? "image"
-    : sourceAsset.type === "video"
+    : sourceAsset?.type === "video"
       ? "video"
-      : sourceAsset.type === "audio"
+      : sourceAsset?.type === "audio"
         ? "audio"
-        : sourceAsset.type === "text"
+        : sourceAsset?.type === "text"
           ? "text"
           : "image";
 
@@ -661,6 +659,8 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
     },
     [sourceAsset, sourcePath, duration, triggerVideoRecovery],
   );
+
+  if (!sourceAsset) return null;
 
   return (
     <div
