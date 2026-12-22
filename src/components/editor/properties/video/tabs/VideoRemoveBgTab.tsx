@@ -9,14 +9,13 @@
  * All mutations dispatch through `UpdateClipCommand` (Architecture Invariant 3).
  */
 
-import React from "react";
-import { RotateCcw, Sparkles } from "lucide-react";
+import React, { useState } from "react";
+import { RotateCcw } from "lucide-react";
 import type { Clip, ClipEffect } from "@/types";
 import { useI18n } from "@/i18n";
 import { useHistoryStore } from "@/store/historyStore";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import { defaultChromaKeyConfig } from "@/types/compositor";
-import { PropertySection } from "../../primitives/PropertySection";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 import { ChromaKeySection } from "../../effects/sections/ChromaKeySection";
@@ -61,6 +60,7 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   selectedClip,
 }) => {
   const { t } = useI18n();
+  const [autoExpanded, setAutoExpanded] = useState(true);
   const autoEffect = findAutoRemoveBgEffect(selectedClip);
   const autoEnabled = Boolean(autoEffect);
   const feather =
@@ -153,84 +153,109 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
     );
   };
 
-  const autoHeaderAction = (
-    <label className="relative inline-flex items-center cursor-pointer">
-      <input
-        type="checkbox"
-        aria-label={t("properties.removeBg.autoTitle")}
-        checked={autoEnabled}
-        onChange={(e) => handleToggleAutoRemove(e.target.checked)}
-        className="sr-only peer"
-      />
-      <div className="w-7 h-3.5 bg-surface-raised border border-border-default peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:bg-accent-primary" />
-    </label>
-  );
+  const isAutoModified =
+    autoEnabled &&
+    (Math.round(feather * 100) !== Math.round(DEFAULT_FEATHER * 100) ||
+      Math.round(intensity * 100) !== Math.round(DEFAULT_INTENSITY * 100));
 
   return (
-    <div className="space-y-2 pb-4">
+    <div className="space-y-3 pt-1 pb-4">
       {/* 1. AI Auto Removal (Subject Cutout) */}
-      <PropertySection
-        title={t("properties.removeBg.autoTitle")}
-        icon={<Sparkles className="w-3.5 h-3.5 text-accent-primary" />}
-        defaultCollapsed={false}
-        action={autoHeaderAction}
-      >
-        <div className="space-y-3 pt-1">
-          <p className="text-[11px] leading-relaxed text-text-muted">
-            {t("properties.removeBg.autoDescription")}
-          </p>
-
-          <div
-            className={`space-y-2.5 transition-opacity ${
-              autoEnabled ? "opacity-100" : "opacity-45 pointer-events-none"
-            }`}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setAutoExpanded((v) => !v)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-text-primary hover:text-white transition-colors cursor-pointer"
           >
-            {/* Edge Softness (Feather) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-text-secondary">
+            <span>{t("properties.removeBg.autoTitle")}</span>
+            <span className="text-[10px] text-text-muted">
+              {autoExpanded ? "▲" : "▼"}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            {isAutoModified && (
+              <button
+                type="button"
+                onClick={handleResetAuto}
+                title={t("properties.removeBg.reset")}
+                className="p-1 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                aria-label={t("properties.removeBg.autoTitle")}
+                checked={autoEnabled}
+                onChange={(e) => handleToggleAutoRemove(e.target.checked)}
+                className="sr-only peer"
+              />
+              <div className="w-7 h-3.5 bg-surface-raised border border-border-default peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:bg-accent-primary" />
+            </label>
+          </div>
+        </div>
+
+        {autoExpanded && (
+          <div className="space-y-2.5 pt-0.5">
+            <p className="text-[10px] leading-snug text-text-muted">
+              {t("properties.removeBg.autoDescription")}
+            </p>
+
+            <div
+              className={`space-y-2 transition-opacity ${
+                autoEnabled ? "opacity-100" : "opacity-45 pointer-events-none"
+              }`}
+            >
+              {/* Edge Softness (Feather) */}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate">
                   {t("properties.removeBg.edgeSoftness")}
                 </span>
-                <div className="flex items-center gap-1">
-                  <NumericControl
+                <div className="flex-1 min-w-0">
+                  <SliderTrack
                     value={Math.round(feather * 100)}
+                    min={0}
+                    max={100}
                     onChange={(v) =>
                       handleUpdateAutoParams({
                         feather: Math.max(0, Math.min(100, v)) / 100,
                       })
                     }
-                    min={0}
-                    max={100}
-                    suffix="%"
                   />
-                  <button
-                    type="button"
-                    onClick={handleResetAuto}
-                    title={t("properties.removeBg.reset")}
-                    className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                  </button>
                 </div>
+                <NumericControl
+                  value={Math.round(feather * 100)}
+                  onChange={(v) =>
+                    handleUpdateAutoParams({
+                      feather: Math.max(0, Math.min(100, v)) / 100,
+                    })
+                  }
+                  min={0}
+                  max={100}
+                  suffix="%"
+                />
               </div>
-              <SliderTrack
-                value={Math.round(feather * 100)}
-                min={0}
-                max={100}
-                onChange={(v) =>
-                  handleUpdateAutoParams({
-                    feather: Math.max(0, Math.min(100, v)) / 100,
-                  })
-                }
-              />
-            </div>
 
-            {/* Cutout Strength (Intensity) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-text-secondary">
+              {/* Cutout Strength (Intensity) */}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate">
                   {t("properties.removeBg.strength")}
                 </span>
+                <div className="flex-1 min-w-0">
+                  <SliderTrack
+                    value={Math.round(intensity * 100)}
+                    min={0}
+                    max={100}
+                    onChange={(v) =>
+                      handleUpdateAutoParams({
+                        intensity: Math.max(0, Math.min(100, v)) / 100,
+                      })
+                    }
+                  />
+                </div>
                 <NumericControl
                   value={Math.round(intensity * 100)}
                   onChange={(v) =>
@@ -243,30 +268,22 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
                   suffix="%"
                 />
               </div>
-              <SliderTrack
-                value={Math.round(intensity * 100)}
-                min={0}
-                max={100}
-                onChange={(v) =>
-                  handleUpdateAutoParams({
-                    intensity: Math.max(0, Math.min(100, v)) / 100,
-                  })
-                }
-              />
             </div>
           </div>
-        </div>
-      </PropertySection>
+        )}
+      </div>
+
+      <div className="border-t border-border-default my-2" />
 
       {/* 2. Quick Chroma Key Presets + Full UltraKey Section */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5 px-1">
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-1.5">
           {CHROMA_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => handleApplyChromaPreset(preset.rgb)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border border-border-default bg-surface-elevated hover:bg-surface-hover hover:border-accent-primary/50 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded border border-border-default bg-surface-elevated hover:bg-surface-hover hover:border-cyan-400/60 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
             >
               <span
                 className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0"

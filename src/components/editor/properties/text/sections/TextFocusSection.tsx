@@ -11,6 +11,7 @@ import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextBackdropConfig, TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
+import { SliderTrack } from "../../primitives/SliderTrack";
 
 interface TextFocusSectionProps {
   textClip: TextClip;
@@ -266,15 +267,15 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
             <span className="text-[11px] text-text-secondary w-20 shrink-0">
               Text Blur
             </span>
-            <input
-              type="range"
-              min={0}
-              max={64}
-              step={0.5}
-              value={blurValue}
-              onChange={(e) => handleBlurChange(parseFloat(e.target.value))}
-              className="flex-1 h-1 accent-cyan-400 cursor-pointer"
-            />
+            <div className="flex-1 min-w-0">
+              <SliderTrack
+                value={blurValue}
+                min={0}
+                max={64}
+                step={0.5}
+                onChange={handleBlurChange}
+              />
+            </div>
             <NumericControl
               value={blurValue}
               min={0}
@@ -297,17 +298,15 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
             <span className="text-[11px] text-text-secondary w-20 shrink-0">
               Video Dim
             </span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={backdropDimPercent}
-              onChange={(e) =>
-                updateBackdrop({ dim: parseInt(e.target.value, 10) / 100 })
-              }
-              className="flex-1 h-1 accent-cyan-400 cursor-pointer"
-            />
+            <div className="flex-1 min-w-0">
+              <SliderTrack
+                value={backdropDimPercent}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(v) => updateBackdrop({ dim: v / 100 })}
+              />
+            </div>
             <NumericControl
               value={backdropDimPercent}
               min={0}
@@ -323,17 +322,15 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
             <span className="text-[11px] text-text-secondary w-20 shrink-0">
               Video Blur
             </span>
-            <input
-              type="range"
-              min={0}
-              max={64}
-              step={1}
-              value={backdropBlurPx}
-              onChange={(e) =>
-                updateBackdrop({ blur: parseInt(e.target.value, 10) })
-              }
-              className="flex-1 h-1 accent-cyan-400 cursor-pointer"
-            />
+            <div className="flex-1 min-w-0">
+              <SliderTrack
+                value={backdropBlurPx}
+                min={0}
+                max={64}
+                step={1}
+                onChange={(v) => updateBackdrop({ blur: Math.round(v) })}
+              />
+            </div>
             <NumericControl
               value={backdropBlurPx}
               min={0}

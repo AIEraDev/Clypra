@@ -21,6 +21,7 @@ import {
   hasFilmLookApplied,
   toggleFilmLookOnClip,
 } from "@/lib/video/filmLookPreset";
+import { SliderTrack } from "../../primitives/SliderTrack";
 
 interface VideoCinematicZoomSectionProps {
   selectedClip: Clip;
@@ -114,15 +115,15 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
           <span className="text-[11px] text-text-secondary w-16 shrink-0">
             Zoom
           </span>
-          <input
-            type="range"
-            min={104}
-            max={140}
-            step={1}
-            value={zoomPercent}
-            onChange={(e) => setZoomPercent(parseInt(e.target.value, 10))}
-            className="flex-1 h-1 accent-cyan-400 cursor-pointer"
-          />
+          <div className="flex-1 min-w-0">
+            <SliderTrack
+              value={zoomPercent}
+              min={104}
+              max={140}
+              step={1}
+              onChange={(v) => setZoomPercent(Math.round(v))}
+            />
+          </div>
           <span className="text-[11px] text-text-primary w-10 text-right tabular-nums">
             {zoomPercent}%
           </span>
