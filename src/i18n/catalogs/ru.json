@@ -1039,5 +1039,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "Автоудаление",
+  "properties.removeBg.autoDescription": "Автоматически выделяет объект и удаляет фон с помощью локального ИИ.",
+  "properties.removeBg.edgeSoftness": "Мягкость краёв",
+  "properties.removeBg.strength": "Интенсивность",
+  "properties.removeBg.reset": "Сбросить",
+  "properties.removeBg.presetGreen": "Зелёный экран",
+  "properties.removeBg.presetBlue": "Синий экран"
 }

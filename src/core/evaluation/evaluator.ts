@@ -686,6 +686,12 @@ export function evaluateTimelineScene(
         opacity: finalOpacity,
         ...(evalBlur > 0 ? { blur: evalBlur } : {}),
         ...(evalBackdrop ? { backdrop: evalBackdrop } : {}),
+        ...(textClip.textRuns && textClip.textRuns.length > 0
+          ? { textRuns: textClip.textRuns }
+          : {}),
+        ...(textClip.wordTiming?.enabled
+          ? { wordTiming: textClip.wordTiming }
+          : {}),
         inTransition: transitionState.inTransition,
         transitionType: transitionState.type,
         transitionProgress: transitionState.progress,
@@ -919,14 +925,21 @@ export function evaluateTimelineScene(
       stickerSourceId:
         (clip as any).stickerSourceId ?? (asset as any).stickerSourceId,
       effects: [
-        ...(clip.effects || []).map((fx) => ({
-          effectId: fx.effectId || fx.id,
-          type: "video_effect" as const,
-          renderer: fx.renderer || fx.effectId || fx.id,
-          parameters: { ...(fx.params || {}), name: fx.name },
-          intensity: normalizeEffectIntensity(fx.intensity),
-          localTime: Math.max(0, offset - (fx.startTime || 0)),
-        })),
+        ...(clip.effects || []).map((fx) => {
+          const resolvedRenderer = fx.renderer || fx.effectId || fx.id;
+          return {
+            effectId: fx.effectId || fx.id,
+            type:
+              resolvedRenderer === "body_cutout" ||
+              resolvedRenderer === "subject_cutout"
+                ? ("body_effect" as const)
+                : ("video_effect" as const),
+            renderer: resolvedRenderer,
+            parameters: { ...(fx.params || {}), name: fx.name },
+            intensity: normalizeEffectIntensity(fx.intensity),
+            localTime: Math.max(0, offset - (fx.startTime || 0)),
+          };
+        }),
         ...activeEffectClips.map((fxClip) => ({
           effectId: fxClip.mediaId || fxClip.id,
           type:

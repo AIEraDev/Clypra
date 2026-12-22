@@ -103,7 +103,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     paddingY: 16,
   };
 
-  it("SCN-LOCK-VID-01: VideoStyleSection retains locked tabs (Remove BG, Mask, Retouch) and prevents switching", () => {
+  it("SCN-LOCK-VID-01: VideoStyleSection unlocks Remove BG while keeping Mask and Retouch locked", () => {
     render(
       <VideoStyleSection
         selectedClip={dummyVideoClip}
@@ -127,20 +127,22 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(maskTab).toBeInTheDocument();
     expect(retouchTab).toBeInTheDocument();
 
-    // Verify locked tabs are disabled and have title "Coming soon"
+    // Basic and Remove BG are unlocked; Mask and Retouch remain locked
     expect(basicTab).not.toBeDisabled();
-    expect(removeBgTab).toBeDisabled();
-    expect(removeBgTab).toHaveAttribute("title", "Coming soon");
+    expect(removeBgTab).not.toBeDisabled();
     expect(maskTab).toBeDisabled();
     expect(maskTab).toHaveAttribute("title", "Coming soon");
     expect(retouchTab).toBeDisabled();
     expect(retouchTab).toHaveAttribute("title", "Coming soon");
 
-    // Clicking locked tab does NOT switch away from Basic
+    // Clicking locked Mask tab does NOT switch away from Basic
+    fireEvent.click(maskTab);
+    expect(screen.getByText("Transform")).toBeInTheDocument();
+
+    // Clicking unlocked Remove BG tab renders Auto Removal + Chroma Key controls
     fireEvent.click(removeBgTab);
     expect(screen.queryByText("Remove Background feature coming soon")).not.toBeInTheDocument();
-    // VideoTransformControls should still be mounted
-    expect(screen.getByText("Transform")).toBeInTheDocument();
+    expect(screen.getByLabelText(/properties\.removeBg\.autoTitle|Auto Removal/i)).toBeInTheDocument();
   });
 
   it("SCN-LOCK-VID-02: VideoAdjustTab keeps Curves, Color wheel, Mask locked while HSL is unlocked", () => {

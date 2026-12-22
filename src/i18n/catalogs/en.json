@@ -1035,5 +1035,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "Auto Removal",
+  "properties.removeBg.autoDescription": "Automatically isolate the subject and remove the background using on-device AI.",
+  "properties.removeBg.edgeSoftness": "Edge Softness",
+  "properties.removeBg.strength": "Strength",
+  "properties.removeBg.reset": "Reset",
+  "properties.removeBg.presetGreen": "Green Screen",
+  "properties.removeBg.presetBlue": "Blue Screen"
 }

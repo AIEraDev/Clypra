@@ -1035,5 +1035,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "自动抠像",
+  "properties.removeBg.autoDescription": "使用本地 AI 自动识别主体并移除背景。",
+  "properties.removeBg.edgeSoftness": "边缘羽化",
+  "properties.removeBg.strength": "强度",
+  "properties.removeBg.reset": "重置",
+  "properties.removeBg.presetGreen": "绿幕",
+  "properties.removeBg.presetBlue": "蓝幕"
 }

@@ -1035,5 +1035,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "Automatische Entfernung",
+  "properties.removeBg.autoDescription": "Motiv automatisch freistellen und Hintergrund per lokaler KI entfernen.",
+  "properties.removeBg.edgeSoftness": "Kantenweichheit",
+  "properties.removeBg.strength": "Stärke",
+  "properties.removeBg.reset": "Zurücksetzen",
+  "properties.removeBg.presetGreen": "Greenscreen",
+  "properties.removeBg.presetBlue": "Bluescreen"
 }

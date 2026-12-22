@@ -1035,5 +1035,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "자동 제거",
+  "properties.removeBg.autoDescription": "온디바이스 AI로 피사체를 자동 분리하고 배경을 제거합니다.",
+  "properties.removeBg.edgeSoftness": "가장자리 부드럽게",
+  "properties.removeBg.strength": "강도",
+  "properties.removeBg.reset": "초기화",
+  "properties.removeBg.presetGreen": "그린 스크린",
+  "properties.removeBg.presetBlue": "블루 스크린"
 }

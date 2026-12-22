@@ -1035,5 +1035,12 @@
   "shortcutsModal.exportQuick": "Quick Export Timeline",
   "shortcutsModal.exportRange": "Mark Export Range In / Out",
   "shortcutsModal.exportQueue": "Add to Render Queue",
-  "shortcutsModal.exportFrame": "Export Frame as PNG"
+  "shortcutsModal.exportFrame": "Export Frame as PNG",
+  "properties.removeBg.autoTitle": "自動削除",
+  "properties.removeBg.autoDescription": "オンデバイスAIで被写体を自動抽出し、背景を削除します。",
+  "properties.removeBg.edgeSoftness": "エッジのぼかし",
+  "properties.removeBg.strength": "強さ",
+  "properties.removeBg.reset": "リセット",
+  "properties.removeBg.presetGreen": "グリーンバック",
+  "properties.removeBg.presetBlue": "ブルーバック"
 }
