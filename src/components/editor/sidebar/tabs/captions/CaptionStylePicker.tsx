@@ -1,6 +1,15 @@
-import React from "react";
+import React, { useState, useCallback } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { resolveCaptionPreview } from "@/features/subtitles/captionStyles";
+import {
+  KINETIC_CAPTION_PACK,
+  applyReduceMotionToCaptionStyle,
+  type KineticCaptionStyle,
+} from "@/features/subtitles/kineticCaptions";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
+import type { TextClip } from "@/types";
 import type { CaptionStylePickerProps } from "./types";
 
 /**
@@ -20,6 +29,37 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
   onRefresh,
 }) => {
   const isLoading = catalogStatus === "loading";
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [selectedKineticId, setSelectedKineticId] = useState<string | null>(null);
+
+  const handleApplyKinetic = useCallback(
+    (style: KineticCaptionStyle) => {
+      const effective = applyReduceMotionToCaptionStyle(style, reduceMotion);
+      setSelectedKineticId(style.id);
+      const captionClips = useTimelineStore
+        .getState()
+        .clips.filter(
+          (c): c is TextClip =>
+            c.kind === "text" && (c as TextClip).textRole === "caption",
+        );
+      for (const clip of captionClips) {
+        useHistoryStore.getState().execute(
+          new UpdateClipCommand(
+            clip.id,
+            {
+              fontFamily: clip.fontFamily,
+              wordTiming: clip.wordTiming,
+            } as Partial<TextClip>,
+            {
+              fontFamily: effective.fontFamily,
+              wordTiming: { ...effective.wordTiming, enabled: true },
+            } as Partial<TextClip>,
+          ),
+        );
+      }
+    },
+    [reduceMotion],
+  );
 
   return (
     <div className="space-y-1.5 p-2 rounded-md bg-surface-raised/40 border border-border-subtle">
@@ -113,6 +153,47 @@ export const CaptionStylePicker: React.FC<CaptionStylePickerProps> = ({
           })}
         </div>
       )}
+
+      {/* Release 12k/12l: Kinetic Captions Pack + Reduce Motion */}
+      <div className="pt-2 border-t border-border-subtle space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-text-muted/70">
+            Kinetic Captions (12)
+          </span>
+          <label className="flex items-center gap-1 text-[10px] text-text-muted cursor-pointer">
+            <input
+              type="checkbox"
+              checked={reduceMotion}
+              onChange={(e) => setReduceMotion(e.target.checked)}
+              className="w-3 h-3 accent-cyan-400 cursor-pointer"
+            />
+            <span>Reduce motion</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1">
+          {KINETIC_CAPTION_PACK.map((style) => {
+            const active = selectedKineticId === style.id;
+            return (
+              <button
+                key={style.id}
+                type="button"
+                onClick={() => handleApplyKinetic(style)}
+                title={`${style.inMotion} → ${style.activeWordMotion} → ${style.outMotion}`}
+                className={`px-2 py-1 rounded border text-left transition-colors cursor-pointer ${
+                  active
+                    ? "border-cyan-400 bg-cyan-500/15 text-white"
+                    : "border-border-default bg-surface-elevated/60 text-text-secondary hover:text-text-primary hover:border-cyan-400/50"
+                }`}
+              >
+                <span className="block truncate text-[10px] font-semibold">
+                  {style.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 };

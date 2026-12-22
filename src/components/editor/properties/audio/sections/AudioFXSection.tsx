@@ -13,6 +13,7 @@ import { RotateCcw } from "lucide-react";
 import type { Clip } from "@/types";
 import type { AudioFXConfig } from "@/types/audio";
 import { PropertySectionHeader } from "../../primitives/PropertySectionHeader";
+import { VOICE_CLEANUP_PRESETS } from "@/features/polish/voiceCleanup";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 
@@ -173,6 +174,35 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
 
       {isExpanded && (
         <>
+          {/* Release 11c: One-Click Voice Clean-Up Presets */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-text-secondary block">
+              Voice Clean-Up Presets
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {VOICE_CLEANUP_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  onClick={() =>
+                    updateFX({
+                      noiseSuppression: preset.config.noiseReduction,
+                      eq: {
+                        low: preset.config.eqLowDb,
+                        mid: preset.config.eqMidDb,
+                        high: preset.config.eqHighDb,
+                      },
+                    })
+                  }
+                  className="px-1.5 py-1 text-[10px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer truncate"
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Noise Suppression */}
           <SliderRow
             label="Noise suppression"
