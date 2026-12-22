@@ -2,6 +2,12 @@ export { AspectMenuRow } from "./AspectRatio";
 export { BottomSheet } from "./BottomSheet";
 export { Button, buttonVariants } from "./Button";
 export { ContextMenu } from "./ContextMenu";
+export { CustomSelect } from "./CustomSelect";
+export type {
+  CustomSelectGroup,
+  CustomSelectOption,
+  CustomSelectProps,
+} from "./CustomSelect";
 export { DownloadProgress } from "./DownloadProgress";
 export { EmptyState } from "./EmptyState";
 export { FloatingWidget } from "./FloatingWidget";

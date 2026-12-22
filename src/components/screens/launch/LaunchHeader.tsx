@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import {
   SearchIcon,
   SettingsIcon,
@@ -73,17 +74,18 @@ export const LaunchHeader: React.FC<LaunchHeaderProps> = ({
         <label className="sr-only" htmlFor="sort-projects">
           {t("launch.sortBy")}
         </label>
-        <select
+        <CustomSelect
           id="sort-projects"
           value={sortBy}
-          onChange={(e) => onSortChange(e.target.value as "recent" | "name")}
+          onChange={(val) => onSortChange(val as "recent" | "name")}
           title={t("launch.sortBy")}
           aria-label={t("launch.sortBy")}
-          className="h-8 rounded-md bg-surface-panel border border-border-default px-2.5 text-xs font-medium text-text-primary focus:outline-none focus:border-accent cursor-pointer"
-        >
-          <option value="recent">{t("launch.sortRecent")}</option>
-          <option value="name">{t("launch.sortName")}</option>
-        </select>
+          className="h-8 !w-auto min-w-[110px] bg-surface-panel font-medium"
+          options={[
+            { value: "recent", label: t("launch.sortRecent") },
+            { value: "name", label: t("launch.sortName") },
+          ]}
+        />
 
         {/* Grid / List View Toggle */}
         <div className="inline-flex items-center rounded-md bg-surface-panel border border-border-default p-0.5">

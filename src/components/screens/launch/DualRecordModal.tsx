@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { Video } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -207,20 +208,21 @@ export const DualRecordModal: React.FC<DualRecordModalProps> = ({
             <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
               Screen Capture Source
             </span>
-            <select
+            <CustomSelect
+              aria-label="Screen Capture Source"
               value={recordOptions.screenType}
-              onChange={(e) =>
+              options={[
+                { value: "any", label: "Standard System Picker (Let me choose)" },
+                { value: "entire", label: "Prefer Entire Display" },
+                { value: "window", label: "Prefer Application Window" },
+              ]}
+              onChange={(val) =>
                 setRecordOptions({
                   ...recordOptions,
-                  screenType: e.target.value as any,
+                  screenType: val as any,
                 })
               }
-              className="w-full bg-surface-input border border-border-default rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent cursor-pointer"
-            >
-              <option value="any">Standard System Picker (Let me choose)</option>
-              <option value="entire">Prefer Entire Display</option>
-              <option value="window">Prefer Application Window</option>
-            </select>
+            />
           </div>
         )}
 
@@ -291,17 +293,15 @@ export const DualRecordModal: React.FC<DualRecordModalProps> = ({
 
             {audioDevices.length > 0 ? (
               <div className="flex flex-col gap-2">
-                <select
+                <CustomSelect
+                  aria-label="Microphone Source"
                   value={selectedAudioDeviceId}
-                  onChange={(e) => setSelectedAudioDeviceId(e.target.value)}
-                  className="w-full bg-surface-input border border-border-default rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent cursor-pointer"
-                >
-                  {audioDevices.map((d) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
+                  options={audioDevices.map((d) => ({
+                    value: d.deviceId,
+                    label: d.label,
+                  }))}
+                  onChange={setSelectedAudioDeviceId}
+                />
 
                 {/* Level Bar */}
                 <div className="flex items-center gap-2">

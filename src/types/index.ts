@@ -774,6 +774,107 @@ export interface TextBackdropConfig {
   scope?: "full-frame";
 }
 
+/**
+ * Per-run style overrides for Release 8b mixed-style phrases.
+ * Omitted fields inherit from the parent TextClip's base style.
+ */
+export interface TextRunStyle {
+  fontFamily?: string;
+  fontId?: string;
+  /** Explicit font size in pixels (takes precedence over fontSizeScale). */
+  fontSize?: number;
+  /** Relative font size multiplier over the clip's base fontSize (e.g. 1.25). */
+  fontSizeScale?: number;
+  fontWeight?: string | number;
+  fontStyle?: "normal" | "italic";
+  color?: string;
+  letterSpacing?: number;
+  textTransform?: "uppercase" | "lowercase" | "capitalize" | "none";
+  textDecoration?: "underline" | "none";
+  /** Per-run opacity multiplier in [0, 1] (used by Release 8c word states). */
+  opacity?: number;
+  /** Per-run blur radius in px (used by Release 8c word states). */
+  blur?: number;
+  /** Release 8k: Highlight pill/box color drawn behind this word/run. */
+  highlightColor?: string;
+  highlightRadius?: number;
+  /** Release 8k: Draw-on underline progress in [0, 1] (1 = full underline). */
+  underlineProgress?: number;
+}
+
+/**
+ * Release 8k: Clip-level text finishing effects (reveal wipe, draw-on underline,
+ * animated letter spacing).
+ */
+export interface TextFinishingConfig {
+  /** Reveal wipe direction and duration in seconds. */
+  revealWipe?: {
+    direction: "left-to-right" | "right-to-left" | "bottom-up";
+    duration: number;
+  };
+  /** Animate underline drawing from left to right over `duration` seconds. */
+  underlineDrawOn?: {
+    enabled: boolean;
+    duration: number;
+    color?: string;
+  };
+  /** Animate letter spacing from `from` px to `to` px over `duration` seconds. */
+  animatedTracking?: {
+    from: number;
+    to: number;
+    duration: number;
+  };
+}
+
+/**
+ * Styling applied to words in a specific transcript timing state (Release 8c).
+ */
+export interface WordStateStyle {
+  /** Opacity multiplier in [0, 1] (0 = hidden until spoken). */
+  opacity?: number;
+  /** Relative font size multiplier (e.g. 1.08 for active, 0.88 for past). */
+  scale?: number;
+  /** Per-word blur radius in pixels (0 = sharp). */
+  blur?: number;
+  /** Optional color override for this state. */
+  color?: string;
+  /** Optional font weight override. */
+  fontWeight?: string | number;
+}
+
+/**
+ * Release 8c: Word-timed text configuration driven by transcript timing.
+ */
+export interface WordTimingConfig {
+  enabled: boolean;
+  presetId?: string;
+  /** Words not yet spoken (localTime < word.start). */
+  coming?: WordStateStyle;
+  /** Currently spoken word (word.start <= localTime <= word.end). */
+  active?: WordStateStyle;
+  /** Words already spoken (localTime > word.end). */
+  past?: WordStateStyle;
+  /** Max words per speech-sized line (0/undefined = natural wrapping). */
+  maxWordsPerLine?: number;
+  /** Stacked lines mode: earlier lines shrink, fade, and blur as newer lines arrive. */
+  stackedLines?: boolean;
+  /** Scale multiplier per older line in stacked mode (default 0.85). */
+  pastLineScale?: number;
+  /** Opacity multiplier per older line in stacked mode (default 0.5). */
+  pastLineOpacity?: number;
+  /** Blur radius in px for older lines in stacked mode (default 2). */
+  pastLineBlur?: number;
+}
+
+/**
+ * A character-range style run within TextClip.text (start inclusive, end exclusive).
+ */
+export interface TextRun {
+  start: number;
+  end: number;
+  style: TextRunStyle;
+}
+
 export interface TextClip extends Clip {
   kind: "text";
   text: string;
@@ -833,6 +934,12 @@ export interface TextClip extends Clip {
   blur?: number;
   /** Optional full-frame video dim & blur behind this text clip. */
   backdrop?: TextBackdropConfig;
+  /** Optional per-word/per-range rich text runs (Release 8b mixed-style phrases). */
+  textRuns?: TextRun[];
+  /** Optional word-timed text state styling (Release 8c). */
+  wordTiming?: WordTimingConfig;
+  /** Optional text finishing effects (Release 8k). */
+  textFinishing?: TextFinishingConfig;
   stroke?: {
     color: string;
     width: number;

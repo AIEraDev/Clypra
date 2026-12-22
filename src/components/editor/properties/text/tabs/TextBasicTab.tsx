@@ -9,6 +9,7 @@
  */
 
 import React, { useMemo } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useI18n } from "@/i18n";
 import {
   AlignLeft,
@@ -206,46 +207,53 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
       {/* Font family */}
       <div className="flex items-center justify-between gap-3">
         <label className="text-xs text-text-secondary shrink-0 w-20">{t("properties.text.font")}</label>
-        <div className="relative flex-1">
-          <select
+        <div
+          className="relative flex-1"
+          onFocus={handleFontPickerPrewarm}
+          onPointerEnter={handleFontPickerPrewarm}
+        >
+          <CustomSelect
+            aria-label={t("properties.text.font")}
             value={selectedFont}
-            onChange={(e) =>
-              handleCustomStyleUpdate("fontFamily", e.target.value)
-            }
-            onFocus={handleFontPickerPrewarm}
-            onPointerEnter={handleFontPickerPrewarm}
-            className="w-full bg-surface-input hover:bg-surface-hover border border-border-default rounded-md px-3 py-1.5 text-xs text-text-primary outline-none focus:border-accent-primary/50 cursor-pointer appearance-none transition-colors pr-8"
-          >
-            {!nativeDesktop && (
-              <optgroup label="System Fonts">
-                {SYSTEM_FONTS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup
-              label={nativeDesktop ? "Native Fonts" : "Google Web Fonts"}
-            >
-              {selectedFontIsUnavailableNatively && (
-                <option value={selectedFont} disabled>
-                  {selectedFont} (not supported natively)
-                </option>
-              )}
-              {GOOGLE_FONTS.filter(
-                (font) =>
-                  !nativeDesktop || nativeFontIds.has(font.value.toLowerCase()),
-              ).map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted flex flex-col items-center">
-            <ChevronsUpDown className="w-3.5 h-3.5" />
-          </div>
+            onChange={(val) => handleCustomStyleUpdate("fontFamily", val)}
+            groups={[
+              ...(!nativeDesktop
+                ? [
+                    {
+                      label: "System Fonts",
+                      options: SYSTEM_FONTS.map((f) => ({
+                        value: f.value,
+                        label: f.label,
+                        style: { fontFamily: f.value },
+                      })),
+                    },
+                  ]
+                : []),
+              {
+                label: nativeDesktop ? "Native Fonts" : "Google Web Fonts",
+                options: [
+                  ...(selectedFontIsUnavailableNatively
+                    ? [
+                        {
+                          value: selectedFont,
+                          label: `${selectedFont} (not supported natively)`,
+                          disabled: true,
+                        },
+                      ]
+                    : []),
+                  ...GOOGLE_FONTS.filter(
+                    (font) =>
+                      !nativeDesktop ||
+                      nativeFontIds.has(font.value.toLowerCase()),
+                  ).map((f) => ({
+                    value: f.value,
+                    label: f.label,
+                    style: { fontFamily: f.value },
+                  })),
+                ],
+              },
+            ]}
+          />
         </div>
       </div>
 

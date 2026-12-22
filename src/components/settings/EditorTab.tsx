@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useSettingsStore } from "@/store/settingsStore";
 import { SUPPORTED_FRAME_RATES, type FrameRate } from "@/store/settingsTypes";
 import { useProjectStore } from "@/store/projectStore";
@@ -252,22 +253,20 @@ export const EditorTab: React.FC = () => {
               label={t("settings.editor.frameRate")}
               description={t("settings.editor.frameRateDesc")}
             >
-              <select
-                value={project.frameRate}
-                onChange={(e) =>
+              <CustomSelect
+                value={String(project.frameRate)}
+                onChange={(val) =>
                   updateProject({
-                    frameRate: Number(e.target.value) as FrameRate,
+                    frameRate: Number(val) as FrameRate,
                   })
                 }
                 aria-label={t("settings.editor.frameRate")}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-surface-input border border-border-default text-text-primary focus:outline-none focus:border-accent-primary cursor-pointer transition-colors"
-              >
-                {SUPPORTED_FRAME_RATES.map((fps) => (
-                  <option key={fps} value={fps}>
-                    {Number.isInteger(fps) ? `${fps} fps` : `${fps} fps`}
-                  </option>
-                ))}
-              </select>
+                className="!w-auto min-w-[110px] font-medium rounded-lg"
+                options={SUPPORTED_FRAME_RATES.map((fps) => ({
+                  value: String(fps),
+                  label: `${fps} fps`,
+                }))}
+              />
             </SettingRow>
           </div>
         </section>
@@ -294,20 +293,18 @@ export const EditorTab: React.FC = () => {
             label={t("settings.editor.defaultFrameRate")}
             description={t("settings.editor.defaultFrameRateDesc")}
           >
-            <select
-              value={defaultFrameRate}
-              onChange={(e) =>
-                setDefaultFrameRate(Number(e.target.value) as FrameRate)
+            <CustomSelect
+              value={String(defaultFrameRate)}
+              onChange={(val) =>
+                setDefaultFrameRate(Number(val) as FrameRate)
               }
               aria-label={t("settings.editor.defaultFrameRate")}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-surface-input border border-border-default text-text-primary focus:outline-none focus:border-accent-primary cursor-pointer transition-colors"
-            >
-              {SUPPORTED_FRAME_RATES.map((fps) => (
-                <option key={fps} value={fps}>
-                  {Number.isInteger(fps) ? `${fps} fps` : `${fps} fps`}
-                </option>
-              ))}
-            </select>
+              className="!w-auto min-w-[110px] font-medium rounded-lg"
+              options={SUPPORTED_FRAME_RATES.map((fps) => ({
+                value: String(fps),
+                label: `${fps} fps`,
+              }))}
+            />
           </SettingRow>
         </div>
       </section>

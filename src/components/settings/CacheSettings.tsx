@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import {
   Trash2,
   HardDrive,
@@ -803,19 +804,22 @@ export const CacheSettings: React.FC = () => {
         {/* Disk quota selector */}
         <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-surface-raised/30 border border-border-subtle">
           <span className="text-[11px] text-text-muted">Disk Cache Limit</span>
-          <select
-            value={diskLimitGb}
-            onChange={(e) => handleSetDiskLimit(e.target.value)}
-            className="bg-surface-input border border-border rounded-lg px-2.5 py-1 text-text-primary text-[11px] focus:outline-none focus:border-accent/40 cursor-pointer"
-          >
-            <option value="1">1 GB</option>
-            <option value="2">2 GB</option>
-            <option value="5">5 GB — Recommended</option>
-            <option value="10">10 GB</option>
-            <option value="25">25 GB</option>
-            <option value="50">50 GB</option>
-            <option value="0">Unlimited</option>
-          </select>
+          <CustomSelect
+            size="xs"
+            aria-label="Disk Cache Limit"
+            value={String(diskLimitGb)}
+            onChange={handleSetDiskLimit}
+            className="!w-auto min-w-[150px] rounded-lg"
+            options={[
+              { value: "1", label: "1 GB" },
+              { value: "2", label: "2 GB" },
+              { value: "5", label: "5 GB — Recommended" },
+              { value: "10", label: "10 GB" },
+              { value: "25", label: "25 GB" },
+              { value: "50", label: "50 GB" },
+              { value: "0", label: "Unlimited" },
+            ]}
+          />
         </div>
 
         {/* Integrity report */}

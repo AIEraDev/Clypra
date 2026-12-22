@@ -18,6 +18,8 @@ import {
 } from "../animation/glyphAnimator";
 import { getTextAnimationPreset } from "../../features/text-animations/animationCatalog";
 import { applySoftwareBlurRGBA, quantizeBlurRadius } from "./softwareBlur";
+import { renderRichTextRuns } from "./richTextRuns";
+import { buildWordTimedRuns } from "./wordTimedText";
 
 
 
@@ -66,6 +68,8 @@ export function _buildTextAlphaCacheKey(
     layer.fontWeight,
     layer.fontStyle,
     layer.text,
+    layer.textRuns,
+    layer.wordTiming,
     layer.textTransform,
     layer.textDecoration,
     layer.textRole,
@@ -1256,6 +1260,41 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         });
       }
       Promise.resolve().then(() => CanvasDevice.release(textOnlyCanvas));
+    } else if (layer.wordTiming?.enabled) {
+      const localTime =
+        typeof layer.time === "number" && Number.isFinite(layer.time)
+          ? layer.time
+          : 0;
+      const resolved = buildWordTimedRuns(
+        layer.text || "",
+        localTime,
+        layer.wordTiming,
+        {
+          words: (layer as any).words,
+          clipDuration: layer.clipDuration,
+          clipStartTime: layer.clipStartTime,
+          baseRuns: layer.textRuns,
+        },
+      );
+      renderRichTextRuns(
+        offCtx,
+        {
+          ...layer,
+          text: resolved.text,
+          textRuns: resolved.runs,
+        },
+        engineConfig,
+        unscaledOffW,
+        unscaledOffH,
+      );
+    } else if (layer.textRuns && layer.textRuns.length > 0) {
+      renderRichTextRuns(
+        offCtx,
+        layer,
+        engineConfig,
+        unscaledOffW,
+        unscaledOffH,
+      );
     } else {
       renderTextEffectToCanvas(offCtx, {
         source: sceneDoc,

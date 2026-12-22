@@ -203,6 +203,15 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   /** Optional video dim & blur behind text. */
   readonly backdrop?: import("@/types").TextBackdropConfig;
 
+  /** Optional per-range rich text runs (Release 8b mixed-style phrases). */
+  readonly textRuns?: import("@/types").TextRun[];
+
+  /** Optional word-timed text configuration (Release 8c). */
+  readonly wordTiming?: import("@/types").WordTimingConfig;
+
+  /** Optional text finishing effects (Release 8k). */
+  readonly textFinishing?: import("@/types").TextFinishingConfig;
+
   /**
    * Active motion preset config — forwarded to the rasterizer for per-glyph
    * animation. Undefined when no motion preset is applied to this clip.

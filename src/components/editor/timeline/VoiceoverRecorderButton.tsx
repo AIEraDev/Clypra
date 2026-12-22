@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { ChevronDown, Mic, Square } from "lucide-react";
 import { VolumeIcon } from "@/components/ui/icons";
 import { invoke } from "@tauri-apps/api/core";
@@ -195,20 +196,19 @@ export const VoiceoverRecorderButton: React.FC = () => {
               <Mic className="w-3 h-3" />
               <span>Input Microphone</span>
             </label>
-            <select
+            <CustomSelect
+              size="xs"
+              aria-label="Input Microphone"
               value={voiceoverSelectedDeviceId ?? ""}
-              onChange={(e) =>
-                setVoiceoverSelectedDeviceId(e.target.value || null)
-              }
-              className="w-full rounded border border-border-default bg-surface-input px-2 py-1 text-[11px] text-text-primary outline-none focus:border-accent-primary"
-            >
-              <option value="">System Default Microphone</option>
-              {audioInputs.map((device, idx) => (
-                <option key={device.id || idx} value={device.id}>
-                  {device.label}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "System Default Microphone" },
+                ...audioInputs.map((device) => ({
+                  value: device.id,
+                  label: device.label,
+                })),
+              ]}
+              onChange={(val) => setVoiceoverSelectedDeviceId(val || null)}
+            />
           </div>
 
           <label className="flex items-center justify-between gap-2 cursor-pointer select-none">

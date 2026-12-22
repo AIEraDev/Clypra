@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import type { ThumbnailOverlayLayer } from "@/types";
 import {
   AlignLeft,
@@ -157,21 +158,20 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
               <span className="text-[11px] font-medium text-neutral-400">
                 Font Family
               </span>
-              <select
+              <CustomSelect
+                aria-label="Font Family"
                 value={selectedLayer.fontFamily}
-                onChange={(e) =>
+                options={FONTS.map((f) => ({
+                  value: f.value,
+                  label: f.label,
+                  style: { fontFamily: f.value },
+                }))}
+                onChange={(val) =>
                   onUpdateLayer(selectedLayer.id, {
-                    fontFamily: e.target.value,
+                    fontFamily: val,
                   })
                 }
-                className="px-2 py-1.5 text-xs bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-sky-500"
-              >
-                {FONTS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="flex flex-col gap-1">

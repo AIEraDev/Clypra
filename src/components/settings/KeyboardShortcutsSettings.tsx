@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { RotateCcw, AlertTriangle } from "lucide-react";
 import { SearchIcon, ShortcutsIcon } from "@/components/ui/icons";
 import {
@@ -290,17 +291,17 @@ export function KeyboardShortcutsSettings() {
             </span>
           </div>
         </div>
-        <select
+        <CustomSelect
+          size="xs"
+          aria-label="Hotkey Layout Preset"
           value={activePreset}
-          onChange={(e) => applyPreset(e.target.value as ShortcutPreset)}
-          className="bg-surface border border-border rounded-md px-2 py-1 text-[11px] text-text-primary outline-none focus:border-accent cursor-pointer"
-        >
-          {Object.entries(PRESET_NAME_MAP).map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => applyPreset(val as ShortcutPreset)}
+          className="!w-auto min-w-[140px]"
+          options={Object.entries(PRESET_NAME_MAP).map(([key, name]) => ({
+            value: key,
+            label: name,
+          }))}
+        />
       </div>
 
       {/* Search */}

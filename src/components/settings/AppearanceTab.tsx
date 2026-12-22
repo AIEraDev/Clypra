@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { ThemeDarkIcon, ThemeLightIcon } from "@/components/ui/icons";
 import { CheckIcon } from "@/components/ui/icons";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -23,20 +24,19 @@ export const AppearanceTab: React.FC = () => {
           label={t("settings.language.label")}
           description={t("settings.language.description")}
         >
-          <select
+          <CustomSelect
             value={language}
-            onChange={(event) => setLanguage(event.target.value as AppLanguage)}
+            onChange={(val) => setLanguage(val as AppLanguage)}
             aria-label={t("settings.language.label")}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg bg-surface-input border border-border-default text-text-primary focus:outline-none focus:border-accent-primary focus:ring-1 focus:ring-accent-primary/40 cursor-pointer transition-colors"
-          >
-            {SUPPORTED_LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code} data-no-i18n>
-                {lang.code === "en"
+            className="!w-auto min-w-[180px] font-medium rounded-lg"
+            options={SUPPORTED_LANGUAGES.map((lang) => ({
+              value: lang.code,
+              label:
+                lang.code === "en"
                   ? lang.name
-                  : `${lang.nativeName} (${lang.name})`}
-              </option>
-            ))}
-          </select>
+                  : `${lang.nativeName} (${lang.name})`,
+            }))}
+          />
         </SettingRow>
       </section>
 

@@ -258,43 +258,45 @@ describe("SettingsModal — frame rate dropdowns (issue #547)", () => {
   it("project 'Frame rate' dropdown renders all 7 options from SUPPORTED_FRAME_RATES", () => {
     renderAndNavigateToEditorTab();
 
-    // The project frame rate select has a label row saying "Frame rate"
-    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    // Find the one whose current value matches the mocked project.frameRate (30)
-    const projectSelect = selects.find((s) => s.value === "30");
+    const selects = screen.getAllByRole("combobox");
+    const projectSelect = selects[0];
     expect(projectSelect).toBeDefined();
+    expect(projectSelect).toHaveTextContent("30 fps");
 
-    const options = Array.from(projectSelect!.options).map((o) =>
-      Number(o.value),
-    );
+    fireEvent.click(projectSelect);
+    const options = screen
+      .getAllByRole("option")
+      .map((o) => Number((o.textContent ?? "").replace(/\s*fps\s*/i, "")));
     expect(options).toEqual([...SUPPORTED_FRAME_RATES]);
   });
 
   it("'Default frame rate' dropdown renders all 7 options from SUPPORTED_FRAME_RATES", () => {
     renderAndNavigateToEditorTab();
 
-    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    // Both selects show "30" (mocked defaultFrameRate === 30, project.frameRate === 30),
-    // so verify we have at least 2 selects and each contains all 7 options.
+    const selects = screen.getAllByRole("combobox");
     expect(selects.length).toBeGreaterThanOrEqual(2);
     for (const sel of selects) {
-      const options = Array.from(sel.options).map((o) => Number(o.value));
+      fireEvent.click(sel);
+      const options = screen
+        .getAllByRole("option")
+        .map((o) => Number((o.textContent ?? "").replace(/\s*fps\s*/i, "")));
       expect(options).toEqual([...SUPPORTED_FRAME_RATES]);
+      fireEvent.keyDown(sel, { key: "Escape" });
     }
   });
 
   it("selecting '25' on the project frame rate dropdown calls updateProject({ frameRate: 25 })", () => {
     renderAndNavigateToEditorTab();
 
-    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    const projectSelect = selects.find((s) => s.value === "30");
+    const selects = screen.getAllByRole("combobox");
+    const projectSelect = selects[0];
     expect(projectSelect).toBeDefined();
 
-    fireEvent.change(projectSelect!, { target: { value: "25" } });
+    fireEvent.click(projectSelect);
+    fireEvent.click(screen.getByRole("option", { name: "25 fps" }));
 
     expect(mockUpdateProject).toHaveBeenCalledTimes(1);
     expect(mockUpdateProject).toHaveBeenCalledWith({ frameRate: 25 });
-    // Confirm it's the number 25, not the string "25"
     const arg = mockUpdateProject.mock.calls[0][0] as { frameRate: unknown };
     expect(typeof arg.frameRate).toBe("number");
     expect(arg.frameRate).toBe(25);
@@ -303,15 +305,15 @@ describe("SettingsModal — frame rate dropdowns (issue #547)", () => {
   it("selecting '23.976' on the project frame rate dropdown calls updateProject({ frameRate: 23.976 })", () => {
     renderAndNavigateToEditorTab();
 
-    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    const projectSelect = selects.find((s) => s.value === "30");
+    const selects = screen.getAllByRole("combobox");
+    const projectSelect = selects[0];
     expect(projectSelect).toBeDefined();
 
-    fireEvent.change(projectSelect!, { target: { value: "23.976" } });
+    fireEvent.click(projectSelect);
+    fireEvent.click(screen.getByRole("option", { name: "23.976 fps" }));
 
     expect(mockUpdateProject).toHaveBeenCalledTimes(1);
     expect(mockUpdateProject).toHaveBeenCalledWith({ frameRate: 23.976 });
-    // Confirm exact fractional number, not a truncated integer
     const arg = mockUpdateProject.mock.calls[0][0] as { frameRate: unknown };
     expect(typeof arg.frameRate).toBe("number");
     expect(arg.frameRate).toBe(23.976);
@@ -320,13 +322,12 @@ describe("SettingsModal — frame rate dropdowns (issue #547)", () => {
   it("selecting '50' on the default frame rate dropdown calls setDefaultFrameRate(50)", () => {
     renderAndNavigateToEditorTab();
 
-    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    // The default frame rate select is a separate <select> in the Defaults section.
-    // Both have value "30" so pick the second occurrence.
+    const selects = screen.getAllByRole("combobox");
     expect(selects.length).toBeGreaterThanOrEqual(2);
     const defaultSelect = selects[selects.length - 1];
 
-    fireEvent.change(defaultSelect, { target: { value: "50" } });
+    fireEvent.click(defaultSelect);
+    fireEvent.click(screen.getByRole("option", { name: "50 fps" }));
 
     expect(mockSetDefaultFrameRate).toHaveBeenCalledTimes(1);
     expect(mockSetDefaultFrameRate).toHaveBeenCalledWith(50);

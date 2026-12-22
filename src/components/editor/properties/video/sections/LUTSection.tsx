@@ -12,6 +12,7 @@
 import React, { useState, useCallback } from "react";
 import { TrashIcon, UploadIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useI18n } from "@/i18n";
 import { isTauriRuntime } from "@/lib/platform/tauri";
 import { useLutStore } from "@/store/lutStore";
@@ -142,18 +143,17 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
         <label className="text-xs text-text-muted min-w-[60px]">
           {t("properties.lut.name")}
         </label>
-        <select
-          value={activeLutId}
-          onChange={(e) => setActiveLut(e.target.value)}
-          className="flex-1 px-2 py-1.5 text-xs bg-surface-input border border-border-default rounded text-text-primary focus:outline-none focus:border-accent-primary cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23888%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_6px_center] pr-6"
-        >
-          <option value="">{t("properties.lut.none")}</option>
-          {entries.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex-1 min-w-0">
+          <CustomSelect
+            aria-label={t("properties.lut.name")}
+            value={activeLutId}
+            onChange={setActiveLut}
+            options={[
+              { value: "", label: t("properties.lut.none") },
+              ...entries.map((e) => ({ value: e.id, label: e.name })),
+            ]}
+          />
+        </div>
 
         {/* Import .cube button */}
         <button

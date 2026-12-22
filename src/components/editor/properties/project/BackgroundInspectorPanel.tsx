@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { Check } from "lucide-react";
 import { useProjectStore } from "@/store/projectStore";
 import type { CanvasBackgroundConfig } from "@/types";
@@ -163,10 +164,16 @@ export const BackgroundInspectorPanel: React.FC<
 
       {/* Dropdown - Always visible when expanded */}
       {isCanvasBackgroundCollapsed && (
-        <select
+        <CustomSelect
           value={selectedMode}
-          onChange={(e) => {
-            const mode = e.target.value as CanvasMode;
+          size="md"
+          aria-label={t("properties.canvas.title")}
+          options={MODE_OPTION_KEYS.map((option) => ({
+            value: option.value,
+            label: t(option.labelKey),
+          }))}
+          onChange={(val) => {
+            const mode = val as CanvasMode;
             if (mode === "none") handleUpdate({ isTransparent: true });
             else if (mode === "color")
               handleUpdate({ type: "solid", isTransparent: false });
@@ -182,14 +189,7 @@ export const BackgroundInspectorPanel: React.FC<
                 isTransparent: false,
               });
           }}
-          className="w-full px-3 py-2 rounded-md border text-xs focus:outline-none focus:border-accent-primary border-border-default bg-surface-input text-text-primary shadow-xs cursor-pointer"
-        >
-          {MODE_OPTION_KEYS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {t(option.labelKey)}
-            </option>
-          ))}
-        </select>
+        />
       )}
 
       {/* Expanded Content */}

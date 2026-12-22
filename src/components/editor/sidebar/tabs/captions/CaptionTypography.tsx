@@ -1,4 +1,5 @@
 import React from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { RotateCcw, Type } from "lucide-react";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
 import { PropertySlider } from "@/components/editor/properties/primitives/PropertySlider";
@@ -51,17 +52,17 @@ export const CaptionTypography: React.FC<CaptionTypographyProps> = ({
             <label className="text-[9px] uppercase font-semibold text-text-muted/60">
               Font Family
             </label>
-            <select
+            <CustomSelect
+              size="xs"
+              aria-label="Font Family"
               value={fontFamily}
-              onChange={(e) => onStyleChange({ fontFamily: e.target.value })}
-              className="h-7 px-2 bg-background border border-border-default rounded-md text-xs text-text-primary outline-none"
-            >
-              {FONT_OPTIONS.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
+              options={FONT_OPTIONS.map((f) => ({
+                value: f,
+                label: f,
+                style: { fontFamily: f },
+              }))}
+              onChange={(val) => onStyleChange({ fontFamily: val })}
+            />
           </div>
 
           <div className="flex flex-col justify-end">

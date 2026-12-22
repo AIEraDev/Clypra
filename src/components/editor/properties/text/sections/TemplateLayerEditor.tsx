@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { Type, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
@@ -301,23 +302,18 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                   <label className="text-[11px] text-text-secondary block font-medium">
                     {t("properties.template.fontFamily")}
                   </label>
-                  <select
+                  <CustomSelect
+                    aria-label={t("properties.template.fontFamily")}
                     value={resolveFontPickerValue(currentFontFamily)}
-                    onChange={(e) =>
-                      handleLayerFontChange(
-                        layer.id,
-                        e.target.value,
-                        layer.role,
-                      )
+                    options={FONT_PICKER_OPTIONS.map((font) => ({
+                      value: font.value,
+                      label: font.label,
+                      style: { fontFamily: font.value },
+                    }))}
+                    onChange={(val) =>
+                      handleLayerFontChange(layer.id, val, layer.role)
                     }
-                    className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary"
-                  >
-                    {FONT_PICKER_OPTIONS.map((font) => (
-                      <option key={font.value} value={font.value}>
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* Fit Policy */}
@@ -325,22 +321,22 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                   <label className="text-[11px] text-text-secondary block font-medium">
                     {t("properties.template.fitPolicy")}
                   </label>
-                  <select
+                  <CustomSelect
                     aria-label={t("properties.template.fitPolicy")}
                     value={currentFitPolicy}
-                    onChange={(e) =>
+                    options={[
+                      { value: "shrink", label: t("properties.template.fitPolicy.shrink") },
+                      { value: "wrap", label: t("properties.template.fitPolicy.wrap") },
+                      { value: "expand-panel", label: t("properties.template.fitPolicy.expandPanel") },
+                      { value: "clip", label: t("properties.template.fitPolicy.clip") },
+                    ]}
+                    onChange={(val) =>
                       handleLayerFitPolicyChange(
                         layer.id,
-                        e.target.value as "wrap" | "shrink" | "expand-panel" | "clip",
+                        val as "wrap" | "shrink" | "expand-panel" | "clip",
                       )
                     }
-                    className="w-full bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary"
-                  >
-                    <option value="shrink">{t("properties.template.fitPolicy.shrink")}</option>
-                    <option value="wrap">{t("properties.template.fitPolicy.wrap")}</option>
-                    <option value="expand-panel">{t("properties.template.fitPolicy.expandPanel")}</option>
-                    <option value="clip">{t("properties.template.fitPolicy.clip")}</option>
-                  </select>
+                  />
                 </div>
               </div>
             )}

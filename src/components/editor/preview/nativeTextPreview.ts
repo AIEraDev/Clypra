@@ -902,6 +902,7 @@ function buildNativeTextKeyObject(
     | undefined;
   const timeDependent = Boolean(
     templateAnimated ||
+    layer.wordTiming?.enabled ||
     (animation && animation.type && animation.type !== "none") ||
     Boolean((layer.styleDefinition as any)?.scene?.timeline?.duration),
   );
@@ -909,6 +910,8 @@ function buildNativeTextKeyObject(
   return {
     layerId: layer.layerId,
     text: resolvePreviewText(layer.text),
+    textRuns: layer.textRuns,
+    wordTiming: layer.wordTiming,
     textRole: layer.textRole,
     maxWidth: layer.maxWidth,
     time: timeDependent ? layer.time : undefined,
