@@ -724,6 +724,7 @@ pub fn run() {
             get_native_frame_service_samples,
             get_native_preview_performance_report,
             get_native_preview_lifecycle,
+            open_native_preview_runtime,
             reset_native_preview_runtime,
             get_native_gpu_status,
             get_runtime_flag_profile,

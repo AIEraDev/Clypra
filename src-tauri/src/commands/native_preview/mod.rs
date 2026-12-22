@@ -7043,6 +7043,18 @@ pub fn get_native_preview_lifecycle(
         .ok_or_else(|| "Native preview lifecycle is not initialized".to_string())
 }
 
+/// Begin a new project preview session before any media or surface exists.
+/// Empty projects still need a valid native lifecycle so their blank frame can
+/// render without being rejected as stale work from the previous project.
+#[tauri::command]
+pub fn open_native_preview_runtime(app: tauri::AppHandle) -> Result<(), String> {
+    app.try_state::<Arc<NativePreviewLifecycle>>()
+        .map(|state| {
+            state.rearm();
+        })
+        .ok_or_else(|| "Native preview lifecycle is not initialized".to_string())
+}
+
 /// Reset all per-project native preview state on project close.
 ///
 /// This atomically:

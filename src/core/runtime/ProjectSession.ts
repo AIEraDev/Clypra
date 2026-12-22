@@ -66,7 +66,7 @@ import {
   prewarmSharedAudioBuffers,
   stopSharedAudioEngine,
 } from "../audio/audioRuntime";
-import { isTauriRuntime } from "@/lib/platform/tauri";
+import { isTauriRuntime, openNativeRuntime } from "@/lib/platform/tauri";
 import { isWindowsPlatform } from "@/lib/platform/windowPlatform";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Clip, MediaAsset } from "@/types";
@@ -495,6 +495,13 @@ export class ProjectSession {
         this._initializeStores(),
       );
       this._onInitializationProgress?.(0.35, "Initializing preview runtime…");
+
+      // Reopen the Rust-owned native preview lifecycle before creating the
+      // renderer. This is required even for an empty project, which may not
+      // perform a surface probe or decode any media before its first frame.
+      if (isTauriRuntime()) {
+        await openNativeRuntime();
+      }
 
       // Derive initial zoom from the store that was just hydrated.
       // TIMELINE_PPS_PER_ZOOM = 100, so zoom = pixelsPerSecond / 100.

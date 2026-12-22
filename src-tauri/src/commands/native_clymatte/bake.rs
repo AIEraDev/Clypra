@@ -21,6 +21,41 @@ use super::types::{
 /// Shared registry of active background baking tasks keyed by clip ID.
 static ACTIVE_BAKE_TASKS: Lazy<DashMap<String, CancellationToken>> = Lazy::new(DashMap::new);
 
+fn emit_bake_progress(
+    app: &AppHandle,
+    clip_id: &str,
+    progress: f32,
+    elapsed_ms: u64,
+    stage: impl Into<String>,
+) {
+    let _ = app.emit(
+        "clymatte-progress",
+        ClymatteProgressPayload {
+            clip_id: clip_id.to_string(),
+            progress,
+            elapsed_ms,
+            stage: stage.into(),
+        },
+    );
+}
+
+fn emit_bake_failure(
+    app: &AppHandle,
+    clip_id: &str,
+    started_at: Instant,
+    stage: &str,
+    error: &str,
+) {
+    log::error!("[ClymatteBake] {stage}: {error}");
+    emit_bake_progress(
+        app,
+        clip_id,
+        0.0,
+        started_at.elapsed().as_millis() as u64,
+        format!("error:{stage}"),
+    );
+}
+
 /// Write a batch of R8 frames directly into a single `.clymatte` binary container.
 /// Automatically applies LZ4 compression and builds the fast binary index table.
 #[tauri::command]
@@ -103,12 +138,19 @@ pub async fn clymatte_bake_clip(
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let started_at = Instant::now();
+        emit_bake_progress(&app_handle, &request.clip_id, 0.0, 0, "preparing:path");
         let target_path =
             resolve_matte_path(&app_handle, &request.clip_id, request.clip_hash.as_deref());
         let path = match target_path {
             Ok(p) => p,
             Err(e) => {
-                log::error!("[ClymatteBake] Path resolution failed: {e}");
+                emit_bake_failure(
+                    &app_handle,
+                    &request.clip_id,
+                    started_at,
+                    "path",
+                    &e.to_string(),
+                );
                 ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                 return;
             }
@@ -139,18 +181,38 @@ pub async fn clymatte_bake_clip(
         let model_path = if model_exists(&app_data_dir, &model) {
             model_path(&app_data_dir, &model)
         } else {
-            match download_model(&app_handle, &model).await {
-                Ok(path) => path,
-                Err(error) => {
-                    log::error!("[ClymatteBake] Failed to download selfie segmenter: {error}");
-                    let _ = app_handle.emit(
-                        "clymatte-progress",
-                        ClymatteProgressPayload {
-                            clip_id: request.clip_id.clone(),
-                            progress: 0.0,
-                            elapsed_ms: started_at.elapsed().as_millis() as u64,
-                            stage: "error:model".to_string(),
-                        },
+            emit_bake_progress(
+                &app_handle,
+                &request.clip_id,
+                0.0,
+                started_at.elapsed().as_millis() as u64,
+                "preparing:model",
+            );
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(120),
+                download_model(&app_handle, &model),
+            )
+            .await
+            {
+                Ok(Ok(path)) => path,
+                Ok(Err(error)) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.clip_id,
+                        started_at,
+                        "model",
+                        &error.to_string(),
+                    );
+                    ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                    return;
+                }
+                Err(_) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.clip_id,
+                        started_at,
+                        "model-timeout",
+                        "Timed out while downloading the segmentation model",
                     );
                     ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                     return;
@@ -160,23 +222,33 @@ pub async fn clymatte_bake_clip(
         let model_path_string = match model_path.to_str() {
             Some(path) => path.to_string(),
             None => {
-                log::error!("[ClymatteBake] Selfie segmenter path is not valid UTF-8");
+                emit_bake_failure(
+                    &app_handle,
+                    &request.clip_id,
+                    started_at,
+                    "model-path",
+                    "Selfie segmenter path is not valid UTF-8",
+                );
                 ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                 return;
             }
         };
+        emit_bake_progress(
+            &app_handle,
+            &request.clip_id,
+            0.0,
+            started_at.elapsed().as_millis() as u64,
+            "preparing:segmenter",
+        );
         let segmenter = match SelfieSegmenter::new(&model_path_string) {
             Ok(segmenter) => segmenter,
             Err(error) => {
-                log::error!("[ClymatteBake] Failed to load selfie segmenter: {error}");
-                let _ = app_handle.emit(
-                    "clymatte-progress",
-                    ClymatteProgressPayload {
-                        clip_id: request.clip_id.clone(),
-                        progress: 0.0,
-                        elapsed_ms: started_at.elapsed().as_millis() as u64,
-                        stage: "error:model".to_string(),
-                    },
+                emit_bake_failure(
+                    &app_handle,
+                    &request.clip_id,
+                    started_at,
+                    "model",
+                    &error.to_string(),
                 );
                 ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                 return;
@@ -195,15 +267,46 @@ pub async fn clymatte_bake_clip(
         ) {
             Ok(w) => w,
             Err(e) => {
-                log::error!("[ClymatteBake] Failed to create writer: {e}");
+                emit_bake_failure(
+                    &app_handle,
+                    &request.clip_id,
+                    started_at,
+                    "writer",
+                    &e.to_string(),
+                );
                 ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                 return;
             }
         };
 
         // Try to obtain a decoder lease for reading the clip frames
-        let decoder_lease =
-            get_preview_decoder_for_stream(&request.video_path, &request.clip_id).await;
+        let decoder_lease = match tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            get_preview_decoder_for_stream(&request.video_path, &request.clip_id),
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(_) => Err("Timed out while acquiring the preview decoder".to_string()),
+        };
+        if let Err(error) = &decoder_lease {
+            emit_bake_failure(
+                &app_handle,
+                &request.clip_id,
+                started_at,
+                "decoder",
+                &error.to_string(),
+            );
+            ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+            return;
+        }
+        emit_bake_progress(
+            &app_handle,
+            &request.clip_id,
+            0.0,
+            started_at.elapsed().as_millis() as u64,
+            "preparing:decoder",
+        );
 
         let frame_step_secs = 1.0 / fps;
         for frame_idx in 0..total_frames {
@@ -211,6 +314,13 @@ pub async fn clymatte_bake_clip(
                 log::info!(
                     "[ClymatteBake] Bake cancelled for clip '{}'",
                     request.clip_id
+                );
+                emit_bake_progress(
+                    &app_handle,
+                    &request.clip_id,
+                    0.0,
+                    started_at.elapsed().as_millis() as u64,
+                    "cancelled",
                 );
                 drop(writer);
                 let _ = std::fs::remove_file(&path);
@@ -227,8 +337,12 @@ pub async fn clymatte_bake_clip(
                     match guard.decode_frame(current_time_secs, width as u32, height as u32) {
                         Ok(decoded) => decoded,
                         Err(error) => {
-                            log::error!(
-                                "[ClymatteBake] Failed to decode frame {frame_idx}: {error}"
+                            emit_bake_failure(
+                                &app_handle,
+                                &request.clip_id,
+                                started_at,
+                                "decode",
+                                &format!("frame {frame_idx}: {error}"),
                             );
                             drop(writer);
                             ACTIVE_BAKE_TASKS.remove(&request.clip_id);
@@ -237,21 +351,45 @@ pub async fn clymatte_bake_clip(
                     }
                 }
                 Err(error) => {
-                    log::error!("[ClymatteBake] Decoder unavailable: {error}");
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.clip_id,
+                        started_at,
+                        "decoder",
+                        &error.to_string(),
+                    );
                     drop(writer);
                     ACTIVE_BAKE_TASKS.remove(&request.clip_id);
                     return;
                 }
             };
 
-            let r8_mask = match segmenter
-                .segment_rgba(decoded_rgba, width as u32, height as u32)
-                .await
+            let r8_mask = match tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                segmenter.segment_rgba(decoded_rgba, width as u32, height as u32),
+            )
+            .await
             {
-                Ok(mask) => mask,
+                Ok(Ok(mask)) => mask,
+                Ok(Err(error)) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.clip_id,
+                        started_at,
+                        "segment",
+                        &format!("frame {frame_idx}: {error}"),
+                    );
+                    drop(writer);
+                    ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                    return;
+                }
                 Err(error) => {
-                    log::error!(
-                        "[ClymatteBake] Segmentation failed for frame {frame_idx}: {error}"
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.clip_id,
+                        started_at,
+                        "segment-timeout",
+                        &format!("frame {frame_idx}: {error}"),
                     );
                     drop(writer);
                     ACTIVE_BAKE_TASKS.remove(&request.clip_id);
@@ -260,21 +398,27 @@ pub async fn clymatte_bake_clip(
             };
 
             if let Err(e) = writer.append_frame(timestamp_us, &r8_mask) {
-                log::error!("[ClymatteBake] Failed to append frame: {e}");
-                break;
+                emit_bake_failure(
+                    &app_handle,
+                    &request.clip_id,
+                    started_at,
+                    "write",
+                    &e.to_string(),
+                );
+                drop(writer);
+                ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                return;
             }
 
             let progress = (frame_idx + 1) as f32 / total_frames as f32;
             let elapsed_ms = started_at.elapsed().as_millis() as u64;
 
-            let _ = app_handle.emit(
-                "clymatte-progress",
-                ClymatteProgressPayload {
-                    clip_id: request.clip_id.clone(),
-                    progress,
-                    elapsed_ms,
-                    stage: "segmenting".to_string(),
-                },
+            emit_bake_progress(
+                &app_handle,
+                &request.clip_id,
+                progress,
+                elapsed_ms,
+                "segmenting",
             );
 
             // Yield cooperatively to keep render loop unaffected
@@ -282,7 +426,13 @@ pub async fn clymatte_bake_clip(
         }
 
         if let Err(e) = writer.finish() {
-            log::error!("[ClymatteBake] Failed to finalize writer: {e}");
+            emit_bake_failure(
+                &app_handle,
+                &request.clip_id,
+                started_at,
+                "finalize",
+                &e.to_string(),
+            );
             ACTIVE_BAKE_TASKS.remove(&request.clip_id);
             return;
         }
@@ -298,15 +448,7 @@ pub async fn clymatte_bake_clip(
         }
 
         let elapsed_ms = started_at.elapsed().as_millis() as u64;
-        let _ = app_handle.emit(
-            "clymatte-progress",
-            ClymatteProgressPayload {
-                clip_id: request.clip_id.clone(),
-                progress: 1.0,
-                elapsed_ms,
-                stage: "complete".to_string(),
-            },
-        );
+        emit_bake_progress(&app_handle, &request.clip_id, 1.0, elapsed_ms, "complete");
 
         log::info!(
             "[ClymatteBake] Successfully baked {} frames in {:.2}s into {:?}",

@@ -1090,6 +1090,12 @@ export async function resetNativeRuntime(): Promise<void> {
   await invoke("reset_native_preview_runtime");
 }
 
+/** Open a new Rust-owned native preview session before media/surface setup. */
+export async function openNativeRuntime(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("open_native_preview_runtime");
+}
+
 /**
  * Stop native preview before an application-close prompt or final exit.
  *

@@ -25,6 +25,7 @@ import {
   configureNativePlaybackRender,
   getNativePreviewSurfaceGeometry,
   prepareNativeShutdown,
+  openNativeRuntime,
 } from "../platform/tauri";
 import { DensityLevel } from "@/types";
 
@@ -391,6 +392,11 @@ describe("decodeFramesStreaming", () => {
 describe("native preview bridge", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.clearAllMocks());
+
+  it("opens a Rust-owned native preview session before surface setup", async () => {
+    await openNativeRuntime();
+    expect(mockInvoke).toHaveBeenCalledWith("open_native_preview_runtime", {});
+  });
 
   it("delegates native preview shutdown to the Rust lifecycle owner", async () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error("surface already closed"));
