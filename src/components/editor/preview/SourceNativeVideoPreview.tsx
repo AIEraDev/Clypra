@@ -45,7 +45,13 @@ export interface SourceNativeVideoHandle {
 
 export type SourceNativeVideoAsset = Pick<
   MediaAsset,
-  "id" | "name" | "path" | "duration" | "width" | "height"
+  | "id"
+  | "name"
+  | "path"
+  | "duration"
+  | "width"
+  | "height"
+  | "posterFrame"
 >;
 
 interface SourceNativeVideoPreviewProps {
@@ -137,6 +143,7 @@ export const SourceNativeVideoPreview = React.forwardRef<
   }
 
   const [surfaceReadyTick, setSurfaceReadyTick] = useState(0);
+  const [renderConfiguredTick, setRenderConfiguredTick] = useState(0);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -354,10 +361,17 @@ export const SourceNativeVideoPreview = React.forwardRef<
 
   // Initialize native render session + initial 60s audio window for this asset
   useEffect(() => {
+    // Clear the retained native child-surface before configuring a different
+    // asset. Otherwise the previous source frame can remain visible while the
+    // new decoder/render graph is still warming up.
+    void hideNativeSurfaceWhenIdle().catch(() => undefined);
     disposedRef.current = false;
     renderConfiguredRef.current = false;
+    setRenderConfiguredTick((tick) => tick + 1);
     loadedAudioWindowRef.current = null;
     lastPresentedFrameRef.current = -1;
+    generationRef.current += 1;
+    playEpochRef.current += 1;
 
     const clock = clockRef.current!;
     clock.pause();
@@ -408,6 +422,10 @@ export const SourceNativeVideoPreview = React.forwardRef<
         }
         if (cancelled) return;
         renderConfiguredRef.current = true;
+        // Surface readiness and render configuration are independent async
+        // milestones. Bump a second readiness token so frame 0 is submitted
+        // even when the surface became ready before configure completed.
+        setRenderConfiguredTick((tick) => tick + 1);
         presentFrameAtTime(clock.time, "seek");
         void ensureAudioWindow(0, true);
         emitSnapshot();
@@ -435,10 +453,14 @@ export const SourceNativeVideoPreview = React.forwardRef<
 
   // Present frame once the native surface finishes configuring
   useEffect(() => {
-    if (surfaceReadyTick > 0 && clockRef.current) {
+    if (
+      surfaceReadyTick > 0 &&
+      renderConfiguredTick > 0 &&
+      clockRef.current
+    ) {
       presentFrameAtTime(clockRef.current.time, "seek");
     }
-  }, [surfaceReadyTick]);
+  }, [surfaceReadyTick, renderConfiguredTick]);
 
   // Hide native surface while dropdown menus (speed selector) are open
   useEffect(() => {
@@ -630,12 +652,23 @@ export const SourceNativeVideoPreview = React.forwardRef<
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex items-center justify-center bg-black overflow-hidden"
+      className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden"
     >
+      {asset.posterFrame && (
+        <img
+          src={asset.posterFrame}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+        />
+      )}
       <div
         ref={targetCallback}
         data-testid="source-native-surface"
-        className="relative bg-black shrink-0"
+        // Keep the WebView target transparent until the native presenter has a
+        // frame. Its child surface is opaque when presenting, but this DOM
+        // target must not cover the asset poster while native frame 0 warms up.
+        className="relative z-10 shrink-0"
         style={
           containerSize.width > 0 && containerSize.height > 0
             ? { width: fittedSize.width, height: fittedSize.height }

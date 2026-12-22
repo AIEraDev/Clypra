@@ -1,4 +1,4 @@
-use super::runtime::audio_clock_time;
+use super::runtime::audio_clock_playing_time;
 use crate::filmstrip_engine::decoder::{
     acquire_preview_decoder_lease_for_stream, PreviewDecoderLease,
 };
@@ -33,6 +33,10 @@ pub(crate) struct NativeRenderSession {
     pub(crate) pending: Mutex<LatestPlaybackDemand>,
     pub(crate) notify: tokio::sync::Notify,
     pub(crate) running: AtomicBool,
+    /// True only while continuous playback is active. Cleared on pause/stop so
+    /// the background render worker never polls a standby paused audio clock or
+    /// re-shows the native child window during paused seeks/scrubs.
+    pub(crate) continuous_playback_active: AtomicBool,
     pub(crate) generation: AtomicU64,
     /// Last interactive cancellation epoch that interrupted background
     /// playback work. Forward scrub targets share an epoch, so preemption must
@@ -629,6 +633,7 @@ impl NativeRenderSession {
             pending: Mutex::new(LatestPlaybackDemand::default()),
             notify: tokio::sync::Notify::new(),
             running: AtomicBool::new(false),
+            continuous_playback_active: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             last_interactive_preempt_epoch: AtomicU64::new(u64::MAX),
             worker: Mutex::new(None),
@@ -699,6 +704,8 @@ impl NativeRenderSession {
     /// must remain alive to present the explicit paused-frame demand submitted
     /// by the WebView after audio stops.
     pub(crate) fn pause_continuous_playback(&self) -> Option<NativePlaybackDemandTerminal> {
+        self.continuous_playback_active
+            .store(false, Ordering::Release);
         let mut terminal = None;
         if let Ok(mut pending) = self.pending.lock() {
             // Cancel the pending demand if it exists
@@ -846,6 +853,8 @@ impl NativeRenderSession {
         self.last_interactive_preempt_epoch
             .store(u64::MAX, Ordering::Release);
         let was_running = self.running.swap(true, Ordering::AcqRel);
+        self.continuous_playback_active
+            .store(true, Ordering::Release);
         let generation = self.generation.load(Ordering::Acquire);
         let quality = self.playback_quality();
         let mut base_request = (**self.snapshot.read()).clone();
@@ -884,6 +893,8 @@ impl NativeRenderSession {
 
     pub(crate) fn stop(&self, app: Option<AppHandle>) {
         self.running.store(false, Ordering::Release);
+        self.continuous_playback_active
+            .store(false, Ordering::Release);
         self.last_interactive_preempt_epoch
             .store(u64::MAX, Ordering::Release);
         if let Ok(mut pending) = self.pending.lock() {
@@ -1517,9 +1528,12 @@ impl NativeRenderSession {
             // when it targets the same frame the audio clock last produced.
             // Otherwise the `last_rendered_frame_index` fast path swallows the
             // demand and leaves the WebView waiting forever for its event.
-            let audio_time = if should_follow_audio_clock(dynamic_demand.as_ref()) {
-                audio_clock_time(&app, true, false).ok().or_else(|| {
-                    if self.running.load(Ordering::Acquire) {
+            let continuous_playback = self.continuous_playback_active.load(Ordering::Acquire);
+            let audio_time = if continuous_playback
+                && should_follow_audio_clock(dynamic_demand.as_ref())
+            {
+                audio_clock_playing_time(&app).ok().or_else(|| {
+                    if self.continuous_playback_active.load(Ordering::Acquire) {
                         if let Ok(runtime_arc) = crate::commands::native_playback::runtime(&app) {
                             if let Ok(mut runtime) = runtime_arc.lock() {
                                 let clock =
@@ -1768,7 +1782,9 @@ impl NativeRenderSession {
             // dynamic demand was submitted, or if the session has not yet presented
             // its initial frame. Presenting the initial frame immediately (<16ms)
             // upon session start eliminates the startup freeze while CPAL audio initializes.
-            if dynamic_demand.is_none() && self.first_presented.load(Ordering::Acquire) {
+            if dynamic_demand.is_none()
+                && (!continuous_playback || self.first_presented.load(Ordering::Acquire))
+            {
                 continue;
             }
 
@@ -2102,6 +2118,7 @@ mod tests {
             pending: Mutex::new(LatestPlaybackDemand::default()),
             notify: tokio::sync::Notify::new(),
             running: AtomicBool::new(false),
+            continuous_playback_active: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             last_interactive_preempt_epoch: AtomicU64::new(u64::MAX),
             worker: Mutex::new(None),

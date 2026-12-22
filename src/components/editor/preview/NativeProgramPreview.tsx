@@ -75,7 +75,12 @@ import {
   registerPreviewRepaintHandler,
   registerPreviewWakeHandler,
   forceRepaintNativeProgramPreview,
+  requestPreviewRepaint,
+  getPreviewInvalidationGeneration,
+  isPreviewInvalidationCurrent,
 } from "@/core/preview/previewRepaintCoordinator";
+import type { PreviewInvalidation } from "@/core/preview/previewRepaintCoordinator";
+import { buildPreviewRenderAudit } from "@/core/preview/previewRenderAudit";
 export { forceRepaintNativeProgramPreview };
 import {
   PreviewQualityManager,
@@ -86,6 +91,7 @@ import {
   PreviewPerformancePolicyController,
 } from "./previewHardwarePolicy";
 import { type Clip } from "@/types";
+import type { EvaluatedScene } from "@/core/evaluation/types";
 import { formatTime } from "@/lib/utils/timeFormatting";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
 import { useAudioSyncEngine } from "@/hooks/useAudioSyncEngine";
@@ -137,9 +143,10 @@ import {
   buildCompositionMetrics,
   type CompositionMetricSample,
 } from "@/core/perf/compositionMetrics";
+import { shouldUseNativeFrameRequest } from "./nativeVideoPreview";
 
 import type { SmartOverlayClip } from "@/types/smartOverlay";
-import { paintTextLayersToCanvas } from "./nativeTextPreview";
+import { paintCanvasLayersToCanvas } from "./nativeTextPreview";
 import { useCaptionStore } from "@/store/captionStore";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import {
@@ -644,6 +651,24 @@ export const NativeProgramPreview: React.FC = () => {
   renderStateRef.current.offsetX = offsetX;
   renderStateRef.current.offsetY = offsetY;
 
+  // All React-observable scene changes enter the same monotonic invalidation
+  // authority used by async raster completion and external preview actions.
+  // This effect is event-driven; it does not run in the steady playback RAF.
+  useEffect(() => {
+    requestPreviewRepaint("scene-state-change", "scene", clock.time);
+  }, [
+    clips,
+    tracks,
+    transitions,
+    mediaAssets,
+    project,
+    epoch,
+    displayWidth,
+    displayHeight,
+    viewport.zoom,
+    clock,
+  ]);
+
   const { handlePreviewPointerDownCapture } = useProgramStageInteractions({
     isPanning,
     spacePressed,
@@ -805,9 +830,12 @@ export const NativeProgramPreview: React.FC = () => {
     let lastRenderLoopError = "";
     let lastLoggedMissingTextSignature = "";
     let lastLoggedTextDropSignature = "";
+    let lastLoggedEmptyNativeVideoSignature = "";
     let lastDomHandoffKey = "";
     let domHandoffStartedAt = 0;
     let lastLoggedDomCanvasPaintKey = "";
+    let lastLoggedCanvasRouteSignature = "";
+    let pendingPreviewInvalidation: PreviewInvalidation | null = null;
     let lastCompositionRollupAt = 0;
     const compositionSamples: CompositionMetricSample[] = [];
     let nativeReadinessQueueKey = "";
@@ -1076,8 +1104,37 @@ export const NativeProgramPreview: React.FC = () => {
       dispatchedAtMs: number;
       commandAcknowledged: boolean;
       presentation?: NativeSurfacePresentation;
+      auditContext: {
+        scene: EvaluatedScene;
+        nativeRequest: NativeFrameRequest;
+        targetTime: number;
+      };
       acknowledgementTimeoutId: number;
     } | null = null;
+
+    const auditPausedNativeDemand = (
+      pending: NonNullable<typeof pendingPausedNativeDemand>,
+      options: {
+        presented: boolean;
+        presentedTimestamp: number | null;
+        skippedReason: string | null;
+      },
+    ) => {
+      const audit = buildPreviewRenderAudit({
+        requestId: pending.requestId,
+        generation: pending.generation,
+        targetTime: pending.auditContext.targetTime,
+        surface: "native",
+        scene: pending.auditContext.scene,
+        nativeRequest: pending.auditContext.nativeRequest,
+        nativeTextCache: nativeRasterBridge.getLastTextRasterDiagnostics(),
+        ...options,
+      });
+      dlog.info("preview", "preview.render_audit", { ...audit });
+      if (audit.mismatchLayerIds.length > 0) {
+        dlog.warn("preview", "preview.render_audit_mismatch", { ...audit });
+      }
+    };
 
     const abandonPausedNativeDemand = (
       reason: "superseded" | "ack-timeout" | "submit-failed",
@@ -1088,6 +1145,11 @@ export const NativeProgramPreview: React.FC = () => {
       if (!pending) return;
 
       window.clearTimeout(pending.acknowledgementTimeoutId);
+      auditPausedNativeDemand(pending, {
+        presented: false,
+        presentedTimestamp: null,
+        skippedReason: reason,
+      });
       pendingPausedNativeDemand = null;
       lastNativePlaybackRequestKey = "";
       if (notifyNative) {
@@ -1170,6 +1232,13 @@ export const NativeProgramPreview: React.FC = () => {
         }
 
         pending.presentation = presentation;
+        auditPausedNativeDemand(pending, {
+          presented: Boolean(presentation.presented),
+          presentedTimestamp: presentation.presented ? performance.now() : null,
+          skippedReason: presentation.presented
+            ? null
+            : presentation.dropReason ?? "native-not-presented",
+        });
         settlePausedNativeDemand();
       }).then((fn) => {
         if (!isActive) fn();
@@ -1689,7 +1758,8 @@ export const NativeProgramPreview: React.FC = () => {
     registerGlobalPreviewWakeFn(scheduleNextFrame);
     // Register with previewRepaintCoordinator so external callers (TopBar, modals, overlays)
     // can force a canvas repaint after hiding the native surface.
-    const unregisterRepaintHandler = registerPreviewRepaintHandler(() => {
+    const unregisterRepaintHandler = registerPreviewRepaintHandler((invalidation) => {
+      pendingPreviewInvalidation = invalidation ?? pendingPreviewInvalidation;
       forceRenderNeeded = true;
       scheduleNextFrame();
     });
@@ -1789,6 +1859,8 @@ export const NativeProgramPreview: React.FC = () => {
 
       try {
         const state = renderStateRef.current;
+        const invalidationGenerationAtStart =
+          getPreviewInvalidationGeneration();
         const timeToRender = state.clock.time;
         const playbackState = state.clock.state;
         const isPlaying = playbackState === "playing";
@@ -2195,6 +2267,9 @@ export const NativeProgramPreview: React.FC = () => {
         // Paused seeks remain strict and are checked by targetStillCurrent()
         // after their awaited native response below.
         const playbackTargetStillCurrent = () => {
+          if (!isPreviewInvalidationCurrent(invalidationGenerationAtStart)) {
+            return false;
+          }
           const current = renderStateRef.current;
           const isDragging = Boolean(dragPreviewState.clipId);
           if (
@@ -2363,10 +2438,37 @@ export const NativeProgramPreview: React.FC = () => {
           compareWipeEnabled: wipeActive,
           compareWipePosition: wipeRatio,
         } = useUIStore.getState();
-        const nativeRequest =
+        const wipedNativeRequest =
           rawNativeRequest && wipeActive
             ? { ...rawNativeRequest, compareWipeX: wipeRatio }
             : rawNativeRequest;
+        const nativeRequest = shouldUseNativeFrameRequest(
+          scene,
+          wipedNativeRequest,
+        )
+          ? wipedNativeRequest
+          : null;
+        if (
+          wipedNativeRequest &&
+          nativeRequest === null &&
+          scene.visualLayers.some(
+            (layer) => layer.layerType === "media" && layer.mediaType === "video",
+          )
+        ) {
+          const signature = `${state.epoch}:${frameIndex}:${scene.visualLayers.length}`;
+          if (signature !== lastLoggedEmptyNativeVideoSignature) {
+            lastLoggedEmptyNativeVideoSignature = signature;
+            dlog.info("preview", "preview.native_request_empty_video_graph", {
+              frameIndex,
+              visualLayerCount: scene.visualLayers.length,
+              sceneVideoLayerCount: scene.visualLayers.filter(
+                (layer) => layer.layerType === "media" && layer.mediaType === "video",
+              ).length,
+              nativeVideoLayerCount: wipedNativeRequest.project.videoLayers.length,
+              fallback: "webview-canvas",
+            });
+          }
+        }
         if (nativeRequest && !dragPreviewState.clipId) {
           lastNativeFrameRequest = nativeRequest;
         } else if (
@@ -2991,6 +3093,9 @@ export const NativeProgramPreview: React.FC = () => {
         const targetStillCurrent = (
           requireExactFrame: boolean = !isPlaying,
         ) => {
+          if (!isPreviewInvalidationCurrent(invalidationGenerationAtStart)) {
+            return false;
+          }
           const current = renderStateRef.current;
           const isDragging = Boolean(dragPreviewState.clipId);
           const generationMatches =
@@ -3261,6 +3366,11 @@ export const NativeProgramPreview: React.FC = () => {
                   scrubDirection,
                   dispatchedAtMs: performance.now(),
                   commandAcknowledged: false,
+                  auditContext: {
+                    scene,
+                    nativeRequest: requestToPresent,
+                    targetTime: frameStartTime,
+                  },
                   acknowledgementTimeoutId: window.setTimeout(() => {
                     if (
                       pendingPausedNativeDemand?.requestKey === requestKey &&
@@ -3369,6 +3479,40 @@ export const NativeProgramPreview: React.FC = () => {
                   isPlaying,
                 )
                   .then((presentation) => {
+                    if (pendingPreviewInvalidation !== null || !isPlaying) {
+                      const invalidation = pendingPreviewInvalidation ?? {
+                        generation: visibleRequestGeneration,
+                        reason: "render-state-change",
+                        scope: "scene" as const,
+                        targetTime: frameStartTime,
+                      };
+                      const audit = buildPreviewRenderAudit({
+                        requestId: requestToPresent.requestId,
+                        generation: invalidation.generation,
+                        targetTime: frameStartTime,
+                        surface: "native",
+                        scene,
+                        nativeRequest: requestToPresent,
+                        nativeTextCache:
+                          nativeRasterBridge.getLastTextRasterDiagnostics(),
+                        presented: Boolean(presentation.presented),
+                        presentedTimestamp: presentation.presented
+                          ? performance.now()
+                          : null,
+                        skippedReason: presentation.presented
+                          ? null
+                          : presentation.dropReason ?? "native-not-presented",
+                      });
+                      dlog.info("preview", "preview.render_audit", {
+                        ...audit,
+                      });
+                      if (audit.mismatchLayerIds.length > 0) {
+                        dlog.warn("preview", "preview.render_audit_mismatch", {
+                          ...audit,
+                        });
+                      }
+                      pendingPreviewInvalidation = null;
+                    }
                     const timings = presentation.timings;
                     if (timings && timings.totalUs >= 16_667) {
                     }
@@ -3726,7 +3870,13 @@ export const NativeProgramPreview: React.FC = () => {
               requestForRender &&
               (!nativeDirectSurfacePath || startupCanvasWarmupPath)
             ) {
-              const clampedReadbackRequest = clampReadbackRequest(requestForRender);
+              // Single-compositor invariant: always send the complete scene
+              // (video + text + stickers + drawings + cutouts + strokes) to
+              // Rust's MultiTrackCompositor so paused/seek/scrub canvas blits
+              // are 100% pixel-identical to native GPU playback and export.
+              const clampedReadbackRequest = clampReadbackRequest(
+                requestForRender,
+              );
               // Stamp the current monotonic targetGeneration onto the IPC
               // payload itself so Rust's `is_generation_current(request.generation)`
               // never rejects valid paused/scrub readbacks due to an older
@@ -3767,7 +3917,7 @@ export const NativeProgramPreview: React.FC = () => {
                   const capturedTimeToRender = timeToRender;
                   void nativePreviewScheduler
                     .requestVisible(visibleSource)
-                    .then((loadedFrame) => {
+                    .then(async (loadedFrame) => {
                       const current = renderStateRef.current;
                       const accept = shouldAcceptProgressiveScrubFrame({
                         isActive,
@@ -3800,6 +3950,7 @@ export const NativeProgramPreview: React.FC = () => {
                             current.project?.frameRate ?? 30,
                             capturedTimeToRender,
                           );
+                          pendingPreviewInvalidation = null;
                         }
                       }
                       if (
@@ -4003,11 +4154,16 @@ export const NativeProgramPreview: React.FC = () => {
 
             let canvasPaintMs: number | undefined;
             if (nativeFrame && canvasEl) {
-              if (
+              const canvasOwnsPresentation = !nativeSurfaceShown;
+              const canvasBaseChanged =
                 nativeFrame !== lastPaintedFrameRef.current ||
                 canvasEl.width !== nativeFrame.width ||
-                canvasEl.height !== nativeFrame.height
-              ) {
+                canvasEl.height !== nativeFrame.height;
+              const canvasCommitRequired =
+                canvasBaseChanged ||
+                (canvasOwnsPresentation &&
+                  (!isPlaying || pendingPreviewInvalidation !== null));
+              if (canvasCommitRequired) {
                 const canvasPaintStarted = performance.now();
                 const drawn = drawNativeFrameToCanvas(canvasEl, nativeFrame);
                 if (!drawn) {
@@ -4029,6 +4185,9 @@ export const NativeProgramPreview: React.FC = () => {
                   state.project?.frameRate ?? 30,
                   timeToRender,
                 );
+                if (targetStillCurrent()) {
+                  pendingPreviewInvalidation = null;
+                }
               } else {
                 canvasPaintMs = 0;
               }
@@ -4065,6 +4224,27 @@ export const NativeProgramPreview: React.FC = () => {
             // also fall back to canvas drawing so stickers and text are never left unpainted.
             const needsCanvasFallback =
               !isTauriRuntime() || (!nativeFrame && !nativeSurfaceShown);
+            if (!isPlaying && canvasEl && scene.visualLayers.length > 0) {
+              const canvasRouteSignature = [
+                frameIndex,
+                nativeFrame ? "native-frame" : "no-native-frame",
+                nativeSurfaceShown ? "native-surface" : "canvas-surface",
+                needsCanvasFallback ? "paint" : "skip",
+                scene.visualLayers.map((layer) => layer.layerId).join(","),
+              ].join("|");
+              if (canvasRouteSignature !== lastLoggedCanvasRouteSignature) {
+                lastLoggedCanvasRouteSignature = canvasRouteSignature;
+                dlog.debug("preview", "preview.canvas_route_decision", {
+                  frameIndex,
+                  targetTime: frameStartTime,
+                  nativeFrameAvailable: Boolean(nativeFrame),
+                  nativeSurfaceShown,
+                  needsCanvasFallback,
+                  visualLayerCount: scene.visualLayers.length,
+                  textLayerIds: sceneTextLayers.map((layer) => layer.layerId),
+                });
+              }
+            }
             if (
               needsCanvasFallback &&
               canvasEl &&
@@ -4076,12 +4256,50 @@ export const NativeProgramPreview: React.FC = () => {
               )
             ) {
               const browserPaintStarted = performance.now();
-              await paintTextLayersToCanvas(
+              const canvasPaintDiagnostics = await paintCanvasLayersToCanvas(
                 canvasEl,
                 scene,
                 isPlaying ? "visible-playback" : "interactive-preview",
                 { shouldPaint: targetStillCurrent },
               );
+              if (!isPlaying) {
+                dlog.info("preview", "preview.canvas_paint_result", {
+                  frameIndex,
+                  targetTime: frameStartTime,
+                  submittedLayerIds: canvasPaintDiagnostics.submittedLayerIds,
+                  cacheByLayerId: canvasPaintDiagnostics.cacheByLayerId,
+                  shouldPaintCurrent: targetStillCurrent(),
+                });
+              }
+              if (pendingPreviewInvalidation !== null || !isPlaying) {
+                const invalidation = pendingPreviewInvalidation ?? {
+                  generation: visibleRequestGeneration,
+                  reason: "render-state-change",
+                  scope: "scene" as const,
+                  targetTime: frameStartTime,
+                };
+                const audit = buildPreviewRenderAudit({
+                  requestId: nativeRequestKey,
+                  generation: invalidation.generation,
+                  targetTime: frameStartTime,
+                  surface: "canvas",
+                  scene,
+                  nativeRequest,
+                  canvas: canvasPaintDiagnostics,
+                  nativeTextCache:
+                    nativeRasterBridge.getLastTextRasterDiagnostics(),
+                  presented: true,
+                  presentedTimestamp: performance.now(),
+                  skippedReason: null,
+                });
+                dlog.info("preview", "preview.render_audit", { ...audit });
+                if (audit.mismatchLayerIds.length > 0) {
+                  dlog.warn("preview", "preview.render_audit_mismatch", {
+                    ...audit,
+                  });
+                }
+                pendingPreviewInvalidation = null;
+              }
               canvasPaintMs = performance.now() - browserPaintStarted;
               if (!isPlaying) {
                 const domCanvasPaintKey = `${state.project?.id ?? "unknown-project"}:${state.epoch}`;
@@ -4261,6 +4479,11 @@ export const NativeProgramPreview: React.FC = () => {
       const wasStateChange = newClockState.state !== lastSubscriberClockState;
       lastSubscriberClockState = newClockState.state;
       if (wasStateChange) {
+        requestPreviewRepaint(
+          "transport-state-change",
+          "frame",
+          newClockState.time,
+        );
         visibleRequestGeneration += 1;
         nativePreviewScheduler.setVisibleGeneration();
         // A play/pause/stop transition is a new opportunity for native decode.
@@ -4273,6 +4496,8 @@ export const NativeProgramPreview: React.FC = () => {
         } else {
           playbackPushBridge?.stop();
         }
+      } else if (clock.isSeeking) {
+        requestPreviewRepaint("seek", "frame", newClockState.time);
       }
       scheduleNextFrame();
     });

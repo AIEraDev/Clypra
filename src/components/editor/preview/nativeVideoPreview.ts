@@ -2884,3 +2884,45 @@ export function buildNativeFrameRequest(
   });
 }
 
+/**
+ * The WebView canvas owns text presentation during paused editing and scrubbing.
+ * Give it only the native base pixels so text is painted exactly once by the
+ * browser overlay pass instead of being omitted or composited twice.
+ */
+export function createCanvasBaseNativeFrameRequest(
+  request: NativeFrameRequest,
+  canvasOwnedLayerIds: ReadonlySet<string> = new Set(),
+): NativeFrameRequest {
+  return {
+    ...request,
+    project: {
+      ...request.project,
+      textLayers: [],
+      rasterLayers: request.project.rasterLayers?.filter(
+        (layer) =>
+          !layer.isText &&
+          !(layer.layerId && canvasOwnedLayerIds.has(layer.layerId)),
+      ),
+    },
+  };
+}
+
+/**
+ * A native request with no video layers must not replace a visible video
+ * preview with the compositor clear color. Image/text-only scenes are valid
+ * zero-video requests, so the guard is intentionally scene-aware.
+ */
+export function shouldUseNativeFrameRequest(
+  scene: EvaluatedScene,
+  request: NativeFrameRequest | null,
+): request is NativeFrameRequest {
+  if (!request) return false;
+  const hasVideoSceneLayer = scene.visualLayers.some(
+    (layer) =>
+      layer.layerType === "media" &&
+      layer.mediaType === "video" &&
+      !isNativeAnimatedStickerLayer(layer),
+  );
+  return !hasVideoSceneLayer || request.project.videoLayers.length > 0;
+}
+

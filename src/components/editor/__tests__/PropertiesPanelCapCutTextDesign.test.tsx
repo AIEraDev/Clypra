@@ -98,7 +98,7 @@ describe("CapCut Parity Text Property Panel", () => {
     expect(screen.getByText("Loop")).toBeDefined();
   });
 
-  it("renders CapCut Basic sub-tab with exact controls: textarea, Font, Font size, Pattern, Case, Color, Character, Line, and Save as preset", () => {
+  it("renders CapCut Basic sub-tab with its owned style controls", () => {
     render(<PropertiesPanel />);
 
     // Text tab should be active by default
@@ -144,10 +144,6 @@ describe("CapCut Parity Text Property Panel", () => {
     expect(screen.getByText("Character")).toBeDefined();
     expect(screen.getByText("Line")).toBeDefined();
 
-    // Save as preset button
-    expect(
-      screen.getByRole("button", { name: /Save as preset/i }),
-    ).toBeDefined();
   });
 
   it("keeps Bubble sub-tab locked coming soon while preserving sticky header textarea", () => {

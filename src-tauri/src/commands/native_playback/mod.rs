@@ -181,7 +181,11 @@ pub async fn configure_native_playback_render(
             .lock()
             .map_err(|_| "Native playback runtime lock is poisoned".to_string())?;
         runtime.install_render_session(Arc::clone(&render_session));
-        let audio_running = audio_clock_time(&app, true, false).is_ok();
+        // Only auto-start continuous native presentation if audio is actively
+        // *playing* (not merely open in paused standby) or the session clock is
+        // actively running. Otherwise configuring the render graph while paused
+        // starts the worker and shows the native child surface over the WebView canvas.
+        let audio_playing = runtime::audio_clock_playing_time(&app).is_ok();
         let session_running = runtime
             .session
             .as_ref()
@@ -193,7 +197,7 @@ pub async fn configure_native_playback_render(
                 )
             })
             .unwrap_or(false);
-        audio_running || session_running
+        audio_playing || session_running
     };
     let target_format = if let Some(surface_runtime) = app
         .try_state::<Arc<std::sync::Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()

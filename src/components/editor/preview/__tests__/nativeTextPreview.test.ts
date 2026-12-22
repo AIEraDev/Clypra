@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvaluatedTextLayer } from "@/core/evaluation/types";
 import { useEffectsStore } from "@/features/text-effects/store/effectsStore";
 import {
@@ -13,6 +13,7 @@ import {
   measureVisibleAlphaBounds,
   _seedBrowserTextRasterCache,
   cropTransparentBounds,
+  rasterizeCanvasTextWithFallback,
   getCachedLayoutMetrics,
   subscribeToBrowserTextVisualSnapshot,
   resolvePreviewText,
@@ -177,6 +178,49 @@ describe("native text raster compatibility", () => {
     expect(
       resolveNativeTextEffectDefinition(makeTextLayer({ styleId: "neon" })),
     ).toBe(live);
+  });
+
+  it("keeps a newly-added styled layer visible when its raster fails", async () => {
+    const layer = makeTextLayer({
+      layerId: "new-styled-layer",
+      text: "YAYY!!!",
+      styleId: "missing-catalog-effect",
+      styleDefinition: { id: "missing-catalog-effect" } as never,
+      styleSnapshot: { canvas: { width: 800, height: 200 } } as never,
+    });
+    const calls: EvaluatedTextLayer[] = [];
+    const rasterize = vi.fn(async (candidate: EvaluatedTextLayer) => {
+      calls.push(candidate);
+      if (calls.length === 1) throw new Error("effect catalog unavailable");
+      return {
+        assetId: "native-text:fallback",
+        layerId: candidate.layerId,
+        rgba: new Uint8ClampedArray(4),
+        width: 1,
+        height: 1,
+        x: candidate.x,
+        y: candidate.y,
+        rotation: candidate.rotation,
+        opacity: candidate.opacity,
+        zIndex: candidate.zIndex,
+        blendMode: candidate.blendMode,
+        isText: true as const,
+      };
+    });
+
+    const result = await rasterizeCanvasTextWithFallback(
+      layer,
+      "interactive-preview",
+      rasterize as never,
+    );
+
+    expect(result.usedFallback).toBe(true);
+    expect(result.asset.layerId).toBe(layer.layerId);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.text).toBe("YAYY!!!");
+    expect(calls[1]?.styleId).toBeUndefined();
+    expect(calls[1]?.styleDefinition).toBeUndefined();
+    expect(calls[1]?.templateId).toBeUndefined();
   });
 });
 
@@ -761,5 +805,78 @@ describe("browser preview blend mode painting", () => {
       400,
       100,
     );
+  });
+
+  it("scales project-space coordinates to physical backing canvas dimensions", async () => {
+    _clearBrowserTextRasterCache();
+
+    const canvas = document.createElement("canvas");
+    // Backing canvas at 0.5x of 1920x1080 project resolution (e.g. scrub/preview tier)
+    canvas.width = 960;
+    canvas.height = 540;
+    const ctx = canvas.getContext("2d")!;
+    const setTransformSpy = vi.fn();
+    ctx.setTransform = setTransformSpy;
+    ctx.translate = vi.fn();
+    ctx.rotate = vi.fn();
+    ctx.save = vi.fn();
+    ctx.restore = vi.fn();
+    ctx.drawImage = vi.fn();
+    vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
+
+    const layer = makeTextLayer({
+      layerId: "scaled-backing-text",
+      x: 460,
+      y: 440,
+      width: 1000,
+      height: 200,
+    });
+
+    const prebuiltAsset = {
+      layerId: layer.layerId,
+      assetId: `native-text:${layer.layerId}:seeded`,
+      rgba: new Uint8ClampedArray(1000 * 200 * 4).fill(255),
+      width: 1000,
+      height: 200,
+      x: 460,
+      y: 440,
+      rotation: 0,
+      opacity: 1,
+      zIndex: layer.zIndex,
+      blendMode: layer.blendMode,
+      isText: true,
+    } as any;
+
+    _seedBrowserTextRasterCache(buildNativeTextRasterKey(layer), prebuiltAsset);
+
+    await paintTextLayersToCanvas(
+      canvas,
+      {
+        ...scene_for_layer(layer),
+        metadata: {
+          time: 0,
+          duration: 5,
+          fps: 60,
+          canvasWidth: 1920,
+          canvasHeight: 1080,
+        },
+      },
+      "interactive-preview",
+    );
+    // rather than drawing 1920x1080 coordinates at 1:1 onto a 960x540 canvas.
+    expect(setTransformSpy).toHaveBeenCalledWith(0.5, 0, 0, 0.5, 0, 0);
+    // Must restore identity transform on exit.
+    expect(setTransformSpy).toHaveBeenLastCalledWith(1, 0, 0, 1, 0, 0);
+  });
+
+  it("single-compositor invariant: NativeProgramPreview does not strip text layers from render_native_frame", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const source = fs.readFileSync(
+      path.resolve(__dirname, "../NativeProgramPreview.tsx"),
+      "utf8",
+    );
+    expect(source).not.toContain("createCanvasBaseNativeFrameRequest");
+    expect(source).not.toContain("preserveExistingPixels: true");
   });
 });
