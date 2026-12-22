@@ -1,0 +1,202 @@
+[
+  {
+    "prompt": "Design a neon text effect with a glow and outline for one title.",
+    "before": "clypra-text-effects",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Build an editable multi-node v4 text template for a lower third.",
+    "before": "clypra-text-templates",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Create a karaoke caption style with word-level active highlighting.",
+    "before": "clypra-captions",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Make a per-glyph staggered text entrance animation preset.",
+    "before": "clypra-text-animations",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Create a combo in/out motion preset for video and stickers.",
+    "before": "clypra-media-animations",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Design an original Lottie sticker and check its worker allowlist provenance.",
+    "before": "clypra-stickers",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Validate a gradingParams color filter manifest and preview samples.",
+    "before": "clypra-filters",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Create a native-verified TransitionRenderer wipe preset and preview frames.",
+    "before": "clypra-transitions",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Bundle a video effect using the native chromatic_aberration renderer.",
+    "before": "clypra-video-effects",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Check duplicate IDs and publish an animation preset through the API workflow.",
+    "before": "clypra-animation-generator",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Use the generator CLI and gallery to validate a draft and hand it to Studio.",
+    "before": "clypra-text-generator",
+    "after": "catalog-generator"
+  },
+  {
+    "prompt": "Find cache invalidation leaks and adjust RAM or VRAM LRU budgets.",
+    "before": "clypra-caching-engineering",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Review a code path for complexity and research an optimization before implementing.",
+    "before": "clypra-codebase-optimization-research",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Trace copies and bandwidth across React, workers, Rust, and IPC tiers.",
+    "before": "clypra-multi-tier-optimization",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Reconstruct an incident timeline from local dev_logs and remote perf_logs.",
+    "before": "clypra-performance-log-analysis",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Benchmark native GPU preview against canvas readback for frame pacing and seek latency.",
+    "before": "clypra-preview-performance-engineering",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Diagnose worker queue back-pressure, memory growth, and resource cleanup.",
+    "before": "performance-reliability-engineering",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Map user behavior scenarios for rapid scrub, cancellation, keyboard, and missing media into test cases.",
+    "before": "behavior-coverage",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Reproduce a playhead freeze and prove a failing regression test before the fix.",
+    "before": "bugfix-regression",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Audit a subsystem for concurrency defects and report severity and confidence.",
+    "before": "clypra-bug-hunter",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Run a mixed-stack composite fixture with audio sync and multi-track video contracts.",
+    "before": "clypra-composite-media-automation",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Add a media regression test for probing, EvaluatedScene rendering, export, and AV drift.",
+    "before": "clypra-media-regression-testing",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Plan a new timeline tool with small tasks and an implementation verification loop.",
+    "before": "feature-implementation",
+    "after": "feature-workflow"
+  },
+  {
+    "prompt": "Challenge a feature request that proposes a costly dependency and compare implementation alternatives.",
+    "before": "senior-engineer-decision-making",
+    "after": "feature-workflow"
+  },
+  {
+    "prompt": "Explain why a native presenter changed by tracing commits and ADR history.",
+    "before": "clypra-archaeology",
+    "after": "engineering-review"
+  },
+  {
+    "prompt": "Review this diff for stale async results, invariant violations, and test evidence.",
+    "before": "code-review",
+    "after": "engineering-review"
+  },
+  {
+    "prompt": "Assess store ownership and public interfaces for a cross-subsystem redesign.",
+    "before": "architecture-design-review",
+    "after": "engineering-review"
+  },
+  {
+    "prompt": "Verify WebView2, WKWebView, WebKitGTK and path behavior across supported OSes.",
+    "before": "tauri-cross-platform-engineering",
+    "after": "tauri-platform"
+  },
+  {
+    "prompt": "Audit AppKit, HWND, GTK affinity and run_on_main_thread dispatch for races.",
+    "before": "tauri-native-thread-safety",
+    "after": "tauri-platform"
+  },
+  {
+    "prompt": "Review keyboard focus, WCAG contrast, and resizable desktop inspector behavior.",
+    "before": "clypra-ui-ux-engineering",
+    "after": "ui-engineering"
+  },
+  {
+    "prompt": "Check semantic translation keys, locale formatting, and RTL catalog parity.",
+    "before": "i18n-localization-engineering",
+    "after": "ui-engineering"
+  },
+  {
+    "prompt": "Threat-model path traversal, worker message validation, and Tauri capability ACLs.",
+    "before": "clypra-security-engineering",
+    "after": "clypra-security-engineering"
+  },
+  {
+    "prompt": "Audit an MSI bundle, FFmpeg sidecars, and packaged desktop release checks.",
+    "before": "release-readiness",
+    "after": "release-readiness"
+  },
+  {
+    "prompt": "Verify frame-rate math, ripple trimming, and linked audio timeline semantics.",
+    "before": "nle-domain-engineering",
+    "after": "nle-domain-engineering"
+  },
+  {
+    "prompt": "Onboard to Clypra stores, render pipeline, playback clock, and developer commands.",
+    "before": "clypra-dev",
+    "after": "clypra-dev"
+  },
+  {
+    "prompt": "Investigate an evaluation cache reset across project close and reopen.",
+    "before": "clypra-caching-engineering",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Compare native and fallback presenters with equivalent compositing output.",
+    "before": "clypra-preview-performance-engineering",
+    "after": "performance-engineering"
+  },
+  {
+    "prompt": "Check a bug report's negative control, boundary cases, and observable assertions.",
+    "before": "bugfix-regression",
+    "after": "testing-regression"
+  },
+  {
+    "prompt": "Review a Tauri child surface resize for platform-specific thread affinity.",
+    "before": "tauri-native-thread-safety",
+    "after": "tauri-platform"
+  },
+  {
+    "prompt": "Design a caption panel that localizes labels and preserves keyboard navigation.",
+    "before": "clypra-ui-ux-engineering",
+    "after": "ui-engineering"
+  }
+]

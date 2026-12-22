@@ -23,7 +23,7 @@ Clypra is a native desktop application with bundled native sidecars and hardware
 - Running pre-release build checks and package verification scripts.
 
 ## When NOT to Use This Skill
-- Routine feature development or localized bug fixes (use `feature-implementation` or `bugfix-regression`).
+- Routine feature development or localized bug fixes (use `feature-implementation` or `testing-regression`).
 - Live production deployment or continuous deployment runs.
 
 ---
@@ -50,7 +50,7 @@ npx tsc --noEmit
 ### 3. Automated Test Verification
 Run full test suites:
 ```bash
-# Preview render loop suite (155 tests)
+# Preview render loop suite (append-only suite; count is maintained by the test source)
 npx vitest run src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts
 
 # Rust backend tests

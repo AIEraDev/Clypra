@@ -119,6 +119,8 @@ export interface NativeRasterBridgeOptions {
   rasterScale?: number;
 }
 
+export type NativeRasterCacheStatus = "hit" | "miss" | "reuse" | "queued";
+
 const MAX_TEXT_CACHE_ENTRIES = 96;
 const MAX_REGISTERED_ASSETS = 256;
 const PLAYBACK_TEXT_OBSERVATION_INTERVAL_MS = 250;
@@ -252,6 +254,7 @@ export class NativeRasterBridge {
     Set<() => void>
   >();
   private readonly textSnapshotKeysByLayerId = new Map<string, string>();
+  private lastTextRasterDiagnostics: Record<string, NativeRasterCacheStatus> = {};
   private readonly lastTextPlaybackObservationAtByLayerId = new Map<
     string,
     number
@@ -743,6 +746,7 @@ export class NativeRasterBridge {
     this.textVisualBoundsByLayerId.clear();
     this.textSnapshotListenersByLayerId.clear();
     this.textSnapshotKeysByLayerId.clear();
+    this.lastTextRasterDiagnostics = {};
     this.textSnapshotBleedByLayerId.clear();
     this.lastTextPlaybackObservationAtByLayerId.clear();
     this.imageCache.clear();
@@ -864,11 +868,17 @@ export class NativeRasterBridge {
     return this.assetsById.get(assetId) ?? this.textAssetsById.get(assetId);
   }
 
+  /** Returns cache outcomes for the most recent text raster request. */
+  public getLastTextRasterDiagnostics(): Record<string, NativeRasterCacheStatus> {
+    return { ...this.lastTextRasterDiagnostics };
+  }
+
   private async rasterizeText(
     scene: EvaluatedScene,
     phase: TextRenderTracePhase,
     nonBlocking: boolean,
   ): Promise<NativeRasterLayerSnapshot[]> {
+    this.lastTextRasterDiagnostics = {};
     const layers = scene.visualLayers.filter(
       (layer) => layer.layerType === "text",
     );
@@ -884,6 +894,11 @@ export class NativeRasterBridge {
         const previous = this.textSnapshotsByLayerId.get(layer.layerId);
         const hasCurrentSnapshot =
           this.textSnapshotKeysByLayerId.get(layer.layerId) === key;
+        this.lastTextRasterDiagnostics[layer.layerId] = hasCurrentSnapshot
+          ? "hit"
+          : previous
+            ? "reuse"
+            : "queued";
         const now = Date.now();
         const lastObservationAt =
           this.lastTextPlaybackObservationAtByLayerId.get(layer.layerId) ?? 0;
@@ -1025,6 +1040,9 @@ export class NativeRasterBridge {
 
     const pendingAssets = layers.map(async (layer) => {
       const key = buildNativeTextRasterKey(layer);
+      this.lastTextRasterDiagnostics[layer.layerId] = this.textCache.has(key)
+        ? "hit"
+        : "miss";
       const hadCachedKey = this.textSnapshotKeysByLayerId.get(layer.layerId) === key;
       const existingBleed = hadCachedKey
         ? this.textSnapshotBleedByLayerId.get(layer.layerId)

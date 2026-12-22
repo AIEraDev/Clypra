@@ -267,19 +267,42 @@ export function _clearBrowserImageCache(): void {
   browserImageCache.clear();
 }
 
-export async function paintTextLayersToCanvas(
+export interface CanvasPaintDiagnostics {
+  submittedLayerIds: string[];
+  cacheByLayerId: Record<string, "hit" | "miss" | "fallback">;
+}
+
+export interface CanvasPaintOptions {
+  shouldPaint?: () => boolean;
+  /** Keep the already-rendered native video/base pixels under the overlays. */
+  preserveExistingPixels?: boolean;
+}
+
+export async function paintCanvasLayersToCanvas(
   canvas: HTMLCanvasElement,
   scene: EvaluatedScene,
   phase: TextRenderTracePhase = "visible-playback",
-  options: { shouldPaint?: () => boolean } = {},
-): Promise<void> {
+  options: CanvasPaintOptions = {},
+): Promise<CanvasPaintDiagnostics> {
+  const diagnostics: CanvasPaintDiagnostics = {
+    submittedLayerIds: [],
+    cacheByLayerId: {},
+  };
   const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  if (!ctx) return diagnostics;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!options.preserveExistingPixels) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
 
   const bg = scene.metadata.canvasBackground;
-  if (bg && bg.type === "solid" && bg.color && !bg.isTransparent) {
+  if (
+    !options.preserveExistingPixels &&
+    bg &&
+    bg.type === "solid" &&
+    bg.color &&
+    !bg.isTransparent
+  ) {
     ctx.fillStyle = bg.color;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
@@ -338,6 +361,7 @@ export async function paintTextLayersToCanvas(
       }
       let rasterPromise = browserTextRasterCache.get(rasterKey);
       if (!rasterPromise) {
+        diagnostics.cacheByLayerId[layer.layerId] = "miss";
         recordBrowserTextRasterCacheMiss();
         rasterPromise = rasterizeTextLayerForNative(layer, {
           phase,
@@ -382,6 +406,7 @@ export async function paintTextLayersToCanvas(
           }
         });
       } else {
+        diagnostics.cacheByLayerId[layer.layerId] = "hit";
         recordBrowserTextRasterCacheHit();
       }
 
@@ -398,15 +423,74 @@ export async function paintTextLayersToCanvas(
           .then((asset) => {
             browserTextAssetByLayerId.set(layer.layerId, asset);
             browserTextAssetKeyByLayerId.set(layer.layerId, rasterKey);
+            requestPreviewRepaint();
           })
-          .catch(() => undefined);
+          .catch(async (error) => {
+            try {
+              diagnostics.cacheByLayerId[layer.layerId] = "fallback";
+              const fallbackLayer = createCanvasTextFallbackLayer(layer);
+              const fallbackKey = buildNativeTextRasterKey(fallbackLayer);
+              let fallbackPromise = browserTextRasterCache.get(fallbackKey);
+              if (!fallbackPromise) {
+                fallbackPromise = rasterizeTextLayerForNative(fallbackLayer, {
+                  phase,
+                  rendererPath: "webview-canvas",
+                  deferTelemetry: true,
+                });
+                browserTextRasterCache.set(fallbackKey, fallbackPromise);
+              }
+              const fallbackAsset = await fallbackPromise;
+              browserTextAssetByLayerId.set(layer.layerId, fallbackAsset);
+              browserTextAssetKeyByLayerId.set(layer.layerId, fallbackKey);
+              dlog.warn("text", "browser-text-raster-fallback", {
+                layerId: layer.layerId,
+                phase,
+                error: error instanceof Error ? error.message : String(error),
+              });
+              requestPreviewRepaint();
+            } catch {
+              // The visible previous bitmap remains the safest result when
+              // both the styled and plain fallback rasterizers fail.
+            }
+          });
         return { layer, asset: previous };
       }
-      const asset = await rasterPromise;
-      browserTextAssetByLayerId.set(layer.layerId, asset);
-      browserTextAssetKeyByLayerId.set(layer.layerId, rasterKey);
-      browserTextLayoutKeyByLayerId.set(layer.layerId, layoutKey);
-      return { layer, asset };
+      try {
+        const asset = await rasterPromise;
+        browserTextAssetByLayerId.set(layer.layerId, asset);
+        browserTextAssetKeyByLayerId.set(layer.layerId, rasterKey);
+        browserTextLayoutKeyByLayerId.set(layer.layerId, layoutKey);
+        // Do NOT call requestPreviewRepaint() here: we are currently inside
+        // paintCanvasLayersToCanvas and about to paint `asset` immediately below.
+        // Calling requestPreviewRepaint() increments the global invalidation
+        // generation, causing `options.shouldPaint()` on the very next check to
+        // return false and aborting every single canvas paint in an infinite loop.
+        return { layer, asset };
+      } catch (error) {
+        diagnostics.cacheByLayerId[layer.layerId] = "fallback";
+        const fallbackLayer = createCanvasTextFallbackLayer(layer);
+        const fallbackKey = buildNativeTextRasterKey(fallbackLayer);
+        let fallbackPromise = browserTextRasterCache.get(fallbackKey);
+        if (!fallbackPromise) {
+          fallbackPromise = rasterizeCanvasTextWithFallback(
+            fallbackLayer,
+            phase,
+          ).then((result) => result.asset);
+          browserTextRasterCache.set(fallbackKey, fallbackPromise);
+        }
+        const fallbackAsset = await fallbackPromise;
+        browserTextAssetByLayerId.set(layer.layerId, fallbackAsset);
+        // Keep the styled key retryable so a recovered catalog can restore the
+        // authored effect instead of permanently downgrading this layer.
+        browserTextAssetKeyByLayerId.set(layer.layerId, fallbackKey);
+        browserTextLayoutKeyByLayerId.set(layer.layerId, layoutKey);
+        dlog.warn("text", "browser-text-raster-fallback", {
+          layerId: layer.layerId,
+          phase,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return { layer, asset: fallbackAsset };
+      }
     }),
   );
 
@@ -421,7 +505,7 @@ export async function paintTextLayersToCanvas(
     }
   }
 
-  if (options.shouldPaint && !options.shouldPaint()) return;
+  if (options.shouldPaint && !options.shouldPaint()) return diagnostics;
 
   const allVisibleLayers = [...textLayers, ...mediaLayers, ...drawingLayers].sort(
     (a, b) => a.zIndex - b.zIndex,
@@ -429,22 +513,40 @@ export async function paintTextLayersToCanvas(
   const effectiveBackdrop = resolveEffectiveTextBackdrop(textLayers);
   let backdropDimDrawn = false;
 
-  for (const layer of allVisibleLayers) {
-    if (options.shouldPaint && !options.shouldPaint()) return;
+  const projectWidth = Math.max(
+    1,
+    scene.metadata.canvasWidth || canvas.width || 1920,
+  );
+  const projectHeight = Math.max(
+    1,
+    scene.metadata.canvasHeight || canvas.height || 1080,
+  );
+  const canvasScaleX = canvas.width > 0 ? canvas.width / projectWidth : 1;
+  const canvasScaleY = canvas.height > 0 ? canvas.height / projectHeight : 1;
 
-    if (
-      effectiveBackdrop &&
-      effectiveBackdrop.dim > 0 &&
-      !backdropDimDrawn &&
-      (layer.zIndex ?? 0) >= effectiveBackdrop.minTextZ &&
-      layer.layerType === "text"
-    ) {
-      backdropDimDrawn = true;
-      ctx.save();
-      ctx.fillStyle = `rgba(0, 0, 0, ${effectiveBackdrop.dim})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
-    }
+  // Map project-space coordinates (e.g. 1920x1080) cleanly onto the backing
+  // canvas pixels (which may be physical display pixels or a 540p/720p scrub
+  // readback target) so text, stickers, and drawings align 1:1 with both the
+  // native GPU frame and the DOM transform selection box.
+  ctx.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
+
+  try {
+    for (const layer of allVisibleLayers) {
+      if (options.shouldPaint && !options.shouldPaint()) return diagnostics;
+
+      if (
+        effectiveBackdrop &&
+        effectiveBackdrop.dim > 0 &&
+        !backdropDimDrawn &&
+        (layer.zIndex ?? 0) >= effectiveBackdrop.minTextZ &&
+        layer.layerType === "text"
+      ) {
+        backdropDimDrawn = true;
+        ctx.save();
+        ctx.fillStyle = `rgba(0, 0, 0, ${effectiveBackdrop.dim})`;
+        ctx.fillRect(0, 0, projectWidth, projectHeight);
+        ctx.restore();
+      }
 
     if (layer.layerType === "drawing") {
       renderDrawingLayerToCanvas(
@@ -457,6 +559,7 @@ export async function paintTextLayersToCanvas(
         layer.rotation,
         layer.opacity,
       );
+      diagnostics.submittedLayerIds.push(layer.layerId);
       continue;
     }
 
@@ -575,6 +678,7 @@ export async function paintTextLayersToCanvas(
         );
       }
       ctx.restore();
+      diagnostics.submittedLayerIds.push(layer.layerId);
     } else if (layer.layerType === "media") {
       const mediaLayer = layer as EvaluatedMediaLayer;
       const isSticker =
@@ -619,6 +723,7 @@ export async function paintTextLayersToCanvas(
               mediaLayer.height,
             );
             ctx.restore();
+            diagnostics.submittedLayerIds.push(mediaLayer.layerId);
             continue;
           }
         } catch (err) {
@@ -635,9 +740,6 @@ export async function paintTextLayersToCanvas(
         let img = browserImageCache.get(src);
         if (!img) {
           img = new Image();
-          img.onload = () => {
-            requestPreviewRepaint();
-          };
           img.src = src;
           browserImageCache.set(src, img);
         }
@@ -685,11 +787,19 @@ export async function paintTextLayersToCanvas(
             mediaLayer.height,
           );
           ctx.restore();
+          diagnostics.submittedLayerIds.push(mediaLayer.layerId);
         }
       }
+      }
     }
+  } finally {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
+  return diagnostics;
 }
+
+/** Compatibility alias for callers and export parity tests. */
+export const paintTextLayersToCanvas = paintCanvasLayersToCanvas;
 
 const MAX_BROWSER_TEXT_RASTER_ENTRIES = 96;
 const browserTextRasterCache = new Map<
@@ -731,6 +841,69 @@ const browserTextBitmapCache = new Map<
     transferMs: number;
   }
 >();
+
+/** Keep newly-added text visible if its package-backed style raster is unavailable. */
+export function createCanvasTextFallbackLayer(
+  layer: EvaluatedTextLayer,
+): EvaluatedTextLayer {
+  return {
+    ...layer,
+    clipKind: "text",
+    styleId: undefined,
+    styleVersion: undefined,
+    styleRevisionId: undefined,
+    styleContentHash: undefined,
+    styleSnapshot: undefined,
+    styleDefinition: undefined,
+    parameterOverrides: undefined,
+    templateId: undefined,
+    templateRevisionId: undefined,
+    templateContentHash: undefined,
+    templateSnapshot: undefined,
+    templateControlValues: undefined,
+    templateDependencySnapshot: undefined,
+    templateDependencies: undefined,
+    captionCue: undefined,
+    captionPreset: undefined,
+    activeWordIndex: undefined,
+    captionTimeMs: undefined,
+    background: undefined,
+    stroke: undefined,
+    shadow: undefined,
+  };
+}
+
+export async function rasterizeCanvasTextWithFallback(
+  layer: EvaluatedTextLayer,
+  phase: TextRenderTracePhase,
+  rasterize: typeof rasterizeTextLayerForNative = rasterizeTextLayerForNative,
+): Promise<{
+  asset: NativeTextRasterAsset;
+  usedFallback: boolean;
+  originalError?: unknown;
+}> {
+  try {
+    return {
+      asset: await rasterize(layer, {
+        phase,
+        rendererPath: "webview-canvas",
+        deferTelemetry: true,
+      }),
+      usedFallback: false,
+    };
+  } catch (originalError) {
+    const fallbackLayer = createCanvasTextFallbackLayer(layer);
+    return {
+      asset: await rasterize(fallbackLayer, {
+        phase,
+        rendererPath: "webview-canvas",
+        deferTelemetry: true,
+      }),
+      usedFallback: true,
+      originalError,
+    };
+  }
+}
 
 function getBrowserTextBitmap(
   asset: NativeTextRasterAsset,

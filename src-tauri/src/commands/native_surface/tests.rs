@@ -153,6 +153,26 @@ mod tests {
     }
 
     #[test]
+    fn hide_revokes_presentation_authority_and_blocks_subsequent_show() {
+        let runtime = NativeSurfaceRuntime::new();
+        assert!(runtime.is_presentation_allowed());
+        runtime.hide_surface().expect("hide should succeed");
+        assert!(
+            !runtime.is_presentation_allowed(),
+            "hide_surface must revoke presentation authority so paused background loops cannot re-show"
+        );
+        let err = runtime
+            .show_surface()
+            .expect_err("show_surface must be blocked while presentation authority is revoked");
+        assert!(
+            err.contains("not authorized"),
+            "unexpected error message: {err}"
+        );
+        runtime.set_presentation_allowed(true);
+        assert!(runtime.is_presentation_allowed());
+    }
+
+    #[test]
     fn windows_surface_window_disables_dwm_blur_behind_transparency() {
         assert_eq!(
             should_use_transparent_surface_window(),

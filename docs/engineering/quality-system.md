@@ -26,8 +26,8 @@ The quality system coordinates five complementary layers:
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
 │  Layer 2: Reusable Agent Skills (.agents/skills/)           │
-│  - Focused workflows: feature-implementation,               │
-│    bugfix-regression, code-review, media-testing, release   │
+│  - Focused workflows: feature-workflow,               │
+│    testing-regression, engineering-review, media-testing, release   │
 └──────────────────────────────┬──────────────────────────────┘
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
@@ -62,7 +62,7 @@ To avoid reliance on self-reporting, the repository separates advisory guidance 
 | **Architectural Invariants** | Policy | `AGENTS.md`, `.agents/rules/` | Code Review & Integration Tests |
 | **Type Integrity** | Enforced | `npx tsc --noEmit` | Local scripts & CI pipeline |
 | **Documentation Link Integrity** | Enforced | `npm run docs:check` | Local scripts & CI pipeline |
-| **Preview Render Loop Regression** | Enforced | `npx vitest run ...ProgramPreview.renderLoop.test.ts` | Append-only suite (155 tests) & CI |
+| **Preview Render Loop Regression** | Enforced | `npx vitest run ...ProgramPreview.renderLoop.test.ts` | Append-only suite (append-only suite; count is maintained by the test source) & CI |
 | **Core Domain Unit Tests** | Enforced | `npx vitest run` | CI `test-frontend` job |
 | **Rust Engine & Compositor Tests** | Enforced | `cargo test --manifest-path src-tauri/Cargo.toml` | CI `test-rust` job |
 | **Cross-Platform Compilation** | Enforced | `cargo check` on Windows runner | CI `check-windows` job |

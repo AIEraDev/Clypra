@@ -1,6 +1,6 @@
 # Clypra — Performance Logging & Diagnostic Forensics Rules
 # Loaded automatically from .agents/rules/ by all agent tools.
-# Supplements AGENTS.md, .agents/skills/clypra-performance-log-analysis/SKILL.md, and docs/performance-telemetry.md.
+# Supplements AGENTS.md, .agents/skills/performance-engineering/SKILL.md, and docs/performance-telemetry.md.
 
 ## 1. Logs Are Evidence, Not Ground Truth
 - Do not assume log records represent a complete or perfectly synchronized reality.

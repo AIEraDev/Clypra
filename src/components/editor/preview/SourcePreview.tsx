@@ -80,8 +80,13 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
   const { exitSourceMode } = usePreviewMode();
   const { tracks, clips, addTrack, insertTrackAt, getTimelineEndTime } =
     useTimelineStore();
-  const { project, updateProject, addMediaAsset } = useProjectStore();
+  const { project, mediaAssets, updateProject, addMediaAsset } = useProjectStore();
   const frameRate = project?.frameRate ?? 30;
+  const sourcePosterFrame =
+    sourceAsset?.type === "video"
+      ? (mediaAssets.find((asset) => asset.id === sourceAsset.id)?.posterFrame ??
+        sourceAsset.posterFrame)
+      : sourceAsset?.posterFrame;
   const videoRef = useRef<HTMLVideoElement>(null);
   const nativeVideoRef = useRef<SourceNativeVideoHandle>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -761,7 +766,7 @@ export const SourcePreview: React.FC<SourcePreviewProps> = ({
               {useNativeSourceVideo ? (
                 <SourceNativeVideoPreview
                   ref={nativeVideoRef}
-                  asset={sourceAsset}
+                  asset={{ ...sourceAsset, posterFrame: sourcePosterFrame }}
                   frameRate={frameRate}
                   duration={duration}
                   inPoint={sourceInPoint}

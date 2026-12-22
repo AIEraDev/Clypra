@@ -32,7 +32,7 @@ The governing principle of the Clypra harness is:
   - `NativeProgramPreview.tsx` render loop uses closure variables. Mutations must be guarded with epoch counters, and `renderInFlight = false` must be reset across **all exit paths** (early returns, errors, cleanup).
   - Zero blocking GPU waits (`device.poll(Maintain::Wait)`) in per-frame rendering loops.
   - Zero `console.log` calls or non-essential Tauri IPC calls in `requestAnimationFrame` loops.
-  - `ProgramPreview.renderLoop.test.ts` is append-only (current baseline: **156 tests**).
+  - `ProgramPreview.renderLoop.test.ts` is append-only; use the live suite result as the current count.
 
 ### Domain 3: Media Processing & FFmpeg Lifecycle
 - **Contract**:
@@ -107,7 +107,7 @@ The governing principle of the Clypra harness is:
     - **macOS**: `EXC_BREAKPOINT (SIGTRAP)` with "Must only be used from the main thread" (immediate abort).
     - **Windows**: DWM composition failure, message loop deadlocks, or cross-thread `ERROR_ACCESS_DENIED`.
     - **Linux**: GLib assertion warnings (`G_IS_WIDGET`), X11/Wayland connection aborts.
-  - See [`.agents/skills/tauri-native-thread-safety/SKILL.md`](../../.agents/skills/tauri-native-thread-safety/SKILL.md) for full contract,
+  - See [`.agents/skills/tauri-platform/SKILL.md`](../../.agents/skills/tauri-platform/SKILL.md) for full contract,
     audit methodology, and approved dispatch patterns.
 
 ---

@@ -23,7 +23,7 @@ The system connects:
                                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │                 Stage 1: Forensic Root Cause Analysis                  │
-│       (Investigate via `clypra-performance-log-analysis` / hunter)     │
+│       (Investigate via `performance-engineering` / hunter)     │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
                                     ▼

@@ -229,6 +229,10 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
         name: t("properties.removeBg.autoTitle"),
         params: {
           feather: DEFAULT_FEATHER,
+          // Stroke is an explicit opt-in. Persist both fields so legacy or
+          // partially hydrated effects cannot inherit an accidental outline.
+          strokeEnabled: false,
+          strokeStyle: "none",
           matteArtifact: createPersistedMatteArtifact(selectedClip, sourceAsset),
         },
         startTime: 0,

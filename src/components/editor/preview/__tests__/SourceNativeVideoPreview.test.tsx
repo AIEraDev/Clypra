@@ -142,6 +142,7 @@ describe("SourceNativeVideoPreview", () => {
         width: 924,
         height: 500,
         size: 500_000_000,
+        posterFrame: "data:image/png;base64,selected-asset-poster",
       },
       sourceInPoint: null,
       sourceOutPoint: null,
@@ -156,12 +157,23 @@ describe("SourceNativeVideoPreview", () => {
     const { container } = render(<SourcePreview />);
 
     expect(screen.getByTestId("source-native-surface")).toBeTruthy();
+    expect(
+      container.querySelector('img[aria-hidden="true"]'),
+    ).toHaveAttribute("src", "data:image/png;base64,selected-asset-poster");
+    expect(screen.getByTestId("source-native-surface")).not.toHaveClass("bg-black");
     expect(container.querySelector("video")).toBeNull();
     expect(getOrCreatePreviewVideoMock).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(configureNativePlaybackRenderMock).toHaveBeenCalledTimes(1);
     });
+
+    await waitFor(() => {
+      expect(submitNativePlaybackDemandMock).toHaveBeenCalled();
+    });
+    expect(
+      submitNativePlaybackDemandMock.mock.calls[0][0].videoLayers[0].layerId,
+    ).toBe("source-layer-mkv-1");
 
     const renderReq = configureNativePlaybackRenderMock.mock.calls[0][0];
     expect(renderReq.project.videoLayers[0].videoPath).toBe(

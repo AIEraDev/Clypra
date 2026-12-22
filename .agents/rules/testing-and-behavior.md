@@ -1,6 +1,6 @@
 # Clypra — Testing & Behavior Coverage Rules
 # Loaded automatically from .agents/rules/ by all agent tools.
-# Supplements AGENTS.md, .agents/skills/behavior-coverage/SKILL.md, and docs/engineering/desktop-testing-strategy.md.
+# Supplements AGENTS.md, .agents/skills/testing-regression/references/testing-regression.md, and docs/engineering/desktop-testing-strategy.md.
 
 ## 1. Mandatory Dual-Pass Behavior Discovery
 - Before and after implementing any non-trivial change, systematically evaluate user behavior across applicable categories:
@@ -24,7 +24,7 @@ Assign every test to the lowest-cost appropriate layer:
 - **Tier 5 — Rust Backend Tests (`cargo test`)**: Native audio ring buffers, decoder pipelines, wgpu compositors, and property-based tests.
 
 ## 3. Append-Only Preview Suite Invariant
-- `src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts` is an append-only regression suite (current baseline: **156 tests**).
+- `src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts` is an append-only regression suite (append-only; use the live suite result as the current count).
 - Never delete, skip, or comment out an existing test in this suite.
 - Every preview or render-loop fix must append a new `describe("Bug N — Title", () => { ... })` block reproducing the defect and validating the resolution.
 

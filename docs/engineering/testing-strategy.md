@@ -47,7 +47,7 @@ Clypra organizes testing into five distinct, non-overlapping verification layers
 ### 2.2 Layer 2: Subsystem Integration Tests (Vitest & Cargo test)
 - **Scope**: Component interactions, Zustand store transitions, Web Worker message protocols, and Rust engine components.
 - **Coverage Areas**:
-  - `ProgramPreview.renderLoop.test.ts`: Append-only regression suite (155 tests) governing frame scheduling, playback clock authority, and readback policies.
+  - `ProgramPreview.renderLoop.test.ts`: Append-only regression suite (append-only suite; count is maintained by the test source) governing frame scheduling, playback clock authority, and readback policies.
   - `src/store/__tests__/`: Project serialization, dirty tracking, undo/redo command execution.
   - `src/core/audio/__tests__/`: Audio clip alignment, mute/solo flags, fade curve generation, CPAL controller state machine.
   - `src-tauri/src/thumbnail_engine/`: mmap cache pruning, corrupt tile quarantine.

@@ -39,6 +39,14 @@ jobs:
 
       - name: Validate multi-agent skills synchronization
         run: npm run skills:check
+      - name: Lint canonical agent skills
+        run: npm run skills:lint
+
+      - name: Verify complete skill coverage map
+        run: npm run skills:coverage
+
+      - name: Verify skill routing accuracy and collision-free triggers
+        run: npm run skills:routing
 
       - name: Validate vendored video-effect schema
         run: npm run schema:check
