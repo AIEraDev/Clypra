@@ -154,7 +154,7 @@ Select the lowest-cost test layer capable of proving the required behavior:
 Playwright executes real browser-based UI automation against Clypra's Vite frontend, testing interactive workflows, DOM events, shortcuts, and modal dialogs.
 
 ### 6.2 The Controlled Native Mock Boundary
-In browser mode, native Tauri APIs (`invoke`, `plugin-dialog`, `plugin-fs`) are mocked via [`tests/e2e/mocks/tauriMock.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/tests/e2e/mocks/tauriMock.ts):
+In browser mode, native Tauri APIs (`invoke`, `plugin-dialog`, `plugin-fs`) are mocked via [`tests/e2e/mocks/tauriMock.ts`](../../../../tests/e2e/mocks/tauriMock.ts):
 - Mocks simulate command responses (e.g. `get_recent_projects`, `load_project`, `save_project`, `get_media_metadata`).
 - **Strict Invariant**: Browser mocks **never** represent proof that native Rust decoders, filesystem locking, or OS graphics drivers function. Native behavior is verified in Layers 2, 4, and 5.
 - Mocks must strictly adhere to production TypeScript interfaces in `src/types/`.

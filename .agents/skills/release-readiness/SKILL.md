@@ -93,7 +93,7 @@ Verify that:
   ```
 
 ### 7. Release Report & Sign-off
-Summarize release candidate status across all declared targets (consult [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md)):
+Summarize release candidate status across all declared targets (consult [`docs/engineering/platform-compatibility.md`](../../../docs/engineering/platform-compatibility.md)):
 - Target version and commit SHA.
 - Static check results (TS, doc links).
 - Test execution results (Vitest, Cargo).

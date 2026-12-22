@@ -34,7 +34,7 @@ All agents and contributors must strictly enforce these 10 implementation invari
 4. **No single-platform release claims**: A successful Windows build does not establish cross-platform readiness. Required target builds and tests must produce independent, traceable verification results. Any target that cannot be verified must be reported as unverified, and release policy must determine whether publication can proceed.
 5. **Compatibility-aware design review**: Cross-platform requirements must be considered during feature planning and architecture reviews, not merely after implementation.
 6. **Shared semantics, explicit differences**: Keep editing and project behavior consistent across platforms. Isolate genuine OS-specific differences behind justified adapters, native configuration, or explicit fallbacks.
-7. **Platform compatibility is a maintained contract**: Update [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md) whenever a change adds support, introduces limitations, changes minimum requirements, or alters the tested platform matrix.
+7. **Platform compatibility is a maintained contract**: Update [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md) whenever a change adds support, introduces limitations, changes minimum requirements, or alters the tested platform matrix.
 8. **Current documentation must be verified**: Use current official Tauri v2 documentation and relevant upstream documentation when determining plugin support, permissions, native dependencies, platform configuration, or WebView behavior. Do not rely on obsolete Tauri v1 assumptions.
 9. **Separate support from verification**: Code that compiles is not proof that a feature works. A missing permission, unavailable native dependency, unsupported WebView API, or untested runtime path must be identified explicitly.
 10. **Security settings remain restrictive**: Do not widen Tauri capabilities or filesystem scopes merely to make a feature work on a particular OS without a justified security review.
@@ -50,7 +50,7 @@ Before implementing platform-sensitive behavior, inspect the repository and esta
 - **Mobile (Capacitor)**: Experimental/Roadmap only — not part of desktop NLE release validation.
 
 Always document and consult the authoritative record at:
-[`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md)
+[`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md)
 
 ---
 
@@ -113,7 +113,7 @@ Keep core product logic independent of platform-specific implementation details:
 ### Boundary Rules
 - **Zero OS branching in timeline math**: Keyframing, timecode calculation, gap management, split operations, and audio-video synchronization must never contain `cfg(target_os)`.
 - **Localized native adapters**: Concentrate Rust OS branching in dedicated adapters: `src-tauri/src/commands/native_surface.rs`, `src-tauri/src/wgpu_compositor/adapter_selector.rs`, `src-tauri/src/thumbnail_engine/decoder.rs`, and `src-tauri/src/commands/permissions.rs`.
-- **Typed Frontend Interfaces**: Use `PlatformInterface` ([`src/core/platform/platform.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/core/platform/platform.ts)) and `toNativePath` ([`src/lib/platform/pathConversion.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/lib/platform/pathConversion.ts)).
+- **Typed Frontend Interfaces**: Use `PlatformInterface` ([`src/core/platform/platform.ts`](../../../../src/core/platform/platform.ts)) and `toNativePath` ([`src/lib/platform/pathConversion.ts`](../../../../src/lib/platform/pathConversion.ts)).
 
 ---
 
@@ -137,7 +137,7 @@ Before adding or upgrading a Tauri plugin or native dependency:
 4. Identify runtime assumptions and security requirements.
 5. Establish fallback behavior on unsupported targets.
 6. Add appropriate compatibility tests.
-7. Update [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md).
+7. Update [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md).
 
 ---
 
@@ -245,5 +245,5 @@ A platform-sensitive change is complete only when:
 - [ ] `npm run docs:check` passes with 0 broken links.
 - [ ] Relevant Vitest suites and `cargo test` pass cleanly.
 - [ ] `npm run smoke:bundle` passes all bundle, manifest, and process startup checks.
-- [ ] [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md) is updated when support or limitations change.
+- [ ] [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md) is updated when support or limitations change.
 - [ ] Every unverified target or environment is explicitly reported in the completion summary.

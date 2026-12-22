@@ -98,7 +98,7 @@ Always apply these engineering principles:
 ## Proportional Design Documentation
 
 - **Ordinary Features & Fixes**: Use lightweight implementation plans in task responses or pull requests.
-- **Consequential Architectural Changes**: Create a formal Architecture Decision Record (ADR) under [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) capturing Context, Decision, Consequences, and Verification.
+- **Consequential Architectural Changes**: Create a formal Architecture Decision Record (ADR) under [`docs/architecture/adr/`](../../../../docs/architecture/adr/README.md) capturing Context, Decision, Consequences, and Verification.
 - Do not create an ADR for every routine code edit.
 
 ---

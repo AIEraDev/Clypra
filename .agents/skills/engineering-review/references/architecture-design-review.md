@@ -63,7 +63,7 @@ For significant decisions, compare reasonable options against relevant criteria:
 - **Failure Recovery**: How does the system recover from unexpected faults or timeouts?
 - **Migration Cost**: Can existing projects open cleanly? Can the change be safely rolled back?
 - **Dependency & Operational Cost**: What are the runtime, build, and maintenance costs of new dependencies?
-- **Cross-Platform Feasibility**: Does it maintain consistent semantics across macOS, Windows, and Linux? (Consult [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md)).
+- **Cross-Platform Feasibility**: Does it maintain consistent semantics across macOS, Windows, and Linux? (Consult [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md)).
 
 *Rules*:
 - Do not manufacture artificial alternatives for trivial changes.
@@ -93,7 +93,7 @@ Identify the conditions that must remain true during normal operation, concurren
 ### Step 6 — Plan Migration and Verification
 1. **Affected Consumers**: Identify all components reading or writing the affected interfaces.
 2. **Schema & Compatibility**: If project serialization changes, provide explicit migration functions with backwards-compatibility tests.
-3. **Architecture Decision Record (ADR)**: For consequential or difficult-to-reverse decisions, create an ADR in [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) documenting:
+3. **Architecture Decision Record (ADR)**: For consequential or difficult-to-reverse decisions, create an ADR in [`docs/architecture/adr/`](../../../../docs/architecture/adr/README.md) documenting:
    - Status (Proposed, Accepted, Superseded)
    - Context & Problem Statement
    - Decision & Alternatives Considered
@@ -105,7 +105,7 @@ Identify the conditions that must remain true during normal operation, concurren
 
 ## Architectural Enforcement in Clypra
 
-- **Documentation for Intent**: Use [`docs/engineering/architecture-overview.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/architecture-overview.md), [`docs/engineering/nle-architecture-and-semantics.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/nle-architecture-and-semantics.md), and ADRs to capture intended designs.
+- **Documentation for Intent**: Use [`docs/engineering/architecture-overview.md`](../../../../docs/engineering/architecture-overview.md), [`docs/engineering/nle-architecture-and-semantics.md`](../../../../docs/engineering/nle-architecture-and-semantics.md), and ADRs to capture intended designs.
 - **Code Boundaries for Constraints**: Enforce isolation via TypeScript compiler contracts, separate worker scripts, and Rust crate boundaries.
 - **Automated Verification**: Enforce invariants mechanically through CI tests (`tsc --noEmit`, Vitest, Cargo).
 - **Descriptive Honesty**: Never document an aspirational design as if it already exists. Describe the delta between current and target architecture explicitly.

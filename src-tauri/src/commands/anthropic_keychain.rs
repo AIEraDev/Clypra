@@ -4,6 +4,39 @@
 #[cfg(target_os = "macos")]
 use crate::process_util::hidden_command;
 
+#[cfg(not(target_os = "macos"))]
+fn local_app_data_dir() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
+            if !dir.is_empty() {
+                return Some(std::path::PathBuf::from(dir));
+            }
+        }
+        if let Some(dir) = std::env::var_os("APPDATA") {
+            if !dir.is_empty() {
+                return Some(std::path::PathBuf::from(dir));
+            }
+        }
+        None
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+            if !dir.is_empty() {
+                return Some(std::path::PathBuf::from(dir));
+            }
+        }
+        std::env::var_os("HOME").and_then(|home| {
+            if home.is_empty() {
+                None
+            } else {
+                Some(std::path::PathBuf::from(home).join(".local").join("share"))
+            }
+        })
+    }
+}
+
 const SERVICE_NAME: &str = "com.clypra.anthropic";
 const ACCOUNT_NAME: &str = "api_key";
 
@@ -37,7 +70,7 @@ pub fn set_anthropic_api_key(api_key: String) -> Result<(), String> {
 
     #[cfg(not(target_os = "macos"))]
     {
-        let dir = dirs::data_local_dir()
+        let dir = local_app_data_dir()
             .ok_or_else(|| "Could not resolve local app data directory".to_string())?
             .join("clypra");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -71,7 +104,7 @@ pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
 
     #[cfg(not(target_os = "macos"))]
     {
-        let Some(dir) = dirs::data_local_dir() else {
+        let Some(dir) = local_app_data_dir() else {
             return Ok(None);
         };
         let path = dir.join("clypra").join(".anthropic_key");
@@ -107,7 +140,7 @@ pub fn delete_anthropic_api_key() -> Result<(), String> {
 
     #[cfg(not(target_os = "macos"))]
     {
-        if let Some(dir) = dirs::data_local_dir() {
+        if let Some(dir) = local_app_data_dir() {
             let _ = std::fs::remove_file(dir.join("clypra").join(".anthropic_key"));
         }
         Ok(())
