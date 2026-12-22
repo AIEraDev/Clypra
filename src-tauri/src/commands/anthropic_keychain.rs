@@ -1,7 +1,8 @@
 //! Release 6: Local-only Anthropic API key storage in the OS keychain.
 //! Never synced to clypra-api or project files.
 
-use std::process::Command;
+#[cfg(target_os = "macos")]
+use crate::process_util::hidden_command;
 
 const SERVICE_NAME: &str = "com.clypra.anthropic";
 const ACCOUNT_NAME: &str = "api_key";
@@ -15,7 +16,7 @@ pub fn set_anthropic_api_key(api_key: String) -> Result<(), String> {
 
     #[cfg(target_os = "macos")]
     {
-        let status = Command::new("security")
+        let status = hidden_command("security")
             .args([
                 "add-generic-password",
                 "-U",
@@ -31,7 +32,7 @@ pub fn set_anthropic_api_key(api_key: String) -> Result<(), String> {
         if !status.success() {
             return Err("macOS Keychain rejected saving the API key".into());
         }
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -50,7 +51,7 @@ pub fn set_anthropic_api_key(api_key: String) -> Result<(), String> {
 pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
-        let output = Command::new("security")
+        let output = hidden_command("security")
             .args([
                 "find-generic-password",
                 "-s",
@@ -65,7 +66,7 @@ pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
             return Ok(None);
         }
         let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return Ok(if val.is_empty() { None } else { Some(val) });
+        Ok(if val.is_empty() { None } else { Some(val) })
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -88,7 +89,7 @@ pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
 pub fn delete_anthropic_api_key() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = Command::new("security")
+        let _ = hidden_command("security")
             .args([
                 "delete-generic-password",
                 "-s",
@@ -97,7 +98,7 @@ pub fn delete_anthropic_api_key() -> Result<(), String> {
                 ACCOUNT_NAME,
             ])
             .status();
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]
