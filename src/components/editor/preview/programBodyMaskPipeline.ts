@@ -1,6 +1,11 @@
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
 import { bodyMaskCache, makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
 import {
+  applyCustomMaskStrokesToRgba,
+  hashCustomMaskStrokes,
+  type CutoutBrushStroke,
+} from "@/store/cutoutBrushStore";
+import {
   buildMaskLookaheadRequests,
   makeMaskLookaheadWindowKey,
 } from "@/features/body-effects/segmentation/maskLookahead";
@@ -524,8 +529,16 @@ export function createProgramBodyMaskPipeline(
           width,
           height,
         });
+        const customStrokes = Array.isArray(
+          effect.parameters?.customMaskStrokes,
+        )
+          ? (effect.parameters.customMaskStrokes as CutoutBrushStroke[])
+          : undefined;
+        const strokeHash = hashCustomMaskStrokes(customStrokes);
         const baseAssetId = `${layer.layerId}_${effect.effectId}`;
-        const assetId = `${baseAssetId}:${maskKey}`;
+        const assetId = strokeHash
+          ? `${baseAssetId}:${maskKey}:cs-${strokeHash}`
+          : `${baseAssetId}:${maskKey}`;
         const cachedAsset = nativeBodyMaskAssetsById.get(assetId);
         if (cachedAsset) {
           touchGlobalMask(assetId, baseAssetId, extractMaskTime(assetId));
@@ -580,11 +593,20 @@ export function createProgramBodyMaskPipeline(
                 cacheBytes: bodyMaskCache.getBytesUsed(),
                 cacheEntries: bodyMaskCache.getMetrics().entryCount,
               });
+              const maskRgba =
+                customStrokes && customStrokes.length > 0
+                  ? applyCustomMaskStrokesToRgba(
+                      mask.data,
+                      mask.width,
+                      mask.height,
+                      customStrokes,
+                    )
+                  : mask.data;
               const nativeAsset: NativeRasterLayerSnapshot & {
                 rgba: Uint8ClampedArray | number[];
               } = {
                 assetId,
-                rgba: mask.data,
+                rgba: maskRgba,
                 width: mask.width,
                 height: mask.height,
                 x: 0,

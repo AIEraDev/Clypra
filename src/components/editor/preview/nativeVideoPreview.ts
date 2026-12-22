@@ -1739,15 +1739,40 @@ function getNativeBodyEffect(
   const maskAssetId = maskAsset.assetId;
 
   const isCutout = renderer === "body_cutout" || renderer === "subject_cutout";
-  const colorValue = isCutout
-    ? "#ffffff"
-    : renderer === "body_outline"
-      ? (effect.parameters.outlineColor ?? "#ffffff")
-      : renderer === "body_particles"
-        ? (effect.parameters.particleColor ??
-          effect.parameters.glowColor ??
-          "#00ffff")
-        : (effect.parameters.glowColor ?? "#00ffff");
+  const rawStrokeStyle =
+    isCutout && effect.parameters.strokeEnabled === true
+      ? String(effect.parameters.strokeStyle ?? "none")
+      : "none";
+  const validStrokeStyle =
+    rawStrokeStyle === "straight" ||
+    rawStrokeStyle === "solid" ||
+    rawStrokeStyle === "offset" ||
+    rawStrokeStyle === "dotted"
+      ? rawStrokeStyle
+      : null;
+  const strokeSize = isCutout
+    ? Math.max(0, Math.min(100, Number(effect.parameters.strokeSize ?? 10)))
+    : 0;
+  const strokeOpacity = isCutout
+    ? Math.max(0, Math.min(1, Number(effect.parameters.strokeOpacity ?? 1)))
+    : 0;
+  const hasActiveStroke =
+    validStrokeStyle !== null && strokeSize > 0 && strokeOpacity > 0.001;
+  const resolvedRenderer: NativeBodyEffectSnapshot["renderer"] = hasActiveStroke
+    ? (`body_cutout_stroke_${validStrokeStyle}` as NativeBodyEffectSnapshot["renderer"])
+    : (renderer as NativeBodyEffectSnapshot["renderer"]);
+
+  const colorValue = hasActiveStroke
+    ? String(effect.parameters.strokeColor ?? "#ffffff")
+    : isCutout
+      ? "#ffffff"
+      : renderer === "body_outline"
+        ? (effect.parameters.outlineColor ?? "#ffffff")
+        : renderer === "body_particles"
+          ? (effect.parameters.particleColor ??
+            effect.parameters.glowColor ??
+            "#00ffff")
+          : (effect.parameters.glowColor ?? "#00ffff");
   if (typeof colorValue !== "string") return null;
   const [red, green, blue] = parseColor(colorValue);
   const strength = isCutout
@@ -1786,13 +1811,17 @@ function getNativeBodyEffect(
 
   return {
     maskAssetId,
-    renderer,
+    renderer: resolvedRenderer,
     colorR: red / 255,
     colorG: green / 255,
     colorB: blue / 255,
     strength: Math.min(1, strength),
     radius,
-    time: Math.max(0, effect.localTime),
+    // For cutout strokes, pack stroke radius in mask pixels into `time` (unused by cutout).
+    time: hasActiveStroke
+      ? Math.max(1, (strokeSize / 100) * 32)
+      : Math.max(0, effect.localTime),
+    ...(hasActiveStroke ? { strokeOpacity } : {}),
   };
 }
 

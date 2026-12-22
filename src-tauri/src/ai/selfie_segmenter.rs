@@ -110,7 +110,7 @@ fn mask_values_to_r8(values: &[f32], width: u32, height: u32) -> Result<Vec<u8>,
         .ok()
         .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
         .ok_or_else(|| "Mask dimensions overflow".to_string())?;
-    if values.len() < pixels || values.len() % pixels != 0 {
+    if values.len() < pixels || !values.len().is_multiple_of(pixels) {
         return Err(format!(
             "Segmentation output has {} values for {} pixels",
             values.len(),

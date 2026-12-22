@@ -251,6 +251,8 @@ pub struct BodyEffectSnapshot {
     pub strength: f32,
     pub radius: f32,
     pub time: f32,
+    #[serde(default)]
+    pub stroke_opacity: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1464,6 +1466,10 @@ impl FrameRequest {
                             | "body_particles"
                             | "body_cutout"
                             | "subject_cutout"
+                            | "body_cutout_stroke_straight"
+                            | "body_cutout_stroke_solid"
+                            | "body_cutout_stroke_offset"
+                            | "body_cutout_stroke_dotted"
                     )
                     || !body_effect.color_r.is_finite()
                     || !body_effect.color_g.is_finite()
@@ -1471,6 +1477,7 @@ impl FrameRequest {
                     || !body_effect.strength.is_finite()
                     || !body_effect.radius.is_finite()
                     || !body_effect.time.is_finite()
+                    || !body_effect.stroke_opacity.is_finite()
                     || body_effect.color_r < 0.0
                     || body_effect.color_r > 1.0
                     || body_effect.color_g < 0.0
@@ -1479,6 +1486,8 @@ impl FrameRequest {
                     || body_effect.color_b > 1.0
                     || body_effect.strength < 0.0
                     || body_effect.strength > 1.0
+                    || body_effect.stroke_opacity < 0.0
+                    || body_effect.stroke_opacity > 1.0
                     || body_effect.radius < 0.0
                     || body_effect.time < 0.0
                 {

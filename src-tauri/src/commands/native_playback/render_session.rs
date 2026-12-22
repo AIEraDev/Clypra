@@ -1214,6 +1214,7 @@ impl NativeRenderSession {
                                     strength: 1.0,
                                     radius: 4.0,
                                     time: 0.0,
+                                    stroke_opacity: 0.0,
                                 })
                             });
                             new_video_layers.push(layer);

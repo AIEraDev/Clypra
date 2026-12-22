@@ -655,6 +655,7 @@ mod tests {
                     strength: 1.0,
                     radius: 4.0,
                     time: 3.33,
+                    stroke_opacity: 0.0,
                 }),
             },
         ];
@@ -705,6 +706,7 @@ mod tests {
                     strength: 1.0,
                     radius: 4.0,
                     time: 3.36,
+                    stroke_opacity: 0.0,
                 }),
             },
         ];

@@ -582,10 +582,19 @@ fn body_effect_from_snapshot(snapshot: Option<&BodyEffectSnapshot>) -> BodyEffec
         "body_glow" | "body_segmentation_glow" => 2.0,
         "body_particles" => 3.0,
         "body_cutout" | "subject_cutout" => 4.0,
+        "body_cutout_stroke_straight" => 5.0,
+        "body_cutout_stroke_solid" => 6.0,
+        "body_cutout_stroke_offset" => 7.0,
+        "body_cutout_stroke_dotted" => 8.0,
         _ => 0.0,
     };
     BodyEffectUniforms {
-        color: [effect.color_r, effect.color_g, effect.color_b, 0.0],
+        color: [
+            effect.color_r,
+            effect.color_g,
+            effect.color_b,
+            effect.stroke_opacity.clamp(0.0, 1.0),
+        ],
         params: [renderer_type, effect.strength, effect.radius, effect.time],
     }
 }

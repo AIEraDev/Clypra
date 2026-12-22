@@ -864,13 +864,18 @@ export interface NativeBodyEffectSnapshot {
     | "body_segmentation_glow"
     | "body_particles"
     | "body_cutout"
-    | "subject_cutout";
+    | "subject_cutout"
+    | "body_cutout_stroke_straight"
+    | "body_cutout_stroke_solid"
+    | "body_cutout_stroke_offset"
+    | "body_cutout_stroke_dotted";
   colorR: number;
   colorG: number;
   colorB: number;
   strength: number;
   radius: number;
   time: number;
+  strokeOpacity?: number;
 }
 
 export interface NativeColorGradeSnapshot {

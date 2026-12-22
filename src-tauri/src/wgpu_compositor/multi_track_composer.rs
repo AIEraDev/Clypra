@@ -1550,33 +1550,15 @@ impl MultiTrackCompositor {
         }
 
         {
-            if draw_checkerboard {
-                let mut checkerboard_pass =
-                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("Native Preview Transparency Checkerboard Pass"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: target_view,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        depth_stencil_attachment: None,
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                    });
-                checkerboard_pass.set_pipeline(self.checkerboard_pipeline(device));
-                checkerboard_pass.draw(0..3, 0..1);
-            }
-
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("MultiTrack Composite Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if let Some(color) = clear_color {
+                        load: if draw_checkerboard {
+                            wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                        } else if let Some(color) = clear_color {
                             wgpu::LoadOp::Clear(color)
                         } else {
                             wgpu::LoadOp::Load
@@ -1588,6 +1570,11 @@ impl MultiTrackCompositor {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+
+            if draw_checkerboard {
+                render_pass.set_pipeline(self.checkerboard_pipeline(device));
+                render_pass.draw(0..3, 0..1);
+            }
 
             render_pass.set_vertex_buffer(0, self.quad_vertex_buffer.slice(..));
 

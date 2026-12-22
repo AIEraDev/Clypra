@@ -544,12 +544,81 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             }
         } else {
             // Type 4: body_cutout / subject isolation
-            // Adjustable feathering from params.z (default 4px)
+            // Type 5..8: body_cutout + real-time silhouette stroke
+            //   5.0 = Straight (crisp solid outline)
+            //   6.0 = Solid (soft outer-edge outline)
+            //   7.0 = Offset (shifted drop-outline silhouette)
+            //   8.0 = Dotted (crisp dashed/dotted contour)
             let feather = clamp(layer.body_effect.params.z * 0.05, 0.001, 0.49);
             let cutout_alpha = smoothstep(0.5 - feather, 0.5 + feather, center_mask) * layer.body_effect.params.y;
-            keyed_color.a = keyed_color.a * cutout_alpha;
-            if (keyed_color.a <= 0.0001) {
-                discard;
+            let stroke_opacity = clamp(layer.body_effect.color.w, 0.0, 1.0);
+            let stroke_px = clamp(layer.body_effect.params.w, 0.0, 48.0);
+
+            if (body_type >= 4.5 && stroke_opacity > 0.001 && stroke_px > 0.01) {
+                let mask_inv_dim = vec2<f32>(1.0) / max(body_dimensions, vec2<f32>(1.0));
+                let radius_uv = vec2<f32>(stroke_px) * mask_inv_dim;
+                let base_uv = select(
+                    sample_uv,
+                    sample_uv - vec2<f32>(radius_uv.x * 0.75, radius_uv.y * 0.45),
+                    body_type > 6.5 && body_type < 7.5
+                );
+
+                // 12-direction outer ring + 6-direction mid ring prevents hollow gaps on wide strokes.
+                var dilated = sample_body_mask(base_uv);
+                let mid_uv = radius_uv * 0.55;
+                for (var si: i32 = 0; si < 12; si = si + 1) {
+                    let ang = f32(si) * 0.5235987756; // 2*pi / 12
+                    let dir = vec2<f32>(cos(ang), sin(ang));
+                    dilated = max(dilated, sample_body_mask(base_uv + dir * radius_uv));
+                    if ((si & 1) == 0) {
+                        dilated = max(dilated, sample_body_mask(base_uv + dir * mid_uv));
+                    }
+                }
+
+                var stroke_cov = 0.0;
+                if (body_type < 5.5) {
+                    // 5.0 Straight Stroke: crisp hard-edge outline
+                    stroke_cov = smoothstep(0.35, 0.55, dilated);
+                } else if (body_type < 6.5) {
+                    // 6.0 Solid / Soft Stroke: smooth feathered outer outline
+                    stroke_cov = smoothstep(0.15, 0.75, dilated);
+                } else if (body_type < 7.5) {
+                    // 7.0 Offset Stroke: crisp offset silhouette behind subject
+                    stroke_cov = smoothstep(0.35, 0.55, dilated);
+                } else {
+                    // 8.0 Dotted Stroke: floating dashed contour with a clean air gap
+                    // between the subject silhouette and the dashed outer ring.
+                    var inner_dilated = center_mask;
+                    let inner_gap_uv = radius_uv * 0.42;
+                    for (var gi: i32 = 0; gi < 8; gi = gi + 1) {
+                        let gang = f32(gi) * 0.7853981634; // 2*pi / 8
+                        let gdir = vec2<f32>(cos(gang), sin(gang));
+                        inner_dilated = max(inner_dilated, sample_body_mask(base_uv + gdir * inner_gap_uv));
+                    }
+                    let outer_ring = smoothstep(0.35, 0.55, dilated);
+                    let inner_cut = smoothstep(0.35, 0.55, inner_dilated);
+                    let ring_cov = clamp(outer_ring - inner_cut, 0.0, 1.0);
+                    let px_coord = sample_uv * body_dimensions;
+                    let dash_period = max(stroke_px * 1.8, 12.0);
+                    let dash_wave = sin((px_coord.x + px_coord.y) * (6.2831853 / dash_period))
+                        * sin((px_coord.x - px_coord.y) * (6.2831853 / dash_period));
+                    let dot_mask = smoothstep(-0.08, 0.08, dash_wave);
+                    stroke_cov = ring_cov * dot_mask;
+                }
+
+                // Composite subject cleanly OVER the stroke so the outline sits outside the silhouette.
+                let stroke_alpha = stroke_cov * (1.0 - cutout_alpha) * stroke_opacity;
+                let out_alpha = clamp(cutout_alpha + stroke_alpha, 0.0, 1.0);
+                if (out_alpha <= 0.0001) {
+                    discard;
+                }
+                rgb = (rgb * cutout_alpha + layer.body_effect.color.xyz * stroke_alpha) / max(out_alpha, 0.0001);
+                keyed_color.a = keyed_color.a * out_alpha;
+            } else {
+                keyed_color.a = keyed_color.a * cutout_alpha;
+                if (keyed_color.a <= 0.0001) {
+                    discard;
+                }
             }
         }
     }

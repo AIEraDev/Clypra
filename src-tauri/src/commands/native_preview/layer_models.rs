@@ -407,6 +407,10 @@ pub fn validate_video_project_request(
                         | "body_particles"
                         | "body_cutout"
                         | "subject_cutout"
+                        | "body_cutout_stroke_straight"
+                        | "body_cutout_stroke_solid"
+                        | "body_cutout_stroke_offset"
+                        | "body_cutout_stroke_dotted"
                 )
                 || !effect.color_r.is_finite()
                 || !effect.color_g.is_finite()

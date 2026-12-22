@@ -27,6 +27,7 @@ import {
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
+import { useClymatteStore } from "@/features/body-effects/bake/clymatteStore";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
 import { SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
@@ -139,6 +140,7 @@ const ClipInner: React.FC<ClipProps> = ({
   dragState,
 }) => {
   const { t } = useI18n();
+  const clymatteBake = useClymatteStore((s) => s.bakingClips[clip.id]);
   const selectClip = useUIStore((s) => s.selectClip);
   const toggleClipSelection = useUIStore((s) => s.toggleClipSelection);
   const isKeyframeExpanded = useUIStore(
@@ -1381,6 +1383,16 @@ const ClipInner: React.FC<ClipProps> = ({
               data-testid="clip-header-bar"
               className="pointer-events-none flex h-4 shrink-0 items-center gap-1 p-0.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
             >
+              {clymatteBake && (
+                <span
+                  data-testid="clip-auto-cutout-progress"
+                  className="shrink-0 flex items-center gap-1 rounded-xs bg-cyan-600/85 px-1 py-px text-[7px] font-semibold text-white tabular-nums"
+                >
+                  {t("properties.removeBg.applyingClipBadge", {
+                    percent: (clymatteBake.progress * 100).toFixed(1),
+                  })}
+                </span>
+              )}
               {hasCustomSpeed && (
                 <span
                   data-testid="clip-speed-badge"
