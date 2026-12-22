@@ -15,6 +15,7 @@ import { TextMixedStyleSection } from "../sections/TextMixedStyleSection";
 import { TextWordTimingSection } from "../sections/TextWordTimingSection";
 import { TextStylePackSection } from "../sections/TextStylePackSection";
 import { TextPlacementSection } from "../sections/TextPlacementSection";
+import { TextFinishingSection } from "../sections/TextFinishingSection";
 
 interface TextCinematicTabProps {
   textClip: TextClip;
@@ -69,6 +70,14 @@ export const TextCinematicTab: React.FC<TextCinematicTabProps> = ({
         textClip={textClip}
         handleUpdate={handleUpdate}
         handleUpdateMultiple={handleUpdateMultiple}
+      />
+
+      <div className="border-t border-border-default my-2" />
+
+      {/* Release 8k: Text Finishing */}
+      <TextFinishingSection
+        textClip={textClip}
+        handleUpdate={handleUpdate}
       />
     </div>
   );

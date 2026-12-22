@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod anthropic_keychain;
 pub mod audio_extraction;
 pub mod auto_reframe;
 pub mod binary_resolver;
@@ -39,6 +40,7 @@ pub mod voiceover;
 pub mod whisper;
 
 pub use ai::*;
+pub use anthropic_keychain::*;
 pub use audio_extraction::*;
 pub use auto_reframe::*;
 pub use binary_resolver::{create_async_command, create_std_command, resolve_binary_path};

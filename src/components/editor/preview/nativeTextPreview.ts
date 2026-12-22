@@ -903,6 +903,9 @@ function buildNativeTextKeyObject(
   const timeDependent = Boolean(
     templateAnimated ||
     layer.wordTiming?.enabled ||
+    Boolean(layer.textFinishing?.revealWipe) ||
+    Boolean(layer.textFinishing?.animatedTracking) ||
+    Boolean(layer.textFinishing?.underlineDrawOn?.enabled) ||
     (animation && animation.type && animation.type !== "none") ||
     Boolean((layer.styleDefinition as any)?.scene?.timeline?.duration),
   );
@@ -912,6 +915,7 @@ function buildNativeTextKeyObject(
     text: resolvePreviewText(layer.text),
     textRuns: layer.textRuns,
     wordTiming: layer.wordTiming,
+    textFinishing: layer.textFinishing,
     textRole: layer.textRole,
     maxWidth: layer.maxWidth,
     time: timeDependent ? layer.time : undefined,

@@ -44,19 +44,21 @@ describe("Release 8l: Film Look preset", () => {
     const userEffect = {
       id: "user-fx-1",
       effectId: "blur",
+      type: "effect" as const,
       name: "Custom Blur",
       renderer: "blur",
-      enabled: true,
+      startTime: 0,
+      duration: 5,
       intensity: 0.5,
       params: {},
     };
 
-    const applied = toggleFilmLookOnClip({ videoEffects: [userEffect] });
+    const applied = toggleFilmLookOnClip({ effects: [userEffect], duration: 5 });
     expect(applied).toHaveLength(5);
-    expect(hasFilmLookApplied({ videoEffects: applied })).toBe(true);
+    expect(hasFilmLookApplied({ effects: applied })).toBe(true);
 
-    const removed = toggleFilmLookOnClip({ videoEffects: applied });
+    const removed = toggleFilmLookOnClip({ effects: applied, duration: 5 });
     expect(removed).toEqual([userEffect]);
-    expect(hasFilmLookApplied({ videoEffects: removed })).toBe(false);
+    expect(hasFilmLookApplied({ effects: removed })).toBe(false);
   });
 });

@@ -653,6 +653,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_anthropic_api_key,
+            get_anthropic_api_key,
+            delete_anthropic_api_key,
             init_thumbnail_cache,
             get_thumbnail_cache_stats,
             get_render_cache_stats,

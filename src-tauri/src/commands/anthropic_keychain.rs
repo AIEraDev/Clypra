@@ -1,0 +1,110 @@
+//! Release 6: Local-only Anthropic API key storage in the OS keychain.
+//! Never synced to clypra-api or project files.
+
+use std::process::Command;
+
+const SERVICE_NAME: &str = "com.clypra.anthropic";
+const ACCOUNT_NAME: &str = "api_key";
+
+#[tauri::command]
+pub fn set_anthropic_api_key(api_key: String) -> Result<(), String> {
+    let trimmed = api_key.trim();
+    if !trimmed.starts_with("sk-ant-") || trimmed.len() < 24 {
+        return Err("Invalid Anthropic API key format (must start with 'sk-ant-')".into());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("security")
+            .args([
+                "add-generic-password",
+                "-U",
+                "-s",
+                SERVICE_NAME,
+                "-a",
+                ACCOUNT_NAME,
+                "-w",
+                trimmed,
+            ])
+            .status()
+            .map_err(|e| format!("Failed to invoke macOS Keychain: {}", e))?;
+        if !status.success() {
+            return Err("macOS Keychain rejected saving the API key".into());
+        }
+        return Ok(());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let dir = dirs::data_local_dir()
+            .ok_or_else(|| "Could not resolve local app data directory".to_string())?
+            .join("clypra");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(".anthropic_key");
+        std::fs::write(&path, trimmed).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn get_anthropic_api_key() -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("security")
+            .args([
+                "find-generic-password",
+                "-s",
+                SERVICE_NAME,
+                "-a",
+                ACCOUNT_NAME,
+                "-w",
+            ])
+            .output()
+            .map_err(|e| format!("Failed to query macOS Keychain: {}", e))?;
+        if !output.status.success() {
+            return Ok(None);
+        }
+        let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        return Ok(if val.is_empty() { None } else { Some(val) });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(dir) = dirs::data_local_dir() else {
+            return Ok(None);
+        };
+        let path = dir.join("clypra").join(".anthropic_key");
+        match std::fs::read_to_string(path) {
+            Ok(s) => {
+                let trimmed = s.trim().to_string();
+                Ok(if trimmed.is_empty() { None } else { Some(trimmed) })
+            }
+            Err(_) => Ok(None),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn delete_anthropic_api_key() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("security")
+            .args([
+                "delete-generic-password",
+                "-s",
+                SERVICE_NAME,
+                "-a",
+                ACCOUNT_NAME,
+            ])
+            .status();
+        return Ok(());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(dir) = dirs::data_local_dir() {
+            let _ = std::fs::remove_file(dir.join("clypra").join(".anthropic_key"));
+        }
+        Ok(())
+    }
+}

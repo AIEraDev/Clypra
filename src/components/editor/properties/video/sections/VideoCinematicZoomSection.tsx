@@ -84,10 +84,10 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
     }
   }, [selectedVideoClips, selectedClip, zoomPercent, activeFocus, updateClip]);
 
-  const filmLookActive = hasFilmLookApplied(selectedClip as any);
+  const filmLookActive = hasFilmLookApplied(selectedClip);
   const handleToggleFilmLook = useCallback(() => {
-    const nextEffects = toggleFilmLookOnClip(selectedClip as any);
-    handleUpdate("videoEffects", nextEffects);
+    const nextEffects = toggleFilmLookOnClip(selectedClip);
+    handleUpdate("effects", nextEffects);
   }, [selectedClip, handleUpdate]);
 
   return (

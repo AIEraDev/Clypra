@@ -18,10 +18,11 @@ import { TemplateGrid } from "@/features/text-templates/components/TemplateGrid"
 import { useFavoritesStore } from "@/store/favoritesStore";
 import { useTranslation } from "@/i18n";
 import { SubTabPills } from "@/components/editor/sidebar/SubTabPills";
+import { AiCreationPanel } from "@/features/ai-creation/AiCreationPanel";
 
 export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<"effects" | "templates" | "yours">(
+  const [activeTab, setActiveTab] = useState<"effects" | "templates" | "ai" | "yours">(
     "effects",
   );
   const [effectsSearch, setEffectsSearch] = useState<string>("");
@@ -315,6 +316,7 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
           items={[
             { value: "effects", label: t("effects.textEffects") },
             { value: "templates", label: t("effects.templates") },
+            { value: "ai", label: "AI Create" },
             {
               value: "yours",
               label: t("properties.animation.favorites"),
@@ -379,6 +381,9 @@ export const TextTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               onAddToTimeline={onAddToTimeline}
             />
           )}
+
+          {/* AI Creation with Claude (Release 6) */}
+          {activeTab === "ai" && <AiCreationPanel />}
 
           {/* Templates Display Grid — per-category fetch via TemplateGrid */}
           {activeTab === "templates" && (
