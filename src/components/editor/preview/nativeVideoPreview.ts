@@ -2631,7 +2631,7 @@ export function getNativePreviewReadinessBlockers(
   blockers: readonly string[],
 ): string[] {
   return blockers.filter((blocker) =>
-    /has not produced its native raster asset yet|is waiting for its (?:alpha-preserving )?native raster frame/i.test(
+    /has not produced its native raster asset yet|is waiting for its (?:alpha-preserving )?native raster frame|is missing its native segmentation mask/i.test(
       blocker,
     ),
   );
