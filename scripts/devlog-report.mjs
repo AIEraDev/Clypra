@@ -116,12 +116,21 @@ export function analyzeDevlogRecords(records) {
     });
   }
 
-  // 3. Preview invalidation storm (>25 invalidations in any 1s window)
+  // 3. Preview invalidation storm (>25 non-seek invalidations in any 1s window;
+  // active 30-60Hz playhead scrubbing legitimately emits reason="seek" events)
   const invalidations = body.filter((r) => r.msg === "preview.invalidation");
+  const nonSeekInvalidations = invalidations.filter(
+    (r) => r.fields?.reason !== "seek",
+  );
   let maxInvalidationsPerSec = 0;
   let left = 0;
-  for (let right = 0; right < invalidations.length; right += 1) {
-    while ((invalidations[right].t ?? 0) - (invalidations[left].t ?? 0) > 1_000_000_000) {
+  for (let right = 0; right < nonSeekInvalidations.length; right += 1) {
+    while (
+      (nonSeekInvalidations[right].t ?? 0) -
+        (nonSeekInvalidations[left].t ?? 0) >
+      1_000_000_000
+    ) {
+>>>>>>> codex/seek-repaint-authority
       left += 1;
     }
     const windowCount = right - left + 1;
@@ -134,7 +143,7 @@ export function analyzeDevlogRecords(records) {
       code: "INVALIDATION_STORM",
       severity: "P1",
       count: maxInvalidationsPerSec,
-      detail: `Peak ${maxInvalidationsPerSec} preview.invalidation events/sec (total ${invalidations.length}).`,
+      detail: `Peak ${maxInvalidationsPerSec} non-seek preview.invalidation events/sec (total ${nonSeekInvalidations.length} non-seek / ${invalidations.length} all).`,
     });
   }
 
