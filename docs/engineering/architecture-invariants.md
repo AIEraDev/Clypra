@@ -32,7 +32,7 @@ The governing principle of the Clypra harness is:
   - `NativeProgramPreview.tsx` render loop uses closure variables. Mutations must be guarded with epoch counters, and `renderInFlight = false` must be reset across **all exit paths** (early returns, errors, cleanup).
   - Zero blocking GPU waits (`device.poll(Maintain::Wait)`) in per-frame rendering loops.
   - Zero `console.log` calls or non-essential Tauri IPC calls in `requestAnimationFrame` loops.
-  - `ProgramPreview.renderLoop.test.ts` is append-only (current baseline: **156 tests**).
+  - `ProgramPreview.renderLoop.test.ts` is append-only; use the live suite result as the current count.
 
 ### Domain 3: Media Processing & FFmpeg Lifecycle
 - **Contract**:

@@ -75,7 +75,7 @@ Statuses:
 |---|---|---|---|---|---|
 | **Project creation and save** | **Fully supported** | **Fully supported** | **Fully supported** | `platformDeviceAndPaths.test.ts`, atomic swap tests | JSON project schemas (`.clypra`, atomic writes via temporary swap files). Case-sensitive filesystem considerations on Linux vs case-preserving on macOS (APFS) / Windows (NTFS). |
 | **Media import and relinking** | **Fully supported** | **Fully supported** | **Fully supported** | `mediaTimelineRegression.test.ts`, native file access tests | Inverse conversion (`toNativePath`) handles `asset://localhost/` on macOS/Linux vs Windows drive letter mapping (`/C:/...` $\rightarrow$ `C:/...`). UNC paths supported on Windows. |
-| **Video preview (Web & Native)**| **Supported with limitations** | **Fully supported** | **Supported with limitations** | `ProgramPreview.renderLoop.test.ts` (155 tests), `multi_track_compositor_tests.rs` (16 tests) | macOS uses Metal (`CAMetalLayer`) and may retain native paused editing. Windows uses DirectX 12 for playback but routes paused editor interaction and overlays through the WebView canvas because WebView2 cannot reliably hit-test through the native child surface. Linux uses Vulkan; in headless CI or VM environments without dedicated hardware, Mesa Lavapipe software rasterizer acts as fallback. |
+| **Video preview (Web & Native)**| **Supported with limitations** | **Fully supported** | **Supported with limitations** | `ProgramPreview.renderLoop.test.ts` (append-only suite; count is maintained by the test source), `multi_track_compositor_tests.rs` (16 tests) | macOS uses Metal (`CAMetalLayer`) and may retain native paused editing. Windows uses DirectX 12 for playback but routes paused editor interaction and overlays through the WebView canvas because WebView2 cannot reliably hit-test through the native child surface. Linux uses Vulkan; in headless CI or VM environments without dedicated hardware, Mesa Lavapipe software rasterizer acts as fallback. |
 | **Audio preview & sync** | **Fully supported** | **Fully supported** | **Fully supported** | `nativeAudioTimeline.test.ts`, `audioClipsExportRangeFades.test.ts`, `audio_callback_realtime_safety.rs` | macOS CoreAudio (low default buffer latency ~5.8ms). Windows WASAPI (exclusive/shared mode). Linux ALSA/PulseAudio (configured with fallback buffer padding to prevent underruns). |
 | **Timeline and compositing** | **Fully supported** | **Fully supported** | **Fully supported** | `src/core/evaluation/` suites, `multi_track_compositor_tests.rs` | Pure, deterministic timeline mathematics with zero OS branching. EvaluatedScene emitted consistently across all targets. |
 | **FFmpeg rendering & export** | **Fully supported** | **Fully supported** | **Supported with limitations** | `run_wgpu_smoke_test`, `videoExport.ts` unit tests | Hardware export encoders: VideoToolbox on macOS, NVENC/AMF/QSV/D3D11VA on Windows, VAAPI on Linux. Software CPU fallback available across all platforms. |
@@ -198,7 +198,7 @@ Clypra enforces a strict **Three-Gate CI Architecture** to ensure fast developer
 │ Gate A — Pull Request Fast Validation (Every PR & Push)                │
 │ - Strict type safety (`tsc --noEmit`: 0 errors)                        │
 │ - Documentation integrity (`npm run docs:check`: 0 broken links)       │
-│ - Append-only preview render loop regression suite (155 tests)         │
+│ - Append-only preview render loop regression suite (append-only suite; count is maintained by the test source)         │
 │ - Domain unit & integration suites (Clip, Track, Media, Audio)         │
 │ - Linux Cargo tests & Windows compilation check (`cargo check`)        │
 │ - Packaged application bundle smoke check (`npm run smoke:bundle`)     │
@@ -228,7 +228,7 @@ Clypra enforces a strict **Three-Gate CI Architecture** to ensure fast developer
 | Verification Tier | Frequency | Executed On | Validation Target |
 |---|---|---|---|
 | **TypeScript & Lint** | Gate A (Every PR/Push) | `ubuntu-latest` | Strict zero-error type safety (`tsc --noEmit`), doc link integrity (`docs:check`) |
-| **Render Loop Suite** | Gate A (Every PR/Push) | `ubuntu-latest` | Append-only preview render loop regression suite (155 tests) |
+| **Render Loop Suite** | Gate A (Every PR/Push) | `ubuntu-latest` | Append-only preview render loop regression suite (append-only suite; count is maintained by the test source) |
 | **Domain Unit Tests** | Gate A (Every PR/Push) | `ubuntu-latest` | Vitest suites (`Clip`, `Track`, `nativeAudioTimeline`, `mediaTimelineRegression`) |
 | **Rust Backend Tests** | Gate A (Every PR/Push) | `ubuntu-latest` | `cargo test` and `cargo clippy -D warnings` on Linux |
 | **Headless GPU Tests** | Gate A / Gate B | `ubuntu-latest` | `cargo test --test multi_track_compositor_tests -- --ignored` using Mesa Lavapipe Vulkan |

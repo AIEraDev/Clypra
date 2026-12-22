@@ -8,22 +8,24 @@ description: >-
 
 ## Route by catalog type
 
-| Request | Reference |
+| Request | Trigger words | Reference |
 |---|---|
-| Text effect | [Text effects](references/text-effects.md) |
-| Text template | [Text templates](references/text-templates.md) |
-| Caption style | [Captions](references/captions.md) |
-| Text animation | [Text animations](references/text-animations.md) |
-| Media animation | [Media animations](references/media-animations.md) |
-| Sticker | [Stickers](references/stickers.md) |
-| Grading filter | [Filters](references/filters.md) |
-| Transition | [Transitions](references/transitions.md) |
-| Video effect | [Video effects](references/video-effects.md) |
-| Animation validation or publication | [Animation workflow](references/animation-workflow.md) |
+| Text effect | effect, glow, outline | [Text effects](references/text-effects.md) |
+| Text template | template, lower third, editable | [Text templates](references/text-templates.md) |
+| Caption style | caption, karaoke, word highlight | [Captions](references/captions.md) |
+| Text animation | text animation, glyph, stagger | [Text animations](references/text-animations.md) |
+| Media animation | media animation, combo, motion | [Media animations](references/media-animations.md) |
+| Sticker | sticker, Lottie, overlay | [Stickers](references/stickers.md) |
+| Grading filter | filter, grading, color | [Filters](references/filters.md) |
+| Transition | transition, cut, wipe | [Transitions](references/transitions.md) |
+| Video effect | video effect, renderer | [Video effects](references/video-effects.md) |
+| Animation validation or publication | validate animation, publish preset | [Animation workflow](references/animation-workflow.md) |
 
 ## Shared lifecycle
 
 For generator CLI, compatibility, validation, previews, gallery reuse, and Studio handoff, read [shared lifecycle](references/shared-lifecycle.md). For original design guidance, read [unique design protocol](references/unique-design-protocol.md). Type-specific constraints remain in the selected reference.
+
+Read [animation API contract](references/animation-api-contract.md) for preset compatibility and schema validation.
 
 ## Safety boundary
 

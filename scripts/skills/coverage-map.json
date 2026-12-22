@@ -2429,7 +2429,8 @@
           "kind": "rule",
           "text": "4. **Treat every remembered fact as a hypothesis.** Notes, earlier chats and `references/clypra-map.md` are snapshots. Re-verify against the checkout before repeating them. Example of why: an earlier note said `EMBEDDED_PREVIEW_ONLY` was hardcoded `true`; the repo's own docs show it was later flipped to default `false`.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "4. **Treat every remembered fact as a hypothesis.** Notes, earlier chats and `clypra-map.md` are snapshots. Re-verify against the checkout before repeating them. Example of why: an earlier note said `EMBEDDED_PREVIEW_ONLY` was hardcoded `true`; the repo's own docs show it was later flipped to default `false`."
         },
         {
           "id": "clypra-archaeology:25:rule",
@@ -2533,7 +2534,8 @@
           "kind": "rule",
           "text": "1. Read `references/clypra-map.md` to find the subsystem's starting files, intent docs and known invariants.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "1. Read `clypra-map.md` to find the subsystem's starting files, intent docs and known invariants."
         },
         {
           "id": "clypra-archaeology:43:rule",
@@ -2685,7 +2687,8 @@
           "kind": "rule",
           "text": "Use the template in `references/decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3\u20138 real decisions; do not pad with trivia.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "Use the template in `decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3\u20138 real decisions; do not pad with trivia."
         },
         {
           "id": "clypra-archaeology:77:heading",
@@ -2821,7 +2824,8 @@
           "kind": "rule",
           "text": "- `references/clypra-map.md` \u2014 repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- `clypra-map.md` \u2014 repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use)."
         },
         {
           "id": "clypra-archaeology:115:rule",
@@ -2829,7 +2833,8 @@
           "kind": "rule",
           "text": "- `references/git-archaeology.md` \u2014 command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- `git-archaeology.md` \u2014 command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent."
         },
         {
           "id": "clypra-archaeology:116:rule",
@@ -2837,7 +2842,8 @@
           "kind": "rule",
           "text": "- `references/decision-record-template.md` \u2014 decision record format plus a worked example.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- `decision-record-template.md` \u2014 decision record format plus a worked example."
         },
         {
           "id": "clypra-archaeology:117:rule",
@@ -2845,7 +2851,8 @@
           "kind": "rule",
           "text": "- `scripts/history_dossier.sh` \u2014 history report for a file, directory or symbol.",
           "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- `history_dossier.sh` \u2014 history report for a file, directory or symbol."
         }
       ]
     },
@@ -7335,22 +7342,23 @@
       "lineCount": 619,
       "description": " Master engineering guide for Clypra \u2014 a Tauri/React/Rust desktop video editor. Activate when: making architectural decisions, implementing new subsystems, debugging performance/playback issues, reading perf session logs, adding bug fixes to any part of the system, designing features, or onboarding to the project. Required reading for: KIRO, Codex, Cursor, Copilot, and all agents joining for the first time.",
       "targetSkill": "clypra-dev",
-      "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+      "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
       "items": [
         {
           "id": "clypra-dev:8:rule",
           "line": 8,
           "kind": "rule",
           "text": "Required reading for: KIRO, Codex, Cursor, Copilot, and all agents joining for the first time.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
-          "disposition": "preserve"
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
+          "disposition": "delete",
+          "reason": "Obsolete: repository AGENTS.md is always-on; the entry skill is not required reading for every provider or task."
         },
         {
           "id": "clypra-dev:11:heading",
           "line": 11,
           "kind": "heading",
           "text": "# Clypra Engineering Skill \u2014 Full System Reference",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7358,7 +7366,7 @@
           "line": 18,
           "kind": "heading",
           "text": "## 1. What Clypra Is",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7366,7 +7374,7 @@
           "line": 21,
           "kind": "rule",
           "text": "- Non-linear editing (NLE) with a track-based timeline",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7374,7 +7382,7 @@
           "line": 22,
           "kind": "rule",
           "text": "- Multi-track video, audio, text, sticker, caption, and effects support",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7382,7 +7390,7 @@
           "line": 23,
           "kind": "rule",
           "text": "- Native GPU rendering via wgpu/Metal/DX12",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7390,7 +7398,7 @@
           "line": 24,
           "kind": "rule",
           "text": "- AI-assisted features: auto-captions (Whisper), auto-reframe, background matting (ClyMatte)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7398,7 +7406,7 @@
           "line": 25,
           "kind": "rule",
           "text": "- Export via FFmpeg (MP4, MOV, WebM, GIF) with cloud export option",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7406,7 +7414,7 @@
           "line": 26,
           "kind": "rule",
           "text": "- Device transfer (AirDrop-style local transfer)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7414,7 +7422,7 @@
           "line": 30,
           "kind": "heading",
           "text": "## 2. Technology Stack",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7422,7 +7430,7 @@
           "line": 48,
           "kind": "heading",
           "text": "## 3. Repository Layout",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7430,7 +7438,7 @@
           "line": 131,
           "kind": "heading",
           "text": "## 4. Core Data Model",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7438,7 +7446,7 @@
           "line": 133,
           "kind": "heading",
           "text": "### Project",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7446,7 +7454,7 @@
           "line": 146,
           "kind": "heading",
           "text": "### Track",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7454,7 +7462,7 @@
           "line": 155,
           "kind": "heading",
           "text": "### Clip (base)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7462,7 +7470,7 @@
           "line": 170,
           "kind": "heading",
           "text": "### MediaAsset",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7470,7 +7478,7 @@
           "line": 182,
           "kind": "rule",
           "text": "**Critical**: `asset.path` may be empty (`\"\"`) when a project is first loaded \u2014 the asset hasn't been probed/hydrated yet. Always guard for this before passing paths to Rust IPC.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7478,7 +7486,7 @@
           "line": 186,
           "kind": "heading",
           "text": "## 5. State Management \u2014 Zustand Stores",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7486,7 +7494,7 @@
           "line": 208,
           "kind": "rule",
           "text": "- Never put runtime/ephemeral state in a persisted store",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7494,7 +7502,7 @@
           "line": 209,
           "kind": "rule",
           "text": "- Timeline mutations go through `timelineStore` actions \u2014 never mutate clip arrays directly",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7502,7 +7510,7 @@
           "line": 210,
           "kind": "rule",
           "text": "- `historyStore` wraps mutations in commands (see `src/core/commands/`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7510,7 +7518,7 @@
           "line": 211,
           "kind": "rule",
           "text": "- `projectStore` owns serialization \u2014 do not call Tauri file APIs from other stores",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7518,7 +7526,7 @@
           "line": 215,
           "kind": "heading",
           "text": "## 6. Rendering Architecture",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7526,7 +7534,7 @@
           "line": 217,
           "kind": "heading",
           "text": "### The canonical rendering pipeline",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7534,7 +7542,7 @@
           "line": 235,
           "kind": "rule",
           "text": "**Rule**: All rendering paths consume `EvaluatedScene`. Never build ad-hoc renderers that re-read `timelineStore` directly \u2014 always go through `evaluateTimelineSceneCached()`.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7542,7 +7550,7 @@
           "line": 237,
           "kind": "heading",
           "text": "### Preview path selection",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7550,7 +7558,7 @@
           "line": 251,
           "kind": "heading",
           "text": "### WebGL render engine (web-canvas path)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7558,7 +7566,7 @@
           "line": 257,
           "kind": "heading",
           "text": "## 7. Timeline System",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7566,7 +7574,7 @@
           "line": 259,
           "kind": "heading",
           "text": "### Placement engine (`src/lib/timeline/placementEngine.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7574,7 +7582,7 @@
           "line": 262,
           "kind": "heading",
           "text": "### Gap engine (`src/lib/timeline/gapEngine.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7582,7 +7590,7 @@
           "line": 264,
           "kind": "rule",
           "text": "- `detectGaps()` \u2014 scan track for implicit gaps",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7590,7 +7598,7 @@
           "line": 265,
           "kind": "rule",
           "text": "- `insertGapWithRipple()` \u2014 push clips forward",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7598,7 +7606,7 @@
           "line": 266,
           "kind": "rule",
           "text": "- `removeGapWithRipple()` \u2014 pull clips back",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7606,7 +7614,7 @@
           "line": 267,
           "kind": "rule",
           "text": "- `packTrack()` \u2014 collapse all gaps",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7614,7 +7622,7 @@
           "line": 269,
           "kind": "heading",
           "text": "### History / undo-redo (`src/core/history/`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7622,7 +7630,7 @@
           "line": 272,
           "kind": "heading",
           "text": "### Keyframe system (`src/types/keyframes.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7630,7 +7638,7 @@
           "line": 277,
           "kind": "heading",
           "text": "## 8. Audio Architecture",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7638,7 +7646,7 @@
           "line": 279,
           "kind": "heading",
           "text": "### Dual audio mode",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7646,7 +7654,7 @@
           "line": 286,
           "kind": "heading",
           "text": "### Web Audio path (`src/core/audio/AudioEngine.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7654,7 +7662,7 @@
           "line": 287,
           "kind": "rule",
           "text": "- Uses the Web Audio API `AudioContext` for decoding and mixing",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7662,7 +7670,7 @@
           "line": 288,
           "kind": "rule",
           "text": "- `AudioFXNodeChain` \u2014 per-clip gain + pan + fade",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7670,7 +7678,7 @@
           "line": 289,
           "kind": "rule",
           "text": "- `AudioBufferPool` \u2014 decoded buffer reuse",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7678,7 +7686,7 @@
           "line": 290,
           "kind": "rule",
           "text": "- Clock: `AudioContext.currentTime` (high-resolution, drift-free)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7686,7 +7694,7 @@
           "line": 292,
           "kind": "heading",
           "text": "### Native CPAL path (`src/core/audio/nativeAudioPreviewController.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7694,7 +7702,7 @@
           "line": 293,
           "kind": "rule",
           "text": "- Drives CPAL (Rust) via IPC: `replaceNativeAudioClips`, `seekNativeAudio`, `nativePlayFromAudio`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7702,7 +7710,7 @@
           "line": 294,
           "kind": "rule",
           "text": "- `syncNativeAudioTimeline()` \u2014 builds clip layout from timeline, installs into Rust graph",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7710,7 +7718,7 @@
           "line": 295,
           "kind": "rule",
           "text": "- `getActiveAudioClips()` \u2014 filters clips to those with resolvable paths (guards empty `\"\"` paths)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7718,7 +7726,7 @@
           "line": 296,
           "kind": "rule",
           "text": "- Clock: CPAL hardware clock \u2192 `setNativeClockPosition()` \u2192 `PlaybackClock.hasNativeClockPosition`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7726,7 +7734,7 @@
           "line": 297,
           "kind": "rule",
           "text": "- **Gate**: `nativeAudioClockReady = !isTauriRuntime() || clock.hasNativeClockPosition`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7734,7 +7742,7 @@
           "line": 299,
           "kind": "heading",
           "text": "### PlaybackClock (`src/core/playback/PlaybackClock.ts`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7742,7 +7750,7 @@
           "line": 301,
           "kind": "rule",
           "text": "- `state`: `\"idle\" | \"playing\" | \"paused\"`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7750,7 +7758,7 @@
           "line": 302,
           "kind": "rule",
           "text": "- `time`: current playback position in seconds",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7758,7 +7766,7 @@
           "line": 303,
           "kind": "rule",
           "text": "- `hasNativeClockPosition`: true when CPAL position received OR `markNativeAudioUnavailable()` called",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7766,7 +7774,7 @@
           "line": 304,
           "kind": "rule",
           "text": "- `markNativeAudioUnavailable()` / `clearNativeAudioUnavailable()` \u2014 for projects with no audio clips",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7774,7 +7782,7 @@
           "line": 305,
           "kind": "rule",
           "text": "- `nativeAudioWasUnavailable` getter \u2014 read-before-clear for transition detection",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7782,7 +7790,7 @@
           "line": 306,
           "kind": "rule",
           "text": "- After any change to this file: **restart the dev server** (it's a module-level singleton, HMR won't update it)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7790,7 +7798,7 @@
           "line": 310,
           "kind": "heading",
           "text": "## 9. Export Pipeline",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7798,7 +7806,7 @@
           "line": 312,
           "kind": "heading",
           "text": "### Flow",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7806,7 +7814,7 @@
           "line": 321,
           "kind": "heading",
           "text": "### Key files",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7814,7 +7822,7 @@
           "line": 335,
           "kind": "heading",
           "text": "### Rules for export",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7822,7 +7830,7 @@
           "line": 336,
           "kind": "rule",
           "text": "- Always call `exportPreflight()` before starting \u2014 it checks for missing text effects, unsupported codecs, disk space",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7830,7 +7838,7 @@
           "line": 337,
           "kind": "rule",
           "text": "- Frame batching is critical for throughput on high-fps exports \u2014 use `frameBatching.ts`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7838,7 +7846,7 @@
           "line": 338,
           "kind": "rule",
           "text": "- Export must drain the `historyStore` undo stack before starting (prevents mid-export state mutation)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7846,7 +7854,7 @@
           "line": 339,
           "kind": "rule",
           "text": "- Progress is reported via `ExportProgress` callbacks \u2014 never block the UI thread",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7854,7 +7862,7 @@
           "line": 343,
           "kind": "heading",
           "text": "## 10. Thumbnail & Filmstrip System",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7862,7 +7870,7 @@
           "line": 345,
           "kind": "heading",
           "text": "### Thumbnail engine (Rust)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7870,7 +7878,7 @@
           "line": 347,
           "kind": "rule",
           "text": "- `stream_actor.rs` \u2014 async decode actor per video stream",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7878,7 +7886,7 @@
           "line": 348,
           "kind": "rule",
           "text": "- `pyramid.rs` \u2014 multi-resolution tile pyramid (low \u2192 high res tiers)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7886,7 +7894,7 @@
           "line": 349,
           "kind": "rule",
           "text": "- `mmap_cache.rs` \u2014 memory-mapped disk cache for decoded tiles",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7894,7 +7902,7 @@
           "line": 350,
           "kind": "rule",
           "text": "- `atlas.rs` \u2014 GPU texture atlas for efficient tile upload",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7902,7 +7910,7 @@
           "line": 351,
           "kind": "rule",
           "text": "- `queue.rs` \u2014 priority queue for decode requests",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7910,7 +7918,7 @@
           "line": 353,
           "kind": "heading",
           "text": "### Filmstrip (JS)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7918,7 +7926,7 @@
           "line": 355,
           "kind": "rule",
           "text": "- `filmstripTiers.ts` \u2014 quality tiers based on timeline zoom level",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7926,7 +7934,7 @@
           "line": 356,
           "kind": "rule",
           "text": "- `filmstripLayout.ts` \u2014 visible tile geometry calculation",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7934,7 +7942,7 @@
           "line": 357,
           "kind": "rule",
           "text": "- `FilmstripTileCache.ts` \u2014 JS-side tile cache (prevents re-requesting cached tiles)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7942,7 +7950,7 @@
           "line": 358,
           "kind": "rule",
           "text": "- `useFilmstrip.ts` \u2014 React hook for timeline clip filmstrip",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7950,7 +7958,7 @@
           "line": 360,
           "kind": "rule",
           "text": "**Rule**: Filmstrip requests are rate-limited and prioritised by viewport visibility. Never request tiles for off-screen clips at high resolution.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7958,7 +7966,7 @@
           "line": 364,
           "kind": "heading",
           "text": "## 11. AI / ML Features",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7966,7 +7974,7 @@
           "line": 366,
           "kind": "heading",
           "text": "### Auto-captions (Whisper)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7974,7 +7982,7 @@
           "line": 368,
           "kind": "rule",
           "text": "- Runs Whisper.cpp on-device for transcription",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7982,7 +7990,7 @@
           "line": 369,
           "kind": "rule",
           "text": "- `WhisperSettings` in settings store: model size, language",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7990,7 +7998,7 @@
           "line": 370,
           "kind": "rule",
           "text": "- Output: word-level timestamps \u2192 `CaptionWord[]` \u2192 `captionStore`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -7998,7 +8006,7 @@
           "line": 371,
           "kind": "rule",
           "text": "- Export: SRT, VTT, or burned-in via `src/lib/captions/exportSidecar.ts`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8006,7 +8014,7 @@
           "line": 373,
           "kind": "heading",
           "text": "### Background matting (ClyMatte)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8014,7 +8022,7 @@
           "line": 375,
           "kind": "rule",
           "text": "- Custom ML model for real-time background removal",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8022,7 +8030,7 @@
           "line": 376,
           "kind": "rule",
           "text": "- Applied as a clip effect in the render pipeline",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8030,7 +8038,7 @@
           "line": 377,
           "kind": "rule",
           "text": "- ONNX Runtime (ort) for inference",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8038,7 +8046,7 @@
           "line": 379,
           "kind": "heading",
           "text": "### Auto-reframe",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8046,7 +8054,7 @@
           "line": 381,
           "kind": "rule",
           "text": "- Detects subject and reframes for target aspect ratio",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8054,7 +8062,7 @@
           "line": 382,
           "kind": "rule",
           "text": "- Uses ONNX-based object detection",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8062,7 +8070,7 @@
           "line": 386,
           "kind": "heading",
           "text": "## 12. Device Transfer",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8070,7 +8078,7 @@
           "line": 389,
           "kind": "rule",
           "text": "- `server.rs` \u2014 Axum HTTP server (localhost)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8078,7 +8086,7 @@
           "line": 390,
           "kind": "rule",
           "text": "- `discovery.rs` \u2014 mDNS/Bonjour device discovery",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8086,7 +8094,7 @@
           "line": 391,
           "kind": "rule",
           "text": "- `session.rs` \u2014 chunked file transfer session",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8094,7 +8102,7 @@
           "line": 392,
           "kind": "rule",
           "text": "- `device.rs` \u2014 paired device registry",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8102,7 +8110,7 @@
           "line": 393,
           "kind": "rule",
           "text": "- Frontend: `src/components/ui/TransferPanel.tsx`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8110,7 +8118,7 @@
           "line": 397,
           "kind": "heading",
           "text": "## 13. Text & Captions System",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8118,7 +8126,7 @@
           "line": 399,
           "kind": "heading",
           "text": "### Text clips (`TextClip`)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8126,7 +8134,7 @@
           "line": 400,
           "kind": "rule",
           "text": "- Rendered via `TextSourcePreview.tsx` (canvas-based text renderer)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8134,7 +8142,7 @@
           "line": 401,
           "kind": "rule",
           "text": "- Animated text: `src/lib/text/textAnimation.ts`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8142,7 +8150,7 @@
           "line": 402,
           "kind": "rule",
           "text": "- Text templates: `src/features/text-templates/` (pre-built animated text sequences)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8150,7 +8158,7 @@
           "line": 404,
           "kind": "heading",
           "text": "### Caption system",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8158,7 +8166,7 @@
           "line": 405,
           "kind": "rule",
           "text": "- `src/store/captionStore.ts` \u2014 segments + style",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8166,7 +8174,7 @@
           "line": 406,
           "kind": "rule",
           "text": "- `src/lib/captions/captionEvaluator.ts` \u2014 renders active caption at frame T",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8174,7 +8182,7 @@
           "line": 407,
           "kind": "rule",
           "text": "- `src/lib/captions/captionStyle.ts` \u2014 caption style properties",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8182,7 +8190,7 @@
           "line": 408,
           "kind": "rule",
           "text": "- Safe zone enforcement: `src/lib/captions/safeZone.ts`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8190,7 +8198,7 @@
           "line": 412,
           "kind": "heading",
           "text": "## 14. IPC Contract & Bridge",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8198,7 +8206,7 @@
           "line": 416,
           "kind": "heading",
           "text": "### Rules",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8206,7 +8214,7 @@
           "line": 417,
           "kind": "rule",
           "text": "- Every `invoke()` call is a promise. Always `await` and handle rejection.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8214,7 +8222,7 @@
           "line": 418,
           "kind": "rule",
           "text": "- Cold IPC (first call after process start) costs 50\u2013500ms. Don't assert tight timing.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8222,7 +8230,7 @@
           "line": 419,
           "kind": "rule",
           "text": "- Never call `invoke()` inside a RAF callback for non-frame-essential work \u2014 batch or debounce.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8230,7 +8238,7 @@
           "line": 420,
           "kind": "rule",
           "text": "- Binary push channel (`playbackPushBridge.ts`) bypasses invoke for high-frequency frame data.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8238,7 +8246,7 @@
           "line": 421,
           "kind": "rule",
           "text": "- The IPC security layer (`src-tauri/src/commands/security.rs`) validates all incoming paths \u2014 never pass unvalidated user strings as file paths.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8246,7 +8254,7 @@
           "line": 423,
           "kind": "heading",
           "text": "### Key IPC commands",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8254,7 +8262,7 @@
           "line": 438,
           "kind": "heading",
           "text": "## 15. Telemetry & Performance Logging",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8262,7 +8270,7 @@
           "line": 440,
           "kind": "heading",
           "text": "### Session logs",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8270,7 +8278,7 @@
           "line": 444,
           "kind": "heading",
           "text": "### Key event kinds for debugging",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8278,7 +8286,7 @@
           "line": 447,
           "kind": "rule",
           "text": "| `native-session-telemetry` | `framesProduced` \u2014 if stuck at 2, Rust render loop never ran |",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8286,7 +8294,7 @@
           "line": 456,
           "kind": "heading",
           "text": "### Healthy session signature",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8294,7 +8302,7 @@
           "line": 468,
           "kind": "heading",
           "text": "## 16. Bug History \u2014 Never Re-introduce",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8302,7 +8310,7 @@
           "line": 487,
           "kind": "heading",
           "text": "## 17. Key Architectural Invariants (All Agents Must Know)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8310,7 +8318,7 @@
           "line": 489,
           "kind": "rule",
           "text": "1. **One time source per session.** `PlaybackClock` is the single authority. No secondary clocks.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8318,7 +8326,7 @@
           "line": 491,
           "kind": "rule",
           "text": "2. **`EvaluatedScene` is the rendering currency.** All render targets (preview, export, thumbnail, filmstrip) must consume it. Never re-read `timelineStore` directly in render hot paths.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8326,7 +8334,7 @@
           "line": 493,
           "kind": "rule",
           "text": "3. **Timeline mutations go through commands.** Use `historyStore.dispatch(command)` for anything that should be undoable. Direct store mutations bypass history.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8334,7 +8342,7 @@
           "line": 495,
           "kind": "rule",
           "text": "4. **Asset paths are async.** `asset.path` is `\"\"` until the probe completes. Guard before passing to Rust. The `getActiveAudioClips()` filter (`Boolean(config.path)`) is the canonical enforcement point.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8342,7 +8350,7 @@
           "line": 497,
           "kind": "rule",
           "text": "5. **IPC is expensive.** Every `invoke()` costs 0.5\u20132ms warm, 50\u2013500ms cold. Batch, debounce, and use the push bridge for high-frequency data.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8350,7 +8358,7 @@
           "line": 499,
           "kind": "rule",
           "text": "6. **TypeScript errors silently break the Vite bundle.** Run `npx tsc --noEmit` after every change. The dev server will appear to hot-reload but serve stale code.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8358,7 +8366,7 @@
           "line": 501,
           "kind": "rule",
           "text": "7. **`PlaybackClock` is a module-level singleton.** HMR cannot update it. Always restart the dev server after changes to `PlaybackClock.ts` or `nativeAudioPreviewController.ts`.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8366,7 +8374,7 @@
           "line": 503,
           "kind": "rule",
           "text": "8. **The render loop is a pure closure.** `NativeProgramPreview.tsx` uses captured `let` variables, not class state. Every new stateful variable needs an epoch guard and a cleanup reset.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8374,7 +8382,7 @@
           "line": 505,
           "kind": "rule",
           "text": "9. **`renderInFlight` must be reset in every exit path.** Missing resets cause permanent render loop freeze. Same for `scheduleNextFrame()` \u2014 it must be called in every path that expects the loop to continue.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8382,7 +8390,7 @@
           "line": 507,
           "kind": "rule",
           "text": "10. **Export must not mutate timeline state.** Export runs concurrently with the UI. Never modify `timelineStore` from the export pipeline.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8390,7 +8398,7 @@
           "line": 509,
           "kind": "rule",
           "text": "11. **Desktop preview is native-first.** The Rust retained surface owns desktop",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8398,7 +8406,7 @@
           "line": 512,
           "kind": "rule",
           "text": "controls; it must not grow a second frame scheduler or presenter.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8406,7 +8414,7 @@
           "line": 514,
           "kind": "rule",
           "text": "12. **Target selection is not cancellation.** Native preview requests carry a",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8414,7 +8422,7 @@
           "line": 519,
           "kind": "rule",
           "text": "mailbox acceptance, never presentation or seek completion.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8422,7 +8430,7 @@
           "line": 521,
           "kind": "rule",
           "text": "13. **DOM/canvas is not a desktop video fallback.** It may implement editor",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8430,7 +8438,7 @@
           "line": 523,
           "kind": "rule",
           "text": "and raster inputs for the native compositor. It must not present desktop",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8438,7 +8446,7 @@
           "line": 525,
           "kind": "rule",
           "text": "explicit recovery/diagnostic state, never a silent HTML video, canvas, or",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8446,7 +8454,7 @@
           "line": 530,
           "kind": "rule",
           "text": "14. **Preview liveness is correctness.** An accepted exact target must reach",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8454,7 +8462,7 @@
           "line": 532,
           "kind": "rule",
           "text": "dropped-before-present, or failed. Do not issue repeat operations for an",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8462,7 +8470,7 @@
           "line": 537,
           "kind": "heading",
           "text": "## 18. Environment Variables",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8470,7 +8478,7 @@
           "line": 543,
           "kind": "rule",
           "text": "Set in `.env.local` (never commit) or inline:",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8478,7 +8486,7 @@
           "line": 545,
           "kind": "heading",
           "text": "# Force fallback to web-canvas bridge mode:",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8486,7 +8494,7 @@
           "line": 551,
           "kind": "heading",
           "text": "## 19. Testing Conventions",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8494,7 +8502,7 @@
           "line": 553,
           "kind": "heading",
           "text": "### Test locations",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8502,7 +8510,7 @@
           "line": 563,
           "kind": "heading",
           "text": "### JS/TS test rules",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8510,15 +8518,16 @@
           "line": 564,
           "kind": "rule",
           "text": "- `ProgramPreview.renderLoop.test.ts` is **append-only**. Current baseline: **131 tests, 0 failures**.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
-          "disposition": "preserve"
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
+          "disposition": "preserve",
+          "targetText": "- `ProgramPreview.renderLoop.test.ts` is **append-only**. Append-only; use the live suite result as the current count."
         },
         {
           "id": "clypra-dev:565:rule",
           "line": 565,
           "kind": "rule",
           "text": "- Every bug fix \u2192 a `describe(\"Bug N \u2014 Title\")` block appended to the test file.",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8526,7 +8535,7 @@
           "line": 566,
           "kind": "rule",
           "text": "- Run: `npx vitest run src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8534,7 +8543,7 @@
           "line": 568,
           "kind": "heading",
           "text": "### Rust test rules",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8542,7 +8551,7 @@
           "line": 569,
           "kind": "rule",
           "text": "- `cargo test` in `src-tauri/`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8550,7 +8559,7 @@
           "line": 570,
           "kind": "rule",
           "text": "- Golden frame tests: `src-tauri/src/preview_golden.rs` / `golden_harness/`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8558,7 +8567,7 @@
           "line": 571,
           "kind": "rule",
           "text": "- Proptest (property-based): `thumbnail_engine/proptest.rs`",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8566,7 +8575,7 @@
           "line": 575,
           "kind": "heading",
           "text": "## 20. Key Commands",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8574,7 +8583,7 @@
           "line": 578,
           "kind": "heading",
           "text": "# Frontend dev server (web-canvas path)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8582,7 +8591,7 @@
           "line": 581,
           "kind": "heading",
           "text": "# Full Tauri dev (native surface by default)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8590,7 +8599,7 @@
           "line": 584,
           "kind": "heading",
           "text": "# TypeScript check (must pass before any commit)",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8598,7 +8607,7 @@
           "line": 587,
           "kind": "heading",
           "text": "# Run render loop tests",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8606,7 +8615,7 @@
           "line": 590,
           "kind": "heading",
           "text": "# Run all JS tests",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8614,7 +8623,7 @@
           "line": 593,
           "kind": "heading",
           "text": "# Rust tests",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8622,7 +8631,7 @@
           "line": 596,
           "kind": "heading",
           "text": "# Rust engine benchmark",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8630,7 +8639,7 @@
           "line": 599,
           "kind": "heading",
           "text": "# Build production",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         },
         {
@@ -8638,7 +8647,7 @@
           "line": 605,
           "kind": "heading",
           "text": "## 21. Quick Subsystem Decision Guide",
-          "targetFile": ".agents/skills/clypra-dev/SKILL.md",
+          "targetFile": ".agents/skills/clypra-dev/references/system-guide.md",
           "disposition": "preserve"
         }
       ]
@@ -10036,7 +10045,8 @@
           "kind": "rule",
           "text": "* `clypra-bug-hunter` for broader defect discovery and validated bug reporting.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "* `testing-regression` for broader defect discovery and validated bug reporting."
         },
         {
           "id": "clypra-performance-log-analysis:80:rule",
@@ -10068,7 +10078,8 @@
           "kind": "rule",
           "text": "* `bugfix-regression` when implementing or validating a fix.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "* `testing-regression` when implementing or validating a fix."
         },
         {
           "id": "clypra-performance-log-analysis:85:rule",
@@ -23846,7 +23857,8 @@
           "kind": "rule",
           "text": "- Small localized bug fixes where domain behavior is already established (use `bugfix-regression`).",
           "targetFile": ".agents/skills/nle-domain-engineering/SKILL.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- Small localized bug fixes where domain behavior is already established (use `testing-regression`)."
         },
         {
           "id": "nle-domain-engineering:45:heading",
@@ -25256,7 +25268,8 @@
           "kind": "rule",
           "text": "- Routine feature development or localized bug fixes (use `feature-implementation` or `bugfix-regression`).",
           "targetFile": ".agents/skills/release-readiness/SKILL.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- Routine feature development or localized bug fixes (use `feature-implementation` or `testing-regression`)."
         },
         {
           "id": "release-readiness:27:rule",
@@ -25360,7 +25373,8 @@
           "kind": "heading",
           "text": "# Preview render loop suite (155 tests)",
           "targetFile": ".agents/skills/release-readiness/SKILL.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "# Preview render loop suite (append-only suite; count is maintained by the test source)"
         },
         {
           "id": "release-readiness:56:heading",

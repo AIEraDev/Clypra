@@ -21,7 +21,7 @@ Code can only prove *what*. The *why* lives in history, docs, tests and measurem
    - **Inferred** — your reconstruction; say what it rests on.
    - **Unknown** — no evidence found; say where you looked and who or what would settle it.
 3. **Separate three timelines**: what the code does *now*, what it did *before*, and what the docs or agents *claim* it does. These drift apart constantly in a repo that moves this fast (v0.1.0-alpha in May 2026 to v1.6.x by October, thousands of commits). When they disagree, that disagreement is usually the most valuable finding.
-4. **Treat every remembered fact as a hypothesis.** Notes, earlier chats and `references/clypra-map.md` are snapshots. Re-verify against the checkout before repeating them. Example of why: an earlier note said `EMBEDDED_PREVIEW_ONLY` was hardcoded `true`; the repo's own docs show it was later flipped to default `false`.
+4. **Treat every remembered fact as a hypothesis.** Notes, earlier chats and `clypra-map.md` are snapshots. Re-verify against the checkout before repeating them. Example of why: an earlier note said `EMBEDDED_PREVIEW_ONLY` was hardcoded `true`; the repo's own docs show it was later flipped to default `false`.
 5. **Prove "live" before saying "live".** Code existing is not code running. Check callers, `cfg`/feature flags, env flags, and registration (for Tauri commands: `invoke_handler` in `src-tauri/src/lib.rs`). Dead, partially wired and flag-gated code is common here.
 6. **Read-only by default.** Investigate without editing, formatting or committing, unless the user asks for a change. Always record the commit you investigated.
 7. **Agent-written history needs skepticism.** Commit subjects and "Phase complete" summaries written by coding agents overclaim. Read the diff and the tests; a test edited in the same commit to make it pass is a red flag, not evidence.
@@ -39,10 +39,10 @@ Restate in one line: subsystem, whether the user wants HOW, WHY or both, and dep
 - If you have no repo access at all, say so plainly and answer only from what the user provides, labelled Inferred.
 
 ### 2. Orient before diving
-1. Read `references/clypra-map.md` to find the subsystem's starting files, intent docs and known invariants.
+1. Read `clypra-map.md` to find the subsystem's starting files, intent docs and known invariants.
 2. Read the **intent documents first** — they are the cheapest source of *why*: `AGENTS.md` (architectural invariants), `.agents/rules/*`, `docs/` (look for a file named after the subsystem), `docs/architecture/adr/`, and `CHANGELOG.md`.
 3. Run the history helper on the main file, directory or symbol:
-   `bash scripts/history_dossier.sh <repo> <path-or-symbol> --limit 15`
+   `bash history_dossier.sh <repo> <path-or-symbol> --limit 15`
    It returns origin commit, rename trail, biggest changes, blame hot-spots, PR refs, intent comments and fix-churn. Treat it as a map, not an answer.
 
 ### 3. Trace HOW
@@ -70,7 +70,7 @@ Search evidence in roughly this order of reliability, and stop digging a decisio
 Decision signals worth chasing: a flag or constant that was flipped, a module that was rewritten, a duplicated implementation, a "temporary" bridge, an invariant added right after a bug, a doc that begins with "root cause".
 
 ### 5. Reconstruct each decision
-Use the template in `references/decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3–8 real decisions; do not pad with trivia.
+Use the template in `decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3–8 real decisions; do not pad with trivia.
 
 When *why* is not recorded, write "Not recorded", give your best inference labelled **Inferred** with its basis, and name what would settle it (ask the author, run a specific experiment, read a specific external doc).
 
@@ -111,7 +111,7 @@ Write for a technical founder who knows the stack: no re-explaining Rust, React 
 Say so. Offer concrete next steps: a `git bisect` on the behaviour, a specific question for the author, a targeted benchmark, or the sibling repo to read next. A clearly marked gap lets the user decide what to do about it; a smoothed-over gap quietly misleads them.
 
 ## Reference files
-- `references/clypra-map.md` — repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).
-- `references/git-archaeology.md` — command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.
-- `references/decision-record-template.md` — decision record format plus a worked example.
-- `scripts/history_dossier.sh` — history report for a file, directory or symbol.
+- `clypra-map.md` — repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).
+- `git-archaeology.md` — command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.
+- `decision-record-template.md` — decision record format plus a worked example.
+- `history_dossier.sh` — history report for a file, directory or symbol.

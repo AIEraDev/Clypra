@@ -184,7 +184,7 @@ Structure CI verification around three distinct gates:
 ┌────────────────────────────────────────────────────────────────────────┐
 │ Gate A — Pull Request                                                  │
 │ - Strict type checking (`tsc --noEmit`), doc link integrity            │
-│ - Preview render loop regression suite (155 tests)                     │
+│ - Preview render loop regression suite (append-only suite; count is maintained by the test source)                     │
 │ - Linux Cargo tests & Windows `cargo check`                            │
 │ - Packaged application bundle smoke check (`npm run smoke:bundle`)     │
 └───────────────────────────────────┬────────────────────────────────────┘

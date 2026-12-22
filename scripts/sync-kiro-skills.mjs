@@ -31,6 +31,11 @@ function compareDirRecursive(src, dest) {
   }
   const errors = [];
   const entries = fs.readdirSync(src, { withFileTypes: true });
+  const destinationEntries = new Set(fs.readdirSync(dest));
+  const sourceNames = new Set(entries.map((entry) => entry.name));
+  for (const name of destinationEntries) {
+    if (!sourceNames.has(name)) errors.push(`Destination-only file/dir: ${path.join(dest, name)}`);
+  }
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
@@ -69,6 +74,7 @@ if (isCheckOnly) {
   }
 } else {
   console.log("🔄 Synchronizing .agents/skills/ -> .kiro/skills/...");
+  fs.rmSync(KIRO_SKILLS_DIR, { recursive: true, force: true });
   if (!fs.existsSync(KIRO_SKILLS_DIR)) {
     fs.mkdirSync(KIRO_SKILLS_DIR, { recursive: true });
   }

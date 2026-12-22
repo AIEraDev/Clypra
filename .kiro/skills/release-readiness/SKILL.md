@@ -50,7 +50,7 @@ npx tsc --noEmit
 ### 3. Automated Test Verification
 Run full test suites:
 ```bash
-# Preview render loop suite (155 tests)
+# Preview render loop suite (append-only suite; count is maintained by the test source)
 npx vitest run src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts
 
 # Rust backend tests

@@ -12,4 +12,8 @@ Use this skill to review changes and architecture with evidence. Trace affected 
 
 - [Architecture design review](references/architecture-design-review.md)
 - [Code review](references/code-review.md)
-- [Source history archaeology](references/clypra-archaeology.md) (includes scripts and reference files)
+- [Source history archaeology](references/clypra-archaeology.md)
+- [Repository map](references/clypra-map.md)
+- [Git archaeology commands](references/git-archaeology.md)
+- [Decision record template](references/decision-record-template.md)
+- [History dossier script](references/history_dossier.sh)

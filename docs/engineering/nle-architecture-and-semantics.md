@@ -150,7 +150,7 @@ $$\text{EvaluatedScene} = \operatorname{evaluateTimelineSceneCached}(\text{timel
 
 | NLE Domain Requirement | Implementation Subsystem | Automated Verification Suite |
 |---|---|---|
-| **Render loop & playhead sync** | `PlaybackClock`, `NativeProgramPreview` | `src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts` (155 tests) |
+| **Render loop & playhead sync** | `PlaybackClock`, `NativeProgramPreview` | `src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts` (append-only suite; count is maintained by the test source) |
 | **Timeline clip boundaries** | `timelineStore`, `Clip.tsx` | `src/components/editor/timeline/__tests__/Clip.test.tsx` |
 | **Track ordering & gaps** | `gapEngine.ts`, `Track.tsx` | `src/components/editor/timeline/__tests__/Track.test.tsx` |
 | **Audio timeline & sync** | `nativeAudioTimeline.ts`, `nativeAudioPreviewController.ts` | `src/core/audio/__tests__/nativeAudioTimeline.test.ts` |
