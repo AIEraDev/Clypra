@@ -124,6 +124,37 @@ describe("NativeRasterBridge — Fix 2 transform field audit", () => {
     bridge.dispose();
   });
 
+  it("places rich-text emphasis rasters at 1:1 scale without squishing or shifting outside the authored box", async () => {
+    mocks.rasterizeText.mockResolvedValue({
+      ...BASE_ASSET,
+      width: 980,
+      height: 90,
+      positionMode: "absolute" as const,
+      expandedPointText: true,
+    });
+    const bridge = new NativeRasterBridge();
+    const [result] = await bridge.rasterize(
+      makeScene({
+        x: 400,
+        y: 300,
+        width: 754,
+        height: 65,
+        baseWidth: 754,
+        baseHeight: 65,
+        textRuns: [
+          { start: 0, end: 5, style: { fontSizeScale: 1.22 } },
+        ],
+      }),
+      { frameKey: 0, nonBlockingText: false, phase: "interactive-preview" },
+    );
+
+    expect(result.displayWidth).toBe(980);
+    expect(result.displayHeight).toBe(90);
+    expect(result.x).toBe(400 + BASE_ASSET.bleedX);
+    expect(result.y).toBe(300 + BASE_ASSET.bleedY);
+    bridge.dispose();
+  });
+
   it("blocking path (scale=0.5 entrance animation): displayWidth/displayHeight scale with animation", async () => {
     const bridge = new NativeRasterBridge();
     // Scale animation: layerW = 0.5 * baseW = 100

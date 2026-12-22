@@ -18,6 +18,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
 const mockPause = vi.fn();
+const mockWindowState = vi.hoisted(() => ({
+  mockPlatformType: "web" as "web" | "tauri",
+  mockIsMacOS: false,
+  mockIsFullscreen: false,
+}));
 let mockClockState: "playing" | "paused" = "paused";
 vi.mock("@/core/playback/PlaybackClock", () => ({
   getPlaybackClock: () => ({
@@ -89,17 +94,24 @@ vi.mock("@/core/preview/previewRepaintCoordinator", () => ({
 // ─── Mock platform ────────────────────────────────────────────────────────
 
 vi.mock("@/core/platform", () => ({
-  platform: { type: "web" },
+  platform: {
+    get type() {
+      return mockWindowState.mockPlatformType;
+    },
+  },
 }));
 
 vi.mock("@/lib/platform/windowPlatform", () => ({
-  isMacOSPlatform: () => false,
+  isMacOSPlatform: () => mockWindowState.mockIsMacOS,
 }));
 
 // ─── Mock hooks ───────────────────────────────────────────────────────────
 
 vi.mock("@/hooks", () => ({
   useClickOutside: vi.fn(),
+  useTauriFullscreen: () => ({
+    isFullscreen: mockWindowState.mockIsFullscreen,
+  }),
 }));
 
 // ─── Tests ────────────────────────────────────────────────────────────────
@@ -110,6 +122,9 @@ describe("TopBar stacking context elevation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClockState = "paused";
+    mockWindowState.mockPlatformType = "web";
+    mockWindowState.mockIsMacOS = false;
+    mockWindowState.mockIsFullscreen = false;
   });
 
   it("applies the z-topbar design token to the root container", () => {
@@ -149,5 +164,31 @@ describe("TopBar stacking context elevation", () => {
 
     fireEvent.click(screen.getByLabelText("export.video"));
     expect(mockPause).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves macOS traffic-light space for a windowed native window", () => {
+    mockWindowState.mockPlatformType = "tauri";
+    mockWindowState.mockIsMacOS = true;
+
+    render(<TopBar />);
+
+    expect(screen.getByTestId("editor-topbar").firstElementChild).toHaveClass(
+      "pl-[76px]",
+    );
+  });
+
+  it("removes the macOS traffic-light inset in native fullscreen", () => {
+    mockWindowState.mockPlatformType = "tauri";
+    mockWindowState.mockIsMacOS = true;
+    mockWindowState.mockIsFullscreen = true;
+
+    render(<TopBar />);
+
+    expect(screen.getByTestId("editor-topbar").firstElementChild).toHaveClass(
+      "pl-0",
+    );
+    expect(screen.getByTestId("editor-topbar").firstElementChild).not.toHaveClass(
+      "pl-[76px]",
+    );
   });
 });

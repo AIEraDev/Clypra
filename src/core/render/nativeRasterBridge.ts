@@ -1064,7 +1064,9 @@ export class NativeRasterBridge {
       const isContentBoundedTemplate =
         isTemplate && !asset.bleedX && !asset.bleedY;
       const preserveInteractiveExpandedPlacement =
-        isExpandedPlainText && !existingBleed && phase === "interactive-preview";
+        isExpandedPlainText &&
+        !existingBleed &&
+        phase === "interactive-preview";
       const baseW = isContentBoundedTemplate
         ? (layer as { baseWidth?: number }).baseWidth || texW
         : isExpandedPlainText
@@ -1430,24 +1432,31 @@ export class NativeRasterBridge {
       Boolean(input.layer.templateId);
     const isEffect = Boolean(input.layer.styleId);
     const isTemplateOrEffect = isTemplate || isEffect;
+    const isRichText = Boolean(
+      input.layer.textRuns && input.layer.textRuns.length > 0,
+    );
     const isExpandedPlainText =
       Boolean(asset.expandedPointText) && !isTemplateOrEffect;
     const isContentBoundedTemplate =
       isTemplate && !asset.bleedX && !asset.bleedY;
     const baseW = isContentBoundedTemplate
       ? (input.layer as { baseWidth?: number }).baseWidth || asset.width
+      : isRichText
+        ? asset.width
       : ((input.layer as { baseWidth?: number }).baseWidth ??
         input.layer.width);
     const baseH = isContentBoundedTemplate
       ? (input.layer as { baseHeight?: number }).baseHeight || asset.height
+      : isRichText
+        ? asset.height
       : ((input.layer as { baseHeight?: number }).baseHeight ??
         input.layer.height);
     const scaleX = baseW > 0 ? input.layer.width / baseW : 1;
     const scaleY = baseH > 0 ? input.layer.height / baseH : 1;
-    const displayWidth = isContentBoundedTemplate
+    const displayWidth = isContentBoundedTemplate || isRichText
       ? input.layer.width
       : asset.width * scaleX;
-    const displayHeight = isContentBoundedTemplate
+    const displayHeight = isContentBoundedTemplate || isRichText
       ? input.layer.height
       : asset.height * scaleY;
 
@@ -1461,7 +1470,7 @@ export class NativeRasterBridge {
           if (isExpandedPlainText) {
             return input.layer.x + (asset.bleedX ?? 0) * scaleX;
           }
-          return isTemplateOrEffect
+          return isTemplateOrEffect || isRichText
             ? input.layer.x + (asset.bleedX ?? 0) * scaleX
             : asset.x;
         }
@@ -1474,7 +1483,7 @@ export class NativeRasterBridge {
           if (isExpandedPlainText) {
             return input.layer.y + (asset.bleedY ?? 0) * scaleY;
           }
-          return isTemplateOrEffect
+          return isTemplateOrEffect || isRichText
             ? input.layer.y + (asset.bleedY ?? 0) * scaleY
             : asset.y;
         }

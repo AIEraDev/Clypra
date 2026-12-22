@@ -305,8 +305,8 @@ export function layoutRichTextLines(
     }
 
     let width = 0;
-    let maxAscent = baseStyle.fontSize * 0.78;
-    let maxDescent = baseStyle.fontSize * 0.22;
+    let maxAscent = 0;
+    let maxDescent = 0;
     let maxFontSize = baseStyle.fontSize;
 
     for (const run of lineRuns) {
@@ -315,6 +315,15 @@ export function layoutRichTextLines(
       if (run.ascent > maxAscent) maxAscent = run.ascent;
       if (run.descent > maxDescent) maxDescent = run.descent;
       if (run.style.fontSize > maxFontSize) maxFontSize = run.style.fontSize;
+    }
+
+    // Only fall back to typographic defaults when the line is empty or the
+    // canvas implementation didn't expose actualBoundingBox metrics. Initializing
+    // maxDescent to 0.22 * fontSize for all-caps / descender-free lines pushes
+    // the visible glyphs upward against the top of the bounding box.
+    if (lineRuns.length === 0 || (maxAscent === 0 && maxDescent === 0)) {
+      maxAscent = baseStyle.fontSize * 0.78;
+      maxDescent = baseStyle.fontSize * 0.22;
     }
 
     const lineHeightPx = Math.max(

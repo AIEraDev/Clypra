@@ -4,7 +4,13 @@
  * Helpers for creating text clips with sensible defaults.
  */
 
-import type { TextClip } from "../../types";
+import type {
+  TextClip,
+  TextFinishingConfig,
+  TextRun,
+  WordTimingConfig,
+} from "../../types";
+import { chunkIntoSpeechLines } from "../../core/render/wordTimedText";
 import {
   renderTextTemplateToCanvas,
   resolveTextTemplateArtifact,
@@ -209,17 +215,113 @@ function measureTextInk(
   fontStyle: "normal" | "italic" = "normal",
   letterSpacing = 0,
   lineHeight = 1.2,
+  textRuns?: TextRun[],
+  wordTimingScale = 1,
 ): { width: number; height: number; lineWidths: number[] } {
   if (!text) return { width: 0, height: 0, lineWidths: [0] };
 
-  const resolvedWeight =
-    typeof fontWeight === "number"
-      ? String(fontWeight)
-      : fontWeight === "bold"
+  const normalizeWeight = (w: string | number | undefined, fallback: string) =>
+    typeof w === "number"
+      ? String(w)
+      : w === "bold"
         ? "700"
-        : fontWeight || "400";
+        : w || fallback;
+  const resolvedWeight = normalizeWeight(fontWeight, "400");
   const lines = text.split("\n");
-  const fallbackLineHeight = Math.max(1, fontSize * 0.82);
+  const baseEffectiveFontSize = fontSize * Math.max(1, wordTimingScale);
+  const fallbackLineHeight = Math.max(1, baseEffectiveFontSize * 0.82);
+  const hasRuns = Array.isArray(textRuns) && textRuns.length > 0;
+
+  // Resolve per-line styled segments when `textRuns` are present so Cinematic
+  // Word Emphasis (e.g. Playfair Display Bold Italic + fontSizeScale) measures
+  // the exact physical glyph width and height rather than the narrower base font.
+  // Matches `richTextRuns.ts`: a run's `fontSizeScale` overrides `wordTimingScale`
+  // relative to base `fontSize` (never multiplies both).
+  const buildLineSegments = (line: string, lineOffset: number) => {
+    if (!hasRuns) {
+      return [
+        {
+          text: line,
+          fontFamily,
+          fontWeight: resolvedWeight,
+          fontStyle,
+          fontSize: baseEffectiveFontSize,
+          letterSpacing,
+        },
+      ];
+    }
+    const lineEnd = lineOffset + line.length;
+    const cuts = new Set<number>([lineOffset, lineEnd]);
+    for (const run of textRuns!) {
+      if (run.end <= lineOffset || run.start >= lineEnd) continue;
+      cuts.add(Math.max(lineOffset, run.start));
+      cuts.add(Math.min(lineEnd, run.end));
+    }
+    const sorted = Array.from(cuts).sort((a, b) => a - b);
+    const segments: Array<{
+      text: string;
+      fontFamily: string;
+      fontWeight: string;
+      fontStyle: "normal" | "italic";
+      fontSize: number;
+      letterSpacing: number;
+    }> = [];
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const segStart = sorted[i];
+      const segEnd = sorted[i + 1];
+      if (segEnd <= segStart) continue;
+      let segFamily = fontFamily;
+      let segWeight = resolvedWeight;
+      let segStyle: "normal" | "italic" = fontStyle;
+      let segSize = baseEffectiveFontSize;
+      let segSpacing = letterSpacing;
+      let segTransform: string | undefined;
+      for (const run of textRuns!) {
+        if (run.start <= segStart && run.end >= segEnd) {
+          if (run.style.fontFamily) segFamily = run.style.fontFamily;
+          if (run.style.fontWeight !== undefined) {
+            segWeight = normalizeWeight(run.style.fontWeight, segWeight);
+          }
+          if (run.style.fontStyle) segStyle = run.style.fontStyle;
+          if (typeof run.style.fontSize === "number" && run.style.fontSize > 0) {
+            segSize = run.style.fontSize;
+          } else if (
+            typeof run.style.fontSizeScale === "number" &&
+            run.style.fontSizeScale > 0
+          ) {
+            segSize = fontSize * run.style.fontSizeScale;
+          }
+          if (typeof run.style.letterSpacing === "number") {
+            segSpacing = run.style.letterSpacing;
+          }
+          if (run.style.textTransform) {
+            segTransform = run.style.textTransform;
+          }
+        }
+      }
+      const rawSlice = line.slice(segStart - lineOffset, segEnd - lineOffset);
+      segments.push({
+        text: segTransform ? applyTextTransform(rawSlice, segTransform) : rawSlice,
+        fontFamily: segFamily,
+        fontWeight: segWeight,
+        fontStyle: segStyle,
+        fontSize: segSize,
+        letterSpacing: segSpacing,
+      });
+    }
+    return segments.length > 0
+      ? segments
+      : [
+          {
+            text: line,
+            fontFamily,
+            fontWeight: resolvedWeight,
+            fontStyle,
+            fontSize: baseEffectiveFontSize,
+            letterSpacing,
+          },
+        ];
+  };
 
   try {
     // Studio's raster path allocates an OffscreenCanvas whenever the WebView
@@ -236,62 +338,67 @@ function measureTextInk(
     if (!canvas) throw new Error("No canvas available for text measurement");
     const ctx = canvas.getContext("2d") as any;
     if (!ctx) {
-      const longestLine = lines.reduce(
-        (longest, line) => Math.max(longest, line.length),
-        0,
-      );
-      const lineWidths = lines.map(
-        (line) =>
-          line.length * fontSize * 0.6 +
-          Math.max(0, line.length - 1) * letterSpacing,
-      );
+      let cursor = 0;
+      const lineWidths = lines.map((line) => {
+        const segs = buildLineSegments(line, cursor);
+        cursor += line.length + 1;
+        return segs.reduce(
+          (sum, seg) =>
+            sum +
+            seg.text.length * seg.fontSize * 0.6 +
+            Math.max(0, seg.text.length - 1) * seg.letterSpacing,
+          0,
+        );
+      });
+      const maxWidth = lineWidths.reduce((m, w) => Math.max(m, w), 0);
       return {
-        width:
-          longestLine * fontSize * 0.6 +
-          Math.max(0, longestLine - 1) * letterSpacing,
+        width: maxWidth,
         height:
           fallbackLineHeight +
           Math.max(0, lines.length - 1) * fontSize * lineHeight,
         lineWidths,
       };
     }
-    // Match Studio's renderer font declaration exactly. In particular,
-    // quoting a family with spaces keeps measurement and paint resolution
-    // aligned for bundled families such as "Inter Variable".
-    ctx.font = `${fontStyle} ${resolvedWeight} ${fontSize}px "${fontFamily}"`;
-    // Mirror Studio's line measurement. The Studio engine only applies
-    // letter spacing when the current canvas exposes that property; it does
-    // not synthesize advances in unsupported canvas implementations.
     const supportsCanvasLetterSpacing = "letterSpacing" in ctx;
     const previousLetterSpacing = ctx.letterSpacing;
-    if (supportsCanvasLetterSpacing && letterSpacing !== 0) {
-      ctx.letterSpacing = `${letterSpacing}px`;
-    }
     let width = 0;
     let lineInkHeight = 0;
     const lineWidths: number[] = [];
+    let charOffset = 0;
     for (const line of lines) {
-      const metrics = ctx.measureText(line);
-      // `width` is the advance width, not necessarily the physical ink
-      // extent. Italic faces commonly overhang both side bearings. The
-      // raster canvas clips to its physical extent, so auto-bounds must use
-      // the ink width when the browser exposes it.
-      const inkWidth =
-        Number(metrics.actualBoundingBoxLeft ?? 0) +
-        Number(metrics.actualBoundingBoxRight ?? 0);
-      const fallbackSpacing = supportsCanvasLetterSpacing
-        ? 0
-        : Math.max(0, line.length - 1) * letterSpacing;
-      const lineWidth =
-        Math.max(Number(metrics.width ?? 0), inkWidth) +
-        fallbackSpacing;
+      const segments = buildLineSegments(line, charOffset);
+      charOffset += line.length + 1;
+      let lineWidth = 0;
+      for (const seg of segments) {
+        // Match Studio's renderer font declaration exactly. In particular,
+        // quoting a family with spaces keeps measurement and paint resolution
+        // aligned for bundled families such as "Inter Variable".
+        ctx.font = `${seg.fontStyle} ${seg.fontWeight} ${seg.fontSize}px "${seg.fontFamily}"`;
+        if (supportsCanvasLetterSpacing) {
+          ctx.letterSpacing = seg.letterSpacing !== 0 ? `${seg.letterSpacing}px` : "0px";
+        }
+        const metrics = ctx.measureText(seg.text);
+        // `width` is the advance width, not necessarily the physical ink
+        // extent. Italic faces commonly overhang both side bearings. The
+        // raster canvas clips to its physical extent, so auto-bounds must use
+        // the ink width when the browser exposes it.
+        const inkWidth =
+          Number(metrics.actualBoundingBoxLeft ?? 0) +
+          Number(metrics.actualBoundingBoxRight ?? 0);
+        const fallbackSpacing = supportsCanvasLetterSpacing
+          ? 0
+          : Math.max(0, seg.text.length - 1) * seg.letterSpacing;
+        lineWidth +=
+          Math.max(Number(metrics.width ?? 0), inkWidth) + fallbackSpacing;
+        lineInkHeight = Math.max(
+          lineInkHeight,
+          Number(metrics.actualBoundingBoxAscent ?? 0) +
+            Number(metrics.actualBoundingBoxDescent ?? 0),
+          Math.max(1, seg.fontSize * 0.82),
+        );
+      }
       lineWidths.push(lineWidth);
       width = Math.max(width, lineWidth);
-      lineInkHeight = Math.max(
-        lineInkHeight,
-        Number(metrics.actualBoundingBoxAscent ?? 0) +
-          Number(metrics.actualBoundingBoxDescent ?? 0),
-      );
     }
     if (supportsCanvasLetterSpacing) {
       ctx.letterSpacing = previousLetterSpacing ?? "0px";
@@ -550,26 +657,56 @@ export function measureTextEffectContentBounds(options: {
   textRole?: "caption" | "title";
   maxWidth?: number;
   textTransform?: string;
+  textRuns?: TextRun[];
+  wordTiming?: WordTimingConfig;
+  textFinishing?: TextFinishingConfig;
 }): TextEffectBounds {
   const isBold =
     options.bold ||
     options.fontWeight === "bold" ||
     (typeof options.fontWeight === "number" && options.fontWeight >= 700);
-  const letterSpacing =
+  const baseLetterSpacing =
     options.letterSpacing ?? options.effectDefinition?.font?.letterSpacing ?? 0;
+  const animatedTracking = options.textFinishing?.animatedTracking;
+  const letterSpacing = animatedTracking
+    ? Math.max(
+        baseLetterSpacing,
+        Number(animatedTracking.from) || 0,
+        Number(animatedTracking.to) || 0,
+      )
+    : baseLetterSpacing;
   const lineHeight =
     options.lineHeight ?? options.effectDefinition?.font?.lineHeight ?? 1.2;
 
-  const displayText = applyTextTransform(options.text, options.textTransform);
+  const wordTimedActive = options.wordTiming?.enabled ? options.wordTiming : undefined;
+  const wordTimingScale =
+    wordTimedActive &&
+    typeof wordTimedActive.active?.scale === "number" &&
+    wordTimedActive.active.scale > 1
+      ? wordTimedActive.active.scale
+      : 1;
+  const effectiveFontWeight =
+    wordTimedActive?.active?.fontWeight ??
+    options.fontWeight ??
+    (isBold ? "700" : "400");
+  const rawText =
+    wordTimedActive &&
+    typeof wordTimedActive.maxWordsPerLine === "number" &&
+    wordTimedActive.maxWordsPerLine > 0
+      ? chunkIntoSpeechLines(options.text, wordTimedActive.maxWordsPerLine)
+      : options.text;
+  const displayText = applyTextTransform(rawText, options.textTransform);
 
   const measured = measureTextInk(
     displayText,
     options.fontFamily,
     options.fontSize,
-    options.fontWeight ?? (isBold ? "700" : "400"),
+    effectiveFontWeight,
     options.fontStyle ?? options.effectDefinition?.font?.style ?? "normal",
     letterSpacing,
     lineHeight,
+    options.textRuns,
+    wordTimingScale,
   );
   const renderBleed = effectBleed(options);
   const hasDeclaredBounds = !!options.effectDefinition?.boundingBox;
@@ -709,6 +846,9 @@ export function calculateTextClipSize(options: {
   maxWidth?: number;
   /** Must match the evaluated renderer text before measuring its layout. */
   textTransform?: string;
+  textRuns?: TextRun[];
+  wordTiming?: WordTimingConfig;
+  textFinishing?: TextFinishingConfig;
 }): {
   width: number;
   height: number;
@@ -766,6 +906,9 @@ export function calculateTextClipAuthoredSize(
     canvasWidth,
     textRole: merged.textRole,
     textTransform: merged.textTransform,
+    textRuns: merged.textRuns,
+    wordTiming: merged.wordTiming,
+    textFinishing: merged.textFinishing,
   });
 }
 
@@ -1470,8 +1613,10 @@ function calculateTextClipContentTransform(
     background,
     textTransform,
   } = merged;
-  const oldCenterX = clip.x + clip.width / 2;
-  const oldCenterY = clip.y + clip.height / 2;
+  const anchorX = updates.x ?? clip.x;
+  const anchorY = updates.y ?? clip.y;
+  const oldCenterX = anchorX + clip.width / 2;
+  const oldCenterY = anchorY + clip.height / 2;
   // `baseWidth`/`baseHeight` describe the unscaled authored layout. The
   // rendered dimensions may be larger or non-uniform after a transform. A
   // content/style edit must replace the authored layout while preserving that
@@ -1631,11 +1776,18 @@ const TEXT_STYLE_KEYS: (keyof TextClip)[] = [
   "background",
   "letterSpacing",
   "lineHeight",
+  "textRuns",
+  "wordTiming",
+  "textFinishing",
   "captionPreset",
   "presetId",
   "presetOverrides",
 ];
-const MANUAL_BOUNDS_KEYS: (keyof TextClip)[] = ["x", "y", "width", "height"];
+// Only explicit size overrides (`width` / `height`) suppress automatic bounds
+// recalculation. Combined style + placement patches (e.g. Cinematic Style Pack
+// setting fontFamily + fontSize + textRuns + wordTiming + x + y) must still
+// recalculate `width` / `height` around the new placement anchor.
+const MANUAL_SIZE_KEYS: (keyof TextClip)[] = ["width", "height"];
 
 export function shouldRecalculateTextClipBounds(
   clip: TextClip,
@@ -1660,9 +1812,9 @@ export function shouldRecalculateTextClipBounds(
     }
   }
 
-  const hasManualBounds = MANUAL_BOUNDS_KEYS.some((key) => key in updates);
+  const hasManualSize = MANUAL_SIZE_KEYS.some((key) => key in updates);
   const hasStyleChange = TEXT_STYLE_KEYS.some((key) => key in updates);
-  return hasStyleChange && !hasManualBounds;
+  return hasStyleChange && !hasManualSize;
 }
 
 export function resolveTextClipStyleUpdate(

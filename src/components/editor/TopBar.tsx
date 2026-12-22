@@ -31,7 +31,7 @@ import {
   forceRepaintNativeProgramPreview,
   wakeNativeProgramPreviewRenderLoop,
 } from "@/core/preview/previewRepaintCoordinator";
-import { useClickOutside } from "@/hooks";
+import { useClickOutside, useTauriFullscreen } from "@/hooks";
 import { useI18n } from "@/i18n";
 
 // Lazy load ExportDialog
@@ -150,6 +150,8 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   };
 
   const isMacNativeWindow = platform.type === "tauri" && isMacOSPlatform();
+  const { isFullscreen } = useTauriFullscreen();
+  const reservesMacTitlebarSpace = isMacNativeWindow && !isFullscreen;
 
   return (
     <>
@@ -164,7 +166,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
         className="h-9 shrink-0 flex items-center gap-2 border-b border-border-default/80 bg-surface-panel/95 backdrop-blur-md px-2 shadow-xs select-none z-topbar"
       >
         <div
-          className={`flex min-w-0 items-center gap-2 shrink-0 ${isMacNativeWindow ? "pl-[76px]" : "pl-0"}`}
+          className={`flex min-w-0 items-center gap-2 shrink-0 ${reservesMacTitlebarSpace ? "pl-[76px]" : "pl-0"}`}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <Button

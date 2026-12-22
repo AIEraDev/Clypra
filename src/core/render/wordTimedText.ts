@@ -206,15 +206,57 @@ export function buildWordTimedRuns(
     });
   }
 
-  // Compose: word-timing runs first, then manual 8b runs (only when text wasn't re-chunked)
-  const canComposeBaseRuns =
-    options.baseRuns &&
-    options.baseRuns.length > 0 &&
-    formattedText === text;
+  // Compose: word-timing runs first, then manual 8b emphasis runs.
+  // Remap baseRun offsets onto formattedText by matching non-whitespace
+  // characters in order so trailing spaces or speech-line re-chunking never
+  // silently drop Word Emphasis styles while bounds still measure them.
+  let composedBaseRuns: TextRun[] = [];
+  if (options.baseRuns && options.baseRuns.length > 0) {
+    if (formattedText === text) {
+      composedBaseRuns = [...options.baseRuns];
+    } else {
+      const charMap: number[] = [];
+      let fmtIdx = 0;
+      for (let origIdx = 0; origIdx < text.length; origIdx++) {
+        const ch = text[origIdx];
+        if (!/\s/.test(ch)) {
+          while (fmtIdx < formattedText.length && /\s/.test(formattedText[fmtIdx])) {
+            fmtIdx++;
+          }
+          if (fmtIdx < formattedText.length && formattedText[fmtIdx] === ch) {
+            charMap[origIdx] = fmtIdx;
+            fmtIdx++;
+          } else {
+            charMap[origIdx] = -1;
+          }
+        } else {
+          charMap[origIdx] = -1;
+        }
+      }
+      for (const run of options.baseRuns) {
+        let mappedStart = -1;
+        let mappedEnd = -1;
+        for (let i = Math.max(0, run.start); i < Math.min(text.length, run.end); i++) {
+          const m = charMap[i];
+          if (m !== undefined && m >= 0) {
+            if (mappedStart === -1) mappedStart = m;
+            mappedEnd = m + 1;
+          }
+        }
+        if (mappedStart >= 0 && mappedEnd > mappedStart) {
+          composedBaseRuns.push({
+            start: mappedStart,
+            end: mappedEnd,
+            style: run.style,
+          });
+        }
+      }
+    }
+  }
 
   return {
     text: formattedText,
-    runs: canComposeBaseRuns ? [...wordRuns, ...options.baseRuns!] : wordRuns,
+    runs: composedBaseRuns.length > 0 ? [...wordRuns, ...composedBaseRuns] : wordRuns,
   };
 }
 

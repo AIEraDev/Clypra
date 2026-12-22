@@ -218,6 +218,154 @@ describe("Text Bounds Recalculation & Font Stack Resolution", () => {
       expect(updated.width).toBeUndefined();
       expect(updated.height).toBeUndefined();
     });
+
+    it("recalculates bounds around the preserved center when textRuns (Cinematic Word Emphasis) changes size/style", () => {
+      const clip = createTextClip({
+        trackId: "track-1",
+        startTime: 0,
+        text: "Abdulkabir",
+        fontSize: 100,
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+      });
+      const oldCenterX = clip.x + clip.width / 2;
+      const oldCenterY = clip.y + clip.height / 2;
+
+      const updated = resolveTextClipStyleUpdate(
+        clip,
+        {
+          textRuns: [
+            {
+              start: 0,
+              end: 10,
+              style: {
+                fontFamily: "Playfair Display",
+                fontStyle: "italic",
+                fontWeight: 600,
+                fontSizeScale: 1.24,
+              },
+            },
+          ],
+        },
+        1920,
+        1080,
+      );
+
+      expect(updated.width).toBeDefined();
+      expect(updated.height).toBeDefined();
+      expect(updated.width!).toBeGreaterThan(clip.width * 1.1);
+      expect(updated.height!).toBeGreaterThan(clip.height * 1.1);
+      expect(updated.x! + updated.width! / 2).toBeCloseTo(oldCenterX, 1);
+      expect(updated.y! + updated.height! / 2).toBeCloseTo(oldCenterY, 1);
+    });
+
+    it("recalculates bounds around the preserved center when wordTiming (Reveal & Fade) scales/bolds active words", () => {
+      const clip = createTextClip({
+        trackId: "track-1",
+        startTime: 0,
+        text: "Abdulkabir",
+        fontSize: 100,
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+      });
+      const oldCenterX = clip.x + clip.width / 2;
+      const oldCenterY = clip.y + clip.height / 2;
+
+      const updated = resolveTextClipStyleUpdate(
+        clip,
+        {
+          wordTiming: {
+            enabled: true,
+            presetId: "reveal-fade-past",
+            coming: { opacity: 0 },
+            active: { opacity: 1, scale: 1.06, fontWeight: 700 },
+            past: { opacity: 0.55, scale: 1 },
+            maxWordsPerLine: 4,
+            stackedLines: false,
+          },
+        },
+        1920,
+        1080,
+      );
+
+      expect(updated.width).toBeDefined();
+      expect(updated.height).toBeDefined();
+      expect(updated.width!).toBeGreaterThan(clip.width * 1.03);
+      expect(updated.x! + updated.width! / 2).toBeCloseTo(oldCenterX, 1);
+      expect(updated.y! + updated.height! / 2).toBeCloseTo(oldCenterY, 1);
+    });
+
+    it("recalculates bounds when textFinishing.animatedTracking widens letter spacing", () => {
+      const clip = createTextClip({
+        trackId: "track-1",
+        startTime: 0,
+        text: "Abdulkabir",
+        fontSize: 100,
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+      });
+
+      const updated = resolveTextClipStyleUpdate(
+        clip,
+        {
+          textFinishing: {
+            animatedTracking: { from: 0, to: 18, duration: 1 },
+          },
+        },
+        1920,
+        1080,
+      );
+
+      expect(updated.width).toBeDefined();
+      expect(updated.width!).toBeGreaterThan(clip.width + 80);
+    });
+
+    it("recalculates width/height for combined style + placement patches (e.g. Cinematic Style Pack with x/y)", () => {
+      const clip = createTextClip({
+        trackId: "track-1",
+        startTime: 0,
+        text: "Abdulkabir",
+        fontSize: 270,
+        canvasWidth: 1920,
+        canvasHeight: 1080,
+      });
+
+      // Simulate Cinematic Style Pack setting fontSize: 72 + textRuns + wordTiming + placement x/y
+      const updated = resolveTextClipStyleUpdate(
+        clip,
+        {
+          fontFamily: "Inter",
+          fontSize: 72,
+          fontWeight: 500,
+          x: 200,
+          y: 780,
+          textRuns: [
+            {
+              start: 0,
+              end: 10,
+              style: { fontFamily: "Playfair Display", fontStyle: "italic", fontSizeScale: 1.24 },
+            },
+          ],
+          wordTiming: {
+            enabled: true,
+            presetId: "reveal-fade-past",
+            coming: { opacity: 0 },
+            active: { opacity: 1, scale: 1.06, fontWeight: 700 },
+            past: { opacity: 0.55, scale: 1 },
+            maxWordsPerLine: 4,
+            stackedLines: false,
+          },
+        },
+        1920,
+        1080,
+      );
+
+      expect(updated.width).toBeDefined();
+      expect(updated.height).toBeDefined();
+      // Must shrink dramatically from 270px-font box to fit 72px-font box
+      expect(updated.width!).toBeLessThan(clip.width * 0.6);
+      expect(updated.height!).toBeLessThan(clip.height * 0.6);
+    });
   });
 
   describe("buildClipPropertyTransform on Text Properties Commit", () => {

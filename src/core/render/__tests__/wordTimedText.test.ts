@@ -115,4 +115,35 @@ describe("Release 8c: Word-timed text (coming / active / past + stacked lines)",
     const legacyScene = evaluateTimelineScene(1.0, [legacyClip], tracks, [], project);
     expect((legacyScene.visualLayers[0] as any).wordTiming).toBeUndefined();
   });
+
+  it("preserves Word Emphasis baseRuns when text has trailing whitespace or speech-line wrapping", () => {
+    const result = buildWordTimedRuns(
+      "Abdulkabir ",
+      0.5,
+      WORD_TIMING_PRESETS[0].config,
+      {
+        clipDuration: 3,
+        baseRuns: [
+          {
+            start: 0,
+            end: 10,
+            style: {
+              fontFamily: "Georgia",
+              fontStyle: "italic",
+              fontWeight: 700,
+              fontSizeScale: 1.2,
+              color: "#FEF08A",
+            },
+          },
+        ],
+      },
+    );
+
+    expect(result.text).toBe("Abdulkabir");
+    const emphasisRun = result.runs.find((r) => r.style.fontFamily === "Georgia");
+    expect(emphasisRun).toBeDefined();
+    expect(emphasisRun?.start).toBe(0);
+    expect(emphasisRun?.end).toBe(10);
+    expect(emphasisRun?.style.color).toBe("#FEF08A");
+  });
 });

@@ -1498,6 +1498,9 @@ export function getCachedLayoutMetrics(
         shadow: layer.shadow,
         background: layer.background,
         textTransform: layer.textTransform,
+        textRuns: layer.textRuns,
+        wordTiming: layer.wordTiming,
+        textFinishing: layer.textFinishing,
         // Titles are point text; do not let a stale, narrow layer box become
         // an implicit wrap/crop constraint while recovering its raster.
         canvasWidth: Math.max(1920, authoredWidth),
@@ -1599,13 +1602,43 @@ export async function rasterizeTextLayerForNative(
   let fontWaitMs = 0;
   let isFallbackFont = false;
   // The raster must use the same font variant as Studio/source preview before
-  // any glyph metrics or effect bounds are computed.
+  // any glyph metrics or effect bounds are computed, including any fonts
+  // referenced by mixed-style `textRuns` (e.g. Cinematic Word Emphasis).
+  const fontDescriptorsToEnsure: Array<{
+    family: string;
+    weight?: string | number;
+    style?: "normal" | "italic";
+  }> = [];
   if (layer.fontFamily) {
-    const fontDescriptor = {
+    fontDescriptorsToEnsure.push({
       family: layer.fontFamily,
       weight: layer.fontWeight,
       style: layer.fontStyle,
-    };
+    });
+  }
+  if (Array.isArray(layer.textRuns)) {
+    for (const run of layer.textRuns) {
+      const runFamily = run.style?.fontFamily || layer.fontFamily;
+      if (!runFamily) continue;
+      const runWeight = run.style?.fontWeight ?? layer.fontWeight;
+      const runStyle = run.style?.fontStyle ?? layer.fontStyle;
+      if (
+        !fontDescriptorsToEnsure.some(
+          (d) =>
+            d.family === runFamily &&
+            d.weight === runWeight &&
+            d.style === runStyle,
+        )
+      ) {
+        fontDescriptorsToEnsure.push({
+          family: runFamily,
+          weight: runWeight,
+          style: runStyle,
+        });
+      }
+    }
+  }
+  for (const fontDescriptor of fontDescriptorsToEnsure) {
     // Fast path: system fonts and all prewarmed project fonts are already
     // loaded — skip both boundedPreviewWait calls so fontWaitMs stays 0.
     if (!getFontLoader().isLoaded(fontDescriptor)) {
@@ -1620,7 +1653,7 @@ export async function rasterizeTextLayerForNative(
         const loadResult = await boundedPreviewWait(
           getFontLoader().ensureFont(fontDescriptor),
           fontWaitBudgetMs,
-          `font "${layer.fontFamily}"`,
+          `font "${fontDescriptor.family}"`,
         );
         if (typeof document !== "undefined" && document.fonts) {
           await boundedPreviewWait(
@@ -1632,7 +1665,7 @@ export async function rasterizeTextLayerForNative(
         if (!loadResult?.loaded && !getFontLoader().isLoaded(fontDescriptor)) {
           if (options.phase === "export") {
             throw new ExportFontResolutionError(
-              layer.fontFamily,
+              fontDescriptor.family,
               loadResult?.error || "Font could not be loaded for export",
             );
           }
@@ -1642,7 +1675,7 @@ export async function rasterizeTextLayerForNative(
         if (err instanceof ExportFontResolutionError) throw err;
         if (options.phase === "export") {
           throw new ExportFontResolutionError(
-            layer.fontFamily,
+            fontDescriptor.family,
             err instanceof Error ? err.message : String(err),
           );
         }
@@ -1650,7 +1683,7 @@ export async function rasterizeTextLayerForNative(
         // The rasterizer continues with the browser fallback font. The failure
         // is intentionally represented by telemetry rather than console noise.
       }
-      fontWaitMs = performance.now() - fontStartedAt;
+      fontWaitMs += performance.now() - fontStartedAt;
     }
   }
 
