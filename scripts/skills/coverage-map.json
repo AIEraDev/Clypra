@@ -7,14 +7,14 @@
       "lineCount": 112,
       "description": " Guides architectural decisions, cross-subsystem boundaries, and structural changes in Clypra. Activate when changing module boundaries, public interfaces, store ownership, asynchronous coordination, project persistence schemas, or proposing significant refactorings.",
       "targetSkill": "engineering-review",
-      "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+      "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
       "items": [
         {
           "id": "architecture-design-review:9:heading",
           "line": 9,
           "kind": "heading",
           "text": "# Architecture Design and Review Workflow",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -22,7 +22,7 @@
           "line": 11,
           "kind": "heading",
           "text": "## Mission & Scope",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -30,7 +30,7 @@
           "line": 20,
           "kind": "heading",
           "text": "## When to Activate This Skill",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -38,7 +38,7 @@
           "line": 23,
           "kind": "rule",
           "text": "- Changes module boundaries, public interfaces, or dependency relationships.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -46,7 +46,7 @@
           "line": 24,
           "kind": "rule",
           "text": "- Introduces a new subsystem, major dependency, or architectural abstraction.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -54,7 +54,7 @@
           "line": 25,
           "kind": "rule",
           "text": "- Modifies project serialization, media management, playback coordination, rendering, or asynchronous execution.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -62,7 +62,7 @@
           "line": 26,
           "kind": "rule",
           "text": "- Crosses multiple major subsystems (e.g., Zustand store $\\leftrightarrow$ Web Worker $\\leftrightarrow$ Tauri IPC $\\leftrightarrow$ Rust engine).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -70,7 +70,7 @@
           "line": 27,
           "kind": "rule",
           "text": "- Creates significant compatibility, migration, performance, or operational risks.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -78,7 +78,7 @@
           "line": 28,
           "kind": "rule",
           "text": "- Proposes a substantial refactor or a replacement for an existing implementation.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -86,7 +86,7 @@
           "line": 30,
           "kind": "heading",
           "text": "## When NOT to Activate This Skill",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -94,7 +94,7 @@
           "line": 31,
           "kind": "rule",
           "text": "- Localized UI component styling, layout tweaks, or copy changes.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -102,23 +102,25 @@
           "line": 32,
           "kind": "rule",
           "text": "- Isolated bug fixes that conform to established subsystem invariants (use `bugfix-regression`).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
-          "disposition": "preserve"
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
+          "disposition": "preserve",
+          "targetText": "- Isolated bug fixes that conform to established subsystem invariants (use `testing-regression`)."
         },
         {
           "id": "architecture-design-review:33:rule",
           "line": 33,
           "kind": "rule",
           "text": "- Routine test additions or fixture updates (use `clypra-media-regression-testing`).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
-          "disposition": "preserve"
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
+          "disposition": "preserve",
+          "targetText": "- Routine test additions or fixture updates (use `testing-regression`)."
         },
         {
           "id": "architecture-design-review:37:heading",
           "line": 37,
           "kind": "heading",
           "text": "## The Required 6-Step Workflow",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -126,7 +128,7 @@
           "line": 39,
           "kind": "heading",
           "text": "### Step 1 \u2014 Understand the Existing Architecture",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -134,7 +136,7 @@
           "line": 40,
           "kind": "rule",
           "text": "1. **Inspect Actual Code & Data Flows**: Inspect the relevant implementations, callers, dependencies, state ownership, data flows, and existing architectural decisions.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -142,7 +144,7 @@
           "line": 41,
           "kind": "rule",
           "text": "2. **Identify Ownership**:",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -150,7 +152,7 @@
           "line": 42,
           "kind": "rule",
           "text": "- Which module owns the data? (e.g., `timelineStore` owns tracks/clips, `projectStore` owns disk persistence, `PlaybackClock` owns playback time).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -158,7 +160,7 @@
           "line": 43,
           "kind": "rule",
           "text": "- Which module coordinates operations? (e.g., `historyStore` coordinates undoable commands, `ProjectSession` manages worker lifecycles).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -166,7 +168,7 @@
           "line": 44,
           "kind": "rule",
           "text": "3. **Verify the Real Dependency Graph**: Never propose an architecture based solely on folder names or aspirational documentation. Verify the actual dependency graph, execution paths, and compute tier boundaries.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -174,7 +176,7 @@
           "line": 46,
           "kind": "heading",
           "text": "### Step 2 \u2014 Define the Engineering Problem",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -182,7 +184,7 @@
           "line": 48,
           "kind": "rule",
           "text": "- **Observed Problem**: The concrete symptom or limitation in current behavior.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -190,7 +192,7 @@
           "line": 49,
           "kind": "rule",
           "text": "- **Root Cause**: The verified upstream flaw causing the problem, if established.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -198,7 +200,7 @@
           "line": 50,
           "kind": "rule",
           "text": "- **Functional Requirements**: Exactly what the system must accomplish.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -206,7 +208,7 @@
           "line": 51,
           "kind": "rule",
           "text": "- **Non-Functional Requirements**: Latency budgets (e.g. $<2\\text{ms}$ on main thread, $<12\\text{ms}$ for scopes), memory bounds, zero-copy preservation.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -214,7 +216,7 @@
           "line": 52,
           "kind": "rule",
           "text": "- **Existing Constraints**: Invariants that must be preserved (e.g., `EvaluatedScene` as canonical rendering currency).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -222,7 +224,7 @@
           "line": 53,
           "kind": "rule",
           "text": "- **Assumptions vs Facts**: Explicitly mark unverified assumptions.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -230,7 +232,7 @@
           "line": 54,
           "kind": "rule",
           "text": "- **Explicitly Out-of-Scope**: What is intentionally NOT being changed.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -238,7 +240,7 @@
           "line": 56,
           "kind": "heading",
           "text": "### Step 3 \u2014 Evaluate Alternatives",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -246,7 +248,7 @@
           "line": 58,
           "kind": "rule",
           "text": "- **Correctness & Behavioral Compatibility**: Does it preserve existing user workflows and project integrity?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -254,7 +256,7 @@
           "line": 59,
           "kind": "rule",
           "text": "- **Complexity & Long-Term Maintenance**: Does the abstraction justify its maintenance surface?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -262,7 +264,7 @@
           "line": 60,
           "kind": "rule",
           "text": "- **Performance & Resource Utilization**: Does it avoid blocking the main thread or causing excessive allocations?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -270,7 +272,7 @@
           "line": 61,
           "kind": "rule",
           "text": "- **Testability & Observability**: Can the subsystem be tested with pure, deterministic inputs without mocking the entire app?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -278,7 +280,7 @@
           "line": 62,
           "kind": "rule",
           "text": "- **Concurrency & Lifecycle Management**: Does it handle cancellation, stale results, and resource release cleanly?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -286,7 +288,7 @@
           "line": 63,
           "kind": "rule",
           "text": "- **Failure Recovery**: How does the system recover from unexpected faults or timeouts?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -294,7 +296,7 @@
           "line": 64,
           "kind": "rule",
           "text": "- **Migration Cost**: Can existing projects open cleanly? Can the change be safely rolled back?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -302,7 +304,7 @@
           "line": 65,
           "kind": "rule",
           "text": "- **Dependency & Operational Cost**: What are the runtime, build, and maintenance costs of new dependencies?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -310,7 +312,7 @@
           "line": 66,
           "kind": "rule",
           "text": "- **Cross-Platform Feasibility**: Does it maintain consistent semantics across macOS, Windows, and Linux? (Consult [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md)).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -318,7 +320,7 @@
           "line": 69,
           "kind": "rule",
           "text": "- Do not manufacture artificial alternatives for trivial changes.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -326,7 +328,7 @@
           "line": 70,
           "kind": "rule",
           "text": "- Do not automatically choose a more sophisticated architecture simply because it appears more scalable.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -334,7 +336,7 @@
           "line": 72,
           "kind": "heading",
           "text": "### Step 4 \u2014 Define Responsibility and Ownership",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -342,7 +344,7 @@
           "line": 74,
           "kind": "rule",
           "text": "- **Single Primary Responsibility**: What is its one job?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -350,7 +352,7 @@
           "line": 75,
           "kind": "rule",
           "text": "- **Inputs and Outputs**: Strongly typed interfaces in `src/types/`.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -358,7 +360,7 @@
           "line": 76,
           "kind": "rule",
           "text": "- **State Ownership**: Where does its state live? (Persisted in project vs ephemeral in session).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -366,7 +368,7 @@
           "line": 77,
           "kind": "rule",
           "text": "- **Public Interfaces**: Minimal, cohesive method signatures.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -374,7 +376,7 @@
           "line": 78,
           "kind": "rule",
           "text": "- **Dependencies & Prohibited Dependencies**: e.g., Web Workers must never import React or invoke Tauri IPC; render loops must never read `timelineStore` directly.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -382,7 +384,7 @@
           "line": 79,
           "kind": "rule",
           "text": "- **Error Propagation**: How errors are caught, transformed, and reported to the user.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -390,7 +392,7 @@
           "line": 80,
           "kind": "rule",
           "text": "- **Cancellation Semantics**: How in-flight tasks are aborted.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -398,7 +400,7 @@
           "line": 81,
           "kind": "rule",
           "text": "- **Resource Ownership & Cleanup**: How buffers, textures, worker processes, and file handles are disposed.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -406,7 +408,7 @@
           "line": 82,
           "kind": "rule",
           "text": "- **Testing Boundaries**: How the subsystem is verified in isolation.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -414,7 +416,7 @@
           "line": 84,
           "kind": "rule",
           "text": "*Avoid*: Circular dependencies, duplicated business logic, unbounded orchestration layers, global mutable state, and speculative abstractions with no demonstrated benefit.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -422,7 +424,7 @@
           "line": 86,
           "kind": "heading",
           "text": "### Step 5 \u2014 Establish Invariants and Failure Behavior",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -430,7 +432,7 @@
           "line": 87,
           "kind": "rule",
           "text": "Identify the conditions that must remain true during normal operation, concurrency, cancellation, and failure:",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -438,7 +440,7 @@
           "line": 88,
           "kind": "rule",
           "text": "- **Unavailable Dependencies**: What happens when native audio, hardware video decode, or an external tool is missing or fails?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -446,7 +448,7 @@
           "line": 89,
           "kind": "rule",
           "text": "- **Invalid Inputs**: How are corrupt project files, zero-duration clips, or malformed timecodes handled?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -454,7 +456,7 @@
           "line": 90,
           "kind": "rule",
           "text": "- **Timeouts & Deadlocks**: How are hanging background processes or IPC calls bounded?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -462,7 +464,7 @@
           "line": 91,
           "kind": "rule",
           "text": "- **Stale Asynchronous Results**: How does the system reject out-of-order responses when the user rapidly scrubs while a frame is decoding?",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -470,7 +472,7 @@
           "line": 93,
           "kind": "heading",
           "text": "### Step 6 \u2014 Plan Migration and Verification",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -478,7 +480,7 @@
           "line": 94,
           "kind": "rule",
           "text": "1. **Affected Consumers**: Identify all components reading or writing the affected interfaces.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -486,7 +488,7 @@
           "line": 95,
           "kind": "rule",
           "text": "2. **Schema & Compatibility**: If project serialization changes, provide explicit migration functions with backwards-compatibility tests.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -494,7 +496,7 @@
           "line": 96,
           "kind": "rule",
           "text": "3. **Architecture Decision Record (ADR)**: For consequential or difficult-to-reverse decisions, create an ADR in [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) documenting:",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -502,7 +504,7 @@
           "line": 97,
           "kind": "rule",
           "text": "- Status (Proposed, Accepted, Superseded)",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -510,7 +512,7 @@
           "line": 98,
           "kind": "rule",
           "text": "- Context & Problem Statement",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -518,7 +520,7 @@
           "line": 99,
           "kind": "rule",
           "text": "- Decision & Alternatives Considered",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -526,7 +528,7 @@
           "line": 100,
           "kind": "rule",
           "text": "- Consequences & Trade-offs",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -534,7 +536,7 @@
           "line": 101,
           "kind": "rule",
           "text": "- Verification Strategy & Rollback Considerations",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -542,7 +544,7 @@
           "line": 102,
           "kind": "rule",
           "text": "4. **Smallest Coherent Implementation**: Keep the initial implementation as small as possible while satisfying the verified requirements.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -550,7 +552,7 @@
           "line": 106,
           "kind": "heading",
           "text": "## Architectural Enforcement in Clypra",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -558,7 +560,7 @@
           "line": 108,
           "kind": "rule",
           "text": "- **Documentation for Intent**: Use [`docs/engineering/architecture-overview.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/architecture-overview.md), [`docs/engineering/nle-architecture-and-semantics.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/nle-architecture-and-semantics.md), and ADRs to capture intended designs.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -566,7 +568,7 @@
           "line": 109,
           "kind": "rule",
           "text": "- **Code Boundaries for Constraints**: Enforce isolation via TypeScript compiler contracts, separate worker scripts, and Rust crate boundaries.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -574,7 +576,7 @@
           "line": 110,
           "kind": "rule",
           "text": "- **Automated Verification**: Enforce invariants mechanically through CI tests (`tsc --noEmit`, Vitest, Cargo).",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -582,7 +584,7 @@
           "line": 111,
           "kind": "rule",
           "text": "- **Descriptive Honesty**: Never document an aspirational design as if it already exists. Describe the delta between current and target architecture explicitly.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
         {
@@ -590,7 +592,7 @@
           "line": 112,
           "kind": "rule",
           "text": "- **No Unwarranted Tooling Overhead**: Do not add a repository-wide dependency-rule framework unless the codebase's size and structure justify it.",
-          "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
+          "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         }
       ]
@@ -2315,14 +2317,14 @@
       "lineCount": 117,
       "description": "Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"\u2705 complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
       "targetSkill": "engineering-review",
-      "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+      "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
       "items": [
         {
           "id": "clypra-archaeology:3:rule",
           "line": 3,
           "kind": "rule",
           "text": "description: Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"\u2705 complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2330,7 +2332,7 @@
           "line": 6,
           "kind": "heading",
           "text": "# Clypra Archaeology",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2338,7 +2340,7 @@
           "line": 10,
           "kind": "rule",
           "text": "- **HOW** \u2014 the mechanism as it exists today: entry points, data flow, state ownership, boundaries, failure paths.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2346,7 +2348,7 @@
           "line": 11,
           "kind": "rule",
           "text": "- **WHY** \u2014 the decisions behind that mechanism: the problem, the alternatives, the constraint that made this option win, and what it cost.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2354,7 +2356,7 @@
           "line": 13,
           "kind": "rule",
           "text": "Code can only prove *what*. The *why* lives in history, docs, tests and measurements, and where none of those record it, the honest answer is \"not recorded\". That is the hard rule of this skill: **never manufacture a rationale.** A plausible-sounding but invented reason is worse than a gap, because the user will build on it (their workflow is Claude as architect, coding agents as implementers; agents regularly produce confident stories that the code contradicts).",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2362,7 +2364,7 @@
           "line": 15,
           "kind": "heading",
           "text": "## Ground rules (and why)",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2370,7 +2372,7 @@
           "line": 17,
           "kind": "rule",
           "text": "1. **Cite everything.** Each claim carries `path:line`, a commit hash, a PR/issue number, a doc section, or a measurement. Uncited claims are guesses, so label them as such.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2378,7 +2380,7 @@
           "line": 18,
           "kind": "rule",
           "text": "2. **Use four confidence labels** on every decision and non-obvious claim:",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2386,7 +2388,7 @@
           "line": 19,
           "kind": "rule",
           "text": "- **Confirmed** \u2014 stated in a primary source (commit body, ADR, PR text, code comment by the author) *and* consistent with the code.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2394,7 +2396,7 @@
           "line": 20,
           "kind": "rule",
           "text": "- **Supported** \u2014 strong circumstantial evidence from several independent sources (diff + test + changelog).",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2402,7 +2404,7 @@
           "line": 21,
           "kind": "rule",
           "text": "- **Inferred** \u2014 your reconstruction; say what it rests on.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2410,7 +2412,7 @@
           "line": 22,
           "kind": "rule",
           "text": "- **Unknown** \u2014 no evidence found; say where you looked and who or what would settle it.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2418,7 +2420,7 @@
           "line": 23,
           "kind": "rule",
           "text": "3. **Separate three timelines**: what the code does *now*, what it did *before*, and what the docs or agents *claim* it does. These drift apart constantly in a repo that moves this fast (v0.1.0-alpha in May 2026 to v1.6.x by October, thousands of commits). When they disagree, that disagreement is usually the most valuable finding.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2426,7 +2428,7 @@
           "line": 24,
           "kind": "rule",
           "text": "4. **Treat every remembered fact as a hypothesis.** Notes, earlier chats and `references/clypra-map.md` are snapshots. Re-verify against the checkout before repeating them. Example of why: an earlier note said `EMBEDDED_PREVIEW_ONLY` was hardcoded `true`; the repo's own docs show it was later flipped to default `false`.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2434,7 +2436,7 @@
           "line": 25,
           "kind": "rule",
           "text": "5. **Prove \"live\" before saying \"live\".** Code existing is not code running. Check callers, `cfg`/feature flags, env flags, and registration (for Tauri commands: `invoke_handler` in `src-tauri/src/lib.rs`). Dead, partially wired and flag-gated code is common here.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2442,7 +2444,7 @@
           "line": 26,
           "kind": "rule",
           "text": "6. **Read-only by default.** Investigate without editing, formatting or committing, unless the user asks for a change. Always record the commit you investigated.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2450,7 +2452,7 @@
           "line": 27,
           "kind": "rule",
           "text": "7. **Agent-written history needs skepticism.** Commit subjects and \"Phase complete\" summaries written by coding agents overclaim. Read the diff and the tests; a test edited in the same commit to make it pass is a red flag, not evidence.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2458,7 +2460,7 @@
           "line": 28,
           "kind": "rule",
           "text": "8. **Dev builds, single sessions and one-off outliers are weak evidence** for performance or behaviour claims. Prefer release builds, paired/interleaved comparisons, and n > 1.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2466,7 +2468,7 @@
           "line": 30,
           "kind": "heading",
           "text": "## Workflow",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2474,7 +2476,7 @@
           "line": 32,
           "kind": "heading",
           "text": "### 0. Frame the question",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2482,7 +2484,7 @@
           "line": 35,
           "kind": "heading",
           "text": "### 1. Get the code",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2490,7 +2492,7 @@
           "line": 36,
           "kind": "rule",
           "text": "- Look for an existing checkout first (current directory, `git rev-parse --show-toplevel`). Use it as-is and note `git rev-parse --short HEAD` plus branch and dirty state.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2498,7 +2500,7 @@
           "line": 37,
           "kind": "rule",
           "text": "- If none exists and network is available: `git clone https://github.com/AIEraDev/Clypra.git` (full clone, not `--depth 1`: history *is* the evidence). If a clone is shallow, `git fetch --unshallow`.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2506,7 +2508,7 @@
           "line": 38,
           "kind": "rule",
           "text": "- Sibling repos matter when a decision crosses a boundary (catalog API, Studio authoring, shared types/shaders). Fetch them only when the trail leads there.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2514,7 +2516,7 @@
           "line": 39,
           "kind": "rule",
           "text": "- If you have no repo access at all, say so plainly and answer only from what the user provides, labelled Inferred.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2522,7 +2524,7 @@
           "line": 41,
           "kind": "heading",
           "text": "### 2. Orient before diving",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2530,7 +2532,7 @@
           "line": 42,
           "kind": "rule",
           "text": "1. Read `references/clypra-map.md` to find the subsystem's starting files, intent docs and known invariants.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2538,7 +2540,7 @@
           "line": 43,
           "kind": "rule",
           "text": "2. Read the **intent documents first** \u2014 they are the cheapest source of *why*: `AGENTS.md` (architectural invariants), `.agents/rules/*`, `docs/` (look for a file named after the subsystem), `docs/architecture/adr/`, and `CHANGELOG.md`.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2546,7 +2548,7 @@
           "line": 44,
           "kind": "rule",
           "text": "3. Run the history helper on the main file, directory or symbol:",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2554,7 +2556,7 @@
           "line": 48,
           "kind": "heading",
           "text": "### 3. Trace HOW",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2562,7 +2564,7 @@
           "line": 50,
           "kind": "rule",
           "text": "- entry point and trigger, the data or message that crosses it, and who owns the state;",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2570,7 +2572,7 @@
           "line": 51,
           "kind": "rule",
           "text": "- boundaries crossed: React/Zustand \u2192 Tauri `invoke` / channel \u2192 Rust \u2192 wgpu / FFmpeg / cpal, and which thread or worker tier runs it;",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2578,7 +2580,7 @@
           "line": 52,
           "kind": "rule",
           "text": "- caches and their keys, epochs/generation counters, locks, backpressure;",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2586,7 +2588,7 @@
           "line": 53,
           "kind": "rule",
           "text": "- failure and fallback paths (these often hold the real design intent);",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2594,7 +2596,7 @@
           "line": 54,
           "kind": "rule",
           "text": "- what is configurable (flags, env vars, platform branches) and the default.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2602,7 +2604,7 @@
           "line": 58,
           "kind": "heading",
           "text": "### 4. Dig for WHY",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2610,7 +2612,7 @@
           "line": 61,
           "kind": "rule",
           "text": "1. **Commit body and diff where the thing was introduced** (`git log -S`, `git log --follow --diff-filter=A`) \u2014 the author's words at the moment of choice.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2618,7 +2620,7 @@
           "line": 62,
           "kind": "rule",
           "text": "2. **ADRs and design docs** under `docs/` \u2014 check their dates against the code history; docs go stale.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2626,7 +2628,7 @@
           "line": 63,
           "kind": "rule",
           "text": "3. **PR / issue numbers** referenced in commits and `CHANGELOG.md` (the CHANGELOG entries often carry the symptom, root cause and PR in one paragraph).",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2634,7 +2636,7 @@
           "line": 64,
           "kind": "rule",
           "text": "4. **Comments and constants** \u2014 invariants, \"must never\", rationale comments, enum variants, thresholds with units.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2642,7 +2644,7 @@
           "line": 65,
           "kind": "rule",
           "text": "5. **Tests** \u2014 names and assertions encode intent; regression tests name the bug they stop. Golden files and append-only suites mark behaviour the author refuses to lose.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2650,7 +2652,7 @@
           "line": 66,
           "kind": "rule",
           "text": "6. **Deleted and replaced code** (`--diff-filter=D`, large negative diffs, reverts) \u2014 what was tried and abandoned is the best evidence for alternatives considered.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2658,7 +2660,7 @@
           "line": 67,
           "kind": "rule",
           "text": "7. **Measurements** \u2014 benchmark reports, telemetry fields, perf-audit docs. Check method (build type, hardware, n, cold vs warm) before trusting a number.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2666,7 +2668,7 @@
           "line": 68,
           "kind": "rule",
           "text": "8. **Sibling repos and issue discussions** when the trail crosses a repo boundary.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2674,7 +2676,7 @@
           "line": 72,
           "kind": "heading",
           "text": "### 5. Reconstruct each decision",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2682,7 +2684,7 @@
           "line": 73,
           "kind": "rule",
           "text": "Use the template in `references/decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3\u20138 real decisions; do not pad with trivia.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2690,7 +2692,7 @@
           "line": 77,
           "kind": "heading",
           "text": "### 6. Pressure-test before reporting",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2698,7 +2700,7 @@
           "line": 79,
           "kind": "rule",
           "text": "- Is there counter-evidence \u2014 a later commit that reversed this, or a caller that contradicts it?",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2706,7 +2708,7 @@
           "line": 80,
           "kind": "rule",
           "text": "- Do the docs, the code and the tests agree? If not, which is newest and which is authoritative?",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2714,7 +2716,7 @@
           "line": 81,
           "kind": "rule",
           "text": "- Did a \"fix\" actually change behaviour, or only telemetry and tests?",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2722,7 +2724,7 @@
           "line": 82,
           "kind": "rule",
           "text": "- Is anything you called live actually unwired, or anything called dead actually reached via a flag?",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2730,7 +2732,7 @@
           "line": 83,
           "kind": "rule",
           "text": "- What depends on this decision (blast radius if someone changes it)?",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2738,7 +2740,7 @@
           "line": 85,
           "kind": "heading",
           "text": "### 7. Report",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2746,7 +2748,7 @@
           "line": 89,
           "kind": "heading",
           "text": "## Bottom line",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2754,7 +2756,7 @@
           "line": 92,
           "kind": "heading",
           "text": "## How it works (as of <short hash>, <date>)",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2762,7 +2764,7 @@
           "line": 95,
           "kind": "heading",
           "text": "## Decisions",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2770,7 +2772,7 @@
           "line": 98,
           "kind": "heading",
           "text": "## Timeline",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2778,7 +2780,7 @@
           "line": 101,
           "kind": "heading",
           "text": "## Risks, inconsistencies, open questions",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2786,7 +2788,7 @@
           "line": 104,
           "kind": "heading",
           "text": "## Method",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2794,7 +2796,7 @@
           "line": 108,
           "kind": "rule",
           "text": "Write for a technical founder who knows the stack: no re-explaining Rust, React or Tauri basics. Lead with conclusions, link every claim to evidence, quote short snippets only when the exact wording is the evidence, and do not paste whole files.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2802,7 +2804,7 @@
           "line": 110,
           "kind": "heading",
           "text": "## When the trail goes cold",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2810,7 +2812,7 @@
           "line": 113,
           "kind": "heading",
           "text": "## Reference files",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2818,7 +2820,7 @@
           "line": 114,
           "kind": "rule",
           "text": "- `references/clypra-map.md` \u2014 repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2826,7 +2828,7 @@
           "line": 115,
           "kind": "rule",
           "text": "- `references/git-archaeology.md` \u2014 command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2834,7 +2836,7 @@
           "line": 116,
           "kind": "rule",
           "text": "- `references/decision-record-template.md` \u2014 decision record format plus a worked example.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         },
         {
@@ -2842,7 +2844,7 @@
           "line": 117,
           "kind": "rule",
           "text": "- `scripts/history_dossier.sh` \u2014 history report for a file, directory or symbol.",
-          "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
+          "targetFile": ".agents/skills/engineering-review/references/clypra-archaeology.md",
           "disposition": "preserve"
         }
       ]
@@ -21111,7 +21113,8 @@
           "kind": "rule",
           "text": "- Authoring new features or bug fixes directly (use `feature-implementation` or `bugfix-regression`).",
           "targetFile": ".agents/skills/engineering-review/references/code-review.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- Authoring new features or bug fixes directly (use `feature-implementation` or `testing-regression`)."
         },
         {
           "id": "code-review:25:rule",

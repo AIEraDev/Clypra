@@ -176,7 +176,7 @@ This requirement applies to UI labels, tooltips, menus, forms, accessibility nam
 
 The developer does not need to name the skill.
 
-Combine it with the relevant architecture, frontend, accessibility, NLE, cross-platform, behavior-testing, Playwright, and code-review skills according to the task's actual scope.
+Combine it with the relevant architecture, frontend, accessibility, NLE, cross-platform, behavior-testing, Playwright, and engineering-review skills according to the task's actual scope.
 
 Do not load localization procedures for unrelated work that has no meaningful localization impact.
 
@@ -257,7 +257,7 @@ Changes to the generator, the engine's text-effect or text-template contracts, o
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/bug-hunting.md`](.agents/skills/testing-regression/references/bug-hunting.md)): Adversarial defect discovery, reliability audits, regression investigations, and evidence-based findings.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/testing-regression.md`](.agents/skills/testing-regression/references/testing-regression.md)): Systematic user behavior discovery, 10 scenario categories, traceability matrix, and Playwright UI / native desktop test automation.
 - **`i18n-localization-engineering`** ([`.agents/skills/i18n-localization-engineering/SKILL.md`](.agents/skills/i18n-localization-engineering/SKILL.md)): Canonical semantic keys, catalog parity checks (`npm run i18n:check`), 9 first-party supported locales, locale-aware formatting, and native menu synchronization.
-- **`architecture-design-review`** ([`.agents/skills/architecture-design-review/SKILL.md`](.agents/skills/architecture-design-review/SKILL.md)): Architecture assessment, boundary analysis, trade-off evaluation, and ADR creation in [`docs/architecture/adr/`](docs/architecture/adr/README.md).
+- **`engineering-review`** ([`.agents/skills/engineering-review/SKILL.md`](.agents/skills/engineering-review/SKILL.md)): Architecture assessment, boundary analysis, trade-off evaluation, and ADR creation in [`docs/architecture/adr/`](docs/architecture/adr/README.md).
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Scoped code-path investigation, logic and architecture review, optimization trade-offs, and source-backed validation of current engineering approaches.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Holistic, evidence-backed multi-tier performance and architecture discovery across Clypra's Three-Tier Compute Boundary (React UI, Web Workers, Rust native core) and IPC transport.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Guides the design, implementation, registration, budgeting, and debugging of Clypra's multi-tier caching infrastructure across both Rust native disk caching (UnifiedDiskCacheManager) and TypeScript in-memory caching (CacheCoordinator).
@@ -277,7 +277,7 @@ Changes to the generator, the engine's text-effect or text-template contracts, o
 - **`tauri-native-thread-safety`** ([`.agents/skills/tauri-native-thread-safety/SKILL.md`](.agents/skills/tauri-native-thread-safety/SKILL.md)): Architecture Invariant 16 — Cross-platform native window, AppKit NSWindow, Win32 HWND, and Linux GTK UI operations must execute on the main event loop via `window.run_on_main_thread()`.
 - **`feature-workflow`** ([`.agents/skills/feature-workflow/SKILL.md`](.agents/skills/feature-workflow/SKILL.md)): Non-destructive UI features, new tools, and effect filter development.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/testing-regression.md`](.agents/skills/testing-regression/references/testing-regression.md)): Defect diagnosis, minimal fix isolation, and automated regression test creation.
-- **`code-review`** ([`.agents/skills/code-review/SKILL.md`](.agents/skills/code-review/SKILL.md)): Systematic review of PRs, diffs, concurrency bugs, and architectural boundaries.
+- **`engineering-review`** ([`.agents/skills/engineering-review/SKILL.md`](.agents/skills/engineering-review/SKILL.md)): Systematic review of PRs, diffs, concurrency bugs, and architectural boundaries.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/media-regression.md`](.agents/skills/testing-regression/references/media-regression.md)): Media testing, gap engine verification, and EvaluatedScene assertions.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/composite-media-automation.md`](.agents/skills/testing-regression/references/composite-media-automation.md)): Multi-layer composite automation, performance scenario benchmarking, and behavioral contract verification for text effects, text templates, audio sync, image overlays, and multi-track video.
 - **`release-readiness`** ([`.agents/skills/release-readiness/SKILL.md`](.agents/skills/release-readiness/SKILL.md)): Pre-release audit, packaged bundle smoke checks, and sidecar binary validation.

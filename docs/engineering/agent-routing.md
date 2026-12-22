@@ -69,14 +69,14 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `testing-regression`, `testing-regression` |
 | **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
 | **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `testing-regression`, `performance-engineering` |
-| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `architecture-design-review`, `performance-engineering`, `feature-workflow` |
+| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `engineering-review`, `performance-engineering`, `feature-workflow` |
 | **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-engineering` | `clypra-dev` |
-| **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `architecture-design-review` |
+| **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `engineering-review` |
 | **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `testing-regression` |
-| **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
-| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `architecture-design-review`, `tauri-cross-platform-engineering`, `testing-regression` |
+| **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `engineering-review` |
+| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `engineering-review`, `tauri-cross-platform-engineering`, `testing-regression` |
 | **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `testing-regression` | `nle-domain-engineering` |
-| **Subsystem boundary, store reorganization, persistence schema change, refactor** | `architecture-design-review` | `feature-workflow` |
+| **Subsystem boundary, store reorganization, persistence schema change, refactor** | `engineering-review` | `feature-workflow` |
 | **Version bump, packaged installer (.dmg, .msi, .deb), sidecar binary, release audit** | `release-readiness` | `tauri-cross-platform-engineering` |
 
 ### 3.1 Dedicated Internationalization Skill Registration
@@ -144,7 +144,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill | performance-engineering |
 | Path | .agents/skills/performance-engineering/SKILL.md |
 | Activates for | Targeted file/function/subsystem investigations, improvement recommendations, architecture and logic optimization, technical-debt assessments, and current-approach validation before implementation |
-| Related skills | architecture-design-review, performance-engineering, feature-workflow; add domain-specific skills when relevant |
+| Related skills | engineering-review, performance-engineering, feature-workflow; add domain-specific skills when relevant |
 | Required output | Evidence-linked findings, explicit fact/inference/hypothesis labels, impact and confidence, trade-off-aware recommendations, current sources when research is warranted, and a targeted verification plan |
 
 This skill is investigation-first and read-only by default. Do not implement changes unless the developer explicitly asks for implementation. Current research must be checked against Clypra's actual versions and architecture; performance claims require relevant measurements.
@@ -156,7 +156,7 @@ This skill is investigation-first and read-only by default. Do not implement cha
 | Skill | `performance-engineering` |
 | Path | `.agents/skills/performance-engineering/SKILL.md` |
 | Activates for | Multi-tier caching architecture, cache namespaces, in-memory participant registration, memory budgeting, LRU eviction weights, atomic writes, corrupted file quarantine, and project close session teardown |
-| Related skills | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
+| Related skills | `performance-engineering`, `performance-engineering`, `engineering-review` |
 | Required evidence | Atomic file persistence, explicit handle cleanup (`ImageBitmap.close()`), synchronous singleton access, session reset verification (Invariant 2), and 100% i18n key parity |
 
 ### 3.9 Dedicated Security Engineering Skill Registration
@@ -166,7 +166,7 @@ This skill is investigation-first and read-only by default. Do not implement cha
 | Skill | `clypra-security-engineering` |
 | Path | `.agents/skills/clypra-security-engineering/SKILL.md` |
 | Activates for | Threat modeling, defensive architecture, input sanitization, path traversal defense, shell argument sanitization, prototype pollution protection, Web Worker compute DoS boundaries, Tauri v2 capability least privilege, and Invariant 14 privacy scrubbing |
-| Related skills | `architecture-design-review`, `tauri-cross-platform-engineering`, `testing-regression`, `testing-regression` |
+| Related skills | `engineering-review`, `tauri-cross-platform-engineering`, `testing-regression`, `testing-regression` |
 | Required evidence | Strict input validation, discrete shell arguments, panic-free error propagation (`Result<T, String>`), path sanitization assertions, and property-based or negative unit tests |
 
 ### 3.10 Mandatory Mixed-Stack Benchmark & Deep Automation Contract

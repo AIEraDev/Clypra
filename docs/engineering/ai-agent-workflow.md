@@ -34,7 +34,7 @@ When starting a task, agents should activate the smallest relevant combination o
 
 | Task Type | Recommended Skill | When to Activate | Primary Responsibility |
 |---|---|---|---|
-| **Architecture Design & Review** | [`architecture-design-review`](../../.agents/skills/architecture-design-review/SKILL.md) | Boundaries, public interfaces, major refactorings, ADR formulation. | Architecture assessment and decision-making workflow. |
+| **Architecture Design & Review** | [`engineering-review`](../../.agents/skills/engineering-review/SKILL.md) | Boundaries, public interfaces, major refactorings, ADR formulation. | Architecture assessment and decision-making workflow. |
 | **Codebase Optimization & Research** | [`performance-engineering`](../../.agents/skills/performance-engineering/SKILL.md) | Targeted code-path review, logic/performance improvements, technical-debt assessment, and validation of current approaches. | Evidence-backed findings, research-aware trade-offs, and a scoped verification plan. |
 | **NLE Domain Engineering** | [`nle-domain-engineering`](../../.agents/skills/nle-domain-engineering/SKILL.md) | Timecode math, timeline semantics, audio graphs, asset hydration, export. | Domain knowledge and NLE-specific constraints. Companion: [`nle-architecture-and-semantics.md`](nle-architecture-and-semantics.md). |
 | **Senior Engineer Decision-Making** | [`feature-workflow`](../../.agents/skills/feature-workflow/SKILL.md) | Problem framing, trade-offs, scope discipline, challenging unsound requests. | Problem framing, trade-offs, and implementation discipline. |
@@ -47,7 +47,7 @@ When starting a task, agents should activate the smallest relevant combination o
 | **Internationalization (i18n)** | [`i18n-localization-engineering`](../../.agents/skills/i18n-localization-engineering/SKILL.md) | User-facing text, 9-locale catalogs, language selection, locale formatting. | Semantic key enforcement, catalog parity, and RTL/formatting readiness. |
 | **New Capability** | [`feature-workflow`](../../.agents/skills/feature-workflow/SKILL.md) | Designing and building new tools, panels, effects, or IPC commands. | Safe feature development without architectural regression. |
 | **Defect / Fix** | [`testing-regression`](../../.agents/skills/testing-regression/references/bugfix-regression.md) | Diagnosing crashes, audio/video drift, playhead glitches, or test failures. | Root-cause diagnosis and mandatory regression test authoring. |
-| **Code Review** | [`code-review`](../../.agents/skills/code-review/SKILL.md) | Evaluating pull requests, git diffs, or agent-generated changes. | Correctness, concurrency, and boundary inspection. |
+| **Code Review** | [`engineering-review`](../../.agents/skills/engineering-review/SKILL.md) | Evaluating pull requests, git diffs, or agent-generated changes. | Correctness, concurrency, and boundary inspection. |
 | **Media & Audio** | [`testing-regression`](../../.agents/skills/testing-regression/references/media-regression.md) | Timeline mathematics, audio synchronization, EvaluatedScene generation. | Specialized media and timeline automated test development. |
 | **Pre-Release Audit** | [`release-readiness`](../../.agents/skills/release-readiness/SKILL.md) | Auditing release candidates, sidecar binaries, and package integrity. | Pre-release verification, smoke tests, and installer checks. |
 | **Master Reference** | [`clypra-dev`](../../.agents/skills/clypra-dev/SKILL.md) | Deep-dive system documentation, store ownership, and performance signatures. | System onboarding and subsystem architecture reference. |
@@ -56,7 +56,7 @@ When starting a task, agents should activate the smallest relevant combination o
 Where multiple skills apply, use the smallest relevant combination:
 - **Localized UI change** (e.g. button styling, label change): Do NOT load comprehensive NLE or architecture workflows. Use localized edits and run standard typecheck.
 - **Timeline bug fix** (e.g. split calculation): Activate `testing-regression` and consult `nle-domain-engineering`.
-- **Core subsystem redesign** (e.g. playback engine or audio clock rewrite): Combine `architecture-design-review`, `nle-domain-engineering`, `feature-workflow`, and `performance-engineering`, recording decisions in [`docs/architecture/adr/`](../architecture/adr/README.md).
+- **Core subsystem redesign** (e.g. playback engine or audio clock rewrite): Combine `engineering-review`, `nle-domain-engineering`, `feature-workflow`, and `performance-engineering`, recording decisions in [`docs/architecture/adr/`](../architecture/adr/README.md).
 
 ---
 
