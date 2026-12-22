@@ -53,6 +53,13 @@ pub async fn probe_native_surface(
     let result = receiver
         .await
         .map_err(|_| "Native surface probe was cancelled".to_string())?;
+    if result.is_ok() {
+        if let Some(lifecycle) =
+            app.try_state::<Arc<crate::commands::native_preview::NativePreviewLifecycle>>()
+        {
+            lifecycle.rearm();
+        }
+    }
     if let Err(error) = &result {
         diagnostics::error("native-surface", "probe-failed", error.clone());
     }

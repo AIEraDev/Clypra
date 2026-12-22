@@ -339,6 +339,7 @@ impl Drop for PresentationLifecycleGuard<'_> {
 
 pub mod font_registry;
 pub mod layer_models;
+pub mod lifecycle;
 pub mod performance_report;
 pub mod presentation_queue;
 pub mod push_runtime;
@@ -349,6 +350,9 @@ mod tests;
 
 pub use font_registry::*;
 pub use layer_models::*;
+pub use lifecycle::{
+    NativePreviewLifecycle, NativePreviewLifecycleState, SharedNativePreviewLifecycle,
+};
 pub use performance_report::*;
 pub use presentation_queue::*;
 
@@ -1542,6 +1546,19 @@ async fn render_native_video_project_frame_bytes_timed(
         .map(|s| s.inner().clone())
         .ok_or_else(|| "Native preview GPU session is unavailable".to_string())?;
     render_native_video_project_frame_bytes_timed_with_session(app, session, request).await
+}
+
+fn native_preview_render_deadline(request: &NativeVideoProjectFrameRequest) -> std::time::Duration {
+    match request.mode.as_deref() {
+        Some("prefetch") | Some("playback-lookahead") => {
+            std::time::Duration::from_millis(300)
+        }
+        Some("playback") => std::time::Duration::from_millis(750),
+        Some("scrub") | Some("seek") | Some("frameStep") => {
+            std::time::Duration::from_millis(1500)
+        }
+        _ => std::time::Duration::from_millis(3000),
+    }
 }
 
 /// Conservatively culls video layers completely occluded by a higher opaque
@@ -6346,9 +6363,24 @@ pub async fn present_native_frame(
     app: tauri::AppHandle,
     request: FrameRequest,
 ) -> Result<NativeSurfacePresentation, String> {
-    present_native_frame_internal(app, request, RenderLifecycleContext::empty(), None)
-        .await
-        .map_err(|error| error.to_string())
+    let lifecycle = app
+        .try_state::<Arc<NativePreviewLifecycle>>()
+        .map(|state| state.inner().clone());
+    let operation = lifecycle
+        .as_ref()
+        .map(|state| state.begin_operation())
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let render = present_native_frame_internal(app, request, RenderLifecycleContext::empty(), None);
+    let result = if let Some(operation) = operation {
+        tokio::select! {
+            result = render => result,
+            _ = operation.cancelled() => Err(NativePresentationError::Cancelled),
+        }
+    } else {
+        render.await
+    };
+    result.map_err(|error| error.to_string())
 }
 
 /// Legacy-shaped command retained as a compatibility boundary while callers
@@ -6426,6 +6458,14 @@ pub async fn render_native_frame(
             }
         }))
     };
+    let lifecycle = app
+        .try_state::<Arc<NativePreviewLifecycle>>()
+        .map(|state| state.inner().clone());
+    let operation = lifecycle
+        .as_ref()
+        .map(|state| state.begin_operation())
+        .transpose()
+        .map_err(|error| error.to_string())?;
     log::debug!(
         "[preview-diag][rust] render_native_frame called: frame={} mode={:?} quality={:?}",
         request.frame_time.frame_index,
@@ -6701,7 +6741,25 @@ pub async fn render_native_frame(
             flow,
             "rust.render_native_frame.decode_compose_readback"
         );
-        match render_native_video_project_frame_bytes_timed(app.clone(), legacy_request).await {
+        let deadline = native_preview_render_deadline(&legacy_request);
+        let render_future = tokio::time::timeout(
+            deadline,
+            render_native_video_project_frame_bytes_timed(app.clone(), legacy_request),
+        );
+        let render_result = if let Some(operation) = operation {
+            tokio::select! {
+                result = render_future => match result {
+                    Ok(result) => result,
+                    Err(_) => Err(format!("Native preview render exceeded {:?}", deadline)),
+                },
+                _ = operation.cancelled() => Err("Native preview operation cancelled during shutdown".to_string()),
+            }
+        } else {
+            render_future
+                .await
+                .unwrap_or_else(|_| Err(format!("Native preview render exceeded {:?}", deadline)))
+        };
+        match render_result {
             Ok(res) => {
                 log::debug!(
                 "[preview-diag][rust] render_native_video_project_frame_bytes_timed OK: bytes={}",
@@ -6974,6 +7032,17 @@ pub async fn get_native_frame_service_samples(
     Ok(batch)
 }
 
+/// Return the Rust-owned native preview lifecycle state. The frontend may
+/// observe this state, but it does not own the render lifetime.
+#[tauri::command]
+pub fn get_native_preview_lifecycle(
+    app: tauri::AppHandle,
+) -> Result<NativePreviewLifecycleState, String> {
+    app.try_state::<Arc<NativePreviewLifecycle>>()
+        .map(|state| state.state())
+        .ok_or_else(|| "Native preview lifecycle is not initialized".to_string())
+}
+
 /// Reset all per-project native preview state on project close.
 ///
 /// This atomically:
@@ -6989,6 +7058,9 @@ pub async fn get_native_frame_service_samples(
 ///    sticky `DxgiImportState::Failed` from the previous session.
 #[tauri::command]
 pub async fn reset_native_preview_runtime(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(lifecycle) = app.try_state::<Arc<NativePreviewLifecycle>>() {
+        lifecycle.begin_shutdown();
+    }
     report_required_zero_copy_violations();
 
     if let Ok(mut worker) = LOOKAHEAD_WORKER.lock() {

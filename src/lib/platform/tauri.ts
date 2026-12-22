@@ -1101,8 +1101,9 @@ export async function resetNativeRuntime(): Promise<void> {
 export async function prepareNativeShutdown(): Promise<void> {
   if (!isTauriRuntime()) return;
   await hideNativeSurface().catch(() => undefined);
-  await cancelNativePreviewRequests(Number.MAX_SAFE_INTEGER).catch(() => undefined);
-  await stopNativeAudio().catch(() => undefined);
+  // Rust owns the native preview lifecycle. This single transition cancels
+  // render operations, stops playback/audio, drains queues, and resets the
+  // surface under its platform thread boundary.
   await resetNativeRuntime().catch(() => undefined);
 }
 

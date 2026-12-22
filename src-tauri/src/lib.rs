@@ -477,6 +477,9 @@ pub fn run() {
                 ),
             )));
             app.manage(Arc::new(
+                commands::native_preview::NativePreviewLifecycle::new(),
+            ));
+            app.manage(Arc::new(
                 commands::native_preview::NativePlaybackPushRuntime::default(),
             ));
             app.manage(Arc::new(Mutex::new(
@@ -720,6 +723,7 @@ pub fn run() {
             get_native_frame_service_stats,
             get_native_frame_service_samples,
             get_native_preview_performance_report,
+            get_native_preview_lifecycle,
             reset_native_preview_runtime,
             get_native_gpu_status,
             get_runtime_flag_profile,
@@ -938,6 +942,13 @@ pub fn run() {
                 ready_recorded = true;
                 crate::cold_start::record_span("c0_tauri_ready", run_start, 0, false);
                 crate::cold_start::record_tauri_ready();
+            }
+        }
+        if let tauri::RunEvent::Exit = event {
+            if let Some(lifecycle) =
+                _app_handle.try_state::<Arc<commands::native_preview::NativePreviewLifecycle>>()
+            {
+                lifecycle.begin_shutdown();
             }
         }
         #[cfg(any(debug_assertions, feature = "devlog"))]
