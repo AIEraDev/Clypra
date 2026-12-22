@@ -1,11 +1,3 @@
----
-name: performance-reliability-engineering
-description: >-
-  Guides measurement-driven performance optimization, memory leak prevention, and reliability engineering in Clypra.
-  Activate when diagnosing playback stutter, frame drops, high memory usage, IPC bottlenecks,
-  Web Worker queue latency, export stalls, or GPU resource exhaustion.
----
-
 # Performance and Reliability Engineering Workflow
 
 ## Mission & Scope
@@ -137,3 +129,12 @@ When running high concurrency (e.g. 50–100 instances), explicitly test and dia
 
 - Only introduce performance thresholds or benchmark gates when a **reliable baseline and controlled measurement environment** exist.
 - Never add arbitrary, unseeded benchmark gates or make unsupported performance claims without reproducible test evidence.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides measurement-driven performance optimization, memory leak prevention, and reliability engineering in Clypra.
+  Activate when diagnosing playback stutter, frame drops, high memory usage, IPC bottlenecks,
+  Web Worker queue latency, export stalls, or GPU resource exhaustion.
+```

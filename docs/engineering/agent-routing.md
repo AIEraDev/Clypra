@@ -55,25 +55,25 @@ When an agent receives any new request, it must automatically evaluate the task 
 | :--- | :--- | :--- |
 | **Bug hunt, bug bash, reliability audit, defect discovery, adversarial review, find bugs** | `clypra-bug-hunter` | `bugfix-regression`, `behavior-coverage` |
 | **Crash, freeze, bug, regression, unexpected error, broken, drift, mismatch** | `bugfix-regression` | `behavior-coverage`, `clypra-media-regression-testing` |
-| **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `clypra-text-generator` | `behavior-coverage`, `clypra-security-engineering` |
-| **Design a text effect (one styled look)** | `clypra-text-effects` | `clypra-text-generator` |
-| **Design an animated text template with controls** | `clypra-text-templates` | `clypra-text-generator` |
-| **Design caption styles** | `clypra-captions` | `clypra-text-generator` |
-| **Design, validate, or bundle original stickers** | `clypra-stickers` | `clypra-text-generator` |
-| **Design a text animation preset (in, out, loop)** | `clypra-text-animations` | `clypra-animation-generator` |
-| **Design a media animation preset (in, out, combo)** | `clypra-media-animations` | `clypra-animation-generator` |
-| **Validate, audit or publish a text or media animation preset** | `clypra-animation-generator` | `clypra-text-animations`, `clypra-media-animations` |
+| **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `catalog-generator` | `behavior-coverage`, `clypra-security-engineering` |
+| **Design a text effect (one styled look)** | `catalog-generator` | `catalog-generator` |
+| **Design an animated text template with controls** | `catalog-generator` | `catalog-generator` |
+| **Design caption styles** | `catalog-generator` | `catalog-generator` |
+| **Design, validate, or bundle original stickers** | `catalog-generator` | `catalog-generator` |
+| **Design a text animation preset (in, out, loop)** | `catalog-generator` | `catalog-generator` |
+| **Design a media animation preset (in, out, combo)** | `catalog-generator` | `catalog-generator` |
+| **Validate, audit or publish a text or media animation preset** | `catalog-generator` | `catalog-generator`, `catalog-generator` |
 | **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `behavior-coverage` |
 | **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `behavior-coverage`, `tauri-cross-platform-engineering` |
-| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `behavior-coverage`, `performance-reliability-engineering`, `senior-engineer-decision-making` |
+| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `behavior-coverage`, `performance-engineering`, `senior-engineer-decision-making` |
 | **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `clypra-media-regression-testing`, `behavior-coverage` |
-| **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `clypra-preview-performance-engineering` | `performance-reliability-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
-| **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `clypra-performance-log-analysis` | `clypra-preview-performance-engineering`, `clypra-bug-hunter`, `performance-reliability-engineering` |
-| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `clypra-codebase-optimization-research` | `architecture-design-review`, `performance-reliability-engineering`, `senior-engineer-decision-making` |
-| **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-reliability-engineering` | `clypra-dev` |
+| **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
+| **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `clypra-bug-hunter`, `performance-engineering` |
+| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `architecture-design-review`, `performance-engineering`, `senior-engineer-decision-making` |
+| **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-engineering` | `clypra-dev` |
 | **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `architecture-design-review` |
 | **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `bugfix-regression` |
-| **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `clypra-caching-engineering` | `performance-reliability-engineering`, `clypra-multi-tier-optimization`, `architecture-design-review` |
+| **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
 | **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `architecture-design-review`, `tauri-cross-platform-engineering`, `clypra-bug-hunter` |
 | **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `clypra-media-regression-testing` | `nle-domain-engineering` |
 | **Subsystem boundary, store reorganization, persistence schema change, refactor** | `architecture-design-review` | `senior-engineer-decision-making` |
@@ -101,20 +101,20 @@ When an agent receives any new request, it must automatically evaluate the task 
 
 | Field             | Value                                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Skill             | `clypra-preview-performance-engineering`                                                                                 |
-| Path              | `.agents/skills/clypra-preview-performance-engineering/SKILL.md`                                                         |
+| Skill             | `performance-engineering`                                                                                 |
+| Path              | `.agents/skills/performance-engineering/SKILL.md`                                                         |
 | Activation        | Native preview, canvas/bridge rendering, frame pacing, rendering performance, GPU transfer, and preview regressions      |
-| Related skills    | `performance-reliability-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering`, `clypra-bug-hunter` |
+| Related skills    | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering`, `clypra-bug-hunter` |
 | Required evidence | Verified active path, matched workloads, recorded measurements, correctness results, and a findings report               |
 
 ### 3.4 Dedicated Performance Log Analysis Skill Registration
 
 | Field           | Value                                                                                                                               |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Skill           | `clypra-performance-log-analysis`                                                                                                   |
-| Path            | `.agents/skills/clypra-performance-log-analysis/SKILL.md`                                                                           |
+| Skill           | `performance-engineering`                                                                                                   |
+| Path            | `.agents/skills/performance-engineering/SKILL.md`                                                                           |
 | Activates for   | Local/remote diagnostics, performance logs, profiler traces, session comparisons and regression investigations                      |
-| Related skills  | `clypra-preview-performance-engineering`, `clypra-bug-hunter`, `performance-reliability-engineering`, `nle-domain-engineering`      |
+| Related skills  | `performance-engineering`, `clypra-bug-hunter`, `performance-engineering`, `nle-domain-engineering`      |
 | Required output | Session inventory, reconstructed timeline, findings with confidence, cross-session comparability assessment and recommended actions |
 
 ### 3.5 Dedicated UI/UX Engineering Skill Registration
@@ -134,17 +134,17 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill | `tauri-native-thread-safety` |
 | Path | `.agents/skills/tauri-native-thread-safety/SKILL.md` |
 | Activates for | Native OS window operations, AppKit NSWindow, Win32 HWND, Linux GTK, graphics surfaces, run_on_main_thread, thread affinity |
-| Related skills | `tauri-cross-platform-engineering`, `bugfix-regression`, `performance-reliability-engineering` |
+| Related skills | `tauri-cross-platform-engineering`, `bugfix-regression`, `performance-engineering` |
 | Required evidence | Thread-affinity audit, dispatch boundary verification, atomic lifecycle state transitions, unit tests, and platform checks |
 
 ### 3.7 Dedicated Scoped Codebase Optimization & Research Skill
 
 | Field | Value |
 | :--- | :--- |
-| Skill | clypra-codebase-optimization-research |
-| Path | .agents/skills/clypra-codebase-optimization-research/SKILL.md |
+| Skill | performance-engineering |
+| Path | .agents/skills/performance-engineering/SKILL.md |
 | Activates for | Targeted file/function/subsystem investigations, improvement recommendations, architecture and logic optimization, technical-debt assessments, and current-approach validation before implementation |
-| Related skills | architecture-design-review, performance-reliability-engineering, senior-engineer-decision-making; add domain-specific skills when relevant |
+| Related skills | architecture-design-review, performance-engineering, senior-engineer-decision-making; add domain-specific skills when relevant |
 | Required output | Evidence-linked findings, explicit fact/inference/hypothesis labels, impact and confidence, trade-off-aware recommendations, current sources when research is warranted, and a targeted verification plan |
 
 This skill is investigation-first and read-only by default. Do not implement changes unless the developer explicitly asks for implementation. Current research must be checked against Clypra's actual versions and architecture; performance claims require relevant measurements.
@@ -153,10 +153,10 @@ This skill is investigation-first and read-only by default. Do not implement cha
 
 | Field | Value |
 | :--- | :--- |
-| Skill | `clypra-caching-engineering` |
-| Path | `.agents/skills/clypra-caching-engineering/SKILL.md` |
+| Skill | `performance-engineering` |
+| Path | `.agents/skills/performance-engineering/SKILL.md` |
 | Activates for | Multi-tier caching architecture, cache namespaces, in-memory participant registration, memory budgeting, LRU eviction weights, atomic writes, corrupted file quarantine, and project close session teardown |
-| Related skills | `performance-reliability-engineering`, `clypra-multi-tier-optimization`, `architecture-design-review` |
+| Related skills | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
 | Required evidence | Atomic file persistence, explicit handle cleanup (`ImageBitmap.close()`), synchronous singleton access, session reset verification (Invariant 2), and 100% i18n key parity |
 
 ### 3.9 Dedicated Security Engineering Skill Registration
@@ -182,9 +182,9 @@ For every new feature, layer type, or subsystem upgrade, the agent must automati
 
 | Field | Value |
 | :--- | :--- |
-| Skill | `clypra-text-generator` |
-| Path | `.agents/skills/clypra-text-generator/SKILL.md` |
-| Activates for | Router and shared lifecycle. Specialised skills: `clypra-text-effects`, `clypra-text-templates`, `clypra-captions`, `clypra-text-animations`, `clypra-media-animations`. Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
+| Skill | `catalog-generator` |
+| Path | `.agents/skills/catalog-generator/SKILL.md` |
+| Activates for | Router and shared lifecycle. Specialised skills: `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`. Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
 | Related skills | `behavior-coverage`, `clypra-security-engineering`, `feature-implementation` |
 | Required evidence | Generator validation passes with `strictControlTargets`, three preview frames (start, middle, end) rendered and inspected, nothing uploaded or published, `published: false`, and `revision`/`previews`/hashes left for the API to assign |
 

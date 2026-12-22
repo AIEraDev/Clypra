@@ -1,14 +1,3 @@
----
-name: clypra-preview-performance-engineering
-description: >-
-  Measure, benchmark, profile, and compare Clypra's native GPU preview surface
-  against its DOM/canvas or WebGL-based fallback. Use for preview performance
-  investigations, frame pacing, dropped frames, playback and seek latency,
-  GPU/CPU overhead, readback and copy costs, memory usage, presenter selection,
-  fallback behavior, and preview-performance regressions across Windows, macOS,
-  and Linux.
----
-
 # Clypra Preview Performance Engineering
 
 ## Mission
@@ -671,3 +660,15 @@ Consult the current official documentation and relevant upstream resources for t
 - Testing Strategy: [`docs/engineering/testing-strategy.md`](../../../docs/engineering/testing-strategy.md)
 
 Use the existing architecture and test infrastructure before introducing new dependencies.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Measure, benchmark, profile, and compare Clypra's native GPU preview surface
+  against its DOM/canvas or WebGL-based fallback. Use for preview performance
+  investigations, frame pacing, dropped frames, playback and seek latency,
+  GPU/CPU overhead, readback and copy costs, memory usage, presenter selection,
+  fallback behavior, and preview-performance regressions across Windows, macOS,
+  and Linux.
+```

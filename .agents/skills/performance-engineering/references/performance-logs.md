@@ -1,15 +1,3 @@
----
-name: clypra-performance-log-analysis
-description: >-
-  Forensically analyze Clypra performance logs, telemetry, traces, profiler
-  captures, crash-adjacent diagnostics, and performance reports from local
-  development, remote user sessions, CI, release builds, and supported
-  desktop environments. Use to investigate slow preview, frame drops, seek
-  latency, audio/video synchronization, rendering stalls, FFmpeg performance,
-  CPU/GPU overhead, memory growth, native-surface fallback, cross-platform
-  regressions, and differences between sessions or releases.
----
-
 # Clypra Performance Log Analysis
 
 ## Mission
@@ -858,3 +846,16 @@ The objective is to turn Clypra's local, remote, and historical diagnostic data 
 - Native Surface Architecture: [`docs/preview/NATIVE_SURFACE_ARCHITECTURE.md`](../../../docs/preview/NATIVE_SURFACE_ARCHITECTURE.md)
 - Platform Compatibility: [`docs/engineering/platform-compatibility.md`](../../../docs/engineering/platform-compatibility.md)
 - Testing Strategy: [`docs/engineering/testing-strategy.md`](../../../docs/engineering/testing-strategy.md)
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Forensically analyze Clypra performance logs, telemetry, traces, profiler
+  captures, crash-adjacent diagnostics, and performance reports from local
+  development, remote user sessions, CI, release builds, and supported
+  desktop environments. Use to investigate slow preview, frame drops, seek
+  latency, audio/video synchronization, rendering stalls, FFmpeg performance,
+  CPU/GPU overhead, memory growth, native-surface fallback, cross-platform
+  regressions, and differences between sessions or releases.
+```

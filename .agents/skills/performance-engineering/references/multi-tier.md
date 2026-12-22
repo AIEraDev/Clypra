@@ -1,11 +1,3 @@
----
-name: clypra-multi-tier-optimization
-description: >-
-  Guides holistic, evidence-backed multi-tier performance and architecture discovery across Clypra's Three-Tier Compute
-  Boundary (React UI, Web Workers, Rust native core) and IPC transport. Audits missing design patterns, zero-copy
-  hardware paths, temporal/spatial indexing, SIMD vectorization, memory bandwidth, and serialization bottlenecks.
----
-
 # Clypra Multi-Tier Performance & Architecture Optimization
 
 ## Mission & Scope
@@ -110,3 +102,12 @@ For the immediate phase:
 - Enforce the **5-Phase Pairing Protocol**: Acknowledge & Analyze $\to$ Trade-Offs First $\to$ Spec, Then Task List $\to$ One Small Task at a Time $\to$ Write Code Last.
 - Define explicit, measurable exit criteria (latencies, bandwidth savings, regression test suites).
 - Detail atomic, sequenced tasks with verification commands.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides holistic, evidence-backed multi-tier performance and architecture discovery across Clypra's Three-Tier Compute
+  Boundary (React UI, Web Workers, Rust native core) and IPC transport. Audits missing design patterns, zero-copy
+  hardware paths, temporal/spatial indexing, SIMD vectorization, memory bandwidth, and serialization bottlenecks.
+```

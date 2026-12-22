@@ -1,12 +1,3 @@
----
-name: clypra-caching-engineering
-description: >-
-  Guides the design, implementation, registration, budgeting, and debugging of Clypra's multi-tier caching
-  infrastructure across both Rust native disk caching (UnifiedDiskCacheManager) and TypeScript in-memory caching
-  (CacheCoordinator). Use when adding cache namespaces, registering cache participants, configuring LRU eviction weights,
-  optimizing RAM/VRAM allocations, debugging cache invalidation or memory leaks, or integrating new media subsystems.
----
-
 # Clypra Multi-Tier Caching Architecture & Engineering Standards
 
 ## 1. Mission & Architectural Intent
@@ -315,3 +306,13 @@ Any cache modification must pass all five verification pillars before merging:
    ```bash
    npm run verify:architecture
    ```
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides the design, implementation, registration, budgeting, and debugging of Clypra's multi-tier caching
+  infrastructure across both Rust native disk caching (UnifiedDiskCacheManager) and TypeScript in-memory caching
+  (CacheCoordinator). Use when adding cache namespaces, registering cache participants, configuring LRU eviction weights,
+  optimizing RAM/VRAM allocations, debugging cache invalidation or memory leaks, or integrating new media subsystems.
+```

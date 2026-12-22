@@ -1,12 +1,3 @@
----
-name: clypra-codebase-optimization-research
-description: >-
-  Investigate a specific Clypra file, function, or subsystem and produce an evidence-backed review of logic,
-  architecture, performance, reliability, maintainability, and optimization options. Use when asked how to improve
-  a code path, assess bottlenecks or technical debt, compare design choices, or validate an approach against current
-  documentation, release notes, standards, and research before implementation.
----
-
 # Clypra Codebase Optimization & Research
 
 ## Mission
@@ -172,3 +163,13 @@ Return a focused, evidence-backed report using these sections:
 7. **Implementation boundary** — state what should be changed now versus what should remain out of scope.
 
 When the investigation finds no material issue, say so and explain what was inspected. Do not manufacture findings or recommend changes merely to fill the report.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Investigate a specific Clypra file, function, or subsystem and produce an evidence-backed review of logic,
+  architecture, performance, reliability, maintainability, and optimization options. Use when asked how to improve
+  a code path, assess bottlenecks or technical debt, compare design choices, or validate an approach against current
+  documentation, release notes, standards, and research before implementation.
+```
