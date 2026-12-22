@@ -6333,6 +6333,7 @@ pub async fn render_native_frame(
     devlog_flow: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
     let started = Instant::now();
+    #[allow(unused_variables)]
     let flow = devlog_flow.unwrap_or(0);
     let _devlog_span = crate::dspan!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
@@ -6340,6 +6341,7 @@ pub async fn render_native_frame(
         flow,
         "rust.render_native_frame"
     );
+    #[allow(unused_variables)]
     let frame_idx = request.frame_time.frame_index;
     crate::dlog!(
         crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
@@ -6355,10 +6357,14 @@ pub async fn render_native_frame(
             }
         }
         HeartbeatGuard(tauri::async_runtime::spawn(async move {
+            #[allow(unused_variables, unused_assignments)]
             let mut tick = 0u64;
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                tick += 1;
+                #[allow(unused_assignments)]
+                {
+                    tick += 1;
+                }
                 crate::dlog!(
                     crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
                     crate::diagnostics::dev_log_categories::DevLogLevel::Info,
@@ -6833,26 +6839,39 @@ pub(crate) fn encode_interactive_jpg1_payload(
         return None;
     }
 
-    // Strip alpha inside the `image` crate's non-generic `DynamicImage::to_rgb8()`
-    // (compiled with `opt-level = 3` even in dev builds) to avoid an unoptimized
-    // per-pixel loop in our crate.
-    let rgba_img = image::RgbaImage::from_raw(width, height, rgba.to_vec())?;
-    let rgb_img = image::DynamicImage::ImageRgba8(rgba_img).to_rgb8();
-
     let mut out = Vec::with_capacity(12 + (pixel_count / 4).max(1024));
     out.extend_from_slice(b"JPG1");
     out.extend_from_slice(&width.to_le_bytes());
     out.extend_from_slice(&height.to_le_bytes());
 
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);
-    encoder
-        .encode(
-            rgb_img.as_raw(),
-            width,
-            height,
-            image::ExtendedColorType::Rgb8,
-        )
-        .ok()?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let out = {
+        // Encode RGBA directly via C/SIMD mozjpeg (`JCS_EXT_RGBA` + fast baseline
+        // DCT, ~1.5-3 ms for 1280x720 vs ~65 ms for pure-Rust JpegEncoder) with
+        // zero intermediate RGB buffer allocation.
+        let mut comp = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_EXT_RGBA);
+        comp.set_size(width as usize, height as usize);
+        comp.set_fastest_defaults();
+        comp.set_quality(82.0);
+        let mut started = comp.start_compress(out).ok()?;
+        started.write_scanlines(rgba).ok()?;
+        started.finish().ok()?
+    };
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let rgba_img = image::RgbaImage::from_raw(width, height, rgba.to_vec())?;
+        let rgb_img = image::DynamicImage::ImageRgba8(rgba_img).to_rgb8();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);
+        encoder
+            .encode(
+                rgb_img.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::Rgb8,
+            )
+            .ok()?;
+    }
 
     if out.len() < rgba.len() {
         Some(out)

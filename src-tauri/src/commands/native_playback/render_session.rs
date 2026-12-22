@@ -1905,6 +1905,7 @@ impl NativeRenderSession {
                                 "elapsedUs": elapsed_us,
                             }),
                         );
+                        #[cfg(any(debug_assertions, feature = "devlog"))]
                         crate::diagnostics::dev_log::push_json(
                             crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
                             crate::diagnostics::dev_log_categories::DevLogLevel::Info,

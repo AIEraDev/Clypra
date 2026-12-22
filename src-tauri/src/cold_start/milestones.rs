@@ -363,6 +363,7 @@ fn record_audio_decode_event(
         0
     };
 
+    #[cfg(any(debug_assertions, feature = "devlog"))]
     crate::diagnostics::dev_log::push_json(
         crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
         crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
@@ -378,6 +379,8 @@ fn record_audio_decode_event(
             "allowedDurationMs": allowed_duration_ms,
         }),
     );
+    #[cfg(not(any(debug_assertions, feature = "devlog")))]
+    let _ = (event_name, asset_id, reason, allowed_duration_ms);
 }
 
 pub(crate) fn collect_launch_milestones(pre_main_ms: Option<u64>) -> LaunchMilestones {

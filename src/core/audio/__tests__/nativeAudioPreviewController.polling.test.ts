@@ -232,7 +232,7 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await polling.transportQueue;
 
     // Must have enqueued a seek to 7.5s (7_500_000 ticks) in CPAL
-    expect(seekNativeAudio).toHaveBeenCalledWith(7_500_000);
+    expect(seekNativeAudio).toHaveBeenCalledWith(7_500_000, expect.anything());
 
     await controller.dispose();
     clock.dispose();
@@ -379,8 +379,8 @@ describe("NativeAudioPreviewController native clock polling", () => {
     await polling.transportQueue;
 
     // Must seek to live 2.5s (2_500_000 ticks), NOT stale 5.0s (5_000_000 ticks)
-    expect(seekNativeAudio).toHaveBeenCalledWith(2_500_000);
-    expect(seekNativeAudio).not.toHaveBeenCalledWith(5_000_000);
+    expect(seekNativeAudio).toHaveBeenCalledWith(2_500_000, expect.anything());
+    expect(seekNativeAudio).not.toHaveBeenCalledWith(5_000_000, expect.anything());
 
     await controller.dispose();
     clock.dispose();

@@ -575,6 +575,7 @@ impl NativeAudioClock {
         self.inner.sample_format = Some(format!("{sample_format:?}"));
         self.inner.stream = Some(stream);
         self.inner.playing.store(false, Ordering::Release);
+        #[cfg(any(debug_assertions, feature = "devlog"))]
         crate::diagnostics::dev_log::push_json(
             crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
             crate::diagnostics::dev_log_categories::DevLogLevel::Info,
@@ -587,6 +588,8 @@ impl NativeAudioClock {
                 "bufferSize": buffer_size,
             }),
         );
+        #[cfg(not(any(debug_assertions, feature = "devlog")))]
+        let _ = buffer_size;
         Ok(self.status())
     }
 

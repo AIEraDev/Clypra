@@ -1070,6 +1070,7 @@ dependencies = [
  "md5",
  "memmap2",
  "metal 0.31.0",
+ "mozjpeg",
  "naga",
  "ndarray",
  "objc2",

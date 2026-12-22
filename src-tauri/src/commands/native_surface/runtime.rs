@@ -228,17 +228,20 @@ impl NativeSurfaceRuntime {
                 let parent_focused_before = parent_window
                     .as_ref()
                     .and_then(|window| window.is_focused().ok());
-                let surface_focused_before = sw.is_focused().ok();
-                crate::diagnostics::dev_log::push_json(
-                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
-                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
-                    "native_surface.show_started",
-                    serde_json::json!({
-                        "parentFocused": parent_focused_before,
-                        "surfaceFocused": surface_focused_before,
-                        "surfaceVisible": sw.is_visible().ok(),
-                    }),
-                );
+                #[cfg(any(debug_assertions, feature = "devlog"))]
+                {
+                    let surface_focused_before = sw.is_focused().ok();
+                    crate::diagnostics::dev_log::push_json(
+                        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                        "native_surface.show_started",
+                        serde_json::json!({
+                            "parentFocused": parent_focused_before,
+                            "surfaceFocused": surface_focused_before,
+                            "surfaceVisible": sw.is_visible().ok(),
+                        }),
+                    );
+                }
 
                 let mut show_ok = false;
                 // Re-assert child-window stacking on every show to survive macOS
@@ -312,6 +315,7 @@ impl NativeSurfaceRuntime {
                     None
                 };
 
+                #[cfg(any(debug_assertions, feature = "devlog"))]
                 crate::diagnostics::dev_log::push_json(
                     crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
                     crate::diagnostics::dev_log_categories::DevLogLevel::Info,
@@ -326,6 +330,8 @@ impl NativeSurfaceRuntime {
                         "surfaceVisible": sw.is_visible().ok(),
                     }),
                 );
+                #[cfg(not(any(debug_assertions, feature = "devlog")))]
+                let _ = parent_focus_restored;
             })
             .map_err(|error| format!("Unable to dispatch show_surface to main thread: {error}"))?;
 
