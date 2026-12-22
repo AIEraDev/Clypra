@@ -22,6 +22,7 @@ import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
+import { SliderTrack } from "../../primitives/SliderTrack";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
 import { resolveTextBackgroundGeometry } from "@/lib/text/backgroundGeometry";
 
@@ -334,17 +335,15 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={bgOpacity}
-                onChange={(e) =>
-                  updateBackground({ opacity: Number(e.target.value) })
-                }
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={bgOpacity}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackground({ opacity: Math.round(v) })}
+                />
+              </div>
 
               <NumericControl
                 value={bgOpacity}
@@ -379,17 +378,15 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={bgRadius}
-                onChange={(e) =>
-                  updateBackground({ borderRadius: Number(e.target.value) })
-                }
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={bgRadius}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackground({ borderRadius: Math.round(v) })}
+                />
+              </div>
 
               <NumericControl
                 value={bgRadius}
@@ -423,17 +420,15 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={bgHeight}
-                onChange={(e) =>
-                  updateBackground({ height: Number(e.target.value) })
-                }
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={bgHeight}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackground({ height: Math.round(v) })}
+                />
+              </div>
 
               <NumericControl
                 value={bgHeight}
@@ -471,17 +466,15 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={bgWidth}
-                onChange={(e) =>
-                  updateBackground({ width: Number(e.target.value) })
-                }
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={bgWidth}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackground({ width: Math.round(v) })}
+                />
+              </div>
 
               <NumericControl
                 value={bgWidth}
@@ -519,17 +512,15 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={bgYOffset}
-                onChange={(e) =>
-                  updateBackground({ yOffset: Number(e.target.value) })
-                }
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={bgYOffset}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackground({ yOffset: Math.round(v) })}
+                />
+              </div>
 
               <NumericControl
                 value={bgYOffset}

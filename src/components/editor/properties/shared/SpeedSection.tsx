@@ -6,6 +6,7 @@ import { UpdateClipCommand } from "@/core/history/commands";
 import { useHistoryStore } from "@/store/historyStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { SpeedSliderTrack } from "../primitives/SpeedSliderTrack";
+import { SliderTrack } from "../primitives/SliderTrack";
 import { NumericControl } from "../primitives/NumericControl";
 import { resolveClipSourceTime } from "@/core/timeline/sourceTime";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
@@ -585,23 +586,21 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
                   <span className="w-10 text-text-muted tabular-nums">
                     {kf.time.toFixed(1)}s
                   </span>
-                  <input
-                    type="range"
-                    min={0.25}
-                    max={4.0}
-                    step={0.05}
-                    value={kf.speed}
-                    aria-label={`${t("properties.speed.keyframeSpeed")} ${idx + 1}`}
-                    onChange={(e) => {
-                      const nextSpeed = Number(e.target.value);
-                      const points = activeKeyframes.map((k, kIdx) => ({
-                        tNorm: currentDuration > 0 ? k.time / currentDuration : kIdx / Math.max(1, activeKeyframes.length - 1),
-                        speed: kIdx === idx ? nextSpeed : k.speed,
-                      }));
-                      applyPoints(points);
-                    }}
-                    className="flex-1 accent-accent-primary cursor-pointer"
-                  />
+                  <div className="flex-1 min-w-0">
+                    <SliderTrack
+                      value={kf.speed}
+                      min={0.25}
+                      max={4.0}
+                      step={0.05}
+                      onChange={(nextSpeed) => {
+                        const points = activeKeyframes.map((k, kIdx) => ({
+                          tNorm: currentDuration > 0 ? k.time / currentDuration : kIdx / Math.max(1, activeKeyframes.length - 1),
+                          speed: kIdx === idx ? Math.round(nextSpeed * 100) / 100 : k.speed,
+                        }));
+                        applyPoints(points);
+                      }}
+                    />
+                  </div>
                   <span className="w-10 text-right tabular-nums text-text-primary">
                     {kf.speed.toFixed(2)}×
                   </span>

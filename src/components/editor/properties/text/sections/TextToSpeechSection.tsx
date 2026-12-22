@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { SliderTrack } from "../../primitives/SliderTrack";
 import { Sparkles } from "lucide-react";
 import { PauseIcon } from "@/components/ui/icons";
 import { VolumeIcon, PlayIcon, CheckIcon } from "@/components/ui/icons";
@@ -215,14 +216,12 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
             {speed.toFixed(1)}x
           </span>
         </div>
-        <input
-          type="range"
+        <SliderTrack
+          value={speed}
           min={0.5}
           max={2.0}
           step={0.1}
-          value={speed}
-          onChange={(e) => setSpeed(Number(e.target.value))}
-          className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary"
+          onChange={(v) => setSpeed(Math.round(v * 10) / 10)}
         />
 
         <div className="flex items-center justify-between text-xs">
@@ -233,14 +232,12 @@ export const TextToSpeechSection: React.FC<TextToSpeechSectionProps> = ({
             {pitch > 0 ? `+${pitch}` : pitch}
           </span>
         </div>
-        <input
-          type="range"
+        <SliderTrack
+          value={pitch}
           min={-10}
           max={10}
           step={1}
-          value={pitch}
-          onChange={(e) => setPitch(Number(e.target.value))}
-          className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary"
+          onChange={(v) => setPitch(Math.round(v))}
         />
       </div>
 

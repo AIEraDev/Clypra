@@ -106,16 +106,16 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
         <div
           className={
             chromaKey.enabled
-              ? "space-y-3"
-              : "space-y-3 opacity-40 pointer-events-none"
+              ? "space-y-2"
+              : "space-y-2 opacity-40 pointer-events-none"
           }
         >
           {/* Tolerance */}
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-primary select-none block">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate select-none">
               {t("properties.chromaKey.tolerance")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
               <SliderTrack
                 value={Math.round(chromaKey.tolerance * 100)}
                 min={0}
@@ -125,27 +125,27 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
                   updateClipChromaKey(selectedClip.id, { tolerance: v / 100 })
                 }
               />
-              <NumericControl
-                value={Math.round(chromaKey.tolerance * 100)}
-                onChange={(v) =>
-                  updateClipChromaKey(selectedClip.id, { tolerance: v / 100 })
-                }
-                step={1}
-                suffix="%"
-                ariaLabel={t("properties.chromaKey.tolerance")}
-                min={0}
-                max={100}
-                inputPosition="text-right"
-              />
             </div>
+            <NumericControl
+              value={Math.round(chromaKey.tolerance * 100)}
+              onChange={(v) =>
+                updateClipChromaKey(selectedClip.id, { tolerance: v / 100 })
+              }
+              step={1}
+              suffix="%"
+              ariaLabel={t("properties.chromaKey.tolerance")}
+              min={0}
+              max={100}
+              inputPosition="text-right"
+            />
           </div>
 
           {/* Edge Softness */}
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-primary select-none block">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate select-none">
               {t("properties.chromaKey.edgeSoftness")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
               <SliderTrack
                 value={Math.round(chromaKey.smoothness * 100)}
                 min={0}
@@ -155,27 +155,27 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
                   updateClipChromaKey(selectedClip.id, { smoothness: v / 100 })
                 }
               />
-              <NumericControl
-                value={Math.round(chromaKey.smoothness * 100)}
-                onChange={(v) =>
-                  updateClipChromaKey(selectedClip.id, { smoothness: v / 100 })
-                }
-                step={1}
-                suffix="%"
-                ariaLabel={t("properties.chromaKey.edgeSoftness")}
-                min={0}
-                max={100}
-                inputPosition="text-right"
-              />
             </div>
+            <NumericControl
+              value={Math.round(chromaKey.smoothness * 100)}
+              onChange={(v) =>
+                updateClipChromaKey(selectedClip.id, { smoothness: v / 100 })
+              }
+              step={1}
+              suffix="%"
+              ariaLabel={t("properties.chromaKey.edgeSoftness")}
+              min={0}
+              max={100}
+              inputPosition="text-right"
+            />
           </div>
 
           {/* Despill Cleanup */}
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-primary select-none block">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate select-none">
               {t("properties.chromaKey.despill")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
               <SliderTrack
                 value={Math.round(chromaKey.despillAmount * 100)}
                 min={0}
@@ -187,29 +187,29 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
                   })
                 }
               />
-              <NumericControl
-                value={Math.round(chromaKey.despillAmount * 100)}
-                onChange={(v) =>
-                  updateClipChromaKey(selectedClip.id, {
-                    despillAmount: v / 100,
-                  })
-                }
-                step={1}
-                suffix="%"
-                ariaLabel={t("properties.chromaKey.despill")}
-                min={0}
-                max={100}
-                inputPosition="text-right"
-              />
             </div>
+            <NumericControl
+              value={Math.round(chromaKey.despillAmount * 100)}
+              onChange={(v) =>
+                updateClipChromaKey(selectedClip.id, {
+                  despillAmount: v / 100,
+                })
+              }
+              step={1}
+              suffix="%"
+              ariaLabel={t("properties.chromaKey.despill")}
+              min={0}
+              max={100}
+              inputPosition="text-right"
+            />
           </div>
 
           {/* Matte Pedestal */}
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-primary select-none block">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate select-none">
               {t("properties.chromaKey.mattePedestal")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
               <SliderTrack
                 value={Math.round(chromaKey.mattePedestal * 100)}
                 min={0}
@@ -221,29 +221,29 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
                   })
                 }
               />
-              <NumericControl
-                value={Math.round(chromaKey.mattePedestal * 100)}
-                onChange={(v) =>
-                  updateClipChromaKey(selectedClip.id, {
-                    mattePedestal: v / 100,
-                  })
-                }
-                step={1}
-                suffix="%"
-                ariaLabel={t("properties.chromaKey.mattePedestal")}
-                min={0}
-                max={50}
-                inputPosition="text-right"
-              />
             </div>
+            <NumericControl
+              value={Math.round(chromaKey.mattePedestal * 100)}
+              onChange={(v) =>
+                updateClipChromaKey(selectedClip.id, {
+                  mattePedestal: v / 100,
+                })
+              }
+              step={1}
+              suffix="%"
+              ariaLabel={t("properties.chromaKey.mattePedestal")}
+              min={0}
+              max={50}
+              inputPosition="text-right"
+            />
           </div>
 
           {/* Matte Highlight */}
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-primary select-none block">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary w-24 shrink-0 truncate select-none">
               {t("properties.chromaKey.matteHighlight")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
               <SliderTrack
                 value={Math.round(chromaKey.matteHighlight * 100)}
                 min={50}
@@ -255,21 +255,21 @@ export const ChromaKeySection: React.FC<ChromaKeySectionProps> = ({
                   })
                 }
               />
-              <NumericControl
-                value={Math.round(chromaKey.matteHighlight * 100)}
-                onChange={(v) =>
-                  updateClipChromaKey(selectedClip.id, {
-                    matteHighlight: v / 100,
-                  })
-                }
-                step={1}
-                suffix="%"
-                ariaLabel={t("properties.chromaKey.matteHighlight")}
-                min={50}
-                max={100}
-                inputPosition="text-right"
-              />
             </div>
+            <NumericControl
+              value={Math.round(chromaKey.matteHighlight * 100)}
+              onChange={(v) =>
+                updateClipChromaKey(selectedClip.id, {
+                  matteHighlight: v / 100,
+                })
+              }
+              step={1}
+              suffix="%"
+              ariaLabel={t("properties.chromaKey.matteHighlight")}
+              min={50}
+              max={100}
+              inputPosition="text-right"
+            />
           </div>
         </div>
       </div>

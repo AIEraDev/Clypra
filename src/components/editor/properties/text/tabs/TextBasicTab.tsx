@@ -35,6 +35,7 @@ import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { PropertySlider } from "../../primitives/PropertySlider";
 import { NumericControl } from "../../primitives/NumericControl";
+import { SliderTrack } from "../../primitives/SliderTrack";
 import { KeyframeNavControls } from "../../primitives/KeyframeNavControls";
 import {
   GOOGLE_FONTS,
@@ -279,16 +280,13 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
         <label className="text-xs text-text-secondary shrink-0 w-20">
           {t("properties.text.fontSize")}
         </label>
-        <div className="flex-1 flex items-center">
-          <input
-            type="range"
+        <div className="flex-1 min-w-0">
+          <SliderTrack
+            value={textClip.fontSize || 48}
             min={10}
             max={300}
-            value={textClip.fontSize || 48}
-            onChange={(e) =>
-              handleCustomStyleUpdate("fontSize", Number(e.target.value))
-            }
-            className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-accent-primary [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:cursor-pointer"
+            step={1}
+            onChange={(v) => handleCustomStyleUpdate("fontSize", Math.round(v))}
           />
         </div>
         <NumericControl

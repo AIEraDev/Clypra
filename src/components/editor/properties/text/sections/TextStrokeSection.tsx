@@ -17,6 +17,7 @@ import { getPlaybackClock } from "@/core/playback/PlaybackClock";
 import type { TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
+import { SliderTrack } from "../../primitives/SliderTrack";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
 
 interface TextStrokeSectionProps {
@@ -262,16 +263,15 @@ export const TextStrokeSection: React.FC<TextStrokeSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-3">
-              {/* Slider */}
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={strokeWidth}
-                onChange={(e) => handleThicknessChange(Number(e.target.value))}
-                className="flex-1 h-1 bg-border-default rounded-lg appearance-none cursor-pointer accent-accent-primary"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={strokeWidth}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => handleThicknessChange(Math.round(v))}
+                />
+              </div>
 
               <NumericControl
                 value={strokeWidth}

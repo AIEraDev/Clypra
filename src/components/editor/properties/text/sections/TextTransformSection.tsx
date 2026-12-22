@@ -20,6 +20,7 @@ import type { TextClip } from "@/types";
 import { calculateTextClipAuthoredSize } from "@/lib/text/textClip";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
+import { SliderTrack } from "../../primitives/SliderTrack";
 
 interface TextTransformSectionProps {
   textClip: TextClip;
@@ -499,14 +500,15 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
             </span>
 
             <div className="flex-1 flex items-center gap-2.5">
-              <input
-                type="range"
-                min={10}
-                max={400}
-                value={scalePercent}
-                onChange={(e) => handleScaleChange(Number(e.target.value))}
-                className="w-full h-1 bg-border-default rounded-full appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent-primary [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:cursor-pointer"
-              />
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={scalePercent}
+                  min={10}
+                  max={400}
+                  step={1}
+                  onChange={(v) => handleScaleChange(Math.round(v))}
+                />
+              </div>
 
               <NumericControl
                 value={scalePercent}
