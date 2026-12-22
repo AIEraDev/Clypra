@@ -1,5 +1,6 @@
 import type { EvaluatedMediaLayer, EvaluatedScene } from "@/core/evaluation/types";
 import { makeBodyMaskCacheKey, segmentBodyMask } from "@/features/body-effects";
+import { dlog } from "@/lib/devLog";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
   isTauriRuntime,
@@ -312,6 +313,14 @@ export function createProgramBodyMaskPipeline(
 
         let pending = nativeBodyMaskInFlight.get(assetId);
         if (!pending) {
+          const segStartMs = performance.now();
+          dlog("preview", "remove-bg:mask-request", {
+            clipId: layer.clipId,
+            renderer,
+            time: layer.sourceTime,
+            width,
+            height,
+          });
           pending = segmentBodyMask(source, {
             clipId: layer.clipId,
             effectId: effect.effectId,
@@ -322,8 +331,20 @@ export function createProgramBodyMaskPipeline(
           })
             .then(async (mask) => {
               if (!mask) {
+                dlog("preview", "remove-bg:mask-empty", {
+                  clipId: layer.clipId,
+                  renderer,
+                  durationMs: Math.round(performance.now() - segStartMs),
+                });
                 return null;
               }
+              dlog("preview", "remove-bg:mask-ready", {
+                clipId: layer.clipId,
+                renderer,
+                width: mask.width,
+                height: mask.height,
+                durationMs: Math.round(performance.now() - segStartMs),
+              });
 
               const nativeAsset: NativeRasterLayerSnapshot & {
                 rgba: Uint8ClampedArray | number[];

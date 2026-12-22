@@ -14,8 +14,10 @@ import { RotateCcw } from "lucide-react";
 import type { Clip, ClipEffect } from "@/types";
 import { useI18n } from "@/i18n";
 import { useHistoryStore } from "@/store/historyStore";
+import { useProjectStore } from "@/store/projectStore";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import { defaultChromaKeyConfig } from "@/types/compositor";
+import { dlog } from "@/lib/devLog";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 import { ChromaKeySection } from "../../effects/sections/ChromaKeySection";
@@ -61,6 +63,10 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
 }) => {
   const { t } = useI18n();
   const [autoExpanded, setAutoExpanded] = useState(true);
+  const mediaAssets = useProjectStore((s) => s.mediaAssets);
+  const sourceAsset = mediaAssets.find((a) => a.id === selectedClip.mediaId);
+  const sourcePath = sourceAsset?.path || "";
+  const isUnsupportedWebDecodeContainer = /\.(mkv|avi|wmv|flv)$/i.test(sourcePath);
   const autoEffect = findAutoRemoveBgEffect(selectedClip);
   const autoEnabled = Boolean(autoEffect);
   const feather =
@@ -83,6 +89,12 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   };
 
   const handleToggleAutoRemove = (enabled: boolean) => {
+    dlog("preview", "remove-bg:toggle", {
+      clipId: selectedClip.id,
+      enabled,
+      sourceExt: sourcePath.split(".").pop()?.toLowerCase() ?? "unknown",
+      isUnsupportedWebDecodeContainer,
+    });
     const existing = selectedClip.effects ?? [];
     if (enabled) {
       if (autoEffect) return;
@@ -127,6 +139,11 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
       };
     });
     commitEffects(nextEffects);
+    dlog("preview", "remove-bg:params-updated", {
+      clipId: selectedClip.id,
+      feather: patch.feather ?? feather,
+      intensity: patch.intensity ?? intensity,
+    });
   };
 
   const handleResetAuto = () => {
@@ -137,6 +154,10 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   };
 
   const handleApplyChromaPreset = (rgb: [number, number, number]) => {
+    dlog("preview", "remove-bg:chroma-preset", {
+      clipId: selectedClip.id,
+      rgb,
+    });
     const current = selectedClip.chromaKey ?? defaultChromaKeyConfig;
     useHistoryStore.getState().execute(
       new UpdateClipCommand(
@@ -200,9 +221,38 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
 
         {autoExpanded && (
           <div className="space-y-2.5 pt-0.5">
-            <p className="text-[10px] leading-snug text-text-muted">
-              {t("properties.removeBg.autoDescription")}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] leading-snug text-text-muted">
+                {t("properties.removeBg.autoDescription")}
+              </p>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 font-medium ${
+                  autoEnabled
+                    ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
+                    : "bg-surface-elevated text-text-muted border border-border-default"
+                }`}
+              >
+                {autoEnabled ? "Active" : "Off"}
+              </span>
+            </div>
+
+            {isUnsupportedWebDecodeContainer && autoEnabled && (
+              <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-300 leading-snug">
+                On-device Auto Removal works best with MP4/MOV/WebM clips. For MKV files, use Chroma Key below or convert to MP4.
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleToggleAutoRemove(!autoEnabled)}
+              className={`w-full py-1.5 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                autoEnabled
+                  ? "bg-surface-elevated border-border-default text-text-secondary hover:text-white"
+                  : "bg-cyan-500/15 border-cyan-400/60 text-cyan-100 hover:bg-cyan-500/25"
+              }`}
+            >
+              {autoEnabled ? "Disable Auto Removal" : "Apply Auto Removal"}
+            </button>
 
             <div
               className={`space-y-2 transition-opacity ${
