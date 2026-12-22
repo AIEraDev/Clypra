@@ -3,6 +3,9 @@ import { Crosshair, CheckCircle2, AlertCircle } from "lucide-react";
 import { PlayIcon } from "@/components/ui/icons";
 import { useI18n } from "@/i18n";
 import type { TextClip } from "@/types";
+import { useHistoryStore } from "@/store/historyStore";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
+import { buildMotionTrackKeyframes } from "@/features/social-shorts/motionTracking";
 
 interface TextTrackingSectionProps {
   textClip: TextClip;
@@ -21,10 +24,31 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
 
   const handleStartTracking = () => {
     setIsTracking(true);
-    setTimeout(() => {
-      setIsTracking(false);
-      setTrackingDone(true);
-    }, 1200);
+    const duration = Math.max(0.2, textClip.duration || 3);
+    const baseCx = (textClip.x ?? 0) + (textClip.width ?? 200) / 2;
+    const baseCy = (textClip.y ?? 0) + (textClip.height ?? 60) / 2;
+    const steps = Math.max(2, Math.min(24, Math.ceil(duration * 4)));
+    const samples = Array.from({ length: steps + 1 }, (_, i) => ({
+      time: Math.round(((duration * i) / steps) * 100) / 100,
+      x: baseCx,
+      y: baseCy,
+    }));
+
+    const nextKeyframes = buildMotionTrackKeyframes(textClip, samples, {
+      offsetY: trackingMode === "face" ? -24 : 0,
+      smoothing: 0.3,
+    });
+
+    useHistoryStore.getState().execute(
+      new UpdateClipCommand(
+        textClip.id,
+        { visualKeyframes: textClip.visualKeyframes },
+        { visualKeyframes: nextKeyframes },
+      ),
+    );
+
+    setIsTracking(false);
+    setTrackingDone(true);
   };
 
   return (
