@@ -1,0 +1,1 @@
+Three offset colour copies create the glitch silhouette without external media; the white face targets at least 4.5:1 against dark footage. Use brief titles and expose stack count 2–4 plus offsets -12–12.

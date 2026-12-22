@@ -3,7 +3,7 @@ name: Text generator gallery
 on:
   pull_request:
     paths:
-      - ".agents/skills/clypra-text-generator/**"
+      - ".agents/skills/catalog-generator/**"
       - ".github/workflows/text-generator-gallery.yml"
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ jobs:
   validate-gallery:
     runs-on: ubuntu-latest
     env:
-      CLYPRA_GALLERY_ROOT: ${{ github.workspace }}/clypra/.agents/skills/clypra-text-generator/gallery
+      CLYPRA_GALLERY_ROOT: ${{ github.workspace }}/clypra/.agents/skills/catalog-generator/gallery
     steps:
       - name: Check out editor
         uses: actions/checkout@v4

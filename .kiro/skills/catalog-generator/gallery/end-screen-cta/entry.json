@@ -1,0 +1,137 @@
+{
+  "kind": "template",
+  "id": "end-screen-cta",
+  "label": "End Screen CTA",
+  "category": "cta",
+  "description": "Gallery example: End Screen CTA.",
+  "tags": [
+    "cta",
+    "end-screen",
+    "button"
+  ],
+  "duration": 4,
+  "fps": 30,
+  "nodes": [
+    {
+      "id": "panel",
+      "type": "shape",
+      "shapeType": "rectangle",
+      "x": 0,
+      "y": 0,
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "style": {
+        "fillColor": "#312E81",
+        "fillOpacity": 100
+      }
+    },
+    {
+      "id": "title",
+      "type": "text",
+      "x": 160,
+      "y": 300,
+      "width": 1600,
+      "height": 220,
+      "visible": true,
+      "text": "WATCH WHAT COMES NEXT",
+      "role": "primary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 92,
+        "fontWeight": 700,
+        "textColor": "#FFFFFF",
+        "textAlign": "center",
+        "lineHeight": 1.1,
+        "overflow": "shrink"
+      }
+    },
+    {
+      "id": "support",
+      "type": "text",
+      "x": 260,
+      "y": 550,
+      "width": 1400,
+      "height": 60,
+      "visible": true,
+      "text": "MAKE YOUR NEXT MOMENT COUNT",
+      "role": "secondary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 40,
+        "fontWeight": 500,
+        "textColor": "#E0E7FF",
+        "textAlign": "center",
+        "lineHeight": 1.1,
+        "overflow": "shrink"
+      }
+    },
+    {
+      "id": "button",
+      "type": "shape",
+      "shapeType": "rectangle",
+      "x": 460,
+      "y": 680,
+      "width": 1000,
+      "height": 190,
+      "visible": true,
+      "style": {
+        "fillColor": "#FBBF24",
+        "fillOpacity": 100
+      }
+    },
+    {
+      "id": "button-label",
+      "type": "text",
+      "x": 500,
+      "y": 730,
+      "width": 920,
+      "height": 100,
+      "visible": true,
+      "text": "WATCH NOW",
+      "role": "accent",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 48,
+        "fontWeight": 700,
+        "textColor": "#111827",
+        "textAlign": "center",
+        "lineHeight": 1.1,
+        "overflow": "shrink"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "headlineText",
+      "label": "Headline",
+      "type": "text",
+      "defaultValue": "WATCH WHAT COMES NEXT",
+      "constraints": { "maxLength": 48 },
+      "target": { "nodeId": "title", "propertyPath": "text" }
+    },
+    {
+      "id": "supportText",
+      "label": "Supporting line",
+      "type": "text",
+      "defaultValue": "MAKE YOUR NEXT MOMENT COUNT",
+      "constraints": { "maxLength": 48 },
+      "target": { "nodeId": "support", "propertyPath": "text" }
+    },
+    {
+      "id": "buttonLabel",
+      "label": "Button label",
+      "type": "text",
+      "defaultValue": "WATCH NOW",
+      "constraints": { "maxLength": 24 },
+      "target": { "nodeId": "button-label", "propertyPath": "text" }
+    },
+    {
+      "id": "buttonColor",
+      "label": "Button colour",
+      "type": "color",
+      "defaultValue": "#FBBF24",
+      "target": { "nodeId": "button", "propertyPath": "style.fillColor" }
+    }
+  ]
+}

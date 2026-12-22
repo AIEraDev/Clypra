@@ -1,0 +1,1 @@
+The saturated yellow face and heavy near-black outline survive small social previews; the edge targets at least 4.5:1 against the face. Use compact phrases and expose fill colour plus outline width 2–12.

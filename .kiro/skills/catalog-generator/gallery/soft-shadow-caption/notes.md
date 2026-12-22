@@ -1,0 +1,1 @@
+A white fill with a soft offset shadow preserves natural footage colour while maintaining separation; the shadow is tuned toward at least 4.5:1 local contrast. Keep a 5% safe margin and expose opacity 30–90% plus blur 2–24.

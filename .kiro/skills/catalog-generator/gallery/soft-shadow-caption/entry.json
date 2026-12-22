@@ -1,0 +1,110 @@
+{
+  "kind": "effect",
+  "id": "soft-shadow-caption",
+  "name": "Soft Shadow Caption",
+  "category": "cinematic",
+  "description": "Gallery example: Soft Shadow Caption.",
+  "tags": [
+    "caption",
+    "shadow",
+    "readable"
+  ],
+  "published": false,
+  "config": {
+    "text": "STAY PRESENT",
+    "effectName": "Soft Shadow Caption",
+    "fontFamily": "Poppins",
+    "fontWeight": 700,
+    "fontStyle": "normal",
+    "fontSize": 80,
+    "letterSpacing": 4,
+    "lineHeight": 1.2,
+    "fillType": "solid",
+    "fillColor": "#FFFFFF",
+    "fillGradientAngle": 90,
+    "fillGradientStops": [
+      {
+        "color": "#FFFFFF",
+        "offset": 0
+      },
+      {
+        "color": "#E0E0E0",
+        "offset": 100
+      }
+    ],
+    "strokeEnabled": false,
+    "strokeColor": "#7C6FFF",
+    "strokeWidth": 4,
+    "strokePosition": "outside",
+    "strokeOpacity": 100,
+    "strokeLineJoin": "round",
+    "glowLayers": [
+      {
+        "enabled": false,
+        "color": "#7C6FFF",
+        "blur": 20,
+        "opacity": 80,
+        "type": "outer"
+      },
+      {
+        "enabled": false,
+        "color": "#FF007C",
+        "blur": 40,
+        "opacity": 60,
+        "type": "outer"
+      },
+      {
+        "enabled": false,
+        "color": "#00F0FF",
+        "blur": 60,
+        "opacity": 40,
+        "type": "outer"
+      }
+    ],
+    "shadowEnabled": true,
+    "shadowColor": "#000000",
+    "shadowBlur": 18,
+    "shadowOffsetX": 4,
+    "shadowOffsetY": 6,
+    "shadowOpacity": 72,
+    "shadowType": "drop",
+    "bevelEnabled": false,
+    "bevelDepth": 5,
+    "bevelHighlight": "#FFFFFF",
+    "bevelShadow": "#000000",
+    "bevelDirection": "bottom-right",
+    "bevelCoreColor": "#000000",
+    "bevelEdgeColor": "#2A2A38",
+    "bevelEdgeWidth": 0,
+    "bevelBlur": 0,
+    "bevelBlurColor": "#000000",
+    "bevelPerspectiveEnabled": false,
+    "bevelVanishingPointX": 40,
+    "bevelVanishingPointY": 80,
+    "bevelFocalLength": 400,
+    "stackEnabled": false,
+    "stackCount": 3,
+    "stackOffsetX": 10,
+    "stackOffsetY": -10,
+    "stackOpacityDecay": 20,
+    "stackColor1": "#FF7C00",
+    "stackColor2": "#00FFDD",
+    "stackColor3": "#FF00AA",
+    "stackColor4": "#AA00FF",
+    "panelEnabled": false,
+    "panelColor": "#1E1E26",
+    "panelOpacity": 80,
+    "panelRadius": 12,
+    "panelPaddingX": 40,
+    "panelPaddingY": 20,
+    "panelStrokeEnabled": false,
+    "panelStrokeColor": "#2A2A38",
+    "panelStrokeWidth": 2,
+    "canvasWidth": 800,
+    "canvasHeight": 200,
+    "textPosX": "center",
+    "textPosY": "middle",
+    "wrapText": true,
+    "autoFitText": false
+  }
+}

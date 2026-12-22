@@ -1,0 +1,5 @@
+interface:
+  display_name: Clypra Catalog Generator
+  short_description: Create and validate Clypra catalog items
+  default_prompt: >-
+    Use $catalog-generator for a Clypra text effect, template, caption, animation, sticker, filter, transition, or video effect.

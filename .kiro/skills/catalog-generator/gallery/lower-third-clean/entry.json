@@ -1,0 +1,109 @@
+{
+  "kind": "template",
+  "id": "lower-third-clean",
+  "label": "Lower Third Clean",
+  "category": "lower-third",
+  "description": "Gallery example: Lower Third Clean.",
+  "tags": [
+    "lower-third",
+    "clean",
+    "name"
+  ],
+  "duration": 4,
+  "fps": 30,
+  "nodes": [
+    {
+      "id": "bar",
+      "type": "shape",
+      "shapeType": "rectangle",
+      "x": 96,
+      "y": 790,
+      "width": 1080,
+      "height": 190,
+      "visible": true,
+      "style": {
+        "fillColor": "#1E3A8A",
+        "fillOpacity": 100
+      }
+    },
+    {
+      "id": "name",
+      "type": "text",
+      "x": 156,
+      "y": 822,
+      "width": 960,
+      "height": 68,
+      "visible": true,
+      "text": "ALEX MORGAN",
+      "role": "primary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 60,
+        "fontWeight": 700,
+        "textColor": "#FFFFFF",
+        "textAlign": "left",
+        "lineHeight": 1.1,
+        "overflow": "shrink"
+      }
+    },
+    {
+      "id": "role",
+      "type": "text",
+      "x": 156,
+      "y": 894,
+      "width": 960,
+      "height": 48,
+      "visible": true,
+      "text": "PRODUCER",
+      "role": "secondary",
+      "style": {
+        "fontFamily": "Poppins",
+        "fontSize": 38,
+        "fontWeight": 400,
+        "textColor": "#DBEAFE",
+        "textAlign": "left",
+        "lineHeight": 1.1,
+        "overflow": "shrink"
+      }
+    },
+    {
+      "id": "accent",
+      "type": "shape",
+      "shapeType": "rectangle",
+      "x": 96,
+      "y": 790,
+      "width": 24,
+      "height": 190,
+      "visible": true,
+      "style": {
+        "fillColor": "#67E8F9",
+        "fillOpacity": 100
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "nameText",
+      "label": "Name",
+      "type": "text",
+      "defaultValue": "ALEX MORGAN",
+      "constraints": { "maxLength": 40 },
+      "target": { "nodeId": "name", "propertyPath": "text" }
+    },
+    {
+      "id": "accentColor",
+      "label": "Accent colour",
+      "type": "color",
+      "defaultValue": "#67E8F9",
+      "target": { "nodeId": "accent", "propertyPath": "style.fillColor" }
+    },
+    {
+      "id": "roleText",
+      "label": "Role",
+      "type": "text",
+      "defaultValue": "PRODUCER",
+      "constraints": { "maxLength": 32 },
+      "target": { "nodeId": "role", "propertyPath": "text" }
+    }
+  ]
+}
