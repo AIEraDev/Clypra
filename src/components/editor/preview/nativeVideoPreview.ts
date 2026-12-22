@@ -2186,6 +2186,9 @@ export function buildNativeVideoProjectRequest(
     activeMediaLayers.some(
       (layer) =>
         !layer.layerId.endsWith(":subject-cutout") &&
+        !layer.effects?.some(
+          (fx) => fx.intensity > 0.001 && fx.renderer === "body_cutout",
+        ) &&
         getNativeBodyEffect(layer, rasterLayers) === null,
     )
   )
@@ -2553,7 +2556,10 @@ export function getNativePreviewBlockers(
   }
   for (const layer of mediaLayers) {
     if (
-      layer.layerId.endsWith(":subject-cutout") &&
+      (layer.layerId.endsWith(":subject-cutout") ||
+        layer.effects?.some(
+          (fx) => fx.intensity > 0.001 && fx.renderer === "body_cutout",
+        )) &&
       getNativeBodyEffect(layer, rasterLayers) === null
     ) {
       // In-flight cutout mask is non-blocking (base video continues rendering)
