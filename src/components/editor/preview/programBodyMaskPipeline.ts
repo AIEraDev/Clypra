@@ -251,7 +251,7 @@ export function createProgramBodyMaskPipeline(
           }
         }
 
-        if (source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        if (source.seeking || source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
           source.addEventListener(
             "seeked",
             () => {
@@ -321,6 +321,13 @@ export function createProgramBodyMaskPipeline(
             width,
             height,
           });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("clypra:remove-bg-status", {
+                detail: { clipId: layer.clipId, status: "analyzing" },
+              }),
+            );
+          }
           pending = segmentBodyMask(source, {
             clipId: layer.clipId,
             effectId: effect.effectId,
@@ -345,6 +352,17 @@ export function createProgramBodyMaskPipeline(
                 height: mask.height,
                 durationMs: Math.round(performance.now() - segStartMs),
               });
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("clypra:remove-bg-status", {
+                    detail: {
+                      clipId: layer.clipId,
+                      status: "ready",
+                      durationMs: Math.round(performance.now() - segStartMs),
+                    },
+                  }),
+                );
+              }
 
               const nativeAsset: NativeRasterLayerSnapshot & {
                 rgba: Uint8ClampedArray | number[];

@@ -9,8 +9,8 @@
  * All mutations dispatch through `UpdateClipCommand` (Architecture Invariant 3).
  */
 
-import React, { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { RotateCcw, Loader2 } from "lucide-react";
 import type { Clip, ClipEffect } from "@/types";
 import { useI18n } from "@/i18n";
 import { useHistoryStore } from "@/store/historyStore";
@@ -63,6 +63,17 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
 }) => {
   const { t } = useI18n();
   const [autoExpanded, setAutoExpanded] = useState(true);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ clipId?: string; status?: string }>).detail;
+      if (!detail || detail.clipId !== selectedClip.id) return;
+      setIsAnalyzing(detail.status === "analyzing");
+    };
+    window.addEventListener("clypra:remove-bg-status", handler);
+    return () => window.removeEventListener("clypra:remove-bg-status", handler);
+  }, [selectedClip.id]);
   const mediaAssets = useProjectStore((s) => s.mediaAssets);
   const sourceAsset = mediaAssets.find((a) => a.id === selectedClip.mediaId);
   const sourcePath = sourceAsset?.path || "";
@@ -226,13 +237,16 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
                 {t("properties.removeBg.autoDescription")}
               </p>
               <span
-                className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 font-medium ${
-                  autoEnabled
-                    ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
-                    : "bg-surface-elevated text-text-muted border border-border-default"
+                className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded shrink-0 font-medium ${
+                  isAnalyzing
+                    ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
+                    : autoEnabled
+                      ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
+                      : "bg-surface-elevated text-text-muted border border-border-default"
                 }`}
               >
-                {autoEnabled ? "Active" : "Off"}
+                {isAnalyzing && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
+                {isAnalyzing ? "Analyzing…" : autoEnabled ? "Active" : "Off"}
               </span>
             </div>
 
