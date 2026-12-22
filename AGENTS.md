@@ -31,7 +31,7 @@ Clypra is a high-performance native desktop video editor (`v1.9.0`) targeting ma
 13. **Active Presenter Verification**: The native GPU preview is the default, with canvas/DOM readback as fallback. Never infer the active preview path solely from environment variables; verify the runtime presenter and fallback state directly.
 14. **Diagnostic Logging & Privacy Invariant**: Local developer diagnostic sessions write structured JSONL logs (`events.jsonl` + rotated `events.<n>.jsonl` with a `latest` pointer) in the host OS application data directory (`dev_logs/` in the OS root, e.g. `~/Library/Application Support/com.deenminder.clypra/dev_logs/` on macOS; never search inside the repository). Remote anonymous telemetry rollups use `perf_logs/`. Redact personal paths, machine IDs, and credentials. Never treat unaligned remote clocks as synchronized.
 15. **Investigation-Only Audit Default**: Defect hunts and performance investigations operate in non-destructive read-only mode by default. Validate hypotheses with tests or empirical evidence before declaring confirmed defects.
-16. **Native UI Thread Safety**: All native window, view, and OS-level UI hierarchy operations across macOS (AppKit/`NSWindow`), Windows (Win32/`HWND`), and Linux (GTK/`GtkWidget`) must execute exclusively on the main UI thread via `window.run_on_main_thread()` or `app.run_on_main_thread()`. Background tasks (Tokio workers, render loops, audio threads) must never call restricted platform APIs directly. Violation on macOS 26+ causes an immediate `EXC_BREAKPOINT (SIGTRAP)` crash. See [`.agents/skills/tauri-native-thread-safety/SKILL.md`](.agents/skills/tauri-native-thread-safety/SKILL.md).
+16. **Native UI Thread Safety**: All native window, view, and OS-level UI hierarchy operations across macOS (AppKit/`NSWindow`), Windows (Win32/`HWND`), and Linux (GTK/`GtkWidget`) must execute exclusively on the main UI thread via `window.run_on_main_thread()` or `app.run_on_main_thread()`. Background tasks (Tokio workers, render loops, audio threads) must never call restricted platform APIs directly. Violation on macOS 26+ causes an immediate `EXC_BREAKPOINT (SIGTRAP)` crash. See [`.agents/skills/tauri-platform/SKILL.md`](.agents/skills/tauri-platform/SKILL.md).
 
 Specialized rule files under [`.agents/rules/`](.agents/rules/) (`architecture.md`, `cross-platform.md`, `testing-and-behavior.md`, `i18n-localization.md`, `preview-performance.md`, `diagnostic-logging.md`, `engineering-standards.md`) define low-level operational constraints.
 
@@ -170,7 +170,7 @@ Before reporting any task complete, every agent must verify:
 When undertaking engineering tasks, agents must automatically classify incoming requests against the **Automatic AI Engineering Orchestration Matrix** ([`docs/engineering/agent-routing.md`](docs/engineering/agent-routing.md)) and activate the smallest relevant combination of specialized skills without waiting for manual user direction.
 
 ### Mandatory internationalization skill routing
-For every task that introduces, modifies, reviews, or investigates application-owned user-facing text, automatically activate [`.agents/skills/i18n-localization-engineering/SKILL.md`](.agents/skills/i18n-localization-engineering/SKILL.md) before consequential implementation or review.
+For every task that introduces, modifies, reviews, or investigates application-owned user-facing text, automatically activate [`.agents/skills/ui-engineering/SKILL.md`](.agents/skills/ui-engineering/SKILL.md) before consequential implementation or review.
 
 This requirement applies to UI labels, tooltips, menus, forms, accessibility names, errors, notifications, dynamic messages, settings, language selection, formatting, and native Tauri text.
 
@@ -210,7 +210,7 @@ Use the preview performance engineering skill when controlled benchmarks are nee
 Never fabricate metrics, treat unaligned remote clocks as directly comparable, expose sensitive diagnostic data unnecessarily, or claim a root cause without adequate evidence.
 
 ### Mandatory Clypra UI/UX engineering
-For tasks involving Clypra's interface, interaction patterns, layout, design system, accessibility, or usability, automatically apply [`.agents/skills/clypra-ui-ux-engineering/SKILL.md`](.agents/skills/clypra-ui-ux-engineering/SKILL.md).
+For tasks involving Clypra's interface, interaction patterns, layout, design system, accessibility, or usability, automatically apply [`.agents/skills/ui-engineering/SKILL.md`](.agents/skills/ui-engineering/SKILL.md).
 
 Inspect existing components, design tokens, user workflows, interaction states, and relevant product constraints before making changes. Preserve established conventions unless there is a justified improvement.
 
@@ -219,7 +219,7 @@ For non-trivial UI changes, consider keyboard operation, accessibility, localiza
 Use component and Playwright tests for the behaviors they can verify, and native desktop tests when real Tauri integration is affected. Distinguish verified defects from subjective design preferences, and never claim successful visual or interaction validation without evidence.
 
 ### Mandatory native thread-safety engineering
-For any change involving Tauri native APIs, operating-system windows, native UI objects, graphics surfaces, platform event loops, or asynchronous access to native resources, automatically apply [`.agents/skills/tauri-native-thread-safety/SKILL.md`](.agents/skills/tauri-native-thread-safety/SKILL.md).
+For any change involving Tauri native APIs, operating-system windows, native UI objects, graphics surfaces, platform event loops, or asynchronous access to native resources, automatically apply [`.agents/skills/tauri-platform/SKILL.md`](.agents/skills/tauri-platform/SKILL.md).
 
 Determine the actual thread-affinity requirements of each affected API and platform. Do not assume that all native APIs share the same threading rules.
 
@@ -251,12 +251,12 @@ Validate every generated payload with `@clypra-studio/generator` before presenti
 Changes to the generator, the engine's text-effect or text-template contracts, or the skill itself must keep the `src/features/text-effects/` and `src/features/text-templates/` contract suites passing (Invariant 8), including `textEditPreviewCycle.test.ts`.
 
 - **`AGENTS.md`**: Universal repository invariants, engineering standards, and completion checklist.
-- **`clypra-ui-ux-engineering`** ([`.agents/skills/clypra-ui-ux-engineering/SKILL.md`](.agents/skills/clypra-ui-ux-engineering/SKILL.md)): Govern design decisions, usability heuristics, WCAG 2.2 AA accessibility, interaction lifecycles, design system consistency, and desktop layout engineering.
+- **`ui-engineering`** ([`.agents/skills/ui-engineering/SKILL.md`](.agents/skills/ui-engineering/SKILL.md)): Govern design decisions, usability heuristics, WCAG 2.2 AA accessibility, interaction lifecycles, design system consistency, and desktop layout engineering.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Measure, benchmark, profile, and compare native GPU surface vs. DOM/canvas fallback, frame pacing, readback costs, and latency.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Forensically analyze local `dev_logs/` JSONL sessions, remote `perf_logs/` telemetry rollups, traces, profiler captures, and performance incidents.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/bug-hunting.md`](.agents/skills/testing-regression/references/bug-hunting.md)): Adversarial defect discovery, reliability audits, regression investigations, and evidence-based findings.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/testing-regression.md`](.agents/skills/testing-regression/references/testing-regression.md)): Systematic user behavior discovery, 10 scenario categories, traceability matrix, and Playwright UI / native desktop test automation.
-- **`i18n-localization-engineering`** ([`.agents/skills/i18n-localization-engineering/SKILL.md`](.agents/skills/i18n-localization-engineering/SKILL.md)): Canonical semantic keys, catalog parity checks (`npm run i18n:check`), 9 first-party supported locales, locale-aware formatting, and native menu synchronization.
+- **`ui-engineering`** ([`.agents/skills/ui-engineering/SKILL.md`](.agents/skills/ui-engineering/SKILL.md)): Canonical semantic keys, catalog parity checks (`npm run i18n:check`), 9 first-party supported locales, locale-aware formatting, and native menu synchronization.
 - **`engineering-review`** ([`.agents/skills/engineering-review/SKILL.md`](.agents/skills/engineering-review/SKILL.md)): Architecture assessment, boundary analysis, trade-off evaluation, and ADR creation in [`docs/architecture/adr/`](docs/architecture/adr/README.md).
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Scoped code-path investigation, logic and architecture review, optimization trade-offs, and source-backed validation of current engineering approaches.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Holistic, evidence-backed multi-tier performance and architecture discovery across Clypra's Three-Tier Compute Boundary (React UI, Web Workers, Rust native core) and IPC transport.
@@ -273,8 +273,8 @@ Changes to the generator, the engine's text-effect or text-template contracts, o
 - **`nle-domain-engineering`** ([`.agents/skills/nle-domain-engineering/SKILL.md`](.agents/skills/nle-domain-engineering/SKILL.md)): NLE domain knowledge, timecode math, track composition, media lifecycle, and synchronization invariants. Companion specification: [`docs/engineering/nle-architecture-and-semantics.md`](docs/engineering/nle-architecture-and-semantics.md).
 - **`feature-workflow`** ([`.agents/skills/feature-workflow/SKILL.md`](.agents/skills/feature-workflow/SKILL.md)): Problem framing, technical trade-offs, scope discipline, and challenging unsound requests.
 - **`performance-engineering`** ([`.agents/skills/performance-engineering/SKILL.md`](.agents/skills/performance-engineering/SKILL.md)): Measurement-driven optimization, memory leak prevention, queue back-pressure, and resource lifecycles.
-- **`tauri-cross-platform-engineering`** ([`.agents/skills/tauri-cross-platform-engineering/SKILL.md`](.agents/skills/tauri-cross-platform-engineering/SKILL.md)): Cross-platform contracts, WebViews (WebView2, WKWebView, WebKitGTK), native sidecars, and Three-Gate CI strategy.
-- **`tauri-native-thread-safety`** ([`.agents/skills/tauri-native-thread-safety/SKILL.md`](.agents/skills/tauri-native-thread-safety/SKILL.md)): Architecture Invariant 16 — Cross-platform native window, AppKit NSWindow, Win32 HWND, and Linux GTK UI operations must execute on the main event loop via `window.run_on_main_thread()`.
+- **`tauri-platform`** ([`.agents/skills/tauri-platform/SKILL.md`](.agents/skills/tauri-platform/SKILL.md)): Cross-platform contracts, WebViews (WebView2, WKWebView, WebKitGTK), native sidecars, and Three-Gate CI strategy.
+- **`tauri-platform`** ([`.agents/skills/tauri-platform/SKILL.md`](.agents/skills/tauri-platform/SKILL.md)): Architecture Invariant 16 — Cross-platform native window, AppKit NSWindow, Win32 HWND, and Linux GTK UI operations must execute on the main event loop via `window.run_on_main_thread()`.
 - **`feature-workflow`** ([`.agents/skills/feature-workflow/SKILL.md`](.agents/skills/feature-workflow/SKILL.md)): Non-destructive UI features, new tools, and effect filter development.
 - **`testing-regression`** ([`.agents/skills/testing-regression/references/testing-regression.md`](.agents/skills/testing-regression/references/testing-regression.md)): Defect diagnosis, minimal fix isolation, and automated regression test creation.
 - **`engineering-review`** ([`.agents/skills/engineering-review/SKILL.md`](.agents/skills/engineering-review/SKILL.md)): Systematic review of PRs, diffs, concurrency bugs, and architectural boundaries.

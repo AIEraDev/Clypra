@@ -63,28 +63,28 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Design a text animation preset (in, out, loop)** | `catalog-generator` | `catalog-generator` |
 | **Design a media animation preset (in, out, combo)** | `catalog-generator` | `catalog-generator` |
 | **Validate, audit or publish a text or media animation preset** | `catalog-generator` | `catalog-generator`, `catalog-generator` |
-| **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `testing-regression` |
-| **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `testing-regression`, `tauri-cross-platform-engineering` |
+| **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `ui-engineering` | `testing-regression` |
+| **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `ui-engineering` | `ui-engineering`, `testing-regression`, `tauri-platform` |
 | **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-workflow` | `testing-regression`, `performance-engineering`, `feature-workflow` |
 | **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `testing-regression`, `testing-regression` |
-| **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
+| **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-platform` |
 | **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `testing-regression`, `performance-engineering` |
 | **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `engineering-review`, `performance-engineering`, `feature-workflow` |
 | **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-engineering` | `clypra-dev` |
-| **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `engineering-review` |
-| **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `testing-regression` |
+| **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-platform` | `engineering-review` |
+| **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-platform` | `tauri-platform`, `testing-regression` |
 | **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `engineering-review` |
-| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `engineering-review`, `tauri-cross-platform-engineering`, `testing-regression` |
+| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `engineering-review`, `tauri-platform`, `testing-regression` |
 | **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `testing-regression` | `nle-domain-engineering` |
 | **Subsystem boundary, store reorganization, persistence schema change, refactor** | `engineering-review` | `feature-workflow` |
-| **Version bump, packaged installer (.dmg, .msi, .deb), sidecar binary, release audit** | `release-readiness` | `tauri-cross-platform-engineering` |
+| **Version bump, packaged installer (.dmg, .msi, .deb), sidecar binary, release audit** | `release-readiness` | `tauri-platform` |
 
 ### 3.1 Dedicated Internationalization Skill Registration
 
 | Field             | Required value                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------ |
-| Skill             | `i18n-localization-engineering`                                                                  |
-| Path              | `.agents/skills/i18n-localization-engineering/SKILL.md`                                          |
+| Skill             | `ui-engineering`                                                                  |
+| Path              | `.agents/skills/ui-engineering/SKILL.md`                                          |
 | Activation        | User-facing text, language changes, locale formatting, translation catalogs, localization review |
 | Required evidence | Catalog validation and appropriate component, Playwright, or native tests                        |
 
@@ -104,7 +104,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill             | `performance-engineering`                                                                                 |
 | Path              | `.agents/skills/performance-engineering/SKILL.md`                                                         |
 | Activation        | Native preview, canvas/bridge rendering, frame pacing, rendering performance, GPU transfer, and preview regressions      |
-| Related skills    | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering`, `testing-regression` |
+| Related skills    | `performance-engineering`, `nle-domain-engineering`, `tauri-platform`, `testing-regression` |
 | Required evidence | Verified active path, matched workloads, recorded measurements, correctness results, and a findings report               |
 
 ### 3.4 Dedicated Performance Log Analysis Skill Registration
@@ -121,20 +121,20 @@ When an agent receives any new request, it must automatically evaluate the task 
 
 | Field | Value |
 | :--- | :--- |
-| Skill | `clypra-ui-ux-engineering` |
-| Path | `.agents/skills/clypra-ui-ux-engineering/SKILL.md` |
+| Skill | `ui-engineering` |
+| Path | `.agents/skills/ui-engineering/SKILL.md` |
 | Activates for | UI implementation, usability reviews, design consistency, accessibility, desktop layout and interaction changes |
-| Related skills | `i18n-localization-engineering`, `testing-regression`, `tauri-cross-platform-engineering`, behavior testing and Playwright |
+| Related skills | `ui-engineering`, `testing-regression`, `tauri-platform`, behavior testing and Playwright |
 | Required evidence | Relevant workflow verification, visual inspection where available, accessibility checks and actual test results |
 
 ### 3.6 Dedicated Native Thread Safety Skill Registration
 
 | Field | Value |
 | :--- | :--- |
-| Skill | `tauri-native-thread-safety` |
-| Path | `.agents/skills/tauri-native-thread-safety/SKILL.md` |
+| Skill | `tauri-platform` |
+| Path | `.agents/skills/tauri-platform/SKILL.md` |
 | Activates for | Native OS window operations, AppKit NSWindow, Win32 HWND, Linux GTK, graphics surfaces, run_on_main_thread, thread affinity |
-| Related skills | `tauri-cross-platform-engineering`, `testing-regression`, `performance-engineering` |
+| Related skills | `tauri-platform`, `testing-regression`, `performance-engineering` |
 | Required evidence | Thread-affinity audit, dispatch boundary verification, atomic lifecycle state transitions, unit tests, and platform checks |
 
 ### 3.7 Dedicated Scoped Codebase Optimization & Research Skill
@@ -166,7 +166,7 @@ This skill is investigation-first and read-only by default. Do not implement cha
 | Skill | `clypra-security-engineering` |
 | Path | `.agents/skills/clypra-security-engineering/SKILL.md` |
 | Activates for | Threat modeling, defensive architecture, input sanitization, path traversal defense, shell argument sanitization, prototype pollution protection, Web Worker compute DoS boundaries, Tauri v2 capability least privilege, and Invariant 14 privacy scrubbing |
-| Related skills | `engineering-review`, `tauri-cross-platform-engineering`, `testing-regression`, `testing-regression` |
+| Related skills | `engineering-review`, `tauri-platform`, `testing-regression`, `testing-regression` |
 | Required evidence | Strict input validation, discrete shell arguments, panic-free error propagation (`Result<T, String>`), path sanitization assertions, and property-based or negative unit tests |
 
 ### 3.10 Mandatory Mixed-Stack Benchmark & Deep Automation Contract

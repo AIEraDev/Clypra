@@ -107,7 +107,7 @@ The governing principle of the Clypra harness is:
     - **macOS**: `EXC_BREAKPOINT (SIGTRAP)` with "Must only be used from the main thread" (immediate abort).
     - **Windows**: DWM composition failure, message loop deadlocks, or cross-thread `ERROR_ACCESS_DENIED`.
     - **Linux**: GLib assertion warnings (`G_IS_WIDGET`), X11/Wayland connection aborts.
-  - See [`.agents/skills/tauri-native-thread-safety/SKILL.md`](../../.agents/skills/tauri-native-thread-safety/SKILL.md) for full contract,
+  - See [`.agents/skills/tauri-platform/SKILL.md`](../../.agents/skills/tauri-platform/SKILL.md) for full contract,
     audit methodology, and approved dispatch patterns.
 
 ---
