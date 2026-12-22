@@ -116,7 +116,10 @@ mod tests {
         let runtime = NativeSurfaceRuntime::new();
         let result = runtime.show_surface();
         assert!(result.is_err(), "show_surface without window should error");
-        assert!(!runtime.is_shown(), "is_shown must remain false after error");
+        assert!(
+            !runtime.is_shown(),
+            "is_shown must remain false after error"
+        );
     }
 
     #[test]

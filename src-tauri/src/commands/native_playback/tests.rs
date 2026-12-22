@@ -73,8 +73,16 @@ mod tests {
         // tick again with ticks=0
         let state2 = runtime.tick(clock(0)).unwrap();
         // Both ticks should give frame 0 — confirming zero-tick freezes playback
-        assert_eq!(state1.presented_frame, Some(0), "frame advanced unexpectedly on zero-tick");
-        assert_eq!(state2.presented_frame, Some(0), "frame advanced unexpectedly on zero-tick");
+        assert_eq!(
+            state1.presented_frame,
+            Some(0),
+            "frame advanced unexpectedly on zero-tick"
+        );
+        assert_eq!(
+            state2.presented_frame,
+            Some(0),
+            "frame advanced unexpectedly on zero-tick"
+        );
     }
 
     /// CLY-BUG-003 regression test:
@@ -325,7 +333,7 @@ mod tests {
         session
             .running
             .store(true, std::sync::atomic::Ordering::Release);
-        
+
         // Use the public submit method to allocate internal ID
         let d = demand("obsolete-playback", 10);
         session.submit(d).expect("submit should succeed");

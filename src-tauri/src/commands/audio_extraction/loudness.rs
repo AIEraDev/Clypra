@@ -53,7 +53,10 @@ fn parse_loudnorm_output(stderr: &[u8]) -> Result<AudioLoudnessResult, String> {
     if !integrated_lufs.is_finite() || !true_peak_dbtp.is_finite() {
         return Err("FFmpeg loudness JSON contains non-finite measurements".to_string());
     }
-    Ok(AudioLoudnessResult { integrated_lufs, true_peak_dbtp })
+    Ok(AudioLoudnessResult {
+        integrated_lufs,
+        true_peak_dbtp,
+    })
 }
 
 #[tauri::command]
@@ -91,12 +94,15 @@ mod tests {
 
     #[test]
     fn parses_ffmpeg_loudnorm_measurements() {
-        let result = parse_loudnorm_output(br#"noise
+        let result = parse_loudnorm_output(
+            br#"noise
 {
   "input_i" : "-19.40",
   "input_tp" : "-0.72"
 }
-"#).expect("valid loudnorm output");
+"#,
+        )
+        .expect("valid loudnorm output");
         assert_eq!(result.integrated_lufs, -19.4);
         assert_eq!(result.true_peak_dbtp, -0.72);
     }

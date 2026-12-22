@@ -28,9 +28,9 @@ use crate::wgpu_compositor::{
 };
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(target_os = "macos")]
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -756,7 +756,12 @@ fn build_native_composite_layers<'a>(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Result<Vec<CompositeLayer<'a>>, String> {
-    build_native_composite_layers_with_crop(specs, canvas_width, canvas_height, (0.0, 0.0, 1.0, 1.0))
+    build_native_composite_layers_with_crop(
+        specs,
+        canvas_width,
+        canvas_height,
+        (0.0, 0.0, 1.0, 1.0),
+    )
 }
 
 fn build_native_composite_layers_with_crop<'a>(
@@ -1555,10 +1560,7 @@ pub(crate) fn cull_occluded_video_layers(request: &mut NativeVideoProjectFrameRe
         let has_no_crop = layer.crop.as_ref().is_none_or(|c| {
             c.left <= 0.0001 && c.right <= 0.0001 && c.top <= 0.0001 && c.bottom <= 0.0001
         });
-        let may_have_alpha_container = layer
-            .video_path
-            .to_ascii_lowercase()
-            .ends_with(".webm");
+        let may_have_alpha_container = layer.video_path.to_ascii_lowercase().ends_with(".webm");
         let covers_canvas = layer.x <= 0.5
             && layer.y <= 0.5
             && (layer.x + layer.width) >= (canvas_w - 0.5)
@@ -1612,11 +1614,11 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
 
     // Wire atomic generation cancellation from NativePreviewFrameQueue so
     // rapid scrubbing aborts in-flight FFmpeg seeks instead of queueing up.
-    let cancellation: Option<(Arc<AtomicU64>, u64)> = if request.mode.as_deref() != Some("frameStep")
+    let cancellation: Option<(Arc<AtomicU64>, u64)> = if request.mode.as_deref()
+        != Some("frameStep")
     {
         if let Some(expected_gen) = request.generation {
-            if let Some(queue) =
-                app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()
+            if let Some(queue) = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()
             {
                 let latest_gen = queue.inner().lock().await.latest_generation.clone();
                 if latest_gen.load(Ordering::Acquire) > expected_gen {
@@ -1698,9 +1700,10 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                 if layer_index > 0 {
                     tokio::task::yield_now().await;
                 }
-                if cancellation.as_ref().is_some_and(|(latest, expected)| {
-                    latest.load(Ordering::Acquire) > *expected
-                }) {
+                if cancellation
+                    .as_ref()
+                    .is_some_and(|(latest, expected)| latest.load(Ordering::Acquire) > *expected)
+                {
                     return Err("Native preview frame request is stale".to_string());
                 }
 
@@ -1710,16 +1713,18 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                     String::new()
                 };
                 let lock_started = Instant::now();
-                let decoder = match get_preview_decoder_for_stream(&layer.video_path, &stream_id).await {
-                    Ok(d) => d,
-                    Err(_) => return Ok(None),
-                };
+                let decoder =
+                    match get_preview_decoder_for_stream(&layer.video_path, &stream_id).await {
+                        Ok(d) => d,
+                        Err(_) => return Ok(None),
+                    };
                 let mut guard = decoder.lock_owned().await;
                 let wait_us = lock_started.elapsed().as_micros() as u64;
 
-                if cancellation.as_ref().is_some_and(|(latest, expected)| {
-                    latest.load(Ordering::Acquire) > *expected
-                }) {
+                if cancellation
+                    .as_ref()
+                    .is_some_and(|(latest, expected)| latest.load(Ordering::Acquire) > *expected)
+                {
                     return Err("Native preview frame request is stale".to_string());
                 }
 
@@ -1744,9 +1749,11 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                     let mut width = 0u32;
                     let mut height = 0u32;
                     let is_cancelled = || {
-                        cancel_for_blocking.as_ref().is_some_and(|(latest, expected)| {
-                            latest.load(Ordering::Acquire) > *expected
-                        })
+                        cancel_for_blocking
+                            .as_ref()
+                            .is_some_and(|(latest, expected)| {
+                                latest.load(Ordering::Acquire) > *expected
+                            })
                     };
                     let res = guard.decode_frame_dxgi_windows(
                         time_secs,
@@ -1761,11 +1768,11 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                 })
                 .await;
 
-                let (decode_outcome, frame_color, width, height, stream_metadata) = match blocking_res
-                {
-                    Ok(tuple) => tuple,
-                    Err(_) => return Ok(None),
-                };
+                let (decode_outcome, frame_color, width, height, stream_metadata) =
+                    match blocking_res {
+                        Ok(tuple) => tuple,
+                        Err(_) => return Ok(None),
+                    };
 
                 match decode_outcome {
                     Ok(Some(shared)) => {
@@ -1794,7 +1801,11 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
                             stream_metadata.decode_adapter_vendor_id,
                             stream_metadata.decode_adapter_device_id,
                         );
-                        Ok(Some(((shared, width, height, color, stream_class), dec_us, wait_us)))
+                        Ok(Some((
+                            (shared, width, height, color, stream_class),
+                            dec_us,
+                            wait_us,
+                        )))
                     }
                     Ok(None) => {
                         crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
@@ -2329,10 +2340,13 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         drop(session);
 
         let frames_res = if need_cpu_decode {
-            let (frames, timings, _returned_context) =
-                decode_native_video_layers(&request, cancellation.clone(), RenderLifecycleContext::empty())
-                    .await
-                    .map_err(|error| error.to_string())?;
+            let (frames, timings, _returned_context) = decode_native_video_layers(
+                &request,
+                cancellation.clone(),
+                RenderLifecycleContext::empty(),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
             decode_time_us = timings.decode_time_us;
             decoder_mutex_wait_us = timings.decoder_mutex_wait_us;
             decode_telemetry = timings;
@@ -2421,11 +2435,7 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
             }
             #[cfg(target_os = "windows")]
             if let DecodedFrame::Dxgi(ref shared_arc) = planes {
-                let stream_class = scoped_dxgi_class_for_decode(
-                    &decode_telemetry,
-                    *width,
-                    *height,
-                );
+                let stream_class = scoped_dxgi_class_for_decode(&decode_telemetry, *width, *height);
                 let scoped_latch_enabled = crate::runtime_profile::resolve_runtime_flag_profile()
                     .dxgi_scoped_latch
                     .enabled;
@@ -2601,10 +2611,11 @@ async fn render_native_video_project_frame_bytes_timed_with_session(
         .map(|x| x.clamp(0.0, 1.0) * (canvas_width.max(1.0)))
         .unwrap_or(-1.0);
     for (layer, view) in request.layers.iter().zip(views.iter()) {
-        let source_rotation_deg = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
-            Ok(d) => d.lock().await.rotation(),
-            Err(_) => 0,
-        };
+        let source_rotation_deg =
+            match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
+                Ok(d) => d.lock().await.rotation(),
+                Err(_) => 0,
+            };
         let (spec_x, spec_y, spec_w, spec_h, spec_rot) = apply_source_rotation_to_spec_geometry(
             layer.x,
             layer.y,
@@ -3432,7 +3443,9 @@ async fn decode_native_video_layers(
                         .decode_prefetch_frame(time_secs, decode_options, generation)
                         .await?
                 } else {
-                    actor.decode_frame(time_secs, decode_options, false, generation).await?
+                    actor
+                        .decode_frame(time_secs, decode_options, false, generation)
+                        .await?
                 };
                 let decode_us = actor_frame.decode_us;
                 let mutex_wait_us = actor_frame.decoder_mutex_wait_us;
@@ -3680,10 +3693,8 @@ pub async fn queue_native_frame(
     };
 
     let cancellation = Some((cancellation_generation, generation));
-    if should_warm_native_text_during_prefetch(
-        is_prefetch,
-        !legacy_request.layers.is_empty(),
-    ) && !legacy_request.text_layers.is_empty()
+    if should_warm_native_text_during_prefetch(is_prefetch, !legacy_request.layers.is_empty())
+        && !legacy_request.text_layers.is_empty()
     {
         // Text-only prefetches can safely warm the SDF cache. Video lookahead
         // intentionally skips this work so a speculative rasterization cannot
@@ -3691,8 +3702,7 @@ pub async fn queue_native_frame(
         if let Some(preview_state) =
             app.try_state::<Arc<tokio::sync::Mutex<NativePreviewSession>>>()
         {
-            crate::engine::ENGINE_TELEMETRY
-                .record_text_prefetch_rasterized_under_preview_lock();
+            crate::engine::ENGINE_TELEMETRY.record_text_prefetch_rasterized_under_preview_lock();
             let mut session = preview_state.lock().await;
             for text_layer in &legacy_request.text_layers {
                 session.get_or_render_text_layer(text_layer)?;
@@ -3881,9 +3891,7 @@ struct LookaheadWorkerDecisionInput {
 /// into a feedback loop: the only work that can refill the queue is repeatedly
 /// discarded before it can complete. A deliberate resync is reserved for a
 /// worker that has remained materially behind the playhead.
-fn decide_lookahead_worker_action(
-    input: LookaheadWorkerDecisionInput,
-) -> LookaheadWorkerAction {
+fn decide_lookahead_worker_action(input: LookaheadWorkerDecisionInput) -> LookaheadWorkerAction {
     let frames_behind = input.current_frame.saturating_sub(input.end_frame);
     let cooldown_ready = input
         .ms_since_last_resync
@@ -3939,14 +3947,18 @@ fn decide_lookahead_worker_action(
                 reason: "resync_deferred",
             }
         } else {
-            LookaheadWorkerAction::Keep { reason: "starvation" }
+            LookaheadWorkerAction::Keep {
+                reason: "starvation",
+            }
         };
     }
 
     // The worker is still the only producer capable of making forward
     // progress. Its temporary lack of lookahead is starvation, not a seek.
     // Keep it alive and let the next trigger observe its updated horizon.
-    LookaheadWorkerAction::Keep { reason: "starvation" }
+    LookaheadWorkerAction::Keep {
+        reason: "starvation",
+    }
 }
 
 static LOOKAHEAD_WORKER: std::sync::Mutex<Option<LookaheadWorkerState>> =
@@ -4029,24 +4041,24 @@ fn trace_lookahead_scheduler_decision(
     let (frames_ahead, frames_behind) =
         lookahead_frame_distances(current_audio_frame, target_end_frame);
     let decision = serde_json::json!({
-            "marker": "sched.decision",
-            "action": action_name,
-            "reason": reason,
-            "lookaheadFrames": frames_ahead,
-            "framesAhead": frames_ahead,
-            "framesBehind": frames_behind,
-            "lastPresentedFrame": (last_presented_frame != NO_PLAYBACK_FRAME).then_some(last_presented_frame),
-            "msSinceLastPresented": (last_presented_at_ms > 0).then_some(now_ms.saturating_sub(last_presented_at_ms)),
-            "lastWorkerFrame": (last_decoded_frame != NO_PLAYBACK_FRAME).then_some(last_decoded_frame),
-            "msSinceLastWorkerFrame": (last_decoded_at_ms > 0).then_some(now_ms.saturating_sub(last_decoded_at_ms)),
-            "msSincePreviousResync": (previous_resync_at_ms > 0).then_some(now_ms.saturating_sub(previous_resync_at_ms)),
-            "lagForMs": lag_for_ms,
-            "workerState": "active",
-            "phaseId": crate::commands::perf_driver::active_phase_id(),
-            "targetPts": target_end_frame as f64 / fps,
-            "playheadPts": current_audio_secs,
-            "generation": generation,
-        });
+        "marker": "sched.decision",
+        "action": action_name,
+        "reason": reason,
+        "lookaheadFrames": frames_ahead,
+        "framesAhead": frames_ahead,
+        "framesBehind": frames_behind,
+        "lastPresentedFrame": (last_presented_frame != NO_PLAYBACK_FRAME).then_some(last_presented_frame),
+        "msSinceLastPresented": (last_presented_at_ms > 0).then_some(now_ms.saturating_sub(last_presented_at_ms)),
+        "lastWorkerFrame": (last_decoded_frame != NO_PLAYBACK_FRAME).then_some(last_decoded_frame),
+        "msSinceLastWorkerFrame": (last_decoded_at_ms > 0).then_some(now_ms.saturating_sub(last_decoded_at_ms)),
+        "msSincePreviousResync": (previous_resync_at_ms > 0).then_some(now_ms.saturating_sub(previous_resync_at_ms)),
+        "lagForMs": lag_for_ms,
+        "workerState": "active",
+        "phaseId": crate::commands::perf_driver::active_phase_id(),
+        "targetPts": target_end_frame as f64 / fps,
+        "playheadPts": current_audio_secs,
+        "generation": generation,
+    });
     #[cfg(any(debug_assertions, feature = "devlog"))]
     crate::diagnostics::dev_log::push_json(
         crate::diagnostics::dev_log_categories::DevLogCategory::General,
@@ -4415,14 +4427,13 @@ pub(crate) fn schedule_lookahead_predecode(
                     * fps)
                     .round() as u64;
                 if target_frame_index < live_frame {
-                    let catchup_target = catchup_target_frame_for_lag(target_frame_index, live_frame);
+                    let catchup_target =
+                        catchup_target_frame_for_lag(target_frame_index, live_frame);
                     target_frame_index = catchup_target;
-                    let bounded_horizon = live_frame
-                        .saturating_add(lookahead_decision.count.max(5) as u64);
-                    worker_end_clone.fetch_max(
-                        bounded_horizon,
-                        std::sync::atomic::Ordering::AcqRel,
-                    );
+                    let bounded_horizon =
+                        live_frame.saturating_add(lookahead_decision.count.max(5) as u64);
+                    worker_end_clone
+                        .fetch_max(bounded_horizon, std::sync::atomic::Ordering::AcqRel);
                     continue;
                 }
             }
@@ -4478,10 +4489,8 @@ pub(crate) fn schedule_lookahead_predecode(
                 break;
             }
             LAST_LOOKAHEAD_DECODED_FRAME.store(target_frame_index, Ordering::Release);
-            LAST_LOOKAHEAD_DECODED_AT_MS.store(
-                crate::native_core::performance::now_ms(),
-                Ordering::Release,
-            );
+            LAST_LOOKAHEAD_DECODED_AT_MS
+                .store(crate::native_core::performance::now_ms(), Ordering::Release);
             target_frame_index += 1;
         }
         worker_finished.store(true, std::sync::atomic::Ordering::Release);
@@ -4586,6 +4595,10 @@ pub async fn get_last_presented_request() -> Option<FrameRequest> {
 /// Core Native Preview Composition subroutine:
 /// Composites structured scene layers (video, text, raster, effects, transitions)
 /// into any target texture view independently of surface presentation or swapchain lifecycle.
+fn should_draw_native_preview_checkerboard(clear_color: [f32; 4]) -> bool {
+    clear_color[3].is_finite() && clear_color[3] <= f32::EPSILON
+}
+
 pub(crate) fn composite_layers_to_view(
     gpu: &Arc<GpuContext>,
     compositor: &MultiTrackCompositor,
@@ -4594,6 +4607,7 @@ pub(crate) fn composite_layers_to_view(
     request: &NativeVideoProjectFrameRequest,
     layers: &[CompositeLayer],
     clear_color: wgpu::Color,
+    draw_checkerboard: bool,
 ) -> Result<(), String> {
     if let Some(transition) = request.transition.as_ref() {
         let (from_layer, to_layer) = build_transition_sources(request, layers)?;
@@ -4627,6 +4641,16 @@ pub(crate) fn composite_layers_to_view(
             std::slice::from_ref(&to_layer),
             Some(clear_color),
         )?;
+        if draw_checkerboard {
+            compositor.composite_layers_with_options(
+                &gpu.device,
+                &gpu.queue,
+                target_view,
+                &[],
+                None,
+                true,
+            )?;
+        }
         compositor.composite_transition(
             &gpu.device,
             &gpu.queue,
@@ -4634,19 +4658,28 @@ pub(crate) fn composite_layers_to_view(
             &from_view,
             &to_view,
             &transition_uniforms(transition),
-            Some(clear_color),
+            if draw_checkerboard {
+                None
+            } else {
+                Some(clear_color)
+            },
         )?;
         let overlays = if layers.len() > 2 { &layers[2..] } else { &[] };
         if !overlays.is_empty() {
             compositor.composite_layers(&gpu.device, &gpu.queue, target_view, overlays, None)?;
         }
     } else {
-        compositor.composite_layers(
+        compositor.composite_layers_with_options(
             &gpu.device,
             &gpu.queue,
             target_view,
             layers,
-            Some(clear_color),
+            if draw_checkerboard {
+                None
+            } else {
+                Some(clear_color)
+            },
+            draw_checkerboard,
         )?;
     }
     Ok(())
@@ -4737,11 +4770,10 @@ fn apply_effect_packs_to_source_textures(
                 Err(error) => {
                     log::warn!("[EffectPack] {error}; using pass-through");
                     skipped = skipped.saturating_add(1);
-                    let mut encoder = device.create_command_encoder(
-                        &wgpu::CommandEncoderDescriptor {
+                    let mut encoder =
+                        device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                             label: Some("Native Effect Pack Pass-through Encoder"),
-                        },
-                    );
+                        });
                     encoder.copy_texture_to_texture(
                         current.as_image_copy(),
                         dst.as_image_copy(),
@@ -5125,47 +5157,48 @@ pub(crate) async fn present_native_frame_internal(
         )
     } else {
         match queued_frame {
-        Some(frame) => (
-            frame.decoded_frames,
-            frame.decode_timings,
-            frame.scheduler_wait_us,
-            Some(frame.ready_at),
-            presentation_started,
-            true,
-            frame.lifecycle_context,
-        ),
-        None => {
-            // A visible cold decode must not queue behind speculative Metal
-            // work for an upcoming clip. The prefetch epoch is separate from
-            // the playback generation, so this cancels only in-flight
-            // lookahead while preserving already-ready queue entries.
-            //
-            // Immediately preempt lookahead on dirty recovery to free decoder
-            // slots before the synchronous N-layer decode below.
-            if has_video_layers && !is_playback_mode {
-                visible_preempted_lookahead = preempt_lookahead_predecode();
-            }
-            let (decoded_frames, decode_timings, lifecycle_context_after_decode) =
-                decode_native_video_layers(&legacy_request, None, lifecycle_context)
-                    .await
-                    .map_err(NativePresentationError::from)?;
-            if let Some(queue) = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()
-            {
-                queue
-                    .lock()
-                    .await
-                    .observe_frame_index(request.frame_time.frame_index);
-            }
-            (
-                decoded_frames,
-                decode_timings,
-                0,
-                None,
+            Some(frame) => (
+                frame.decoded_frames,
+                frame.decode_timings,
+                frame.scheduler_wait_us,
+                Some(frame.ready_at),
                 presentation_started,
-                false,
-                lifecycle_context_after_decode,
-            )
-        }
+                true,
+                frame.lifecycle_context,
+            ),
+            None => {
+                // A visible cold decode must not queue behind speculative Metal
+                // work for an upcoming clip. The prefetch epoch is separate from
+                // the playback generation, so this cancels only in-flight
+                // lookahead while preserving already-ready queue entries.
+                //
+                // Immediately preempt lookahead on dirty recovery to free decoder
+                // slots before the synchronous N-layer decode below.
+                if has_video_layers && !is_playback_mode {
+                    visible_preempted_lookahead = preempt_lookahead_predecode();
+                }
+                let (decoded_frames, decode_timings, lifecycle_context_after_decode) =
+                    decode_native_video_layers(&legacy_request, None, lifecycle_context)
+                        .await
+                        .map_err(NativePresentationError::from)?;
+                if let Some(queue) =
+                    app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>()
+                {
+                    queue
+                        .lock()
+                        .await
+                        .observe_frame_index(request.frame_time.frame_index);
+                }
+                (
+                    decoded_frames,
+                    decode_timings,
+                    0,
+                    None,
+                    presentation_started,
+                    false,
+                    lifecycle_context_after_decode,
+                )
+            }
         }
     };
     let mut effect_cached_entries: Vec<Option<(Arc<wgpu::Texture>, u32, u32)>> =
@@ -5178,8 +5211,7 @@ pub(crate) async fn present_native_frame_internal(
             let mut session = preview_state.lock().await;
             for (idx, layer) in legacy_request.effect_layers.iter().enumerate() {
                 let texture_key = format!("effect:{}:frame:{}", layer.asset_path, layer.frame);
-                if let Some((texture, width, height)) =
-                    session.get_rgba_layer_texture(&texture_key)
+                if let Some((texture, width, height)) = session.get_rgba_layer_texture(&texture_key)
                 {
                     effect_cached_entries.push(Some((texture, width, height)));
                 } else {
@@ -5194,9 +5226,8 @@ pub(crate) async fn present_native_frame_internal(
         ready_at.map(|ready_at| queue_residency_us(ready_at, presentation_started));
     let scheduler_wait_us = scheduler_lock_wait_us;
     if visible_preempted_lookahead {
-        crate::engine::ENGINE_TELEMETRY.record_visible_decode_waited_behind_lookahead(
-            decode_timings.decoder_mutex_wait_us,
-        );
+        crate::engine::ENGINE_TELEMETRY
+            .record_visible_decode_waited_behind_lookahead(decode_timings.decoder_mutex_wait_us);
     }
     if let Some(generation) = request.generation {
         if let Some(queue) = app.try_state::<Arc<tokio::sync::Mutex<NativePreviewFrameQueue>>>() {
@@ -5257,7 +5288,8 @@ pub(crate) async fn present_native_frame_internal(
         }
     } else {
         for layer in &legacy_request.layers {
-            let rot = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await {
+            let rot = match get_preview_decoder_for_stream(&layer.video_path, &layer.layer_id).await
+            {
                 Ok(d) => d.lock().await.rotation(),
                 Err(_) => 0,
             };
@@ -5511,110 +5543,108 @@ pub(crate) async fn present_native_frame_internal(
             frame_transfer_paths.push(transfer_path);
         }
     } else {
-    for (layer_idx, (layer, (planes, width, height, color, source_rotation))) in legacy_request
-        .layers
-        .iter()
-        .zip(decoded_frames.iter())
-        .enumerate()
-    {
-        let duplicate_of = legacy_request.layers[..layer_idx]
+        for (layer_idx, (layer, (planes, width, height, color, source_rotation))) in legacy_request
+            .layers
             .iter()
+            .zip(decoded_frames.iter())
             .enumerate()
-            .position(|(prev_idx, prev)| {
-                prev.video_path == layer.video_path
-                    && (prev.time_secs - layer.time_secs).abs() < 0.0001
-                    && decoded_frames[prev_idx].0.is_same_source(planes)
-            });
+        {
+            let duplicate_of = legacy_request.layers[..layer_idx]
+                .iter()
+                .enumerate()
+                .position(|(prev_idx, prev)| {
+                    prev.video_path == layer.video_path
+                        && (prev.time_secs - layer.time_secs).abs() < 0.0001
+                        && decoded_frames[prev_idx].0.is_same_source(planes)
+                });
 
-        if let Some(prev_idx) = duplicate_of {
-            views.push(views[prev_idx].clone());
-            textures.push(textures[prev_idx].clone());
-            let previous_path = frame_transfer_paths[prev_idx];
-            frame_transfer_paths.push(previous_path);
-        } else {
-            let params = color_params(color)?;
-            let layer_key = if !layer.layer_id.is_empty() {
-                &layer.layer_id
+            if let Some(prev_idx) = duplicate_of {
+                views.push(views[prev_idx].clone());
+                textures.push(textures[prev_idx].clone());
+                let previous_path = frame_transfer_paths[prev_idx];
+                frame_transfer_paths.push(previous_path);
             } else {
-                &layer.video_path
-            };
+                let params = color_params(color)?;
+                let layer_key = if !layer.layer_id.is_empty() {
+                    &layer.layer_id
+                } else {
+                    &layer.video_path
+                };
 
-            #[allow(unused_mut)]
-            let mut layer_texture: Option<Arc<wgpu::Texture>> = None;
+                #[allow(unused_mut)]
+                let mut layer_texture: Option<Arc<wgpu::Texture>> = None;
 
-            #[cfg(target_os = "macos")]
-            if let DecodedFrame::Metal(ref shared_arc) = planes {
-                if metal_decode_enabled() && !metal_zero_copy_disabled() {
-                    if let Some(shared) = shared_arc.duplicate() {
-                        match crate::wgpu_compositor::metal_import::import_into_wgpu(
-                            &session.gpu.device,
-                            shared,
-                        ) {
-                            Ok(imported) => match session.render_nv12_from_imported_metal(
-                                layer_key, *width, *height, &imported, &params,
+                #[cfg(target_os = "macos")]
+                if let DecodedFrame::Metal(ref shared_arc) = planes {
+                    if metal_decode_enabled() && !metal_zero_copy_disabled() {
+                        if let Some(shared) = shared_arc.duplicate() {
+                            match crate::wgpu_compositor::metal_import::import_into_wgpu(
+                                &session.gpu.device,
+                                shared,
                             ) {
-                                Ok(texture) => {
-                                    layer_texture = Some(texture);
-                                    if !METAL_ZERO_COPY_SUCCESS_REPORTED
-                                        .swap(true, Ordering::Relaxed)
-                                    {
-                                        diagnostics::info(
+                                Ok(imported) => match session.render_nv12_from_imported_metal(
+                                    layer_key, *width, *height, &imported, &params,
+                                ) {
+                                    Ok(texture) => {
+                                        layer_texture = Some(texture);
+                                        if !METAL_ZERO_COPY_SUCCESS_REPORTED
+                                            .swap(true, Ordering::Relaxed)
+                                        {
+                                            diagnostics::info(
                                             "native-preview",
                                             "metal-zero-copy-active",
                                             "VideoToolbox CVPixelBuffer imported into Metal/wgpu without CPU plane upload",
                                         );
+                                        }
                                     }
-                                }
-                                Err(error) => log::warn!(
+                                    Err(error) => log::warn!(
                                     "[NativePreview] active Metal texture render failed: {error:?}"
                                 ),
-                            },
-                            Err(reason) => log::warn!(
+                                },
+                                Err(reason) => log::warn!(
                                 "[NativePreview] active Metal texture import failed: {reason:?}"
                             ),
+                            }
                         }
                     }
                 }
-            }
 
-            #[cfg(target_os = "windows")]
-            if let DecodedFrame::Dxgi(ref shared_arc) = planes {
-                let stream_class = scoped_dxgi_class_for_decode(
-                    &decode_timings,
-                    *width,
-                    *height,
-                );
-                let scoped_latch_enabled = crate::runtime_profile::resolve_runtime_flag_profile()
-                    .dxgi_scoped_latch
-                    .enabled;
-                let can_use_dxgi = if scoped_latch_enabled {
-                    crate::wgpu_compositor::adapter_selector::is_dxgi_enabled_for(&stream_class)
-                } else {
-                    session.dxgi_state.is_usable()
-                        && crate::wgpu_compositor::adapter_selector::is_dxgi_runtime_enabled()
-                };
-                if session.gpu.capabilities.zero_copy_available() && can_use_dxgi {
-                    if let Some(duped_shared) = shared_arc.duplicate() {
-                        match crate::wgpu_compositor::dxgi_import::import_into_wgpu(
-                            &session.gpu.device,
-                            duped_shared,
-                        ) {
-                            Ok(imported) => {
-                                match session.render_nv12_from_imported_texture(
-                                    layer_key, *width, *height, &imported, &params,
-                                ) {
-                                    Ok(texture) => {
-                                        session.mark_dxgi_supported();
-                                        crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_probe_success(
+                #[cfg(target_os = "windows")]
+                if let DecodedFrame::Dxgi(ref shared_arc) = planes {
+                    let stream_class =
+                        scoped_dxgi_class_for_decode(&decode_timings, *width, *height);
+                    let scoped_latch_enabled =
+                        crate::runtime_profile::resolve_runtime_flag_profile()
+                            .dxgi_scoped_latch
+                            .enabled;
+                    let can_use_dxgi = if scoped_latch_enabled {
+                        crate::wgpu_compositor::adapter_selector::is_dxgi_enabled_for(&stream_class)
+                    } else {
+                        session.dxgi_state.is_usable()
+                            && crate::wgpu_compositor::adapter_selector::is_dxgi_runtime_enabled()
+                    };
+                    if session.gpu.capabilities.zero_copy_available() && can_use_dxgi {
+                        if let Some(duped_shared) = shared_arc.duplicate() {
+                            match crate::wgpu_compositor::dxgi_import::import_into_wgpu(
+                                &session.gpu.device,
+                                duped_shared,
+                            ) {
+                                Ok(imported) => {
+                                    match session.render_nv12_from_imported_texture(
+                                        layer_key, *width, *height, &imported, &params,
+                                    ) {
+                                        Ok(texture) => {
+                                            session.mark_dxgi_supported();
+                                            crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_probe_success(
                                             &stream_class,
                                         );
-                                        layer_texture = Some(texture);
-                                    }
-                                    Err(render_error) => {
-                                        log::warn!(
+                                            layer_texture = Some(texture);
+                                        }
+                                        Err(render_error) => {
+                                            log::warn!(
                                             "[NativePreviewSession] render_nv12_from_imported_texture failed: {render_error:?}"
                                         );
-                                        let latch_reason = match render_error {
+                                            let latch_reason = match render_error {
                                             crate::wgpu_compositor::PreviewRenderError::UnsupportedFeature(_) => {
                                                 session.mark_dxgi_disabled(crate::wgpu_compositor::DisableReason::UnsupportedFeature);
                                                 crate::wgpu_compositor::adapter_selector::DxgiLatchReasonCode::UnsupportedFeature
@@ -5628,7 +5658,7 @@ pub(crate) async fn present_native_frame_internal(
                                                 crate::wgpu_compositor::adapter_selector::DxgiLatchReasonCode::ImportFailed
                                             }
                                         };
-                                        crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
+                                            crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
                                             &stream_class,
                                             crate::wgpu_compositor::adapter_selector::scoped_reason_for_dxgi_failure(
                                                 match latch_reason {
@@ -5638,7 +5668,7 @@ pub(crate) async fn present_native_frame_internal(
                                                 },
                                             ),
                                         );
-                                        crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
+                                            crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
                                             latch_reason,
                                             crate::wgpu_compositor::adapter_selector::DxgiLatchContext {
                                                 codec: None,
@@ -5650,22 +5680,22 @@ pub(crate) async fn present_native_frame_internal(
                                                 latch_kind: crate::wgpu_compositor::adapter_selector::latch_kind_for(latch_reason),
                                             },
                                         );
+                                        }
                                     }
                                 }
-                            }
-                            Err(reason) => {
-                                log::warn!(
+                                Err(reason) => {
+                                    log::warn!(
                                     "[NativePreviewSession] import_into_wgpu failed: {reason:?}"
                                 );
-                                session.mark_dxgi_failed(reason);
-                                crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
+                                    session.mark_dxgi_failed(reason);
+                                    crate::wgpu_compositor::adapter_selector::record_scoped_dxgi_failure(
                                     &stream_class,
                                     crate::wgpu_compositor::adapter_selector::scoped_reason_for_dxgi_failure(
                                         reason,
                                     ),
                                 );
-                                let latch_reason = crate::wgpu_compositor::adapter_selector::latch_reason_for_dxgi_failure(reason);
-                                crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
+                                    let latch_reason = crate::wgpu_compositor::adapter_selector::latch_reason_for_dxgi_failure(reason);
+                                    crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
                                     latch_reason,
                                     crate::wgpu_compositor::adapter_selector::DxgiLatchContext {
                                         codec: None,
@@ -5677,47 +5707,50 @@ pub(crate) async fn present_native_frame_internal(
                                         latch_kind: crate::wgpu_compositor::adapter_selector::latch_kind_for(latch_reason),
                                     },
                                 );
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            let texture = match layer_texture {
-                Some(t) => {
-                    frame_transfer_paths.push(planes.transfer_path());
-                    t
-                }
-                None => match planes.cpu_planes() {
-                    Some((y_plane, uv_plane)) => {
-                        #[cfg(target_os = "windows")]
-                        crate::wgpu_compositor::dxgi_counters::DXGI_COUNTERS.record_cpu_fallback();
-                        frame_transfer_paths.push(FrameTransferPath::CpuNv12);
-                        let (tex_w, tex_h);
-                        if *source_rotation != 0 {
-                            let (ry, ruv, rw, rh) = crate::filmstrip_engine::decoder::rotate_nv12(
-                                y_plane,
-                                uv_plane,
-                                *width,
-                                *height,
-                                *source_rotation,
-                            );
-                            tex_w = rw;
-                            tex_h = rh;
-                            session.render_nv12_frame_to_texture(
-                                layer_key, tex_w, tex_h, tex_w, tex_h, &ry, &ruv, &params,
-                            )?
-                        } else {
-                            tex_w = *width;
-                            tex_h = *height;
-                            session.render_nv12_frame_to_texture(
-                                layer_key, tex_w, tex_h, tex_w, tex_h, y_plane, uv_plane, &params,
-                            )?
-                        }
+                let texture = match layer_texture {
+                    Some(t) => {
+                        frame_transfer_paths.push(planes.transfer_path());
+                        t
                     }
-                    None => {
-                        let latch_reason = crate::wgpu_compositor::adapter_selector::DxgiLatchReasonCode::NoCpuPlanes;
-                        crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
+                    None => match planes.cpu_planes() {
+                        Some((y_plane, uv_plane)) => {
+                            #[cfg(target_os = "windows")]
+                            crate::wgpu_compositor::dxgi_counters::DXGI_COUNTERS
+                                .record_cpu_fallback();
+                            frame_transfer_paths.push(FrameTransferPath::CpuNv12);
+                            let (tex_w, tex_h);
+                            if *source_rotation != 0 {
+                                let (ry, ruv, rw, rh) =
+                                    crate::filmstrip_engine::decoder::rotate_nv12(
+                                        y_plane,
+                                        uv_plane,
+                                        *width,
+                                        *height,
+                                        *source_rotation,
+                                    );
+                                tex_w = rw;
+                                tex_h = rh;
+                                session.render_nv12_frame_to_texture(
+                                    layer_key, tex_w, tex_h, tex_w, tex_h, &ry, &ruv, &params,
+                                )?
+                            } else {
+                                tex_w = *width;
+                                tex_h = *height;
+                                session.render_nv12_frame_to_texture(
+                                    layer_key, tex_w, tex_h, tex_w, tex_h, y_plane, uv_plane,
+                                    &params,
+                                )?
+                            }
+                        }
+                        None => {
+                            let latch_reason = crate::wgpu_compositor::adapter_selector::DxgiLatchReasonCode::NoCpuPlanes;
+                            crate::wgpu_compositor::adapter_selector::mark_dxgi_runtime_disabled_with_context(
                             latch_reason,
                             crate::wgpu_compositor::adapter_selector::DxgiLatchContext {
                                 codec: None,
@@ -5729,37 +5762,42 @@ pub(crate) async fn present_native_frame_internal(
                                 latch_kind: crate::wgpu_compositor::adapter_selector::latch_kind_for(latch_reason),
                             },
                         );
-                        return Err(NativePresentationError::Pipeline(format!(
+                            return Err(NativePresentationError::Pipeline(format!(
                             "DXGI zero-copy texture import failed and no CPU planes cached (decoded path: {})",
                             planes.transfer_path().as_str()
                         )));
-                    }
-                },
-            };
-            let layer_transfer_path = *frame_transfer_paths.last().unwrap_or(&FrameTransferPath::Unknown);
-            let layer_key = if !layer.layer_id.is_empty() {
-                layer.layer_id.clone()
-            } else {
-                layer.video_path.clone()
-            };
-            session.record_cached_video_layer(
-                layer_key,
-                crate::wgpu_compositor::session::CachedVideoLayerEntry {
-                    key: crate::wgpu_compositor::session::CachedVideoLayerKey {
-                        video_path: layer.video_path.clone(),
-                        time_us: (layer.time_secs * 1_000_000.0).round() as i64,
-                        quality: legacy_request.quality,
-                        allow_keyframe_approx,
+                        }
                     },
-                    source_rotation: source_rotations.get(layer_idx).copied().unwrap_or(*source_rotation),
-                    transfer_path: layer_transfer_path,
-                    texture: Arc::clone(&texture),
-                },
-            );
-            views.push(texture.create_view(&wgpu::TextureViewDescriptor::default()));
-            textures.push(texture);
+                };
+                let layer_transfer_path = *frame_transfer_paths
+                    .last()
+                    .unwrap_or(&FrameTransferPath::Unknown);
+                let layer_key = if !layer.layer_id.is_empty() {
+                    layer.layer_id.clone()
+                } else {
+                    layer.video_path.clone()
+                };
+                session.record_cached_video_layer(
+                    layer_key,
+                    crate::wgpu_compositor::session::CachedVideoLayerEntry {
+                        key: crate::wgpu_compositor::session::CachedVideoLayerKey {
+                            video_path: layer.video_path.clone(),
+                            time_us: (layer.time_secs * 1_000_000.0).round() as i64,
+                            quality: legacy_request.quality,
+                            allow_keyframe_approx,
+                        },
+                        source_rotation: source_rotations
+                            .get(layer_idx)
+                            .copied()
+                            .unwrap_or(*source_rotation),
+                        transfer_path: layer_transfer_path,
+                        texture: Arc::clone(&texture),
+                    },
+                );
+                views.push(texture.create_view(&wgpu::TextureViewDescriptor::default()));
+                textures.push(texture);
+            }
         }
-    }
     }
     let mut evicted_mask_ids: Vec<String> = Vec::new();
     let mut evicted_raster_ids: Vec<String> = Vec::new();
@@ -5810,7 +5848,10 @@ pub(crate) async fn present_native_frame_internal(
     let mut effect_dims = Vec::with_capacity(legacy_request.effect_layers.len());
     let mut decoded_effect_by_idx: std::collections::HashMap<
         usize,
-        (NativeProjectEffectLayer, crate::filmstrip_engine::decoder::DecodedVideoFrame),
+        (
+            NativeProjectEffectLayer,
+            crate::filmstrip_engine::decoder::DecodedVideoFrame,
+        ),
     > = decoded_effects
         .into_iter()
         .map(|(idx, layer, frame)| (idx, (layer, frame)))
@@ -5839,13 +5880,12 @@ pub(crate) async fn present_native_frame_internal(
     }
 
     let conversion_upload_us = conversion_started.elapsed().as_micros() as u64;
-    let transfer_path = aggregate_transfer_paths(&frame_transfer_paths).or(
-        if legacy_request.layers.is_empty() {
+    let transfer_path =
+        aggregate_transfer_paths(&frame_transfer_paths).or(if legacy_request.layers.is_empty() {
             Some(FrameTransferPath::GpuRaster)
         } else {
             Some(FrameTransferPath::Unknown)
-        },
-    );
+        });
     if let Some(path) = transfer_path {
         crate::engine::ENGINE_TELEMETRY.record_runtime_transfer_path(path);
         log_required_zero_copy_violation(
@@ -6054,6 +6094,7 @@ pub(crate) async fn present_native_frame_internal(
         b: legacy_request.clear_color[2].clamp(0.0, 1.0) as f64,
         a: legacy_request.clear_color[3].clamp(0.0, 1.0) as f64,
     };
+    let draw_checkerboard = should_draw_native_preview_checkerboard(legacy_request.clear_color);
     composite_layers_to_view(
         &gpu,
         compositor,
@@ -6062,6 +6103,7 @@ pub(crate) async fn present_native_frame_internal(
         &legacy_request,
         &layers,
         clear_color,
+        draw_checkerboard,
     )?;
     let compose_us = compose_started.elapsed().as_micros() as u64;
     // Keep decoded textures and views alive until after queue submission.
@@ -6409,214 +6451,215 @@ pub async fn render_native_frame(
         }
     }
     if request.compare_wipe_x.is_none() {
-    if let Some(cache) = app.try_state::<tokio::sync::Mutex<NativeFrameService>>() {
-        crate::dlog!(
-            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
-            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
-            "rust.render_native_frame.lock_wait.start",
-            frame = frame_idx
-        );
-        let mut cache = {
-            let _lock_span = crate::dspan!(
+        if let Some(cache) = app.try_state::<tokio::sync::Mutex<NativeFrameService>>() {
+            crate::dlog!(
                 crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
                 crate::diagnostics::dev_log_categories::DevLogLevel::Info,
-                flow,
-                "rust.render_native_frame.lock_wait"
+                "rust.render_native_frame.lock_wait.start",
+                frame = frame_idx
             );
-            cache.lock().await
-        };
+            let mut cache = {
+                let _lock_span = crate::dspan!(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    flow,
+                    "rust.render_native_frame.lock_wait"
+                );
+                cache.lock().await
+            };
 
-        // --- Commit D: UNCH short-circuit ---
-        // Before looking up the LRU cache, check whether this playback frame is
-        // identical to the last frame we already delivered.  If so, return a
-        // lightweight 12-byte sentinel so the frontend can skip `putImageData`.
-        // The sentinel format: magic "UNCH" (4 bytes) + frame_index LE u64 (8 bytes).
-        if request.mode.as_deref() == Some("playback") {
-            if let Ok(key) = request.cache_key() {
-                if cache.should_skip_unchanged(
-                    request.mode.as_deref(),
-                    request.generation,
-                    &request,
-                    &key,
-                ) {
-                    let frame_index = request.frame_time.frame_index;
-                    let mut sentinel = [0u8; 12];
-                    sentinel[0] = 0x55; // 'U'
-                    sentinel[1] = 0x4E; // 'N'
-                    sentinel[2] = 0x43; // 'C'
-                    sentinel[3] = 0x48; // 'H'
-                    sentinel[4..12].copy_from_slice(&frame_index.to_le_bytes());
-                    cache.record_sample(PerformanceSample {
-                        request_id: request.request_id.clone(),
-                        frame_index,
-                        decode_time_us: 0,
-                        compose_time_us: 0,
-                        readback_time_us: 0,
-                        total_time_us: started.elapsed().as_micros().min(u32::MAX as u128) as u32,
-                        bytes_transferred: 12,
-                        cache_hit: false,
-                        generation: request.generation,
-                        mode: PreviewMode::from_request_mode(request.mode.as_deref()),
-                        quality: Some(format!("{:?}", request.quality)),
-                        strategy: Some("UNCH".to_string()),
-                        transfer_path: Some("unchanged-skipped".to_string()),
-                        cancelled: false,
-                        stale: false,
-                        dropped: false,
-                        drop_reason: None,
-                        disposition: Some(
-                            crate::native_core::performance::FrameDisposition::Presented,
-                        ),
-                        seek_time_us: 0,
-                        conversion_time_us: 0,
-                        upload_time_us: 0,
-                        present_time_us: 0,
-                        decode_us: None,
-                        conversion_upload_us: None,
-                        compose_us: None,
-                        readback_us: None,
-                        map_wait_us: None,
-                        timestamp_query_available: None,
-                        present_us: None,
-                        scheduler_wait_us: None,
-                        lookahead_wait_us: None,
-                        cold_start_init_us: None,
-                        queue_residency_us: None,
-                        ipc_wait_us: None,
-                        decoder_mutex_wait_us: None,
-                        actor_wait_us: None,
-                        channel_enqueue_us: None,
-                        actor_queue_wait_us: None,
-                        gpu_queue_wait_us: None,
-                        surface_acquire_us: None,
-                        submit_present_us: None,
-                        capability_policy: None,
-                        capability_probe_us: None,
-                        demux_wait_us: None,
-                        container_format: None,
-                        is_hardware_accelerated: None,
-                        decoder_seek_count: None,
-                        decoder_frames_decoded: None,
-                        hardware_frame_download_us: None,
-                        scale_colorspace_us: None,
-                        source_width: None,
-                        source_height: None,
-                        source_bits_per_raw_sample: None,
-                        source_frame_rate_milli: None,
-                        unaccounted_us: Some(0),
-                        codec_name: None,
-                        hardware_frames_downloaded: Some(0),
-                        stage_overlap_us: Some(0),
-                        served_from: Some(
-                            crate::native_core::performance::ServedFrom::UnchangedSkipped,
-                        ),
-                        hw_device_type: None,
-                        cache_lock_wait_us: None,
-                        cache_insert_us: None,
-                        dxgi_latched_off: None,
-                        dxgi_latch_reason: None,
-                        dxgi_latch_context: None,
-                        lookahead_horizon_frames: None,
-                        lookahead_clamp_reason: None,
-                    });
-                    log::debug!(
-                        "[preview-diag][rust] render_native_frame UNCH: frame={} gen={:?}",
-                        frame_index,
+            // --- Commit D: UNCH short-circuit ---
+            // Before looking up the LRU cache, check whether this playback frame is
+            // identical to the last frame we already delivered.  If so, return a
+            // lightweight 12-byte sentinel so the frontend can skip `putImageData`.
+            // The sentinel format: magic "UNCH" (4 bytes) + frame_index LE u64 (8 bytes).
+            if request.mode.as_deref() == Some("playback") {
+                if let Ok(key) = request.cache_key() {
+                    if cache.should_skip_unchanged(
+                        request.mode.as_deref(),
                         request.generation,
-                    );
-                    return Ok(tauri::ipc::Response::new(sentinel.to_vec()));
+                        &request,
+                        &key,
+                    ) {
+                        let frame_index = request.frame_time.frame_index;
+                        let mut sentinel = [0u8; 12];
+                        sentinel[0] = 0x55; // 'U'
+                        sentinel[1] = 0x4E; // 'N'
+                        sentinel[2] = 0x43; // 'C'
+                        sentinel[3] = 0x48; // 'H'
+                        sentinel[4..12].copy_from_slice(&frame_index.to_le_bytes());
+                        cache.record_sample(PerformanceSample {
+                            request_id: request.request_id.clone(),
+                            frame_index,
+                            decode_time_us: 0,
+                            compose_time_us: 0,
+                            readback_time_us: 0,
+                            total_time_us: started.elapsed().as_micros().min(u32::MAX as u128)
+                                as u32,
+                            bytes_transferred: 12,
+                            cache_hit: false,
+                            generation: request.generation,
+                            mode: PreviewMode::from_request_mode(request.mode.as_deref()),
+                            quality: Some(format!("{:?}", request.quality)),
+                            strategy: Some("UNCH".to_string()),
+                            transfer_path: Some("unchanged-skipped".to_string()),
+                            cancelled: false,
+                            stale: false,
+                            dropped: false,
+                            drop_reason: None,
+                            disposition: Some(
+                                crate::native_core::performance::FrameDisposition::Presented,
+                            ),
+                            seek_time_us: 0,
+                            conversion_time_us: 0,
+                            upload_time_us: 0,
+                            present_time_us: 0,
+                            decode_us: None,
+                            conversion_upload_us: None,
+                            compose_us: None,
+                            readback_us: None,
+                            map_wait_us: None,
+                            timestamp_query_available: None,
+                            present_us: None,
+                            scheduler_wait_us: None,
+                            lookahead_wait_us: None,
+                            cold_start_init_us: None,
+                            queue_residency_us: None,
+                            ipc_wait_us: None,
+                            decoder_mutex_wait_us: None,
+                            actor_wait_us: None,
+                            channel_enqueue_us: None,
+                            actor_queue_wait_us: None,
+                            gpu_queue_wait_us: None,
+                            surface_acquire_us: None,
+                            submit_present_us: None,
+                            capability_policy: None,
+                            capability_probe_us: None,
+                            demux_wait_us: None,
+                            container_format: None,
+                            is_hardware_accelerated: None,
+                            decoder_seek_count: None,
+                            decoder_frames_decoded: None,
+                            hardware_frame_download_us: None,
+                            scale_colorspace_us: None,
+                            source_width: None,
+                            source_height: None,
+                            source_bits_per_raw_sample: None,
+                            source_frame_rate_milli: None,
+                            unaccounted_us: Some(0),
+                            codec_name: None,
+                            hardware_frames_downloaded: Some(0),
+                            stage_overlap_us: Some(0),
+                            served_from: Some(
+                                crate::native_core::performance::ServedFrom::UnchangedSkipped,
+                            ),
+                            hw_device_type: None,
+                            cache_lock_wait_us: None,
+                            cache_insert_us: None,
+                            dxgi_latched_off: None,
+                            dxgi_latch_reason: None,
+                            dxgi_latch_context: None,
+                            lookahead_horizon_frames: None,
+                            lookahead_clamp_reason: None,
+                        });
+                        log::debug!(
+                            "[preview-diag][rust] render_native_frame UNCH: frame={} gen={:?}",
+                            frame_index,
+                            request.generation,
+                        );
+                        return Ok(tauri::ipc::Response::new(sentinel.to_vec()));
+                    }
                 }
             }
-        }
-        // --- end Commit D ---
+            // --- end Commit D ---
 
-        if let Some(packet) = cache
-            .get_cached(&request)
-            .map_err(|error| error.to_string())?
-        {
-            cache.record_sample(PerformanceSample {
-                request_id: request.request_id.clone(),
-                frame_index: request.frame_time.frame_index,
-                decode_time_us: 0,
-                compose_time_us: 0,
-                readback_time_us: started.elapsed().as_micros().min(u32::MAX as u128) as u32,
-                total_time_us: started.elapsed().as_micros().min(u32::MAX as u128) as u32,
-                bytes_transferred: packet.data.len() as u64,
-                cache_hit: true,
-                generation: request.generation,
-                mode: PreviewMode::from_request_mode(request.mode.as_deref()),
-                quality: Some(format!("{:?}", request.quality)),
-                strategy: Some("HOT".to_string()),
-                transfer_path: Some("cpu-rgba".to_string()),
-                cancelled: false,
-                stale: false,
-                dropped: false,
-                drop_reason: None,
-                disposition: Some(crate::native_core::performance::FrameDisposition::Presented),
-                seek_time_us: 0,
-                conversion_time_us: 0,
-                upload_time_us: 0,
-                present_time_us: 0,
-                decode_us: None,
-                conversion_upload_us: None,
-                compose_us: None,
-                readback_us: None,
-                map_wait_us: None,
-                timestamp_query_available: None,
-                present_us: None,
-                scheduler_wait_us: None,
-                lookahead_wait_us: None,
-                cold_start_init_us: None,
-                queue_residency_us: None,
-                ipc_wait_us: None,
-                decoder_mutex_wait_us: None,
-                actor_wait_us: None,
-                channel_enqueue_us: None,
-                actor_queue_wait_us: None,
-                gpu_queue_wait_us: None,
-                surface_acquire_us: None,
-                submit_present_us: None,
-                capability_policy: None,
-                capability_probe_us: None,
-                demux_wait_us: None,
-                container_format: None,
-                is_hardware_accelerated: None,
-                decoder_seek_count: None,
-                decoder_frames_decoded: None,
-                hardware_frame_download_us: None,
-                scale_colorspace_us: None,
-                source_width: None,
-                source_height: None,
-                source_bits_per_raw_sample: None,
-                source_frame_rate_milli: None,
-                unaccounted_us: Some(0),
-                codec_name: None,
-                hardware_frames_downloaded: Some(0),
-                stage_overlap_us: Some(0),
-                served_from: Some(crate::native_core::performance::ServedFrom::ReadyCache),
-                hw_device_type: None,
-                cache_lock_wait_us: None,
-                cache_insert_us: None,
-                dxgi_latched_off: None,
-                dxgi_latch_reason: None,
-                dxgi_latch_context: None,
-                lookahead_horizon_frames: None,
-                lookahead_clamp_reason: None,
-            });
-            record_successful_readback_metrics(&app, &request);
-            let wire_payload = if should_encode_interactive_jpg1(&request) {
-                encode_interactive_jpg1_payload(
-                    &packet.data,
-                    request.output_width,
-                    request.output_height,
-                )
-                .unwrap_or(packet.data)
-            } else {
-                packet.data
-            };
-            return Ok(tauri::ipc::Response::new(wire_payload));
+            if let Some(packet) = cache
+                .get_cached(&request)
+                .map_err(|error| error.to_string())?
+            {
+                cache.record_sample(PerformanceSample {
+                    request_id: request.request_id.clone(),
+                    frame_index: request.frame_time.frame_index,
+                    decode_time_us: 0,
+                    compose_time_us: 0,
+                    readback_time_us: started.elapsed().as_micros().min(u32::MAX as u128) as u32,
+                    total_time_us: started.elapsed().as_micros().min(u32::MAX as u128) as u32,
+                    bytes_transferred: packet.data.len() as u64,
+                    cache_hit: true,
+                    generation: request.generation,
+                    mode: PreviewMode::from_request_mode(request.mode.as_deref()),
+                    quality: Some(format!("{:?}", request.quality)),
+                    strategy: Some("HOT".to_string()),
+                    transfer_path: Some("cpu-rgba".to_string()),
+                    cancelled: false,
+                    stale: false,
+                    dropped: false,
+                    drop_reason: None,
+                    disposition: Some(crate::native_core::performance::FrameDisposition::Presented),
+                    seek_time_us: 0,
+                    conversion_time_us: 0,
+                    upload_time_us: 0,
+                    present_time_us: 0,
+                    decode_us: None,
+                    conversion_upload_us: None,
+                    compose_us: None,
+                    readback_us: None,
+                    map_wait_us: None,
+                    timestamp_query_available: None,
+                    present_us: None,
+                    scheduler_wait_us: None,
+                    lookahead_wait_us: None,
+                    cold_start_init_us: None,
+                    queue_residency_us: None,
+                    ipc_wait_us: None,
+                    decoder_mutex_wait_us: None,
+                    actor_wait_us: None,
+                    channel_enqueue_us: None,
+                    actor_queue_wait_us: None,
+                    gpu_queue_wait_us: None,
+                    surface_acquire_us: None,
+                    submit_present_us: None,
+                    capability_policy: None,
+                    capability_probe_us: None,
+                    demux_wait_us: None,
+                    container_format: None,
+                    is_hardware_accelerated: None,
+                    decoder_seek_count: None,
+                    decoder_frames_decoded: None,
+                    hardware_frame_download_us: None,
+                    scale_colorspace_us: None,
+                    source_width: None,
+                    source_height: None,
+                    source_bits_per_raw_sample: None,
+                    source_frame_rate_milli: None,
+                    unaccounted_us: Some(0),
+                    codec_name: None,
+                    hardware_frames_downloaded: Some(0),
+                    stage_overlap_us: Some(0),
+                    served_from: Some(crate::native_core::performance::ServedFrom::ReadyCache),
+                    hw_device_type: None,
+                    cache_lock_wait_us: None,
+                    cache_insert_us: None,
+                    dxgi_latched_off: None,
+                    dxgi_latch_reason: None,
+                    dxgi_latch_context: None,
+                    lookahead_horizon_frames: None,
+                    lookahead_clamp_reason: None,
+                });
+                record_successful_readback_metrics(&app, &request);
+                let wire_payload = if should_encode_interactive_jpg1(&request) {
+                    encode_interactive_jpg1_payload(
+                        &packet.data,
+                        request.output_width,
+                        request.output_height,
+                    )
+                    .unwrap_or(packet.data)
+                } else {
+                    packet.data
+                };
+                return Ok(tauri::ipc::Response::new(wire_payload));
+            }
         }
-    }
     }
 
     let legacy_request = match to_video_project_request(&request) {
@@ -7035,8 +7078,7 @@ struct WindowsVideoPathTelemetry {
 /// Rust → IPC → NDJSON → linter contract without claiming Windows hardware
 /// behavior was exercised.
 #[tauri::command]
-pub async fn get_windows_video_path_telemetry(
-) -> Result<Option<serde_json::Value>, String> {
+pub async fn get_windows_video_path_telemetry() -> Result<Option<serde_json::Value>, String> {
     let (latched, _, _) = crate::wgpu_compositor::adapter_selector::get_dxgi_latch_state();
     let is_windows = cfg!(target_os = "windows");
     let synthetic = !is_windows;
@@ -7073,15 +7115,16 @@ pub async fn get_windows_video_path_telemetry(
             } else {
                 "dxgi-legacy-latch"
             };
-            let snapshot = crate::wgpu_compositor::adapter_selector::get_scoped_dxgi_latch_snapshot()
-                .unwrap_or(crate::wgpu_compositor::ScopedDxgiSnapshot {
-                    device_latched: false,
-                    latched_classes: Vec::new(),
-                    breaker_promotions: 0,
-                    probes_attempted: 0,
-                    probes_succeeded: 0,
-                    events: Vec::new(),
-                });
+            let snapshot =
+                crate::wgpu_compositor::adapter_selector::get_scoped_dxgi_latch_snapshot()
+                    .unwrap_or(crate::wgpu_compositor::ScopedDxgiSnapshot {
+                        device_latched: false,
+                        latched_classes: Vec::new(),
+                        breaker_promotions: 0,
+                        probes_attempted: 0,
+                        probes_succeeded: 0,
+                        events: Vec::new(),
+                    });
             ScopedDxgiLatchTelemetry {
                 enabled,
                 arm,

@@ -1,9 +1,3 @@
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
-use std::time::Instant;
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SizedSample};
 use super::clip::{NativeAudioKeyframe, NativePcmClip};
 use super::mixer::NativeAudioMixer;
 use super::types::{
@@ -12,6 +6,12 @@ use super::types::{
     OutputLatencyMetrics, INTERVAL_RING_SIZE, MAX_PITCH_CACHE_BYTES, TICKS_PER_SECOND,
     TRANSPORT_RAMP_FRAMES,
 };
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{FromSample, SizedSample};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 pub(crate) struct NativeAudioClockInner {
     pub(crate) stream: Option<cpal::Stream>,
@@ -563,7 +563,10 @@ impl NativeAudioClock {
         .map_err(|error| format!("Unable to build native audio output stream: {error}"))?;
 
         // INVESTIGATION ONLY — remove before Phase 6
-        log::debug!("[TR2] CPAL stream.play() call at timestamp: {:?}", std::time::Instant::now());
+        log::debug!(
+            "[TR2] CPAL stream.play() call at timestamp: {:?}",
+            std::time::Instant::now()
+        );
         stream
             .play()
             .map_err(|error| format!("Unable to start native audio output stream: {error}"))?;
@@ -698,10 +701,7 @@ impl NativeAudioClock {
                         if (effective_tempo - 1.0).abs() <= 0.001 {
                             continue;
                         }
-                        if clip.sample_rate == 0
-                            || clip.channels == 0
-                            || clip.samples.is_empty()
-                        {
+                        if clip.sample_rate == 0 || clip.channels == 0 || clip.samples.is_empty() {
                             continue;
                         }
                         let Ok(samples) = wsola::stretch(
@@ -989,10 +989,7 @@ impl NativeAudioClock {
                 .callback_over_budget_count
                 .load(Ordering::Acquire),
             underrun_count: self.inner.underrun_count.load(Ordering::Acquire),
-            stream_error_count: self
-                .inner
-                .stream_error_count
-                .load(Ordering::Acquire),
+            stream_error_count: self.inner.stream_error_count.load(Ordering::Acquire),
             seek_count: self.inner.seek_count.load(Ordering::Acquire),
             seek_latency_total_us: self.inner.seek_latency_total_us.load(Ordering::Acquire),
             output_latency_us_histogram: if self
@@ -1144,7 +1141,8 @@ where
 
             // INVESTIGATION ONLY — remove before Phase 6
             // First callback detection (atomic flags, logged outside callback for real-time safety)
-            static FIRST_CALLBACK_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            static FIRST_CALLBACK_LOGGED: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
             if !FIRST_CALLBACK_LOGGED.swap(true, Ordering::Relaxed) {
                 // Note: actual logging happens in status() or after callback for real-time safety
                 // We just mark that the first callback occurred
@@ -1243,12 +1241,13 @@ where
                 ) {
                     // INVESTIGATION ONLY — remove before Phase 6
                     // First non-silent callback detection
-                    static FIRST_NON_SILENT_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    static FIRST_NON_SILENT_LOGGED: std::sync::atomic::AtomicBool =
+                        std::sync::atomic::AtomicBool::new(false);
                     if !FIRST_NON_SILENT_LOGGED.swap(true, Ordering::Relaxed) {
                         // Logging from audio callback is unsafe; rely on external status polling
                         // to detect this transition via non_silent_frames counter
                     }
-                    
+
                     let latency_us = output_latency.last_us.load(Ordering::Relaxed);
                     crate::cold_start::record_first_sound(latency_us);
                     non_silent_frames.fetch_add(
@@ -1299,4 +1298,3 @@ where
         None,
     )
 }
-

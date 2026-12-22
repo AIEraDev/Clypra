@@ -67,7 +67,6 @@ pub(crate) struct CachedCompositor {
     compositor: MultiTrackCompositor,
 }
 
-
 impl NativePreviewSession {
     pub fn new(gpu: Arc<GpuContext>) -> Self {
         let mut _span = crate::cold_start::SpanGuard::start("c0_pipeline_compile");
@@ -771,9 +770,12 @@ impl NativePreviewSession {
             rgba.ok_or_else(|| format!("Native RGBA raster asset is not registered: {asset_id}"))?;
         let texture = self.create_rgba_layer_texture(width, height, rgba)?;
         if !asset_id.trim().is_empty() {
-            self.rgba_layers
-                .lock()
-                .insert(asset_id.to_string(), Arc::clone(&texture), width, height);
+            self.rgba_layers.lock().insert(
+                asset_id.to_string(),
+                Arc::clone(&texture),
+                width,
+                height,
+            );
             self.mask_registration_history
                 .lock()
                 .insert(asset_id.to_string());
@@ -785,7 +787,10 @@ impl NativePreviewSession {
         if asset_id.trim().is_empty() {
             return false;
         }
-        self.rgba_layers.lock().get(asset_id, width, height).is_some()
+        self.rgba_layers
+            .lock()
+            .get(asset_id, width, height)
+            .is_some()
     }
 
     fn create_transparent_mask_placeholder(gpu: &GpuContext) -> Arc<wgpu::Texture> {
@@ -833,7 +838,10 @@ impl NativePreviewSession {
     }
 
     /// Retrieve an existing resident RGBA texture along with its native dimensions if cached.
-    pub fn get_rgba_layer_texture(&mut self, asset_id: &str) -> Option<(Arc<wgpu::Texture>, u32, u32)> {
+    pub fn get_rgba_layer_texture(
+        &mut self,
+        asset_id: &str,
+    ) -> Option<(Arc<wgpu::Texture>, u32, u32)> {
         if asset_id.trim().is_empty() {
             return None;
         }
@@ -1465,4 +1473,3 @@ mod video_layer_cache_tests {
         assert_ne!(base, approx);
     }
 }
-

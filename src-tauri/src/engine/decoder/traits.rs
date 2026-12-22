@@ -1,10 +1,10 @@
-use crate::engine::frame::VideoFrame;
-use crate::engine::hardware::adapter::GpuAdapter;
-use crate::engine::surface::{SurfaceBackend, VideoSurface};
 use super::types::{
     DecoderCapabilities, DecoderError, DecoderInitMetadata, DecoderRequest, DecoderTelemetry,
     EncodedPacket, RenderSurface, SeekTarget, StreamProfile,
 };
+use crate::engine::frame::VideoFrame;
+use crate::engine::hardware::adapter::GpuAdapter;
+use crate::engine::surface::{SurfaceBackend, VideoSurface};
 
 /// Primary trait implemented by all video decoder backends.
 pub trait VideoDecoderBackend: Send + Sync {

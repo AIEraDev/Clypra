@@ -43,7 +43,9 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
     let active = true;
     onClymatteProgress((payload: ClymatteProgressPayload) => {
       if (!active) return;
-      if (payload.stage === "complete" || payload.progress >= 1.0) {
+      if (payload.stage.startsWith("error")) {
+        get().setBakeError(payload.clipId);
+      } else if (payload.stage === "complete" || payload.progress >= 1.0) {
         get().setBakeComplete(payload.clipId);
       } else {
         get().setBakeProgress(payload.clipId, payload.progress, payload.stage);

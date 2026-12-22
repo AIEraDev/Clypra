@@ -577,7 +577,6 @@ pub const UPLOAD_PAGE: &str = r#"<!DOCTYPE html>
 </body>
 </html>"#;
 
-
 pub fn render_upload_page(theme: &HashMap<String, String>) -> String {
     let get_val = |k: &str, default: &str| -> String {
         theme.get(k).cloned().unwrap_or_else(|| default.to_string())
@@ -602,4 +601,3 @@ pub fn render_upload_page(theme: &HashMap<String, String>) -> String {
             ),
         )
 }
-

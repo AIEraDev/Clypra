@@ -12,6 +12,7 @@ import type { AspectRatio, Project } from "@/types";
 
 interface UseProgramAspectAndLayoutParams {
   project: Project | null | undefined;
+  hasActiveBodyCutout: boolean;
   updateProject: (updates: Partial<Project>) => void;
   dimensions: { width: number; height: number };
   viewport: { zoom: number; panX: number; panY: number };
@@ -25,6 +26,7 @@ interface UseProgramAspectAndLayoutParams {
  */
 export function useProgramAspectAndLayout({
   project,
+  hasActiveBodyCutout,
   updateProject,
   dimensions,
   viewport,
@@ -85,8 +87,11 @@ export function useProgramAspectAndLayout({
   const nativeSurfaceViewportReady = displayWidth > 0 && displayHeight > 0;
 
   const previewBackgroundLayer = useMemo(() => {
-    return getCanvasBackgroundLayer(project?.canvasBackground);
-  }, [project?.canvasBackground]);
+    return getCanvasBackgroundLayer(project?.canvasBackground, {
+      transparentForCutout:
+        !project?.canvasBackground && hasActiveBodyCutout,
+    });
+  }, [hasActiveBodyCutout, project]);
 
   const selectAspectPreset = useCallback(
     (p: AspectRatio) => {

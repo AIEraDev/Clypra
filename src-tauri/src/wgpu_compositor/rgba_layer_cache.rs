@@ -43,7 +43,12 @@ impl RgbaLayerTextureCache {
         Some((texture, width, height))
     }
 
-    pub(crate) fn get(&mut self, asset_id: &str, width: u32, height: u32) -> Option<Arc<wgpu::Texture>> {
+    pub(crate) fn get(
+        &mut self,
+        asset_id: &str,
+        width: u32,
+        height: u32,
+    ) -> Option<Arc<wgpu::Texture>> {
         let entry = self.entries.get(asset_id)?;
         if entry.width != width || entry.height != height {
             self.remove(asset_id);
@@ -54,7 +59,13 @@ impl RgbaLayerTextureCache {
         Some(texture)
     }
 
-    pub(crate) fn insert(&mut self, asset_id: String, texture: Arc<wgpu::Texture>, width: u32, height: u32) {
+    pub(crate) fn insert(
+        &mut self,
+        asset_id: String,
+        texture: Arc<wgpu::Texture>,
+        width: u32,
+        height: u32,
+    ) {
         let bytes = (width as usize)
             .saturating_mul(height as usize)
             .saturating_mul(4);
@@ -95,4 +106,3 @@ impl RgbaLayerTextureCache {
         }
     }
 }
-

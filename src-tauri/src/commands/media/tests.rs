@@ -79,13 +79,21 @@ fn edit_proxy_cache_key_is_deterministic_and_sensitive_to_inputs() {
     assert_eq!(k1, k2);
     assert_ne!(k1, k_height);
     assert_ne!(k1, k_mtime);
-    assert_eq!(edit_proxy_bitrate_for_height(540), ("2500k", "3500k", "5000k"));
-    assert_eq!(edit_proxy_bitrate_for_height(720), ("4500k", "6000k", "9000k"));
+    assert_eq!(
+        edit_proxy_bitrate_for_height(540),
+        ("2500k", "3500k", "5000k")
+    );
+    assert_eq!(
+        edit_proxy_bitrate_for_height(720),
+        ("4500k", "6000k", "9000k")
+    );
 }
 
 #[tokio::test]
 async fn edit_proxy_pause_gate_blocks_until_resumed() {
-    use super::asset::{apply_edit_proxy_paused, is_edit_proxy_paused, wait_until_edit_proxy_resumed};
+    use super::asset::{
+        apply_edit_proxy_paused, is_edit_proxy_paused, wait_until_edit_proxy_resumed,
+    };
     use std::time::Duration;
 
     apply_edit_proxy_paused(true);

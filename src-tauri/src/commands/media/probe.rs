@@ -1,8 +1,8 @@
 use std::fs;
 
-use base64::Engine;
-use crate::models::{MediaMetadata, VideoMetadata};
 use crate::filmstrip_engine::decoder::{get_decoder, VideoStreamMetadata};
+use crate::models::{MediaMetadata, VideoMetadata};
+use base64::Engine;
 
 use super::path::normalize_file_path;
 
@@ -94,11 +94,7 @@ fn decode_dynamic_image_with_exif<R: std::io::BufRead + std::io::Seek>(
     Ok(dyn_img)
 }
 
-pub fn decode_image_rgba_bytes(
-    path: &str,
-    width: u32,
-    height: u32,
-) -> Result<Vec<u8>, String> {
+pub fn decode_image_rgba_bytes(path: &str, width: u32, height: u32) -> Result<Vec<u8>, String> {
     let image = if path.starts_with("data:image/") || path.starts_with("data:") {
         let b64_str = if let Some(idx) = path.find(";base64,") {
             &path[idx + 8..]
@@ -336,7 +332,8 @@ mod tests {
         }
         let mut raw_jpeg = Vec::new();
         {
-            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut raw_jpeg, 100);
+            let mut encoder =
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut raw_jpeg, 100);
             encoder
                 .encode_image(&image::DynamicImage::ImageRgb8(img))
                 .expect("JPEG encode should succeed");

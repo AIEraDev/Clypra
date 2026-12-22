@@ -271,9 +271,7 @@ impl PerformanceWindow {
 
         // 6. IPC Wait Bottleneck
         // Frontend/backend IPC bridge or thread scheduling overhead exceeds budget
-        if mean_ipc > (budget * 4 / 10)
-            || (miss_ratio > 0.25 && mean_ipc > (budget * 3 / 10))
-        {
+        if mean_ipc > (budget * 4 / 10) || (miss_ratio > 0.25 && mean_ipc > (budget * 3 / 10)) {
             let conf = (mean_ipc as f32 / budget as f32).clamp(0.7, 1.0);
             return (Bottleneck::IpcWait, conf);
         }
@@ -303,7 +301,8 @@ impl PerformanceWindow {
                 (Bottleneck::IpcWait, mean_ipc),
                 (Bottleneck::Presentation, mean_present),
             ];
-            if let Some((max_bottleneck, max_val)) = stages.into_iter().max_by_key(|(_, val)| *val) {
+            if let Some((max_bottleneck, max_val)) = stages.into_iter().max_by_key(|(_, val)| *val)
+            {
                 if max_val > 0 {
                     return (max_bottleneck, 0.75);
                 }

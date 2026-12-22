@@ -2,8 +2,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use tauri_app_lib::wgpu_compositor::{
-    multi_track_composer::TransitionUniforms as CompositorTransitionUniforms,
-    ColorGradeUniforms, CompositeLayer, MultiTrackCompositor, NativeWgpuRenderer,
+    multi_track_composer::TransitionUniforms as CompositorTransitionUniforms, ColorGradeUniforms,
+    CompositeLayer, MultiTrackCompositor, NativeWgpuRenderer,
 };
 
 const WIDTH: u32 = 320;
@@ -232,7 +232,11 @@ async fn native_golden_effects_filters_transitions() {
     let frame_b = make_gradient_rgba(120);
     let tex_a = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("tex_a"),
-        size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -242,7 +246,11 @@ async fn native_golden_effects_filters_transitions() {
     });
     let tex_b = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("tex_b"),
-        size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -252,7 +260,11 @@ async fn native_golden_effects_filters_transitions() {
     });
     let target_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("target"),
-        size: wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -264,14 +276,30 @@ async fn native_golden_effects_filters_transitions() {
     queue.write_texture(
         tex_a.as_image_copy(),
         &frame_a,
-        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(WIDTH * 4), rows_per_image: Some(HEIGHT) },
-        wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        wgpu::ImageDataLayout {
+            offset: 0,
+            bytes_per_row: Some(WIDTH * 4),
+            rows_per_image: Some(HEIGHT),
+        },
+        wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
     );
     queue.write_texture(
         tex_b.as_image_copy(),
         &frame_b,
-        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(WIDTH * 4), rows_per_image: Some(HEIGHT) },
-        wgpu::Extent3d { width: WIDTH, height: HEIGHT, depth_or_array_layers: 1 },
+        wgpu::ImageDataLayout {
+            offset: 0,
+            bytes_per_row: Some(WIDTH * 4),
+            rows_per_image: Some(HEIGHT),
+        },
+        wgpu::Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
     );
 
     let view_a = tex_a.create_view(&wgpu::TextureViewDescriptor::default());
@@ -296,14 +324,27 @@ async fn native_golden_effects_filters_transitions() {
                 ..CompositorTransitionUniforms::default()
             };
             composer
-                .composite_transition(device, queue, &target_view, &view_a, &view_b, &uniforms, None)
+                .composite_transition(
+                    device,
+                    queue,
+                    &target_view,
+                    &view_a,
+                    &view_b,
+                    &uniforms,
+                    None,
+                )
                 .unwrap();
             let preview_rgba = readback_texture(device, queue, &target_tex);
             let export_rgba = ffmpeg_roundtrip_rgba(&preview_rgba);
             let (mean, max, ssim) = compute_metrics(&preview_rgba, &export_rgba);
             let pass = mean <= 4.0 && ssim >= 0.95;
-            if !pass { all_pass = false; }
-            save_png(&out_dir.join(format!("transition_{name}_{:.2}.png", t)), &preview_rgba);
+            if !pass {
+                all_pass = false;
+            }
+            save_png(
+                &out_dir.join(format!("transition_{name}_{:.2}.png", t)),
+                &preview_rgba,
+            );
             if (t - 0.50).abs() < 0.001 {
                 midpoint_frames.push((name, preview_rgba));
             }
@@ -321,7 +362,15 @@ async fn native_golden_effects_filters_transitions() {
         ..CompositorTransitionUniforms::default()
     };
     composer
-        .composite_transition(device, queue, &target_view, &view_a, &view_b, &cd_uniforms, None)
+        .composite_transition(
+            device,
+            queue,
+            &target_view,
+            &view_a,
+            &view_b,
+            &cd_uniforms,
+            None,
+        )
         .unwrap();
     let cd_rgba = readback_texture(device, queue, &target_tex);
     midpoint_frames.push(("cross-dissolve", cd_rgba));
@@ -333,44 +382,97 @@ async fn native_golden_effects_filters_transitions() {
             let (d_mean, d_max, d_ssim) = compute_metrics(f1, f2);
             let distinct = d_mean > 1.0;
             println!("DISTINCT|{n1}_vs_{n2}|mean={d_mean:.3}|max={d_max}|ssim={d_ssim:.4}|distinct={distinct}");
-            assert!(distinct, "Transitions {n1} and {n2} produced nearly identical frames!");
+            assert!(
+                distinct,
+                "Transitions {n1} and {n2} produced nearly identical frames!"
+            );
         }
     }
 
     // 2. Filters: warm-cinematic, vintage-sepia
     let filters: [(&str, ColorGradeUniforms); 2] = [
-        ("warm-cinematic", ColorGradeUniforms { contrast: 1.15, saturation: 1.1, temperature: 0.2, ..ColorGradeUniforms::default() }),
-        ("vintage-sepia", ColorGradeUniforms { sepia: 0.75, contrast: 1.08, saturation: 0.85, ..ColorGradeUniforms::default() }),
+        (
+            "warm-cinematic",
+            ColorGradeUniforms {
+                contrast: 1.15,
+                saturation: 1.1,
+                temperature: 0.2,
+                ..ColorGradeUniforms::default()
+            },
+        ),
+        (
+            "vintage-sepia",
+            ColorGradeUniforms {
+                sepia: 0.75,
+                contrast: 1.08,
+                saturation: 0.85,
+                ..ColorGradeUniforms::default()
+            },
+        ),
     ];
     for (name, grade) in filters {
         let mut layer = CompositeLayer::new(&view_a);
         layer.color_grade = grade;
-        composer.composite_layers(device, queue, &target_view, &[layer], None).unwrap();
+        composer
+            .composite_layers(device, queue, &target_view, &[layer], None)
+            .unwrap();
         let preview_rgba = readback_texture(device, queue, &target_tex);
         let export_rgba = ffmpeg_roundtrip_rgba(&preview_rgba);
         let (mean, max, ssim) = compute_metrics(&preview_rgba, &export_rgba);
         let pass = mean <= 4.0 && ssim >= 0.95;
-        if !pass { all_pass = false; }
+        if !pass {
+            all_pass = false;
+        }
         save_png(&out_dir.join(format!("filter_{name}.png")), &preview_rgba);
         println!("GOLDEN|filter|{name}|t=0.00|mean={mean:.3}|max={max}|ssim={ssim:.4}|pass={pass}");
     }
 
     // 3. Native Effects: vignette, film_grain, chromatic_aberration, rgb_split
     let effects: [(&str, ColorGradeUniforms); 4] = [
-        ("vignette", ColorGradeUniforms { vignette: 0.65, ..ColorGradeUniforms::default() }),
-        ("film_grain", ColorGradeUniforms { grain_intensity: 0.35, grain_size: 1.5, ..ColorGradeUniforms::default() }),
-        ("chromatic_aberration", ColorGradeUniforms { chromatic_params: [0.5, 0.0, 0.2, 1.0], ..ColorGradeUniforms::default() }),
-        ("rgb_split", ColorGradeUniforms { rgb_split_x: 6.0, rgb_split_y: 2.0, ..ColorGradeUniforms::default() }),
+        (
+            "vignette",
+            ColorGradeUniforms {
+                vignette: 0.65,
+                ..ColorGradeUniforms::default()
+            },
+        ),
+        (
+            "film_grain",
+            ColorGradeUniforms {
+                grain_intensity: 0.35,
+                grain_size: 1.5,
+                ..ColorGradeUniforms::default()
+            },
+        ),
+        (
+            "chromatic_aberration",
+            ColorGradeUniforms {
+                chromatic_params: [0.5, 0.0, 0.2, 1.0],
+                ..ColorGradeUniforms::default()
+            },
+        ),
+        (
+            "rgb_split",
+            ColorGradeUniforms {
+                rgb_split_x: 6.0,
+                rgb_split_y: 2.0,
+                ..ColorGradeUniforms::default()
+            },
+        ),
     ];
     for (name, grade) in effects {
         let mut layer = CompositeLayer::new(&view_a);
         layer.color_grade = grade;
-        composer.composite_layers(device, queue, &target_view, &[layer], None).unwrap();
+        composer
+            .composite_layers(device, queue, &target_view, &[layer], None)
+            .unwrap();
         let preview_rgba = readback_texture(device, queue, &target_tex);
         let export_rgba = ffmpeg_roundtrip_rgba(&preview_rgba);
         let (mean, max, ssim) = compute_metrics(&preview_rgba, &export_rgba);
         let pass = mean <= 4.0 && ssim >= 0.95;
-        if !pass { all_pass = false; }
+        if !pass {
+            all_pass = false;
+        }
         save_png(&out_dir.join(format!("effect_{name}.png")), &preview_rgba);
         println!("GOLDEN|effect|{name}|t=0.00|mean={mean:.3}|max={max}|ssim={ssim:.4}|pass={pass}");
     }
@@ -383,6 +485,9 @@ async fn native_golden_effects_filters_transitions() {
     let (neg_mean, neg_max, neg_ssim) = compute_metrics(img_a.as_raw(), img_b.as_raw());
     let neg_failed_as_expected = !(neg_mean <= 4.0 && neg_ssim >= 0.95);
     println!("GOLDEN|negative_control|warm_vs_sepia|t=0.00|mean={neg_mean:.3}|max={neg_max}|ssim={neg_ssim:.4}|failed_as_expected={neg_failed_as_expected}");
-    assert!(neg_failed_as_expected, "Negative control unexpectedly passed!");
+    assert!(
+        neg_failed_as_expected,
+        "Negative control unexpectedly passed!"
+    );
     assert!(all_pass, "One or more golden checks failed!");
 }

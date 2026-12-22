@@ -5,13 +5,11 @@ use crate::filmstrip_engine::decoder::{
 use crate::native_core::playback::frame_for_audio_position;
 use crate::native_core::{
     FrameRequest, FrameTime, NativeDemandOutcome, NativePlaybackFrameDemand, NativeScrubDirection,
-    PlaybackPlan, QualityTier,
-    DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
+    PlaybackPlan, QualityTier, DEFAULT_TIME_SCALE, NATIVE_CORE_CONTRACT_VERSION,
 };
 use crate::wgpu_compositor::{
-    AbandonReason, FrameLifecycleRegistry, FrameRequestId, LifecycleState,
-    RenderLifecycleContext, RequestDropReason, RequestTerminalDisposition,
-    WorkloadMode,
+    AbandonReason, FrameLifecycleRegistry, FrameRequestId, LifecycleState, RenderLifecycleContext,
+    RequestDropReason, RequestTerminalDisposition, WorkloadMode,
 };
 use parking_lot::RwLock;
 use serde::Serialize;
@@ -149,8 +147,7 @@ pub(crate) struct NativePlaybackDemandTerminal {
     #[serde(default)]
     pub(crate) error: Option<String>,
     #[serde(default)]
-    pub(crate) surface_state:
-        Option<crate::commands::native_surface::NativeSurfaceDiagnosticState>,
+    pub(crate) surface_state: Option<crate::commands::native_surface::NativeSurfaceDiagnosticState>,
 }
 
 #[derive(Default)]
@@ -185,14 +182,14 @@ fn is_duplicate_pending_demand(
     existing: &NativePlaybackFrameDemand,
     candidate: &NativePlaybackFrameDemand,
 ) -> bool {
-    let existing_target = existing.request_id.split_once(":op-").map_or(
-        existing.request_id.as_str(),
-        |(target, _)| target,
-    );
-    let candidate_target = candidate.request_id.split_once(":op-").map_or(
-        candidate.request_id.as_str(),
-        |(target, _)| target,
-    );
+    let existing_target = existing
+        .request_id
+        .split_once(":op-")
+        .map_or(existing.request_id.as_str(), |(target, _)| target);
+    let candidate_target = candidate
+        .request_id
+        .split_once(":op-")
+        .map_or(candidate.request_id.as_str(), |(target, _)| target);
 
     existing_target == candidate_target
         && existing.frame_time == candidate.frame_time
@@ -337,7 +334,10 @@ impl NativeRenderSession {
         let Ok(mut registry) = self.lifecycle_registry.lock() else {
             return;
         };
-        if matches!(registry.request_state(request_id), Ok(LifecycleState::Active)) {
+        if matches!(
+            registry.request_state(request_id),
+            Ok(LifecycleState::Active)
+        ) {
             let _ = registry.finish_request(request_id, disposition);
         }
     }
@@ -354,7 +354,9 @@ impl NativeRenderSession {
             return Ok(None);
         };
         let disposition = match payload.outcome {
-            NativeDemandOutcome::Superseded => RequestTerminalDisposition::SupersededWithoutSuccessor,
+            NativeDemandOutcome::Superseded => {
+                RequestTerminalDisposition::SupersededWithoutSuccessor
+            }
             NativeDemandOutcome::Cancelled => RequestTerminalDisposition::Cancelled,
             NativeDemandOutcome::DroppedBeforePresent => {
                 RequestTerminalDisposition::DroppedBeforePresent {
@@ -364,8 +366,7 @@ impl NativeRenderSession {
             NativeDemandOutcome::Failed => RequestTerminalDisposition::Failed {
                 reason: crate::wgpu_compositor::RequestFailureReason::PipelineFailure,
             },
-            NativeDemandOutcome::Presented
-            | NativeDemandOutcome::Coalesced => {
+            NativeDemandOutcome::Presented | NativeDemandOutcome::Coalesced => {
                 return Err("abandonment must use a non-presented terminal outcome".to_string());
             }
         };
@@ -375,9 +376,7 @@ impl NativeRenderSession {
         let (disposition, stage) = match payload.outcome {
             NativeDemandOutcome::Superseded => ("superseded", "mailbox"),
             NativeDemandOutcome::Cancelled => ("cancelled", "presentation"),
-            NativeDemandOutcome::DroppedBeforePresent => {
-                ("dropped-before-present", "presentation")
-            }
+            NativeDemandOutcome::DroppedBeforePresent => ("dropped-before-present", "presentation"),
             NativeDemandOutcome::Failed => ("failed", "presentation"),
             NativeDemandOutcome::Presented | NativeDemandOutcome::Coalesced => unreachable!(),
         };
@@ -545,10 +544,12 @@ impl NativeRenderSession {
             .pending
             .lock()
             .ok()
-            .and_then(|pending| pending.value.as_ref().map(|demand| {
-                demand.frame_time.frame_index != request.frame_time.frame_index
-                    || demand.generation.unwrap_or(0) > request.target_generation.unwrap_or(0)
-            }))
+            .and_then(|pending| {
+                pending.value.as_ref().map(|demand| {
+                    demand.frame_time.frame_index != request.frame_time.frame_index
+                        || demand.generation.unwrap_or(0) > request.target_generation.unwrap_or(0)
+                })
+            })
             .unwrap_or(false);
         if has_newer_pending_target {
             return NativeDemandOutcome::Superseded;
@@ -562,8 +563,8 @@ impl NativeRenderSession {
     fn surface_diagnostic_state(
         app: &AppHandle,
     ) -> Option<crate::commands::native_surface::NativeSurfaceDiagnosticState> {
-        let state = app
-            .try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()?;
+        let state =
+            app.try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()?;
         let runtime = state.inner().clone();
         let guard = runtime.lock().ok()?;
         Some(guard.diagnostic_state())
@@ -581,7 +582,8 @@ impl NativeRenderSession {
                 .video_layers
                 .iter()
                 .any(|l| l.width >= 3840.0 || l.height >= 2160.0);
-        let initial_playback_quality = if is_4k_or_high_res && snapshot.quality == QualityTier::Full {
+        let initial_playback_quality = if is_4k_or_high_res && snapshot.quality == QualityTier::Full
+        {
             QualityTier::Half
         } else {
             snapshot.quality
@@ -597,18 +599,20 @@ impl NativeRenderSession {
                 unique_keys.push(key);
             }
         }
-        let open_tasks = unique_keys.into_iter().map(|(video_path, layer_id)| async move {
-            let (lease_res, actor_res) = tokio::join!(
-                acquire_preview_decoder_lease_for_stream(&video_path, &layer_id),
-                crate::filmstrip_engine::stream_actor::get_preview_decoder_actor_for_stream(
-                    &video_path,
-                    &layer_id,
-                ),
-            );
-            let lease = lease_res?;
-            let actor = actor_res?;
-            Ok::<_, String>(((video_path, layer_id), lease, actor))
-        });
+        let open_tasks = unique_keys
+            .into_iter()
+            .map(|(video_path, layer_id)| async move {
+                let (lease_res, actor_res) = tokio::join!(
+                    acquire_preview_decoder_lease_for_stream(&video_path, &layer_id),
+                    crate::filmstrip_engine::stream_actor::get_preview_decoder_actor_for_stream(
+                        &video_path,
+                        &layer_id,
+                    ),
+                );
+                let lease = lease_res?;
+                let actor = actor_res?;
+                Ok::<_, String>(((video_path, layer_id), lease, actor))
+            });
         let opened = futures_util::future::try_join_all(open_tasks).await?;
         let mut leases = HashMap::with_capacity(opened.len());
         let mut actors = HashMap::with_capacity(opened.len());
@@ -700,7 +704,7 @@ impl NativeRenderSession {
             // Cancel the pending demand if it exists
             if let Some(internal_id) = pending.internal_request_id.take() {
                 if let Ok(mut registry) = self.lifecycle_registry.lock() {
-                    use crate::wgpu_compositor::{RequestTerminalDisposition};
+                    use crate::wgpu_compositor::RequestTerminalDisposition;
                     if registry
                         .finish_request(&internal_id, RequestTerminalDisposition::Cancelled)
                         .is_ok()
@@ -886,8 +890,9 @@ impl NativeRenderSession {
             // Cancel any pending demand before clearing
             if let Some(internal_id) = pending.internal_request_id.take() {
                 if let Ok(mut registry) = self.lifecycle_registry.lock() {
-                    use crate::wgpu_compositor::{RequestTerminalDisposition};
-                    let _ = registry.finish_request(&internal_id, RequestTerminalDisposition::Cancelled);
+                    use crate::wgpu_compositor::RequestTerminalDisposition;
+                    let _ = registry
+                        .finish_request(&internal_id, RequestTerminalDisposition::Cancelled);
                 }
             }
             pending.value = None;
@@ -935,7 +940,7 @@ impl NativeRenderSession {
                 // Cancel the obsolete pending demand
                 if let Some(internal_id) = pending.internal_request_id.take() {
                     if let Ok(mut registry) = self.lifecycle_registry.lock() {
-                        use crate::wgpu_compositor::{RequestTerminalDisposition};
+                        use crate::wgpu_compositor::RequestTerminalDisposition;
                         if registry
                             .finish_request(&internal_id, RequestTerminalDisposition::Cancelled)
                             .is_ok()
@@ -998,7 +1003,7 @@ impl NativeRenderSession {
             self.preempt_for_interactive_demand(generation);
         }
         self.generation.store(generation, Ordering::Release);
-        
+
         // Continuous playback is an audio-clock scheduling signal rather than
         // an explicit user demand. Do not allocate one request lifecycle per
         // RAF tick; only exact scrub/seek/frame-step demands need a request
@@ -1016,7 +1021,7 @@ impl NativeRenderSession {
         } else {
             None
         };
-        
+
         let mut superseded_terminal = None;
         if let Ok(mut pending) = self.pending.lock() {
             if let (Some(existing), Some(existing_id), Some(candidate_id)) = (
@@ -1330,7 +1335,9 @@ impl NativeRenderSession {
                                     .project
                                     .raster_layers
                                     .iter()
-                                    .find(|r| !r.asset_id.is_empty() && r.asset_id == update.asset_id)
+                                    .find(|r| {
+                                        !r.asset_id.is_empty() && r.asset_id == update.asset_id
+                                    })
                                     .cloned()
                             })
                     } else {
@@ -1473,10 +1480,8 @@ impl NativeRenderSession {
                     if let Some(internal_id) = internal_request_id.as_ref() {
                         if let Ok(mut registry) = self.lifecycle_registry.lock() {
                             // This is coalescing, not supersession (no successor known yet)
-                            let _ = registry.finish_request(
-                                internal_id,
-                                RequestTerminalDisposition::Cancelled,
-                            );
+                            let _ = registry
+                                .finish_request(internal_id, RequestTerminalDisposition::Cancelled);
                         }
                         Self::emit_terminal(
                             &app,
@@ -1516,13 +1521,16 @@ impl NativeRenderSession {
                     if self.running.load(Ordering::Acquire) {
                         if let Ok(runtime_arc) = crate::commands::native_playback::runtime(&app) {
                             if let Ok(mut runtime) = runtime_arc.lock() {
-                                let clock = crate::commands::native_playback::fallback_monotonic_frame_time();
+                                let clock =
+                                    crate::commands::native_playback::fallback_monotonic_frame_time(
+                                    );
                                 if let Ok(state) = runtime.tick(clock) {
                                     return FrameTime::new(
                                         state.presented_frame.unwrap_or(0),
                                         state.audio_position_ticks,
                                         DEFAULT_TIME_SCALE,
-                                    ).ok();
+                                    )
+                                    .ok();
                                 }
                             }
                         }
@@ -1611,13 +1619,9 @@ impl NativeRenderSession {
 
                     playback_submissions += 1;
                     let project_fps = request.project.frame_rate;
-                    if let Some(presentation) = self.render_one(
-                        &app,
-                        request,
-                        generation,
-                        audio_clock_lifecycle_context(),
-                    )
-                    .await
+                    if let Some(presentation) = self
+                        .render_one(&app, request, generation, audio_clock_lifecycle_context())
+                        .await
                     {
                         if presentation.presented {
                             frames_rendered += 1;
@@ -1651,7 +1655,9 @@ impl NativeRenderSession {
                         } else if presentation.dropped {
                             dropped_frames += 1;
                             if presentation.drop_reason_code
-                                == Some(crate::native_core::NativePresentationDropReason::LookaheadMiss)
+                                == Some(
+                                    crate::native_core::NativePresentationDropReason::LookaheadMiss,
+                                )
                             {
                                 playback_lookahead_misses += 1;
                             }
@@ -1727,8 +1733,13 @@ impl NativeRenderSession {
                         if frames_rendered > 0 && frames_rendered % 50 == 0 {
                             if let Ok(registry) = self.lifecycle_registry.lock() {
                                 let snapshot = registry.diagnostic_snapshot();
-                                let timestamp_us = self.configured_at.elapsed().as_micros().min(u64::MAX as u128) as u64;
-                                
+                                let timestamp_us = self
+                                    .configured_at
+                                    .elapsed()
+                                    .as_micros()
+                                    .min(u64::MAX as u128)
+                                    as u64;
+
                                 #[derive(Clone, Serialize)]
                                 #[serde(rename_all = "camelCase")]
                                 struct RegistrySnapshotTrace {
@@ -1736,7 +1747,7 @@ impl NativeRenderSession {
                                     frames_rendered: u64,
                                     snapshot: crate::wgpu_compositor::RegistrySnapshot,
                                 }
-                                
+
                                 let _ = app.emit(
                                     "lifecycle-registry-snapshot",
                                     RegistrySnapshotTrace {
@@ -1762,8 +1773,9 @@ impl NativeRenderSession {
 
             let lifecycle_context = internal_request_id
                 .map(|id| {
-                    RenderLifecycleContext::new(id)
-                        .with_scrub_direction(dynamic_demand.as_ref().and_then(|d| d.scrub_direction))
+                    RenderLifecycleContext::new(id).with_scrub_direction(
+                        dynamic_demand.as_ref().and_then(|d| d.scrub_direction),
+                    )
                 })
                 .unwrap_or_else(RenderLifecycleContext::empty);
             let _ = self
@@ -1824,7 +1836,7 @@ impl NativeRenderSession {
             lifecycle_context.clone(),
             Some(&self.lifecycle_registry),
         )
-            .await
+        .await
         {
             Ok(mut presentation) => {
                 // Surface and decoder cancellation use FrameRequest.generation,
@@ -1856,15 +1868,19 @@ impl NativeRenderSession {
                         Some(crate::native_core::NativePresentationOutcome::Superseded) => {
                             Some(RequestTerminalDisposition::SupersededWithoutSuccessor)
                         }
-                        Some(crate::native_core::NativePresentationOutcome::DroppedBeforePresent) => {
-                            Some(RequestTerminalDisposition::DroppedBeforePresent {
-                                reason: match presentation.drop_reason_code {
-                                    Some(crate::native_core::NativePresentationDropReason::LookaheadMiss) => RequestDropReason::LookaheadMiss,
-                                    Some(crate::native_core::NativePresentationDropReason::LateForAudio) => RequestDropReason::LateForAudio,
-                                    _ => RequestDropReason::Backpressure,
-                                },
-                            })
-                        }
+                        Some(
+                            crate::native_core::NativePresentationOutcome::DroppedBeforePresent,
+                        ) => Some(RequestTerminalDisposition::DroppedBeforePresent {
+                            reason: match presentation.drop_reason_code {
+                                Some(
+                                    crate::native_core::NativePresentationDropReason::LookaheadMiss,
+                                ) => RequestDropReason::LookaheadMiss,
+                                Some(
+                                    crate::native_core::NativePresentationDropReason::LateForAudio,
+                                ) => RequestDropReason::LateForAudio,
+                                _ => RequestDropReason::Backpressure,
+                            },
+                        }),
                         None if presentation.presented => None,
                         None => Some(RequestTerminalDisposition::Failed {
                             reason: crate::wgpu_compositor::RequestFailureReason::PipelineFailure,
@@ -1883,10 +1899,8 @@ impl NativeRenderSession {
                             .ok()
                             .and_then(|guard| *guard)
                             .unwrap_or(self.configured_at);
-                        let elapsed_us = start_anchor
-                            .elapsed()
-                            .as_micros()
-                            .min(u64::MAX as u128) as u64;
+                        let elapsed_us =
+                            start_anchor.elapsed().as_micros().min(u64::MAX as u128) as u64;
                         crate::cold_start::record_span(
                             "c4_first_frame",
                             start_anchor,
@@ -1993,7 +2007,10 @@ impl NativeRenderSession {
                             generation,
                             request.frame_time.frame_index,
                             lifecycle_context.scrub_direction,
-                            workload_for_mode(request.mode.as_deref(), request.is_scrubbing.unwrap_or(false)),
+                            workload_for_mode(
+                                request.mode.as_deref(),
+                                request.is_scrubbing.unwrap_or(false),
+                            ),
                             outcome,
                             error.to_string(),
                             Self::surface_diagnostic_state(app),
@@ -2074,7 +2091,7 @@ mod tests {
             lookahead_horizon_frames: None,
             lookahead_clamp_reason: None,
         };
-        
+
         Arc::new(NativeRenderSession {
             snapshot: RwLock::new(Arc::new(snapshot)),
             last_materialized: RwLock::new(None),
@@ -2212,14 +2229,23 @@ mod tests {
             .expect("active request is finalized");
         assert_eq!(terminal.outcome, NativeDemandOutcome::Cancelled);
         assert_eq!(terminal.reason, "frontend-abandonment");
-        assert_eq!(terminal.lifecycle_request_id.as_deref(), Some(internal_id.as_str()));
+        assert_eq!(
+            terminal.lifecycle_request_id.as_deref(),
+            Some(internal_id.as_str())
+        );
         assert!(session
             .finalize_abandoned_demand(&payload)
             .expect("duplicate finalization succeeds")
             .is_none());
         assert!(matches!(
-            session.lifecycle_registry.lock().unwrap().request_state(&internal_id),
-            Ok(LifecycleState::Terminal(RequestTerminalDisposition::Cancelled))
+            session
+                .lifecycle_registry
+                .lock()
+                .unwrap()
+                .request_state(&internal_id),
+            Ok(LifecycleState::Terminal(
+                RequestTerminalDisposition::Cancelled
+            ))
         ));
     }
 
@@ -2251,7 +2277,10 @@ mod tests {
         );
 
         assert_eq!(terminal.outcome, NativeDemandOutcome::Superseded);
-        assert_eq!(terminal.scrub_direction, Some(NativeScrubDirection::Forward));
+        assert_eq!(
+            terminal.scrub_direction,
+            Some(NativeScrubDirection::Forward)
+        );
         assert_eq!(terminal.workload, WorkloadMode::Scrub);
     }
 
@@ -2260,14 +2289,29 @@ mod tests {
         let session = mock_session();
         let demand1 = mock_demand("playback", 1);
         let demand2 = mock_demand("playback", 2);
-        
+
         session.submit(demand1).expect("first submit");
-        let first_id = session.pending.lock().unwrap().internal_request_id.clone().expect("first id allocated");
-        
+        let first_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("first id allocated");
+
         session.submit(demand2).expect("second submit");
-        let second_id = session.pending.lock().unwrap().internal_request_id.clone().expect("second id allocated");
-        
-        assert_ne!(first_id, second_id, "Repeated external ID must produce distinct internal IDs");
+        let second_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("second id allocated");
+
+        assert_ne!(
+            first_id, second_id,
+            "Repeated external ID must produce distinct internal IDs"
+        );
     }
 
     #[test]
@@ -2290,20 +2334,39 @@ mod tests {
         let session = mock_session();
         let demand1 = mock_demand("request-1", 1);
         let demand2 = mock_demand("request-2", 2);
-        
+
         session.submit(demand1).expect("first submit");
-        let first_id = session.pending.lock().unwrap().internal_request_id.clone().expect("first id");
-        
-        session.submit(demand2).expect("second submit supersedes first");
-        let second_id = session.pending.lock().unwrap().internal_request_id.clone().expect("second id");
-        
+        let first_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("first id");
+
+        session
+            .submit(demand2)
+            .expect("second submit supersedes first");
+        let second_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("second id");
+
         let registry = session.lifecycle_registry.lock().unwrap();
-        let first_state = registry.request_state(&first_id).expect("first request exists");
-        assert!(matches!(
-            first_state,
-            LifecycleState::Terminal(RequestTerminalDisposition::Superseded { by_request_id })
-            if by_request_id == &second_id
-        ), "First request should be superseded by second");
+        let first_state = registry
+            .request_state(&first_id)
+            .expect("first request exists");
+        assert!(
+            matches!(
+                first_state,
+                LifecycleState::Terminal(RequestTerminalDisposition::Superseded { by_request_id })
+                if by_request_id == &second_id
+            ),
+            "First request should be superseded by second"
+        );
     }
 
     #[test]
@@ -2357,12 +2420,15 @@ mod tests {
     fn generation_mismatch_coalesces_request() {
         let session = mock_session();
         session.generation.store(10, Ordering::Release);
-        
+
         let stale_demand = mock_demand("stale", 5);
         session.submit(stale_demand).expect("submit stale");
-        
+
         // The generation check in submit rejects it immediately
-        assert!(session.pending.lock().unwrap().value.is_none(), "Stale demand rejected by generation check");
+        assert!(
+            session.pending.lock().unwrap().value.is_none(),
+            "Stale demand rejected by generation check"
+        );
     }
 
     #[test]
@@ -2375,7 +2441,10 @@ mod tests {
         session.submit(demand).expect("forward target accepted");
 
         let pending = session.pending.lock().unwrap();
-        assert_eq!(pending.value.as_ref().and_then(|value| value.generation), Some(11));
+        assert_eq!(
+            pending.value.as_ref().and_then(|value| value.generation),
+            Some(11)
+        );
         let request = session
             .materialize_request(pending.value.as_ref())
             .expect("demand materializes");
@@ -2438,7 +2507,9 @@ mod tests {
         first.cancellation_epoch = Some(7);
         session.submit(first).expect("first scrub accepted");
         assert_eq!(
-            session.last_interactive_preempt_epoch.load(Ordering::Acquire),
+            session
+                .last_interactive_preempt_epoch
+                .load(Ordering::Acquire),
             7,
             "the first explicit target must interrupt stale decoder work"
         );
@@ -2449,7 +2520,9 @@ mod tests {
             .submit(replacement)
             .expect("replacement scrub accepted");
         assert_eq!(
-            session.last_interactive_preempt_epoch.load(Ordering::Acquire),
+            session
+                .last_interactive_preempt_epoch
+                .load(Ordering::Acquire),
             7,
             "pointer updates in one gesture must not repeatedly reset the actor"
         );
@@ -2459,88 +2532,137 @@ mod tests {
     fn pause_cancels_pending_request() {
         let session = mock_session();
         let demand = mock_demand("pause-test", 1);
-        
+
         session.submit(demand).expect("submit demand");
-        let request_id = session.pending.lock().unwrap().internal_request_id.clone().expect("request allocated");
-        
+        let request_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request allocated");
+
         session.pause_continuous_playback();
-        
+
         let registry = session.lifecycle_registry.lock().unwrap();
         let state = registry.request_state(&request_id).expect("request exists");
-        assert!(matches!(
-            state,
-            LifecycleState::Terminal(RequestTerminalDisposition::Cancelled)
-        ), "Paused request should be cancelled");
+        assert!(
+            matches!(
+                state,
+                LifecycleState::Terminal(RequestTerminalDisposition::Cancelled)
+            ),
+            "Paused request should be cancelled"
+        );
     }
 
     #[test]
     fn invalidate_cancels_obsolete_pending_request() {
         let session = mock_session();
         let demand = mock_demand("invalidate-test", 5);
-        
+
         session.submit(demand).expect("submit demand");
-        let request_id = session.pending.lock().unwrap().internal_request_id.clone().expect("request allocated");
-        
+        let request_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request allocated");
+
         session.invalidate(10);
-        
+
         let registry = session.lifecycle_registry.lock().unwrap();
         let state = registry.request_state(&request_id).expect("request exists");
-        assert!(matches!(
-            state,
-            LifecycleState::Terminal(RequestTerminalDisposition::Cancelled)
-        ), "Invalidated request should be cancelled");
+        assert!(
+            matches!(
+                state,
+                LifecycleState::Terminal(RequestTerminalDisposition::Cancelled)
+            ),
+            "Invalidated request should be cancelled"
+        );
     }
 
     #[test]
     fn shutdown_abandons_unresolved_requests() {
         let session = mock_session();
         let demand = mock_demand("shutdown-test", 1);
-        
+
         session.submit(demand).expect("submit demand");
-        let request_id = session.pending.lock().unwrap().internal_request_id.clone().expect("request allocated");
-        
+        let request_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request allocated");
+
         // Take the demand to simulate it being processed but not yet resolved
         let _ = session.pending.lock().unwrap().take();
-        
+
         session.stop(None);
-        
+
         let registry = session.lifecycle_registry.lock().unwrap();
         let state = registry.request_state(&request_id).expect("request exists");
         // The request is active when taken, and stop() should abandon all active requests
-        assert!(matches!(
-            state,
-            LifecycleState::Terminal(RequestTerminalDisposition::Abandoned { reason: AbandonReason::SessionShutdown })
-        ), "Shutdown should abandon unresolved requests, got {:?}", state);
+        assert!(
+            matches!(
+                state,
+                LifecycleState::Terminal(RequestTerminalDisposition::Abandoned {
+                    reason: AbandonReason::SessionShutdown
+                })
+            ),
+            "Shutdown should abandon unresolved requests, got {:?}",
+            state
+        );
     }
 
     #[test]
     fn request_identity_survives_async_boundary() {
         let session = mock_session();
         let demand = mock_demand("async-test", 1);
-        
+
         session.submit(demand).expect("submit demand");
-        let allocated_id = session.pending.lock().unwrap().internal_request_id.clone().expect("request allocated");
-        
+        let allocated_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request allocated");
+
         // Simulate async take
         let taken = session.pending.lock().unwrap().take();
         assert!(taken.is_some(), "Demand should be takeable");
-        
+
         let (_, taken_id) = taken.unwrap();
-        assert_eq!(taken_id, Some(allocated_id), "Internal ID should survive async handoff");
+        assert_eq!(
+            taken_id,
+            Some(allocated_id),
+            "Internal ID should survive async handoff"
+        );
     }
 
     #[test]
     fn request_cannot_become_presented_without_explicit_transition() {
         let session = mock_session();
         let demand = mock_demand("no-auto-present", 1);
-        
+
         session.submit(demand).expect("submit demand");
-        let request_id = session.pending.lock().unwrap().internal_request_id.clone().expect("request allocated");
-        
+        let request_id = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request allocated");
+
         // Request remains active until explicitly transitioned
         let registry = session.lifecycle_registry.lock().unwrap();
         let state = registry.request_state(&request_id).expect("request exists");
-        assert!(matches!(state, LifecycleState::Active), "Request should remain active until explicit transition");
+        assert!(
+            matches!(state, LifecycleState::Active),
+            "Request should remain active until explicit transition"
+        );
     }
 
     #[tokio::test]
@@ -2551,23 +2673,41 @@ mod tests {
         // Submit request A with external ID "playback-reused"
         let demand_a = mock_demand(external_id, 1);
         session.submit(demand_a).expect("submit demand A");
-        let internal_id_a = session.pending.lock().unwrap().internal_request_id.clone().expect("request A allocated");
+        let internal_id_a = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request A allocated");
 
         // Extract request A and simulate async processing with lifecycle context
-        let (_demand_a_value, extracted_id_a) = session.pending.lock().unwrap().take().expect("take request A");
-        assert_eq!(extracted_id_a, Some(internal_id_a.clone()), "Request A identity extracted");
-        
+        let (_demand_a_value, extracted_id_a) = session
+            .pending
+            .lock()
+            .unwrap()
+            .take()
+            .expect("take request A");
+        assert_eq!(
+            extracted_id_a,
+            Some(internal_id_a.clone()),
+            "Request A identity extracted"
+        );
+
         let lifecycle_ctx_a = RenderLifecycleContext::new(internal_id_a.clone());
-        
+
         // Spawn async task to simulate decode/queue/present pipeline preserving context
         let internal_id_a_clone = internal_id_a.clone();
         let handle_a = tokio::spawn(async move {
             // Simulate async work (decode, queue operations, etc.)
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            
+
             // Verify context survives async boundary
-            assert!(!lifecycle_ctx_a.is_empty(), "Context A should contain request ID");
-            
+            assert!(
+                !lifecycle_ctx_a.is_empty(),
+                "Context A should contain request ID"
+            );
+
             // Simulate successful async completion
             (internal_id_a_clone, lifecycle_ctx_a)
         });
@@ -2575,12 +2715,27 @@ mod tests {
         // Submit request B with the SAME external ID while A is still in flight
         let demand_b = mock_demand(external_id, 2);
         session.submit(demand_b).expect("submit demand B");
-        let internal_id_b = session.pending.lock().unwrap().internal_request_id.clone().expect("request B allocated");
+        let internal_id_b = session
+            .pending
+            .lock()
+            .unwrap()
+            .internal_request_id
+            .clone()
+            .expect("request B allocated");
 
         // Extract request B and create its lifecycle context
-        let (_demand_b_value, extracted_id_b) = session.pending.lock().unwrap().take().expect("take request B");
-        assert_eq!(extracted_id_b, Some(internal_id_b.clone()), "Request B identity extracted");
-        
+        let (_demand_b_value, extracted_id_b) = session
+            .pending
+            .lock()
+            .unwrap()
+            .take()
+            .expect("take request B");
+        assert_eq!(
+            extracted_id_b,
+            Some(internal_id_b.clone()),
+            "Request B identity extracted"
+        );
+
         let lifecycle_ctx_b = RenderLifecycleContext::new(internal_id_b.clone());
 
         // Spawn async task for request B
@@ -2588,50 +2743,102 @@ mod tests {
         let handle_b = tokio::spawn(async move {
             // Simulate async work
             tokio::time::sleep(std::time::Duration::from_millis(3)).await;
-            
+
             // Verify context survives async boundary
-            assert!(!lifecycle_ctx_b.is_empty(), "Context B should contain request ID");
-            
+            assert!(
+                !lifecycle_ctx_b.is_empty(),
+                "Context B should contain request ID"
+            );
+
             (internal_id_b_clone, lifecycle_ctx_b)
         });
 
         // Internal IDs must be distinct despite same external ID
-        assert_ne!(internal_id_a, internal_id_b, "Internal IDs must be distinct even when external ID is reused");
+        assert_ne!(
+            internal_id_a, internal_id_b,
+            "Internal IDs must be distinct even when external ID is reused"
+        );
 
         // Both requests exist independently in the registry
         let registry = session.lifecycle_registry.lock().unwrap();
-        let state_a = registry.request_state(&internal_id_a).expect("request A exists");
-        let state_b = registry.request_state(&internal_id_b).expect("request B exists");
-        assert!(matches!(state_a, LifecycleState::Active), "Request A remains active");
-        assert!(matches!(state_b, LifecycleState::Active), "Request B remains active");
+        let state_a = registry
+            .request_state(&internal_id_a)
+            .expect("request A exists");
+        let state_b = registry
+            .request_state(&internal_id_b)
+            .expect("request B exists");
+        assert!(
+            matches!(state_a, LifecycleState::Active),
+            "Request A remains active"
+        );
+        assert!(
+            matches!(state_b, LifecycleState::Active),
+            "Request B remains active"
+        );
         drop(registry);
 
         // Wait for async work to complete and verify contexts survived
         let (returned_id_a, returned_ctx_a) = handle_a.await.expect("async task A completes");
-        assert_eq!(returned_id_a, internal_id_a, "Context A preserved internal ID through async boundary");
+        assert_eq!(
+            returned_id_a, internal_id_a,
+            "Context A preserved internal ID through async boundary"
+        );
         assert!(!returned_ctx_a.is_empty(), "Context A survived async work");
 
         let (returned_id_b, returned_ctx_b) = handle_b.await.expect("async task B completes");
-        assert_eq!(returned_id_b, internal_id_b, "Context B preserved internal ID through async boundary");
+        assert_eq!(
+            returned_id_b, internal_id_b,
+            "Context B preserved internal ID through async boundary"
+        );
         assert!(!returned_ctx_b.is_empty(), "Context B survived async work");
 
         // Completing B should not affect A
-        session.lifecycle_registry.lock().unwrap().finish_request(&internal_id_b, RequestTerminalDisposition::Cancelled).expect("finish B");
+        session
+            .lifecycle_registry
+            .lock()
+            .unwrap()
+            .finish_request(&internal_id_b, RequestTerminalDisposition::Cancelled)
+            .expect("finish B");
 
         let registry = session.lifecycle_registry.lock().unwrap();
-        let state_a_after_b = registry.request_state(&internal_id_a).expect("request A still exists");
-        let state_b_after = registry.request_state(&internal_id_b).expect("request B still exists");
-        assert!(matches!(state_a_after_b, LifecycleState::Active), "Request A unaffected by B completion");
-        assert!(matches!(state_b_after, LifecycleState::Terminal(_)), "Request B is terminal");
+        let state_a_after_b = registry
+            .request_state(&internal_id_a)
+            .expect("request A still exists");
+        let state_b_after = registry
+            .request_state(&internal_id_b)
+            .expect("request B still exists");
+        assert!(
+            matches!(state_a_after_b, LifecycleState::Active),
+            "Request A unaffected by B completion"
+        );
+        assert!(
+            matches!(state_b_after, LifecycleState::Terminal(_)),
+            "Request B is terminal"
+        );
         drop(registry);
 
         // Completing A late should not corrupt B
-        session.lifecycle_registry.lock().unwrap().finish_request(&internal_id_a, RequestTerminalDisposition::Cancelled).expect("finish A");
+        session
+            .lifecycle_registry
+            .lock()
+            .unwrap()
+            .finish_request(&internal_id_a, RequestTerminalDisposition::Cancelled)
+            .expect("finish A");
 
         let registry = session.lifecycle_registry.lock().unwrap();
-        let state_a_final = registry.request_state(&internal_id_a).expect("request A exists");
-        let state_b_final = registry.request_state(&internal_id_b).expect("request B still exists");
-        assert!(matches!(state_a_final, LifecycleState::Terminal(_)), "Request A is terminal");
-        assert!(matches!(state_b_final, LifecycleState::Terminal(_)), "Request B remains terminal");
+        let state_a_final = registry
+            .request_state(&internal_id_a)
+            .expect("request A exists");
+        let state_b_final = registry
+            .request_state(&internal_id_b)
+            .expect("request B still exists");
+        assert!(
+            matches!(state_a_final, LifecycleState::Terminal(_)),
+            "Request A is terminal"
+        );
+        assert!(
+            matches!(state_b_final, LifecycleState::Terminal(_)),
+            "Request B remains terminal"
+        );
     }
 }

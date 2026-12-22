@@ -592,6 +592,14 @@ export const NativeProgramPreview: React.FC = () => {
     selectAspectPreset,
   } = useProgramAspectAndLayout({
     project,
+    hasActiveBodyCutout: clips.some((clip) =>
+      clip.effects?.some(
+        (effect) =>
+          effect.intensity > 0.001 &&
+          (effect.renderer === "body_cutout" || effect.effectId === "body_cutout" ||
+            effect.renderer === "subject_cutout" || effect.effectId === "subject_cutout"),
+      ),
+    ),
     updateProject,
     dimensions,
     viewport,

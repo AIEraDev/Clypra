@@ -274,7 +274,8 @@ impl NativeSurfaceRuntime {
                     #[cfg(target_os = "windows")]
                     unsafe {
                         if let Ok(hwnd) = sw.hwnd() {
-                            const HWND_TOP: *mut std::ffi::c_void = std::ptr::null_mut::<std::ffi::c_void>();
+                            const HWND_TOP: *mut std::ffi::c_void =
+                                std::ptr::null_mut::<std::ffi::c_void>();
                             const SWP_NOSIZE: u32 = 0x0001;
                             const SWP_NOMOVE: u32 = 0x0002;
                             const SWP_NOACTIVATE: u32 = 0x0010;
@@ -363,8 +364,7 @@ impl NativeSurfaceRuntime {
                 #[cfg(target_os = "macos")]
                 unsafe {
                     if let Some(parent) = &parent_clone {
-                        if let (Ok(ns_win), Ok(parent_ns_win)) =
-                            (w.ns_window(), parent.ns_window())
+                        if let (Ok(ns_win), Ok(parent_ns_win)) = (w.ns_window(), parent.ns_window())
                         {
                             let _: () = objc2::msg_send![
                                 parent_ns_win as *mut objc2::runtime::AnyObject,
@@ -415,9 +415,7 @@ impl NativeSurfaceRuntime {
     }
 
     /// Detach native resources for destruction on the Tauri UI thread.
-    pub(crate) fn take_for_ui_reset(
-        &mut self,
-    ) -> (Option<wgpu::Surface<'static>>, Option<Window>) {
+    pub(crate) fn take_for_ui_reset(&mut self) -> (Option<wgpu::Surface<'static>>, Option<Window>) {
         self.output_in_flight.store(false, Ordering::Release);
         self.is_shown.store(false, Ordering::Release);
         self.visibility_epoch.fetch_add(1, Ordering::AcqRel);

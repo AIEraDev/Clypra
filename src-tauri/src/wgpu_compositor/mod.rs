@@ -5,7 +5,6 @@
  * Headless Instance -> Adapter (Metal/Vulkan/DirectX) -> Device/Queue -> Texture Render Pass -> Buffer Readback
  */
 
-
 pub mod texture_pool;
 pub use texture_pool::{
     create_nv12_bind_group_layout, create_nv12_render_pipeline, create_nv12_sampler,
@@ -25,9 +24,7 @@ pub use render_path::{
 };
 
 pub mod dxgi_counters;
-pub use dxgi_counters::{
-    DxgiCounters, DxgiCountersSnapshot, KeyedMutexObservation, DXGI_COUNTERS,
-};
+pub use dxgi_counters::{DxgiCounters, DxgiCountersSnapshot, KeyedMutexObservation, DXGI_COUNTERS};
 
 pub mod dxgi_hazards;
 pub use dxgi_hazards::{
@@ -59,12 +56,11 @@ pub use frame_correlation::{
 
 pub mod frame_lifecycle;
 pub use frame_lifecycle::{
-    AbandonReason, FrameAccounting, FrameAttribution, FrameFailureReason, FrameId,
-    FrameRequestId, FrameTerminalDisposition, LifecycleError, LifecycleState,
-    LifecycleIdAllocator, MissingCorrelationReason, PresentationAttemptDisposition, PresentationAttemptId,
-    PresentationFailureReason, RenderLifecycleContext, RequestAccounting, RequestDropReason,
-    RequestFailureReason, RequestTerminalDisposition,
-    reconcile_produced_frames,
+    reconcile_produced_frames, AbandonReason, FrameAccounting, FrameAttribution,
+    FrameFailureReason, FrameId, FrameRequestId, FrameTerminalDisposition, LifecycleError,
+    LifecycleIdAllocator, LifecycleState, MissingCorrelationReason, PresentationAttemptDisposition,
+    PresentationAttemptId, PresentationFailureReason, RenderLifecycleContext, RequestAccounting,
+    RequestDropReason, RequestFailureReason, RequestTerminalDisposition,
 };
 
 pub mod frame_lifecycle_registry;
@@ -168,14 +164,13 @@ pub mod dxgi_import;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod metal_import;
 
-
+pub mod renderer;
 pub mod rgba_layer_cache;
 pub mod session;
-pub mod renderer;
 
 #[cfg(test)]
 mod tests;
 
+pub use renderer::*;
 pub use rgba_layer_cache::*;
 pub use session::*;
-pub use renderer::*;

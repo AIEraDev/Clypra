@@ -1,10 +1,12 @@
 #[cfg(test)]
 mod tests {
-    use super::super::ffmpeg_backend::{samples_to_skip_before_source_start, source_seek_timestamp};
+    use super::super::decode_audio_clip_sync;
+    use super::super::ffmpeg_backend::{
+        samples_to_skip_before_source_start, source_seek_timestamp,
+    };
     use super::super::validation::{
         decoded_duration_ticks, is_expected_source_end_for_duration, is_materially_truncated,
     };
-    use super::super::decode_audio_clip_sync;
     use crate::audio::mixer::{AudioClipConfig, DecodedAudioClip};
 
     #[test]

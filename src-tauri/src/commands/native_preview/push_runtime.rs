@@ -1,15 +1,16 @@
+use crate::native_core::FrameRequest;
+use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use serde::Serialize;
 use tauri::Manager;
-use crate::native_core::FrameRequest;
 
 /// Benchmark-only owner for the Phase 2b playback push path. It is not opened
 /// by default and therefore cannot change the invoke bridge until the caller
 /// explicitly opts into a measured session.
 pub struct NativePlaybackPushRuntime {
-    pub(crate) mailbox: Arc<crate::commands::playback_push_mailbox::PlaybackPushMailbox<PushBridgeFrame>>,
+    pub(crate) mailbox:
+        Arc<crate::commands::playback_push_mailbox::PlaybackPushMailbox<PushBridgeFrame>>,
     pub(crate) latest_render: Mutex<Option<FrameRequest>>,
     pub(crate) render_notify: tokio::sync::Notify,
     pub(crate) render_worker_started: std::sync::atomic::AtomicBool,
@@ -34,8 +35,8 @@ pub(crate) struct PushBridgeFrame {
     pub(crate) height: u32,
 }
 /*
-    rgba: Vec<u8>,
-    */
+rgba: Vec<u8>,
+*/
 
 impl Default for NativePlaybackPushRuntime {
     fn default() -> Self {
@@ -49,7 +50,9 @@ impl Default for NativePlaybackPushRuntime {
     }
 }
 
-pub(crate) fn push_runtime(app: &tauri::AppHandle) -> Result<Arc<NativePlaybackPushRuntime>, String> {
+pub(crate) fn push_runtime(
+    app: &tauri::AppHandle,
+) -> Result<Arc<NativePlaybackPushRuntime>, String> {
     app.try_state::<Arc<NativePlaybackPushRuntime>>()
         .map(|state| Arc::clone(&state))
         .ok_or_else(|| "Native playback push runtime is unavailable".to_string())
@@ -99,7 +102,10 @@ pub(crate) fn push_packet(
     Ok(tauri::ipc::InvokeResponseBody::Raw(packet))
 }
 
-pub(crate) async fn run_push_render_worker(app: tauri::AppHandle, runtime: Arc<NativePlaybackPushRuntime>) {
+pub(crate) async fn run_push_render_worker(
+    app: tauri::AppHandle,
+    runtime: Arc<NativePlaybackPushRuntime>,
+) {
     loop {
         // Create the notification future before inspecting the mailbox. If a
         // submit lands in the tiny interval between `take()` and `await`, the
@@ -132,4 +138,3 @@ pub(crate) async fn run_push_render_worker(app: tauri::AppHandle, runtime: Arc<N
         }
     }
 }
-

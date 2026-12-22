@@ -39,7 +39,7 @@ mod tests {
                 trim_in: 0.0,
                 speed: None,
                 preserve_pitch: None,
-            reverse: None,
+                reverse: None,
                 fade_in: None,
                 fade_out: None,
                 fade_in_curve: None,
@@ -62,7 +62,7 @@ mod tests {
                 trim_in: 0.0,
                 speed: None,
                 preserve_pitch: None,
-            reverse: None,
+                reverse: None,
                 fade_in: None,
                 fade_out: None,
                 fade_in_curve: None,
@@ -95,18 +95,9 @@ mod tests {
 
     #[test]
     fn test_export_audio_speed_filter_chain() {
-        assert_eq!(
-            build_atempo_filter_chain(2.0),
-            "atempo=2.0000"
-        );
-        assert_eq!(
-            build_atempo_filter_chain(4.0),
-            "atempo=2.0,atempo=2.0000"
-        );
-        assert_eq!(
-            build_atempo_filter_chain(0.25),
-            "atempo=0.5,atempo=0.5000"
-        );
+        assert_eq!(build_atempo_filter_chain(2.0), "atempo=2.0000");
+        assert_eq!(build_atempo_filter_chain(4.0), "atempo=2.0,atempo=2.0000");
+        assert_eq!(build_atempo_filter_chain(0.25), "atempo=0.5,atempo=0.5000");
 
         let clip_2x = ExportAudioClip {
             path: "/path/to/voice.mp3".to_string(),
@@ -587,26 +578,28 @@ mod tests {
             mask_registration_history: Default::default(),
         });
 
-        let mut interactive_session = crate::wgpu_compositor::NativePreviewSession::new(gpu.clone());
+        let mut interactive_session =
+            crate::wgpu_compositor::NativePreviewSession::new(gpu.clone());
         let mut export_session = crate::wgpu_compositor::NativePreviewSession::new(gpu.clone());
 
         // Simulate register_native_image_asset / register_native_raster_asset uploading into
         // the interactive preview session, then export referencing the asset with rgba: None.
         let opaque_white_2x2 = vec![255u8; 2 * 2 * 4];
         interactive_session
-            .get_or_upload_rgba_layer_to_texture("img:test-photo:2x2", 2, 2, Some(&opaque_white_2x2))
+            .get_or_upload_rgba_layer_to_texture(
+                "img:test-photo:2x2",
+                2,
+                2,
+                Some(&opaque_white_2x2),
+            )
             .expect("upload to interactive session should succeed");
 
         assert!(
             export_session.is_rgba_layer_resident("img:test-photo:2x2"),
             "Dedicated export session must see RGBA raster assets registered on the same GpuContext"
         );
-        let resolved = export_session.get_or_upload_rgba_layer_to_texture(
-            "img:test-photo:2x2",
-            2,
-            2,
-            None,
-        );
+        let resolved =
+            export_session.get_or_upload_rgba_layer_to_texture("img:test-photo:2x2", 2, 2, None);
         assert!(
             resolved.is_ok(),
             "Dedicated export session must resolve resident RGBA raster assets without re-uploading bytes: {:?}",
@@ -633,19 +626,34 @@ mod tests {
 
         let write_and_wait = tokio::time::timeout(std::time::Duration::from_secs(10), async {
             let payload = vec![0xABu8; 256 * 1024];
-            stdin.write_all(&payload).await.expect("stdin write should not deadlock");
+            stdin
+                .write_all(&payload)
+                .await
+                .expect("stdin write should not deadlock");
             drop(stdin);
             let status = child.wait().await.expect("child should exit");
             assert!(status.success(), "child should exit cleanly");
             if let Some(h) = stdout_task {
                 let _ = h.await;
             }
-            let stderr = stderr_task.expect("stderr task").await.expect("stderr join");
-            assert!(stderr.contains("frame=2999"), "stderr tail should retain latest lines");
-            assert!(stderr.len() <= 64 * 1024, "stderr capture must stay bounded");
+            let stderr = stderr_task
+                .expect("stderr task")
+                .await
+                .expect("stderr join");
+            assert!(
+                stderr.contains("frame=2999"),
+                "stderr tail should retain latest lines"
+            );
+            assert!(
+                stderr.len() <= 64 * 1024,
+                "stderr capture must stay bounded"
+            );
         })
         .await;
 
-        assert!(write_and_wait.is_ok(), "pipe drainers must prevent >64KB stderr deadlock");
+        assert!(
+            write_and_wait.is_ok(),
+            "pipe drainers must prevent >64KB stderr deadlock"
+        );
     }
 }

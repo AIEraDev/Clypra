@@ -475,7 +475,10 @@ impl EngineTelemetryCollector {
         }
     }
 
-    pub fn begin_metal_decode_attempt_tagged(&self, _caller: &'static str) -> MetalDecodeAttempt<'_> {
+    pub fn begin_metal_decode_attempt_tagged(
+        &self,
+        _caller: &'static str,
+    ) -> MetalDecodeAttempt<'_> {
         self.begin_metal_decode_attempt()
     }
 
@@ -618,21 +621,21 @@ impl EngineTelemetryCollector {
         let stream_key = sanitize_stream_key(&stream_key.into());
         let mut streams = self.streams.write();
         let next = StreamTelemetry {
-                stream_key,
-                codec: codec.into(),
-                codec_profile: codec_profile.into(),
-                pixel_format: pixel_format.into(),
-                color_range: color_range.into(),
-                cv_pixel_format,
-                decode_policy_requested: None,
-                decode_policy_effective: None,
-                decode_path_chosen: None,
-                decode_path_rejections: Vec::new(),
-                default_device_retry: false,
-                decode_adapter_vendor_id: None,
-                decode_adapter_device_id: None,
-                luids_equal: None,
-            };
+            stream_key,
+            codec: codec.into(),
+            codec_profile: codec_profile.into(),
+            pixel_format: pixel_format.into(),
+            color_range: color_range.into(),
+            cv_pixel_format,
+            decode_policy_requested: None,
+            decode_policy_effective: None,
+            decode_path_chosen: None,
+            decode_path_rejections: Vec::new(),
+            default_device_retry: false,
+            decode_adapter_vendor_id: None,
+            decode_adapter_device_id: None,
+            luids_equal: None,
+        };
         if let Some(existing) = streams.get_mut(&next.stream_key) {
             existing.codec = next.codec;
             existing.codec_profile = next.codec_profile;

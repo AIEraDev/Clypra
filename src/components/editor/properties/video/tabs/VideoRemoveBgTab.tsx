@@ -21,6 +21,12 @@ import { dlog } from "@/lib/devLog";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
 import { ChromaKeySection } from "../../effects/sections/ChromaKeySection";
+import {
+  bakeClymatteClip,
+  createPersistedMatteArtifact,
+  getPersistedMatteArtifact,
+  useClymatteStore,
+} from "@/features/body-effects";
 
 const AUTO_REMOVE_BG_RENDERER = "body_cutout";
 const DEFAULT_FEATHER = 0.15;
@@ -64,6 +70,10 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   const { t } = useI18n();
   const [autoExpanded, setAutoExpanded] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const bakeState = useClymatteStore((state) => state.bakingClips[selectedClip.id]);
+  const isBaked = useClymatteStore((state) => Boolean(state.bakedClips[selectedClip.id]));
+
+  useEffect(() => useClymatteStore.getState().initProgressListener(), []);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -115,7 +125,10 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
         type: "effect",
         renderer: AUTO_REMOVE_BG_RENDERER,
         name: t("properties.removeBg.autoTitle"),
-        params: { feather: DEFAULT_FEATHER },
+        params: {
+          feather: DEFAULT_FEATHER,
+          matteArtifact: createPersistedMatteArtifact(selectedClip, sourceAsset),
+        },
         startTime: 0,
         duration: selectedClip.duration || 0,
         intensity: DEFAULT_INTENSITY,
@@ -161,6 +174,26 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
     handleUpdateAutoParams({
       feather: DEFAULT_FEATHER,
       intensity: DEFAULT_INTENSITY,
+    });
+  };
+
+  const handleBakeMatte = () => {
+    if (!autoEffect || !sourcePath || bakeState) return;
+    const artifact =
+      getPersistedMatteArtifact(autoEffect) ??
+      createPersistedMatteArtifact(selectedClip, sourceAsset);
+    void bakeClymatteClip({
+      clipId: selectedClip.id,
+      videoPath: sourcePath,
+      clipHash: artifact.clipHash,
+      modelSignature: artifact.modelSignature,
+      startSecs: artifact.startUs / 1_000_000,
+      endSecs: artifact.endUs / 1_000_000,
+      fps: artifact.fpsNum / artifact.fpsDen,
+      width: artifact.width,
+      height: artifact.height,
+    }).catch((error) => {
+      console.warn("[VideoRemoveBgTab] Matte bake failed", error);
     });
   };
 
@@ -267,6 +300,21 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
             >
               {autoEnabled ? "Disable Auto Removal" : "Apply Auto Removal"}
             </button>
+
+            {autoEnabled && (
+              <button
+                type="button"
+                onClick={handleBakeMatte}
+                disabled={Boolean(bakeState)}
+                className="w-full py-1.5 text-[11px] font-semibold rounded border border-cyan-400/40 bg-cyan-500/10 text-cyan-100 hover:bg-cyan-500/20 disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
+              >
+                {bakeState
+                  ? `${t("properties.removeBg.bakeInProgress")} ${Math.round(bakeState.progress * 100)}%`
+                  : isBaked
+                    ? t("properties.removeBg.bakeReady")
+                    : t("properties.removeBg.bake")}
+              </button>
+            )}
 
             <div
               className={`space-y-2 transition-opacity ${

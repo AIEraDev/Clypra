@@ -1046,5 +1046,8 @@
   "properties.removeBg.strength": "Интенсивность",
   "properties.removeBg.reset": "Сбросить",
   "properties.removeBg.presetGreen": "Зелёный экран",
-  "properties.removeBg.presetBlue": "Синий экран"
+  "properties.removeBg.presetBlue": "Синий экран",
+  "properties.removeBg.bake": "Создать и сохранить маску",
+  "properties.removeBg.bakeInProgress": "Создание маски…",
+  "properties.removeBg.bakeReady": "Маска сохранена"
 }

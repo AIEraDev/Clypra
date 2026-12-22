@@ -233,7 +233,11 @@ impl ProjectModelAdapter {
                         timeline_end,
                         source_start,
                         source_end,
-                        time_mapping: TimeMapping::new(timeline_start, source_start, effective_speed),
+                        time_mapping: TimeMapping::new(
+                            timeline_start,
+                            source_start,
+                            effective_speed,
+                        ),
                         transform: LayerTransform {
                             x,
                             y,

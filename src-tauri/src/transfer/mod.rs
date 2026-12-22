@@ -143,7 +143,12 @@ impl TransferService {
         }
 
         if self.sessions.len() >= max_sessions {
-            let excess: Vec<String> = self.sessions.iter().take(10).map(|e| e.key().clone()).collect();
+            let excess: Vec<String> = self
+                .sessions
+                .iter()
+                .take(10)
+                .map(|e| e.key().clone())
+                .collect();
             for id in excess {
                 self.sessions.remove(&id);
                 self.consent_senders.remove(&id);
@@ -156,7 +161,8 @@ impl TransferService {
     /// Deletes unfinished resumable uploads belonging to an ended session.
     fn discard_partials(&self, session_id: &str) {
         let prefix = format!("{session_id}:");
-        self.completed_uploads.retain(|key, _| !key.starts_with(&prefix));
+        self.completed_uploads
+            .retain(|key, _| !key.starts_with(&prefix));
         self.partial_uploads.retain(|key, path| {
             if key.starts_with(&prefix) {
                 let _ = std::fs::remove_file(path);

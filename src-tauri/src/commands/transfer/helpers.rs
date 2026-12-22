@@ -1,4 +1,4 @@
-use crate::transfer::{TransferService};
+use crate::transfer::TransferService;
 use std::path::Path;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};

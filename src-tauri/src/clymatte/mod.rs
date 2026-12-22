@@ -8,8 +8,9 @@ use parking_lot::RwLock;
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use uuid::Uuid;
 
 pub const CLYMATTE_MAGIC: &[u8; 8] = b"CLYMATTE";
 pub const CLYMATTE_VERSION: u16 = 1;
@@ -124,8 +125,9 @@ impl ClymatteIndexEntry {
 }
 
 pub struct ClymatteWriter {
-    _path: PathBuf,
-    file: File,
+    final_path: PathBuf,
+    temp_path: PathBuf,
+    file: Option<File>,
     header: ClymatteHeader,
     entries: Vec<ClymatteIndexEntry>,
     current_offset: u64,
@@ -146,7 +148,17 @@ impl ClymatteWriter {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut file = File::create(&path)?;
+        let temp_path = path.with_file_name(format!(
+            ".{}.tmp.{}",
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("clymatte"),
+            Uuid::new_v4()
+        ));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)?;
 
         let header = ClymatteHeader {
             magic: *CLYMATTE_MAGIC,
@@ -166,8 +178,9 @@ impl ClymatteWriter {
         file.write_all(&header.to_bytes())?;
 
         Ok(Self {
-            _path: path,
-            file,
+            final_path: path,
+            temp_path,
+            file: Some(file),
             header,
             entries: Vec::new(),
             current_offset: HEADER_SIZE as u64,
@@ -175,16 +188,50 @@ impl ClymatteWriter {
     }
 
     pub fn append_frame(&mut self, timestamp_us: u64, raw_r8: &[u8]) -> io::Result<()> {
+        let expected_len = usize::from(self.header.width)
+            .checked_mul(usize::from(self.header.height))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "Invalid matte dimensions")
+            })?;
+        if raw_r8.len() != expected_len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "Mask frame has {} bytes; expected {}",
+                    raw_r8.len(),
+                    expected_len
+                ),
+            ));
+        }
+        if self
+            .entries
+            .last()
+            .is_some_and(|entry| timestamp_us < entry.timestamp_us)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Matte frame timestamps must be monotonic",
+            ));
+        }
+
         let compressed_payload = if self.header.codec == CODEC_LZ4 {
             lz4_flex::compress_prepend_size(raw_r8)
         } else {
             raw_r8.to_vec()
         };
 
-        let byte_length = compressed_payload.len() as u32;
+        let byte_length = u32::try_from(compressed_payload.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Matte frame exceeds format size limit",
+            )
+        })?;
         let byte_offset = self.current_offset;
 
-        self.file.write_all(&compressed_payload)?;
+        self.file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?
+            .write_all(&compressed_payload)?;
         self.current_offset += byte_length as u64;
 
         self.entries.push(ClymatteIndexEntry {
@@ -199,18 +246,48 @@ impl ClymatteWriter {
     }
 
     pub fn finish(mut self) -> io::Result<()> {
+        if self.entries.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Cannot finalize an empty matte container",
+            ));
+        }
+
         // Write the index table at the end of the file
         let _index_offset = self.current_offset;
         for entry in &self.entries {
-            self.file.write_all(&entry.to_bytes())?;
+            self.file
+                .as_mut()
+                .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?
+                .write_all(&entry.to_bytes())?;
         }
 
         // Update header with final frame count and index table offset in reserved bytes
-        self.file.seek(SeekFrom::Start(0))?;
-        self.file.write_all(&self.header.to_bytes())?;
-        self.file.flush()?;
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?;
+        file.seek(SeekFrom::Start(0))?;
+        file.write_all(&self.header.to_bytes())?;
+        file.flush()?;
+        file.sync_all()?;
+        self.file.take();
+
+        // Publish only after the complete container is durable. Existing cache
+        // entries are disposable, so replacing one is safe even on platforms
+        // where rename cannot replace an existing destination directly.
+        if self.final_path.exists() {
+            std::fs::remove_file(&self.final_path)?;
+        }
+        std::fs::rename(&self.temp_path, &self.final_path)?;
 
         Ok(())
+    }
+}
+
+impl Drop for ClymatteWriter {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.temp_path);
     }
 }
 
@@ -229,9 +306,38 @@ impl ClymatteReader {
             io::Error::new(io::ErrorKind::InvalidData, "Invalid .clymatte header")
         })?;
 
+        if header.version != CLYMATTE_VERSION {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unsupported .clymatte version {}", header.version),
+            ));
+        }
+        if header.codec != CODEC_RAW_R8 && header.codec != CODEC_LZ4 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unsupported .clymatte codec {}", header.codec),
+            ));
+        }
+        if header.width == 0 || header.height == 0 || header.fps_num == 0 || header.fps_den == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid .clymatte dimensions or frame rate",
+            ));
+        }
+        if header.frame_count == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Empty .clymatte container",
+            ));
+        }
+
         let frame_count = header.frame_count as usize;
-        let index_table_size = frame_count * INDEX_ENTRY_SIZE;
-        let expected_min_size = HEADER_SIZE + index_table_size;
+        let index_table_size = frame_count.checked_mul(INDEX_ENTRY_SIZE).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "Matte index size overflow")
+        })?;
+        let expected_min_size = HEADER_SIZE.checked_add(index_table_size).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "Matte container size overflow")
+        })?;
 
         if mmap.len() < expected_min_size {
             return Err(io::Error::new(
@@ -243,11 +349,44 @@ impl ClymatteReader {
         // Index table is at the end of the payload blocks
         let index_start = mmap.len() - index_table_size;
         let mut index = Vec::with_capacity(frame_count);
+        let expected_frame_len = usize::from(header.width)
+            .checked_mul(usize::from(header.height))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "Matte dimensions overflow")
+            })?;
+        let mut previous_timestamp = None;
 
         for i in 0..frame_count {
             let offset = index_start + i * INDEX_ENTRY_SIZE;
             let entry = ClymatteIndexEntry::from_bytes(&mmap[offset..offset + INDEX_ENTRY_SIZE])
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Corrupt index entry"))?;
+            let start = usize::try_from(entry.byte_offset).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "Matte frame offset overflow")
+            })?;
+            let end = start
+                .checked_add(entry.byte_length as usize)
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Matte frame length overflow")
+                })?;
+            if start < HEADER_SIZE || end > index_start || entry.byte_length == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Matte frame payload is outside the data region",
+                ));
+            }
+            if previous_timestamp.is_some_and(|timestamp| entry.timestamp_us < timestamp) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Matte index timestamps are not monotonic",
+                ));
+            }
+            if header.codec == CODEC_RAW_R8 && entry.byte_length as usize != expected_frame_len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Raw matte frame has an unexpected size",
+                ));
+            }
+            previous_timestamp = Some(entry.timestamp_us);
             index.push(entry);
         }
 
@@ -299,9 +438,16 @@ impl ClymatteReader {
 
     pub fn decode_entry(&self, entry: &ClymatteIndexEntry) -> io::Result<Vec<u8>> {
         let start = entry.byte_offset as usize;
-        let end = start + entry.byte_length as usize;
+        let end = start
+            .checked_add(entry.byte_length as usize)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Entry bounds overflow"))?;
+        let index_start = self
+            .mmap
+            .len()
+            .checked_sub(self.index.len() * INDEX_ENTRY_SIZE)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid matte index"))?;
 
-        if end > self.mmap.len() {
+        if start < HEADER_SIZE || end > index_start {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "Entry bounds exceed mmap length",
@@ -310,8 +456,20 @@ impl ClymatteReader {
 
         let slice = &self.mmap[start..end];
         if self.header.codec == CODEC_LZ4 {
-            lz4_flex::decompress_size_prepended(slice)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))
+            let decoded = lz4_flex::decompress_size_prepended(slice)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let expected_len = usize::from(self.header.width)
+                .checked_mul(usize::from(self.header.height))
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Matte dimensions overflow")
+                })?;
+            if decoded.len() != expected_len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Decoded matte frame has an unexpected size",
+                ));
+            }
+            Ok(decoded)
         } else {
             Ok(slice.to_vec())
         }
@@ -322,6 +480,9 @@ pub struct MattePrefetcher {
     reader: Arc<ClymatteReader>,
     cache: RwLock<std::collections::HashMap<u64, Arc<Vec<u8>>>>,
     active: AtomicBool,
+    cache_hits: AtomicU64,
+    cache_misses: AtomicU64,
+    prefetch_frames: AtomicU64,
 }
 
 impl MattePrefetcher {
@@ -330,6 +491,9 @@ impl MattePrefetcher {
             reader,
             cache: RwLock::new(std::collections::HashMap::with_capacity(32)),
             active: AtomicBool::new(true),
+            cache_hits: AtomicU64::new(0),
+            cache_misses: AtomicU64::new(0),
+            prefetch_frames: AtomicU64::new(0),
         }
     }
 
@@ -357,9 +521,25 @@ impl MattePrefetcher {
         {
             let cache = self.cache.read();
             if let Some(frame) = cache.get(&entry.timestamp_us) {
+                self.cache_hits.fetch_add(1, Ordering::Relaxed);
+                crate::dlog!(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "clymatte:cache-hit",
+                    timestamp_us = entry.timestamp_us,
+                    cache_entries = cache.len() as u64,
+                );
                 return Some(Arc::clone(frame));
             }
         }
+
+        self.cache_misses.fetch_add(1, Ordering::Relaxed);
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "clymatte:cache-miss",
+            timestamp_us = entry.timestamp_us,
+        );
 
         // 2. Decode target frame directly outside of session lock
         if let Ok(decoded) = self.reader.decode_entry(entry) {
@@ -399,8 +579,18 @@ impl MattePrefetcher {
             if let Ok(data) = reader.decode_entry(&entry) {
                 let mut cache = self.cache.write();
                 cache.insert(entry.timestamp_us, Arc::new(data));
+                self.prefetch_frames.fetch_add(1, Ordering::Relaxed);
             }
         }
+    }
+
+    pub fn metrics(&self) -> (u64, u64, u64, usize) {
+        (
+            self.cache_hits.load(Ordering::Relaxed),
+            self.cache_misses.load(Ordering::Relaxed),
+            self.prefetch_frames.load(Ordering::Relaxed),
+            self.cache.read().len(),
+        )
     }
 }
 

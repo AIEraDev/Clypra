@@ -1,9 +1,9 @@
-use std::borrow::Cow;
 use super::adapter_selector::{GpuContext, SelectedGpuInfo};
 use super::yuv_ring_buffer::{
     create_yuv_hdr_bind_group_layout, create_yuv_hdr_render_pipeline, create_yuv_hdr_sampler,
     render_yuv_frame, ColorTransformUniforms, YuvPixelFormat, YuvTextureRingBuffer,
 };
+use std::borrow::Cow;
 
 pub struct NativeWgpuRenderer {
     pub instance: wgpu::Instance,
@@ -12,7 +12,6 @@ pub struct NativeWgpuRenderer {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
 }
-
 
 impl NativeWgpuRenderer {
     pub async fn new() -> Result<Self, String> {
@@ -954,4 +953,3 @@ impl NativeWgpuRenderer {
         Ok(rgba_bytes)
     }
 }
-

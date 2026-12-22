@@ -1,8 +1,10 @@
-use std::time::Instant;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
 
 use crate::cold_start::milestones::record_first_sound;
-use crate::cold_start::models::{bucket_file_size_log2_mb, MAX_DISTINCT_STAGES, RING_BUFFER_CAPACITY};
+use crate::cold_start::models::{
+    bucket_file_size_log2_mb, MAX_DISTINCT_STAGES, RING_BUFFER_CAPACITY,
+};
 use crate::cold_start::os::classify_media_location;
 use crate::cold_start::recorder::{force_process_start, get_report, record_span, SpanGuard};
 

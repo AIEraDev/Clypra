@@ -96,8 +96,10 @@ impl DriftAccumulator {
     pub fn record(&self, drift_micros: i64) {
         self.count.fetch_add(1, Ordering::Relaxed);
         self.sum_micros.fetch_add(drift_micros, Ordering::Relaxed);
-        self.min_signed_micros.fetch_min(drift_micros, Ordering::Relaxed);
-        self.max_signed_micros.fetch_max(drift_micros, Ordering::Relaxed);
+        self.min_signed_micros
+            .fetch_min(drift_micros, Ordering::Relaxed);
+        self.max_signed_micros
+            .fetch_max(drift_micros, Ordering::Relaxed);
         self.max_abs_micros
             .fetch_max(drift_micros.saturating_abs(), Ordering::Relaxed);
         let mut samples = self.samples_p95.lock();

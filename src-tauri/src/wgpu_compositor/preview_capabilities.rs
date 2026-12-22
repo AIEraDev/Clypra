@@ -122,8 +122,7 @@ impl PreviewCapabilities {
     /// planes as ordinary R8/RG8 (or R16/RG16) Metal textures, so they do not
     /// require the optional wgpu NV12 feature.
     pub fn zero_copy_available(&self) -> bool {
-        self.hw_decode
-            && ((self.dxgi_import && self.wgpu_nv12) || self.metal_import)
+        self.hw_decode && ((self.dxgi_import && self.wgpu_nv12) || self.metal_import)
     }
 }
 

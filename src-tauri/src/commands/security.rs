@@ -154,7 +154,15 @@ pub fn validate_user_destination_path(raw_path: &str) -> Result<PathBuf, String>
 
     // POSIX root violations
     let forbidden_posix = [
-        "/bin", "/sbin", "/etc", "/usr", "/system", "/private/etc", "/dev", "/proc", "/sys",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/usr",
+        "/system",
+        "/private/etc",
+        "/dev",
+        "/proc",
+        "/sys",
     ];
     for prefix in forbidden_posix {
         if norm_lower == prefix || norm_lower.starts_with(&format!("{}/", prefix)) {

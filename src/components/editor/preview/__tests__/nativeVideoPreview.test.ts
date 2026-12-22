@@ -341,6 +341,36 @@ describe("buildNativeVideoProjectRequest", () => {
     expect(getNativePreviewBlockers(scene)).toEqual([]);
   });
 
+  it("preserves transparent clear pixels for an active cutout with no explicit canvas background", () => {
+    const scene = makeScene([
+      makeVideoLayer({
+        effects: [{
+          id: "cutout",
+          effectId: "body_cutout",
+          renderer: "body_cutout",
+          type: "effect",
+          intensity: 1,
+          startTime: 0,
+          duration: 10,
+          parameters: { feather: 0.15 },
+        } as any],
+      }),
+    ]);
+
+    expect(buildNativeVideoProjectRequest(scene, [{
+      assetId: "clip-1_body_cutout:mask",
+      width: 1920,
+      height: 1080,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      opacity: 0,
+      zIndex: -2147483648,
+      blendMode: "normal",
+      isMask: true,
+    }])).toMatchObject({ clearColor: [0, 0, 0, 0] });
+  });
+
   it("uses a registered native raster background for non-solid canvas backgrounds", () => {
     const request = buildNativeVideoProjectRequest(makeScene([], [], {
       type: "gradient",

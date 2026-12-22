@@ -70,8 +70,7 @@ pub fn record_window_shown() {
 pub fn record_tauri_ready() {
     if TAURI_READY_AT_US.load(Ordering::Relaxed) == 0 {
         let elapsed = PROCESS_START.elapsed().as_micros().min(u64::MAX as u128) as u64;
-        let _ =
-            TAURI_READY_AT_US.compare_exchange(0, elapsed, Ordering::AcqRel, Ordering::Relaxed);
+        let _ = TAURI_READY_AT_US.compare_exchange(0, elapsed, Ordering::AcqRel, Ordering::Relaxed);
     }
 }
 
@@ -115,12 +114,18 @@ pub fn record_first_frame_painted(ms: Option<u64>) {
     let elapsed_us = PROCESS_START.elapsed().as_micros().min(u64::MAX as u128) as u64;
     let ms_val = ms.unwrap_or(elapsed_us / 1000);
     if FIRST_FRAME_PAINTED_MS.load(Ordering::Relaxed) == 0 {
-        let _ = FIRST_FRAME_PAINTED_MS.compare_exchange(0, ms_val, Ordering::AcqRel, Ordering::Relaxed);
+        let _ =
+            FIRST_FRAME_PAINTED_MS.compare_exchange(0, ms_val, Ordering::AcqRel, Ordering::Relaxed);
     }
     let open_us = PROJECT_OPEN_REQUESTED_AT_US.load(Ordering::Relaxed);
     if open_us > 0 && FIRST_FRAME_PAINTED_FROM_OPEN_MS.load(Ordering::Relaxed) == 0 {
         let diff_ms = elapsed_us.saturating_sub(open_us) / 1000;
-        let _ = FIRST_FRAME_PAINTED_FROM_OPEN_MS.compare_exchange(0, diff_ms, Ordering::AcqRel, Ordering::Relaxed);
+        let _ = FIRST_FRAME_PAINTED_FROM_OPEN_MS.compare_exchange(
+            0,
+            diff_ms,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -165,7 +170,9 @@ pub fn get_first_frame_painted_at_us() -> u64 {
     if native_us > 0 {
         return native_us;
     }
-    FIRST_FRAME_PAINTED_MS.load(Ordering::Relaxed).saturating_mul(1000)
+    FIRST_FRAME_PAINTED_MS
+        .load(Ordering::Relaxed)
+        .saturating_mul(1000)
 }
 
 pub fn record_frontend_launch_milestones(
@@ -352,8 +359,7 @@ fn record_audio_decode_event(
 ) {
     let bytes_per_sample = std::mem::size_of::<f32>() as u64;
     let frames_allowed = if sample_rate > 0 && channels > 0 {
-        (pcm_cap_bytes as u64)
-            .saturating_div(bytes_per_sample.saturating_mul(u64::from(channels)))
+        (pcm_cap_bytes as u64).saturating_div(bytes_per_sample.saturating_mul(u64::from(channels)))
     } else {
         0
     };
@@ -413,13 +419,20 @@ pub(crate) fn collect_launch_milestones(pre_main_ms: Option<u64>) -> LaunchMiles
                 Some(fps)
             }
         },
-        document_visibility_state: DOCUMENT_VISIBILITY_STATE.lock().map(|g| g.clone()).unwrap_or(None),
+        document_visibility_state: DOCUMENT_VISIBILITY_STATE
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or(None),
         document_has_focus: Some(DOCUMENT_HAS_FOCUS.load(Ordering::Relaxed)),
         window_is_focused: Some(WINDOW_IS_FOCUSED.load(Ordering::Relaxed)),
         window_is_visible: Some(WINDOW_IS_VISIBLE.load(Ordering::Relaxed)),
         quiescence_wait_ms: {
             let q = QUIESCENCE_WAIT_MS.load(Ordering::Relaxed);
-            if q == 0 { None } else { Some(q) }
+            if q == 0 {
+                None
+            } else {
+                Some(q)
+            }
         },
         app_nap_disabled: Some(APP_NAP_DISABLED.load(Ordering::Relaxed)),
         valid: IS_VALID_RUN.load(Ordering::Relaxed),
@@ -432,6 +445,9 @@ pub(crate) fn collect_audio_metrics() -> AudioColdMetrics {
         pcm_bytes: AUDIO_PCM_BYTES.load(Ordering::Relaxed),
         cap_truncations: AUDIO_CAP_TRUNCATIONS.load(Ordering::Relaxed),
         cli_fallbacks: AUDIO_CLI_FALLBACKS.load(Ordering::Relaxed),
-        fallback_reasons: AUDIO_FALLBACK_REASONS.lock().map(|r| r.clone()).unwrap_or_default(),
+        fallback_reasons: AUDIO_FALLBACK_REASONS
+            .lock()
+            .map(|r| r.clone())
+            .unwrap_or_default(),
     }
 }

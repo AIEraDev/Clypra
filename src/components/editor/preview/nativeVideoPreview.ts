@@ -499,6 +499,23 @@ function getNativeBackgroundMediaOpacity(scene: EvaluatedScene): number {
     : 1;
 }
 
+function sceneHasActiveBodyCutout(scene: EvaluatedScene): boolean {
+  return scene.visualLayers.some(
+    (layer) =>
+      layer.layerType === "media" &&
+      (layer.effects ?? []).some((effect) => {
+        const renderer = (effect.renderer || effect.effectId)
+          .replace(/^fx-/, "")
+          .replace(/-/g, "_")
+          .toLowerCase();
+        return (
+          effect.intensity > 0.001 &&
+          (renderer === "body_cutout" || renderer === "subject_cutout")
+        );
+      }),
+  );
+}
+
 interface NativeMpgStackGrade {
   brightness: number;
   contrast: number;
@@ -1849,7 +1866,13 @@ function getNativeClearColor(
   rasterLayers: NativeRasterLayerSnapshot[] = [],
 ): [number, number, number, number] | null {
   const background = scene.metadata.canvasBackground;
-  if (!background) return [0, 0, 0, 1];
+  if (!background) {
+    // Preserve true alpha for implicit-background cutouts. Legacy scenes
+    // without a cutout retain their opaque black default.
+    return sceneHasActiveBodyCutout(scene)
+      ? [0, 0, 0, 0]
+      : [0, 0, 0, 1];
+  }
   if (background.isTransparent) return [0, 0, 0, 0];
   if (background.type === "blur") {
     // clearColor will be transparent; the synthetic blur layer provides the fill.

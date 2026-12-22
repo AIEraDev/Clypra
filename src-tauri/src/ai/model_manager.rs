@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
+use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -48,7 +49,7 @@ impl MediaPipeModel {
                 "https://huggingface.co/qualcomm/MediaPipe-Face-Detection/resolve/main/MediaPipeFaceDetectionFullRange.onnx"
             }
             Self::SelfieSegmenter => {
-                "https://huggingface.co/qualcomm/MediaPipe-Selfie-Segmentation/resolve/main/MediaPipeSelfieSegmentation.onnx"
+                "https://huggingface.co/qualcomm/MediaPipe-Selfie-Segmentation/resolve/7e903771219f8ef1affedd75b3bb4297b645b8bb/MediaPipe-Selfie-Segmentation.onnx"
             }
         }
     }
@@ -57,11 +58,13 @@ impl MediaPipeModel {
     /// Update these when bumping model versions.
     pub fn expected_sha256(&self) -> Option<&'static str> {
         match self {
-            // Leave None to skip checksum verification during development.
-            // Set to the actual digest before shipping to production.
+            // Pinned model artifact digest. A changed model must be an explicit
+            // code change so cached mattes cannot silently change semantics.
             Self::FaceDetectorShortRange => None,
             Self::FaceDetectorFullRange => None,
-            Self::SelfieSegmenter => None,
+            Self::SelfieSegmenter => {
+                Some("7f4519a63cdcdadeabc085682985e9dd9c55abd15f730d27d68c776414d3e668")
+            }
         }
     }
 }
@@ -125,6 +128,13 @@ pub async fn download_model(
         .map_err(|e| format!("Failed to create models dir: {e}"))?;
 
     let dest = model_path(&app_data_dir, model);
+    let temp_dest = dest.with_file_name(format!(
+        ".{}.tmp.{}",
+        dest.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("model.onnx"),
+        Uuid::new_v4()
+    ));
     let model_id = model.id().to_string();
 
     let response = reqwest::get(model.url())
@@ -137,9 +147,12 @@ pub async fn download_model(
 
     let total_bytes = response.content_length().unwrap_or(0);
     let mut stream = response.bytes_stream();
-    let mut file = tokio::fs::File::create(&dest)
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_dest)
         .await
-        .map_err(|e| format!("Failed to create file: {e}"))?;
+        .map_err(|e| format!("Failed to create temporary model file: {e}"))?;
 
     let mut downloaded: u64 = 0;
     let mut last_report = std::time::Instant::now();
@@ -175,6 +188,10 @@ pub async fn download_model(
     file.flush()
         .await
         .map_err(|e| format!("Flush error: {e}"))?;
+    file.sync_all()
+        .await
+        .map_err(|e| format!("Sync error: {e}"))?;
+    drop(file);
 
     // Emit final progress
     let _ = app.emit(
@@ -189,11 +206,20 @@ pub async fn download_model(
 
     // SHA-256 integrity check
     if let Some(expected) = model.expected_sha256() {
-        verify_sha256(&dest, expected).await.inspect_err(|_e| {
-            // Delete the corrupt file so the next download is a clean retry
-            let _ = std::fs::remove_file(&dest);
-        })?;
+        if let Err(error) = verify_sha256(&temp_dest, expected).await {
+            let _ = tokio::fs::remove_file(&temp_dest).await;
+            return Err(error);
+        }
     }
+
+    if dest.exists() {
+        tokio::fs::remove_file(&dest)
+            .await
+            .map_err(|e| format!("Failed to replace existing model: {e}"))?;
+    }
+    tokio::fs::rename(&temp_dest, &dest)
+        .await
+        .map_err(|e| format!("Failed to publish downloaded model: {e}"))?;
 
     Ok(dest)
 }

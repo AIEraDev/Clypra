@@ -1042,5 +1042,8 @@
   "properties.removeBg.strength": "强度",
   "properties.removeBg.reset": "重置",
   "properties.removeBg.presetGreen": "绿幕",
-  "properties.removeBg.presetBlue": "蓝幕"
+  "properties.removeBg.presetBlue": "蓝幕",
+  "properties.removeBg.bake": "生成并保存蒙版",
+  "properties.removeBg.bakeInProgress": "正在生成蒙版…",
+  "properties.removeBg.bakeReady": "蒙版已保存"
 }

@@ -51,8 +51,8 @@ pub fn is_non_speech_annotation(text: &str) -> bool {
     if t.is_empty() {
         return false;
     }
-    let is_bracketed = (t.starts_with('[') && t.ends_with(']'))
-        || (t.starts_with('(') && t.ends_with(')'));
+    let is_bracketed =
+        (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('(') && t.ends_with(')'));
     if !is_bracketed || t.len() < 3 {
         return false;
     }
@@ -184,10 +184,7 @@ impl From<CaptionError> for String {
 #[serde(tag = "type", content = "message")]
 pub enum CaptionWarning {
     #[serde(rename = "UnsupportedScript")]
-    UnsupportedScript {
-        script: String,
-        sample: String,
-    },
+    UnsupportedScript { script: String, sample: String },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -659,14 +656,9 @@ pub async fn generate_auto_captions(
         track_id: None,
     };
 
-    let decoded = decode_audio_clip(
-        std::path::Path::new(&video_path),
-        clip_config,
-        16_000,
-        1,
-    )
-    .await
-    .map_err(|e| CaptionError::UnsupportedAudio(format!("Failed to decode audio: {e}")))?;
+    let decoded = decode_audio_clip(std::path::Path::new(&video_path), clip_config, 16_000, 1)
+        .await
+        .map_err(|e| CaptionError::UnsupportedAudio(format!("Failed to decode audio: {e}")))?;
 
     if cancellation.is_cancelled() {
         return Err(CaptionError::Cancelled);
@@ -705,159 +697,163 @@ pub async fn generate_auto_captions(
     let cancellation_inference = cancellation.clone();
     let app_handle = app.clone();
 
-    let segments = tokio::task::spawn_blocking(move || -> Result<Vec<SubtitleSegment>, CaptionError> {
-        // whisper.cpp otherwise writes its verbose model/token diagnostics to
-        // stderr. The Rust error returned from `full` remains available to the
-        // caller, while this keeps normal caption generation from flooding the
-        // dev terminal and competing with the editor for I/O.
-        whisper_rs::install_logging_hooks();
+    let segments =
+        tokio::task::spawn_blocking(move || -> Result<Vec<SubtitleSegment>, CaptionError> {
+            // whisper.cpp otherwise writes its verbose model/token diagnostics to
+            // stderr. The Rust error returned from `full` remains available to the
+            // caller, while this keeps normal caption generation from flooding the
+            // dev terminal and competing with the editor for I/O.
+            whisper_rs::install_logging_hooks();
 
-        let mut context_params = WhisperContextParameters::default();
-        if let Some(preset) = dtw_model_preset_for_key(&model_key) {
-            log::debug!(
+            let mut context_params = WhisperContextParameters::default();
+            if let Some(preset) = dtw_model_preset_for_key(&model_key) {
+                log::debug!(
                 "🦀 [generate_auto_captions] Configured DTW ModelPreset: {:?} (flash_attn=false)",
                 preset
             );
-            context_params.dtw_parameters.mode = DtwMode::ModelPreset {
-                model_preset: preset,
-            };
-            context_params.flash_attn = false;
-        } else {
-            log::warn!(
-                "🦀 [generate_auto_captions] No DTW model preset for '{}'; running without DTW",
-                model_key
-            );
-        }
+                context_params.dtw_parameters.mode = DtwMode::ModelPreset {
+                    model_preset: preset,
+                };
+                context_params.flash_attn = false;
+            } else {
+                log::warn!(
+                    "🦀 [generate_auto_captions] No DTW model preset for '{}'; running without DTW",
+                    model_key
+                );
+            }
 
-        let ctx = WhisperContext::new_with_params(&model_path_str, context_params)
-            .map_err(|e| CaptionError::InferenceFailed(format!("Failed to load Whisper model: {e}")))?;
+            let ctx =
+                WhisperContext::new_with_params(&model_path_str, context_params).map_err(|e| {
+                    CaptionError::InferenceFailed(format!("Failed to load Whisper model: {e}"))
+                })?;
 
-        let mut state = ctx
-            .create_state()
-            .map_err(|e| CaptionError::InferenceFailed(format!("Failed to create Whisper state: {e}")))?;
+            let mut state = ctx.create_state().map_err(|e| {
+                CaptionError::InferenceFailed(format!("Failed to create Whisper state: {e}"))
+            })?;
 
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_token_timestamps(true);
-        params.set_print_progress(false);
-        params.set_print_realtime(false);
-        params.set_print_timestamps(false);
+            let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+            params.set_token_timestamps(true);
+            params.set_print_progress(false);
+            params.set_print_realtime(false);
+            params.set_print_timestamps(false);
 
-        if let Some(ref lang) = lang_clone {
-            if lang != "auto" && !lang.is_empty() {
-                params.set_language(Some(lang.as_str()));
+            if let Some(ref lang) = lang_clone {
+                if lang != "auto" && !lang.is_empty() {
+                    params.set_language(Some(lang.as_str()));
+                } else {
+                    params.set_language(None);
+                }
             } else {
                 params.set_language(None);
             }
-        } else {
-            params.set_language(None);
-        }
 
-        // Set the native abort and progress callbacks. Do not use
-        // `set_abort_callback_safe` here: whisper-rs 0.16 passes that boxed
-        // callback through a mismatched trampoline type on this path.
-        let abort_flag_ptr = Arc::into_raw(cancellation_inference.abort_flag.clone());
-        let _abort_callback_guard = WhisperAbortCallbackGuard(abort_flag_ptr);
-        // SAFETY: the guard keeps the Arc-backed flag alive until whisper.cpp
-        // returns from `state.full`; the callback only performs an atomic load.
-        unsafe {
-            params.set_abort_callback(Some(whisper_abort_callback));
-            params.set_abort_callback_user_data(abort_flag_ptr as *mut c_void);
-        }
+            // Set the native abort and progress callbacks. Do not use
+            // `set_abort_callback_safe` here: whisper-rs 0.16 passes that boxed
+            // callback through a mismatched trampoline type on this path.
+            let abort_flag_ptr = Arc::into_raw(cancellation_inference.abort_flag.clone());
+            let _abort_callback_guard = WhisperAbortCallbackGuard(abort_flag_ptr);
+            // SAFETY: the guard keeps the Arc-backed flag alive until whisper.cpp
+            // returns from `state.full`; the callback only performs an atomic load.
+            unsafe {
+                params.set_abort_callback(Some(whisper_abort_callback));
+                params.set_abort_callback_user_data(abort_flag_ptr as *mut c_void);
+            }
 
-        let app_handle_progress = app_handle.clone();
-        let job_id_progress = job_id_clone.clone();
-        params.set_progress_callback_safe(move |progress: i32| {
-            let _ = app_handle_progress.emit(
-                "caption_transcription_progress",
-                CaptionProgressPayload {
-                    job_id: job_id_progress.clone(),
-                    progress,
-                },
-            );
-        });
+            let app_handle_progress = app_handle.clone();
+            let job_id_progress = job_id_clone.clone();
+            params.set_progress_callback_safe(move |progress: i32| {
+                let _ = app_handle_progress.emit(
+                    "caption_transcription_progress",
+                    CaptionProgressPayload {
+                        job_id: job_id_progress.clone(),
+                        progress,
+                    },
+                );
+            });
 
-        // 5. Run full inference pipeline
-        if let Err(e) = state.full(params, &audio_vec) {
+            // 5. Run full inference pipeline
+            if let Err(e) = state.full(params, &audio_vec) {
+                if cancellation_inference.is_cancelled() {
+                    return Err(CaptionError::Cancelled);
+                }
+                return Err(CaptionError::InferenceFailed(format!(
+                    "Whisper inference failed: {e}"
+                )));
+            }
+
             if cancellation_inference.is_cancelled() {
                 return Err(CaptionError::Cancelled);
             }
-            return Err(CaptionError::InferenceFailed(format!("Whisper inference failed: {e}")));
-        }
 
-        if cancellation_inference.is_cancelled() {
-            return Err(CaptionError::Cancelled);
-        }
+            let n_segments = state.full_n_segments();
+            let mut segments = Vec::with_capacity(n_segments as usize);
+            let mut total_words = 0usize;
+            let mut dtw_fallback_count = 0usize;
 
-        let n_segments = state.full_n_segments();
-        let mut segments = Vec::with_capacity(n_segments as usize);
-        let mut total_words = 0usize;
-        let mut dtw_fallback_count = 0usize;
-
-        // 6. Extract segments and perform byte-level whole-word merging
-        for i in 0..n_segments {
-            let seg = match state.get_segment(i) {
-                Some(s) => s,
-                None => continue,
-            };
-
-            let raw_text = seg.to_str_lossy().unwrap_or_default().trim().to_string();
-            let text = clean_transcript_text(&raw_text);
-
-            if text.is_empty() || is_non_speech_annotation(&text) {
-                continue;
-            }
-
-            let start_cs = seg.start_timestamp();
-            let end_cs = seg.end_timestamp();
-            let start_ms = start_cs as u64 * 10;
-            let end_ms = end_cs as u64 * 10;
-            let start_ticks = whisper_centiseconds_to_ticks(start_cs);
-            let end_ticks = whisper_centiseconds_to_ticks(end_cs);
-
-            let n_tokens = seg.n_tokens();
-            let mut raw_tokens = Vec::with_capacity(n_tokens as usize);
-
-            for t in 0..n_tokens {
-                let token = match seg.get_token(t) {
-                    Some(tok) => tok,
+            // 6. Extract segments and perform byte-level whole-word merging
+            for i in 0..n_segments {
+                let seg = match state.get_segment(i) {
+                    Some(s) => s,
                     None => continue,
                 };
 
-                let token_data = token.token_data();
-                let bytes = token
-                    .to_bytes()
-                    .map(|b| b.to_vec())
-                    .unwrap_or_else(|_| token.to_str_lossy().unwrap_or_default().as_bytes().to_vec());
+                let raw_text = seg.to_str_lossy().unwrap_or_default().trim().to_string();
+                let text = clean_transcript_text(&raw_text);
 
-                raw_tokens.push(RawTokenInfo {
-                    bytes,
-                    t0: token_data.t0,
-                    t1: token_data.t1,
-                    t_dtw: token_data.t_dtw,
+                if text.is_empty() || is_non_speech_annotation(&text) {
+                    continue;
+                }
+
+                let start_cs = seg.start_timestamp();
+                let end_cs = seg.end_timestamp();
+                let start_ms = start_cs as u64 * 10;
+                let end_ms = end_cs as u64 * 10;
+                let start_ticks = whisper_centiseconds_to_ticks(start_cs);
+                let end_ticks = whisper_centiseconds_to_ticks(end_cs);
+
+                let n_tokens = seg.n_tokens();
+                let mut raw_tokens = Vec::with_capacity(n_tokens as usize);
+
+                for t in 0..n_tokens {
+                    let token = match seg.get_token(t) {
+                        Some(tok) => tok,
+                        None => continue,
+                    };
+
+                    let token_data = token.token_data();
+                    let bytes = token.to_bytes().map(|b| b.to_vec()).unwrap_or_else(|_| {
+                        token.to_str_lossy().unwrap_or_default().as_bytes().to_vec()
+                    });
+
+                    raw_tokens.push(RawTokenInfo {
+                        bytes,
+                        t0: token_data.t0,
+                        t1: token_data.t1,
+                        t_dtw: token_data.t_dtw,
+                    });
+                }
+
+                let (words, fallbacks, warnings) = merge_tokens_to_words(&raw_tokens, end_cs);
+                if words.is_empty() {
+                    continue;
+                }
+
+                total_words += words.len();
+                dtw_fallback_count += fallbacks;
+
+                segments.push(SubtitleSegment {
+                    id: i as usize,
+                    text,
+                    start_ms,
+                    end_ms,
+                    start_ticks,
+                    end_ticks,
+                    words,
+                    warnings,
                 });
             }
 
-            let (words, fallbacks, warnings) = merge_tokens_to_words(&raw_tokens, end_cs);
-            if words.is_empty() {
-                continue;
-            }
-
-            total_words += words.len();
-            dtw_fallback_count += fallbacks;
-
-            segments.push(SubtitleSegment {
-                id: i as usize,
-                text,
-                start_ms,
-                end_ms,
-                start_ticks,
-                end_ticks,
-                words,
-                warnings,
-            });
-        }
-
-        log::debug!(
+            log::debug!(
             "🦀 [generate_auto_captions] Generated {} segments, {} words (DTW fallbacks: {}/{})",
             segments.len(),
             total_words,
@@ -865,10 +861,12 @@ pub async fn generate_auto_captions(
             total_words
         );
 
-        Ok(segments)
-    })
-    .await
-    .map_err(|e| CaptionError::InferenceFailed(format!("Whisper inference task panicked: {e}")))??;
+            Ok(segments)
+        })
+        .await
+        .map_err(|e| {
+            CaptionError::InferenceFailed(format!("Whisper inference task panicked: {e}"))
+        })??;
 
     Ok(segments)
 }
@@ -993,14 +991,22 @@ mod tests {
 
         let (substitutions, deletions, insertions) = operations[reference.len()][hypothesis.len()];
         let wer = if reference.is_empty() {
-            if hypothesis.is_empty() { 0.0 } else { 1.0 }
+            if hypothesis.is_empty() {
+                0.0
+            } else {
+                1.0
+            }
         } else {
             (substitutions + deletions + insertions) as f64 / reference.len() as f64
         };
         (substitutions, deletions, insertions, wer)
     }
 
-    fn passes_quality_gate(row_count: usize, expected_row_count: usize, failures: &[String]) -> bool {
+    fn passes_quality_gate(
+        row_count: usize,
+        expected_row_count: usize,
+        failures: &[String],
+    ) -> bool {
         row_count >= expected_row_count && expected_row_count > 0 && failures.is_empty()
     }
 
@@ -1152,7 +1158,11 @@ mod tests {
 
         let (words, _, warnings) = merge_tokens_to_words(&tokens, 100);
         assert!(warnings.is_empty());
-        assert_eq!(words.len(), 2, "Korean words with spaces must not be split into 10 single syllables");
+        assert_eq!(
+            words.len(),
+            2,
+            "Korean words with spaces must not be split into 10 single syllables"
+        );
         assert_eq!(words[0].word, "안녕하세요");
         assert_eq!(words[1].word, "반갑습니다");
     }
@@ -1272,7 +1282,7 @@ mod tests {
             },
             RawTokenInfo {
                 bytes: b" pause".to_vec(),
-                t0: 80, // 800ms start (500ms pause gap)
+                t0: 80,  // 800ms start (500ms pause gap)
                 t1: 100, // 1000ms acoustic end
                 t_dtw: 80,
             },
@@ -1382,11 +1392,16 @@ mod tests {
             .join("fixtures/captions/dtw-ground-truth/labels.json");
 
         if !ground_truth_json_path.exists() {
-            panic!("Ground truth labels.json not found at {:?}", ground_truth_json_path);
+            panic!(
+                "Ground truth labels.json not found at {:?}",
+                ground_truth_json_path
+            );
         }
 
-        let ground_truth_str = std::fs::read_to_string(&ground_truth_json_path).expect("read labels.json");
-        let ground_truth: serde_json::Value = serde_json::from_str(&ground_truth_str).expect("parse labels.json");
+        let ground_truth_str =
+            std::fs::read_to_string(&ground_truth_json_path).expect("read labels.json");
+        let ground_truth: serde_json::Value =
+            serde_json::from_str(&ground_truth_str).expect("parse labels.json");
 
         let home = match std::env::var("HOME") {
             Ok(h) => h,
@@ -1427,14 +1442,23 @@ mod tests {
 
         for (model_name, dtw_preset) in models {
             let model_candidates = [
-                home_path.join(format!("Library/Application Support/com.deenminder.clypra/models/whisper/ggml-{}.bin", model_name)),
-                home_path.join(format!("Library/Application Support/com.clypra.editor/models/whisper/ggml-{}.bin", model_name)),
+                home_path.join(format!(
+                    "Library/Application Support/com.deenminder.clypra/models/whisper/ggml-{}.bin",
+                    model_name
+                )),
+                home_path.join(format!(
+                    "Library/Application Support/com.clypra.editor/models/whisper/ggml-{}.bin",
+                    model_name
+                )),
             ];
             let model_path = model_candidates.iter().find(|p| p.exists());
             let model_path = match model_path {
                 Some(p) => p,
                 None => {
-                    println!("[SKIP] Model '{}' not found in app support paths.", model_name);
+                    println!(
+                        "[SKIP] Model '{}' not found in app support paths.",
+                        model_name
+                    );
                     continue;
                 }
             };
@@ -1486,15 +1510,17 @@ mod tests {
                 let plain_ctx = WhisperContext::new_with_params(
                     model_path.to_str().unwrap(),
                     WhisperContextParameters::default(),
-                ).expect("plain context");
+                )
+                .expect("plain context");
 
                 let mut dtw_ctx_params = WhisperContextParameters::default();
-                dtw_ctx_params.dtw_parameters.mode = DtwMode::ModelPreset { model_preset: dtw_preset.clone() };
+                dtw_ctx_params.dtw_parameters.mode = DtwMode::ModelPreset {
+                    model_preset: dtw_preset.clone(),
+                };
                 dtw_ctx_params.flash_attn = false;
-                let dtw_ctx = WhisperContext::new_with_params(
-                    model_path.to_str().unwrap(),
-                    dtw_ctx_params,
-                ).expect("dtw context");
+                let dtw_ctx =
+                    WhisperContext::new_with_params(model_path.to_str().unwrap(), dtw_ctx_params)
+                        .expect("dtw context");
 
                 // ── 2. Warm-up (discarded) ──
                 {
@@ -1547,8 +1573,15 @@ mod tests {
                             for t in 0..seg.n_tokens() {
                                 let tok = seg.get_token(t).unwrap();
                                 let td = tok.token_data();
-                                let b = tok.to_bytes().map(|b| b.to_vec()).unwrap_or_else(|_| tok.to_str_lossy().unwrap().as_bytes().to_vec());
-                                toks.push(RawTokenInfo { bytes: b, t0: td.t0, t1: td.t1, t_dtw: td.t_dtw });
+                                let b = tok.to_bytes().map(|b| b.to_vec()).unwrap_or_else(|_| {
+                                    tok.to_str_lossy().unwrap().as_bytes().to_vec()
+                                });
+                                toks.push(RawTokenInfo {
+                                    bytes: b,
+                                    t0: td.t0,
+                                    t1: td.t1,
+                                    t_dtw: td.t_dtw,
+                                });
                             }
                             let (w, _, _) = merge_tokens_to_words(&toks, seg.end_timestamp());
                             last_plain_words.extend(w);
@@ -1573,8 +1606,15 @@ mod tests {
                             for t in 0..seg.n_tokens() {
                                 let tok = seg.get_token(t).unwrap();
                                 let td = tok.token_data();
-                                let b = tok.to_bytes().map(|b| b.to_vec()).unwrap_or_else(|_| tok.to_str_lossy().unwrap().as_bytes().to_vec());
-                                toks.push(RawTokenInfo { bytes: b, t0: td.t0, t1: td.t1, t_dtw: td.t_dtw });
+                                let b = tok.to_bytes().map(|b| b.to_vec()).unwrap_or_else(|_| {
+                                    tok.to_str_lossy().unwrap().as_bytes().to_vec()
+                                });
+                                toks.push(RawTokenInfo {
+                                    bytes: b,
+                                    t0: td.t0,
+                                    t1: td.t1,
+                                    t_dtw: td.t_dtw,
+                                });
                             }
                             let (w, fb, _) = merge_tokens_to_words(&toks, seg.end_timestamp());
                             last_dtw_words.extend(w);
@@ -1598,20 +1638,30 @@ mod tests {
                     let gt_onset = item["onset_ms"].as_u64().unwrap() as f64;
 
                     // Match closest word in predicted lists
-                    if let Some(pw) = last_plain_words.iter().find(|w| w.word.to_lowercase().contains(&word_text) || word_text.contains(&w.word.to_lowercase())) {
+                    if let Some(pw) = last_plain_words.iter().find(|w| {
+                        w.word.to_lowercase().contains(&word_text)
+                            || word_text.contains(&w.word.to_lowercase())
+                    }) {
                         plain_errors.push((pw.start_ms as f64 - gt_onset).abs());
                     }
-                    if let Some(dw) = last_dtw_words.iter().find(|w| w.word.to_lowercase().contains(&word_text) || word_text.contains(&w.word.to_lowercase())) {
+                    if let Some(dw) = last_dtw_words.iter().find(|w| {
+                        w.word.to_lowercase().contains(&word_text)
+                            || word_text.contains(&w.word.to_lowercase())
+                    }) {
                         dtw_errors.push((dw.start_ms as f64 - gt_onset).abs());
                     }
                 }
 
                 let calc_stats = |mut errs: Vec<f64>| -> (f64, f64, f64) {
-                    if errs.is_empty() { return (0.0, 0.0, 0.0); }
+                    if errs.is_empty() {
+                        return (0.0, 0.0, 0.0);
+                    }
                     errs.sort_by(|a, b| a.partial_cmp(b).unwrap());
                     let mean = errs.iter().sum::<f64>() / errs.len() as f64;
                     let median = errs[errs.len() / 2];
-                    let p95_idx = ((errs.len() as f64 * 0.95).ceil() as usize).min(errs.len()).saturating_sub(1);
+                    let p95_idx = ((errs.len() as f64 * 0.95).ceil() as usize)
+                        .min(errs.len())
+                        .saturating_sub(1);
                     let p95 = errs[p95_idx];
                     (mean, median, p95)
                 };
@@ -1623,8 +1673,14 @@ mod tests {
                     .iter()
                     .filter_map(|item| item["word"].as_str().map(ToOwned::to_owned))
                     .collect();
-                let plain_words: Vec<String> = last_plain_words.iter().map(|word| word.word.clone()).collect();
-                let dtw_words: Vec<String> = last_dtw_words.iter().map(|word| word.word.clone()).collect();
+                let plain_words: Vec<String> = last_plain_words
+                    .iter()
+                    .map(|word| word.word.clone())
+                    .collect();
+                let dtw_words: Vec<String> = last_dtw_words
+                    .iter()
+                    .map(|word| word.word.clone())
+                    .collect();
                 let (plain_substitutions, plain_deletions, plain_insertions, plain_wer) =
                     word_error_rate(&reference_words, &plain_words);
                 let (dtw_substitutions, dtw_deletions, dtw_insertions, dtw_wer) =
@@ -1641,8 +1697,7 @@ mod tests {
                 if d_median > thresholds.max_dtw_median_onset_error_ms {
                     row_quality_gate_failures.push(format!(
                         "DTW median onset error {:.1} ms exceeds {:.1} ms",
-                        d_median,
-                        thresholds.max_dtw_median_onset_error_ms
+                        d_median, thresholds.max_dtw_median_onset_error_ms
                     ));
                 }
                 if dtw_errors.len() != labels_arr.len() {
@@ -1654,9 +1709,11 @@ mod tests {
                 }
                 let row_quality_gate_passed = row_quality_gate_failures.is_empty();
                 if !row_quality_gate_passed {
-                    quality_gate_failures.extend(row_quality_gate_failures.iter().map(|failure| {
-                        format!("{} / {}: {}", model_name, clip_key, failure)
-                    }));
+                    quality_gate_failures.extend(
+                        row_quality_gate_failures
+                            .iter()
+                            .map(|failure| format!("{} / {}: {}", model_name, clip_key, failure)),
+                    );
                 }
 
                 report_rows.push(CaptionBenchmarkRow {
@@ -1666,7 +1723,8 @@ mod tests {
                     duration_seconds: audio_duration_sec,
                     plain_median_ms,
                     dtw_median_ms,
-                    dtw_overhead_percent: ((dtw_median_ms - plain_median_ms) / plain_median_ms) * 100.0,
+                    dtw_overhead_percent: ((dtw_median_ms - plain_median_ms) / plain_median_ms)
+                        * 100.0,
                     dtw_fallbacks,
                     predicted_plain_words: plain_words.len(),
                     predicted_dtw_words: dtw_words.len(),
@@ -1701,20 +1759,50 @@ mod tests {
                 });
 
                 println!("------------------------------------------------------------------------------------------");
-                println!("Clip: {:<12} | Duration: {:.2}s | Speaker: {}", clip_key, audio_duration_sec, speaker);
+                println!(
+                    "Clip: {:<12} | Duration: {:.2}s | Speaker: {}",
+                    clip_key, audio_duration_sec, speaker
+                );
                 println!("  Timing (N=5 median wall-time):");
                 println!("    Plain: {:>7.2} ms", plain_median_ms);
-                println!("    DTW:   {:>7.2} ms ({:+.1}%)", dtw_median_ms, ((dtw_median_ms - plain_median_ms) / plain_median_ms) * 100.0);
-                println!("    DTW Fallbacks (t_dtw == -1): {} / {}", dtw_fallbacks, last_dtw_words.len());
+                println!(
+                    "    DTW:   {:>7.2} ms ({:+.1}%)",
+                    dtw_median_ms,
+                    ((dtw_median_ms - plain_median_ms) / plain_median_ms) * 100.0
+                );
+                println!(
+                    "    DTW Fallbacks (t_dtw == -1): {} / {}",
+                    dtw_fallbacks,
+                    last_dtw_words.len()
+                );
                 println!("  Onset Error vs Ground Truth (ms):");
                 println!("    Plain -> Mean: {:>6.2} ms | Median: {:>6.2} ms | P95: {:>6.2} ms (evaluated {}/{} words)",
                     p_mean, p_median, p_p95, plain_errors.len(), labels_arr.len());
                 println!("    DTW   -> Mean: {:>6.2} ms | Median: {:>6.2} ms | P95: {:>6.2} ms (evaluated {}/{} words)",
                     d_mean, d_median, d_p95, dtw_errors.len(), labels_arr.len());
                 println!("  Word Error Rate vs Ground Truth:");
-                println!("    Plain -> {:.1}% (S/D/I: {}/{}/{})", plain_wer * 100.0, plain_substitutions, plain_deletions, plain_insertions);
-                println!("    DTW   -> {:.1}% (S/D/I: {}/{}/{})", dtw_wer * 100.0, dtw_substitutions, dtw_deletions, dtw_insertions);
-                println!("  Quality Gate: {}", if row_quality_gate_passed { "PASS" } else { "FAIL" });
+                println!(
+                    "    Plain -> {:.1}% (S/D/I: {}/{}/{})",
+                    plain_wer * 100.0,
+                    plain_substitutions,
+                    plain_deletions,
+                    plain_insertions
+                );
+                println!(
+                    "    DTW   -> {:.1}% (S/D/I: {}/{}/{})",
+                    dtw_wer * 100.0,
+                    dtw_substitutions,
+                    dtw_deletions,
+                    dtw_insertions
+                );
+                println!(
+                    "  Quality Gate: {}",
+                    if row_quality_gate_passed {
+                        "PASS"
+                    } else {
+                        "FAIL"
+                    }
+                );
                 for failure in &report_rows.last().unwrap().quality_gate_failures {
                     println!("    - {}", failure);
                 }
@@ -1722,7 +1810,10 @@ mod tests {
                 if onset_delta > 0.0 {
                     println!("    RESULT: DTW is {:>6.2} ms MORE accurate on average ({:.1}% error reduction)", onset_delta, (onset_delta / p_mean) * 100.0);
                 } else {
-                    println!("    RESULT: Plain is {:>6.2} ms MORE accurate on average", -onset_delta);
+                    println!(
+                        "    RESULT: Plain is {:>6.2} ms MORE accurate on average",
+                        -onset_delta
+                    );
                 }
             }
         }
@@ -1735,7 +1826,11 @@ mod tests {
                 expected_row_count
             ));
         }
-        let quality_gate_passed = passes_quality_gate(report_rows.len(), expected_row_count, &quality_gate_failures);
+        let quality_gate_passed = passes_quality_gate(
+            report_rows.len(),
+            expected_row_count,
+            &quality_gate_failures,
+        );
         println!(
             "QUALITY GATE: {} (DTW WER <= {:.1}%, median onset error <= {:.1} ms)",
             if quality_gate_passed { "PASS" } else { "FAIL" },
@@ -1756,9 +1851,11 @@ mod tests {
                 quality_gate_failures,
                 rows: report_rows,
             };
-            let report_json = serde_json::to_vec_pretty(&report).expect("serialize benchmark report");
-            std::fs::write(&report_path, report_json)
-                .unwrap_or_else(|error| panic!("write benchmark report {:?}: {error}", report_path));
+            let report_json =
+                serde_json::to_vec_pretty(&report).expect("serialize benchmark report");
+            std::fs::write(&report_path, report_json).unwrap_or_else(|error| {
+                panic!("write benchmark report {:?}: {error}", report_path)
+            });
             println!("JSON report written to {}", report_path);
         }
 

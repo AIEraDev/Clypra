@@ -432,11 +432,8 @@ mod tests {
         let mut session = NativePreviewSession::new(gpu.clone());
         let w = 320u32;
         let h = 180u32;
-        let compositor = session.get_or_create_compositor(
-            w,
-            h,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-        );
+        let compositor =
+            session.get_or_create_compositor(w, h, wgpu::TextureFormat::Rgba8UnormSrgb);
 
         // On creation, staging_ring was preallocated with 2 buffers
         let (alloc_init, reuse_init) = compositor.staging_ring_stats();
@@ -451,7 +448,12 @@ mod tests {
                 w,
                 h,
                 &[],
-                Some(wgpu::Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }),
+                Some(wgpu::Color {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 1.0,
+                    a: 1.0,
+                }),
             )
             .await
             .expect("frame 1");
@@ -459,7 +461,10 @@ mod tests {
 
         let (alloc_f1, reuse_f1) = compositor.staging_ring_stats();
         assert_eq!(alloc_f1, 2, "Allocation count remains bounded at 2");
-        assert_eq!(reuse_f1, 1, "First frame reuses preallocated buffer in slot 0");
+        assert_eq!(
+            reuse_f1, 1,
+            "First frame reuses preallocated buffer in slot 0"
+        );
 
         // Render Frame 2
         let (rgba2, _, _, _) = compositor
@@ -469,7 +474,12 @@ mod tests {
                 w,
                 h,
                 &[],
-                Some(wgpu::Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
+                Some(wgpu::Color {
+                    r: 1.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                }),
             )
             .await
             .expect("frame 2");
@@ -477,7 +487,10 @@ mod tests {
 
         let (alloc_f2, reuse_f2) = compositor.staging_ring_stats();
         assert_eq!(alloc_f2, 2, "Allocation count remains bounded at 2");
-        assert_eq!(reuse_f2, 2, "Second frame reuses preallocated buffer in slot 1");
+        assert_eq!(
+            reuse_f2, 2,
+            "Second frame reuses preallocated buffer in slot 1"
+        );
 
         // Render Frame 3
         let (rgba3, _, _, _) = compositor
@@ -487,14 +500,22 @@ mod tests {
                 w,
                 h,
                 &[],
-                Some(wgpu::Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 }),
+                Some(wgpu::Color {
+                    r: 0.0,
+                    g: 1.0,
+                    b: 0.0,
+                    a: 1.0,
+                }),
             )
             .await
             .expect("frame 3");
         assert_eq!(rgba3.len(), (w * h * 4) as usize);
 
         let (alloc_f3, reuse_f3) = compositor.staging_ring_stats();
-        assert_eq!(alloc_f3, 2, "Zero new allocations during continuous rendering");
+        assert_eq!(
+            alloc_f3, 2,
+            "Zero new allocations during continuous rendering"
+        );
         assert_eq!(reuse_f3, 3, "Third frame reuses buffer in slot 0");
     }
 }

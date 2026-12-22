@@ -1,9 +1,7 @@
 use crate::engine::frame::{ColorMetadata, VideoFrame};
 use crate::engine::hardware::adapter::{GpuAdapter, GraphicsBackend};
 use crate::engine::surface::{GpuFence, SurfaceBackend, SurfaceHandle, SurfaceSync, VideoSurface};
-use crate::engine::types::{
-    ChromaSubsampling, CodecProfile, CodecType, ColorSpace, MediaTime,
-};
+use crate::engine::types::{ChromaSubsampling, CodecProfile, CodecType, ColorSpace, MediaTime};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 

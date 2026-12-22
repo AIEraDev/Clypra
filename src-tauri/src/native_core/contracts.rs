@@ -186,7 +186,6 @@ pub struct CropMarginsSnapshot {
     pub bottom: f32,
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoLayerSnapshot {
@@ -218,7 +217,6 @@ pub struct VideoLayerSnapshot {
     #[serde(default)]
     pub body_effect: Option<BodyEffectSnapshot>,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -641,7 +639,10 @@ impl EffectLayerSnapshot {
     }
 
     pub fn effective_rotation(&self) -> f32 {
-        self.transform.as_ref().map(|t| t.rotation).unwrap_or(self.rotation)
+        self.transform
+            .as_ref()
+            .map(|t| t.rotation)
+            .unwrap_or(self.rotation)
     }
 }
 

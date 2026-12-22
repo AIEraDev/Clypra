@@ -145,9 +145,8 @@ impl TierMetrics {
         let cooperative_yields = self.cooperative_yields.load(Ordering::Relaxed);
         let parallel_decode_batches = self.parallel_decode_batches.load(Ordering::Relaxed);
         let parallel_decoder_shards = self.parallel_decoder_shards.load(Ordering::Relaxed);
-        let latest_only_dropped_timestamps = self
-            .latest_only_dropped_timestamps
-            .load(Ordering::Relaxed);
+        let latest_only_dropped_timestamps =
+            self.latest_only_dropped_timestamps.load(Ordering::Relaxed);
 
         let total_ops = hits + decodes;
         let hit_rate = if total_ops == 0 {

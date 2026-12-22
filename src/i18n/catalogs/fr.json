@@ -1042,5 +1042,8 @@
   "properties.removeBg.strength": "Intensité",
   "properties.removeBg.reset": "Réinitialiser",
   "properties.removeBg.presetGreen": "Fond vert",
-  "properties.removeBg.presetBlue": "Fond bleu"
+  "properties.removeBg.presetBlue": "Fond bleu",
+  "properties.removeBg.bake": "Générer et enregistrer le masque",
+  "properties.removeBg.bakeInProgress": "Génération du masque…",
+  "properties.removeBg.bakeReady": "Masque enregistré"
 }

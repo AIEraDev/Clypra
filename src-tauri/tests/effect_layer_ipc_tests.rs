@@ -44,10 +44,22 @@ fn test_1_effect_layer_json_serialization_roundtrip() {
     let json = serde_json::to_string_pretty(&original).expect("Must serialize to JSON");
 
     // Verify camelCase naming convention
-    assert!(json.contains("\"assetPath\""), "JSON should contain camelCase assetPath");
-    assert!(json.contains("\"zIndex\""), "JSON should contain camelCase zIndex");
-    assert!(json.contains("\"blendMode\""), "JSON should contain camelCase blendMode");
-    assert!(json.contains("\"transform\""), "JSON should contain transform object");
+    assert!(
+        json.contains("\"assetPath\""),
+        "JSON should contain camelCase assetPath"
+    );
+    assert!(
+        json.contains("\"zIndex\""),
+        "JSON should contain camelCase zIndex"
+    );
+    assert!(
+        json.contains("\"blendMode\""),
+        "JSON should contain camelCase blendMode"
+    );
+    assert!(
+        json.contains("\"transform\""),
+        "JSON should contain transform object"
+    );
 
     // Deserialize back
     let deserialized: NativeProjectEffectLayer =
@@ -83,8 +95,8 @@ fn test_2_backward_compatibility_omitted_effect_layers() {
         "textLayers": []
     }"#;
 
-    let request: NativeVideoProjectFrameRequest =
-        serde_json::from_str(legacy_json).expect("Legacy payload without effectLayers must deserialize");
+    let request: NativeVideoProjectFrameRequest = serde_json::from_str(legacy_json)
+        .expect("Legacy payload without effectLayers must deserialize");
 
     assert!(
         request.effect_layers.is_empty(),
@@ -240,7 +252,7 @@ fn test_5_validation_rejects_invalid_effect_layers() {
             mode: None,
             is_scrubbing: None,
             allow_keyframe_approx: None,
-        compare_wipe_x: None,
+            compare_wipe_x: None,
             generation: None,
         }
     }

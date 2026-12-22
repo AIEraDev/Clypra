@@ -7,6 +7,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
+use crate::ai::model_manager::{download_model, model_exists, model_path, MediaPipeModel};
+use crate::ai::selfie_segmenter::SelfieSegmenter;
 use crate::clymatte::{ClymatteReader, ClymatteWriter, MattePrefetcher, CODEC_LZ4};
 use crate::filmstrip_engine::decoder::get_preview_decoder_for_stream;
 use crate::wgpu_compositor::NativePreviewSession;
@@ -26,6 +28,7 @@ pub async fn clymatte_write_frames(
     app: AppHandle,
     request: ClymatteWriteRequest,
 ) -> Result<ClymatteStatus, String> {
+    let started_at = Instant::now();
     let path = resolve_matte_path(&app, &request.clip_id, Some(&request.clip_hash))?;
     let model_sig = parse_hash_32(request.model_signature.as_deref());
     let clip_hash_bytes = parse_hash_32(Some(&request.clip_hash));
@@ -67,6 +70,15 @@ pub async fn clymatte_write_frames(
         fps_den: reader.header.fps_den,
         file_size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
     };
+
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "clymatte:write-complete",
+        frame_count = reader.header.frame_count as u64,
+        file_size_bytes = status.file_size_bytes,
+        duration_ms = started_at.elapsed().as_millis() as u64,
+    );
 
     let prefetcher = Arc::new(MattePrefetcher::new(reader));
     if let Some(session_state) = app.try_state::<Arc<Mutex<NativePreviewSession>>>() {
@@ -115,6 +127,62 @@ pub async fn clymatte_bake_clip(
         let model_sig = parse_hash_32(request.model_signature.as_deref());
         let clip_hash_bytes = parse_hash_32(request.clip_hash.as_deref());
 
+        let model = MediaPipeModel::SelfieSegmenter;
+        let app_data_dir = match app_handle.path().app_data_dir() {
+            Ok(path) => path,
+            Err(error) => {
+                log::error!("[ClymatteBake] Failed to resolve model directory: {error}");
+                ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                return;
+            }
+        };
+        let model_path = if model_exists(&app_data_dir, &model) {
+            model_path(&app_data_dir, &model)
+        } else {
+            match download_model(&app_handle, &model).await {
+                Ok(path) => path,
+                Err(error) => {
+                    log::error!("[ClymatteBake] Failed to download selfie segmenter: {error}");
+                    let _ = app_handle.emit(
+                        "clymatte-progress",
+                        ClymatteProgressPayload {
+                            clip_id: request.clip_id.clone(),
+                            progress: 0.0,
+                            elapsed_ms: started_at.elapsed().as_millis() as u64,
+                            stage: "error:model".to_string(),
+                        },
+                    );
+                    ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                    return;
+                }
+            }
+        };
+        let model_path_string = match model_path.to_str() {
+            Some(path) => path.to_string(),
+            None => {
+                log::error!("[ClymatteBake] Selfie segmenter path is not valid UTF-8");
+                ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                return;
+            }
+        };
+        let segmenter = match SelfieSegmenter::new(&model_path_string) {
+            Ok(segmenter) => segmenter,
+            Err(error) => {
+                log::error!("[ClymatteBake] Failed to load selfie segmenter: {error}");
+                let _ = app_handle.emit(
+                    "clymatte-progress",
+                    ClymatteProgressPayload {
+                        clip_id: request.clip_id.clone(),
+                        progress: 0.0,
+                        elapsed_ms: started_at.elapsed().as_millis() as u64,
+                        stage: "error:model".to_string(),
+                    },
+                );
+                ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                return;
+            }
+        };
+
         let mut writer = match ClymatteWriter::create(
             &path,
             width,
@@ -153,44 +221,43 @@ pub async fn clymatte_bake_clip(
             let current_time_secs = start_secs + (frame_idx as f64) * frame_step_secs;
             let timestamp_us = (current_time_secs * 1_000_000.0).round() as u64;
 
-            // Generate R8 mask (using decoder or fallback heuristic mask)
-            let mut r8_mask = vec![0u8; (width as usize) * (height as usize)];
-
-            if let Ok(decoder) = &decoder_lease {
-                let mut guard = decoder.lock().await;
-                if let Ok(decoded_rgba) =
-                    guard.decode_frame(current_time_secs, width as u32, height as u32)
-                {
-                    // Fast center-ellipse human prior heuristic when offline model is not loaded
-                    let cx = (width as f32) * 0.5;
-                    let cy = (height as f32) * 0.55;
-                    let rx = (width as f32) * 0.28;
-                    let ry = (height as f32) * 0.45;
-
-                    for y in 0..height {
-                        for x in 0..width {
-                            let idx = (y as usize) * (width as usize) + (x as usize);
-                            let dx = (x as f32 - cx) / rx;
-                            let dy = (y as f32 - cy) / ry;
-                            let d2 = dx * dx + dy * dy;
-                            if d2 < 1.0 {
-                                let alpha = ((1.0 - d2.sqrt()).clamp(0.0, 1.0) * 255.0) as u8;
-                                // Modulate by luminosity of decoded frame if available
-                                let rgba_idx = idx * 4;
-                                if rgba_idx + 3 < decoded_rgba.len() {
-                                    let lum = ((decoded_rgba[rgba_idx] as u32
-                                        + decoded_rgba[rgba_idx + 1] as u32
-                                        + decoded_rgba[rgba_idx + 2] as u32)
-                                        / 3) as u8;
-                                    r8_mask[idx] = alpha.max(lum.saturating_sub(60));
-                                } else {
-                                    r8_mask[idx] = alpha;
-                                }
-                            }
+            let decoded_rgba = match &decoder_lease {
+                Ok(decoder) => {
+                    let mut guard = decoder.lock().await;
+                    match guard.decode_frame(current_time_secs, width as u32, height as u32) {
+                        Ok(decoded) => decoded,
+                        Err(error) => {
+                            log::error!(
+                                "[ClymatteBake] Failed to decode frame {frame_idx}: {error}"
+                            );
+                            drop(writer);
+                            ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                            return;
                         }
                     }
                 }
-            }
+                Err(error) => {
+                    log::error!("[ClymatteBake] Decoder unavailable: {error}");
+                    drop(writer);
+                    ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                    return;
+                }
+            };
+
+            let r8_mask = match segmenter
+                .segment_rgba(decoded_rgba, width as u32, height as u32)
+                .await
+            {
+                Ok(mask) => mask,
+                Err(error) => {
+                    log::error!(
+                        "[ClymatteBake] Segmentation failed for frame {frame_idx}: {error}"
+                    );
+                    drop(writer);
+                    ACTIVE_BAKE_TASKS.remove(&request.clip_id);
+                    return;
+                }
+            };
 
             if let Err(e) = writer.append_frame(timestamp_us, &r8_mask) {
                 log::error!("[ClymatteBake] Failed to append frame: {e}");
@@ -246,6 +313,13 @@ pub async fn clymatte_bake_clip(
             total_frames,
             started_at.elapsed().as_secs_f32(),
             path
+        );
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "clymatte:bake-complete",
+            frame_count = total_frames as u64,
+            duration_ms = started_at.elapsed().as_millis() as u64,
         );
 
         ACTIVE_BAKE_TASKS.remove(&request.clip_id);

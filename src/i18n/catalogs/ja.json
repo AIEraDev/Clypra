@@ -1042,5 +1042,8 @@
   "properties.removeBg.strength": "強さ",
   "properties.removeBg.reset": "リセット",
   "properties.removeBg.presetGreen": "グリーンバック",
-  "properties.removeBg.presetBlue": "ブルーバック"
+  "properties.removeBg.presetBlue": "ブルーバック",
+  "properties.removeBg.bake": "マットを生成して保存",
+  "properties.removeBg.bakeInProgress": "マットを生成中…",
+  "properties.removeBg.bakeReady": "マットを保存しました"
 }

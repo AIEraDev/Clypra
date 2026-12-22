@@ -46,8 +46,13 @@ function buildGradient(config: CanvasBackgroundConfig): string {
 
 export function getCanvasBackgroundLayer(
   config?: CanvasBackgroundConfig,
+  options: { transparentForCutout?: boolean } = {},
 ): CanvasBackgroundLayer {
-  const bgConfig = config || DEFAULT_BACKGROUND;
+  const bgConfig = config || (
+    options.transparentForCutout
+      ? { ...DEFAULT_BACKGROUND, isTransparent: true }
+      : DEFAULT_BACKGROUND
+  );
 
   if (bgConfig.isTransparent) {
     return {

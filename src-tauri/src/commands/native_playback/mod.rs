@@ -1,8 +1,9 @@
 use crate::filmstrip_engine::decoder::get_preview_decoder_for_stream;
 use crate::native_audio::NativeAudioClock;
 use crate::native_core::{
-    DecodeCapabilityPolicy, FrameRequest, FrameTime, NativePlaybackFrameDemand, PlaybackPlan,
-    PlaybackState, QualityTier, NativeDemandOutcome, NativeScrubDirection, DEFAULT_TIME_SCALE,
+    DecodeCapabilityPolicy, FrameRequest, FrameTime, NativeDemandOutcome,
+    NativePlaybackFrameDemand, NativeScrubDirection, PlaybackPlan, PlaybackState, QualityTier,
+    DEFAULT_TIME_SCALE,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -432,8 +433,8 @@ pub async fn submit_native_playback_demand(
 ) -> Result<(), String> {
     let state = runtime(&app)?;
     let generation = demand.cancellation_epoch.or(demand.generation).unwrap_or(0);
-    let interactive_demand = demand.is_scrubbing
-        || matches!(demand.mode.as_deref(), Some("scrub") | Some("seek"));
+    let interactive_demand =
+        demand.is_scrubbing || matches!(demand.mode.as_deref(), Some("scrub") | Some("seek"));
     if interactive_demand {
         let runtime = state
             .lock()
@@ -636,8 +637,8 @@ pub fn native_play_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
 
 #[tauri::command]
 pub fn native_pause_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
-    let clock = audio_clock_time(&app, false, false)
-        .unwrap_or_else(|_| fallback_monotonic_frame_time());
+    let clock =
+        audio_clock_time(&app, false, false).unwrap_or_else(|_| fallback_monotonic_frame_time());
     let state = with_runtime(&app, |runtime| runtime.pause(clock));
     let _ = set_audio_playing(&app, false);
     if let Some(runtime) = app.try_state::<Arc<Mutex<NativePlaybackRuntime>>>() {

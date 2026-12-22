@@ -198,7 +198,10 @@ pub async fn delete_whisper_model(app: tauri::AppHandle, size: String) -> Result
         match tokio::fs::remove_file(&model_path).await {
             Ok(()) => {
                 removed_any = true;
-                log::debug!("🦀 [delete_whisper_model] Deleted model file: {:?}", model_path);
+                log::debug!(
+                    "🦀 [delete_whisper_model] Deleted model file: {:?}",
+                    model_path
+                );
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {

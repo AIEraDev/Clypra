@@ -196,7 +196,11 @@ impl HeadlessGpu {
     }
 
     /// Render layers and return RGBA8 bytes.
-    async fn render(&self, layers: &[CompositeLayer<'_>], clear_color: Option<wgpu::Color>) -> Vec<u8> {
+    async fn render(
+        &self,
+        layers: &[CompositeLayer<'_>],
+        clear_color: Option<wgpu::Color>,
+    ) -> Vec<u8> {
         self.compositor
             .render_to_rgba_bytes_with_size(
                 &self.device,
@@ -270,7 +274,11 @@ async fn test_roundtrip_mixed_scene_renders_magenta_sticker_at_expected_coords()
 
     assert_eq!(fixture.canvas_width, 1920);
     assert_eq!(fixture.canvas_height, 1080);
-    assert_eq!(fixture.raster_layers.len(), 1, "Must contain sticker raster layer");
+    assert_eq!(
+        fixture.raster_layers.len(),
+        1,
+        "Must contain sticker raster layer"
+    );
 
     let sticker_layer = &fixture.raster_layers[0];
     assert!(sticker_layer.asset_id.contains("fixture-sticker-magenta"));
@@ -310,15 +318,36 @@ async fn test_roundtrip_mixed_scene_renders_magenta_sticker_at_expected_coords()
     gpu.assert_pixel(&buf, 960, 540, [255, 0, 255, 255], 2, "Sticker Center");
 
     // 2. Corner of sticker inside box (930, 510) must be pure magenta
-    gpu.assert_pixel(&buf, 930, 510, [255, 0, 255, 255], 2, "Sticker Top-Left Inside");
+    gpu.assert_pixel(
+        &buf,
+        930,
+        510,
+        [255, 0, 255, 255],
+        2,
+        "Sticker Top-Left Inside",
+    );
 
     // 3. Corner of sticker bottom-right inside (928 + 62 = 990, 508 + 62 = 570)
-    gpu.assert_pixel(&buf, 990, 570, [255, 0, 255, 255], 2, "Sticker Bottom-Right Inside");
+    gpu.assert_pixel(
+        &buf,
+        990,
+        570,
+        [255, 0, 255, 255],
+        2,
+        "Sticker Bottom-Right Inside",
+    );
 
     // 4. Pixels outside the sticker box must be background black
     gpu.assert_pixel(&buf, 10, 10, [0, 0, 0, 255], 2, "Canvas Corner Background");
     gpu.assert_pixel(&buf, 900, 540, [0, 0, 0, 255], 2, "Left of Sticker Outside");
-    gpu.assert_pixel(&buf, 1020, 540, [0, 0, 0, 255], 2, "Right of Sticker Outside");
+    gpu.assert_pixel(
+        &buf,
+        1020,
+        540,
+        [0, 0, 0, 255],
+        2,
+        "Right of Sticker Outside",
+    );
     gpu.assert_pixel(&buf, 960, 480, [0, 0, 0, 255], 2, "Above Sticker Outside");
     gpu.assert_pixel(&buf, 960, 600, [0, 0, 0, 255], 2, "Below Sticker Outside");
 
@@ -342,8 +371,8 @@ async fn test_roundtrip_empty_scene_renders_black_canvas() {
         .join("../tests/fixtures/roundtrip/empty_scene_request.json");
     let content = std::fs::read_to_string(&fixture_path)
         .unwrap_or_else(|e| panic!("Failed to read fixture {:?}: {e}", fixture_path));
-    let fixture: FixtureProjectRequest = serde_json::from_str(&content)
-        .expect("Failed to parse empty_scene_request.json");
+    let fixture: FixtureProjectRequest =
+        serde_json::from_str(&content).expect("Failed to parse empty_scene_request.json");
 
     assert_eq!(fixture.canvas_width, 1920);
     assert_eq!(fixture.canvas_height, 1080);

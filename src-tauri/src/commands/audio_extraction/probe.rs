@@ -29,25 +29,29 @@ pub(super) async fn probe_json(path: &str) -> Result<serde_json::Value, String> 
 /// Parse the ffprobe JSON value into a list of `MediaStreamInfo` entries,
 /// annotating each stream with device origin, VFR detection, and risk factors.
 pub(super) fn parse_streams(value: &serde_json::Value) -> Vec<MediaStreamInfo> {
-    let check_tag_pair = |mfg: Option<&str>, mdl: Option<&str>| -> (Option<String>, Option<String>) {
-        let mfg_lower = mfg.unwrap_or("").to_lowercase();
-        let mdl_lower = mdl.unwrap_or("").to_lowercase();
-        if mfg_lower.contains("google") || mdl_lower.contains("pixel") {
-            (Some("google-pixel".to_string()), mdl.map(|s| s.to_string()))
-        } else if mfg_lower.contains("apple") || mdl_lower.contains("iphone") {
-            (Some("apple-iphone".to_string()), mdl.map(|s| s.to_string()))
-        } else if mfg_lower.contains("samsung") || mdl_lower.contains("galaxy") {
-            (Some("samsung-galaxy".to_string()), mdl.map(|s| s.to_string()))
-        } else if mfg_lower.contains("sony") {
-            (Some("sony-camera".to_string()), mdl.map(|s| s.to_string()))
-        } else if mfg_lower.contains("dji") {
-            (Some("dji-drone".to_string()), mdl.map(|s| s.to_string()))
-        } else if mfg_lower.contains("gopro") {
-            (Some("gopro".to_string()), mdl.map(|s| s.to_string()))
-        } else {
-            (None, None)
-        }
-    };
+    let check_tag_pair =
+        |mfg: Option<&str>, mdl: Option<&str>| -> (Option<String>, Option<String>) {
+            let mfg_lower = mfg.unwrap_or("").to_lowercase();
+            let mdl_lower = mdl.unwrap_or("").to_lowercase();
+            if mfg_lower.contains("google") || mdl_lower.contains("pixel") {
+                (Some("google-pixel".to_string()), mdl.map(|s| s.to_string()))
+            } else if mfg_lower.contains("apple") || mdl_lower.contains("iphone") {
+                (Some("apple-iphone".to_string()), mdl.map(|s| s.to_string()))
+            } else if mfg_lower.contains("samsung") || mdl_lower.contains("galaxy") {
+                (
+                    Some("samsung-galaxy".to_string()),
+                    mdl.map(|s| s.to_string()),
+                )
+            } else if mfg_lower.contains("sony") {
+                (Some("sony-camera".to_string()), mdl.map(|s| s.to_string()))
+            } else if mfg_lower.contains("dji") {
+                (Some("dji-drone".to_string()), mdl.map(|s| s.to_string()))
+            } else if mfg_lower.contains("gopro") {
+                (Some("gopro".to_string()), mdl.map(|s| s.to_string()))
+            } else {
+                (None, None)
+            }
+        };
 
     let mut format_device_origin: Option<String> = None;
     let mut format_device_model: Option<String> = None;
@@ -107,14 +111,38 @@ pub(super) fn parse_streams(value: &serde_json::Value) -> Vec<MediaStreamInfo> {
                         })
                         .unwrap_or((0, 1));
 
-                    let width = stream.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
-                    let height = stream.get("height").and_then(|v| v.as_u64()).map(|v| v as u32);
-                    let r_frame_rate = stream.get("r_frame_rate").and_then(|v| v.as_str()).map(str::to_string);
-                    let avg_frame_rate = stream.get("avg_frame_rate").and_then(|v| v.as_str()).map(str::to_string);
-                    let pix_fmt = stream.get("pix_fmt").and_then(|v| v.as_str()).map(str::to_string);
-                    let color_space = stream.get("color_space").and_then(|v| v.as_str()).map(str::to_string);
-                    let color_transfer = stream.get("color_transfer").and_then(|v| v.as_str()).map(str::to_string);
-                    let color_primaries = stream.get("color_primaries").and_then(|v| v.as_str()).map(str::to_string);
+                    let width = stream
+                        .get("width")
+                        .and_then(|v| v.as_u64())
+                        .map(|v| v as u32);
+                    let height = stream
+                        .get("height")
+                        .and_then(|v| v.as_u64())
+                        .map(|v| v as u32);
+                    let r_frame_rate = stream
+                        .get("r_frame_rate")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let avg_frame_rate = stream
+                        .get("avg_frame_rate")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let pix_fmt = stream
+                        .get("pix_fmt")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let color_space = stream
+                        .get("color_space")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let color_transfer = stream
+                        .get("color_transfer")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let color_primaries = stream
+                        .get("color_primaries")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
 
                     let mut device_origin = format_device_origin.clone();
                     let mut device_model = format_device_model.clone();
@@ -147,8 +175,14 @@ pub(super) fn parse_streams(value: &serde_json::Value) -> Vec<MediaStreamInfo> {
                         None
                     };
 
-                    let is_10bit = pix_fmt.as_ref().map(|p| p.contains("10") || p.contains("p010")).unwrap_or(false);
-                    let is_hdr = color_transfer.as_ref().map(|t| t.contains("arib") || t.contains("smpte2084") || t.contains("hlg")).unwrap_or(false);
+                    let is_10bit = pix_fmt
+                        .as_ref()
+                        .map(|p| p.contains("10") || p.contains("p010"))
+                        .unwrap_or(false);
+                    let is_hdr = color_transfer
+                        .as_ref()
+                        .map(|t| t.contains("arib") || t.contains("smpte2084") || t.contains("hlg"))
+                        .unwrap_or(false);
                     let is_pixel = device_origin.as_deref() == Some("google-pixel");
 
                     let mut risk_factors = Vec::new();
@@ -176,7 +210,9 @@ pub(super) fn parse_streams(value: &serde_json::Value) -> Vec<MediaStreamInfo> {
                         }
                     }
 
-                    let is_high_risk = if is_pixel || (is_vfr == Some(true) && (is_10bit || width.unwrap_or(0) >= 3840)) {
+                    let is_high_risk = if is_pixel
+                        || (is_vfr == Some(true) && (is_10bit || width.unwrap_or(0) >= 3840))
+                    {
                         Some(true)
                     } else if !risk_factors.is_empty() {
                         Some(false)

@@ -1042,5 +1042,8 @@
   "properties.removeBg.strength": "Strength",
   "properties.removeBg.reset": "Reset",
   "properties.removeBg.presetGreen": "Green Screen",
-  "properties.removeBg.presetBlue": "Blue Screen"
+  "properties.removeBg.presetBlue": "Blue Screen",
+  "properties.removeBg.bake": "Bake & Save Matte",
+  "properties.removeBg.bakeInProgress": "Baking Matte…",
+  "properties.removeBg.bakeReady": "Matte Saved"
 }

@@ -1042,5 +1042,8 @@
   "properties.removeBg.strength": "강도",
   "properties.removeBg.reset": "초기화",
   "properties.removeBg.presetGreen": "그린 스크린",
-  "properties.removeBg.presetBlue": "블루 스크린"
+  "properties.removeBg.presetBlue": "블루 스크린",
+  "properties.removeBg.bake": "매트 생성 및 저장",
+  "properties.removeBg.bakeInProgress": "매트 생성 중…",
+  "properties.removeBg.bakeReady": "매트 저장됨"
 }

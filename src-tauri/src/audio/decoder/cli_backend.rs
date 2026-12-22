@@ -52,11 +52,9 @@ pub fn decode_with_ffmpeg_cli(
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
 
-    let output = crate::process_util::run_command_with_timeout(
-        command,
-        std::time::Duration::from_secs(15),
-    )
-    .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
+    let output =
+        crate::process_util::run_command_with_timeout(command, std::time::Duration::from_secs(15))
+            .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
 
     if !output.status.success() {
         return Err("ffmpeg audio decoding process exited with error".to_string());

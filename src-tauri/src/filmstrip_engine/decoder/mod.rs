@@ -985,13 +985,7 @@ impl VideoDecoder {
         if let Some(p) = purpose {
             codec_guard.set_purpose(p);
         }
-        let (
-            decoder,
-            width,
-            height,
-            is_hardware_accelerated,
-            hardware_facts,
-        ) = if prefer_hardware {
+        let (decoder, width, height, is_hardware_accelerated, hardware_facts) = if prefer_hardware {
             match Self::open_with_hw(codec_ctx, purpose) {
                 Ok(res) => res,
                 Err(e) => {
@@ -1282,9 +1276,9 @@ impl VideoDecoder {
     unsafe fn d3d11va_adapter_ids(
         device_ref: *mut ffmpeg::ffi::AVBufferRef,
     ) -> (Option<u32>, Option<u32>) {
+        use windows::core::Interface;
         use windows::Win32::Graphics::Direct3D11::ID3D11Device;
         use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-        use windows::core::Interface;
 
         #[repr(C)]
         struct AVD3D11VADeviceContext {
@@ -1669,8 +1663,7 @@ impl VideoDecoder {
         // No compatible device is an expected capability outcome, not a
         // partially initialized decoder. Re-open using the normal software
         // format negotiation path.
-        Self::open_software_codec(ctx)
-            .map(|(d, w, h)| (d, w, h, false, hardware_facts))
+        Self::open_software_codec(ctx).map(|(d, w, h)| (d, w, h, false, hardware_facts))
     }
 
     /// Decode a single frame at full display resolution (no thumbnail scaling).
@@ -3059,11 +3052,21 @@ impl VideoDecoder {
                 if let Ok(cpu_inter) = self.to_cpu_frame(inter_frame) {
                     let inter_color = self.frame_metadata(&cpu_inter).color;
                     let (iw, ih) = options.target_dimensions.unwrap_or_else(|| {
-                        nv12_dimensions_for_quality(cpu_inter.width(), cpu_inter.height(), options.quality)
+                        nv12_dimensions_for_quality(
+                            cpu_inter.width(),
+                            cpu_inter.height(),
+                            options.quality,
+                        )
                     });
                     let inter_res = if iw == cpu_inter.width() && ih == cpu_inter.height() {
                         if let Some(nv12) = self.extract_nv12_planes(&cpu_inter) {
-                            Ok((nv12.0, nv12.1, nv12.2, nv12.3, normalize_converted_nv12_color(inter_color)))
+                            Ok((
+                                nv12.0,
+                                nv12.1,
+                                nv12.2,
+                                nv12.3,
+                                normalize_converted_nv12_color(inter_color),
+                            ))
                         } else {
                             scale_frame_to_nv12(&cpu_inter, iw, ih, inter_color)
                         }
@@ -3289,7 +3292,10 @@ impl VideoDecoder {
             self.state.is_dirty()
                 || self.state.current_pts < 0
                 || (is_backward && backward_distance > pts_tolerance)
-                || (!is_backward && !self.state.can_decode_forward(target_pts, non_playback_window))
+                || (!is_backward
+                    && !self
+                        .state
+                        .can_decode_forward(target_pts, non_playback_window))
         };
 
         let mut demux_time_us = 0u32;
@@ -3706,8 +3712,7 @@ impl VideoDecoder {
         // so motion stays continuous at whatever rate the decoder sustains;
         // (2) once the decoder is more than ~1s behind, jump to the GOP
         // keyframe near the target and resume from there.
-        let playback_catchup_window = (1.0f64 * self.time_base.1 as f64
-            / self.time_base.0 as f64)
+        let playback_catchup_window = (1.0f64 * self.time_base.1 as f64 / self.time_base.0 as f64)
             .round()
             .max(1.0) as i64;
         let playback_budgeted_decode = options.is_playback && options.allow_keyframe_approx;
@@ -3736,7 +3741,10 @@ impl VideoDecoder {
             self.state.is_dirty()
                 || self.state.current_pts < 0
                 || (is_backward && backward_distance > pts_tolerance)
-                || (!is_backward && !self.state.can_decode_forward(target_pts, non_playback_window))
+                || (!is_backward
+                    && !self
+                        .state
+                        .can_decode_forward(target_pts, non_playback_window))
         };
 
         let mut demux_time_us = 0u32;
@@ -3763,7 +3771,13 @@ impl VideoDecoder {
             demux_time_us = demux_time_us
                 .saturating_add(seek_t0.elapsed().as_micros().min(u32::MAX as u128) as u32);
             if keyframe_only {
-                let mut cached_hit: Option<(i64, crate::wgpu_compositor::metal_import::MetalSharedFrame, u32, u32, VideoColorMetadata)> = None;
+                let mut cached_hit: Option<(
+                    i64,
+                    crate::wgpu_compositor::metal_import::MetalSharedFrame,
+                    u32,
+                    u32,
+                    VideoColorMetadata,
+                )> = None;
                 for (stream, packet) in self.input_ctx.packets() {
                     if is_cancelled() {
                         return Err(self.cancellation_error());
@@ -3870,9 +3884,8 @@ impl VideoDecoder {
             }
             if found && best_frame.format() == ffmpeg::format::Pixel::VIDEOTOOLBOX {
                 if let Some(shared) = Self::try_extract_metal_shared_frame(&best_frame) {
-                    let kf_color = normalize_converted_nv12_color(
-                        self.frame_metadata(&best_frame).color,
-                    );
+                    let kf_color =
+                        normalize_converted_nv12_color(self.frame_metadata(&best_frame).color);
                     if self.keyframe_metal_cache.len() >= MAX_KEYFRAME_METAL_CACHE_ENTRIES {
                         self.keyframe_metal_cache.pop_front();
                     }
@@ -3970,7 +3983,8 @@ impl VideoDecoder {
             }
         }
         if !metal_gop_intermediates.is_empty() && best_frame.width() > 0 {
-            let shared_color = normalize_converted_nv12_color(self.frame_metadata(&best_frame).color);
+            let shared_color =
+                normalize_converted_nv12_color(self.frame_metadata(&best_frame).color);
             for (pts, shared, w, h) in metal_gop_intermediates {
                 if self.metal_gop_cache.len() >= MAX_METAL_GOP_CACHE_ENTRIES {
                     self.metal_gop_cache.pop_front();

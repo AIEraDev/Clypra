@@ -99,7 +99,10 @@ async fn test_in_app_sidecar_resolution_and_clean_path_wgpu_export() {
         .output()
         .expect("Failed to run resolved ffprobe");
 
-    assert!(probe_output.status.success(), "ffprobe failed on exported MP4");
+    assert!(
+        probe_output.status.success(),
+        "ffprobe failed on exported MP4"
+    );
     let probe_json: serde_json::Value =
         serde_json::from_slice(&probe_output.stdout).expect("Failed to parse ffprobe JSON");
     let video_stream = probe_json["streams"]

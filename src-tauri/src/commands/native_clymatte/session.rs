@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
@@ -6,7 +5,7 @@ use tokio::sync::Mutex;
 use crate::clymatte::{ClymatteReader, MattePrefetcher};
 use crate::wgpu_compositor::NativePreviewSession;
 
-use super::paths::resolve_matte_path;
+use super::paths::{resolve_matte_path, validate_custom_matte_path};
 use super::types::ClymatteStatus;
 
 /// Check whether a valid, non-corrupted `.clymatte` file exists on disk for the clip.
@@ -73,7 +72,7 @@ pub async fn clymatte_register_active_matte(
     clip_hash: Option<String>,
 ) -> Result<ClymatteStatus, String> {
     let path = if let Some(custom_path) = file_path {
-        PathBuf::from(custom_path)
+        validate_custom_matte_path(&app, &custom_path)?
     } else {
         resolve_matte_path(&app, &clip_id, clip_hash.as_deref())?
     };

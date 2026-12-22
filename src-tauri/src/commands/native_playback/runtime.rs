@@ -76,10 +76,7 @@ impl NativePlaybackRuntime {
             .submit(demand)
     }
 
-    pub(crate) fn demand_requires_recency_barrier(
-        &self,
-        generation: u64,
-    ) -> Result<bool, String> {
+    pub(crate) fn demand_requires_recency_barrier(&self, generation: u64) -> Result<bool, String> {
         self.render_session
             .as_ref()
             .map(|session| session.demand_requires_recency_barrier(generation))
@@ -173,9 +170,9 @@ impl NativePlaybackRuntime {
             };
             self.session = Some(PlaybackSession::new(plan)?);
         }
-        self.session
-            .as_mut()
-            .ok_or_else(|| NativeCoreError::InvalidContract("Playback session was not initialized".to_string()))
+        self.session.as_mut().ok_or_else(|| {
+            NativeCoreError::InvalidContract("Playback session was not initialized".to_string())
+        })
     }
 
     pub fn state(&mut self) -> Result<PlaybackState, NativeCoreError> {

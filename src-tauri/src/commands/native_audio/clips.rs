@@ -59,7 +59,9 @@ pub(crate) async fn ensure_streams_ready_at(
         .into_iter()
         .map(|(stream, rel_ticks, speed)| {
             tauri::async_runtime::spawn(async move {
-                let _ = stream.ensure_window_at(rel_ticks, speed, prefetch_ahead).await;
+                let _ = stream
+                    .ensure_window_at(rel_ticks, speed, prefetch_ahead)
+                    .await;
             })
         })
         .collect();
@@ -153,19 +155,8 @@ fn cache_get_or_slice(key: &AudioCacheKey, clip_speed: f32) -> Option<Arc<[f32]>
     }
     let req_end = req_start.saturating_add(req_dur);
 
-    for (
-        (
-            c_path,
-            c_start,
-            c_dur,
-            c_mode,
-            c_downmix,
-            c_sr,
-            c_ch,
-            c_speed_bits,
-        ),
-        samples,
-    ) in cache.iter()
+    for ((c_path, c_start, c_dur, c_mode, c_downmix, c_sr, c_ch, c_speed_bits), samples) in
+        cache.iter()
     {
         if c_path == path
             && c_mode == channel_mode
@@ -177,10 +168,8 @@ fn cache_get_or_slice(key: &AudioCacheKey, clip_speed: f32) -> Option<Arc<[f32]>
             && c_start.saturating_add(*c_dur) >= req_end
         {
             let offset_ticks = (req_start - *c_start).max(0);
-            let offset_frames =
-                ((offset_ticks as i128 * sample_rate as i128) / 1_000_000) as usize;
-            let needed_frames =
-                ((req_dur as i128 * sample_rate as i128) / 1_000_000) as usize;
+            let offset_frames = ((offset_ticks as i128 * sample_rate as i128) / 1_000_000) as usize;
+            let needed_frames = ((req_dur as i128 * sample_rate as i128) / 1_000_000) as usize;
             let ch = decode_channels as usize;
             let start_sample = offset_frames.saturating_mul(ch);
             let end_sample = start_sample.saturating_add(needed_frames.saturating_mul(ch));
@@ -223,8 +212,7 @@ pub async fn load_native_audio_clip(
     downmix: String,
     channel_map: Option<Vec<usize>>,
     preserve_pitch: bool,
-    #[allow(unused_variables)]
-    clip_speed: Option<f32>,
+    #[allow(unused_variables)] clip_speed: Option<f32>,
 ) -> Result<NativeAudioClipStatus, String> {
     let clock = audio_clock(&app)?;
     let (sample_rate, channels) = {
@@ -280,8 +268,11 @@ pub async fn replace_native_audio_clips(
     clips: Vec<NativeAudioClipRequest>,
 ) -> Result<Vec<NativeAudioClipStatus>, String> {
     // INVESTIGATION ONLY — remove before Phase 6
-    log::debug!("[TR5] replace_native_audio_clips: {} clips requested", clips.len());
-    
+    log::debug!(
+        "[TR5] replace_native_audio_clips: {} clips requested",
+        clips.len()
+    );
+
     let clock = audio_clock(&app)?;
     let (sample_rate, channels, current_position_ticks) = {
         let mut clock_guard = clock
@@ -532,7 +523,11 @@ pub async fn replace_native_audio_clips(
     let first_frame_us = crate::cold_start::get_first_frame_painted_at_us();
     let overlapped_with_critical_path_us = if first_frame_us > 0 {
         if first_frame_us > audio_start_us {
-            Some(first_frame_us.min(audio_end_us).saturating_sub(audio_start_us))
+            Some(
+                first_frame_us
+                    .min(audio_end_us)
+                    .saturating_sub(audio_start_us),
+            )
         } else {
             Some(0)
         }
@@ -557,7 +552,7 @@ pub async fn replace_native_audio_clips(
     );
 
     let statuses: Vec<NativeAudioClipStatus> = decoded.iter().map(NativePcmClip::status).collect();
-    
+
     log::debug!(
         "[NativeAudio] Installed {} audio clips: {:?}",
         decoded.len(),
@@ -599,8 +594,16 @@ pub fn update_native_audio_clip_parameters(
             &clip_id,
             gain,
             pan,
-            if fade_in_ticks > 0 { fade_in_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
-            if fade_out_ticks > 0 { fade_out_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
+            if fade_in_ticks > 0 {
+                fade_in_ticks
+            } else {
+                ANTI_CLICK_MICRO_FADE_TICKS
+            },
+            if fade_out_ticks > 0 {
+                fade_out_ticks
+            } else {
+                ANTI_CLICK_MICRO_FADE_TICKS
+            },
             fade_in_curve,
             fade_out_curve,
             volume_keyframes,
@@ -627,15 +630,27 @@ pub fn update_native_audio_clip_parameters_batch(
             &update.clip_id,
             update.gain,
             update.pan,
-            if update.fade_in_ticks > 0 { update.fade_in_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
-            if update.fade_out_ticks > 0 { update.fade_out_ticks } else { ANTI_CLICK_MICRO_FADE_TICKS },
+            if update.fade_in_ticks > 0 {
+                update.fade_in_ticks
+            } else {
+                ANTI_CLICK_MICRO_FADE_TICKS
+            },
+            if update.fade_out_ticks > 0 {
+                update.fade_out_ticks
+            } else {
+                ANTI_CLICK_MICRO_FADE_TICKS
+            },
             update.fade_in_curve,
             update.fade_out_curve,
             update.volume_keyframes,
         ) {
             Ok(status) => statuses.push(status),
             Err(e) => {
-                log::warn!("[NativeAudio] Batch parameter update failed for clip {}: {}", update.clip_id, e);
+                log::warn!(
+                    "[NativeAudio] Batch parameter update failed for clip {}: {}",
+                    update.clip_id,
+                    e
+                );
             }
         }
     }
@@ -724,7 +739,8 @@ mod tests {
             channels,
             1.0f32.to_bits(),
         );
-        let right = cache_get_or_slice(&right_key, 1.0).expect("right half should slice from cache");
+        let right =
+            cache_get_or_slice(&right_key, 1.0).expect("right half should slice from cache");
         assert_eq!(right.len(), 1200 * 2);
         assert_eq!(right[0], 800.0);
         assert_eq!(right[1], -800.0);
@@ -748,8 +764,14 @@ mod tests {
         // Explicit user fade is preserved verbatim.
         assert_eq!(effective_anti_click_fade_ticks(250_000, 1_000_000), 250_000);
         // Unconfigured fade on a normal clip (>= 20 ms) gets 3 ms micro-fade.
-        assert_eq!(effective_anti_click_fade_ticks(0, 1_000_000), ANTI_CLICK_MICRO_FADE_TICKS);
-        assert_eq!(effective_anti_click_fade_ticks(-10, 20_000), ANTI_CLICK_MICRO_FADE_TICKS);
+        assert_eq!(
+            effective_anti_click_fade_ticks(0, 1_000_000),
+            ANTI_CLICK_MICRO_FADE_TICKS
+        );
+        assert_eq!(
+            effective_anti_click_fade_ticks(-10, 20_000),
+            ANTI_CLICK_MICRO_FADE_TICKS
+        );
         // Very short impulse clip (< 20 ms) stays 0 so it is not attenuated away.
         assert_eq!(effective_anti_click_fade_ticks(0, 10_000), 0);
     }

@@ -68,23 +68,16 @@ pub async fn extract_waveform_data_core(
             cmd.arg("-t").arg(format!("{:.3}", len));
         }
         cmd.args([
-            "-vn",
-            "-sn",
-            "-dn",
-            "-f",
-            "f32le", // 32-bit float PCM
-            "-ac",
-            "1", // Mono (mix to single channel)
-            "-ar",
-            "16000", // 16kHz sample rate (sufficient for visualization)
+            "-vn", "-sn", "-dn", "-f", "f32le", // 32-bit float PCM
+            "-ac", "1", // Mono (mix to single channel)
+            "-ar", "16000", // 16kHz sample rate (sufficient for visualization)
             "-",     // Output to stdout
         ]);
 
         // Progressive O(1)-memory streaming path when duration is known.
         if let Some(duration_secs) = known_duration {
-            let expected_total_samples = ((duration_secs * WAVEFORM_SAMPLE_RATE as f64).round()
-                as usize)
-                .max(num_buckets);
+            let expected_total_samples =
+                ((duration_secs * WAVEFORM_SAMPLE_RATE as f64).round() as usize).max(num_buckets);
             let mut child = cmd
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -158,10 +151,9 @@ pub async fn extract_waveform_data_core(
                             cur_peak = 0.0;
                             cur_sum_sq = 0.0;
                             cur_count = 0;
-                            next_bucket_end = (((cur_bucket + 1) as u128
-                                * expected_total_samples as u128)
-                                / num_buckets as u128)
-                                as usize;
+                            next_bucket_end =
+                                (((cur_bucket + 1) as u128 * expected_total_samples as u128)
+                                    / num_buckets as u128) as usize;
                         }
                     }
                 }
@@ -193,10 +185,9 @@ pub async fn extract_waveform_data_core(
                         cur_peak = 0.0;
                         cur_sum_sq = 0.0;
                         cur_count = 0;
-                        next_bucket_end = (((cur_bucket + 1) as u128
-                            * expected_total_samples as u128)
-                            / num_buckets as u128)
-                            as usize;
+                        next_bucket_end =
+                            (((cur_bucket + 1) as u128 * expected_total_samples as u128)
+                                / num_buckets as u128) as usize;
                     }
                 }
 

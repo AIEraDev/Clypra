@@ -11,11 +11,11 @@
 //! - `FrameResourceCache<FrameKey, Arc<FrameResource>>`
 //!   Composed frames, keyed with the full `FrameKey` including `render_revision`.
 
-use std::collections::HashMap;
-use std::hash::Hash;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::hash::Hash;
 
 // ── Frame Cache Telemetry ─────────────────────────────────────────────────────
 
@@ -27,7 +27,10 @@ pub static GLOBAL_COMPOSED_CACHE_STATS: Lazy<RwLock<FrameCacheStats>> =
 
 /// Retrieve snapshot of global frame cache stats.
 pub fn get_global_frame_cache_stats() -> (FrameCacheStats, FrameCacheStats) {
-    (*GLOBAL_DECODED_CACHE_STATS.read(), *GLOBAL_COMPOSED_CACHE_STATS.read())
+    (
+        *GLOBAL_DECODED_CACHE_STATS.read(),
+        *GLOBAL_COMPOSED_CACHE_STATS.read(),
+    )
 }
 
 /// Point-in-time cache statistics snapshot. Serialisable for Tauri IPC and

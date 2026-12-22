@@ -7,12 +7,12 @@ pub mod captions;
 pub mod creator_thumbnail;
 pub mod debug;
 pub mod export;
-#[cfg(test)]
-pub mod ipc_security_tests;
 /// `filmstrip` — timeline tile streaming, atlas cache, frame decode pipeline, and poster frames.
 /// This module was previously named `thumbnail` (an MVP simplification). The `thumbnail` alias
 /// is preserved as a transparent re-export for IPC backwards compatibility during the transition.
 pub mod filmstrip;
+#[cfg(test)]
+pub mod ipc_security_tests;
 /// Backward-compat alias — all Tauri IPC command names are unchanged.
 pub mod thumbnail {
     pub use super::filmstrip::*;
@@ -25,8 +25,8 @@ pub mod native_export;
 pub mod native_playback;
 pub mod native_preview;
 pub mod native_surface;
-pub mod permissions;
 pub mod perf_driver;
+pub mod permissions;
 pub mod playback_push_mailbox;
 pub mod project;
 pub mod recording;
@@ -57,8 +57,8 @@ pub use native_export::*;
 pub use native_playback::*;
 pub use native_preview::*;
 pub use native_surface::*;
-pub use permissions::*;
 pub use perf_driver::*;
+pub use permissions::*;
 pub use project::*;
 pub use recording::*;
 pub use render_target_manager::*;

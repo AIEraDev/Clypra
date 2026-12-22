@@ -16,6 +16,6 @@ pub use network::{
 pub use template::{render_upload_page, UPLOAD_PAGE};
 pub use types::{
     AppState, CancelledEventPayload, CompleteEventPayload, FileMetadata, IncomingEventPayload,
-    IncomingFileBrief, NetworkInterfaceInfo, PrepareUploadRequest, ProgressEventPayload, SenderInfo,
-    SessionQuery, UploadQuery,
+    IncomingFileBrief, NetworkInterfaceInfo, PrepareUploadRequest, ProgressEventPayload,
+    SenderInfo, SessionQuery, UploadQuery,
 };

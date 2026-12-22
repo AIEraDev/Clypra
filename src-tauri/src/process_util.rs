@@ -49,7 +49,9 @@ pub fn run_command_with_timeout(
     use std::io::Read;
 
     cmd.stdin(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to spawn command: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn command: {e}"))?;
 
     let stdout_handle = child.stdout.take();
     let stderr_handle = child.stderr.take();
