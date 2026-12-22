@@ -42,20 +42,20 @@ When starting a task, agents should activate the smallest relevant combination o
 | **Preview Performance** | [`performance-engineering`](../../.agents/skills/performance-engineering/SKILL.md) | Native GPU vs. canvas/bridge preview, frame pacing, readbacks, benchmarks. | Controlled benchmark comparison, end-to-end latency, and bottleneck diagnosis. |
 | **Performance Log Analysis** | [`performance-engineering`](../../.agents/skills/performance-engineering/SKILL.md) | Local/remote session logs, NDJSON telemetry, traces, latency spikes, incidents. | Forensic timeline reconstruction, cross-session correlation, and root-cause analysis. |
 | **Cross-Platform Engineering** | [`tauri-cross-platform-engineering`](../../.agents/skills/tauri-cross-platform-engineering/SKILL.md) | Tauri v2 webviews, native sidecars, multi-OS CI gates, platform paths. | Cross-platform compatibility and 3-gate release validation. Companion: [`platform-compatibility.md`](platform-compatibility.md). |
-| **Adversarial Bug Hunting** | [`clypra-bug-hunter`](../../.agents/skills/clypra-bug-hunter/SKILL.md) | Defect discovery, reliability audits, regression investigations, edge cases. | Adversarial quality assessment, defect discovery, and evidence-based reporting. |
-| **Behavior Coverage & Testing** | [`behavior-coverage`](../../.agents/skills/behavior-coverage/SKILL.md) | User journeys, boundary conditions, Playwright UI, native test mapping. | Systematic scenario mapping and multi-tier behavior verification. |
+| **Adversarial Bug Hunting** | [`testing-regression`](../../.agents/skills/testing-regression/references/bug-hunting.md) | Defect discovery, reliability audits, regression investigations, edge cases. | Adversarial quality assessment, defect discovery, and evidence-based reporting. |
+| **Behavior Coverage & Testing** | [`testing-regression`](../../.agents/skills/testing-regression/references/behavior-coverage.md) | User journeys, boundary conditions, Playwright UI, native test mapping. | Systematic scenario mapping and multi-tier behavior verification. |
 | **Internationalization (i18n)** | [`i18n-localization-engineering`](../../.agents/skills/i18n-localization-engineering/SKILL.md) | User-facing text, 9-locale catalogs, language selection, locale formatting. | Semantic key enforcement, catalog parity, and RTL/formatting readiness. |
 | **New Capability** | [`feature-implementation`](../../.agents/skills/feature-implementation/SKILL.md) | Designing and building new tools, panels, effects, or IPC commands. | Safe feature development without architectural regression. |
-| **Defect / Fix** | [`bugfix-regression`](../../.agents/skills/bugfix-regression/SKILL.md) | Diagnosing crashes, audio/video drift, playhead glitches, or test failures. | Root-cause diagnosis and mandatory regression test authoring. |
+| **Defect / Fix** | [`testing-regression`](../../.agents/skills/testing-regression/references/bugfix-regression.md) | Diagnosing crashes, audio/video drift, playhead glitches, or test failures. | Root-cause diagnosis and mandatory regression test authoring. |
 | **Code Review** | [`code-review`](../../.agents/skills/code-review/SKILL.md) | Evaluating pull requests, git diffs, or agent-generated changes. | Correctness, concurrency, and boundary inspection. |
-| **Media & Audio** | [`clypra-media-regression-testing`](../../.agents/skills/clypra-media-regression-testing/SKILL.md) | Timeline mathematics, audio synchronization, EvaluatedScene generation. | Specialized media and timeline automated test development. |
+| **Media & Audio** | [`testing-regression`](../../.agents/skills/testing-regression/references/media-regression.md) | Timeline mathematics, audio synchronization, EvaluatedScene generation. | Specialized media and timeline automated test development. |
 | **Pre-Release Audit** | [`release-readiness`](../../.agents/skills/release-readiness/SKILL.md) | Auditing release candidates, sidecar binaries, and package integrity. | Pre-release verification, smoke tests, and installer checks. |
 | **Master Reference** | [`clypra-dev`](../../.agents/skills/clypra-dev/SKILL.md) | Deep-dive system documentation, store ownership, and performance signatures. | System onboarding and subsystem architecture reference. |
 
 ### 3.1 Principle of Smallest Relevant Combination
 Where multiple skills apply, use the smallest relevant combination:
 - **Localized UI change** (e.g. button styling, label change): Do NOT load comprehensive NLE or architecture workflows. Use localized edits and run standard typecheck.
-- **Timeline bug fix** (e.g. split calculation): Activate `bugfix-regression` and consult `nle-domain-engineering`.
+- **Timeline bug fix** (e.g. split calculation): Activate `testing-regression` and consult `nle-domain-engineering`.
 - **Core subsystem redesign** (e.g. playback engine or audio clock rewrite): Combine `architecture-design-review`, `nle-domain-engineering`, `senior-engineer-decision-making`, and `performance-engineering`, recording decisions in [`docs/architecture/adr/`](../architecture/adr/README.md).
 
 ---

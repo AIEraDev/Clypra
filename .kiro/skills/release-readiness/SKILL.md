@@ -23,7 +23,7 @@ Clypra is a native desktop application with bundled native sidecars and hardware
 - Running pre-release build checks and package verification scripts.
 
 ## When NOT to Use This Skill
-- Routine feature development or localized bug fixes (use `feature-implementation` or `bugfix-regression`).
+- Routine feature development or localized bug fixes (use `feature-implementation` or `testing-regression`).
 - Live production deployment or continuous deployment runs.
 
 ---

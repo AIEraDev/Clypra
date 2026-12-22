@@ -21,7 +21,7 @@ Reviews must be technical, evidence-based, and prioritized by risk.
 - Pre-commit verification of local working-tree modifications.
 
 ## When NOT to Use This Skill
-- Authoring new features or bug fixes directly (use `feature-implementation` or `bugfix-regression`).
+- Authoring new features or bug fixes directly (use `feature-implementation` or `testing-regression`).
 - Measuring performance benchmarks (use benchmark tools).
 
 ---

@@ -1,10 +1,3 @@
----
-name: clypra-composite-media-automation
-description: >-
-  Continuous automation, performance scenario benchmarking, and behavioral contract verification for Clypra's multi-layer composite media pipelines: text effects, text templates, audio keyframing/sync, image overlays, and concurrent multi-track video.
-  Activate when adding or modifying text effects, text templates, audio preview/sync, image handling, multi-track video compositing, or performance acceptance scenarios.
----
-
 # Clypra Composite Media & Continuous Automation Guide
 
 ## 1. Overview
@@ -75,3 +68,11 @@ When introducing a new capability to text, audio, images, or composite media:
 1. **Extend Contract Test**: Add a test case in `compositeMediaBehavioralContract.test.ts` verifying that `evaluateTimelineSceneCached()` produces the expected layer metadata and transform.
 2. **Update Project Fixture**: If the feature introduces new clip schema properties, update `scripts/perf/fixtures/project-composite-25fps.json` so the automated scenario runner exercises the new feature during desktop benchmark runs.
 3. **Verify Acceptance Criteria**: Run `evaluate-acceptance.mjs` against the generated session log to ensure presentation ratio $\ge 95\%$, 0 zero-copy violations, and `c9_compositionRollup` reflects the active layers.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Continuous automation, performance scenario benchmarking, and behavioral contract verification for Clypra's multi-layer composite media pipelines: text effects, text templates, audio keyframing/sync, image overlays, and concurrent multi-track video.
+  Activate when adding or modifying text effects, text templates, audio preview/sync, image handling, multi-track video compositing, or performance acceptance scenarios.
+```

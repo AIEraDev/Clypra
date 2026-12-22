@@ -1,6 +1,6 @@
 # Clypra — Testing & Behavior Coverage Rules
 # Loaded automatically from .agents/rules/ by all agent tools.
-# Supplements AGENTS.md, .agents/skills/behavior-coverage/SKILL.md, and docs/engineering/desktop-testing-strategy.md.
+# Supplements AGENTS.md, .agents/skills/testing-regression/references/testing-regression.md, and docs/engineering/desktop-testing-strategy.md.
 
 ## 1. Mandatory Dual-Pass Behavior Discovery
 - Before and after implementing any non-trivial change, systematically evaluate user behavior across applicable categories:

@@ -1,16 +1,3 @@
----
-name: clypra-bug-hunter
-description: >-
-  Aggressively hunt, investigate, reproduce, validate, categorize, and report
-  software defects in Clypra, a cross-platform Tauri v2 non-linear video editor.
-  Use when asked to find bugs, audit reliability, investigate regressions, review
-  a subsystem for defects, perform an adversarial quality assessment, or identify
-  untested user behaviors and edge cases. Specializes in timeline correctness,
-  audio/video synchronization, preview, rendering, FFmpeg, project persistence,
-  concurrency, React UI, Rust, accessibility, localization, cross-platform
-  compatibility, and packaged desktop behavior.
----
-
 # Clypra Bug Hunter
 
 ## Mission
@@ -560,6 +547,20 @@ Consult the relevant repository resources before investigating:
 - [`.agents/skills/nle-domain-engineering/SKILL.md`](../nle-domain-engineering/SKILL.md)
 - [`.agents/skills/senior-engineer-decision-making/SKILL.md`](../senior-engineer-decision-making/SKILL.md)
 - [`.agents/skills/tauri-cross-platform-engineering/SKILL.md`](../tauri-cross-platform-engineering/SKILL.md)
-- [`.agents/skills/clypra-media-regression-testing/SKILL.md`](../clypra-media-regression-testing/SKILL.md)
+- [Media regression](media-regression.md)
 - [`.agents/skills/performance-reliability-engineering/SKILL.md`](../performance-reliability-engineering/SKILL.md)
-- [`.agents/skills/bugfix-regression/SKILL.md`](../bugfix-regression/SKILL.md)
+- [Bug fix and regression](bugfix-regression.md)
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Aggressively hunt, investigate, reproduce, validate, categorize, and report
+  software defects in Clypra, a cross-platform Tauri v2 non-linear video editor.
+  Use when asked to find bugs, audit reliability, investigate regressions, review
+  a subsystem for defects, perform an adversarial quality assessment, or identify
+  untested user behaviors and edge cases. Specializes in timeline correctness,
+  audio/video synchronization, preview, rendering, FFmpeg, project persistence,
+  concurrency, React UI, Rust, accessibility, localization, cross-platform
+  compatibility, and packaged desktop behavior.
+```

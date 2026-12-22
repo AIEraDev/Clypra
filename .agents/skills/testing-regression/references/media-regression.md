@@ -1,11 +1,3 @@
----
-name: clypra-media-regression-testing
-description: >-
-  Guides AI agents through authoring, running, and diagnosing media, audio, timeline, and rendering regression tests in Clypra.
-  Activate when changing media probing, audio-video synchronization, timeline gap/placement engines,
-  EvaluatedScene generation, export pipeline, or native hardware surface interactions.
----
-
 # Clypra Media & Audio Regression Testing Workflow
 
 ## Overview
@@ -85,4 +77,13 @@ npx vitest run src/lib/export/__tests__/
 
 # Run full render loop and playback clock regression suite
 npx vitest run src/components/editor/preview/__tests__/ProgramPreview.renderLoop.test.ts
+```
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides AI agents through authoring, running, and diagnosing media, audio, timeline, and rendering regression tests in Clypra.
+  Activate when changing media probing, audio-video synchronization, timeline gap/placement engines,
+  EvaluatedScene generation, export pipeline, or native hardware surface interactions.
 ```

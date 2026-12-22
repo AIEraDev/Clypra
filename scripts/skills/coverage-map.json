@@ -5580,7 +5580,9 @@
           "kind": "rule",
           "text": "- [`.agents/skills/clypra-media-regression-testing/SKILL.md`](../clypra-media-regression-testing/SKILL.md)",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- [Media regression](media-regression.md)",
+          "rewriteReason": "Updated old skill path to consolidated testing reference."
         },
         {
           "id": "clypra-bug-hunter:564:rule",
@@ -5596,7 +5598,9 @@
           "kind": "rule",
           "text": "- [`.agents/skills/bugfix-regression/SKILL.md`](../bugfix-regression/SKILL.md)",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- [Bug fix and regression](bugfix-regression.md)",
+          "rewriteReason": "Updated old skill path to consolidated testing reference."
         }
       ]
     },

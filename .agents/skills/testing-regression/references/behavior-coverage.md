@@ -1,12 +1,3 @@
----
-name: behavior-coverage
-description: >-
-  Guides systematic user behavior discovery, multi-layer scenario mapping,
-  post-implementation auditing, and Playwright UI / native test automation in Clypra.
-  Activate when designing new features, fixing complex defects, evaluating test coverage,
-  building UI test suites, or auditing behavioral edge cases.
----
-
 # Behavior Coverage, Test Harness, and UI Automation Workflow
 
 ## Mission & Scope
@@ -205,3 +196,13 @@ An engineering task is complete only when:
   - Explicitly Unverified Gaps (with technical justification)
 - [ ] `npm run docs:check` passed with 0 broken links.
 - [ ] `npx tsc --noEmit` passed with 0 errors.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides systematic user behavior discovery, multi-layer scenario mapping,
+  post-implementation auditing, and Playwright UI / native test automation in Clypra.
+  Activate when designing new features, fixing complex defects, evaluating test coverage,
+  building UI test suites, or auditing behavioral edge cases.
+```

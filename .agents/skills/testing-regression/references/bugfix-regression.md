@@ -1,11 +1,3 @@
----
-name: bugfix-regression
-description: >-
-  Guides AI agents through diagnosing, reproducing, fixing, and permanently testing defects in Clypra.
-  Activate when investigating crashes, rendering freezes, audio/video drift, playhead glitches, timeline
-  corruption, or unexpected behavior. Enforces evidence-based diagnosis and mandatory regression tests.
----
-
 # Bugfix & Regression Prevention Workflow
 
 ## Overview
@@ -144,3 +136,12 @@ Report:
 - Minimal fix applied.
 - Regression test added (file, test description, execution result).
 - Full verification command results.
+
+## Original activation description retained for coverage
+
+```yaml
+description: >-
+  Guides AI agents through diagnosing, reproducing, fixing, and permanently testing defects in Clypra.
+  Activate when investigating crashes, rendering freezes, audio/video drift, playhead glitches, timeline
+  corruption, or unexpected behavior. Enforces evidence-based diagnosis and mandatory regression tests.
+```

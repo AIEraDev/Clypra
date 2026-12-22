@@ -21,7 +21,7 @@ Clypra is a multi-tier desktop application (React 19 + Tauri 2.x + Rust wgpu com
 - Integrating a new native backend capability or IPC command.
 
 ## When NOT to Use This Skill
-- Fixing an existing bug or regression (use `bugfix-regression`).
+- Fixing an existing bug or regression (use `testing-regression`).
 - Reviewing existing PRs or commits (use `code-review`).
 - Preparing a release candidate (use `release-readiness`).
 

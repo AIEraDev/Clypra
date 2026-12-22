@@ -1,6 +1,6 @@
 # Clypra — Preview Performance & Rendering Rules
 # Loaded automatically from .agents/rules/ by all agent tools.
-# Supplements AGENTS.md, .agents/skills/clypra-preview-performance-engineering/SKILL.md, and docs/preview/NATIVE_SURFACE_ARCHITECTURE.md.
+# Supplements AGENTS.md, .agents/skills/performance-engineering/SKILL.md, and docs/preview/NATIVE_SURFACE_ARCHITECTURE.md.
 
 ## 1. Runtime Presenter Verification
 - Clypra supports two preview paths:

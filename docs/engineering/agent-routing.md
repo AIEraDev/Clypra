@@ -36,7 +36,7 @@ Each supported agent platform connects to Clypra's unified standards through its
       ▼                                      ▼                                      ▼
 ┌───────────────────────────┐  ┌───────────────────────────┐  ┌───────────────────────────┐
 │ Bugfix & Regression       │  │ i18n & Localization       │  │ NLE Domain Math           │
-│ `bugfix-regression`       │  │ `i18n-localization-...`   │  │ `nle-domain-engineering`  │
+│ `testing-regression`       │  │ `i18n-localization-...`   │  │ `nle-domain-engineering`  │
 └───────────────────────────┘  └───────────────────────────┘  └───────────────────────────┘
 ```
 
@@ -53,9 +53,9 @@ When an agent receives any new request, it must automatically evaluate the task 
 
 | Task Characteristics & Keywords | Primary Specialized Skill | Secondary / Supporting Skills |
 | :--- | :--- | :--- |
-| **Bug hunt, bug bash, reliability audit, defect discovery, adversarial review, find bugs** | `clypra-bug-hunter` | `bugfix-regression`, `behavior-coverage` |
-| **Crash, freeze, bug, regression, unexpected error, broken, drift, mismatch** | `bugfix-regression` | `behavior-coverage`, `clypra-media-regression-testing` |
-| **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `catalog-generator` | `behavior-coverage`, `clypra-security-engineering` |
+| **Bug hunt, bug bash, reliability audit, defect discovery, adversarial review, find bugs** | `testing-regression` | `testing-regression`, `testing-regression` |
+| **Crash, freeze, bug, regression, unexpected error, broken, drift, mismatch** | `testing-regression` | `testing-regression`, `testing-regression` |
+| **Generate or design a text effect, text style, title, lower third, caption style or text template (v4 artifact); text effects or templates "from chat"; Clypra Studio text upload bundle** | `catalog-generator` | `testing-regression`, `clypra-security-engineering` |
 | **Design a text effect (one styled look)** | `catalog-generator` | `catalog-generator` |
 | **Design an animated text template with controls** | `catalog-generator` | `catalog-generator` |
 | **Design caption styles** | `catalog-generator` | `catalog-generator` |
@@ -63,19 +63,19 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Design a text animation preset (in, out, loop)** | `catalog-generator` | `catalog-generator` |
 | **Design a media animation preset (in, out, combo)** | `catalog-generator` | `catalog-generator` |
 | **Validate, audit or publish a text or media animation preset** | `catalog-generator` | `catalog-generator`, `catalog-generator` |
-| **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `behavior-coverage` |
-| **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `behavior-coverage`, `tauri-cross-platform-engineering` |
-| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `behavior-coverage`, `performance-engineering`, `senior-engineer-decision-making` |
-| **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `clypra-media-regression-testing`, `behavior-coverage` |
+| **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `testing-regression` |
+| **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `testing-regression`, `tauri-cross-platform-engineering` |
+| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `testing-regression`, `performance-engineering`, `senior-engineer-decision-making` |
+| **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `testing-regression`, `testing-regression` |
 | **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
-| **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `clypra-bug-hunter`, `performance-engineering` |
+| **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `testing-regression`, `performance-engineering` |
 | **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `architecture-design-review`, `performance-engineering`, `senior-engineer-decision-making` |
 | **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-engineering` | `clypra-dev` |
 | **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `architecture-design-review` |
-| **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `bugfix-regression` |
+| **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `testing-regression` |
 | **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
-| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `architecture-design-review`, `tauri-cross-platform-engineering`, `clypra-bug-hunter` |
-| **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `clypra-media-regression-testing` | `nle-domain-engineering` |
+| **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `architecture-design-review`, `tauri-cross-platform-engineering`, `testing-regression` |
+| **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `testing-regression` | `nle-domain-engineering` |
 | **Subsystem boundary, store reorganization, persistence schema change, refactor** | `architecture-design-review` | `senior-engineer-decision-making` |
 | **Version bump, packaged installer (.dmg, .msi, .deb), sidecar binary, release audit** | `release-readiness` | `tauri-cross-platform-engineering` |
 
@@ -92,8 +92,8 @@ When an agent receives any new request, it must automatically evaluate the task 
 
 | Field             | Required value                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------ |
-| Skill             | `clypra-bug-hunter`                                                                              |
-| Path              | `.agents/skills/clypra-bug-hunter/SKILL.md`                                                      |
+| Skill             | `testing-regression`                                                                              |
+| Path              | `.agents/skills/testing-regression/references/bug-hunting.md`                                                      |
 | Activation        | Bug hunting, defect audits, adversarial review, reliability investigations, regression search     |
 | Required evidence | Evidence-based findings with severity, confidence, reproduction, and proposed regression tests    |
 
@@ -104,7 +104,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill             | `performance-engineering`                                                                                 |
 | Path              | `.agents/skills/performance-engineering/SKILL.md`                                                         |
 | Activation        | Native preview, canvas/bridge rendering, frame pacing, rendering performance, GPU transfer, and preview regressions      |
-| Related skills    | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering`, `clypra-bug-hunter` |
+| Related skills    | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering`, `testing-regression` |
 | Required evidence | Verified active path, matched workloads, recorded measurements, correctness results, and a findings report               |
 
 ### 3.4 Dedicated Performance Log Analysis Skill Registration
@@ -114,7 +114,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill           | `performance-engineering`                                                                                                   |
 | Path            | `.agents/skills/performance-engineering/SKILL.md`                                                                           |
 | Activates for   | Local/remote diagnostics, performance logs, profiler traces, session comparisons and regression investigations                      |
-| Related skills  | `performance-engineering`, `clypra-bug-hunter`, `performance-engineering`, `nle-domain-engineering`      |
+| Related skills  | `performance-engineering`, `testing-regression`, `performance-engineering`, `nle-domain-engineering`      |
 | Required output | Session inventory, reconstructed timeline, findings with confidence, cross-session comparability assessment and recommended actions |
 
 ### 3.5 Dedicated UI/UX Engineering Skill Registration
@@ -124,7 +124,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill | `clypra-ui-ux-engineering` |
 | Path | `.agents/skills/clypra-ui-ux-engineering/SKILL.md` |
 | Activates for | UI implementation, usability reviews, design consistency, accessibility, desktop layout and interaction changes |
-| Related skills | `i18n-localization-engineering`, `clypra-bug-hunter`, `tauri-cross-platform-engineering`, behavior testing and Playwright |
+| Related skills | `i18n-localization-engineering`, `testing-regression`, `tauri-cross-platform-engineering`, behavior testing and Playwright |
 | Required evidence | Relevant workflow verification, visual inspection where available, accessibility checks and actual test results |
 
 ### 3.6 Dedicated Native Thread Safety Skill Registration
@@ -134,7 +134,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill | `tauri-native-thread-safety` |
 | Path | `.agents/skills/tauri-native-thread-safety/SKILL.md` |
 | Activates for | Native OS window operations, AppKit NSWindow, Win32 HWND, Linux GTK, graphics surfaces, run_on_main_thread, thread affinity |
-| Related skills | `tauri-cross-platform-engineering`, `bugfix-regression`, `performance-engineering` |
+| Related skills | `tauri-cross-platform-engineering`, `testing-regression`, `performance-engineering` |
 | Required evidence | Thread-affinity audit, dispatch boundary verification, atomic lifecycle state transitions, unit tests, and platform checks |
 
 ### 3.7 Dedicated Scoped Codebase Optimization & Research Skill
@@ -166,7 +166,7 @@ This skill is investigation-first and read-only by default. Do not implement cha
 | Skill | `clypra-security-engineering` |
 | Path | `.agents/skills/clypra-security-engineering/SKILL.md` |
 | Activates for | Threat modeling, defensive architecture, input sanitization, path traversal defense, shell argument sanitization, prototype pollution protection, Web Worker compute DoS boundaries, Tauri v2 capability least privilege, and Invariant 14 privacy scrubbing |
-| Related skills | `architecture-design-review`, `tauri-cross-platform-engineering`, `clypra-bug-hunter`, `bugfix-regression` |
+| Related skills | `architecture-design-review`, `tauri-cross-platform-engineering`, `testing-regression`, `testing-regression` |
 | Required evidence | Strict input validation, discrete shell arguments, panic-free error propagation (`Result<T, String>`), path sanitization assertions, and property-based or negative unit tests |
 
 ### 3.10 Mandatory Mixed-Stack Benchmark & Deep Automation Contract
@@ -185,7 +185,7 @@ For every new feature, layer type, or subsystem upgrade, the agent must automati
 | Skill | `catalog-generator` |
 | Path | `.agents/skills/catalog-generator/SKILL.md` |
 | Activates for | Router and shared lifecycle. Specialised skills: `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`. Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
-| Related skills | `behavior-coverage`, `clypra-security-engineering`, `feature-implementation` |
+| Related skills | `testing-regression`, `clypra-security-engineering`, `feature-implementation` |
 | Required evidence | Generator validation passes with `strictControlTargets`, three preview frames (start, middle, end) rendered and inspected, nothing uploaded or published, `published: false`, and `revision`/`previews`/hashes left for the API to assign |
 
 ---

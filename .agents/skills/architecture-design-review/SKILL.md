@@ -29,8 +29,8 @@ Activate this skill whenever a task:
 
 ## When NOT to Activate This Skill
 - Localized UI component styling, layout tweaks, or copy changes.
-- Isolated bug fixes that conform to established subsystem invariants (use `bugfix-regression`).
-- Routine test additions or fixture updates (use `clypra-media-regression-testing`).
+- Isolated bug fixes that conform to established subsystem invariants (use `testing-regression`).
+- Routine test additions or fixture updates (use `testing-regression`).
 
 ---
 

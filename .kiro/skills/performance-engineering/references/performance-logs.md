@@ -64,11 +64,11 @@ Activate the skill after significant preview changes when relevant performance e
 Combine it with:
 
 * `clypra-preview-performance-engineering` for controlled benchmarks and native-versus-fallback comparisons.
-* `clypra-bug-hunter` for broader defect discovery and validated bug reporting.
+* `testing-regression` for broader defect discovery and validated bug reporting.
 * `performance-reliability-engineering` for profiling and resource-lifecycle investigations.
 * `nle-domain-engineering` for media and timeline semantics.
 * `tauri-cross-platform-engineering` for OS-specific behavior.
-* `bugfix-regression` when implementing or validating a fix.
+* `testing-regression` when implementing or validating a fix.
 
 Do not load every related skill for an unrelated performance question.
 

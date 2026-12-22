@@ -15,7 +15,7 @@ Use this skill when the developer asks to:
 - Compare existing and proposed approaches, or validate whether an approach is still current.
 - Research recent APIs, standards, techniques, library capabilities, or implementation patterns relevant to the target code.
 
-For a focused runtime incident, also activate the closest specialist skill: performance-reliability-engineering, clypra-preview-performance-engineering, clypra-performance-log-analysis, clypra-bug-hunter, architecture-design-review, or nle-domain-engineering. Use only the specialists relevant to the segment.
+For a focused runtime incident, also activate the closest specialist skill: performance-reliability-engineering, clypra-preview-performance-engineering, clypra-performance-log-analysis, testing-regression, architecture-design-review, or nle-domain-engineering. Use only the specialists relevant to the segment.
 
 ## Operating rules
 
