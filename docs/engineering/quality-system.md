@@ -26,7 +26,7 @@ The quality system coordinates five complementary layers:
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
 │  Layer 2: Reusable Agent Skills (.agents/skills/)           │
-│  - Focused workflows: feature-implementation,               │
+│  - Focused workflows: feature-workflow,               │
 │    testing-regression, code-review, media-testing, release   │
 └──────────────────────────────┬──────────────────────────────┘
                                │

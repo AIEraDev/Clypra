@@ -115,7 +115,7 @@
     "after": "feature-workflow"
   },
   {
-    "prompt": "Compare architecture alternatives and challenge a costly dependency requirement.",
+    "prompt": "Challenge a feature request that proposes a costly dependency and compare implementation alternatives.",
     "before": "senior-engineer-decision-making",
     "after": "feature-workflow"
   },

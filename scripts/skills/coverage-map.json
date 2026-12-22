@@ -125,7 +125,7 @@
           "id": "architecture-design-review:39:heading",
           "line": 39,
           "kind": "heading",
-          "text": "### Step 1 — Understand the Existing Architecture",
+          "text": "### Step 1 \u2014 Understand the Existing Architecture",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -173,7 +173,7 @@
           "id": "architecture-design-review:46:heading",
           "line": 46,
           "kind": "heading",
-          "text": "### Step 2 — Define the Engineering Problem",
+          "text": "### Step 2 \u2014 Define the Engineering Problem",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -237,7 +237,7 @@
           "id": "architecture-design-review:56:heading",
           "line": 56,
           "kind": "heading",
-          "text": "### Step 3 — Evaluate Alternatives",
+          "text": "### Step 3 \u2014 Evaluate Alternatives",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -333,7 +333,7 @@
           "id": "architecture-design-review:72:heading",
           "line": 72,
           "kind": "heading",
-          "text": "### Step 4 — Define Responsibility and Ownership",
+          "text": "### Step 4 \u2014 Define Responsibility and Ownership",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -421,7 +421,7 @@
           "id": "architecture-design-review:86:heading",
           "line": 86,
           "kind": "heading",
-          "text": "### Step 5 — Establish Invariants and Failure Behavior",
+          "text": "### Step 5 \u2014 Establish Invariants and Failure Behavior",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -469,7 +469,7 @@
           "id": "architecture-design-review:93:heading",
           "line": 93,
           "kind": "heading",
-          "text": "### Step 6 — Plan Migration and Verification",
+          "text": "### Step 6 \u2014 Plan Migration and Verification",
           "targetFile": ".agents/skills/engineering-review/references/architecture-review.md",
           "disposition": "preserve"
         },
@@ -846,7 +846,7 @@
           "id": "behavior-coverage:111:rule",
           "line": 111,
           "kind": "rule",
-          "text": "| **J. Regression Behavior** | Adjacent workflows and historical defects. | Ensure Bug 1–12 fixes in `ProgramPreview.renderLoop.test.ts` continue passing. |",
+          "text": "| **J. Regression Behavior** | Adjacent workflows and historical defects. | Ensure Bug 1\u201312 fixes in `ProgramPreview.renderLoop.test.ts` continue passing. |",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -870,7 +870,7 @@
           "id": "behavior-coverage:118:rule",
           "line": 118,
           "kind": "rule",
-          "text": "- **P0 — Critical**: Project corruption, data loss, security violations, crashes, or essential workflow failure.",
+          "text": "- **P0 \u2014 Critical**: Project corruption, data loss, security violations, crashes, or essential workflow failure.",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -886,7 +886,7 @@
           "id": "behavior-coverage:120:rule",
           "line": 120,
           "kind": "rule",
-          "text": "- **P1 — High**: Common editing, playback, persistence, rendering failures; incorrect user-visible results; significant resource leaks; serious regressions.",
+          "text": "- **P1 \u2014 High**: Common editing, playback, persistence, rendering failures; incorrect user-visible results; significant resource leaks; serious regressions.",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -902,7 +902,7 @@
           "id": "behavior-coverage:122:rule",
           "line": 122,
           "kind": "rule",
-          "text": "- **P2 — Medium**: Uncommon edge cases, recoverable errors, platform-specific limitations.",
+          "text": "- **P2 \u2014 Medium**: Uncommon edge cases, recoverable errors, platform-specific limitations.",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -910,7 +910,7 @@
           "id": "behavior-coverage:124:rule",
           "line": 124,
           "kind": "rule",
-          "text": "- **P3 — Low**: Minor cosmetic inconsistencies or low-impact display differences.",
+          "text": "- **P3 \u2014 Low**: Minor cosmetic inconsistencies or low-impact display differences.",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -1110,7 +1110,7 @@
           "id": "behavior-coverage:198:rule",
           "line": 198,
           "kind": "rule",
-          "text": "- [ ] Tests selected at the lowest-cost appropriate layer (Layers 1–5).",
+          "text": "- [ ] Tests selected at the lowest-cost appropriate layer (Layers 1\u20135).",
           "targetFile": ".agents/skills/testing-regression/references/behavior-coverage.md",
           "disposition": "preserve"
         },
@@ -1311,7 +1311,7 @@
           "id": "bugfix-regression:39:heading",
           "line": 39,
           "kind": "heading",
-          "text": "### Phase 0 — Trade-Off Alignment (No Code Yet)",
+          "text": "### Phase 0 \u2014 Trade-Off Alignment (No Code Yet)",
           "targetFile": ".agents/skills/testing-regression/references/bugfix-regression.md",
           "disposition": "preserve"
         },
@@ -1351,7 +1351,7 @@
           "id": "bugfix-regression:45:rule",
           "line": 45,
           "kind": "rule",
-          "text": "- Only after alignment: produce the atomic task list (Phases 1–8 below) and begin Phase 1.",
+          "text": "- Only after alignment: produce the atomic task list (Phases 1\u20138 below) and begin Phase 1.",
           "targetFile": ".agents/skills/testing-regression/references/bugfix-regression.md",
           "disposition": "preserve"
         },
@@ -1511,7 +1511,7 @@
           "id": "bugfix-regression:69:rule",
           "line": 69,
           "kind": "rule",
-          "text": "- Append a new `describe(\"Bug N — <Title>\", () => { ... })` block to:",
+          "text": "- Append a new `describe(\"Bug N \u2014 <Title>\", () => { ... })` block to:",
           "targetFile": ".agents/skills/testing-regression/references/bugfix-regression.md",
           "disposition": "preserve"
         },
@@ -2280,7 +2280,7 @@
           "id": "clypra-animation-generator:119:rule",
           "line": 119,
           "kind": "rule",
-          "text": "- Never call an animation “ready” without validation and inspected preview",
+          "text": "- Never call an animation \u201cready\u201d without validation and inspected preview",
           "targetFile": ".agents/skills/catalog-generator/references/animation-workflow.md",
           "disposition": "preserve"
         },
@@ -2313,7 +2313,7 @@
     "clypra-archaeology": {
       "sha256": "c1d8709e855d6e704f741b83530022ad02d389da47e53a09cb4ef1de590f57b1",
       "lineCount": 117,
-      "description": "Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"✅ complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
+      "description": "Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"\u2705 complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
       "targetSkill": "engineering-review",
       "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
       "items": [
@@ -2321,7 +2321,7 @@
           "id": "clypra-archaeology:3:rule",
           "line": 3,
           "kind": "rule",
-          "text": "description: Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"✅ complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
+          "text": "description: Investigate HOW a part of Clypra (the open-source Tauri v2 + Rust + React video editor, github.com/AIEraDev/Clypra and sibling repos clypra-api, clypra-studio, clypra-packages) is implemented and WHY each design decision was made, by tracing code, git history, PRs, CHANGELOG, ADRs/docs, tests and benchmark evidence into an evidence-backed report. Use this whenever the user asks how something works in Clypra, why it was built that way, what the history or reasoning behind it is, whether something was deliberate or a bug, whether code is live or dead, what changed between versions, or wants a subsystem explained before changing it. Covers preview/native presenter, decode, audio, export/FFmpeg, timeline/filmstrip, text effects/templates, body effects, telemetry/benchmarks, API/Studio, i18n. Also use to fact-check an AI agent's claim about Clypra code (\"\u2705 complete\" vs real behaviour), even if the user never says \"investigate\" or \"archaeology\".",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2337,7 +2337,7 @@
           "id": "clypra-archaeology:10:rule",
           "line": 10,
           "kind": "rule",
-          "text": "- **HOW** — the mechanism as it exists today: entry points, data flow, state ownership, boundaries, failure paths.",
+          "text": "- **HOW** \u2014 the mechanism as it exists today: entry points, data flow, state ownership, boundaries, failure paths.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2345,7 +2345,7 @@
           "id": "clypra-archaeology:11:rule",
           "line": 11,
           "kind": "rule",
-          "text": "- **WHY** — the decisions behind that mechanism: the problem, the alternatives, the constraint that made this option win, and what it cost.",
+          "text": "- **WHY** \u2014 the decisions behind that mechanism: the problem, the alternatives, the constraint that made this option win, and what it cost.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2385,7 +2385,7 @@
           "id": "clypra-archaeology:19:rule",
           "line": 19,
           "kind": "rule",
-          "text": "- **Confirmed** — stated in a primary source (commit body, ADR, PR text, code comment by the author) *and* consistent with the code.",
+          "text": "- **Confirmed** \u2014 stated in a primary source (commit body, ADR, PR text, code comment by the author) *and* consistent with the code.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2393,7 +2393,7 @@
           "id": "clypra-archaeology:20:rule",
           "line": 20,
           "kind": "rule",
-          "text": "- **Supported** — strong circumstantial evidence from several independent sources (diff + test + changelog).",
+          "text": "- **Supported** \u2014 strong circumstantial evidence from several independent sources (diff + test + changelog).",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2401,7 +2401,7 @@
           "id": "clypra-archaeology:21:rule",
           "line": 21,
           "kind": "rule",
-          "text": "- **Inferred** — your reconstruction; say what it rests on.",
+          "text": "- **Inferred** \u2014 your reconstruction; say what it rests on.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2409,7 +2409,7 @@
           "id": "clypra-archaeology:22:rule",
           "line": 22,
           "kind": "rule",
-          "text": "- **Unknown** — no evidence found; say where you looked and who or what would settle it.",
+          "text": "- **Unknown** \u2014 no evidence found; say where you looked and who or what would settle it.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2537,7 +2537,7 @@
           "id": "clypra-archaeology:43:rule",
           "line": 43,
           "kind": "rule",
-          "text": "2. Read the **intent documents first** — they are the cheapest source of *why*: `AGENTS.md` (architectural invariants), `.agents/rules/*`, `docs/` (look for a file named after the subsystem), `docs/architecture/adr/`, and `CHANGELOG.md`.",
+          "text": "2. Read the **intent documents first** \u2014 they are the cheapest source of *why*: `AGENTS.md` (architectural invariants), `.agents/rules/*`, `docs/` (look for a file named after the subsystem), `docs/architecture/adr/`, and `CHANGELOG.md`.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2569,7 +2569,7 @@
           "id": "clypra-archaeology:51:rule",
           "line": 51,
           "kind": "rule",
-          "text": "- boundaries crossed: React/Zustand → Tauri `invoke` / channel → Rust → wgpu / FFmpeg / cpal, and which thread or worker tier runs it;",
+          "text": "- boundaries crossed: React/Zustand \u2192 Tauri `invoke` / channel \u2192 Rust \u2192 wgpu / FFmpeg / cpal, and which thread or worker tier runs it;",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2609,7 +2609,7 @@
           "id": "clypra-archaeology:61:rule",
           "line": 61,
           "kind": "rule",
-          "text": "1. **Commit body and diff where the thing was introduced** (`git log -S`, `git log --follow --diff-filter=A`) — the author's words at the moment of choice.",
+          "text": "1. **Commit body and diff where the thing was introduced** (`git log -S`, `git log --follow --diff-filter=A`) \u2014 the author's words at the moment of choice.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2617,7 +2617,7 @@
           "id": "clypra-archaeology:62:rule",
           "line": 62,
           "kind": "rule",
-          "text": "2. **ADRs and design docs** under `docs/` — check their dates against the code history; docs go stale.",
+          "text": "2. **ADRs and design docs** under `docs/` \u2014 check their dates against the code history; docs go stale.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2633,7 +2633,7 @@
           "id": "clypra-archaeology:64:rule",
           "line": 64,
           "kind": "rule",
-          "text": "4. **Comments and constants** — invariants, \"must never\", rationale comments, enum variants, thresholds with units.",
+          "text": "4. **Comments and constants** \u2014 invariants, \"must never\", rationale comments, enum variants, thresholds with units.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2641,7 +2641,7 @@
           "id": "clypra-archaeology:65:rule",
           "line": 65,
           "kind": "rule",
-          "text": "5. **Tests** — names and assertions encode intent; regression tests name the bug they stop. Golden files and append-only suites mark behaviour the author refuses to lose.",
+          "text": "5. **Tests** \u2014 names and assertions encode intent; regression tests name the bug they stop. Golden files and append-only suites mark behaviour the author refuses to lose.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2649,7 +2649,7 @@
           "id": "clypra-archaeology:66:rule",
           "line": 66,
           "kind": "rule",
-          "text": "6. **Deleted and replaced code** (`--diff-filter=D`, large negative diffs, reverts) — what was tried and abandoned is the best evidence for alternatives considered.",
+          "text": "6. **Deleted and replaced code** (`--diff-filter=D`, large negative diffs, reverts) \u2014 what was tried and abandoned is the best evidence for alternatives considered.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2657,7 +2657,7 @@
           "id": "clypra-archaeology:67:rule",
           "line": 67,
           "kind": "rule",
-          "text": "7. **Measurements** — benchmark reports, telemetry fields, perf-audit docs. Check method (build type, hardware, n, cold vs warm) before trusting a number.",
+          "text": "7. **Measurements** \u2014 benchmark reports, telemetry fields, perf-audit docs. Check method (build type, hardware, n, cold vs warm) before trusting a number.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2681,7 +2681,7 @@
           "id": "clypra-archaeology:73:rule",
           "line": 73,
           "kind": "rule",
-          "text": "Use the template in `references/decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3–8 real decisions; do not pad with trivia.",
+          "text": "Use the template in `references/decision-record-template.md`: Decision, Context, Alternatives, Why this won, Trade-offs accepted, Still true today?, Evidence, Confidence. Keep each record short. Most investigations yield 3\u20138 real decisions; do not pad with trivia.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2697,7 +2697,7 @@
           "id": "clypra-archaeology:79:rule",
           "line": 79,
           "kind": "rule",
-          "text": "- Is there counter-evidence — a later commit that reversed this, or a caller that contradicts it?",
+          "text": "- Is there counter-evidence \u2014 a later commit that reversed this, or a caller that contradicts it?",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2817,7 +2817,7 @@
           "id": "clypra-archaeology:114:rule",
           "line": 114,
           "kind": "rule",
-          "text": "- `references/clypra-map.md` — repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).",
+          "text": "- `references/clypra-map.md` \u2014 repo layout, subsystem starting points, intent docs, invariants, and past findings (snapshot; verify before use).",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2825,7 +2825,7 @@
           "id": "clypra-archaeology:115:rule",
           "line": 115,
           "kind": "rule",
-          "text": "- `references/git-archaeology.md` — command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.",
+          "text": "- `references/git-archaeology.md` \u2014 command cookbook for pickaxe, blame, rename-following, deleted code, bisecting intent.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2833,7 +2833,7 @@
           "id": "clypra-archaeology:116:rule",
           "line": 116,
           "kind": "rule",
-          "text": "- `references/decision-record-template.md` — decision record format plus a worked example.",
+          "text": "- `references/decision-record-template.md` \u2014 decision record format plus a worked example.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         },
@@ -2841,7 +2841,7 @@
           "id": "clypra-archaeology:117:rule",
           "line": 117,
           "kind": "rule",
-          "text": "- `scripts/history_dossier.sh` — history report for a file, directory or symbol.",
+          "text": "- `scripts/history_dossier.sh` \u2014 history report for a file, directory or symbol.",
           "targetFile": ".agents/skills/engineering-review/references/archaeology.md",
           "disposition": "preserve"
         }
@@ -4954,7 +4954,7 @@
           "id": "clypra-bug-hunter:442:rule",
           "line": 442,
           "kind": "rule",
-          "text": "1. P0 — Critical.",
+          "text": "1. P0 \u2014 Critical.",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
           "disposition": "preserve"
         },
@@ -4962,7 +4962,7 @@
           "id": "clypra-bug-hunter:443:rule",
           "line": 443,
           "kind": "rule",
-          "text": "2. P1 — High.",
+          "text": "2. P1 \u2014 High.",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
           "disposition": "preserve"
         },
@@ -4970,7 +4970,7 @@
           "id": "clypra-bug-hunter:444:rule",
           "line": 444,
           "kind": "rule",
-          "text": "3. P2 — Medium.",
+          "text": "3. P2 \u2014 Medium.",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
           "disposition": "preserve"
         },
@@ -4978,7 +4978,7 @@
           "id": "clypra-bug-hunter:445:rule",
           "line": 445,
           "kind": "rule",
-          "text": "4. P3 — Low.",
+          "text": "4. P3 \u2014 Low.",
           "targetFile": ".agents/skills/testing-regression/references/bug-hunting.md",
           "disposition": "preserve"
         },
@@ -5887,7 +5887,7 @@
           "id": "clypra-caching-engineering:164:rule",
           "line": 164,
           "kind": "rule",
-          "text": "- 4 GB host RAM → 256 MB cache budget",
+          "text": "- 4 GB host RAM \u2192 256 MB cache budget",
           "targetFile": ".agents/skills/performance-engineering/references/caching.md",
           "disposition": "preserve"
         },
@@ -5895,7 +5895,7 @@
           "id": "clypra-caching-engineering:165:rule",
           "line": 165,
           "kind": "rule",
-          "text": "- 8 GB host RAM → 512 MB cache budget",
+          "text": "- 8 GB host RAM \u2192 512 MB cache budget",
           "targetFile": ".agents/skills/performance-engineering/references/caching.md",
           "disposition": "preserve"
         },
@@ -5903,7 +5903,7 @@
           "id": "clypra-caching-engineering:166:rule",
           "line": 166,
           "kind": "rule",
-          "text": "- 16 GB host RAM → 1024 MB cache budget",
+          "text": "- 16 GB host RAM \u2192 1024 MB cache budget",
           "targetFile": ".agents/skills/performance-engineering/references/caching.md",
           "disposition": "preserve"
         },
@@ -5911,7 +5911,7 @@
           "id": "clypra-caching-engineering:167:rule",
           "line": 167,
           "kind": "rule",
-          "text": "- 32+ GB host RAM → 2048 MB cache budget (clamped ceiling)",
+          "text": "- 32+ GB host RAM \u2192 2048 MB cache budget (clamped ceiling)",
           "targetFile": ".agents/skills/performance-engineering/references/caching.md",
           "disposition": "preserve"
         },
@@ -6505,7 +6505,7 @@
           "id": "clypra-codebase-optimization-research:45:rule",
           "line": 45,
           "kind": "rule",
-          "text": "Translate vague goals such as “make it faster” into measurable outcomes where possible. For interactive paths, consider p50/p95/p99 latency, frame pacing, dropped work, and user-perceived responsiveness. For background work, consider throughput, queue depth, resource use, and completion time. For logic changes, define the behavior that must remain invariant.",
+          "text": "Translate vague goals such as \u201cmake it faster\u201d into measurable outcomes where possible. For interactive paths, consider p50/p95/p99 latency, frame pacing, dropped work, and user-perceived responsiveness. For background work, consider throughput, queue depth, resource use, and completion time. For logic changes, define the behavior that must remain invariant.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -6809,7 +6809,7 @@
           "id": "clypra-codebase-optimization-research:123:rule",
           "line": 123,
           "kind": "rule",
-          "text": "Do not call an approach “the latest” based only on search ranking or a recent blog post. Do not copy a pattern just because another codebase uses it. The recommendation must fit Clypra's actual architecture, runtime constraints, and invariants. If the evidence is incomplete or conflicting, say so explicitly.",
+          "text": "Do not call an approach \u201cthe latest\u201d based only on search ranking or a recent blog post. Do not copy a pattern just because another codebase uses it. The recommendation must fit Clypra's actual architecture, runtime constraints, and invariants. If the evidence is incomplete or conflicting, say so explicitly.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7001,7 +7001,7 @@
           "id": "clypra-codebase-optimization-research:166:rule",
           "line": 166,
           "kind": "rule",
-          "text": "1. **Scope and current behavior** — target segment, entry point, execution flow, owners, and constraints.",
+          "text": "1. **Scope and current behavior** \u2014 target segment, entry point, execution flow, owners, and constraints.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7009,7 +7009,7 @@
           "id": "clypra-codebase-optimization-research:167:rule",
           "line": 167,
           "kind": "rule",
-          "text": "2. **Assessment** — brief overall judgment and the highest-value improvement opportunities.",
+          "text": "2. **Assessment** \u2014 brief overall judgment and the highest-value improvement opportunities.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7017,7 +7017,7 @@
           "id": "clypra-codebase-optimization-research:168:rule",
           "line": 168,
           "kind": "rule",
-          "text": "3. **Findings** — prioritized table with Priority, Status / Confidence, Evidence, Impact, and Recommendation.",
+          "text": "3. **Findings** \u2014 prioritized table with Priority, Status / Confidence, Evidence, Impact, and Recommendation.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7025,7 +7025,7 @@
           "id": "clypra-codebase-optimization-research:169:rule",
           "line": 169,
           "kind": "rule",
-          "text": "4. **Options and trade-offs** — compare alternatives only where the decision is non-trivial; identify the recommended option and why.",
+          "text": "4. **Options and trade-offs** \u2014 compare alternatives only where the decision is non-trivial; identify the recommended option and why.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7033,7 +7033,7 @@
           "id": "clypra-codebase-optimization-research:170:rule",
           "line": 170,
           "kind": "rule",
-          "text": "5. **Current-research validation** — include only when research was warranted; provide source links, dates, applicable versions, key evidence, and limitations.",
+          "text": "5. **Current-research validation** \u2014 include only when research was warranted; provide source links, dates, applicable versions, key evidence, and limitations.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7041,7 +7041,7 @@
           "id": "clypra-codebase-optimization-research:171:rule",
           "line": 171,
           "kind": "rule",
-          "text": "6. **Verification plan** — exact tests, profiling/benchmark method, baseline, target metrics, and cross-platform gaps.",
+          "text": "6. **Verification plan** \u2014 exact tests, profiling/benchmark method, baseline, target metrics, and cross-platform gaps.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7049,7 +7049,7 @@
           "id": "clypra-codebase-optimization-research:172:rule",
           "line": 172,
           "kind": "rule",
-          "text": "7. **Implementation boundary** — state what should be changed now versus what should remain out of scope.",
+          "text": "7. **Implementation boundary** \u2014 state what should be changed now versus what should remain out of scope.",
           "targetFile": ".agents/skills/performance-engineering/references/optimization-research.md",
           "disposition": "preserve"
         },
@@ -7331,7 +7331,7 @@
     "clypra-dev": {
       "sha256": "ad1dfcbca46a58bd25a5cabc4ad7df0db26b6671c5d2cfa7bda9d9e7f64ec4e7",
       "lineCount": 619,
-      "description": " Master engineering guide for Clypra — a Tauri/React/Rust desktop video editor. Activate when: making architectural decisions, implementing new subsystems, debugging performance/playback issues, reading perf session logs, adding bug fixes to any part of the system, designing features, or onboarding to the project. Required reading for: KIRO, Codex, Cursor, Copilot, and all agents joining for the first time.",
+      "description": " Master engineering guide for Clypra \u2014 a Tauri/React/Rust desktop video editor. Activate when: making architectural decisions, implementing new subsystems, debugging performance/playback issues, reading perf session logs, adding bug fixes to any part of the system, designing features, or onboarding to the project. Required reading for: KIRO, Codex, Cursor, Copilot, and all agents joining for the first time.",
       "targetSkill": "clypra-dev",
       "targetFile": ".agents/skills/clypra-dev/SKILL.md",
       "items": [
@@ -7347,7 +7347,7 @@
           "id": "clypra-dev:11:heading",
           "line": 11,
           "kind": "heading",
-          "text": "# Clypra Engineering Skill — Full System Reference",
+          "text": "# Clypra Engineering Skill \u2014 Full System Reference",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7467,7 +7467,7 @@
           "id": "clypra-dev:182:rule",
           "line": 182,
           "kind": "rule",
-          "text": "**Critical**: `asset.path` may be empty (`\"\"`) when a project is first loaded — the asset hasn't been probed/hydrated yet. Always guard for this before passing paths to Rust IPC.",
+          "text": "**Critical**: `asset.path` may be empty (`\"\"`) when a project is first loaded \u2014 the asset hasn't been probed/hydrated yet. Always guard for this before passing paths to Rust IPC.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7475,7 +7475,7 @@
           "id": "clypra-dev:186:heading",
           "line": 186,
           "kind": "heading",
-          "text": "## 5. State Management — Zustand Stores",
+          "text": "## 5. State Management \u2014 Zustand Stores",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7491,7 +7491,7 @@
           "id": "clypra-dev:209:rule",
           "line": 209,
           "kind": "rule",
-          "text": "- Timeline mutations go through `timelineStore` actions — never mutate clip arrays directly",
+          "text": "- Timeline mutations go through `timelineStore` actions \u2014 never mutate clip arrays directly",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7507,7 +7507,7 @@
           "id": "clypra-dev:211:rule",
           "line": 211,
           "kind": "rule",
-          "text": "- `projectStore` owns serialization — do not call Tauri file APIs from other stores",
+          "text": "- `projectStore` owns serialization \u2014 do not call Tauri file APIs from other stores",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7531,7 +7531,7 @@
           "id": "clypra-dev:235:rule",
           "line": 235,
           "kind": "rule",
-          "text": "**Rule**: All rendering paths consume `EvaluatedScene`. Never build ad-hoc renderers that re-read `timelineStore` directly — always go through `evaluateTimelineSceneCached()`.",
+          "text": "**Rule**: All rendering paths consume `EvaluatedScene`. Never build ad-hoc renderers that re-read `timelineStore` directly \u2014 always go through `evaluateTimelineSceneCached()`.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7579,7 +7579,7 @@
           "id": "clypra-dev:264:rule",
           "line": 264,
           "kind": "rule",
-          "text": "- `detectGaps()` — scan track for implicit gaps",
+          "text": "- `detectGaps()` \u2014 scan track for implicit gaps",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7587,7 +7587,7 @@
           "id": "clypra-dev:265:rule",
           "line": 265,
           "kind": "rule",
-          "text": "- `insertGapWithRipple()` — push clips forward",
+          "text": "- `insertGapWithRipple()` \u2014 push clips forward",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7595,7 +7595,7 @@
           "id": "clypra-dev:266:rule",
           "line": 266,
           "kind": "rule",
-          "text": "- `removeGapWithRipple()` — pull clips back",
+          "text": "- `removeGapWithRipple()` \u2014 pull clips back",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7603,7 +7603,7 @@
           "id": "clypra-dev:267:rule",
           "line": 267,
           "kind": "rule",
-          "text": "- `packTrack()` — collapse all gaps",
+          "text": "- `packTrack()` \u2014 collapse all gaps",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7659,7 +7659,7 @@
           "id": "clypra-dev:288:rule",
           "line": 288,
           "kind": "rule",
-          "text": "- `AudioFXNodeChain` — per-clip gain + pan + fade",
+          "text": "- `AudioFXNodeChain` \u2014 per-clip gain + pan + fade",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7667,7 +7667,7 @@
           "id": "clypra-dev:289:rule",
           "line": 289,
           "kind": "rule",
-          "text": "- `AudioBufferPool` — decoded buffer reuse",
+          "text": "- `AudioBufferPool` \u2014 decoded buffer reuse",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7699,7 +7699,7 @@
           "id": "clypra-dev:294:rule",
           "line": 294,
           "kind": "rule",
-          "text": "- `syncNativeAudioTimeline()` — builds clip layout from timeline, installs into Rust graph",
+          "text": "- `syncNativeAudioTimeline()` \u2014 builds clip layout from timeline, installs into Rust graph",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7707,7 +7707,7 @@
           "id": "clypra-dev:295:rule",
           "line": 295,
           "kind": "rule",
-          "text": "- `getActiveAudioClips()` — filters clips to those with resolvable paths (guards empty `\"\"` paths)",
+          "text": "- `getActiveAudioClips()` \u2014 filters clips to those with resolvable paths (guards empty `\"\"` paths)",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7715,7 +7715,7 @@
           "id": "clypra-dev:296:rule",
           "line": 296,
           "kind": "rule",
-          "text": "- Clock: CPAL hardware clock → `setNativeClockPosition()` → `PlaybackClock.hasNativeClockPosition`",
+          "text": "- Clock: CPAL hardware clock \u2192 `setNativeClockPosition()` \u2192 `PlaybackClock.hasNativeClockPosition`",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7763,7 +7763,7 @@
           "id": "clypra-dev:304:rule",
           "line": 304,
           "kind": "rule",
-          "text": "- `markNativeAudioUnavailable()` / `clearNativeAudioUnavailable()` — for projects with no audio clips",
+          "text": "- `markNativeAudioUnavailable()` / `clearNativeAudioUnavailable()` \u2014 for projects with no audio clips",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7771,7 +7771,7 @@
           "id": "clypra-dev:305:rule",
           "line": 305,
           "kind": "rule",
-          "text": "- `nativeAudioWasUnavailable` getter — read-before-clear for transition detection",
+          "text": "- `nativeAudioWasUnavailable` getter \u2014 read-before-clear for transition detection",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7819,7 +7819,7 @@
           "id": "clypra-dev:336:rule",
           "line": 336,
           "kind": "rule",
-          "text": "- Always call `exportPreflight()` before starting — it checks for missing text effects, unsupported codecs, disk space",
+          "text": "- Always call `exportPreflight()` before starting \u2014 it checks for missing text effects, unsupported codecs, disk space",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7827,7 +7827,7 @@
           "id": "clypra-dev:337:rule",
           "line": 337,
           "kind": "rule",
-          "text": "- Frame batching is critical for throughput on high-fps exports — use `frameBatching.ts`",
+          "text": "- Frame batching is critical for throughput on high-fps exports \u2014 use `frameBatching.ts`",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7843,7 +7843,7 @@
           "id": "clypra-dev:339:rule",
           "line": 339,
           "kind": "rule",
-          "text": "- Progress is reported via `ExportProgress` callbacks — never block the UI thread",
+          "text": "- Progress is reported via `ExportProgress` callbacks \u2014 never block the UI thread",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7867,7 +7867,7 @@
           "id": "clypra-dev:347:rule",
           "line": 347,
           "kind": "rule",
-          "text": "- `stream_actor.rs` — async decode actor per video stream",
+          "text": "- `stream_actor.rs` \u2014 async decode actor per video stream",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7875,7 +7875,7 @@
           "id": "clypra-dev:348:rule",
           "line": 348,
           "kind": "rule",
-          "text": "- `pyramid.rs` — multi-resolution tile pyramid (low → high res tiers)",
+          "text": "- `pyramid.rs` \u2014 multi-resolution tile pyramid (low \u2192 high res tiers)",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7883,7 +7883,7 @@
           "id": "clypra-dev:349:rule",
           "line": 349,
           "kind": "rule",
-          "text": "- `mmap_cache.rs` — memory-mapped disk cache for decoded tiles",
+          "text": "- `mmap_cache.rs` \u2014 memory-mapped disk cache for decoded tiles",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7891,7 +7891,7 @@
           "id": "clypra-dev:350:rule",
           "line": 350,
           "kind": "rule",
-          "text": "- `atlas.rs` — GPU texture atlas for efficient tile upload",
+          "text": "- `atlas.rs` \u2014 GPU texture atlas for efficient tile upload",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7899,7 +7899,7 @@
           "id": "clypra-dev:351:rule",
           "line": 351,
           "kind": "rule",
-          "text": "- `queue.rs` — priority queue for decode requests",
+          "text": "- `queue.rs` \u2014 priority queue for decode requests",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7915,7 +7915,7 @@
           "id": "clypra-dev:355:rule",
           "line": 355,
           "kind": "rule",
-          "text": "- `filmstripTiers.ts` — quality tiers based on timeline zoom level",
+          "text": "- `filmstripTiers.ts` \u2014 quality tiers based on timeline zoom level",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7923,7 +7923,7 @@
           "id": "clypra-dev:356:rule",
           "line": 356,
           "kind": "rule",
-          "text": "- `filmstripLayout.ts` — visible tile geometry calculation",
+          "text": "- `filmstripLayout.ts` \u2014 visible tile geometry calculation",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7931,7 +7931,7 @@
           "id": "clypra-dev:357:rule",
           "line": 357,
           "kind": "rule",
-          "text": "- `FilmstripTileCache.ts` — JS-side tile cache (prevents re-requesting cached tiles)",
+          "text": "- `FilmstripTileCache.ts` \u2014 JS-side tile cache (prevents re-requesting cached tiles)",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7939,7 +7939,7 @@
           "id": "clypra-dev:358:rule",
           "line": 358,
           "kind": "rule",
-          "text": "- `useFilmstrip.ts` — React hook for timeline clip filmstrip",
+          "text": "- `useFilmstrip.ts` \u2014 React hook for timeline clip filmstrip",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -7987,7 +7987,7 @@
           "id": "clypra-dev:370:rule",
           "line": 370,
           "kind": "rule",
-          "text": "- Output: word-level timestamps → `CaptionWord[]` → `captionStore`",
+          "text": "- Output: word-level timestamps \u2192 `CaptionWord[]` \u2192 `captionStore`",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8067,7 +8067,7 @@
           "id": "clypra-dev:389:rule",
           "line": 389,
           "kind": "rule",
-          "text": "- `server.rs` — Axum HTTP server (localhost)",
+          "text": "- `server.rs` \u2014 Axum HTTP server (localhost)",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8075,7 +8075,7 @@
           "id": "clypra-dev:390:rule",
           "line": 390,
           "kind": "rule",
-          "text": "- `discovery.rs` — mDNS/Bonjour device discovery",
+          "text": "- `discovery.rs` \u2014 mDNS/Bonjour device discovery",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8083,7 +8083,7 @@
           "id": "clypra-dev:391:rule",
           "line": 391,
           "kind": "rule",
-          "text": "- `session.rs` — chunked file transfer session",
+          "text": "- `session.rs` \u2014 chunked file transfer session",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8091,7 +8091,7 @@
           "id": "clypra-dev:392:rule",
           "line": 392,
           "kind": "rule",
-          "text": "- `device.rs` — paired device registry",
+          "text": "- `device.rs` \u2014 paired device registry",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8155,7 +8155,7 @@
           "id": "clypra-dev:405:rule",
           "line": 405,
           "kind": "rule",
-          "text": "- `src/store/captionStore.ts` — segments + style",
+          "text": "- `src/store/captionStore.ts` \u2014 segments + style",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8163,7 +8163,7 @@
           "id": "clypra-dev:406:rule",
           "line": 406,
           "kind": "rule",
-          "text": "- `src/lib/captions/captionEvaluator.ts` — renders active caption at frame T",
+          "text": "- `src/lib/captions/captionEvaluator.ts` \u2014 renders active caption at frame T",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8171,7 +8171,7 @@
           "id": "clypra-dev:407:rule",
           "line": 407,
           "kind": "rule",
-          "text": "- `src/lib/captions/captionStyle.ts` — caption style properties",
+          "text": "- `src/lib/captions/captionStyle.ts` \u2014 caption style properties",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8211,7 +8211,7 @@
           "id": "clypra-dev:418:rule",
           "line": 418,
           "kind": "rule",
-          "text": "- Cold IPC (first call after process start) costs 50–500ms. Don't assert tight timing.",
+          "text": "- Cold IPC (first call after process start) costs 50\u2013500ms. Don't assert tight timing.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8219,7 +8219,7 @@
           "id": "clypra-dev:419:rule",
           "line": 419,
           "kind": "rule",
-          "text": "- Never call `invoke()` inside a RAF callback for non-frame-essential work — batch or debounce.",
+          "text": "- Never call `invoke()` inside a RAF callback for non-frame-essential work \u2014 batch or debounce.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8235,7 +8235,7 @@
           "id": "clypra-dev:421:rule",
           "line": 421,
           "kind": "rule",
-          "text": "- The IPC security layer (`src-tauri/src/commands/security.rs`) validates all incoming paths — never pass unvalidated user strings as file paths.",
+          "text": "- The IPC security layer (`src-tauri/src/commands/security.rs`) validates all incoming paths \u2014 never pass unvalidated user strings as file paths.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8275,7 +8275,7 @@
           "id": "clypra-dev:447:rule",
           "line": 447,
           "kind": "rule",
-          "text": "| `native-session-telemetry` | `framesProduced` — if stuck at 2, Rust render loop never ran |",
+          "text": "| `native-session-telemetry` | `framesProduced` \u2014 if stuck at 2, Rust render loop never ran |",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8291,7 +8291,7 @@
           "id": "clypra-dev:468:heading",
           "line": 468,
           "kind": "heading",
-          "text": "## 16. Bug History — Never Re-introduce",
+          "text": "## 16. Bug History \u2014 Never Re-introduce",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8339,7 +8339,7 @@
           "id": "clypra-dev:497:rule",
           "line": 497,
           "kind": "rule",
-          "text": "5. **IPC is expensive.** Every `invoke()` costs 0.5–2ms warm, 50–500ms cold. Batch, debounce, and use the push bridge for high-frequency data.",
+          "text": "5. **IPC is expensive.** Every `invoke()` costs 0.5\u20132ms warm, 50\u2013500ms cold. Batch, debounce, and use the push bridge for high-frequency data.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8371,7 +8371,7 @@
           "id": "clypra-dev:505:rule",
           "line": 505,
           "kind": "rule",
-          "text": "9. **`renderInFlight` must be reset in every exit path.** Missing resets cause permanent render loop freeze. Same for `scheduleNextFrame()` — it must be called in every path that expects the loop to continue.",
+          "text": "9. **`renderInFlight` must be reset in every exit path.** Missing resets cause permanent render loop freeze. Same for `scheduleNextFrame()` \u2014 it must be called in every path that expects the loop to continue.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8515,7 +8515,7 @@
           "id": "clypra-dev:565:rule",
           "line": 565,
           "kind": "rule",
-          "text": "- Every bug fix → a `describe(\"Bug N — Title\")` block appended to the test file.",
+          "text": "- Every bug fix \u2192 a `describe(\"Bug N \u2014 Title\")` block appended to the test file.",
           "targetFile": ".agents/skills/clypra-dev/SKILL.md",
           "disposition": "preserve"
         },
@@ -8684,7 +8684,7 @@
           "id": "clypra-filters:10:rule",
           "line": 10,
           "kind": "rule",
-          "text": "3. **Preview**: Render `gradingParams` across 2–3 sample images and verify no clipping/artifacts.",
+          "text": "3. **Preview**: Render `gradingParams` across 2\u20133 sample images and verify no clipping/artifacts.",
           "targetFile": ".agents/skills/catalog-generator/references/filters.md",
           "disposition": "preserve"
         },
@@ -12568,7 +12568,7 @@
           "id": "clypra-performance-log-analysis:671:rule",
           "line": 671,
           "kind": "rule",
-          "text": "* **P0 — Critical:** an immediate, severe issue affecting essential operation or causing potentially catastrophic data loss.",
+          "text": "* **P0 \u2014 Critical:** an immediate, severe issue affecting essential operation or causing potentially catastrophic data loss.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
           "disposition": "preserve"
         },
@@ -12576,7 +12576,7 @@
           "id": "clypra-performance-log-analysis:672:rule",
           "line": 672,
           "kind": "rule",
-          "text": "* **P1 — High:** major performance degradation, sustained stalls, crashes related to resource pressure, or a serious regression in a core editing workflow.",
+          "text": "* **P1 \u2014 High:** major performance degradation, sustained stalls, crashes related to resource pressure, or a serious regression in a core editing workflow.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
           "disposition": "preserve"
         },
@@ -12584,7 +12584,7 @@
           "id": "clypra-performance-log-analysis:673:rule",
           "line": 673,
           "kind": "rule",
-          "text": "* **P2 — Medium:** material but bounded degradation affecting particular workloads, sessions, or supported environments.",
+          "text": "* **P2 \u2014 Medium:** material but bounded degradation affecting particular workloads, sessions, or supported environments.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
           "disposition": "preserve"
         },
@@ -12592,7 +12592,7 @@
           "id": "clypra-performance-log-analysis:674:rule",
           "line": 674,
           "kind": "rule",
-          "text": "* **P3 — Low:** localized, low-impact performance issues or small improvements with limited user impact.",
+          "text": "* **P3 \u2014 Low:** localized, low-impact performance issues or small improvements with limited user impact.",
           "targetFile": ".agents/skills/performance-engineering/references/performance-logs.md",
           "disposition": "preserve"
         },
@@ -13769,7 +13769,7 @@
           "id": "clypra-preview-performance-engineering:151:heading",
           "line": 151,
           "kind": "heading",
-          "text": "### Scenario A — Startup and first frame",
+          "text": "### Scenario A \u2014 Startup and first frame",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -13817,7 +13817,7 @@
           "id": "clypra-preview-performance-engineering:163:heading",
           "line": 163,
           "kind": "heading",
-          "text": "### Scenario B — Basic playback",
+          "text": "### Scenario B \u2014 Basic playback",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -13873,7 +13873,7 @@
           "id": "clypra-preview-performance-engineering:178:heading",
           "line": 178,
           "kind": "heading",
-          "text": "### Scenario C — High-resolution playback",
+          "text": "### Scenario C \u2014 High-resolution playback",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -13929,7 +13929,7 @@
           "id": "clypra-preview-performance-engineering:192:heading",
           "line": 192,
           "kind": "heading",
-          "text": "### Scenario D — Multiple tracks and compositing",
+          "text": "### Scenario D \u2014 Multiple tracks and compositing",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -13937,7 +13937,7 @@
           "id": "clypra-preview-performance-engineering:200:heading",
           "line": 200,
           "kind": "heading",
-          "text": "### Scenario E — Interactive editing",
+          "text": "### Scenario E \u2014 Interactive editing",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -14009,7 +14009,7 @@
           "id": "clypra-preview-performance-engineering:215:heading",
           "line": 215,
           "kind": "heading",
-          "text": "### Scenario F — Audio/video playback",
+          "text": "### Scenario F \u2014 Audio/video playback",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -14033,7 +14033,7 @@
           "id": "clypra-preview-performance-engineering:223:heading",
           "line": 223,
           "kind": "heading",
-          "text": "### Scenario G — Sustained workload and resource stability",
+          "text": "### Scenario G \u2014 Sustained workload and resource stability",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -14105,7 +14105,7 @@
           "id": "clypra-preview-performance-engineering:240:heading",
           "line": 240,
           "kind": "heading",
-          "text": "### Scenario H — Fallback and unsupported environments",
+          "text": "### Scenario H \u2014 Fallback and unsupported environments",
           "targetFile": ".agents/skills/performance-engineering/references/preview.md",
           "disposition": "preserve"
         },
@@ -16811,7 +16811,7 @@
           "id": "clypra-stickers:19:rule",
           "line": 19,
           "kind": "rule",
-          "text": "- Safe margin around the `512×512` composition so motion doesn't clip edges.",
+          "text": "- Safe margin around the `512\u00d7512` composition so motion doesn't clip edges.",
           "targetFile": ".agents/skills/catalog-generator/references/stickers.md",
           "disposition": "preserve"
         },
@@ -18210,7 +18210,7 @@
           "id": "clypra-transitions:8:rule",
           "line": 8,
           "kind": "rule",
-          "text": "1. **Design**: Reuse native-verified `renderer` IDs (`cross-dissolve`, `wipe-left`, `iris-wipe`, `glitch`, `whip-pan`, etc.) with distinct `params`, `duration` (0.1–5.0s), and `easing`.",
+          "text": "1. **Design**: Reuse native-verified `renderer` IDs (`cross-dissolve`, `wipe-left`, `iris-wipe`, `glitch`, `whip-pan`, etc.) with distinct `params`, `duration` (0.1\u20135.0s), and `easing`.",
           "targetFile": ".agents/skills/catalog-generator/references/transitions.md",
           "disposition": "preserve"
         },
@@ -20523,7 +20523,7 @@
           "id": "clypra-ui-ux-engineering:503:rule",
           "line": 503,
           "kind": "rule",
-          "text": "- **P0 — Critical**: UI behavior causes severe data loss, security consequences, or makes an essential workflow unusable across its intended scope.",
+          "text": "- **P0 \u2014 Critical**: UI behavior causes severe data loss, security consequences, or makes an essential workflow unusable across its intended scope.",
           "targetFile": ".agents/skills/clypra-ui-ux-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -20531,7 +20531,7 @@
           "id": "clypra-ui-ux-engineering:504:rule",
           "line": 504,
           "kind": "rule",
-          "text": "- **P1 — High**: Core editing workflows are inaccessible, misleading, or seriously impaired.",
+          "text": "- **P1 \u2014 High**: Core editing workflows are inaccessible, misleading, or seriously impaired.",
           "targetFile": ".agents/skills/clypra-ui-ux-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -20539,7 +20539,7 @@
           "id": "clypra-ui-ux-engineering:505:rule",
           "line": 505,
           "kind": "rule",
-          "text": "- **P2 — Medium**: A meaningful usability or accessibility problem affects a bounded workflow.",
+          "text": "- **P2 \u2014 Medium**: A meaningful usability or accessibility problem affects a bounded workflow.",
           "targetFile": ".agents/skills/clypra-ui-ux-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -20547,7 +20547,7 @@
           "id": "clypra-ui-ux-engineering:506:rule",
           "line": 506,
           "kind": "rule",
-          "text": "- **P3 — Low**: A minor visual or interaction inconsistency with limited functional impact.",
+          "text": "- **P3 \u2014 Low**: A minor visual or interaction inconsistency with limited functional impact.",
           "targetFile": ".agents/skills/clypra-ui-ux-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -21536,7 +21536,8 @@
           "kind": "rule",
           "text": "- Fixing an existing bug or regression (use `bugfix-regression`).",
           "targetFile": ".agents/skills/feature-workflow/references/feature-implementation.md",
-          "disposition": "preserve"
+          "disposition": "preserve",
+          "targetText": "- Fixing an existing bug or regression (use `testing-regression`)."
         },
         {
           "id": "feature-implementation:25:rule",
@@ -21830,7 +21831,7 @@
           "id": "feature-implementation:78:rule",
           "line": 78,
           "kind": "rule",
-          "text": "│               MANDATORY DEEP AUTOMATION & BENCHMARK SUITE CONTRACT                     │",
+          "text": "\u2502               MANDATORY DEEP AUTOMATION & BENCHMARK SUITE CONTRACT                     \u2502",
           "targetFile": ".agents/skills/feature-workflow/references/feature-implementation.md",
           "disposition": "preserve"
         },
@@ -21990,7 +21991,7 @@
           "id": "feature-implementation:112:rule",
           "line": 112,
           "kind": "rule",
-          "text": "When running under high concurrency (e.g., 50–100+ instances), the agent must explicitly verify and explain the impact on neighboring subsystems:",
+          "text": "When running under high concurrency (e.g., 50\u2013100+ instances), the agent must explicitly verify and explain the impact on neighboring subsystems:",
           "targetFile": ".agents/skills/feature-workflow/references/feature-implementation.md",
           "disposition": "preserve"
         },
@@ -22286,7 +22287,7 @@
           "id": "feature-implementation:171:heading",
           "line": 171,
           "kind": "heading",
-          "text": "# Canvas pixel validation (Layer A — browser rasterization)",
+          "text": "# Canvas pixel validation (Layer A \u2014 browser rasterization)",
           "targetFile": ".agents/skills/feature-workflow/references/feature-implementation.md",
           "disposition": "preserve"
         },
@@ -25541,14 +25542,14 @@
       "lineCount": 113,
       "description": " Guides disciplined technical decision-making, trade-off evaluations, and architectural judgment in Clypra. Activate when evaluating architectural alternatives, assessing technical debt, scoping complex features, evaluating third-party dependencies, or challenging unsound requirements.",
       "targetSkill": "feature-workflow",
-      "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+      "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
       "items": [
         {
           "id": "senior-engineer-decision-making:9:heading",
           "line": 9,
           "kind": "heading",
           "text": "# Senior Engineer Decision-Making Workflow",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25556,7 +25557,7 @@
           "line": 11,
           "kind": "heading",
           "text": "## Mission & Scope",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25564,7 +25565,7 @@
           "line": 14,
           "kind": "rule",
           "text": "In a high-performance native desktop application like Clypra, engineering decisions must prioritize **correctness, determinism, maintainability, and total lifecycle cost** over novelty, premature optimization, or theoretical scalability.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25572,7 +25573,7 @@
           "line": 20,
           "kind": "heading",
           "text": "## When to Activate This Skill",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25580,7 +25581,7 @@
           "line": 23,
           "kind": "rule",
           "text": "- Planning non-trivial features or structural refactorings.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25588,7 +25589,7 @@
           "line": 24,
           "kind": "rule",
           "text": "- Fixing complex or intermittent defects (concurrency races, memory leaks, audio/video drift, playhead glitches).",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25596,7 +25597,7 @@
           "line": 25,
           "kind": "rule",
           "text": "- Changing public APIs, Zustand stores, or project data models.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25604,7 +25605,7 @@
           "line": 26,
           "kind": "rule",
           "text": "- Evaluating the integration or replacement of external dependencies or native tools.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25612,7 +25613,7 @@
           "line": 27,
           "kind": "rule",
           "text": "- Making trade-offs involving reliability, compatibility, performance, or maintainability.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25620,7 +25621,7 @@
           "line": 28,
           "kind": "rule",
           "text": "- Challenging an unsound requirement or evaluating whether a requested approach is technically viable.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25628,7 +25629,7 @@
           "line": 30,
           "kind": "heading",
           "text": "## When NOT to Activate This Skill",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25636,7 +25637,7 @@
           "line": 31,
           "kind": "rule",
           "text": "- Trivial, localized bug fixes with obvious solutions.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25644,7 +25645,7 @@
           "line": 32,
           "kind": "rule",
           "text": "- Routine UI styling or copy updates.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25652,7 +25653,7 @@
           "line": 33,
           "kind": "rule",
           "text": "- Mechanical documentation or link fixes.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25660,7 +25661,7 @@
           "line": 37,
           "kind": "heading",
           "text": "## The Required 10-Step Decision Process",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25668,7 +25669,7 @@
           "line": 41,
           "kind": "rule",
           "text": "1. **Define the Observable Problem**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25676,7 +25677,7 @@
           "line": 43,
           "kind": "rule",
           "text": "- *Weak*: \"The audio code is messy and needs refactoring.\"",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25684,7 +25685,7 @@
           "line": 44,
           "kind": "rule",
           "text": "- *Senior*: \"When users import a video with embedded AAC audio and press play within 500ms, playback starts silently because `asset.path` is empty during database hydration, causing Rust IPC to reject the clip.\"",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25692,7 +25693,7 @@
           "line": 45,
           "kind": "rule",
           "text": "2. **Inspect Existing Code, Callers & Tests**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25700,7 +25701,7 @@
           "line": 47,
           "kind": "rule",
           "text": "3. **Establish Constraints & Separate Facts from Assumptions**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25708,7 +25709,7 @@
           "line": 48,
           "kind": "rule",
           "text": "- *Verified Facts*: Backed by code, test output, or session telemetry.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25716,7 +25717,7 @@
           "line": 49,
           "kind": "rule",
           "text": "- *Assumptions*: Mark unverified assumptions explicitly (`[Assumption: requires validation on Windows]`).",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25724,7 +25725,7 @@
           "line": 50,
           "kind": "rule",
           "text": "4. **Identify Edge Cases & Failure Modes**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25732,7 +25733,7 @@
           "line": 52,
           "kind": "rule",
           "text": "5. **Evaluate Necessity & Existing Mechanisms**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25740,7 +25741,7 @@
           "line": 54,
           "kind": "rule",
           "text": "6. **Evaluate Viable Alternatives & Trade-offs**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25748,7 +25749,7 @@
           "line": 56,
           "kind": "rule",
           "text": "7. **Choose the Least Complex Solution**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25756,7 +25757,7 @@
           "line": 57,
           "kind": "rule",
           "text": "Choose the simplest solution that adequately and robustly meets the requirements. Never add speculative abstractions or plug-in architectures for hypothetical future needs.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25764,7 +25765,7 @@
           "line": 64,
           "kind": "rule",
           "text": "> - Never pre-implement or speculatively code subsequent tasks.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25772,7 +25773,7 @@
           "line": 66,
           "kind": "rule",
           "text": "8. **Identify Required Tests & Verification Evidence**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25780,7 +25781,7 @@
           "line": 68,
           "kind": "rule",
           "text": "9. **Implement with Scoped Discipline**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25788,7 +25789,7 @@
           "line": 70,
           "kind": "rule",
           "text": "10. **Review the Final Diff**:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25796,7 +25797,7 @@
           "line": 75,
           "kind": "heading",
           "text": "## Engineering Judgment Requirements",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25804,7 +25805,7 @@
           "line": 77,
           "kind": "rule",
           "text": "Agents must challenge their own assumptions and challenge proposed approaches when repository evidence suggests they are incorrect or unnecessarily risky.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25812,7 +25813,7 @@
           "line": 79,
           "kind": "rule",
           "text": "Always apply these engineering principles:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25820,7 +25821,7 @@
           "line": 80,
           "kind": "rule",
           "text": "- **Correctness Before Optimization**: Never sacrifice functional correctness or timeline invariants for speculative performance gains.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25828,7 +25829,7 @@
           "line": 81,
           "kind": "rule",
           "text": "- **Explicit Contracts Over Implicit Coupling**: Use strongly typed interfaces and explicit function arguments rather than shared mutable state.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25836,7 +25837,7 @@
           "line": 82,
           "kind": "rule",
           "text": "- **Clear Ownership Over Shared State**: Every piece of data belongs to exactly one Zustand store, React component, or Rust struct.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25844,7 +25845,7 @@
           "line": 83,
           "kind": "rule",
           "text": "- **Compatibility & Migration Costs**: Protect existing project files from breaking changes.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25852,7 +25853,7 @@
           "line": 84,
           "kind": "rule",
           "text": "- **Deterministic Error Handling**: Replace silent failures and empty `catch` blocks with actionable diagnostics and graceful degradation.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25860,7 +25861,7 @@
           "line": 85,
           "kind": "rule",
           "text": "- **Concurrency & Resource Lifecycle**: Guard against out-of-order responses, handle cancellation, and release resources promptly.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25868,7 +25869,7 @@
           "line": 86,
           "kind": "rule",
           "text": "- **Security & Data Integrity**: Maintain least-privilege Tauri capabilities and atomic project writes.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25876,7 +25877,7 @@
           "line": 87,
           "kind": "rule",
           "text": "- **Observability & Diagnostics**: Ensure failures produce actionable error logs.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25884,7 +25885,7 @@
           "line": 88,
           "kind": "rule",
           "text": "- **Total Operational & Maintenance Cost**: Consider the ongoing cognitive and maintenance burden of every new dependency or abstraction.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25892,7 +25893,7 @@
           "line": 90,
           "kind": "heading",
           "text": "### Rules of Engagement:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25900,7 +25901,7 @@
           "line": 91,
           "kind": "rule",
           "text": "- **Do not over-engineer** a localized feature in anticipation of hypothetical future scale.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25908,7 +25909,7 @@
           "line": 92,
           "kind": "rule",
           "text": "- **Do not introduce a new abstraction** merely because a pattern is common in large frameworks.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25916,7 +25917,7 @@
           "line": 93,
           "kind": "rule",
           "text": "- **Do not preserve an existing design** when it demonstrably prevents required correctness, reliability, or testability.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25924,7 +25925,7 @@
           "line": 94,
           "kind": "rule",
           "text": "- **When a requested approach is unsound**, explain the specific problem and propose a better alternative that remains within the task's scope.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25932,7 +25933,7 @@
           "line": 98,
           "kind": "heading",
           "text": "## Proportional Design Documentation",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25940,7 +25941,7 @@
           "line": 100,
           "kind": "rule",
           "text": "- **Ordinary Features & Fixes**: Use lightweight implementation plans in task responses or pull requests.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25948,7 +25949,7 @@
           "line": 101,
           "kind": "rule",
           "text": "- **Consequential Architectural Changes**: Create a formal Architecture Decision Record (ADR) under [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) capturing Context, Decision, Consequences, and Verification.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25956,7 +25957,7 @@
           "line": 102,
           "kind": "rule",
           "text": "- Do not create an ADR for every routine code edit.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25964,7 +25965,7 @@
           "line": 106,
           "kind": "heading",
           "text": "## Definition of Done",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25972,7 +25973,7 @@
           "line": 108,
           "kind": "rule",
           "text": "- **Never mark an engineering task complete merely because code compiles**.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25980,7 +25981,7 @@
           "line": 109,
           "kind": "rule",
           "text": "- Completion requires:",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25988,7 +25989,7 @@
           "line": 110,
           "kind": "rule",
           "text": "1. Automated test verification proving correctness.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -25996,7 +25997,7 @@
           "line": 111,
           "kind": "rule",
           "text": "2. Review of relevant failure paths and error handling.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -26004,7 +26005,7 @@
           "line": 112,
           "kind": "rule",
           "text": "3. Clean diff review with zero accidental changes.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
         {
@@ -26012,7 +26013,7 @@
           "line": 113,
           "kind": "rule",
           "text": "4. Clear, explicit distinction between what was verified and what was assumed.",
-          "targetFile": ".agents/skills/feature-workflow/references/decision-making.md",
+          "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         }
       ]
@@ -26188,7 +26189,7 @@
           "id": "tauri-cross-platform-engineering:50:rule",
           "line": 50,
           "kind": "rule",
-          "text": "- **Mobile (Capacitor)**: Experimental/Roadmap only — not part of desktop NLE release validation.",
+          "text": "- **Mobile (Capacitor)**: Experimental/Roadmap only \u2014 not part of desktop NLE release validation.",
           "targetFile": ".agents/skills/tauri-cross-platform-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -26636,7 +26637,7 @@
           "id": "tauri-cross-platform-engineering:147:rule",
           "line": 147,
           "kind": "rule",
-          "text": "- **Keyboard Shortcuts**: Use centralized accelerator resolution in `shortcutStore.ts`. Display `⌘` and `⌥` on macOS; display `Ctrl` and `Alt` on Windows and Linux.",
+          "text": "- **Keyboard Shortcuts**: Use centralized accelerator resolution in `shortcutStore.ts`. Display `\u2318` and `\u2325` on macOS; display `Ctrl` and `Alt` on Windows and Linux.",
           "targetFile": ".agents/skills/tauri-cross-platform-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -26804,7 +26805,7 @@
           "id": "tauri-cross-platform-engineering:205:rule",
           "line": 205,
           "kind": "rule",
-          "text": "│ - Independent verification evidence required for every target          │",
+          "text": "\u2502 - Independent verification evidence required for every target          \u2502",
           "targetFile": ".agents/skills/tauri-cross-platform-engineering/SKILL.md",
           "disposition": "preserve"
         },
@@ -27037,7 +27038,7 @@
           "id": "tauri-native-thread-safety:26:rule",
           "line": 26,
           "kind": "rule",
-          "text": "> threads, and worker pools — must **never** invoke restricted platform UI APIs directly.",
+          "text": "> threads, and worker pools \u2014 must **never** invoke restricted platform UI APIs directly.",
           "targetFile": ".agents/skills/tauri-native-thread-safety/SKILL.md",
           "disposition": "preserve"
         },
@@ -27077,7 +27078,7 @@
           "id": "tauri-native-thread-safety:50:rule",
           "line": 50,
           "kind": "rule",
-          "text": "│   isolated.              │   thread message loop.      │ • Must run on default         │",
+          "text": "\u2502   isolated.              \u2502   thread message loop.      \u2502 \u2022 Must run on default         \u2502",
           "targetFile": ".agents/skills/tauri-native-thread-safety/SKILL.md",
           "disposition": "preserve"
         },
@@ -27085,7 +27086,7 @@
           "id": "tauri-native-thread-safety:52:rule",
           "line": 52,
           "kind": "rule",
-          "text": "│   hide, close, orderFront│   SetWindowLongPtrW must run│ • Direct calls trigger GLib   │",
+          "text": "\u2502   hide, close, orderFront\u2502   SetWindowLongPtrW must run\u2502 \u2022 Direct calls trigger GLib   \u2502",
           "targetFile": ".agents/skills/tauri-native-thread-safety/SKILL.md",
           "disposition": "preserve"
         },

@@ -65,18 +65,18 @@ When an agent receives any new request, it must automatically evaluate the task 
 | **Validate, audit or publish a text or media animation preset** | `catalog-generator` | `catalog-generator`, `catalog-generator` |
 | **Translation, language, locale, i18n, l10n, Russian, Spanish, Japanese, German, French, Korean, Chinese, catalog, formatting** | `i18n-localization-engineering` | `testing-regression` |
 | **UI design, usability review, layout, component, accessibility, interaction, WCAG, design tokens, focus navigation** | `clypra-ui-ux-engineering` | `i18n-localization-engineering`, `testing-regression`, `tauri-cross-platform-engineering` |
-| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-implementation` | `testing-regression`, `performance-engineering`, `senior-engineer-decision-making` |
+| **New tool, new button, new panel, new effect, filter, export option, new UI feature, subsystem upgrade** | `feature-workflow` | `testing-regression`, `performance-engineering`, `feature-workflow` |
 | **Timeline math, SMPTE, timecode, framerate, fps, split, ripple, gap engine, AV sync** | `nle-domain-engineering` | `testing-regression`, `testing-regression` |
 | **Native preview, canvas/bridge, wgpu, Metal, DirectX, frame pacing, dropped frames, preview benchmark, readback cost** | `performance-engineering` | `performance-engineering`, `nle-domain-engineering`, `tauri-cross-platform-engineering` |
 | **Perf logs, session logs, ndjson, telemetry analysis, remote session, frame timing trace, performance incident, latency spike** | `performance-engineering` | `performance-engineering`, `testing-regression`, `performance-engineering` |
-| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `architecture-design-review`, `performance-engineering`, `senior-engineer-decision-making` |
+| **Specific file/function/subsystem review, improve logic, optimize a code path, compare approaches, validate current engineering patterns or research before implementation** | `performance-engineering` | `architecture-design-review`, `performance-engineering`, `feature-workflow` |
 | **Lag, stutter, frame drop, high memory usage, IPC bottleneck, cache exhaustion, leaks** | `performance-engineering` | `clypra-dev` |
 | **Windows paths, macOS menus, Linux WebKitGTK, Tauri commands, IPC invoke, OS dialogs** | `tauri-cross-platform-engineering` | `architecture-design-review` |
 | **Tauri native API, OS window, HWND, NSWindow, GTK, GtkWindow, SetWindowPos, addChildWindow, run_on_main_thread, native UI thread safety, thread affinity, platform event loop, SIGTRAP, EXC_BREAKPOINT** | `tauri-native-thread-safety` | `tauri-cross-platform-engineering`, `testing-regression` |
 | **Cache, caching, CacheCoordinator, disk cache, unified cache, LRU eviction, memory budget, purge, ResourceCache, FilmstripTileCache, atomic write, quarantine** | `performance-engineering` | `performance-engineering`, `performance-engineering`, `architecture-design-review` |
 | **Security, vulnerability, path traversal, injection, prototype pollution, sanitization, shell injection, Tauri capabilities, ACL, privacy redaction, Invariant 14** | `clypra-security-engineering` | `architecture-design-review`, `tauri-cross-platform-engineering`, `testing-regression` |
 | **EvaluatedScene, thumbnail cache, filmstrip, decode pipeline, GPU compositor** | `testing-regression` | `nle-domain-engineering` |
-| **Subsystem boundary, store reorganization, persistence schema change, refactor** | `architecture-design-review` | `senior-engineer-decision-making` |
+| **Subsystem boundary, store reorganization, persistence schema change, refactor** | `architecture-design-review` | `feature-workflow` |
 | **Version bump, packaged installer (.dmg, .msi, .deb), sidecar binary, release audit** | `release-readiness` | `tauri-cross-platform-engineering` |
 
 ### 3.1 Dedicated Internationalization Skill Registration
@@ -144,7 +144,7 @@ When an agent receives any new request, it must automatically evaluate the task 
 | Skill | performance-engineering |
 | Path | .agents/skills/performance-engineering/SKILL.md |
 | Activates for | Targeted file/function/subsystem investigations, improvement recommendations, architecture and logic optimization, technical-debt assessments, and current-approach validation before implementation |
-| Related skills | architecture-design-review, performance-engineering, senior-engineer-decision-making; add domain-specific skills when relevant |
+| Related skills | architecture-design-review, performance-engineering, feature-workflow; add domain-specific skills when relevant |
 | Required output | Evidence-linked findings, explicit fact/inference/hypothesis labels, impact and confidence, trade-off-aware recommendations, current sources when research is warranted, and a targeted verification plan |
 
 This skill is investigation-first and read-only by default. Do not implement changes unless the developer explicitly asks for implementation. Current research must be checked against Clypra's actual versions and architecture; performance claims require relevant measurements.
@@ -185,7 +185,7 @@ For every new feature, layer type, or subsystem upgrade, the agent must automati
 | Skill | `catalog-generator` |
 | Path | `.agents/skills/catalog-generator/SKILL.md` |
 | Activates for | Router and shared lifecycle. Specialised skills: `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`, `catalog-generator`. Creating or revising text effects (flat config or canonical scene v2) and text templates (canonical v4 artifact) from a natural-language request, producing a Studio-ready upload bundle |
-| Related skills | `testing-regression`, `clypra-security-engineering`, `feature-implementation` |
+| Related skills | `testing-regression`, `clypra-security-engineering`, `feature-workflow` |
 | Required evidence | Generator validation passes with `strictControlTargets`, three preview frames (start, middle, end) rendered and inspected, nothing uploaded or published, `published: false`, and `revision`/`previews`/hashes left for the API to assign |
 
 ---
