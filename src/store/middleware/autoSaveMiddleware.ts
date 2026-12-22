@@ -19,6 +19,10 @@
 
 import type { StateCreator, StoreMutatorIdentifier } from "zustand";
 import { useProjectStore } from "../projectStore";
+import { saveProjectBackup } from "@/features/reliability/projectBackup";
+
+let _lastBackupAt = 0;
+const BACKUP_INTERVAL_MS = 60_000;
 
 type AutoSave = <T, Mps extends [StoreMutatorIdentifier, unknown][] = [], Mcs extends [StoreMutatorIdentifier, unknown][] = []>(f: StateCreator<T, Mps, Mcs>) => StateCreator<T, Mps, Mcs>;
 
@@ -91,6 +95,18 @@ const autoSaveImpl: AutoSaveImpl = (f) => (set, get, store) => {
 
     // Synchronous call — no async side effects in middleware
     useProjectStore.getState().scheduleAutoSave();
+
+    // Release 10e: Periodically snapshot a rolling project backup (last 5 versions)
+    const now = Date.now();
+    const activeProject = useProjectStore.getState().project;
+    if (activeProject?.id && now - _lastBackupAt >= BACKUP_INTERVAL_MS) {
+      _lastBackupAt = now;
+      saveProjectBackup(activeProject.id, {
+        project: activeProject,
+        tracks: newState.tracks,
+        clips: newState.clips,
+      });
+    }
   };
 
   return f(wrappedSet, get, store);

@@ -8,6 +8,12 @@
 import React, { useState, useCallback } from "react";
 import { RotateCcw } from "lucide-react";
 import type { TextClip, TextFinishingConfig } from "@/types";
+import {
+  isTextBehindSubjectEnabled,
+  setTextBehindSubjectEnabled,
+} from "@/core/render/subjectMatteLayering";
+import { planSoundHitsForTimeline } from "@/lib/audio/soundHits";
+import { useTimelineStore } from "@/store/timelineStore";
 
 interface TextFinishingSectionProps {
   textClip: TextClip;
@@ -19,7 +25,28 @@ export const TextFinishingSection: React.FC<TextFinishingSectionProps> = ({
   handleUpdate,
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
+  const [soundHitSummary, setSoundHitSummary] = useState<string | null>(null);
   const finishing = textClip.textFinishing;
+  const behindSubject = Boolean((textClip as any).behindSubject);
+
+  const handleToggleBehindSubject = useCallback(() => {
+    const next = !behindSubject;
+    if (next && !isTextBehindSubjectEnabled()) {
+      setTextBehindSubjectEnabled(true);
+    }
+    handleUpdate("behindSubject", next);
+  }, [behindSubject, handleUpdate]);
+
+  const handlePlanSoundHits = useCallback(() => {
+    const clips = useTimelineStore.getState().clips;
+    const planned = planSoundHitsForTimeline(clips, { kind: "whoosh" });
+    const ducked = planned.filter((p) => p.duckedUnderSpeech).length;
+    setSoundHitSummary(
+      planned.length > 0
+        ? `Planned ${planned.length} whoosh hit${planned.length === 1 ? "" : "s"} (${ducked} ducked under speech).`
+        : "Add text or video cuts to plan sound hits.",
+    );
+  }, []);
 
   const updateFinishing = useCallback(
     (patch: Partial<TextFinishingConfig>) => {
@@ -145,6 +172,31 @@ export const TextFinishingSection: React.FC<TextFinishingSectionProps> = ({
             >
               Draw Underline
             </button>
+          </div>
+
+          {/* 8e: Text Behind Subject (feature-flagged, falls back to in-front) */}
+          <label className="flex items-center justify-between text-[11px] text-text-secondary pt-1 cursor-pointer">
+            <span>Behind Subject (.clymatte)</span>
+            <input
+              type="checkbox"
+              checked={behindSubject}
+              onChange={handleToggleBehindSubject}
+              className="w-3.5 h-3.5 accent-cyan-400 cursor-pointer"
+            />
+          </label>
+
+          {/* 8h: Auto Sound Hits */}
+          <div className="space-y-1 pt-1">
+            <button
+              type="button"
+              onClick={handlePlanSoundHits}
+              className="w-full px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
+            >
+              Auto Sound Hits (Whoosh)
+            </button>
+            {soundHitSummary && (
+              <p className="text-[10px] text-text-muted">{soundHitSummary}</p>
+            )}
           </div>
         </div>
       )}

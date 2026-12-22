@@ -1,6 +1,11 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { DownloadIcon, PlusIcon, UploadIcon } from "@/components/ui/icons";
+import { findFillerWordIndices } from "@/features/social-shorts/transcriptEditing";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
+import type { TextClip } from "@/types";
 import type { CaptionToolbarProps } from "./types";
 
 /**
@@ -21,9 +26,40 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
   onAddCue,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [fillerStatus, setFillerStatus] = useState<string | null>(null);
 
   const handleImportClick = () => {
     fileInputRef.current?.click();
+  };
+
+  const handleRemoveFillerWords = () => {
+    const captionClips = useTimelineStore
+      .getState()
+      .clips.filter(
+        (c): c is TextClip =>
+          c.kind === "text" && (c as TextClip).textRole === "caption",
+      );
+    let removedCount = 0;
+    for (const clip of captionClips) {
+      if (!clip.words || clip.words.length === 0) continue;
+      const fillerIdx = new Set(findFillerWordIndices(clip.words));
+      if (fillerIdx.size === 0) continue;
+      removedCount += fillerIdx.size;
+      const nextWords = clip.words.filter((_, i) => !fillerIdx.has(i));
+      const nextText = nextWords.map((w) => w.word).join(" ");
+      useHistoryStore.getState().execute(
+        new UpdateClipCommand(
+          clip.id,
+          { text: clip.text, words: clip.words } as Partial<TextClip>,
+          { text: nextText, words: nextWords } as Partial<TextClip>,
+        ),
+      );
+    }
+    setFillerStatus(
+      removedCount > 0
+        ? `Removed ${removedCount} filler word${removedCount === 1 ? "" : "s"}.`
+        : "No filler words found.",
+    );
   };
 
   return (
@@ -69,6 +105,18 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           Add Cue
         </button>
       </div>
+
+      {/* Release 9c: One-click Remove Filler Words */}
+      <button
+        type="button"
+        onClick={handleRemoveFillerWords}
+        className="w-full h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-all cursor-pointer"
+      >
+        Remove Filler Words (um, uh, you know)
+      </button>
+      {fillerStatus && (
+        <p className="text-[10px] text-text-muted">{fillerStatus}</p>
+      )}
 
       {/* Error message */}
       {errorMsg && (
