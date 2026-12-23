@@ -163,19 +163,16 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           on top of editor panels instead of behind them. */}
       <div
         data-testid="editor-topbar"
-        className="h-9 shrink-0 flex items-center gap-2 border-b border-border-default/80 bg-surface-panel/95 backdrop-blur-md px-2 shadow-xs select-none z-topbar"
+        className="shrink-0 flex items-center justify-between gap-2 border-b border-border-default/80 backdrop-blur-md px-2 select-none z-topbar"
       >
         <div
-          className={`flex min-w-0 items-center gap-2 shrink-0 ${reservesMacTitlebarSpace ? "pl-[76px]" : "pl-0"}`}
+          className={`flex items-center gap-2 shrink-0 ${reservesMacTitlebarSpace ? "pl-19" : "pl-0"}`}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={handleClose}
-            title={t("project.backHome")}
+          <button
             aria-label={t("project.backHome")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            className="px-1 py-0.5 text-text-muted"
+            onClick={handleClose}
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -183,11 +180,12 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <HomeIcon className="w-4 h-4" />
-          </Button>
+            <HomeIcon className="w-3.5 h-3.5" />
+          </button>
+
           <div className="h-4 w-px bg-border-default/70" aria-hidden="true" />
           <span
-            className="max-w-[180px] truncate text-xs font-semibold text-text-primary sm:max-w-[320px]"
+            className="max-w-45 truncate text-xs font-semibold text-text-primary sm:max-w-[320px]"
             title={projectName || t("common.labels.untitledProject")}
           >
             {projectName || t("common.labels.untitledProject")}
@@ -195,7 +193,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
         </div>
 
         <div
-          className="min-w-0 flex-1 self-stretch"
+          className="min-w-0"
           aria-hidden="true"
           data-tauri-drag-region
           style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
@@ -207,21 +205,14 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           className="flex items-center gap-1 shrink-0"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            title={
-              sidebarCollapsed
-                ? t("topbar.expandMedia")
-                : t("topbar.collapseMedia")
-            }
             aria-label={
               sidebarCollapsed
                 ? t("topbar.expandMedia")
                 : t("topbar.collapseMedia")
             }
-            className={`transition-colors ${!sidebarCollapsed ? "text-accent-primary bg-accent-primary/10" : "text-text-muted hover:text-text-primary hover:bg-surface-hover"}`}
+            className="px-1 py-0.5 text-text-muted"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -229,26 +220,19 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <PanelLeftIcon className="w-3.5 h-3.5" />
-          </Button>
+            <PanelLeftIcon className="w-3.5 h-3.5" filled={sidebarCollapsed} />
+          </button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
             onClick={() =>
               setPropertiesPanelCollapsed(!propertiesPanelCollapsed)
             }
-            title={
-              propertiesPanelCollapsed
-                ? t("topbar.expandProperties")
-                : t("topbar.collapseProperties")
-            }
             aria-label={
               propertiesPanelCollapsed
                 ? t("topbar.expandProperties")
                 : t("topbar.collapseProperties")
             }
-            className={`transition-colors ${!propertiesPanelCollapsed ? "text-accent-primary bg-accent-primary/10" : "text-text-muted hover:text-text-primary hover:bg-surface-hover"}`}
+            className="px-1 py-0.5 text-text-muted"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -256,8 +240,11 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
               } as React.CSSProperties
             }
           >
-            <PanelRightIcon className="w-3.5 h-3.5" />
-          </Button>
+            <PanelRightIcon
+              className="w-3.5 h-3.5"
+              filled={propertiesPanelCollapsed}
+            />
+          </button>
 
           <div className="w-px h-3.5 bg-border-default/60 mx-0.5" />
 
@@ -387,7 +374,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
                     }}
                     className="w-full flex items-start gap-2.5 p-2 rounded-lg text-left text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
                   >
-                    <VideoIcon className="w-4 h-4 text-accent-primary mt-0.5 flex-shrink-0" />
+                    <VideoIcon className="w-4 h-4 text-accent-primary mt-0.5 shrink-0" />
                     <div className="flex flex-col">
                       <span className="text-xs font-medium text-text-primary">
                         {t("export.menu.videoTitle")}
