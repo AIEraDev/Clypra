@@ -839,6 +839,10 @@ export interface CinematicMotionConfig {
 }
 
 /**
+ * Persisted configuration for cinematic text that reveals speech-sized lines
+ * consecutively inside one TextClip.
+ */
+/**
  * Styling applied to words in a specific transcript timing state (Release 8c).
  */
 export interface WordStateStyle {

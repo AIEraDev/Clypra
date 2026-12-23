@@ -22,7 +22,7 @@ import { useEffectsStore } from "../../features/text-effects/store/effectsStore"
 import { resolveTextBackgroundGeometry } from "./backgroundGeometry";
 import { useTemplateStore } from "../../features/text-templates/templateStore";
 import { deriveFontId } from "../../core/fonts/fontRegistry";
-import { resolveTemplateControlValues } from "./templateControls";
+import { resolveTemplateRenderInputs } from "./templateControls";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
 // The Studio panel primitive reserves this fixed inset around the glyph run.
@@ -690,11 +690,11 @@ export function measureTextEffectContentBounds(options: {
     options.fontWeight ??
     (isBold ? "700" : "400");
   const rawText =
-    wordTimedActive &&
+    (wordTimedActive &&
     typeof wordTimedActive.maxWordsPerLine === "number" &&
     wordTimedActive.maxWordsPerLine > 0
       ? chunkIntoSpeechLines(options.text, wordTimedActive.maxWordsPerLine)
-      : options.text;
+      : options.text);
   const displayText = applyTextTransform(rawText, options.textTransform);
 
   const measured = measureTextInk(
@@ -991,13 +991,13 @@ function createMeasurementCanvas(
   return null;
 }
 
-function templateControlValues(
+function templateRenderInputs(
   artifact: ReturnType<typeof resolveTextTemplateArtifact>,
   text: string,
   customization?: any,
   explicitControlValues?: Record<string, unknown>,
-): Record<string, unknown> {
-  return resolveTemplateControlValues(artifact, {
+) {
+  return resolveTemplateRenderInputs(artifact!, {
     customization,
     templateControlValues: explicitControlValues,
     fallbackText: text,
@@ -1094,19 +1094,20 @@ export function measureTextTemplateContentSize(options: {
         ? Math.min(defaultDuration * 0.5, inDuration + 0.1)
         : Math.min(defaultDuration * 0.5, 1.0);
 
-    renderTextTemplateToCanvas(ctx, {
+    const renderInputs = templateRenderInputs(
       artifact,
+      options.text ?? "Text",
+      options.customization,
+      options.templateControlValues,
+    );
+    renderTextTemplateToCanvas(ctx, {
+      artifact: renderInputs.artifact,
       context: {
         environment: "editor",
         time: settledTime,
         width: templateWidth,
         height: templateHeight,
-        controlValues: templateControlValues(
-          artifact,
-          options.text ?? "Text",
-          options.customization,
-          options.templateControlValues,
-        ),
+        controlValues: renderInputs.controlValues,
       },
     });
 

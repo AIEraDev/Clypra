@@ -42,10 +42,10 @@ describe("Release 8d: Readable placement", () => {
 });
 
 describe("Release 8f: Cinematic Style Pack", () => {
-  it("ships six distinct presets with valid placement and styling", () => {
-    expect(CINEMATIC_STYLE_PACK).toHaveLength(6);
+  it("ships distinct presets with valid placement and styling", () => {
+    expect(CINEMATIC_STYLE_PACK).toHaveLength(7);
     const ids = new Set(CINEMATIC_STYLE_PACK.map((p) => p.id));
-    expect(ids.size).toBe(6);
+    expect(ids.size).toBe(7);
 
     for (const preset of CINEMATIC_STYLE_PACK) {
       const patch = applyCinematicStylePreset(
@@ -59,5 +59,12 @@ describe("Release 8f: Cinematic Style Pack", () => {
       expect(patch.x).toBeGreaterThanOrEqual(154);
       expect(patch.y).toBeGreaterThanOrEqual(86);
     }
+  });
+
+  it("routes fixed multi-line Crown of Thorns composition through the template catalog", () => {
+    const preset = CINEMATIC_STYLE_PACK.find(
+      (candidate) => candidate.id === "crown-of-thorns",
+    );
+    expect(preset?.templateId).toBe("crown-of-thorns");
   });
 });

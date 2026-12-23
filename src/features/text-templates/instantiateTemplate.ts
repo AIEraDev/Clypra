@@ -144,6 +144,9 @@ export function instantiateTextTemplateArtifact(
     (node: any) => node.type === "text",
   ) as any[];
   for (const control of artifact.controls) {
+    if (!Object.prototype.hasOwnProperty.call(controlValues, control.id)) {
+      controlValues[control.id] = control.defaultValue;
+    }
     const node = artifact.document.nodes.find(
       (candidate: any) => candidate.id === control.target.nodeId,
     ) as any;
@@ -178,8 +181,10 @@ export function instantiateTextTemplateArtifact(
       if (value !== undefined) controlValues[control.id] = value;
     }
   }
-  const duration =
-    artifact.timing.durationPolicy === "fixed" ? artifact.timing.duration : 5.0; // configurable default for flexible/dynamic templates
+  // The authored duration is the default for every policy. Stretch/trim/loop
+  // describe how a later duration change behaves; they do not erase the
+  // template's authored starting duration.
+  const duration = artifact.timing.duration;
 
   const primaryText =
     (Object.values(controlValues).find(

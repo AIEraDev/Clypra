@@ -16,15 +16,21 @@ if (
 
 const host = process.env.TAURI_DEV_HOST;
 
-// Published packages are the default for every build. Opt into sibling source
-// explicitly with CLYPRA_LOCAL_ENGINE=1 when developing against a local engine
-// checkout; release and CI builds must never silently consume sibling source.
-const packagesCandidate = path.resolve(__dirname, "../clypra-packages/packages");
-const legacyCandidate = path.resolve(__dirname, "../clypra-studio/packages");
-const workspacePackagesDir = fs.existsSync(packagesCandidate)
-  ? packagesCandidate
-  : legacyCandidate;
-const hasWorkspace = process.env.CLYPRA_LOCAL_ENGINE === "1" && fs.existsSync(workspacePackagesDir);
+// Published packages remain the default inside Vite itself. The dev launchers
+// opt into sibling source automatically; release and CI builds must never
+// silently consume sibling source.
+const packageWorkspaceCandidates = [
+  process.env.CLYPRA_PACKAGES_DIR
+    ? path.resolve(__dirname, process.env.CLYPRA_PACKAGES_DIR)
+    : undefined,
+  path.resolve(__dirname, "../clypra-packages/packages"),
+  path.resolve(__dirname, "../clypra-studio/packages"),
+].filter((candidate): candidate is string => Boolean(candidate));
+const workspacePackagesDir = packageWorkspaceCandidates.find((candidate) =>
+  fs.existsSync(candidate),
+) ?? "";
+const hasWorkspace =
+  process.env.CLYPRA_LOCAL_ENGINE === "1" && Boolean(workspacePackagesDir);
 
 const workspaceAlias = hasWorkspace
   ? {

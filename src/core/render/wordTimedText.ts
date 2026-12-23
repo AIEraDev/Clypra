@@ -23,6 +23,9 @@ import {
   resolveCinematicMotion,
   scaleCinematicDuration,
 } from "@/lib/text/cinematicMotion";
+import { chunkIntoSpeechLines } from "@/lib/text/speechLines";
+
+export { chunkIntoSpeechLines } from "@/lib/text/speechLines";
 
 export type WordTimingState = "coming" | "active" | "past";
 
@@ -43,24 +46,6 @@ export interface WordTimingPreset {
  * Group text into short speech-sized lines by inserting newlines every
  * `maxWordsPerLine` words (preserving any existing explicit newlines).
  */
-export function chunkIntoSpeechLines(text: string, maxWordsPerLine: number): string {
-  if (!text || maxWordsPerLine <= 0) return text;
-  const paragraphs = text.split("\n");
-  const outLines: string[] = [];
-
-  for (const para of paragraphs) {
-    const words = para.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      outLines.push("");
-      continue;
-    }
-    for (let i = 0; i < words.length; i += maxWordsPerLine) {
-      outLines.push(words.slice(i, i + maxWordsPerLine).join(" "));
-    }
-  }
-  return outLines.join("\n");
-}
-
 /**
  * Resolve per-word start/end timestamps in clip-local seconds.
  * Uses transcript `words` when available; otherwise distributes words evenly

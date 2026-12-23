@@ -5,7 +5,7 @@ import { invalidateEvaluationCache } from "../evaluation/evaluator";
 import { useTimelineStore } from "../../store/timelineStore";
 import { effectBleed, resolveTextEffectDefinition } from "../../lib/text/textClip";
 import { getTextRenderMetrics, normalizeFontSize } from "../../lib/utils/fixedSizing";
-import { resolveTemplateControlValues } from "../../lib/text/templateControls";
+import { resolveTemplateRenderInputs } from "../../lib/text/templateControls";
 import {
   calculateOptimalTemplateLayout,
   measureTemplateContentBounds,
@@ -369,8 +369,8 @@ export function renderTextUnderline(
   ctx.restore();
 }
 
-function templateControlValues(layer: EvaluatedTextLayer, artifact: ReturnType<typeof resolveTextTemplateArtifact>): Record<string, unknown> {
-  return resolveTemplateControlValues(artifact, {
+function templateRenderInputs(layer: EvaluatedTextLayer, artifact: ReturnType<typeof resolveTextTemplateArtifact>) {
+  return resolveTemplateRenderInputs(artifact!, {
     customization: layer.customization,
     templateControlValues: layer.templateControlValues,
     fallbackText: layer.text,
@@ -389,15 +389,17 @@ function renderTemplateArtifact(
     layer.time !== undefined && layer.clipStartTime !== undefined
       ? layer.time - layer.clipStartTime
       : 0;
-  const controlValues = templateControlValues(layer, artifact);
-  const contentBounds = measureTemplateContentBounds(artifact, controlValues);
+  const renderInputs = templateRenderInputs(layer, artifact);
+  const renderArtifact = renderInputs.artifact;
+  const controlValues = renderInputs.controlValues;
+  const contentBounds = measureTemplateContentBounds(renderArtifact, controlValues);
   const docWidth = Math.max(
     1,
-    Math.round(Number(artifact?.document?.canvas?.width) || 1920),
+    Math.round(Number(renderArtifact.document?.canvas?.width) || 1920),
   );
   const docHeight = Math.max(
     1,
-    Math.round(Number(artifact?.document?.canvas?.height) || 1080),
+    Math.round(Number(renderArtifact.document?.canvas?.height) || 1080),
   );
 
   const isContentBounded =
@@ -419,7 +421,7 @@ function renderTemplateArtifact(
     offsetY0 = -Math.round(contentBounds.minY * scale);
   } else {
     const layout = calculateOptimalTemplateLayout(
-      artifact,
+      renderArtifact,
       width,
       height,
       controlValues,
@@ -435,7 +437,7 @@ function renderTemplateArtifact(
   // The package renderer uses composition-space coordinates from (0, 0).
   ctx.translate(-width / 2 + offsetX0, -height / 2 + offsetY0);
   renderTextTemplateToCanvas(ctx, {
-    artifact,
+    artifact: renderArtifact,
     context: {
       environment: "editor",
       time: localTime,

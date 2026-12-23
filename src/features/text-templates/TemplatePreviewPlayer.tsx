@@ -7,6 +7,7 @@ import { getApiBaseUrl } from '@/lib/api';
 import { getFontLoader } from '@/core/fonts/FontLoader';
 import { resolveCanonicalFamily } from '@/core/fonts/fontRegistry';
 import { checkTemplateRendererCompatibility } from './templateCompatibility';
+import { resolveTemplateRenderInputs } from '@/lib/text/templateControls';
 
 export interface TemplatePreviewPlayerHandle {
   play:        () => void;
@@ -394,8 +395,10 @@ function computeTemplateContentBounds(
       ctx.clearRect(0, 0, width, height);
 
       if (artifact) {
+        const renderInputs = resolveTemplateRenderInputs(artifact, {});
+        const renderArtifact = renderInputs.artifact;
         if (fitToContent) {
-          const bounds = computeTemplateContentBounds(artifact, template, ctx);
+          const bounds = computeTemplateContentBounds(renderArtifact, template, ctx);
           if (bounds && bounds.width > 0 && bounds.height > 0) {
             const marginFactor = 0.12; // 12% safety margin around content
             const maxScale = 3.5;
@@ -413,7 +416,7 @@ function computeTemplateContentBounds(
             ctx.translate(-contentCenterX, -contentCenterY);
 
             renderTextTemplateToCanvas(ctx, {
-              artifact,
+              artifact: renderArtifact,
               context: {
                 environment: "preview",
                 time: currentTime,
@@ -425,7 +428,7 @@ function computeTemplateContentBounds(
             ctx.restore();
           } else {
             renderTextTemplateToCanvas(ctx, {
-              artifact,
+              artifact: renderArtifact,
               context: {
                 environment: "preview",
                 time: currentTime,
@@ -436,7 +439,7 @@ function computeTemplateContentBounds(
           }
         } else {
           renderTextTemplateToCanvas(ctx, {
-            artifact,
+            artifact: renderArtifact,
             context: {
               environment: "preview",
               time: currentTime,

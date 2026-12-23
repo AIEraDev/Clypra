@@ -9,7 +9,12 @@
  * and save compatible presets.
  */
 
-import type { TextBackdropConfig, TextClip, TextRunStyle, WordTimingConfig } from "@/types";
+import type {
+  TextBackdropConfig,
+  TextClip,
+  TextRunStyle,
+  WordTimingConfig,
+} from "@/types";
 import { buildWordEmphasisRuns, extractWordSpans } from "./mixedStylePresets";
 import { WORD_TIMING_PRESETS } from "@/core/render/wordTimedText";
 import { computeReadablePlacement, type PlacementZone } from "./readablePlacement";
@@ -31,9 +36,20 @@ export interface CinematicStylePreset {
   emphasisStyle?: TextRunStyle;
   /** Optional 8c word timing config */
   wordTiming?: WordTimingConfig;
+  /** Declarative behavior contract for this pack's motion structure. */
+  behavior?: CinematicStylePackBehavior;
+  /** Template catalog entry for multi-node cinematic compositions. */
+  templateId?: string;
   /** Preferred 8d safe-margin placement zone */
   placementZone: PlacementZone;
 }
+
+/**
+ * Extensible pack behavior registry. New pack structures add a new discriminant
+ * here instead of branching on a style-pack ID inside renderers.
+ */
+export type CinematicStylePackBehavior =
+  | { kind: "word-timing"; config: Omit<WordTimingConfig, "enabled"> };
 
 const findWordTiming = (id: string): WordTimingConfig =>
   WORD_TIMING_PRESETS.find((p) => p.id === id)?.config ?? WORD_TIMING_PRESETS[0].config;
@@ -121,6 +137,19 @@ export const CINEMATIC_STYLE_PACK: readonly CinematicStylePreset[] = [
     placementZone: "center-safe",
   },
   {
+    id: "crown-of-thorns",
+    name: "Crown of Thorns",
+    tagline: "Editable stacked title template with a sequential red accent",
+    fontFamily: "Inter",
+    fontSize: 64,
+    fontWeight: 800,
+    fontStyle: "normal",
+    color: "#FFFFFF",
+    lineHeight: 1.08,
+    templateId: "crown-of-thorns",
+    placementZone: "center-safe",
+  },
+  {
     id: "beside-speaker",
     name: "Beside Speaker",
     tagline: "Left-aligned beside the face with crisp word highlight",
@@ -161,6 +190,13 @@ export function applyCinematicStylePreset(
     { zone: preset.placementZone },
   );
 
+  const behavior = preset.behavior;
+  const wordTiming =
+    behavior?.kind === "word-timing"
+      ? { ...behavior.config, enabled: true }
+      : !behavior && preset.wordTiming
+        ? { ...preset.wordTiming, enabled: true }
+        : undefined;
   return {
     cinematicStylePackId: preset.id,
     cinematicMotion: {
@@ -179,6 +215,6 @@ export function applyCinematicStylePreset(
     y: placement.y,
     backdrop: preset.backdrop ? { ...preset.backdrop } : undefined,
     textRuns,
-    wordTiming: preset.wordTiming ? { ...preset.wordTiming, enabled: true } : undefined,
+    wordTiming,
   };
 }

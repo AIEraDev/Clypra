@@ -9,6 +9,10 @@ vi.mock("@/store/projectStore", () => ({
     selector({ project: { canvasWidth: 1920, canvasHeight: 1080 } }),
 }));
 
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({ t: (key: string) => key }),
+}));
+
 const rehydratedClip: TextClip = {
   id: "text-1",
   kind: "text",
@@ -70,6 +74,40 @@ describe("TextStylePackSection persistence", () => {
 
     expect(handleUpdateMultiple).toHaveBeenCalledWith(
       expect.objectContaining({ cinematicStylePackId: "bold-statement" }),
+    );
+  });
+
+  it("applies Crown of Thorns as a pinned multi-node template", () => {
+    const handleUpdateMultiple = vi.fn();
+    render(
+      <TextStylePackSection
+        textClip={{
+          ...rehydratedClip,
+          cinematicStylePackId: "crown-of-thorns",
+        }}
+        handleUpdate={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Crown of Thorns/ }));
+
+    expect(handleUpdateMultiple).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "text-template",
+        templateId: "crown-of-thorns",
+        cinematicStylePackId: "crown-of-thorns",
+        templateSnapshot: expect.objectContaining({
+          metadata: expect.objectContaining({ id: "crown-of-thorns" }),
+          document: expect.objectContaining({
+            nodes: expect.arrayContaining([
+              expect.objectContaining({ id: "crown-top-line" }),
+              expect.objectContaining({ id: "crown-middle-line" }),
+              expect.objectContaining({ id: "crown-accent-line" }),
+            ]),
+          }),
+        }),
+      }),
     );
   });
 });

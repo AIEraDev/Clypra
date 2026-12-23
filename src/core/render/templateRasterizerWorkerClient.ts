@@ -35,7 +35,7 @@ import { ExportFontResolutionError } from "@/core/fonts/fontErrors";
 import type { EvaluatedTextLayer } from "@/core/evaluation/types";
 import type { TextRenderTracePhase } from "@/core/render/nativeRasterBridge";
 import { workerPerfCollector } from "@/core/monitoring/WorkerPerfCollector";
-import { resolveTemplateControlValues } from "@/lib/text/templateControls";
+import { resolveTemplateRenderInputs } from "@/lib/text/templateControls";
 import type { NativeTextRasterAsset } from "@/components/editor/preview/nativeTextPreview";
 import {
   buildNativeTextLayoutKey,
@@ -55,11 +55,11 @@ export { _clearTemplateCropGeometryCache };
 
 // ─── Control value resolution (mirrors textRasterizer.ts templateControlValues) ──
 
-function resolveControlValues(
+function resolveRenderInputs(
   layer: EvaluatedTextLayer,
   artifact: NonNullable<ReturnType<typeof resolveTextTemplateArtifact>>,
-): Record<string, unknown> {
-  return resolveTemplateControlValues(artifact, {
+): ReturnType<typeof resolveTemplateRenderInputs> {
+  return resolveTemplateRenderInputs(artifact, {
     customization: layer.customization,
     templateControlValues: layer.templateControlValues,
     fallbackText: layer.text,
@@ -333,13 +333,15 @@ export class TemplateRasterizerWorkerClient {
       return rasterizeTextLayerForNative(layer, { phase });
     }
 
+    const renderInputs = resolveRenderInputs(layer, artifact);
+
     if (this.ensureWorker() && !this.disposed) {
       try {
         const sendAt = performance.now();
         const { bitmap, offsetX, offsetY, workerRasterMs } =
           await this._sendMessage({
             type: "RENDER_TEMPLATE",
-            artifact,
+            artifact: renderInputs.artifact,
             localTime:
               layer.time !== undefined && layer.clipStartTime !== undefined
                 ? layer.time - layer.clipStartTime
@@ -347,7 +349,7 @@ export class TemplateRasterizerWorkerClient {
             clipDuration: layer.clipDuration,
             layerWidth: layer.width,
             layerHeight: layer.height,
-            controlValues: resolveControlValues(layer, artifact),
+            controlValues: renderInputs.controlValues,
           } as Omit<WorkerRenderTemplateMessage, "id">,
           `RENDER_TEMPLATE:${phase}`,
         );

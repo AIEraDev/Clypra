@@ -1,6 +1,6 @@
 import { renderTextTemplateToCanvas, resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { TextTemplate, TemplateCustomization, RenderedFrameSequence } from "./types";
-import { resolveTemplateControlValues } from "@/lib/text/templateControls";
+import { resolveTemplateRenderInputs } from "@/lib/text/templateControls";
 import { assertTemplateRendererCompatible } from "./templateCompatibility";
 
 /**
@@ -24,11 +24,13 @@ export async function renderToFrameSequence(
     throw new Error("Failed to get 2D context");
   }
 
-  const controlValues = resolveTemplateControlValues(artifact, customization);
+  const renderInputs = resolveTemplateRenderInputs(artifact, customization);
+  const renderArtifact = renderInputs.artifact;
+  const controlValues = renderInputs.controlValues;
 
   const frames: Blob[] = [];
-  const fps = artifact.timing.fps;
-  const duration = artifact.timing.duration;
+  const fps = renderArtifact.timing.fps;
+  const duration = renderArtifact.timing.duration;
   const totalFrames = Math.round(duration * fps);
 
   for (let f = 0; f < totalFrames; f++) {
@@ -36,7 +38,7 @@ export async function renderToFrameSequence(
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     renderTextTemplateToCanvas(ctx, {
-      artifact,
+      artifact: renderArtifact,
       context: { environment: "export", time, width: canvas.width, height: canvas.height, controlValues },
     });
 

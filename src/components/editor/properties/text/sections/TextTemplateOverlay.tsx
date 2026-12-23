@@ -56,6 +56,7 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
           <TemplateLayerEditor
             template={innerTemplate!}
             customization={customization}
+            templateControlValues={textClip.templateControlValues}
             onChange={(nextCust) => {
               const firstNodeId =
                 resolvedArtifact?.document?.nodes?.find((n: any) => n.type === "text")?.id ||
@@ -69,7 +70,10 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
                 nextCust.layerColors?.[firstNodeId] ?? nextCust.primaryColor ?? textClip.color;
 
               const existingControlValues = textClip.templateControlValues || {};
-              const nextControlValues: Record<string, unknown> = { ...existingControlValues };
+              const nextControlValues: Record<string, unknown> = {
+                ...existingControlValues,
+                ...(nextCust.templateControlValues || {}),
+              };
               const artifactControls: any[] = Array.isArray(resolvedArtifact?.controls)
                 ? resolvedArtifact.controls
                 : [];

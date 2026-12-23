@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { resolveTemplateControlValues } from "../templateControls";
+import {
+  resolveTemplateControlValues,
+  resolveTemplateRenderInputs,
+} from "../templateControls";
 import type { TextTemplateArtifact } from "@clypra-studio/engine";
 
 describe("resolveTemplateControlValues", () => {
@@ -134,5 +137,94 @@ describe("resolveTemplateControlValues", () => {
     expect(values["text-node-other"]).toBe("Direct Text");
     expect(values["font-node-other"]).toBe("Outfit");
     expect(values["color-node-other"]).toBe("#abcdef");
+  });
+
+  it("scales a declared reveal window without mutating the source artifact", () => {
+    const artifact = {
+      ...mockArtifact,
+      timing: { duration: 3, fps: 30, revealDuration: 0.5 },
+      controls: [
+        {
+          id: "reveal-duration",
+          label: "Reveal duration",
+          type: "number",
+          defaultValue: 0.5,
+          constraints: { min: 0.1, max: 2, step: 0.05 },
+          target: { nodeId: "animated", propertyPath: "timing.revealDuration" },
+        },
+      ],
+      document: {
+        ...mockArtifact.document,
+        nodes: [
+          {
+            id: "animated",
+            type: "text",
+            animation: {
+              inDuration: 0.5,
+              propertyKeyframes: {
+                opacity: {
+                  keyframes: [
+                    { time: 0, value: 0 },
+                    { time: 0.25, value: 1 },
+                    { time: 1, value: 1 },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+    } as any;
+
+    const result = resolveTemplateRenderInputs(artifact, {
+      templateControlValues: { "reveal-duration": 1 },
+    });
+
+    expect(result.controlValues["reveal-duration"]).toBe(1);
+    expect(result.artifact).not.toBe(artifact);
+    expect((result.artifact.timing as any).revealDuration).toBe(1);
+    expect((result.artifact.document.nodes[0] as any).animation.inDuration).toBe(1);
+    expect(
+      (result.artifact.document.nodes[0] as any).animation.propertyKeyframes.opacity.keyframes,
+    ).toEqual([
+      { time: 0, value: 0 },
+      { time: 0.5, value: 1 },
+      { time: 1, value: 1 },
+    ]);
+    expect((artifact.document.nodes[0] as any).animation.inDuration).toBe(0.5);
+  });
+
+  it("applies a declared line gap to stacked text nodes without mutating the source", () => {
+    const artifact = {
+      ...mockArtifact,
+      controls: [
+        {
+          id: "line-gap",
+          label: "Line spacing",
+          type: "number",
+          defaultValue: 0,
+          constraints: { min: -80, max: 200, step: 4 },
+          target: { nodeId: "node-primary", propertyPath: "layout.lineGap" },
+        },
+      ],
+      document: {
+        ...mockArtifact.document,
+        nodes: [
+          { id: "one", type: "text", x: 10, y: 20 },
+          { id: "two", type: "text", x: 10, y: 80 },
+          { id: "shape", type: "shape", x: 0, y: 0 },
+          { id: "three", type: "text", x: 10, y: 140 },
+        ],
+      },
+    } as any;
+
+    const result = resolveTemplateRenderInputs(artifact, {
+      templateControlValues: { "line-gap": 12 },
+    });
+
+    expect((result.artifact.document.nodes[0] as any).y).toBe(20);
+    expect((result.artifact.document.nodes[1] as any).y).toBe(92);
+    expect((result.artifact.document.nodes[3] as any).y).toBe(164);
+    expect((artifact.document.nodes[1] as any).y).toBe(80);
   });
 });

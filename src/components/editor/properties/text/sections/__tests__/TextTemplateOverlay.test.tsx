@@ -124,6 +124,8 @@ describe("TextTemplateOverlay regression: editing text preserves template stylin
     );
 
     const textarea = container.querySelector("textarea")!;
+    expect(container.querySelector('[data-testid="template-layer-editor"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="template-compact-controls"]')).toBeNull();
     expect(textarea).toBeTruthy();
     fireEvent.change(textarea, { target: { value: "Alex Morga" } });
 
@@ -145,6 +147,104 @@ describe("TextTemplateOverlay regression: editing text preserves template stylin
     expect(resolved["name-color"]).toBe("#FFFFFF");
     expect(resolved["role-text"]).toBe("Producer");
     expect(resolved["name-text"]).toBe("Alex Morga");
+  });
+
+  it("uses concise controls for a small text-only template and keeps color editing data-driven", () => {
+    const artifact = normalizeTextTemplateArtifact({
+      id: "compact-three-line",
+      label: "Compact Three Line",
+      category: "title-card",
+      duration: 3,
+      canvas: { width: 1920, height: 1080 },
+      nodes: [
+        {
+          id: "line-one",
+          name: "Line One",
+          type: "text",
+          role: "primary",
+          x: 100,
+          y: 100,
+          width: 800,
+          height: 80,
+          text: "IS THE",
+          style: { fontFamily: "Inter Variable", fontSize: 48, textColor: "#FFFFFF" },
+        },
+        {
+          id: "line-two",
+          name: "Line Two",
+          type: "text",
+          role: "secondary",
+          x: 100,
+          y: 190,
+          width: 800,
+          height: 100,
+          text: "CROWN OF",
+          style: { fontFamily: "Inter Variable", fontSize: 64, textColor: "#FFFFFF" },
+        },
+        {
+          id: "line-three",
+          name: "Line Three",
+          type: "text",
+          role: "accent",
+          x: 100,
+          y: 300,
+          width: 800,
+          height: 100,
+          text: "THORNS",
+          style: { fontFamily: "Inter Variable", fontSize: 72, textColor: "#EF1111" },
+        },
+      ],
+      controls: [
+        { id: "line-one-text", label: "Line One", type: "text", defaultValue: "IS THE", target: { nodeId: "line-one", propertyPath: "text" } },
+        { id: "line-two-text", label: "Line Two", type: "text", defaultValue: "CROWN OF", target: { nodeId: "line-two", propertyPath: "text" } },
+        { id: "line-three-text", label: "Line Three", type: "text", defaultValue: "THORNS", target: { nodeId: "line-three", propertyPath: "text" } },
+        { id: "line-three-color", label: "Accent", type: "color", defaultValue: "#EF1111", target: { nodeId: "line-three", propertyPath: "style.textColor" } },
+        { id: "reveal-duration", label: "Reveal duration", type: "number", defaultValue: 0.5, constraints: { min: 0.1, max: 2, step: 0.05, unit: "s" }, target: { nodeId: "line-one", propertyPath: "timing.revealDuration" } },
+        { id: "line-spacing", label: "Line spacing", type: "number", defaultValue: 0, constraints: { min: -80, max: 200, step: 4, unit: "px" }, target: { nodeId: "line-one", propertyPath: "layout.lineGap" } },
+      ],
+    });
+
+    const clip: any = instantiateTemplate(artifact as any, {
+      trackId: "t1",
+      startTime: 0,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+    });
+    const handleUpdateMultiple = vi.fn();
+    const { container } = render(
+      <TextTemplateOverlay
+        textClip={clip}
+        templateDef={artifact}
+        innerTemplate={artifact}
+        onDetach={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+
+    expect(container.querySelector('[data-testid="template-compact-controls"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="template-layer-editor"]')).toBeNull();
+    expect(container.querySelectorAll('input[type="text"]')).toHaveLength(3);
+    expect(container.querySelectorAll('input[type="color"]')).toHaveLength(1);
+    expect(container.querySelector('input[aria-label="Reveal duration"]')).toBeTruthy();
+    expect(container.querySelector('input[aria-label="Line spacing"]')).toBeTruthy();
+
+    fireEvent.change(container.querySelector('input[aria-label="Line Three color"]')!, {
+      target: { value: "#00ff88" },
+    });
+    const update = handleUpdateMultiple.mock.calls[0][0];
+    expect(update.templateControlValues["line-three-color"]).toBe("#00ff88");
+
+    fireEvent.change(container.querySelector('input[aria-label="Reveal duration"]')!, {
+      target: { value: "0.8" },
+    });
+    const durationUpdate = handleUpdateMultiple.mock.calls[1][0];
+    expect(durationUpdate.templateControlValues["reveal-duration"]).toBe(0.8);
+
+    fireEvent.change(container.querySelector('input[aria-label="Line spacing"]')!, {
+      target: { value: "24" },
+    });
+    const spacingUpdate = handleUpdateMultiple.mock.calls[2][0];
+    expect(spacingUpdate.templateControlValues["line-spacing"]).toBe(24);
   });
 
   it("preserves local draft while focused so stale store props do not drop typed characters", () => {
@@ -322,12 +422,17 @@ describe("TextTemplateOverlay regression: editing text preserves template stylin
     );
 
     const fitSelect = container.querySelector(
-      'select[aria-label="properties.template.fitPolicy"]',
-    ) as HTMLSelectElement;
+      '[role="combobox"][aria-label="properties.template.fitPolicy"]',
+    ) as HTMLButtonElement;
     expect(fitSelect).toBeTruthy();
-    expect(fitSelect.value).toBe("shrink");
+    expect(fitSelect.textContent).toContain("properties.template.fitPolicy.shrink");
 
-    fireEvent.change(fitSelect, { target: { value: "wrap" } });
+    fireEvent.click(fitSelect);
+    const wrapOption = Array.from(document.querySelectorAll('[role="option"]')).find(
+      (option) => option.textContent?.includes("properties.template.fitPolicy.wrap"),
+    ) as HTMLElement;
+    expect(wrapOption).toBeTruthy();
+    fireEvent.click(wrapOption);
     expect(handleUpdateMultiple).toHaveBeenCalledTimes(1);
     const update = handleUpdateMultiple.mock.calls[0][0];
     expect(update.customization.layerFitPolicies).toEqual({ headline: "wrap" });

@@ -18,6 +18,7 @@ import { useFavoritesStore } from "@/store/favoritesStore";
 import { usePrivateLibraryStore } from "@/store/privateLibraryStore";
 import { useAccountStore } from "@/store/accountStore";
 import { getApiBaseUrl } from "@/lib/api";
+import { ALL_TEMPLATES } from "../templates";
 
 // Pretty-print a category slug
 const formatCategoryLabel = (cat: string) =>
@@ -132,6 +133,21 @@ function getCategoryCacheKey(category: string): string {
   return `${getApiBaseUrl().replace(/\/+$/, "")}:${category}`;
 }
 
+export function getStaticTemplateFallback(category: string): TemplateDefinition[] {
+  return ALL_TEMPLATES.filter((template) => template.category === category);
+}
+
+export function mergeCategoryTemplates(
+  remote: TemplateDefinition[],
+  category: string,
+): TemplateDefinition[] {
+  const ids = new Set(remote.map((template) => template.id));
+  return [
+    ...remote,
+    ...getStaticTemplateFallback(category).filter((template) => !ids.has(template.id)),
+  ];
+}
+
 export function clearTemplateGridCache(): void {
   categoryCache.clear();
   categoryCacheTimestamps.clear();
@@ -243,16 +259,25 @@ export function TemplateGrid({
         forceRefresh: force,
       });
       if (controller.signal.aborted) return;
-      categoryCache.set(cacheKey, data as TemplateDefinition[]);
+      const merged = mergeCategoryTemplates(data as TemplateDefinition[], category);
+      categoryCache.set(cacheKey, merged);
       categoryCacheTimestamps.set(cacheKey, Date.now());
-      setItems(data as TemplateDefinition[]);
+      setItems(merged);
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error(
         `[TemplateGrid] Failed to load category "${category}":`,
         err,
       );
-      setError("Failed to load templates. Tap to retry.");
+      const fallback = getStaticTemplateFallback(category);
+      if (fallback.length > 0) {
+        categoryCache.set(cacheKey, fallback);
+        categoryCacheTimestamps.set(cacheKey, Date.now());
+        setItems(fallback);
+        setError(null);
+      } else {
+        setError("Failed to load templates. Tap to retry.");
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
