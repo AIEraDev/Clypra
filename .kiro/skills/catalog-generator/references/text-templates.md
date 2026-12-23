@@ -90,6 +90,45 @@ v4 flat `nodes[]` with `parentId` nesting. Never `layers[]`, `elements[]` or a
 - Overflow: `shrink` is a single line scaled to fit; `wrap` wraps by width. Use `wrap`
   with a box tall enough for three lines for quotes and long text.
 
+## Cinematic template architecture
+
+Cinematic looks are still text templates, not a separate renderer family or a
+pack-specific branch. Build each look as a normal v4 multi-node artifact and
+let the existing template compiler, timeline snapshot, native raster bridge,
+preview and export paths render it.
+
+- Treat the authored node layout as the source of truth. Give every line an
+  explicit visual box and baseline-friendly `y`; use `layout.lineGap` for a
+  stacked composition instead of moving nodes ad hoc in the renderer.
+- Use relative entrance presets such as `slide-down` and `slide-right` when a
+  line must enter from outside its own authored location. Do not add an
+  absolute `x`/`y` property track to that node: absolute tracks replace the
+  resolved layout position and make line spacing and template controls fight
+  the animation.
+- Prefer opacity-led entrances for large type. Keep font size and scale
+  constant unless the look explicitly calls for a scale hit; this preserves
+  the designed geometry and prevents selection bounds from jumping.
+- When a line uses a much larger font than its neighbours, compensate its
+  authored `y` for the font's visible glyph padding. Do not “fix” that gap by
+  changing animation offsets, because the offset will only be correct during
+  one animation phase.
+- Keep timing controls artifact-compatible: every control target must point to
+  a real node, even when the shared adapter interprets a timing or layout path
+  at artifact scope. Add a regression test that compiles the complete artifact
+  and resolves every control.
+- A template clip is compositor content. Export eligibility must route both
+  `text` and `text-template` clips through the compositor path; the cut-only
+  video fast path has no text payload and must never accept either kind.
+- Test the first frame, entrance midpoint and held frame. Then test the same
+  snapshot through the native raster/export request so preview and final video
+  cannot silently diverge.
+
+The successful Crown of Thorns pattern is the reference implementation for
+these rules: three editable text nodes, a controlled accent colour, a line-gap
+control, constant type geometry, and motion expressed as template data. New
+cinematic templates should add a distinct composition and motion fingerprint,
+not a renderer exception.
+
 ## Workflow
 
 1. Brief, then input JSON.

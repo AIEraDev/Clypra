@@ -130,7 +130,6 @@ export function analyzeDevlogRecords(records) {
         (nonSeekInvalidations[left].t ?? 0) >
       1_000_000_000
     ) {
->>>>>>> codex/seek-repaint-authority
       left += 1;
     }
     const windowCount = right - left + 1;
