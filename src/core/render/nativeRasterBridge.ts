@@ -946,6 +946,7 @@ export class NativeRasterBridge {
             layer.clipKind === "text-template" || Boolean(layer.templateId);
           const isEffect = Boolean(layer.styleId);
           const isTemplateOrEffect = isTemplate || isEffect;
+          const isRichText = Boolean(layer.textRuns && layer.textRuns.length > 0);
           const isExpandedPlainText =
             Boolean(bleed?.expandedPointText) && !isTemplateOrEffect;
           const isContentBoundedTemplate =
@@ -956,6 +957,8 @@ export class NativeRasterBridge {
               ? (bleed?.baseWidth ??
                 (layer as { baseWidth?: number }).baseWidth ??
                 layer.width)
+              : isRichText
+                ? texW
               : (bleed?.baseWidth ??
                 (layer as { baseWidth?: number }).baseWidth ??
                 layer.width);
@@ -965,15 +968,17 @@ export class NativeRasterBridge {
               ? (bleed?.baseHeight ??
                 (layer as { baseHeight?: number }).baseHeight ??
                 layer.height)
+              : isRichText
+                ? texH
               : (bleed?.baseHeight ??
                 (layer as { baseHeight?: number }).baseHeight ??
                 layer.height);
           const scaleX = baseW > 0 ? layer.width / baseW : 1;
           const scaleY = baseH > 0 ? layer.height / baseH : 1;
-          const displayWidth = isContentBoundedTemplate
+          const displayWidth = isContentBoundedTemplate || isRichText
             ? layer.width
             : texW * scaleX;
-          const displayHeight = isContentBoundedTemplate
+          const displayHeight = isContentBoundedTemplate || isRichText
             ? layer.height
             : texH * scaleY;
           const unrotatedSnapshot: NativeRasterLayerSnapshot = {
@@ -983,14 +988,16 @@ export class NativeRasterBridge {
             x:
               bleed?.positionMode === "absolute"
                 ? typeof layer.x === "number"
-                  ? isExpandedPlainText
+                  ? isExpandedPlainText && !isRichText
                     ? // A recovered point-text raster is larger than the stale
                       // authored box, but its cached offset remains relative to
                       // that box. Reapply it every frame so transforms never
                       // leave the visible text behind its selection overlay.
                       layer.x + (bleed.bleedX ?? 0) * scaleX
-                    : isTemplateOrEffect
+                    : isTemplateOrEffect && !isRichText
                       ? layer.x + (bleed.bleedX ?? 0) * scaleX
+                      : isRichText
+                        ? layer.x
                       : previous.x
                   : previous.x
                 : typeof layer.x === "number"
@@ -999,10 +1006,12 @@ export class NativeRasterBridge {
             y:
               bleed?.positionMode === "absolute"
                 ? typeof layer.y === "number"
-                  ? isExpandedPlainText
+                  ? isExpandedPlainText && !isRichText
                     ? layer.y + (bleed.bleedY ?? 0) * scaleY
-                    : isTemplateOrEffect
+                    : isTemplateOrEffect && !isRichText
                       ? layer.y + (bleed.bleedY ?? 0) * scaleY
+                      : isRichText
+                        ? layer.y
                       : previous.y
                   : previous.y
                 : typeof layer.y === "number"
@@ -1059,6 +1068,7 @@ export class NativeRasterBridge {
         layer.clipKind === "text-template" || Boolean(layer.templateId);
       const isEffect = Boolean(layer.styleId);
       const isTemplateOrEffect = isTemplate || isEffect;
+      const isRichText = Boolean(layer.textRuns && layer.textRuns.length > 0);
       const isExpandedPlainText =
         Boolean(asset.expandedPointText) && !isTemplateOrEffect;
       const isContentBoundedTemplate =
@@ -1073,6 +1083,8 @@ export class NativeRasterBridge {
           ? (existingBleed?.baseWidth ??
             (layer as { baseWidth?: number }).baseWidth ??
             layer.width)
+          : isRichText
+            ? texW
           : ((layer as { baseWidth?: number }).baseWidth ?? layer.width);
       const baseH = isContentBoundedTemplate
         ? (layer as { baseHeight?: number }).baseHeight || texH
@@ -1080,6 +1092,8 @@ export class NativeRasterBridge {
           ? (existingBleed?.baseHeight ??
             (layer as { baseHeight?: number }).baseHeight ??
             layer.height)
+          : isRichText
+            ? texH
           : ((layer as { baseHeight?: number }).baseHeight ?? layer.height);
       const scaleX = preserveInteractiveExpandedPlacement
         ? 1
@@ -1091,10 +1105,10 @@ export class NativeRasterBridge {
         : baseH > 0
           ? layer.height / baseH
           : 1;
-      const displayWidth = isContentBoundedTemplate
+      const displayWidth = isContentBoundedTemplate || isRichText
         ? layer.width
         : texW * scaleX;
-      const displayHeight = isContentBoundedTemplate
+      const displayHeight = isContentBoundedTemplate || isRichText
         ? layer.height
         : texH * scaleY;
       const unrotatedPositioned = {
@@ -1104,14 +1118,16 @@ export class NativeRasterBridge {
         x:
           asset.positionMode === "absolute"
             ? typeof layer.x === "number"
-              ? isExpandedPlainText
+              ? isExpandedPlainText && !isRichText
                 ? // Point text expands its texture beyond the authored box.
                   // Its cached bleed is an unscaled placement offset, so a
                   // strict interactive raster must follow the current layer
                   // coordinates just like the non-blocking snapshot path.
                   layer.x + (asset.bleedX ?? 0) * scaleX
-                : isTemplateOrEffect
+                : isTemplateOrEffect && !isRichText
                   ? layer.x + (asset.bleedX ?? 0) * scaleX
+                  : isRichText
+                    ? layer.x
                   : asset.x
               : asset.x
             : typeof layer.x === "number"
@@ -1120,10 +1136,12 @@ export class NativeRasterBridge {
         y:
           asset.positionMode === "absolute"
             ? typeof layer.y === "number"
-              ? isExpandedPlainText
+              ? isExpandedPlainText && !isRichText
                 ? layer.y + (asset.bleedY ?? 0) * scaleY
-                : isTemplateOrEffect
+                : isTemplateOrEffect && !isRichText
                   ? layer.y + (asset.bleedY ?? 0) * scaleY
+                  : isRichText
+                    ? layer.y
                   : asset.y
               : asset.y
             : typeof layer.y === "number"
@@ -1467,12 +1485,13 @@ export class NativeRasterBridge {
       x: (() => {
         if (asset.positionMode === "absolute") {
           if (typeof input.layer.x !== "number") return asset.x;
-          if (isExpandedPlainText) {
+          if (isExpandedPlainText && !isRichText) {
             return input.layer.x + (asset.bleedX ?? 0) * scaleX;
           }
-          return isTemplateOrEffect || isRichText
-            ? input.layer.x + (asset.bleedX ?? 0) * scaleX
-            : asset.x;
+          if (isTemplateOrEffect && !isRichText) {
+            return input.layer.x + (asset.bleedX ?? 0) * scaleX;
+          }
+          return isRichText ? input.layer.x : asset.x;
         }
         if (typeof input.layer.x !== "number") return asset.x;
         return input.layer.x + (input.layer.width - displayWidth) / 2;
@@ -1480,12 +1499,13 @@ export class NativeRasterBridge {
       y: (() => {
         if (asset.positionMode === "absolute") {
           if (typeof input.layer.y !== "number") return asset.y;
-          if (isExpandedPlainText) {
+          if (isExpandedPlainText && !isRichText) {
             return input.layer.y + (asset.bleedY ?? 0) * scaleY;
           }
-          return isTemplateOrEffect || isRichText
-            ? input.layer.y + (asset.bleedY ?? 0) * scaleY
-            : asset.y;
+          if (isTemplateOrEffect && !isRichText) {
+            return input.layer.y + (asset.bleedY ?? 0) * scaleY;
+          }
+          return isRichText ? input.layer.y : asset.y;
         }
         if (typeof input.layer.y !== "number") return asset.y;
         return input.layer.y + (input.layer.height - displayHeight) / 2;

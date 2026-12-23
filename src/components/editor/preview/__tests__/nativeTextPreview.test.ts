@@ -684,6 +684,64 @@ describe("browser preview blend mode painting", () => {
     unsubscribeVisualSnapshot();
   });
 
+  it("CLY-BUG-029: fits rich-text emphasis rasters to the selection box in canvas preview", async () => {
+    _clearBrowserTextRasterCache();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 600;
+    const ctx = canvas.getContext("2d")!;
+    ctx.translate = vi.fn();
+    ctx.rotate = vi.fn();
+    ctx.save = vi.fn();
+    ctx.restore = vi.fn();
+    ctx.drawImage = vi.fn();
+    vi.spyOn(canvas, "getContext").mockReturnValue(ctx as any);
+
+    const layer = makeTextLayer({
+      layerId: "bold-statement-rich-text",
+      x: 100,
+      y: 200,
+      width: 320,
+      height: 54,
+      text: "so this BE the nail?",
+      textRuns: [
+        { start: 8, end: 10, style: { fontSizeScale: 1.22, fontWeight: 900 } },
+      ],
+    });
+    const asset = {
+      layerId: layer.layerId,
+      assetId: "native-text:bold-statement-rich-text:seeded",
+      rgba: new Uint8ClampedArray(400 * 70 * 4).fill(255),
+      width: 400,
+      height: 70,
+      x: layer.x,
+      y: layer.y,
+      rotation: 0,
+      opacity: 1,
+      zIndex: layer.zIndex,
+      blendMode: "normal",
+      isText: true,
+      positionMode: "absolute" as const,
+      bleedX: 10,
+      bleedY: 8,
+    } as any;
+    _seedBrowserTextRasterCache(buildNativeTextRasterKey(layer), asset);
+
+    await paintTextLayersToCanvas(canvas, scene_for_layer(layer), "interactive-preview");
+
+    const drawImageCalls = (ctx.drawImage as ReturnType<typeof vi.fn>).mock.calls;
+    const lastCall = drawImageCalls[drawImageCalls.length - 1];
+    expect(lastCall?.[3]).toBeCloseTo(layer.width, 5);
+    expect(lastCall?.[4]).toBeCloseTo(layer.height, 5);
+    expect(getBrowserTextVisualSnapshot(layer.layerId)).toMatchObject({
+      x: layer.x,
+      y: layer.y,
+      displayWidth: layer.width,
+      displayHeight: layer.height,
+    });
+  });
+
   it("CLY-BUG-006 (regression): non-absolute layers still use layer.x/y for center calculation", async () => {
     // Non-template text (no positionMode:"absolute") must keep using layer.x/y
     _clearBrowserTextRasterCache();

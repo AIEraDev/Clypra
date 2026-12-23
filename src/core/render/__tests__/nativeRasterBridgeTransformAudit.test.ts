@@ -124,7 +124,7 @@ describe("NativeRasterBridge — Fix 2 transform field audit", () => {
     bridge.dispose();
   });
 
-  it("places rich-text emphasis rasters at 1:1 scale without squishing or shifting outside the authored box", async () => {
+  it("CLY-BUG-029: fits rich-text emphasis rasters inside the authored box", async () => {
     mocks.rasterizeText.mockResolvedValue({
       ...BASE_ASSET,
       width: 980,
@@ -148,10 +148,10 @@ describe("NativeRasterBridge — Fix 2 transform field audit", () => {
       { frameKey: 0, nonBlockingText: false, phase: "interactive-preview" },
     );
 
-    expect(result.displayWidth).toBe(980);
-    expect(result.displayHeight).toBe(90);
-    expect(result.x).toBe(400 + BASE_ASSET.bleedX);
-    expect(result.y).toBe(300 + BASE_ASSET.bleedY);
+    expect(result.displayWidth).toBe(754);
+    expect(result.displayHeight).toBe(65);
+    expect(result.x).toBe(400);
+    expect(result.y).toBe(300);
     bridge.dispose();
   });
 

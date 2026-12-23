@@ -587,11 +587,16 @@ export async function paintCanvasLayersToCanvas(
       // bleedX/bleedY here, which would double-count the offset (CLY-BUG-006).
       const posX = isAbsolute ? asset.x : layer.x;
       const posY = isAbsolute ? asset.y : layer.y;
+      const isRichText = Boolean(layer.textRuns && layer.textRuns.length > 0);
       const centerX = isAbsolute
-        ? posX + asset.width / 2
+        ? isRichText
+          ? layer.x + layer.width / 2
+          : posX + asset.width / 2
         : layer.x + layer.width / 2;
       const centerY = isAbsolute
-        ? posY + asset.height / 2
+        ? isRichText
+          ? layer.y + layer.height / 2
+          : posY + asset.height / 2
         : layer.y + layer.height / 2;
       const isTemplate =
         layer.clipKind === "text-template" || Boolean((layer as any).templateId);
@@ -599,9 +604,13 @@ export async function paintCanvasLayersToCanvas(
         isTemplate && !asset.bleedX && !asset.bleedY;
       const baseW = isContentBoundedTemplate
         ? (layer as { baseWidth?: number }).baseWidth || asset.width
+        : isRichText
+          ? asset.width
         : (layer as { baseWidth?: number }).baseWidth ?? layer.width;
       const baseH = isContentBoundedTemplate
         ? (layer as { baseHeight?: number }).baseHeight || asset.height
+        : isRichText
+          ? asset.height
         : (layer as { baseHeight?: number }).baseHeight ?? layer.height;
       const scaleX = baseW > 0 ? layer.width / baseW : 1;
       const scaleY = baseH > 0 ? layer.height / baseH : 1;
