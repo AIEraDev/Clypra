@@ -155,8 +155,7 @@ export const LayoutPresetMenu: React.FC = () => {
       <button
         ref={buttonRef}
         onClick={() => (isOpen ? setIsOpen(false) : openMenu())}
-        className="flex items-center gap-1.5 h-6 px-2 text-xs rounded font-medium transition-colors cursor-pointer"
-        title={t("layout.presets.switchWorkspace")}
+        className="text-text-muted cursor-pointer flex items-center justify-center px-1 py-0.5"
         aria-label={t("layout.presets.switchWorkspace")}
       >
         <ViewGridIcon className="w-3.5 h-3.5" />

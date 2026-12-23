@@ -250,13 +250,10 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
 
           <LayoutPresetMenu />
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
             onClick={toggleAccountModal}
-            title={t("account.modal.title")}
             aria-label={t("account.modal.title")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            className="text-text-muted px-1 py-0.5"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -265,15 +262,12 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             }
           >
             <User className="w-3.5 h-3.5" />
-          </Button>
+          </button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
             onClick={toggleShortcutsModal}
-            title={t("shortcutsModal.title")}
             aria-label={t("shortcutsModal.title")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            className="text-text-muted px-1 py-0.5"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -282,15 +276,12 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             }
           >
             <ShortcutsIcon className="w-3.5 h-3.5" />
-          </Button>
+          </button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
             onClick={toggleSettingsModal}
-            title={t("settings.modal.title")}
             aria-label={t("settings.modal.title")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
+            className="text-text-muted px-1 py-0.5"
             style={
               {
                 WebkitAppRegion: "no-drag",
@@ -299,11 +290,13 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
             }
           >
             <SettingsIcon className="w-3.5 h-3.5" />
-          </Button>
+          </button>
+
+          <div className="w-px h-3.5 bg-border-default/60 mx-0.5" />
 
           {/* Export & Thumbnail Dropdown */}
           <div className="inline-flex items-center" ref={exportButtonGroupRef}>
-            <div className="flex items-center rounded-lg bg-accent-primary text-white shadow-xs overflow-hidden">
+            <div className="flex items-center rounded-sm bg-accent-primary text-white shadow-xs overflow-hidden">
               <Button
                 variant="default"
                 size="sm"
