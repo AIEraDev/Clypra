@@ -65,6 +65,22 @@ export function getCompactCornerOutset(
   };
 }
 
+/**
+ * Keep the visible corner affordance proportional to compact selections while
+ * retaining a stable, accessible pointer hit target around it.
+ *
+ * The returned value is in displayed pixels. Both the DOM interaction overlay
+ * and the native raster overlay use this helper so presenter handoffs do not
+ * change the apparent handle size.
+ */
+export function getTransformHandleDiameter(
+  width: number,
+  height: number,
+): number {
+  const compactDimension = Math.min(Math.max(0, width), Math.max(0, height));
+  return Math.max(4, Math.min(10, compactDimension * 0.12));
+}
+
 export function calculateTextResizeFontSize(
   startFontSize: number,
   handle: TransformHandle,

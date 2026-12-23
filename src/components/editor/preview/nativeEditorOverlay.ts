@@ -7,7 +7,10 @@ import {
   isTauriRuntime,
 } from "@/lib/platform/tauri";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
-import { resolveClipVisualBounds } from "@/lib/transform/transformUtils";
+import {
+  getTransformHandleDiameter,
+  resolveClipVisualBounds,
+} from "@/lib/transform/transformUtils";
 
 export interface NativeEditorOverlayParams {
   canvasWidth: number;
@@ -317,11 +320,14 @@ export function rasterizeNativeEditorOverlay(
     }
     ctx.restore();
 
-    // 4 Corner Handles: 10px screen diameter, white dot, subtle dark stroke, shadow.
+    // 4 Corner Handles: compact selections use a smaller visible dot while the
+    // DOM interaction layer retains its stable pointer hit target.
     // Do not clamp canvas-space centers. The native surface intentionally
     // clips the inner half at the canvas edge while the DOM interaction layer
     // renders the matching outer half outside the native surface.
-    const cornerRadius = 5 * invScale;
+    const handleDiameter =
+      getTransformHandleDiameter(clipW * previewScale, clipH * previewScale) * invScale;
+    const cornerRadius = handleDiameter / 2;
     const rad = (rotation * Math.PI) / 180;
     const corners = [
       [-halfW, -halfH],

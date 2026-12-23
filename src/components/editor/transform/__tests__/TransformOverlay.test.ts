@@ -6,6 +6,7 @@ import {
   calculateScaledTextTransform,
   calculateTextResizeFontSize,
   getCompactCornerOutset,
+  getTransformHandleDiameter,
   getVisibleTransformHandles,
   getHitTestCandidates,
   resolveClipHitTestBounds,
@@ -162,6 +163,12 @@ describe("TransformOverlay resize policy", () => {
     expect(getVisibleTransformHandles(24, 24)).toEqual(["nw", "ne", "sw", "se"]);
     expect(getCompactCornerOutset(240, 35)).toEqual({ x: 0, y: 0 });
     expect(getCompactCornerOutset(16, 10)).toEqual({ x: 6, y: 9 });
+  });
+
+  it("CLY-BUG-028: scales visible resize dots for compact selections", () => {
+    expect(getTransformHandleDiameter(320, 50)).toBe(6);
+    expect(getTransformHandleDiameter(16, 10)).toBe(4);
+    expect(getTransformHandleDiameter(640, 360)).toBe(10);
   });
 
   it("scales the perpendicular text box dimension for side resize handles", () => {

@@ -23,6 +23,7 @@ import {
   calculateTextResizeFontSize,
   calculateTextResizeScale,
   getCompactCornerOutset,
+  getTransformHandleDiameter,
   getHitTestCandidates,
   getUpdatedConformForClipBounds,
   resolveClipVisualBounds,
@@ -804,6 +805,7 @@ export const NativeInteractionOverlay: React.FC<
   const top = liveGeometry ? liveGeometry.y * effectiveScaleY : 0;
   const width = liveGeometry ? liveGeometry.width * effectiveScaleX : 0;
   const height = liveGeometry ? liveGeometry.height * effectiveScaleY : 0;
+  const handleDiameter = getTransformHandleDiameter(width, height);
   const cornerStyles = computeCornerHandleStyles(width, height);
   const handles: Array<{
     name: "nw" | "ne" | "sw" | "se";
@@ -883,7 +885,8 @@ export const NativeInteractionOverlay: React.FC<
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/25 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/25 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                style={{ width: handleDiameter, height: handleDiameter }}
               />
             </button>
           ))}
