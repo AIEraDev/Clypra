@@ -938,6 +938,8 @@ export interface TextClip extends Clip {
   textRuns?: TextRun[];
   /** Optional word-timed text state styling (Release 8c). */
   wordTiming?: WordTimingConfig;
+  /** Persisted Release 8f cinematic style-pack selection. */
+  cinematicStylePackId?: string;
   /** Optional text finishing effects (Release 8k). */
   textFinishing?: TextFinishingConfig;
   stroke?: {

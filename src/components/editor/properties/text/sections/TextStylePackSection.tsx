@@ -25,14 +25,12 @@ export const TextStylePackSection: React.FC<TextStylePackSectionProps> = ({
   handleUpdateMultiple,
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
-  const [activeId, setActiveId] = useState<string | null>(null);
   const project = useProjectStore((s) => s.project);
   const canvasWidth = project?.canvasWidth ?? 1920;
   const canvasHeight = project?.canvasHeight ?? 1080;
 
   const handleApply = useCallback(
     (preset: CinematicStylePreset) => {
-      setActiveId(preset.id);
       const patch = applyCinematicStylePreset(
         preset,
         textClip,
@@ -66,7 +64,7 @@ export const TextStylePackSection: React.FC<TextStylePackSectionProps> = ({
       {isExpanded && (
         <div className="grid grid-cols-2 gap-1.5">
           {CINEMATIC_STYLE_PACK.map((preset) => {
-            const isSelected = activeId === preset.id;
+            const isSelected = textClip.cinematicStylePackId === preset.id;
             return (
               <button
                 key={preset.id}

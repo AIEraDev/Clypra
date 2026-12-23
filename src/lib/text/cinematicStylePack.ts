@@ -162,6 +162,7 @@ export function applyCinematicStylePreset(
   );
 
   return {
+    cinematicStylePackId: preset.id,
     fontFamily: preset.fontFamily,
     fontSize: preset.fontSize,
     fontWeight: preset.fontWeight,
