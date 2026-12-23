@@ -171,7 +171,7 @@
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.2.2",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4",
+    "vite": "^7.3.8",
     "vitest": "^4.1.4"
   }
 }
