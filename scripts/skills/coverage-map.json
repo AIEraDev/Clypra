@@ -311,7 +311,7 @@
           "id": "architecture-design-review:66:rule",
           "line": 66,
           "kind": "rule",
-          "text": "- **Cross-Platform Feasibility**: Does it maintain consistent semantics across macOS, Windows, and Linux? (Consult [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md)).",
+          "text": "- **Cross-Platform Feasibility**: Does it maintain consistent semantics across macOS, Windows, and Linux? (Consult [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md)).",
           "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
@@ -495,7 +495,7 @@
           "id": "architecture-design-review:96:rule",
           "line": 96,
           "kind": "rule",
-          "text": "3. **Architecture Decision Record (ADR)**: For consequential or difficult-to-reverse decisions, create an ADR in [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) documenting:",
+          "text": "3. **Architecture Decision Record (ADR)**: For consequential or difficult-to-reverse decisions, create an ADR in [`docs/architecture/adr/`](../../../../docs/architecture/adr/README.md) documenting:",
           "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
@@ -559,7 +559,7 @@
           "id": "architecture-design-review:108:rule",
           "line": 108,
           "kind": "rule",
-          "text": "- **Documentation for Intent**: Use [`docs/engineering/architecture-overview.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/architecture-overview.md), [`docs/engineering/nle-architecture-and-semantics.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/nle-architecture-and-semantics.md), and ADRs to capture intended designs.",
+          "text": "- **Documentation for Intent**: Use [`docs/engineering/architecture-overview.md`](../../../../docs/engineering/architecture-overview.md), [`docs/engineering/nle-architecture-and-semantics.md`](../../../../docs/engineering/nle-architecture-and-semantics.md), and ADRs to capture intended designs.",
           "targetFile": ".agents/skills/engineering-review/references/architecture-design-review.md",
           "disposition": "preserve"
         },
@@ -25965,7 +25965,7 @@
           "id": "senior-engineer-decision-making:101:rule",
           "line": 101,
           "kind": "rule",
-          "text": "- **Consequential Architectural Changes**: Create a formal Architecture Decision Record (ADR) under [`docs/architecture/adr/`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/architecture/adr/README.md) capturing Context, Decision, Consequences, and Verification.",
+          "text": "- **Consequential Architectural Changes**: Create a formal Architecture Decision Record (ADR) under [`docs/architecture/adr/`](../../../../docs/architecture/adr/README.md) capturing Context, Decision, Consequences, and Verification.",
           "targetFile": ".agents/skills/feature-workflow/references/senior-engineer-decision-making.md",
           "disposition": "preserve"
         },
@@ -26142,7 +26142,7 @@
           "id": "tauri-cross-platform-engineering:37:rule",
           "line": 37,
           "kind": "rule",
-          "text": "7. **Platform compatibility is a maintained contract**: Update [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md) whenever a change adds support, introduces limitations, changes minimum requirements, or alters the tested platform matrix.",
+          "text": "7. **Platform compatibility is a maintained contract**: Update [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md) whenever a change adds support, introduces limitations, changes minimum requirements, or alters the tested platform matrix.",
           "targetFile": ".agents/skills/tauri-platform/references/tauri-cross-platform-engineering.md",
           "disposition": "preserve"
         },
@@ -26510,7 +26510,7 @@
           "id": "tauri-cross-platform-engineering:116:rule",
           "line": 116,
           "kind": "rule",
-          "text": "- **Typed Frontend Interfaces**: Use `PlatformInterface` ([`src/core/platform/platform.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/core/platform/platform.ts)) and `toNativePath` ([`src/lib/platform/pathConversion.ts`](file:///Users/AIEraDev/Documents/clypra-family/clypra/src/lib/platform/pathConversion.ts)).",
+          "text": "- **Typed Frontend Interfaces**: Use `PlatformInterface` ([`src/core/platform/platform.ts`](../../../../src/core/platform/platform.ts)) and `toNativePath` ([`src/lib/platform/pathConversion.ts`](../../../../src/lib/platform/pathConversion.ts)).",
           "targetFile": ".agents/skills/tauri-platform/references/tauri-cross-platform-engineering.md",
           "disposition": "preserve"
         },
@@ -26630,7 +26630,7 @@
           "id": "tauri-cross-platform-engineering:140:rule",
           "line": 140,
           "kind": "rule",
-          "text": "7. Update [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md).",
+          "text": "7. Update [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md).",
           "targetFile": ".agents/skills/tauri-platform/references/tauri-cross-platform-engineering.md",
           "disposition": "preserve"
         },
@@ -27006,7 +27006,7 @@
           "id": "tauri-cross-platform-engineering:248:rule",
           "line": 248,
           "kind": "rule",
-          "text": "- [ ] [`docs/engineering/platform-compatibility.md`](file:///Users/AIEraDev/Documents/clypra-family/clypra/docs/engineering/platform-compatibility.md) is updated when support or limitations change.",
+          "text": "- [ ] [`docs/engineering/platform-compatibility.md`](../../../../docs/engineering/platform-compatibility.md) is updated when support or limitations change.",
           "targetFile": ".agents/skills/tauri-platform/references/tauri-cross-platform-engineering.md",
           "disposition": "preserve"
         },

@@ -37,7 +37,9 @@ fn local_app_data_dir() -> Option<std::path::PathBuf> {
     }
 }
 
+#[cfg(target_os = "macos")]
 const SERVICE_NAME: &str = "com.clypra.anthropic";
+#[cfg(target_os = "macos")]
 const ACCOUNT_NAME: &str = "api_key";
 
 #[tauri::command]
