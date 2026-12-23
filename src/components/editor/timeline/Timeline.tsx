@@ -607,10 +607,6 @@ export const Timeline: React.FC = () => {
         return;
       }
 
-      // Every timeline keyboard action is an editing boundary. Pause before
-      // dispatching the command so the preview ownership handoff happens first.
-      getPreviewInteractionCoordinator().requestPause();
-
       const uiState = useUIStore.getState();
       const store = useTimelineStore.getState();
       // Delete/Backspace: Remove selected clips or gaps
@@ -620,6 +616,9 @@ export const Timeline: React.FC = () => {
         // Delete selected gap
         if (selectedGapId) {
           e.preventDefault();
+          // Only editing shortcuts pause playback. Transport keys (Space,
+          // arrows, and J/K/L) are handled by the transport shortcut layer.
+          getPreviewInteractionCoordinator().requestPause();
           const gap = store.gaps.find((g) => g.id === selectedGapId);
           if (gap && !gap.protected) {
             GapManager.removeGap(selectedGapId);
@@ -631,6 +630,7 @@ export const Timeline: React.FC = () => {
         // Delete selected clips
         if (selectedClipIds.length === 0) return;
         e.preventDefault();
+        getPreviewInteractionCoordinator().requestPause();
 
         EditingActions.deleteSelection(selectedClipIds, e.altKey);
         return;
@@ -645,6 +645,7 @@ export const Timeline: React.FC = () => {
 
         if (!trackId) return;
 
+        getPreviewInteractionCoordinator().requestPause();
         // Insert 2-second gap at playhead position
         const gapDuration = 2.0;
         GapManager.insertGap(trackId, getPlaybackClock().time, gapDuration);
@@ -677,6 +678,7 @@ export const Timeline: React.FC = () => {
         );
 
         if (gapAtPlayhead && !gapAtPlayhead.protected) {
+          getPreviewInteractionCoordinator().requestPause();
           GapManager.removeGap(gapAtPlayhead.id);
         }
         return;

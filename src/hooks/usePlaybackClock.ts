@@ -28,6 +28,19 @@ import { isTauriRuntime } from "@/lib/platform/tauri";
 import type { SeekIntentInput } from "@/core/playback/seekController";
 import { getPreviewInteractionCoordinator } from "@/core/interactions";
 import { formatTimecode as formatTimecodeCanonical } from "@/lib/utils/timeFormatting";
+import { useUIStore } from "@/store/uiStore";
+
+/**
+ * Timeline clip selection is an editing affordance. Hide it when program
+ * playback starts so transform handles and selection boxes never sit over the
+ * playing image. Source playback keeps its own source-selection workflow.
+ */
+export function shouldClearTimelineSelectionOnPlaybackStart(
+  contextType: "program" | "source" | null,
+  playbackState: PlaybackClockState["state"],
+): boolean {
+  return contextType === "program" && playbackState !== "playing";
+}
 
 /**
  * Hook for UI snapshots of playback state.
@@ -158,12 +171,32 @@ export function useTransportControls() {
         play: () => {
           previewCoordinator.notifyTransportBoundary();
           prepareProgramPreviewAudio();
-          getActiveAuthority()?.play();
+          const activeAuthority = getActiveAuthority();
+          if (
+            activeAuthority &&
+            shouldClearTimelineSelectionOnPlaybackStart(
+              activeAuthority.getActiveType(),
+              activeAuthority.getState(),
+            )
+          ) {
+            useUIStore.getState().clearSelection();
+          }
+          activeAuthority?.play();
         },
         togglePlayback: () => {
           previewCoordinator.notifyTransportBoundary();
           prepareProgramPreviewAudio();
-          getActiveAuthority()?.togglePlayback();
+          const activeAuthority = getActiveAuthority();
+          if (
+            activeAuthority &&
+            shouldClearTimelineSelectionOnPlaybackStart(
+              activeAuthority.getActiveType(),
+              activeAuthority.getState(),
+            )
+          ) {
+            useUIStore.getState().clearSelection();
+          }
+          activeAuthority?.togglePlayback();
         },
         pause: () => {
           previewCoordinator.notifyTransportBoundary();

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  applyStackedTextLineGap,
   resolveTemplateControlValues,
   resolveTemplateRenderInputs,
 } from "../templateControls";
@@ -226,5 +227,47 @@ describe("resolveTemplateControlValues", () => {
     expect((result.artifact.document.nodes[1] as any).y).toBe(92);
     expect((result.artifact.document.nodes[3] as any).y).toBe(164);
     expect((artifact.document.nodes[1] as any).y).toBe(80);
+  });
+
+  it("keeps relative entrance presets attached to the resolved layout position", () => {
+    const artifact = {
+      ...mockArtifact,
+      controls: [
+        {
+          id: "line-gap",
+          label: "Line spacing",
+          type: "number",
+          defaultValue: -24,
+          constraints: { min: -160, max: 200, step: 4 },
+          target: { nodeId: "node-primary", propertyPath: "layout.lineGap" },
+        },
+      ],
+      document: {
+        ...mockArtifact.document,
+        nodes: [
+          { id: "one", type: "text", x: 10, y: 100 },
+          {
+            id: "two",
+            type: "text",
+            x: 10,
+            y: 300,
+            animation: { in: "slide-down", inDuration: 0.5 },
+          },
+          { id: "three", type: "text", x: 10, y: 500 },
+        ],
+      },
+    } as any;
+
+    const result = resolveTemplateRenderInputs(artifact, {
+      templateControlValues: { "line-gap": -24 },
+    });
+    const resolvedMiddle = result.artifact.document.nodes[1] as any;
+
+    expect(resolvedMiddle.y).toBe(276);
+    expect(resolvedMiddle.animation).toMatchObject({
+      in: "slide-down",
+      inDuration: 0.5,
+    });
+    expect(applyStackedTextLineGap(artifact, 0)).toBe(artifact);
   });
 });

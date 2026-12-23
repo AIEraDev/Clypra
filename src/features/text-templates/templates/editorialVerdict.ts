@@ -1,0 +1,176 @@
+import { normalizeTextTemplateArtifact } from "@clypra-studio/engine";
+import type { TextTemplateArtifact } from "@clypra-studio/engine";
+
+/**
+ * Release 8f: a restrained editorial title card with a kicker, verdict, and
+ * closing accent. Motion uses only shared relative entrance presets so layout
+ * controls remain authoritative for the final positions.
+ */
+const EDITORIAL_VERDICT_SOURCE = {
+  id: "editorial-verdict",
+  label: "Editorial Verdict",
+  category: "minimal",
+  description: "A calm editorial title with a small kicker and warm accent.",
+  tags: ["editorial", "minimal", "title-card", "kinetic-type"],
+  duration: 3,
+  fps: 30,
+  canvasWidth: 1920,
+  canvasHeight: 1080,
+  timing: {
+    duration: 3,
+    fps: 30,
+    durationPolicy: "stretch",
+    revealDuration: 0.8,
+    intro: { start: 0, end: 0.8 },
+  },
+  nodes: [
+    {
+      id: "editorial-kicker",
+      name: "Kicker",
+      type: "text",
+      role: "secondary",
+      editable: true,
+      editableProperties: ["text"],
+      x: 220,
+      y: 300,
+      width: 1480,
+      height: 90,
+      text: "FIELD NOTE",
+      fitPolicy: "shrink",
+      style: {
+        fontFamily: "Inter",
+        fontSize: 52,
+        fontWeight: 700,
+        textColor: "#E7B75E",
+        textAlign: "left",
+        lineHeight: 1,
+        letterSpacing: 6,
+      },
+      animation: {
+        in: "slide-down",
+        out: "none",
+        inDuration: 0.35,
+        outDuration: 0,
+        hold: "full",
+      },
+    },
+    {
+      id: "editorial-headline",
+      name: "Headline",
+      type: "text",
+      role: "primary",
+      editable: true,
+      editableProperties: ["text"],
+      x: 220,
+      y: 410,
+      width: 1480,
+      height: 210,
+      text: "THE VERDICT",
+      fitPolicy: "shrink",
+      style: {
+        fontFamily: "Inter",
+        fontSize: 156,
+        fontWeight: 800,
+        textColor: "#F7F4ED",
+        textAlign: "left",
+        lineHeight: 0.95,
+        letterSpacing: 1,
+      },
+      animation: {
+        in: "slide-right",
+        out: "none",
+        inDuration: 0.6,
+        outDuration: 0,
+        hold: "full",
+      },
+    },
+    {
+      id: "editorial-accent",
+      name: "Accent line",
+      type: "text",
+      role: "accent",
+      editable: true,
+      editableProperties: ["text", "textColor"],
+      x: 220,
+      y: 640,
+      width: 1480,
+      height: 190,
+      text: "IS IN",
+      fitPolicy: "shrink",
+      style: {
+        fontFamily: "Inter",
+        fontSize: 142,
+        fontWeight: 800,
+        textColor: "#E7B75E",
+        textAlign: "left",
+        lineHeight: 0.95,
+        letterSpacing: 1,
+      },
+      animation: {
+        in: "slide-right",
+        out: "none",
+        inDuration: 0.8,
+        outDuration: 0,
+        hold: "full",
+      },
+    },
+  ],
+  controls: [
+    {
+      id: "editorial-kicker-text",
+      label: "Kicker",
+      type: "text",
+      defaultValue: "FIELD NOTE",
+      group: "Text",
+      constraints: { maxLength: 24, multiline: false },
+      target: { nodeId: "editorial-kicker", propertyPath: "text" },
+    },
+    {
+      id: "editorial-headline-text",
+      label: "Headline",
+      type: "text",
+      defaultValue: "THE VERDICT",
+      group: "Text",
+      constraints: { maxLength: 28, multiline: false },
+      target: { nodeId: "editorial-headline", propertyPath: "text" },
+    },
+    {
+      id: "editorial-accent-text",
+      label: "Accent line",
+      type: "text",
+      defaultValue: "IS IN",
+      group: "Text",
+      constraints: { maxLength: 24, multiline: false },
+      target: { nodeId: "editorial-accent", propertyPath: "text" },
+    },
+    {
+      id: "editorial-accent-color",
+      label: "Accent color",
+      type: "color",
+      defaultValue: "#E7B75E",
+      group: "Appearance",
+      target: {
+        nodeId: "editorial-accent",
+        propertyPath: "style.textColor",
+      },
+    },
+    {
+      id: "editorial-reveal-duration",
+      label: "Reveal duration",
+      type: "number",
+      defaultValue: 0.8,
+      group: "Animation",
+      constraints: { min: 0.1, max: 2, step: 0.05, unit: "s" },
+      target: {
+        nodeId: "editorial-kicker",
+        propertyPath: "timing.revealDuration",
+      },
+    },
+  ],
+  dependencies: { assets: [], fonts: [], textEffects: [] },
+} as const;
+
+export const EDITORIAL_VERDICT_TEMPLATE: TextTemplateArtifact =
+  normalizeTextTemplateArtifact(EDITORIAL_VERDICT_SOURCE);
+
+export { EDITORIAL_VERDICT_SOURCE };

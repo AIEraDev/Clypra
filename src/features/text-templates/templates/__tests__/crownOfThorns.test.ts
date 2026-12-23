@@ -52,6 +52,17 @@ describe("Crown of Thorns template", () => {
     const nodes = CROWN_OF_THORNS_TEMPLATE.document.nodes.filter(
       (node) => node.type === "text",
     );
+    expect(nodes[2]?.animation?.in).toBe("none");
+    expect(nodes[2]?.animation?.inDuration).toBe(1);
+    expect(nodes[2]?.style.fontSize).toBe(480);
+    expect(nodes[2]?.animation?.propertyKeyframes?.x?.keyframes).toEqual([
+      { time: 0, value: -40 },
+      { time: 0.3, value: -40 },
+      { time: 1, value: 120, easing: "ease-out" },
+    ]);
+    expect(nodes[1]?.animation?.in).toBe("slide-down");
+    expect(nodes[1]?.animation?.propertyKeyframes?.y).toBeUndefined();
+    expect(nodes.every((node) => !node.animation?.propertyKeyframes?.fontSize)).toBe(true);
     const opacityFrames = nodes.map((node) =>
       node.type === "text"
         ? node.animation?.propertyKeyframes?.opacity?.keyframes
@@ -59,12 +70,17 @@ describe("Crown of Thorns template", () => {
     );
 
     expect(CROWN_OF_THORNS_TEMPLATE.timing.duration).toBe(3);
+    expect(
+      CROWN_OF_THORNS_TEMPLATE.controls.find(
+        (control) => control.id === "crown-reveal-duration",
+      )?.defaultValue,
+    ).toBe(1);
     expect(CROWN_OF_THORNS_TEMPLATE.timing.durationPolicy).toBe("stretch");
     expect(opacityFrames[0]?.[0]).toMatchObject({ time: 0, value: 1 });
     expect(opacityFrames[1]?.[0]).toMatchObject({ time: 0, value: 0 });
     expect(opacityFrames[1]?.[2]).toMatchObject({ time: 0.24, value: 1 });
     expect(opacityFrames[2]?.[0]).toMatchObject({ time: 0, value: 0 });
-    expect(opacityFrames[2]?.[2]).toMatchObject({ time: 0.4, value: 1 });
+    expect(opacityFrames[2]?.[2]).toMatchObject({ time: 1, value: 1 });
   });
 
   it("is available through the existing offline template catalog and instantiates as one clip", () => {
@@ -89,7 +105,7 @@ describe("Crown of Thorns template", () => {
       "crown-middle-text": "CROWN OF",
       "crown-accent-text": "THORNS",
       "crown-accent-color": "#EF1111",
-      "crown-reveal-duration": 0.5,
+      "crown-reveal-duration": 1,
       "crown-line-spacing": -64,
     });
     expect(() =>
@@ -101,5 +117,6 @@ describe("Crown of Thorns template", () => {
     const defaultRenderInputs = resolveTemplateRenderInputs(CROWN_OF_THORNS_TEMPLATE, {});
     expect(defaultRenderInputs.controlValues["crown-line-spacing"]).toBe(-64);
     expect((defaultRenderInputs.artifact.document.nodes[1] as any).y).toBe(356);
+    expect((defaultRenderInputs.artifact.document.nodes[2] as any).y).toBe(497);
   });
 });

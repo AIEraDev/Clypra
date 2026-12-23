@@ -1,5 +1,6 @@
 import { TemplateDefinition } from "../types";
 import { CROWN_OF_THORNS_TEMPLATE } from "./crownOfThorns";
+import { EDITORIAL_VERDICT_TEMPLATE } from "./editorialVerdict";
 
 // ============================================================================
 // ALL TEMPLATES - NOW FETCHED DYNAMICALLY FROM API
@@ -22,5 +23,18 @@ export const ALL_TEMPLATES: TemplateDefinition[] = [
     canvasHeight: CROWN_OF_THORNS_TEMPLATE.document.canvas.height,
     templateData: CROWN_OF_THORNS_TEMPLATE,
     lottieData: CROWN_OF_THORNS_TEMPLATE,
+  },
+  {
+    id: EDITORIAL_VERDICT_TEMPLATE.metadata.id,
+    name: EDITORIAL_VERDICT_TEMPLATE.metadata.label,
+    label: EDITORIAL_VERDICT_TEMPLATE.metadata.label,
+    category: EDITORIAL_VERDICT_TEMPLATE.metadata.category as TemplateDefinition["category"],
+    description: EDITORIAL_VERDICT_TEMPLATE.metadata.description,
+    tags: [...EDITORIAL_VERDICT_TEMPLATE.metadata.tags],
+    duration: EDITORIAL_VERDICT_TEMPLATE.timing.duration,
+    canvasWidth: EDITORIAL_VERDICT_TEMPLATE.document.canvas.width,
+    canvasHeight: EDITORIAL_VERDICT_TEMPLATE.document.canvas.height,
+    templateData: EDITORIAL_VERDICT_TEMPLATE,
+    lottieData: EDITORIAL_VERDICT_TEMPLATE,
   },
 ];

@@ -126,25 +126,23 @@ export function analyzeNativeTimelineExport(
     videoAssetIds.has(clip.mediaId),
   );
   const activeTextClips = activeClips.filter(
-    (clip) => clip.kind === "text" || (clip as Clip & { layerType?: string }).layerType === "text",
+    (clip) =>
+      clip.kind === "text" ||
+      clip.kind === "text-template" ||
+      (clip as Clip & { layerType?: string }).layerType === "text",
   );
-  const COMPOSITOR_ONLY_KINDS = new Set([
-    "video-effect",
-    "body-effect",
-    "filter",
-    "image",
-    "sticker",
-    "smart-overlay",
-  ]);
+  // The cut-only plan carries only source video clips plus embedded/standalone
+  // audio handled by the separate audio checks below. Every other visible
+  // timeline kind needs the compositor so it cannot disappear from the final
+  // file merely because a new visual kind was added without being appended to
+  // an exception list here.
   const hasCompositorOnlyTrackClips = activeClips.some((clip) => {
     const track = input.tracks.find((candidate) => candidate.id === clip.trackId);
     if (track && !track.visible) return false;
-    if (clip.kind && COMPOSITOR_ONLY_KINDS.has(clip.kind)) return true;
-    const asset = input.assets.find((candidate) => candidate.id === clip.mediaId);
-    return asset?.type === "image";
+    return clip.kind !== "video" && clip.kind !== "audio";
   });
   if (hasCompositorOnlyTrackClips) {
-    reasons.push("Timeline effects, filters, images, stickers, or overlays require compositor export");
+    reasons.push("Non-video visual clips require compositor export");
   }
   const standaloneAudioClips = activeClips.filter((clip) => {
     const asset = input.assets.find((candidate) => candidate.id === clip.mediaId);
@@ -167,7 +165,7 @@ export function analyzeNativeTimelineExport(
   // Text is compositor content, not a property of the source video. The
   // cut-only native plan has no text-layer payload, so allowing a text clip
   // here would silently produce a video-only export and bypass text preflight.
-  if (activeTextClips.length > 0) {
+  if (activeTextClips.length > 0 && !reasons.includes("Text clips require compositor export")) {
     reasons.push("Text clips require compositor export");
   }
 

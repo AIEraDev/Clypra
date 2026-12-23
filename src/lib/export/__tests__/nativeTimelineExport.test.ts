@@ -278,8 +278,76 @@ describe("analyzeNativeTimelineExport", () => {
 
     expect(result).toEqual({
       eligible: false,
-      reasons: ["Text clips require compositor export"],
+      reasons: ["Non-video visual clips require compositor export", "Text clips require compositor export"],
     });
+  });
+
+  it("routes text-template overlays to the compositor instead of the video-only fast path", () => {
+    const result = analyzeNativeTimelineExport({
+      clips: [
+        clip({ id: "video-clip" }),
+        clip({
+          id: "crown-of-thorns-clip",
+          kind: "text-template",
+          trackId: "text-track",
+          mediaId: "crown-of-thorns",
+          templateId: "crown-of-thorns",
+        }),
+      ],
+      tracks,
+      transitions: [],
+      assets,
+      project,
+      startTime: 0,
+      endTime: 3,
+      outputPath: "/output/movie.mp4",
+      width: 1920,
+      height: 1080,
+      frameRate: 30,
+      codec: "h264",
+      preset: "fast",
+      crf: 23,
+      pixelFormat: "yuv420p",
+    });
+
+    expect(result).toEqual({
+      eligible: false,
+      reasons: ["Non-video visual clips require compositor export", "Text clips require compositor export"],
+    });
+  });
+
+  it.each([
+    "image",
+    "sticker",
+    "filter",
+    "video-effect",
+    "body-effect",
+    "animated-overlay",
+    "smart-overlay",
+    "drawing",
+    "adjustment",
+  ] as const)("routes %s clips to compositor export", (kind) => {
+    const result = analyzeNativeTimelineExport({
+      clips: [clip({ id: `${kind}-clip`, kind })],
+      tracks,
+      transitions: [],
+      assets,
+      project,
+      startTime: 0,
+      endTime: 3,
+      outputPath: "/output/movie.mp4",
+      width: 1920,
+      height: 1080,
+      frameRate: 30,
+      codec: "h264",
+      preset: "fast",
+      crf: 23,
+      pixelFormat: "yuv420p",
+    });
+
+    expect(result.eligible).toBe(false);
+    if (result.eligible) throw new Error("Expected compositor-only clip to be rejected");
+    expect(result.reasons).toContain("Non-video visual clips require compositor export");
   });
 
   it("routes embedded audio automation to the audio-mix export path", () => {

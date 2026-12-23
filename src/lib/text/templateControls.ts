@@ -27,6 +27,28 @@ export interface TemplateRenderInputs {
 }
 
 /**
+ * Applies the shared stacked-text layout adjustment without mutating the
+ * source artifact. Animation presets remain relative to each node's resolved
+ * position; absolute x/y tracks must not be used for a node whose layout is
+ * controlled here because they would replace the resolved coordinate.
+ */
+export function applyStackedTextLineGap(
+  artifact: TextTemplateArtifact,
+  lineGap: number,
+): TextTemplateArtifact {
+  if (!Number.isFinite(lineGap) || Math.abs(lineGap) < 0.0001) return artifact;
+
+  const spacedArtifact = JSON.parse(JSON.stringify(artifact)) as TextTemplateArtifact;
+  const textNodes = spacedArtifact.document.nodes.filter(
+    (node) => node.type === "text",
+  );
+  textNodes.forEach((node, index) => {
+    node.y += index * lineGap;
+  });
+  return spacedArtifact;
+}
+
+/**
  * Resolves controls and applies generic timing controls before rasterization.
  *
  * `timing.revealDuration` is an authored window, not a renderer branch: any
@@ -138,13 +160,10 @@ export function resolveTemplateRenderInputs(
         Math.max(Number.isFinite(min) ? min : -1000, rawGap),
       );
       if (Math.abs(lineGap) >= 0.0001) {
-        const spacedArtifact = cloneArtifact();
-        const textNodes = spacedArtifact.document.nodes.filter(
-          (node) => node.type === "text",
-        );
-        textNodes.forEach((node, index) => {
-          node.y += index * lineGap;
-        });
+        const spacedArtifact = applyStackedTextLineGap(cloneArtifact(), lineGap);
+        renderArtifact = spacedArtifact as TextTemplateArtifact & {
+          timing: TextTemplateArtifact["timing"] & { revealDuration?: number };
+        };
       }
     }
   }

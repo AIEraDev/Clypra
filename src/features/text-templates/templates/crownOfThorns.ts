@@ -22,8 +22,8 @@ const CROWN_OF_THORNS_SOURCE = {
     duration: 3,
     fps: 30,
     durationPolicy: "stretch",
-    revealDuration: 0.5,
-    intro: { start: 0, end: 0.5 },
+    revealDuration: 1,
+    intro: { start: 0, end: 1 },
   },
   nodes: [
     {
@@ -61,12 +61,6 @@ const CROWN_OF_THORNS_SOURCE = {
               { time: 0.5, value: 1 },
             ],
           },
-          fontSize: {
-            keyframes: [
-              { time: 0, value: 99.84 },
-              { time: 0.5, value: 104, easing: "ease-out" },
-            ],
-          },
         },
       },
     },
@@ -93,7 +87,7 @@ const CROWN_OF_THORNS_SOURCE = {
         letterSpacing: 0,
       },
       animation: {
-        in: "none",
+        in: "slide-down",
         out: "none",
         inDuration: 0.5,
         outDuration: 0,
@@ -107,14 +101,6 @@ const CROWN_OF_THORNS_SOURCE = {
               { time: 0.5, value: 1 },
             ],
           },
-          fontSize: {
-            keyframes: [
-              { time: 0, value: 176.64 },
-              { time: 0.16, value: 176.64 },
-              { time: 0.24, value: 184, easing: "ease-out" },
-              { time: 0.5, value: 184 },
-            ],
-          },
         },
       },
     },
@@ -126,14 +112,17 @@ const CROWN_OF_THORNS_SOURCE = {
       editable: true,
       editableProperties: ["text", "textColor"],
       x: 120,
-      y: 665,
+      // The larger accent font carries more internal top padding than the
+      // white lines, so its authored baseline is lifted to keep the visible
+      // glyphs visually aligned after line-gap resolution.
+      y: 625,
       width: 1680,
-      height: 270,
+      height: 520,
       text: "THORNS",
       fitPolicy: "shrink",
       style: {
         fontFamily: "Inter",
-        fontSize: 218,
+        fontSize: 480,
         fontWeight: 900,
         textColor: "#EF1111",
         textAlign: "center",
@@ -141,26 +130,26 @@ const CROWN_OF_THORNS_SOURCE = {
         letterSpacing: 0,
       },
       animation: {
+        // The explicit x track keeps the accent off-screen-left until its
+        // 0.7s entrance window begins, without coupling motion to scale.
         in: "none",
         out: "none",
-        inDuration: 0.5,
+        inDuration: 1,
         outDuration: 0,
         hold: "full",
         propertyKeyframes: {
           opacity: {
             keyframes: [
               { time: 0, value: 0 },
-              { time: 0.32, value: 0 },
-              { time: 0.4, value: 1, easing: "ease-out" },
-              { time: 0.5, value: 1 },
+              { time: 0.3, value: 0 },
+              { time: 1, value: 1, easing: "ease-out" },
             ],
           },
-          fontSize: {
+          x: {
             keyframes: [
-              { time: 0, value: 209.28 },
-              { time: 0.32, value: 209.28 },
-              { time: 0.4, value: 218, easing: "ease-out" },
-              { time: 0.5, value: 218 },
+              { time: 0, value: -40 },
+              { time: 0.3, value: -40 },
+              { time: 1, value: 120, easing: "ease-out" },
             ],
           },
         },
@@ -210,12 +199,15 @@ const CROWN_OF_THORNS_SOURCE = {
       id: "crown-reveal-duration",
       label: "Reveal duration",
       type: "number",
-      defaultValue: 0.5,
+      defaultValue: 1,
       group: "Animation",
       constraints: { min: 0.1, max: 2, step: 0.05, unit: "s" },
       // The engine requires every control target to identify a node. The
       // shared app adapter interprets this timing path at artifact scope.
-      target: { nodeId: "crown-top-line", propertyPath: "timing.revealDuration" },
+      target: {
+        nodeId: "crown-top-line",
+        propertyPath: "timing.revealDuration",
+      },
     },
     {
       id: "crown-line-spacing",

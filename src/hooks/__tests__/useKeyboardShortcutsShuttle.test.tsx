@@ -85,6 +85,48 @@ describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
     expect(mockPlay).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the global keyboard listener attached across transport-time updates", () => {
+    const addKeydown = vi.spyOn(window, "addEventListener");
+    const removeKeydown = vi.spyOn(window, "removeEventListener");
+    const snapshotSpy = vi
+      .spyOn(PlaybackClockModule, "useTransportSnapshot")
+      .mockReturnValue({
+        time: 10,
+        state: "paused",
+        duration: 100,
+        speed: 1,
+        contextType: "program",
+      });
+
+    const rendered = renderHook(() => useKeyboardShortcuts());
+    const addedAfterMount = addKeydown.mock.calls.filter(([type]) => type === "keydown").length;
+    const removedAfterMount = removeKeydown.mock.calls.filter(([type]) => type === "keydown").length;
+
+    snapshotSpy.mockReturnValue({
+      time: 10.05,
+      state: "paused",
+      duration: 100,
+      speed: 1,
+      contextType: "program",
+    });
+    rendered.rerender();
+
+    expect(addKeydown.mock.calls.filter(([type]) => type === "keydown").length).toBe(addedAfterMount);
+    expect(removeKeydown.mock.calls.filter(([type]) => type === "keydown").length).toBe(removedAfterMount);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }));
+    expect(mockTogglePlayback).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a key-only Space event as play/pause and never as a seek", () => {
+    renderHook(() => useKeyboardShortcuts());
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+
+    expect(mockTogglePlayback).toHaveBeenCalledTimes(1);
+    expect(mockSeek).not.toHaveBeenCalled();
+  });
+
   it("pressing L while playing accelerates from 1x to 2x, then 4x", () => {
     mockClock.state = "playing";
     mockClock.speed = 1.0;

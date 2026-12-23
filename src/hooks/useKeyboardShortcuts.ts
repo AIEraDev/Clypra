@@ -26,6 +26,11 @@ import { useSettingsStore } from "@/store/settingsStore";
 export const useKeyboardShortcuts = () => {
   const { play, pause, seek, setSpeed, setActiveContext, togglePlayback } = useTransportControls();
   const { time: transportTime } = useTransportSnapshot();
+  // Keep the global keyboard listener stable while still exposing the latest
+  // time to clipboard paste. Rebinding the listener on every throttled clock
+  // update creates small windows where Space/K/L can be missed.
+  const transportTimeRef = useRef(transportTime);
+  transportTimeRef.current = transportTime;
   const { addMarker } = useTimelineStore();
   const { selectedClipIds, selectClip, selectTrack, previewMode, exitSourceMode, markSourceIn, markSourceOut, markProgramIn, markProgramOut } = useUIStore();
   const { project } = useProjectStore();
@@ -85,7 +90,12 @@ export const useKeyboardShortcuts = () => {
 
       // ─── Transport & J/K/L Shuttle (context-aware) ───────────────────────
 
-      if (e.code === "Space") {
+      // WebViews differ here: standard events expose code="Space", while
+      // some desktop keyboard paths only expose key=" " (or legacy
+      // key="Spacebar"). Normalize all of them so Space never falls through
+      // to another shortcut/default browser behavior.
+      const isSpace = e.code === "Space" || e.key === " " || e.key === "Spacebar";
+      if (isSpace) {
         e.preventDefault();
         if (!e.repeat) togglePlayback();
         return;
@@ -473,7 +483,7 @@ export const useKeyboardShortcuts = () => {
       // Cmd/Ctrl+V: Paste clips
       if (isMeta && !e.shiftKey && (e.key.toLowerCase() === "v" || e.code === "KeyV")) {
         e.preventDefault();
-        clipboardService.pasteClips(transportTime);
+        clipboardService.pasteClips(transportTimeRef.current);
         return;
       }
 
@@ -839,7 +849,7 @@ export const useKeyboardShortcuts = () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [transportTime, frameRate, selectedClipIds, previewMode, togglePlayback, play, pause, seek, setSpeed, setActiveContext, zoomByStep, fitSequence, selectClip, selectTrack, exitSourceMode, markSourceIn, markSourceOut, markProgramIn, markProgramOut, addMarker, undo, redo]);
+  }, [frameRate, selectedClipIds, previewMode, togglePlayback, play, pause, seek, setSpeed, setActiveContext, zoomByStep, fitSequence, selectClip, selectTrack, exitSourceMode, markSourceIn, markSourceOut, markProgramIn, markProgramOut, addMarker, undo, redo]);
 
   // Listen for native desktop application menu events ("menu-undo", "menu-redo").
   // On macOS, native menu bar accelerators (Cmd+Z / Shift+Cmd+Z) trigger menu events.
