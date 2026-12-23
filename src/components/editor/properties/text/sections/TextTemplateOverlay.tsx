@@ -7,7 +7,9 @@
  */
 
 import React from "react";
+import { LayoutTemplate, Unlink } from "lucide-react";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
+import { useI18n } from "@/i18n";
 import type { TextClip } from "@/types";
 import { TemplateLayerEditor } from "./TemplateLayerEditor";
 
@@ -26,6 +28,7 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
   onDetach,
   handleUpdateMultiple,
 }) => {
+  const { t } = useI18n();
   const customization = textClip.customization || {};
   const resolvedArtifact = React.useMemo(
     () => resolveTextTemplateArtifact(innerTemplate),
@@ -33,24 +36,30 @@ export const TextTemplateOverlay: React.FC<TextTemplateOverlayProps> = ({
   );
 
   return (
-    <div className="space-y-3 pt-1">
+    <div className="space-y-4 pt-1">
       {templateDef ? (
         <>
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-default/60">
-            <div className="min-w-0">
-              <span className="text-[10px] font-semibold text-text-muted uppercase tracking-wider block">
-                Active Template
+          <div className="flex items-center gap-2.5 rounded-lg border border-border-default/70 bg-surface-elevated/40 p-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-primary/15 text-accent-primary">
+              <LayoutTemplate className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                {t("properties.template.active")}
               </span>
-              <span className="text-xs font-medium text-text-primary truncate block">
+              <span className="block truncate text-xs font-semibold text-text-primary">
                 {templateDef.label || templateDef.name || textClip.templateId}
               </span>
             </div>
             <button
               type="button"
               onClick={onDetach}
-              className="shrink-0 px-2 py-1 rounded text-[10px] font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+              title={t("properties.template.detachHint")}
+              aria-label={t("properties.template.detachHint")}
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border-default px-2 text-[11px] font-medium text-text-secondary transition-colors hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-300"
             >
-              Detach Template
+              <Unlink className="h-3 w-3" aria-hidden="true" />
+              {t("properties.template.detach")}
             </button>
           </div>
           <TemplateLayerEditor

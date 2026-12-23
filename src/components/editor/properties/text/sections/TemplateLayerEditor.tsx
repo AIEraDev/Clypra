@@ -71,6 +71,18 @@ export const shouldUseCompactTemplateControls = (
   return controls.some((control) => control.type === "color") && eligible;
 };
 
+const COMPACT_INPUT_CLASS =
+  "h-8 w-full rounded-md border border-border-default bg-surface-input px-2.5 text-xs text-text-primary outline-none transition-colors hover:border-border-strong focus:border-accent-primary selectable";
+
+const SectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex items-center gap-2">
+    <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+      {children}
+    </span>
+    <span className="h-px flex-1 bg-border-default/60" aria-hidden="true" />
+  </div>
+);
+
 const TemplateLayerTextInput = React.memo<{
   value: string;
   onChange: (value: string) => void;
@@ -293,12 +305,16 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
       className="space-y-2 select-none"
       data-testid={useCompactControls ? "template-compact-controls" : "template-layer-editor"}
     >
-      <div className="text-[10px] font-semibold text-text-secondary uppercase tracking-wider mb-2">
-        {t("properties.template.layers")}
-      </div>
+      {!useCompactControls && (
+        <div className="text-[10px] font-semibold text-text-secondary uppercase tracking-wider mb-2">
+          {t("properties.template.layers")}
+        </div>
+      )}
 
       {useCompactControls && (
-        <div className="space-y-2">
+        <div className="space-y-4">
+          <SectionHeading>{t("properties.template.textSection")}</SectionHeading>
+          <div className="space-y-2.5">
           {layers.map((layer) => {
             const roleTextFallback =
               layer.role === "primary" || layer.id === layers[0]?.id
@@ -319,10 +335,10 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
 
             return (
               <div key={layer.id} className="space-y-1">
-                <label className="text-[11px] text-text-secondary block font-medium">
+                <label className="block text-[11px] font-medium text-text-secondary">
                   {layer.name}
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="relative">
                   <input
                     aria-label={layer.name}
                     type="text"
@@ -330,23 +346,36 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                     onChange={(event) =>
                       handleLayerTextChange(layer.id, event.target.value, layer.role)
                     }
-                    className="min-w-0 flex-1 bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary selectable"
+                    className={cn(
+                      COMPACT_INPUT_CLASS,
+                      compactColorNodeIds.has(layer.id) && "pr-10",
+                    )}
                   />
                   {compactColorNodeIds.has(layer.id) && (
-                    <input
-                      aria-label={`${layer.name} color`}
-                      type="color"
-                      value={currentColor}
-                      onChange={(event) =>
-                        handleLayerColorChange(layer.id, event.target.value, layer.role)
-                      }
-                      className="h-7 w-8 shrink-0 cursor-pointer rounded border border-border-default bg-transparent p-0.5"
-                    />
+                    <span
+                      className="absolute right-2 top-1/2 h-5 w-5 -translate-y-1/2 overflow-hidden rounded-full border border-white/25 shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
+                      style={{ backgroundColor: currentColor }}
+                    >
+                      <input
+                        aria-label={`${layer.name} color`}
+                        type="color"
+                        value={currentColor}
+                        onChange={(event) =>
+                          handleLayerColorChange(layer.id, event.target.value, layer.role)
+                        }
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      />
+                    </span>
                   )}
                 </div>
               </div>
             );
           })}
+          </div>
+          {compactTimingControls.length > 0 && (
+            <SectionHeading>{t("properties.template.timingSection")}</SectionHeading>
+          )}
+          <div className="grid grid-cols-2 gap-2.5">
           {compactTimingControls.map((control) => {
             const currentValue = Number(
               templateControlValues[control.id] ?? (control as any).defaultValue ?? 0,
@@ -354,11 +383,11 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
             const constraints = (control as any).constraints ?? {};
             const unit = typeof constraints.unit === "string" ? constraints.unit : "";
             return (
-              <div key={control.id} className="space-y-1">
-                <label className="text-[11px] text-text-secondary block font-medium">
+              <div key={control.id} className="min-w-0 space-y-1">
+                <label className="block truncate text-[11px] font-medium text-text-secondary">
                   {(control as any).label || control.id}
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="relative">
                   <input
                     aria-label={(control as any).label || control.id}
                     type="number"
@@ -375,13 +404,22 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                         },
                       })
                     }
-                    className="w-24 bg-surface-input border border-border-default rounded-md py-1.5 px-2 text-xs text-text-primary outline-none focus:border-accent-primary selectable"
+                    className={cn(
+                      COMPACT_INPUT_CLASS,
+                      "tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+                      unit && "pr-8",
+                    )}
                   />
-                  {unit && <span className="text-xs text-text-muted">{unit}</span>}
+                  {unit && (
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-text-muted">
+                      {unit}
+                    </span>
+                  )}
                 </div>
               </div>
             );
           })}
+          </div>
         </div>
       )}
 
