@@ -520,6 +520,21 @@ describe("NativeInteractionOverlay preview selection and drag", () => {
 
     expect(nwHandle.style.left).not.toBe("0%");
     expect(seHandle.style.left).not.toBe("100%");
+
+    // Visible white dots stay anchored back onto the actual selection box
+    // corners instead of floating detached in mid-air above/below compact boxes.
+    const nwDot = nwHandle.querySelector(
+      '[data-transform-handle-dot="nw"]',
+    ) as HTMLElement | null;
+    const seDot = seHandle.querySelector(
+      '[data-transform-handle-dot="se"]',
+    ) as HTMLElement | null;
+    expect(nwDot).not.toBeNull();
+    expect(seDot).not.toBeNull();
+    expect(nwDot!.style.left).toContain("+");
+    expect(nwDot!.style.top).toContain("+");
+    expect(seDot!.style.left).toContain("-");
+    expect(seDot!.style.top).toContain("-");
   });
 
   it("CLY-BUG-005c: snaps move drags using zoomed effective scale rather than zoomless base scale", () => {

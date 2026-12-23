@@ -313,5 +313,17 @@ describe("Text Clip Utilities", () => {
       expect(withInkEffect.bleed.x).toBe(35);
       expect(withInkEffect.bleed.y).toBe(25);
     });
+
+    it("does not inflate small fontSize (10px) single-line height to 24px", () => {
+      const tiny = calculateTextClipSize({
+        text: "so this COULD BE the nail?",
+        fontFamily: "Inter",
+        fontSize: 10,
+        canvasWidth: 1920,
+      });
+
+      expect(tiny.height).toBeGreaterThanOrEqual(10);
+      expect(tiny.height).toBeLessThan(20);
+    });
   });
 });

@@ -42,7 +42,7 @@ import { forceRepaintNativeProgramPreview } from "@/core/preview/previewRepaintC
 import { dlog } from "@/lib/devLog";
 
 const MIN_TEXT_CLIP_WIDTH = 24;
-const MIN_TEXT_CLIP_HEIGHT = 16;
+const MIN_TEXT_CLIP_HEIGHT = 10;
 
 function computeCornerHandleStyles(width: number, height: number) {
   const outset = getCompactCornerOutset(width, height);
@@ -50,18 +50,26 @@ function computeCornerHandleStyles(width: number, height: number) {
     nw: {
       left: outset.x > 0 ? `${-outset.x}px` : "0%",
       top: outset.y > 0 ? `${-outset.y}px` : "0%",
+      dotLeft: outset.x > 0 ? `calc(50% + ${outset.x}px)` : "50%",
+      dotTop: outset.y > 0 ? `calc(50% + ${outset.y}px)` : "50%",
     },
     ne: {
       left: outset.x > 0 ? `calc(100% + ${outset.x}px)` : "100%",
       top: outset.y > 0 ? `${-outset.y}px` : "0%",
+      dotLeft: outset.x > 0 ? `calc(50% - ${outset.x}px)` : "50%",
+      dotTop: outset.y > 0 ? `calc(50% + ${outset.y}px)` : "50%",
     },
     sw: {
       left: outset.x > 0 ? `${-outset.x}px` : "0%",
       top: outset.y > 0 ? `calc(100% + ${outset.y}px)` : "100%",
+      dotLeft: outset.x > 0 ? `calc(50% + ${outset.x}px)` : "50%",
+      dotTop: outset.y > 0 ? `calc(50% - ${outset.y}px)` : "50%",
     },
     se: {
       left: outset.x > 0 ? `calc(100% + ${outset.x}px)` : "100%",
       top: outset.y > 0 ? `calc(100% + ${outset.y}px)` : "100%",
+      dotLeft: outset.x > 0 ? `calc(50% - ${outset.x}px)` : "50%",
+      dotTop: outset.y > 0 ? `calc(50% - ${outset.y}px)` : "50%",
     },
   } as const;
 }
@@ -282,11 +290,19 @@ export const NativeInteractionOverlay: React.FC<
       box.style.height = `${height}px`;
       box.style.transform = `rotate(${geo.rotation}deg)`;
       const cornerStyles = computeCornerHandleStyles(width, height);
+      const nextHandleDiameter = getTransformHandleDiameter(width, height);
       for (const name of ["nw", "ne", "sw", "se"] as const) {
         const el = handleRefs.current[name];
         if (!el) continue;
         el.style.left = cornerStyles[name].left;
         el.style.top = cornerStyles[name].top;
+        const dot = el.firstElementChild as HTMLElement | null;
+        if (dot) {
+          dot.style.left = cornerStyles[name].dotLeft;
+          dot.style.top = cornerStyles[name].dotTop;
+          dot.style.width = `${nextHandleDiameter}px`;
+          dot.style.height = `${nextHandleDiameter}px`;
+        }
       }
     };
 
@@ -811,12 +827,14 @@ export const NativeInteractionOverlay: React.FC<
     name: "nw" | "ne" | "sw" | "se";
     x: string;
     y: string;
+    dotLeft: string;
+    dotTop: string;
     cursorClass: string;
   }> = [
-    { name: "nw", x: cornerStyles.nw.left, y: cornerStyles.nw.top, cursorClass: "cursor-nwse-resize" },
-    { name: "ne", x: cornerStyles.ne.left, y: cornerStyles.ne.top, cursorClass: "cursor-nesw-resize" },
-    { name: "sw", x: cornerStyles.sw.left, y: cornerStyles.sw.top, cursorClass: "cursor-nesw-resize" },
-    { name: "se", x: cornerStyles.se.left, y: cornerStyles.se.top, cursorClass: "cursor-nwse-resize" },
+    { name: "nw", x: cornerStyles.nw.left, y: cornerStyles.nw.top, dotLeft: cornerStyles.nw.dotLeft, dotTop: cornerStyles.nw.dotTop, cursorClass: "cursor-nwse-resize" },
+    { name: "ne", x: cornerStyles.ne.left, y: cornerStyles.ne.top, dotLeft: cornerStyles.ne.dotLeft, dotTop: cornerStyles.ne.dotTop, cursorClass: "cursor-nesw-resize" },
+    { name: "sw", x: cornerStyles.sw.left, y: cornerStyles.sw.top, dotLeft: cornerStyles.sw.dotLeft, dotTop: cornerStyles.sw.dotTop, cursorClass: "cursor-nesw-resize" },
+    { name: "se", x: cornerStyles.se.left, y: cornerStyles.se.top, dotLeft: cornerStyles.se.dotLeft, dotTop: cornerStyles.se.dotTop, cursorClass: "cursor-nwse-resize" },
   ];
 
   return (
@@ -885,8 +903,14 @@ export const NativeInteractionOverlay: React.FC<
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/25 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
-                style={{ width: handleDiameter, height: handleDiameter }}
+                data-transform-handle-dot={handle.name}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/25 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                style={{
+                  left: handle.dotLeft,
+                  top: handle.dotTop,
+                  width: handleDiameter,
+                  height: handleDiameter,
+                }}
               />
             </button>
           ))}

@@ -801,8 +801,12 @@ export function measureTextEffectContentBounds(options: {
         Math.max(0, wrappedLineCount - explicitLineCount) *
           options.fontSize *
           lineHeight;
-  const height = Math.max(
+  const minTextHeight = Math.min(
     24,
+    Math.max(10, Math.round(options.fontSize * 1.15)),
+  );
+  const height = Math.max(
+    minTextHeight,
     textHeight + contentPaddingY * 2 + selectionInset * 2,
   );
 

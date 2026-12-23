@@ -2020,8 +2020,29 @@ export const NativeProgramPreview: React.FC = () => {
         const rawDisplayDimensionsChanged =
           state.displayWidth !== lastRenderedDisplayWidth ||
           state.displayHeight !== lastRenderedDisplayHeight;
+        const displayedPausedFrame = nativeDisplayedFrameRef.current;
+        const desiredPausedTarget =
+          zoomChanged && !isPlaying && displayedPausedFrame !== null
+            ? resolvePausedCanvasRenderTarget({
+                canvasWidth: state.canvasWidth,
+                canvasHeight: state.canvasHeight,
+                displayWidth: state.displayWidth,
+                displayHeight: state.displayHeight,
+                devicePixelRatio:
+                  typeof window !== "undefined"
+                    ? window.devicePixelRatio || 1
+                    : 1,
+              })
+            : null;
+        // Reuse the existing paused bitmap when zooming out or while the
+        // already-rendered buffer covers the desired physical viewport size.
+        // When zooming IN beyond the displayed buffer (e.g., after a zoomed-out
+        // render or at deep zoom), allow a re-render so video and text stay crisp.
         const canReusePausedZoomFrame =
-          zoomChanged && !isPlaying && nativeDisplayedFrameRef.current !== null;
+          desiredPausedTarget !== null &&
+          displayedPausedFrame !== null &&
+          displayedPausedFrame.width >= desiredPausedTarget.width &&
+          displayedPausedFrame.height >= desiredPausedTarget.height;
         if (canReusePausedZoomFrame) {
           lastRenderedZoom = state.zoom;
           lastRenderedDisplayWidth = state.displayWidth;
