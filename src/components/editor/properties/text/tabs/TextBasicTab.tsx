@@ -21,9 +21,8 @@ import {
   User,
   ChevronsUpDown,
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
 } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
 import { isTauriRuntime } from "@/lib/platform/tauri";
 import {
@@ -207,7 +206,9 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
     <div className="space-y-3.5 relative">
       {/* Font family */}
       <div className="flex items-center justify-between gap-3">
-        <label className="text-xs text-text-secondary shrink-0 w-20">{t("properties.text.font")}</label>
+        <label className="text-xs text-text-secondary shrink-0 w-20">
+          {t("properties.text.font")}
+        </label>
         <div
           className="relative flex-1"
           onFocus={handleFontPickerPrewarm}
@@ -298,15 +299,15 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
           ariaLabel={t("properties.text.fontSize")}
           propertyId="fontSize"
           category="text"
-          onChange={(v) =>
-            handleCustomStyleUpdate("fontSize", Math.max(1, v))
-          }
+          onChange={(v) => handleCustomStyleUpdate("fontSize", Math.max(1, v))}
         />
       </div>
 
       {/* Pattern: Bold / Underline / Italic */}
       <div className="flex items-center gap-3">
-        <label className="text-xs text-text-secondary shrink-0 w-20">{t("properties.text.pattern")}</label>
+        <label className="text-xs text-text-secondary shrink-0 w-20">
+          {t("properties.text.pattern")}
+        </label>
         <div className="flex items-center gap-2 flex-1">
           {/* Bold */}
           <button
@@ -369,7 +370,9 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
 
       {/* Case: TT / tt / Tt */}
       <div className="flex items-center gap-3">
-        <label className="text-xs text-text-secondary shrink-0 w-20">{t("properties.text.case")}</label>
+        <label className="text-xs text-text-secondary shrink-0 w-20">
+          {t("properties.text.case")}
+        </label>
         <div className="inline-flex gap-2 flex-1">
           {(
             [
@@ -403,7 +406,9 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
       {/* Colour + keyframe stepper */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <label className="text-xs text-text-secondary shrink-0 w-20">{t("properties.text.color")}</label>
+          <label className="text-xs text-text-secondary shrink-0 w-20">
+            {t("properties.text.color")}
+          </label>
           <ClypraColorPicker
             value={textClip.color || "#ffffff"}
             onChange={(c: string) => handleCustomStyleUpdate("color", c)}
@@ -430,7 +435,9 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
 
       {/* Spacing: Character */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-text-secondary w-20">{t("properties.text.character")}</span>
+        <span className="text-xs text-text-secondary w-20">
+          {t("properties.text.character")}
+        </span>
         <NumericControl
           value={effectiveLetterSpacing}
           min={-50}
@@ -446,7 +453,9 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
 
       {/* Spacing: Line */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-text-secondary w-20">{t("properties.text.line")}</span>
+        <span className="text-xs text-text-secondary w-20">
+          {t("properties.text.line")}
+        </span>
         <NumericControl
           value={Math.round(effectiveLineHeight * 10) / 10}
           min={0.5}
@@ -468,10 +477,14 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
 
       {/* Alignment */}
       <div>
-        <span className="text-xs text-text-secondary w-20">{t("properties.text.alignments")}</span>
+        <span className="text-xs text-text-secondary w-20">
+          {t("properties.text.alignments")}
+        </span>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <span className="text-[9px] text-text-secondary font-medium block">{t("properties.text.horizontal")}</span>
+            <span className="text-[9px] text-text-secondary font-medium block">
+              {t("properties.text.horizontal")}
+            </span>
             <div className="flex gap-0.5 bg-surface-elevated p-0.5 rounded-md border border-border-default">
               {(
                 [
@@ -499,13 +512,27 @@ export const TextBasicTab: React.FC<TextBasicTabProps> = ({
           </div>
 
           <div className="space-y-1">
-            <span className="text-[9px] text-text-secondary font-medium block">{t("properties.text.vertical")}</span>
+            <span className="text-[9px] text-text-secondary font-medium block">
+              {t("properties.text.vertical")}
+            </span>
             <div className="flex gap-0.5 bg-surface-elevated p-0.5 rounded-md border border-border-default">
               {(
                 [
-                  ["top", AlignStartVertical, t("properties.transform.alignTop")],
-                  ["middle", AlignCenterVertical, t("properties.text.alignMiddle")],
-                  ["bottom", AlignEndVertical, t("properties.transform.alignBottom")],
+                  [
+                    "top",
+                    AlignStartVertical,
+                    t("properties.transform.alignTop"),
+                  ],
+                  [
+                    "middle",
+                    AlignCenterVertical,
+                    t("properties.text.alignMiddle"),
+                  ],
+                  [
+                    "bottom",
+                    AlignEndVertical,
+                    t("properties.transform.alignBottom"),
+                  ],
                 ] as const
               ).map(([valign, Icon, label]) => (
                 <button

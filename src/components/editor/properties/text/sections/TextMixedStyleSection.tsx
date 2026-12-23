@@ -15,6 +15,7 @@ import {
   extractWordSpans,
   type MixedStyleEmphasisPreset,
 } from "@/lib/text/mixedStylePresets";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextMixedStyleSectionProps {
   textClip: TextClip;
@@ -119,7 +120,7 @@ export const TextMixedStyleSection: React.FC<TextMixedStyleSectionProps> = ({
         >
           <span>Word Emphasis</span>
           <span className="text-[10px] text-text-muted">
-            {isExpanded ? "▲" : "▼"}
+            {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
           </span>
         </button>
 

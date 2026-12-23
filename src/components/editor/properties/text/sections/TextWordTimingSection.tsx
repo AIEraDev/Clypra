@@ -10,6 +10,7 @@ import React, { useState, useCallback } from "react";
 import { RotateCcw } from "lucide-react";
 import type { TextClip, WordTimingConfig } from "@/types";
 import { WORD_TIMING_PRESETS } from "@/core/render/wordTimedText";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextWordTimingSectionProps {
   textClip: TextClip;
@@ -70,7 +71,7 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
           >
             <span>Word Timing</span>
             <span className="text-[10px] text-text-muted">
-              {isExpanded ? "▲" : "▼"}
+              {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
             </span>
           </button>
         </div>

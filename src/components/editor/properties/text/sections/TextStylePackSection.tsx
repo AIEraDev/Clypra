@@ -12,6 +12,7 @@ import {
   applyCinematicStylePreset,
   type CinematicStylePreset,
 } from "@/lib/text/cinematicStylePack";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextStylePackSectionProps {
   textClip: TextClip;
@@ -57,7 +58,7 @@ export const TextStylePackSection: React.FC<TextStylePackSectionProps> = ({
       >
         <span>Cinematic Style Pack</span>
         <span className="text-[10px] text-text-muted">
-          {isExpanded ? "▲" : "▼"}
+          {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
         </span>
       </button>
 

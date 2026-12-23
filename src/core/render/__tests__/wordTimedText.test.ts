@@ -146,4 +146,18 @@ describe("Release 8c: Word-timed text (coming / active / past + stacked lines)",
     expect(emphasisRun?.end).toBe(10);
     expect(emphasisRun?.style.color).toBe("#FEF08A");
   });
+
+  it("interpolates word states using the persisted cinematic transition window", () => {
+    const config = WORD_TIMING_PRESETS[0].config;
+    const atTransition = buildWordTimedRuns("one two", 0.05, config, {
+      clipDuration: 2,
+      cinematicMotion: {
+        wordTransitionDuration: 0.2,
+        easing: "linear",
+      },
+    });
+
+    expect(atTransition.runs[0].style.opacity).toBeCloseTo(0.25, 4);
+    expect(atTransition.runs[1].style.opacity).toBe(0);
+  });
 });

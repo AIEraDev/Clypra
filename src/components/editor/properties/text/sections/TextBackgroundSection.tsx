@@ -4,7 +4,7 @@
  * CapCut-parity dedicated Background section for text clips.
  * Replicates the exact layout, controls, and behavior from CapCut's desktop inspector:
  * - Checkbox (pill rounded square) to toggle background on/off
- * - Collapsible "Background ▲" header with reset ⟲ and group keyframe < ◇ >
+ * - Collapsible Background header with reset ⟲ and group keyframe < ◇ >
  * - Two visual shape selector cards: Rectangle (solid box) vs Split lines (wrapped badge)
  * - Color row with color swatch dropdown
  * - Opacity row with slider + percentage stepper 100% ↕ + keyframe < ◇ >
@@ -25,6 +25,7 @@ import { NumericControl } from "../../primitives/NumericControl";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
 import { resolveTextBackgroundGeometry } from "@/lib/text/backgroundGeometry";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextBackgroundSectionProps {
   textClip: TextClip;
@@ -230,7 +231,7 @@ export const TextBackgroundSection: React.FC<TextBackgroundSectionProps> = ({
           >
             <span>{t("properties.background.title") || "Background"}</span>
             <span className="text-[9px] text-text-muted">
-              {isExpanded ? "▲" : "▼"}
+              {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
             </span>
           </button>
         </div>

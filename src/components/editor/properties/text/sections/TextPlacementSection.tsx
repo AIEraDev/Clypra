@@ -14,6 +14,7 @@ import {
   computeReadablePlacement,
   type PlacementZone,
 } from "@/lib/text/readablePlacement";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextPlacementSectionProps {
   textClip: TextClip;
@@ -99,7 +100,7 @@ export const TextPlacementSection: React.FC<TextPlacementSectionProps> = ({
       >
         <span>Readable Placement</span>
         <span className="text-[10px] text-text-muted">
-          {isExpanded ? "▲" : "▼"}
+          {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
         </span>
       </button>
 

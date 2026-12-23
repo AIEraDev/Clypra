@@ -7,7 +7,12 @@
  * - Animated letter spacing (tracking)
  */
 
-import type { TextFinishingConfig } from "@/types";
+import type { CinematicMotionConfig, TextFinishingConfig } from "@/types";
+import {
+  applyCinematicEasing,
+  resolveCinematicMotion,
+  scaleCinematicDuration,
+} from "@/lib/text/cinematicMotion";
 
 export interface EvaluatedTextFinishing {
   /** Normalized reveal wipe clip rect in [0, 1] canvas coordinates, or null when unclipped. */
@@ -19,22 +24,25 @@ export interface EvaluatedTextFinishing {
   underlineColor?: string;
 }
 
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
-
 export function evaluateTextFinishing(
   config: TextFinishingConfig | undefined,
   localTime: number,
+  cinematicMotion?: CinematicMotionConfig,
 ): EvaluatedTextFinishing {
   if (!config) {
     return { wipeClip: null };
   }
 
   const t = Math.max(0, localTime);
+  const motion = resolveCinematicMotion(cinematicMotion);
+  const ease = (progress: number) =>
+    applyCinematicEasing(progress, motion.easing);
 
   // Reveal wipe
   let wipeClip: EvaluatedTextFinishing["wipeClip"] = null;
   if (config.revealWipe && config.revealWipe.duration > 0) {
-    const p = easeOutCubic(t / config.revealWipe.duration);
+    const duration = scaleCinematicDuration(config.revealWipe.duration, motion);
+    const p = ease(t / duration);
     if (p < 1) {
       if (config.revealWipe.direction === "left-to-right") {
         wipeClip = { x: 0, y: 0, width: p, height: 1 };
@@ -49,7 +57,8 @@ export function evaluateTextFinishing(
   // Animated letter spacing
   let letterSpacing: number | undefined;
   if (config.animatedTracking && config.animatedTracking.duration > 0) {
-    const p = easeOutCubic(t / config.animatedTracking.duration);
+    const duration = scaleCinematicDuration(config.animatedTracking.duration, motion);
+    const p = ease(t / duration);
     letterSpacing =
       config.animatedTracking.from +
       (config.animatedTracking.to - config.animatedTracking.from) * p;
@@ -59,7 +68,8 @@ export function evaluateTextFinishing(
   let underlineProgress: number | undefined;
   let underlineColor: string | undefined;
   if (config.underlineDrawOn?.enabled && config.underlineDrawOn.duration > 0) {
-    underlineProgress = easeOutCubic(t / config.underlineDrawOn.duration);
+    const duration = scaleCinematicDuration(config.underlineDrawOn.duration, motion);
+    underlineProgress = ease(t / duration);
     underlineColor = config.underlineDrawOn.color;
   }
 

@@ -1070,5 +1070,17 @@
   "properties.removeBg.manualBrush": "画笔（保留主体）",
   "properties.removeBg.manualEraser": "橡皮擦（擦除区域）",
   "properties.removeBg.brushSize": "大小",
-  "properties.removeBg.apply": "应用"
+  "properties.removeBg.apply": "应用",
+  "properties.text.cinematicMotion": "电影感动效",
+  "properties.text.resetCinematicMotion": "重置电影感动效",
+  "properties.text.motionSpeed": "动效速度",
+  "properties.text.motionEasing": "动效缓动",
+  "properties.text.wordTransition": "单词过渡",
+  "properties.text.revealDuration": "显示时长",
+  "properties.text.trackingDuration": "字间距时长",
+  "properties.text.underlineDuration": "下划线时长",
+  "properties.text.easing.linear": "线性",
+  "properties.text.easing.ease-in": "缓入",
+  "properties.text.easing.ease-out": "缓出",
+  "properties.text.easing.ease-in-out": "缓入缓出"
 }

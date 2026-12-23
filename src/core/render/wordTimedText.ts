@@ -9,8 +9,20 @@
  * style runs in the shared richTextRuns renderer.
  */
 
-import type { CaptionWord, TextRun, TextRunStyle, WordStateStyle, WordTimingConfig } from "@/types";
+import type {
+  CaptionWord,
+  CinematicMotionConfig,
+  TextRun,
+  TextRunStyle,
+  WordStateStyle,
+  WordTimingConfig,
+} from "@/types";
 import { extractWordSpans, type WordSpan } from "@/lib/text/mixedStylePresets";
+import {
+  applyCinematicEasing,
+  resolveCinematicMotion,
+  scaleCinematicDuration,
+} from "@/lib/text/cinematicMotion";
 
 export type WordTimingState = "coming" | "active" | "past";
 
@@ -134,6 +146,83 @@ function wordStateToRunStyle(stateStyle: WordStateStyle | undefined): TextRunSty
   return out;
 }
 
+function interpolateWordStyles(
+  from: TextRunStyle,
+  to: TextRunStyle,
+  progress: number,
+): TextRunStyle {
+  const t = Math.max(0, Math.min(1, progress));
+  const out: TextRunStyle = {};
+  const numericKeys = ["opacity", "fontSizeScale", "blur"] as const;
+  for (const key of numericKeys) {
+    const fromValue = from[key];
+    const toValue = to[key];
+    if (typeof fromValue === "number" && typeof toValue === "number") {
+      out[key] = fromValue + (toValue - fromValue) * t;
+    } else if (typeof fromValue === "number" || typeof toValue === "number") {
+      out[key] = (t < 0.5 ? fromValue : toValue) as number;
+    }
+  }
+
+  const discreteKeys = [
+    "fontFamily",
+    "fontId",
+    "fontWeight",
+    "fontStyle",
+    "color",
+    "textTransform",
+    "textDecoration",
+    "highlightColor",
+    "highlightRadius",
+    "underlineProgress",
+  ] as const;
+  for (const key of discreteKeys) {
+    const value = t < 0.5 ? from[key] : to[key];
+    if (value !== undefined) out[key] = value as never;
+  }
+  return out;
+}
+
+function resolveTimedWordStyle(
+  localTime: number,
+  word: TimedWordSpan,
+  config: WordTimingConfig,
+  motion: ReturnType<typeof resolveCinematicMotion>,
+): TextRunStyle {
+  const coming = wordStateToRunStyle(config.coming);
+  const active = wordStateToRunStyle(config.active);
+  const past = wordStateToRunStyle(config.past);
+  const transition = scaleCinematicDuration(
+    motion.wordTransitionDuration,
+    motion,
+  );
+
+  if (localTime < word.startTime) return coming;
+  if (transition <= 0) return active;
+  if (localTime < word.startTime + transition) {
+    return interpolateWordStyles(
+      coming,
+      active,
+      applyCinematicEasing(
+        (localTime - word.startTime) / transition,
+        motion.easing,
+      ),
+    );
+  }
+  if (localTime <= word.endTime) return active;
+  if (localTime < word.endTime + transition) {
+    return interpolateWordStyles(
+      active,
+      past,
+      applyCinematicEasing(
+        (localTime - word.endTime) / transition,
+        motion.easing,
+      ),
+    );
+  }
+  return past;
+}
+
 /**
  * Build dynamic TextRun[] for `localTime` from `WordTimingConfig`, optionally
  * composing with existing manual 8b `baseRuns` (manual runs take precedence
@@ -148,6 +237,7 @@ export function buildWordTimedRuns(
     clipDuration?: number;
     clipStartTime?: number;
     baseRuns?: readonly TextRun[];
+    cinematicMotion?: CinematicMotionConfig;
   } = {},
 ): { text: string; runs: TextRun[] } {
   const formattedText =
@@ -174,18 +264,17 @@ export function buildWordTimedRuns(
   const pastLineScale = config.pastLineScale ?? 0.85;
   const pastLineOpacity = config.pastLineOpacity ?? 0.5;
   const pastLineBlur = config.pastLineBlur ?? 2;
+  const cinematicMotion = resolveCinematicMotion(options.cinematicMotion);
 
   const wordRuns: TextRun[] = [];
   for (const tw of timedWords) {
     const state = classifyWordState(localTime, tw.startTime, tw.endTime);
-    const stateStyle =
-      state === "coming"
-        ? config.coming
-        : state === "active"
-          ? config.active
-          : config.past;
-
-    const style: TextRunStyle = wordStateToRunStyle(stateStyle);
+    const style: TextRunStyle = resolveTimedWordStyle(
+      localTime,
+      tw,
+      config,
+      cinematicMotion,
+    );
 
     // Stacked lines: earlier lines shrink, fade, and blur relative to active line
     if (config.stackedLines && tw.lineIndex < activeLineIndex) {

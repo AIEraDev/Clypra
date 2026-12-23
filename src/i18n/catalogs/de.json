@@ -1070,5 +1070,17 @@
   "properties.removeBg.manualBrush": "Pinsel (Motiv behalten)",
   "properties.removeBg.manualEraser": "Radierer (Bereich entfernen)",
   "properties.removeBg.brushSize": "Größe",
-  "properties.removeBg.apply": "Anwenden"
+  "properties.removeBg.apply": "Anwenden",
+  "properties.text.cinematicMotion": "Kinematische Bewegung",
+  "properties.text.resetCinematicMotion": "Kinematische Bewegung zurücksetzen",
+  "properties.text.motionSpeed": "Bewegungsgeschwindigkeit",
+  "properties.text.motionEasing": "Bewegungsinterpolation",
+  "properties.text.wordTransition": "Wortübergang",
+  "properties.text.revealDuration": "Enthüllungsdauer",
+  "properties.text.trackingDuration": "Tracking-Dauer",
+  "properties.text.underlineDuration": "Unterstreichungsdauer",
+  "properties.text.easing.linear": "Linear",
+  "properties.text.easing.ease-in": "Einblenden",
+  "properties.text.easing.ease-out": "Ausblenden",
+  "properties.text.easing.ease-in-out": "Ein- und Ausblenden"
 }

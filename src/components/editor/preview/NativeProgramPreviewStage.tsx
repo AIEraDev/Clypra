@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { NativeInteractionOverlay } from "../transform/NativeInteractionOverlay";
 import { DrawingOverlay } from "./DrawingOverlay";
 import { CutoutBrushOverlay } from "./CutoutBrushOverlay";
@@ -7,10 +8,7 @@ import { CompareWipeOverlay } from "./CompareWipeOverlay";
 import { SafeOverlay } from "../viewport/SafeOverlay";
 import { PreviewZoomMinimap } from "./PreviewZoomMinimap";
 import { KaraokeCaptions } from "@/components/captions/KaraokeCaptions";
-import {
-  cancelClymatteBake,
-  useClymatteStore,
-} from "@/features/body-effects";
+import { cancelClymatteBake, useClymatteStore } from "@/features/body-effects";
 import { useI18n } from "@/i18n";
 import {
   getActivePreviewRoute,
@@ -22,7 +20,9 @@ import { cn } from "@/lib/utils";
 interface NativeProgramPreviewStageProps {
   nativeSurfaceError: string | null;
   previewContainerCallback: (node: HTMLDivElement | null) => void;
-  handlePreviewPointerDownCapture: (e: React.PointerEvent<HTMLDivElement>) => void;
+  handlePreviewPointerDownCapture: (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => void;
   isPanning: boolean;
   spacePressed: boolean;
   dimensions: { width: number; height: number };
@@ -53,7 +53,9 @@ interface NativeProgramPreviewStageProps {
   playbackStats: NativePlaybackStatsPayload | null;
 }
 
-export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps> = ({
+export const NativeProgramPreviewStage: React.FC<
+  NativeProgramPreviewStageProps
+> = ({
   nativeSurfaceError,
   previewContainerCallback,
   handlePreviewPointerDownCapture,
@@ -122,7 +124,7 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
                     count: activeFeatureJobs.length,
                   })}
             </span>
-            <ChevronDown
+            <ChevronDownIcon
               className={cn(
                 "w-3 h-3 text-text-muted transition-transform",
                 featurePopoverOpen && "rotate-180",
@@ -261,9 +263,7 @@ export const NativeProgramPreviewStage: React.FC<NativeProgramPreviewStageProps>
                 displayHeight={displayHeight}
                 currentTime={currentTime}
                 visible={
-                  !isPlaying &&
-                  !isAnyModalOpen &&
-                  overlayOwner === "dom"
+                  !isPlaying && !isAnyModalOpen && overlayOwner === "dom"
                 }
                 disabled={isPanning || spacePressed}
               />

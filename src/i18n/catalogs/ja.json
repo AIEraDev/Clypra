@@ -1070,5 +1070,17 @@
   "properties.removeBg.manualBrush": "ブラシ（被写体を残す）",
   "properties.removeBg.manualEraser": "消しゴム（領域を削除）",
   "properties.removeBg.brushSize": "サイズ",
-  "properties.removeBg.apply": "適用"
+  "properties.removeBg.apply": "適用",
+  "properties.text.cinematicMotion": "シネマティックモーション",
+  "properties.text.resetCinematicMotion": "シネマティックモーションをリセット",
+  "properties.text.motionSpeed": "モーション速度",
+  "properties.text.motionEasing": "モーションイージング",
+  "properties.text.wordTransition": "単語の切り替え",
+  "properties.text.revealDuration": "表示時間",
+  "properties.text.trackingDuration": "字間アニメーション時間",
+  "properties.text.underlineDuration": "下線アニメーション時間",
+  "properties.text.easing.linear": "リニア",
+  "properties.text.easing.ease-in": "イーズイン",
+  "properties.text.easing.ease-out": "イーズアウト",
+  "properties.text.easing.ease-in-out": "イーズインアウト"
 }

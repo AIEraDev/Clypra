@@ -22,10 +22,13 @@ import {
   RotateCcw,
   Circle,
   Square,
-  ChevronDown,
   Check,
 } from "lucide-react";
-import { CloseIcon, SettingsIcon } from "@/components/ui/icons";
+import {
+  CloseIcon,
+  SettingsIcon,
+  ChevronDownIcon,
+} from "@/components/ui/icons";
 import { useCameraStore, type CameraAspectRatio } from "@/store/cameraStore";
 import {
   CameraRecordService,
@@ -1185,7 +1188,7 @@ export const CameraRecordingModal: React.FC<CameraRecordingModalProps> = ({
                       "Camera"}
                   </span>
                   {availableCameras.length > 1 && (
-                    <ChevronDown className="w-3 h-3 opacity-60" />
+                    <ChevronDownIcon className="w-3 h-3 opacity-60" />
                   )}
                 </button>
                 {availableCameras.length > 1 && cameraDropdownOpen && (
@@ -1234,7 +1237,7 @@ export const CameraRecordingModal: React.FC<CameraRecordingModalProps> = ({
                       "Microphone"}
                   </span>
                   {availableMics.length > 1 && (
-                    <ChevronDown className="w-3 h-3 opacity-60" />
+                    <ChevronDownIcon className="w-3 h-3 opacity-60" />
                   )}
                 </button>
                 {availableMics.length > 1 && micDropdownOpen && (

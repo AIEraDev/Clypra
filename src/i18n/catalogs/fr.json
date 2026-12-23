@@ -1070,5 +1070,17 @@
   "properties.removeBg.manualBrush": "Pinceau (conserver le sujet)",
   "properties.removeBg.manualEraser": "Gomme (supprimer la zone)",
   "properties.removeBg.brushSize": "Taille",
-  "properties.removeBg.apply": "Appliquer"
+  "properties.removeBg.apply": "Appliquer",
+  "properties.text.cinematicMotion": "Mouvement cinématique",
+  "properties.text.resetCinematicMotion": "Réinitialiser le mouvement cinématique",
+  "properties.text.motionSpeed": "Vitesse du mouvement",
+  "properties.text.motionEasing": "Lissage du mouvement",
+  "properties.text.wordTransition": "Transition des mots",
+  "properties.text.revealDuration": "Durée de révélation",
+  "properties.text.trackingDuration": "Durée du crénage",
+  "properties.text.underlineDuration": "Durée du soulignement",
+  "properties.text.easing.linear": "Linéaire",
+  "properties.text.easing.ease-in": "Accélération",
+  "properties.text.easing.ease-out": "Décélération",
+  "properties.text.easing.ease-in-out": "Accélération et décélération"
 }

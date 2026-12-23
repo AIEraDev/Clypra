@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
-import { Type, ChevronDown, ChevronUp } from "lucide-react";
+import { Type } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
@@ -252,11 +253,10 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                   ? customization.secondaryColor
                   : null) ?? layer.defaultColor);
 
-                const currentFitPolicy =
-                  customization.layerFitPolicies?.[layer.id] ??
-                  layer.defaultFitPolicy;
+        const currentFitPolicy =
+          customization.layerFitPolicies?.[layer.id] ?? layer.defaultFitPolicy;
 
-                return (
+        return (
           <div
             key={layer.id}
             className="border border-border-default/70 rounded-lg overflow-hidden bg-surface-elevated/40"
@@ -268,16 +268,18 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
               className="w-full flex items-center justify-between px-2.5 py-2 cursor-pointer hover:bg-surface-hover/50 transition-colors text-left"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <Type className={cn(iconClass, "text-accent-primary shrink-0")} />
+                <Type
+                  className={cn(iconClass, "text-accent-primary shrink-0")}
+                />
                 <span className="text-xs font-medium text-text-primary capitalize truncate">
                   {layer.name}
                 </span>
               </div>
 
               {isExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                <ChevronUpIcon className="w-3.5 h-3.5 text-text-muted shrink-0" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                <ChevronDownIcon className="w-3.5 h-3.5 text-text-muted shrink-0" />
               )}
             </button>
 
@@ -325,10 +327,22 @@ export const TemplateLayerEditor: React.FC<TemplateLayerEditorProps> = ({
                     aria-label={t("properties.template.fitPolicy")}
                     value={currentFitPolicy}
                     options={[
-                      { value: "shrink", label: t("properties.template.fitPolicy.shrink") },
-                      { value: "wrap", label: t("properties.template.fitPolicy.wrap") },
-                      { value: "expand-panel", label: t("properties.template.fitPolicy.expandPanel") },
-                      { value: "clip", label: t("properties.template.fitPolicy.clip") },
+                      {
+                        value: "shrink",
+                        label: t("properties.template.fitPolicy.shrink"),
+                      },
+                      {
+                        value: "wrap",
+                        label: t("properties.template.fitPolicy.wrap"),
+                      },
+                      {
+                        value: "expand-panel",
+                        label: t("properties.template.fitPolicy.expandPanel"),
+                      },
+                      {
+                        value: "clip",
+                        label: t("properties.template.fitPolicy.clip"),
+                      },
                     ]}
                     onChange={(val) =>
                       handleLayerFitPolicyChange(

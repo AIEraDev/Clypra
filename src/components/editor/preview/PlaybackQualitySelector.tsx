@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { useClickOutside } from "@/hooks";
 
@@ -39,7 +40,7 @@ export const PlaybackQualitySelector: React.FC<
         aria-haspopup="listbox"
       >
         <span className="max-w-18 truncate capitalize">{previewQuality}</span>
-        <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+        <ChevronDownIcon className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {qualityMenuOpen && (
         <div

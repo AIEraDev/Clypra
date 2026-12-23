@@ -21,6 +21,7 @@ import { calculateTextClipAuthoredSize } from "@/lib/text/textClip";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
 import { SliderTrack } from "../../primitives/SliderTrack";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextTransformSectionProps {
   textClip: TextClip;
@@ -447,7 +448,7 @@ export const TextTransformSection: React.FC<TextTransformSectionProps> = ({
         >
           <span>{t("properties.transform.title") || "Transform"}</span>
           <span className="text-[10px] text-text-muted">
-            {isExpanded ? "▲" : "▼"}
+            {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
           </span>
         </button>
 

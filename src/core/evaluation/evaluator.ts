@@ -692,6 +692,9 @@ export function evaluateTimelineScene(
         ...(textClip.wordTiming?.enabled
           ? { wordTiming: textClip.wordTiming }
           : {}),
+        ...(textClip.cinematicMotion
+          ? { cinematicMotion: textClip.cinematicMotion }
+          : {}),
         ...(textClip.textFinishing
           ? { textFinishing: textClip.textFinishing }
           : {}),

@@ -1074,5 +1074,17 @@
   "properties.removeBg.manualBrush": "Кисть (оставить объект)",
   "properties.removeBg.manualEraser": "Ластик (удалить область)",
   "properties.removeBg.brushSize": "Размер",
-  "properties.removeBg.apply": "Применить"
+  "properties.removeBg.apply": "Применить",
+  "properties.text.cinematicMotion": "Кинематографическая анимация",
+  "properties.text.resetCinematicMotion": "Сбросить кинематографическую анимацию",
+  "properties.text.motionSpeed": "Скорость анимации",
+  "properties.text.motionEasing": "Сглаживание анимации",
+  "properties.text.wordTransition": "Переход между словами",
+  "properties.text.revealDuration": "Длительность появления",
+  "properties.text.trackingDuration": "Длительность трекинга",
+  "properties.text.underlineDuration": "Длительность подчёркивания",
+  "properties.text.easing.linear": "Линейное",
+  "properties.text.easing.ease-in": "Замедление в начале",
+  "properties.text.easing.ease-out": "Замедление в конце",
+  "properties.text.easing.ease-in-out": "Замедление в начале и конце"
 }

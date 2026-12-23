@@ -1070,5 +1070,17 @@
   "properties.removeBg.manualBrush": "브러시(피사체 유지)",
   "properties.removeBg.manualEraser": "지우개(영역 제거)",
   "properties.removeBg.brushSize": "크기",
-  "properties.removeBg.apply": "적용"
+  "properties.removeBg.apply": "적용",
+  "properties.text.cinematicMotion": "시네마틱 모션",
+  "properties.text.resetCinematicMotion": "시네마틱 모션 재설정",
+  "properties.text.motionSpeed": "모션 속도",
+  "properties.text.motionEasing": "모션 이징",
+  "properties.text.wordTransition": "단어 전환",
+  "properties.text.revealDuration": "표시 지속 시간",
+  "properties.text.trackingDuration": "자간 지속 시간",
+  "properties.text.underlineDuration": "밑줄 지속 시간",
+  "properties.text.easing.linear": "선형",
+  "properties.text.easing.ease-in": "이즈 인",
+  "properties.text.easing.ease-out": "이즈 아웃",
+  "properties.text.easing.ease-in-out": "이즈 인-아웃"
 }

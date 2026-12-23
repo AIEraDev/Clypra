@@ -1097,6 +1097,7 @@ function buildNativeTextKeyObject(
     text: resolvePreviewText(layer.text),
     textRuns: layer.textRuns,
     wordTiming: layer.wordTiming,
+    cinematicMotion: layer.cinematicMotion,
     textFinishing: layer.textFinishing,
     textRole: layer.textRole,
     maxWidth: layer.maxWidth,

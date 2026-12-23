@@ -4,7 +4,7 @@
  * CapCut-parity dedicated Stroke section for text clips.
  * Replicates the exact layout, controls, and behavior from CapCut's desktop inspector:
  * - Checkbox (pill rounded square) to toggle stroke on/off
- * - Collapsible "Stroke ▲" header with reset ⟲ and group keyframe < ◇ >
+ * - Collapsible Stroke header with reset ⟲ and group keyframe < ◇ >
  * - Color row with color swatch dropdown
  * - Thickness row with slider + stepper input 40 ↕ + keyframe < ◇ >
  */
@@ -19,6 +19,7 @@ import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { SOLID_COLOR_SWATCHES } from "../../data/fontData";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextStrokeSectionProps {
   textClip: TextClip;
@@ -201,7 +202,7 @@ export const TextStrokeSection: React.FC<TextStrokeSectionProps> = ({
           >
             <span>{t("properties.stroke.title") || "Stroke"}</span>
             <span className="text-[9px] text-text-muted">
-              {isExpanded ? "▲" : "▼"}
+              {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
             </span>
           </button>
         </div>

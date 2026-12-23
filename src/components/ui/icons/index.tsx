@@ -2494,6 +2494,32 @@ export const ChevronDownIcon: React.FC<IconProps> = ({
 );
 
 /**
+ * Chevron up (single upward chevron).
+ */
+export const ChevronUpIcon: React.FC<IconProps> = ({
+  size = "1em",
+  className,
+  ...props
+}) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path d="M18 15l-6-6-6 6" />
+  </svg>
+);
+
+/**
  * Export (tray with up-arrow).
  */
 export const ExportIcon: React.FC<IconProps> = ({

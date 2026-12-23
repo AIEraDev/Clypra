@@ -11,11 +11,11 @@ import {
   Layers,
   Film,
   Gauge,
-  ChevronDown,
   Sparkles,
   LayoutTemplate,
   ShieldCheck,
 } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { useCacheManager } from "@/hooks/useCacheManager";
 import { TextEffectsCacheManager } from "@/features/text-effects/cache/cacheManager";
 import { TextTemplatesCacheManager } from "@/features/text-templates/cache/cacheManager";
@@ -1145,7 +1145,7 @@ export const CacheSettings: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-accent" />
             Long-Form &amp; Large Project Tips
           </span>
-          <ChevronDown
+          <ChevronDownIcon
             className={`w-3.5 h-3.5 text-text-muted transition-transform duration-150 ${tipsExpanded ? "rotate-180" : ""}`}
           />
         </button>

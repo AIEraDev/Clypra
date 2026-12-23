@@ -40,6 +40,7 @@ import {
   type CutoutBrushTool,
 } from "@/store/cutoutBrushStore";
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 const AUTO_REMOVE_BG_RENDERER = "body_cutout";
 const DEFAULT_FEATHER = 0.15;
@@ -419,7 +420,7 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
           >
             <span>{t("properties.removeBg.autoTitle")}</span>
             <span className="text-[10px] text-text-muted">
-              {autoExpanded ? "▲" : "▼"}
+              {autoExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
             </span>
           </button>
 
@@ -584,7 +585,7 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
           >
             <span>{t("properties.removeBg.strokeTitle")}</span>
             <span className="text-[10px] text-text-muted">
-              {strokeExpanded ? "▲" : "▼"}
+              {strokeExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
             </span>
           </button>
 
@@ -819,7 +820,7 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
             >
               <span>{t("properties.removeBg.customTitle")}</span>
               <span className="text-[10px] text-text-muted">
-                {customExpanded || customToolActiveForClip ? "▲" : "▼"}
+                {customExpanded || customToolActiveForClip ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
               </span>
             </button>
           </div>

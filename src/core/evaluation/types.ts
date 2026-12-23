@@ -209,6 +209,9 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
   /** Optional word-timed text configuration (Release 8c). */
   readonly wordTiming?: import("@/types").WordTimingConfig;
 
+  /** Optional persisted cinematic motion controls. */
+  readonly cinematicMotion?: import("@/types").CinematicMotionConfig;
+
   /** Optional text finishing effects (Release 8k). */
   readonly textFinishing?: import("@/types").TextFinishingConfig;
 

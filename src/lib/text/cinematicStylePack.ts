@@ -163,6 +163,11 @@ export function applyCinematicStylePreset(
 
   return {
     cinematicStylePackId: preset.id,
+    cinematicMotion: {
+      speed: 1,
+      easing: "ease-out",
+      wordTransitionDuration: 0.08,
+    },
     fontFamily: preset.fontFamily,
     fontSize: preset.fontSize,
     fontWeight: preset.fontWeight,

@@ -29,6 +29,18 @@ describe("Release 8k: Text finishing", () => {
     expect(atEnd.letterSpacing).toBeCloseTo(0, 4);
     expect(atEnd.underlineProgress).toBe(1);
   });
+
+  it("uses cinematic speed and easing for finishing durations", () => {
+    const config = {
+      revealWipe: { direction: "left-to-right" as const, duration: 1.0 },
+    };
+
+    const faster = evaluateTextFinishing(config, 0.25, {
+      speed: 2,
+      easing: "linear",
+    });
+    expect(faster.wipeClip!.width).toBeCloseTo(0.5, 4);
+  });
 });
 
 describe("Release 8l: Film Look preset", () => {

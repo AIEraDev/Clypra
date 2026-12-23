@@ -12,6 +12,7 @@ import type { TextBackdropConfig, TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
 import { SliderTrack } from "../../primitives/SliderTrack";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextFocusSectionProps {
   textClip: TextClip;
@@ -244,7 +245,7 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
         >
           <span>Focus &amp; Backdrop</span>
           <span className="text-[10px] text-text-muted">
-            {isExpanded ? "▲" : "▼"}
+            {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
           </span>
         </button>
 

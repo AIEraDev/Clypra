@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 
 interface PropertySectionProps {
   title: string;
@@ -11,7 +11,13 @@ interface PropertySectionProps {
   action?: React.ReactNode;
 }
 
-export const PropertySection: React.FC<PropertySectionProps> = ({ title, icon, defaultCollapsed = true, children, action }) => {
+export const PropertySection: React.FC<PropertySectionProps> = ({
+  title,
+  icon,
+  defaultCollapsed = true,
+  children,
+  action,
+}) => {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   return (
@@ -25,7 +31,7 @@ export const PropertySection: React.FC<PropertySectionProps> = ({ title, icon, d
         >
           {icon && <span className="text-accent-primary">{icon}</span>}
           <span>{title}</span>
-          <ChevronDown
+          <ChevronDownIcon
             className={`w-3.5 h-3.5 text-text-muted transition-transform duration-200 ${collapsed ? "-rotate-90" : ""}`}
           />
         </button>
@@ -33,7 +39,9 @@ export const PropertySection: React.FC<PropertySectionProps> = ({ title, icon, d
       </div>
 
       {/* Collapsible Content */}
-      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}>
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
+      >
         <div className="min-h-0 overflow-hidden">
           <div className="pb-1 space-y-2.5">{children}</div>
         </div>

@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { AspectRatio, PREVIEW_ASPECT_LABEL } from "@/types";
 import { AspectMenuRow } from "../../ui/AspectRatio";
 import { cn } from "@/lib/utils";
@@ -80,7 +80,7 @@ export const AspectSelector: React.FC<AspectSelectorProps> = ({
         <span className="font-semibold text-text-primary">
           {previewAspectPreset === "original" ? "Orig" : previewAspectPreset}
         </span>
-        <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+        <ChevronDownIcon className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {aspectMenuOpen && (
         <div

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FileCode, LayoutTemplate, ChevronDown } from "lucide-react";
+import { FileCode, LayoutTemplate } from "lucide-react";
 import {
   RevealFolderIcon,
   RatioWidescreenIcon,
@@ -7,6 +7,7 @@ import {
   RatioSquareIcon,
   RatioUltrawideIcon,
   PlusIcon,
+  ChevronDownIcon,
 } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -141,7 +142,7 @@ export const StudioActionHub: React.FC<StudioActionHubProps> = ({
                   title="Choose canvas aspect ratio"
                   aria-label="Choose canvas aspect ratio"
                 >
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <ChevronDownIcon className="w-3.5 h-3.5" />
                 </button>
               </div>
 

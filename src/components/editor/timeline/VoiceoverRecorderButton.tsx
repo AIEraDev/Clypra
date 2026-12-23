@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
-import { ChevronDown, Mic, Square } from "lucide-react";
-import { VolumeIcon } from "@/components/ui/icons";
+import { Mic, Square } from "lucide-react";
+import { VolumeIcon, ChevronDownIcon } from "@/components/ui/icons";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ToolbarRecordVoiceoverIcon,
@@ -185,7 +185,7 @@ export const VoiceoverRecorderButton: React.FC = () => {
           title="Voiceover recording options"
           className="px-1.5 py-1 border-l border-border/50 text-text-muted hover:text-text-primary hover:bg-white/5 transition-colors cursor-pointer"
         >
-          <ChevronDown className="w-3 h-3" />
+          <ChevronDownIcon className="w-3 h-3" />
         </button>
       </div>
 

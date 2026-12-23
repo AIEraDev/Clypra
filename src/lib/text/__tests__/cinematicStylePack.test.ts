@@ -18,6 +18,11 @@ describe("cinematic style-pack persistence", () => {
     expect(applyCinematicStylePreset(preset, clip).cinematicStylePackId).toBe(
       preset.id,
     );
+    expect(applyCinematicStylePreset(preset, clip).cinematicMotion).toEqual({
+      speed: 1,
+      easing: "ease-out",
+      wordTransitionDuration: 0.08,
+    });
   });
 
   it("keeps the applied pack id through project clip JSON round-trip", () => {

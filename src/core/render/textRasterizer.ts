@@ -72,6 +72,7 @@ export function _buildTextAlphaCacheKey(
     layer.textRuns,
     layer.wordTiming,
     layer.textFinishing,
+    layer.cinematicMotion,
     layer.textTransform,
     layer.textDecoration,
     layer.textRole,
@@ -1199,6 +1200,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
     const evaluatedFinishing = evaluateTextFinishing(
       layer.textFinishing,
       typeof layer.time === "number" && Number.isFinite(layer.time) ? layer.time : 0,
+      layer.cinematicMotion,
     );
     const effectiveEngineConfig =
       evaluatedFinishing.letterSpacing !== undefined
@@ -1298,6 +1300,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
           clipDuration: layer.clipDuration,
           clipStartTime: layer.clipStartTime,
           baseRuns: layer.textRuns,
+          cinematicMotion: layer.cinematicMotion,
         },
       );
       renderRichTextRuns(

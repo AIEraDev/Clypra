@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { useClickOutside } from "@/hooks";
 import { useI18n } from "@/i18n";
@@ -50,7 +51,7 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
         aria-haspopup="listbox"
       >
         <span className="max-w-18 truncate">{formatSpeed(playbackSpeed)}</span>
-        <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+        <ChevronDownIcon className="h-3 w-3 shrink-0 opacity-70" />
       </button>
       {speedMenuOpen && (
         <div
@@ -79,7 +80,9 @@ export const PlaybackSpeedSelector: React.FC<PlaybackSpeedSelectorProps> = ({
                     <Check className="h-3.5 w-3.5 text-accent" />
                   ) : null}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{formatSpeed(speed)}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {formatSpeed(speed)}
+                </span>
               </button>
             ))}
           </div>

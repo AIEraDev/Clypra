@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDownIcon } from "@/components/ui/icons";
 import { KeyframeNavControls } from "./KeyframeNavControls";
 
 interface PropertySectionHeaderProps {
@@ -40,9 +41,10 @@ export const PropertySectionHeader: React.FC<PropertySectionHeaderProps> = ({
           {title}
         </h3>
 
-        {/* Chevron icon - rotates based on collapsed state */}
-        {/* prettier-ignore */}
-        <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" className={`transition-transform text-text-secondary ${isCollapsed ? "-rotate-90" : ""}`} ><path d="M0 0h24v24H0z" fill="none" /><path fill="currentColor" d="m12 15l5.5-5.5h-11z" /></svg>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={`w-3.5 h-3.5 transition-transform text-text-secondary ${isCollapsed ? "-rotate-90" : ""}`}
+        />
       </div>
 
       {isKeyframe && (

@@ -14,6 +14,7 @@ import {
 } from "@/core/render/subjectMatteLayering";
 import { planSoundHitsForTimeline } from "@/lib/audio/soundHits";
 import { useTimelineStore } from "@/store/timelineStore";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
 
 interface TextFinishingSectionProps {
   textClip: TextClip;
@@ -80,7 +81,7 @@ export const TextFinishingSection: React.FC<TextFinishingSectionProps> = ({
         >
           <span>Text Finishing</span>
           <span className="text-[10px] text-text-muted">
-            {isExpanded ? "▲" : "▼"}
+            {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
           </span>
         </button>
 

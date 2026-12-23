@@ -8,7 +8,8 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
+import { ChevronDownIcon as ChevronDown } from "@/components/ui/icons";
 
 export interface CustomSelectOption<T extends string = string> {
   value: T;
@@ -81,7 +82,8 @@ export function CustomSelect<T extends string = string>({
     () => flatOptions.findIndex((opt) => opt.value === value),
     [flatOptions, value],
   );
-  const selectedOption = selectedIndex >= 0 ? flatOptions[selectedIndex] : undefined;
+  const selectedOption =
+    selectedIndex >= 0 ? flatOptions[selectedIndex] : undefined;
 
   const updateMenuPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -227,7 +229,12 @@ export function CustomSelect<T extends string = string>({
         if (open) setOpen(false);
         break;
       default:
-        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (
+          event.key.length === 1 &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        ) {
           const needle = event.key.toLowerCase();
           const start = Math.max(0, highlightedIndex + 1);
           const ordered = [
@@ -274,7 +281,9 @@ export function CustomSelect<T extends string = string>({
         }`}
       >
         <span className="truncate">{opt.label}</span>
-        {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-accent-primary" />}
+        {isSelected && (
+          <Check className="w-3.5 h-3.5 shrink-0 text-accent-primary" />
+        )}
       </button>
     );
   };
