@@ -17,11 +17,11 @@ Provide fast, predictable colour grading on the selected video/image clip inside
 ## 2. Verified current architecture
 
 **VERIFIED IN CODE:**
-- `src/components/editor/properties/video/tabs/VideoAdjustTab.tsx:18-117` exposes `basic`, `hsl`, `curves`, `color-wheel`, and `mask` sub-tabs.
+- `src/components/editor/properties/video/tabs/VideoAdjustTab.tsx` exposes `basic`, `hsl`, `curves`, `color-wheel`, and `mask` sub-tabs.
 - `curves`, `color-wheel`, and `mask` are currently locked with `disabled={isLocked}` and `common.comingSoon`.
-- `src/components/editor/properties/video/sections/HSLSection.tsx:5-14` exposes `"all"` plus 8 color chips (`red`–`magenta`):
+- `src/components/editor/properties/video/sections/HSLSection.tsx` exposes `"all"` plus 8 color chips (`red`–`magenta`):
   - `"all"` writes `adjustments.{hue,saturation,brightness}` (processed by GPU).
-  - Named channels persist `adjustments.hslChannels[channel].{hue,saturation,brightness}`, **not yet applied by the GPU shader**.
+  - Named channels persist `adjustments.hslChannels[channel].{hue,saturation,brightness}`, **wired end-to-end** through `nativeVideoPreview.ts` (degrees → radians, −100..100 → −1..1), `contracts.rs`, `native_preview/mod.rs`, `multi_track_composer.rs`, and the circular Gaussian hue-wheel shader pass (`sigma = 0.44 rad`) in `multi_track_blend.wgsl`.
 
 ## 3. Gaps & proposed scope
 

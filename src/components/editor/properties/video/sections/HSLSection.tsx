@@ -7,9 +7,8 @@
  * Hue/Saturation/Brightness sliders target:
  *  - "all"   → flat adjustments.hue/saturation/brightness (processed by GPU)
  *  - named   → adjustments.hslChannels[channel].{hue,saturation,brightness}
- *               (persisted for future per-channel GPU support; currently
- *                stored but not yet applied by the shader — renders correctly
- *                once Task 5 GPU work lands)
+ *               (packed by nativeVideoPreview.ts and applied per-channel via
+ *                circular Gaussian hue weighting in multi_track_blend.wgsl)
  */
 
 import React, { useState } from "react";

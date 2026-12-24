@@ -830,8 +830,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     // Per-channel HSL: each channel targets a specific hue range with a
-    // Gaussian luma-distance weight. center_hue defines the hue midpoint;
-    // the adjustment window is ±0.12 radians (~7°) half-width.
+    // circular Gaussian weight. center_hue defines the hue midpoint;
+    // sigma = 0.44 rad (~25°), fading smoothly toward zero by ~65°.
     if (layer.color_grade.hsl_channel_count > 0u) {
         var hsv = rgb_to_hsv(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
         let pixel_hue = hsv.x * 6.2831853; // convert [0..1] to radians

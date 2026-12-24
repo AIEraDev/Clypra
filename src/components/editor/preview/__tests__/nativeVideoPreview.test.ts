@@ -1778,6 +1778,43 @@ describe("buildNativeFrameRequest", () => {
 
     expect(getNativePreviewBlockers(scene, [])).toEqual([]);
   });
+
+  it("packs per-channel hslChannels into GPU colorGrade radians and normalized offsets", () => {
+    const scene = makeScene([
+      makeVideoLayer({
+        adjustments: {
+          hslChannels: {
+            red: { hue: 30, saturation: 50, brightness: -20 },
+            green: { hue: 0, saturation: 0, brightness: 0 }, // zero-op skipped
+            blue: { hue: -15, saturation: -40, brightness: 10 },
+          },
+        } as any,
+      }),
+    ]);
+
+    const request = buildNativeFrameRequest(
+      scene,
+      "proj-hsl",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+    const grade = request?.project.videoLayers[0]?.colorGrade;
+    expect(grade?.hslChannelCount).toBe(2);
+    expect(grade?.hslChannels).toHaveLength(2);
+    // red: center 0° = 0 rad, hue +30° = π/6, sat +0.5, bri -0.2
+    expect(grade?.hslChannels?.[0][0]).toBeCloseTo((30 * Math.PI) / 180, 5);
+    expect(grade?.hslChannels?.[0][1]).toBeCloseTo(0.5, 5);
+    expect(grade?.hslChannels?.[0][2]).toBeCloseTo(-0.2, 5);
+    expect(grade?.hslChannels?.[0][3]).toBeCloseTo(0, 5);
+    // blue: center 210°, hue -15°, sat -0.4, bri +0.1
+    expect(grade?.hslChannels?.[1][0]).toBeCloseTo((-15 * Math.PI) / 180, 5);
+    expect(grade?.hslChannels?.[1][1]).toBeCloseTo(-0.4, 5);
+    expect(grade?.hslChannels?.[1][2]).toBeCloseTo(0.1, 5);
+    expect(grade?.hslChannels?.[1][3]).toBeCloseTo((210 * Math.PI) / 180, 5);
+  });
 });
 
 
