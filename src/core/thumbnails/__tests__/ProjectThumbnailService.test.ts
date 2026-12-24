@@ -1,4 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const { mockIsTauriRuntime } = vi.hoisted(() => ({
+  mockIsTauriRuntime: vi.fn(() => false),
+}));
+
+vi.mock("@/lib/platform/tauri", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/platform/tauri")>();
+  return {
+    ...actual,
+    isTauriRuntime: mockIsTauriRuntime,
+  };
+});
+
 import { projectThumbnailService } from "../ProjectThumbnailService";
 import type { Clip, Project } from "@/types";
 
@@ -6,6 +19,17 @@ describe("ProjectThumbnailService", () => {
   beforeEach(() => {
     projectThumbnailService.reset();
     vi.clearAllMocks();
+    mockIsTauriRuntime.mockReturnValue(false);
+    if (typeof window !== "undefined") {
+      delete (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted;
+    }
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (typeof window !== "undefined") {
+      delete (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted;
+    }
   });
 
   describe("resolvePosterTimestamp", () => {
@@ -109,5 +133,72 @@ describe("ProjectThumbnailService", () => {
 
     expect(generateSpy).toHaveBeenCalledTimes(1);
     expect(mockProject.thumbnail).toBe("old");
+  });
+
+  it("defers non-forced native thumbnails until first preview frame paints", async () => {
+    vi.useFakeTimers();
+    mockIsTauriRuntime.mockReturnValue(true);
+    (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted = false;
+
+    const mockProject = {
+      id: "project-native-defer",
+      name: "Native Defer Test",
+      createdAt: 1000,
+      updatedAt: 1000,
+      aspectRatio: "16:9",
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      frameRate: 30,
+      duration: 10,
+      timelineSchemaVersion: 1,
+    } as Project;
+    const generateSpy = vi
+      .spyOn(projectThumbnailService, "generateThumbnail")
+      .mockResolvedValue("data:image/jpeg;base64,deferred");
+
+    projectThumbnailService.requestThumbnailUpdate(mockProject, {
+      tracks: [],
+      clips: [],
+      epoch: 1,
+    });
+
+    await vi.advanceTimersByTimeAsync(150);
+    expect(generateSpy).not.toHaveBeenCalled();
+
+    (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted = true;
+    await vi.advanceTimersByTimeAsync(150);
+    expect(generateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a deferred native thumbnail if invalidated before first paint", async () => {
+    vi.useFakeTimers();
+    mockIsTauriRuntime.mockReturnValue(true);
+    (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted = false;
+
+    const mockProject = {
+      id: "project-native-cancel",
+      name: "Native Cancel Test",
+      createdAt: 1000,
+      updatedAt: 1000,
+      aspectRatio: "16:9",
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      frameRate: 30,
+      duration: 10,
+      timelineSchemaVersion: 1,
+    } as Project;
+    const generateSpy = vi
+      .spyOn(projectThumbnailService, "generateThumbnail")
+      .mockResolvedValue("data:image/jpeg;base64,cancelled");
+
+    projectThumbnailService.requestThumbnailUpdate(mockProject, {
+      tracks: [],
+      clips: [],
+      epoch: 1,
+    });
+    projectThumbnailService.invalidateView();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(generateSpy).not.toHaveBeenCalled();
   });
 });

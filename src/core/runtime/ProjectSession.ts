@@ -1442,6 +1442,50 @@ export class ProjectSession {
 
   private _deferredNativeRasterStartIndex: number | null = null;
 
+  private _waitForFirstFrameOrTimeout(
+    signal: AbortSignal,
+    maxWaitMs: number = 4000,
+    idleDelayMs: number = 150,
+  ): Promise<void> {
+    if (
+      signal.aborted ||
+      typeof window === "undefined" ||
+      Boolean((window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted)
+    ) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const startedAt = performance.now();
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const poll = () => {
+        timer = null;
+        if (signal.aborted) {
+          finish();
+          return;
+        }
+        const firstFramePainted = Boolean(
+          (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted,
+        );
+        const timedOut = performance.now() - startedAt >= maxWaitMs;
+        if (firstFramePainted || timedOut) {
+          timer = setTimeout(finish, idleDelayMs);
+          return;
+        }
+        timer = setTimeout(poll, 150);
+      };
+      signal.addEventListener("abort", finish, { once: true });
+      timer = setTimeout(poll, 150);
+    });
+  }
+
   private _runAfterFirstFrameOrIdle(
     setTimer: (id: ReturnType<typeof setTimeout> | null) => void,
     task: () => void,
@@ -1902,8 +1946,10 @@ export class ProjectSession {
 
     void (async () => {
       try {
-        // Yield one macrotask so the main-thread UI can paint first.
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        // Wait for the first preview frame to paint (or a bounded fallback
+        // timeout) before kicking off heavy background FFmpeg audio decodes,
+        // so frame 0 does not compete with parallel audio.decode_clip work.
+        await this._waitForFirstFrameOrTimeout(ctrl.signal, 4000);
         if (ctrl.signal.aborted) return;
 
         const tBgStart = performance.now();

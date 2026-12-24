@@ -40,6 +40,40 @@ export interface ThumbnailRequestOptions {
 
 /** Minimum interval between thumbnail generations during rapid auto-saves (10 seconds) */
 const AUTO_SAVE_THROTTLE_MS = 10_000;
+/** Maximum time to wait for the first preview frame before generating a background thumbnail. */
+const FIRST_FRAME_WAIT_MAX_MS = 4_000;
+const FIRST_FRAME_POLL_MS = 150;
+
+function waitForFirstFrameOrTimeout(
+  isCancelled: () => boolean,
+  maxWaitMs: number = FIRST_FRAME_WAIT_MAX_MS,
+): Promise<void> {
+  if (
+    isCancelled() ||
+    typeof window === "undefined" ||
+    Boolean((window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted)
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const startedAt = performance.now();
+    const poll = () => {
+      if (isCancelled()) {
+        resolve();
+        return;
+      }
+      const firstFramePainted = Boolean(
+        (window as { __clypraFirstFramePainted?: boolean }).__clypraFirstFramePainted,
+      );
+      if (firstFramePainted || performance.now() - startedAt >= maxWaitMs) {
+        resolve();
+        return;
+      }
+      setTimeout(poll, FIRST_FRAME_POLL_MS);
+    };
+    setTimeout(poll, FIRST_FRAME_POLL_MS);
+  });
+}
 
 class ProjectThumbnailService {
   private lastGeneratedKey: string = "";
@@ -220,9 +254,20 @@ class ProjectThumbnailService {
     this.lastGeneratedAtMs = now;
     const generation = this.invalidationGeneration;
 
-    // Run completely in background without blocking the caller
+    // Run completely in background without blocking the caller.
+    // On Tauri, defer non-forced background thumbnails until the first preview
+    // frame has painted so frame 0 does not contend with a duplicate native render.
+    const shouldWaitForFirstFrame = isTauriRuntime() && !options.force;
     const currentGenerationPromise: Promise<string | undefined> = (async () => {
       try {
+        if (shouldWaitForFirstFrame) {
+          await waitForFirstFrameOrTimeout(
+            () => generation !== this.invalidationGeneration,
+          );
+          if (generation !== this.invalidationGeneration) {
+            return undefined;
+          }
+        }
         const thumbnailDataUrl = await this.generateThumbnail(
           project,
           source,
