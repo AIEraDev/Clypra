@@ -131,6 +131,27 @@ describe("TemplateCard Component", () => {
     });
   });
 
+  it("uses a bundled local template artifact without requesting it from the API", async () => {
+    const localArtifactTemplate = {
+      ...mockTemplate,
+      id: "local-cinematic-template",
+      thumbnail: "",
+      thumbnailUrl: "",
+      templateData: {
+        kind: "text-template",
+        document: { canvas: { width: 1920, height: 1080 }, nodes: [] },
+        timing: { duration: 1, fps: 30 },
+      },
+    } as any;
+
+    render(<TemplateCard {...defaultProps} template={localArtifactTemplate} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("mock-lottie-player")).toBeInTheDocument();
+    });
+    expect(TextEffectsApi.getTemplateData).not.toHaveBeenCalled();
+  });
+
   it("calls onPreview when clicked", () => {
     render(<TemplateCard {...defaultProps} />);
 

@@ -7,6 +7,7 @@ import {
   Gauge,
   Sliders,
   Mic,
+  Layers,
 } from "lucide-react";
 import { PropertyTabsType } from "./types";
 export const TEXT_TABS: PropertyTabsType[] = [
@@ -16,6 +17,12 @@ export const TEXT_TABS: PropertyTabsType[] = [
     labelKey: "properties.tabs.animation",
     label: "Animation",
     icon: Sparkles,
+  },
+  {
+    id: "subject",
+    labelKey: "properties.tabs.subject",
+    label: "Subject",
+    icon: Layers,
   },
 ];
 export const VIDEO_TABS: PropertyTabsType[] = [

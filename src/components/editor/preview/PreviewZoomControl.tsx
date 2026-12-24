@@ -9,6 +9,7 @@ import {
 import { useViewportState } from "@/hooks/useViewportController";
 import { useClickOutside } from "@/hooks";
 import { useI18n } from "@/i18n";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 const ZOOM_MIN = VIEWPORT_ZOOM_MIN;
 const ZOOM_MAX = VIEWPORT_ZOOM_MAX;
@@ -76,15 +77,14 @@ export const PreviewZoomControl: React.FC = () => {
           >
             <Minus className="h-4 w-4" />
           </button>
-          <input
-            type="range"
+          <SliderTrack
             min={ZOOM_MIN}
             max={ZOOM_MAX}
             step={ZOOM_STEP}
             value={viewport.zoom}
-            onChange={(event) => setZoom(Number(event.target.value))}
-            className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-surface-raised outline-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent"
-            aria-label={t("preview.zoom.level")}
+            onChange={setZoom}
+            className="min-w-0 flex-1"
+            ariaLabel={t("preview.zoom.level")}
           />
           <button
             type="button"

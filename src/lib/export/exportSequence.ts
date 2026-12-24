@@ -219,6 +219,8 @@ export async function exportSequence(
         const frameKey = startFrameIndex + i;
         const rasterLayers = await nativeRasterBridge.rasterize(scene, {
           frameKey,
+          phase: "export",
+          requireSubjectMattes: true,
         });
         const activeSmartOverlays = clips.filter(
           (clip): clip is SmartOverlayClip =>

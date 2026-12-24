@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { TrashIcon } from "@/components/ui/icons";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 interface ThumbnailOverlayEditorProps {
   layers: ThumbnailOverlayLayer[];
@@ -281,17 +282,17 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {selectedLayer.fontSize || 60}px
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={24}
                 max={160}
                 value={selectedLayer.fontSize || 60}
-                onChange={(e) =>
+                onChange={(fontSize) =>
                   onUpdateLayer(selectedLayer.id, {
-                    fontSize: parseInt(e.target.value, 10),
+                    fontSize: Math.round(fontSize),
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Font Size"
+                className="w-full"
               />
             </div>
 
@@ -302,17 +303,17 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {selectedLayer.outlineWidth ?? 0}px
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={0}
                 max={24}
                 value={selectedLayer.outlineWidth ?? 0}
-                onChange={(e) =>
+                onChange={(outlineWidth) =>
                   onUpdateLayer(selectedLayer.id, {
-                    outlineWidth: parseInt(e.target.value, 10),
+                    outlineWidth: Math.round(outlineWidth),
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Stroke Width"
+                className="w-full"
               />
             </div>
           </div>
@@ -326,18 +327,18 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {Math.round(selectedLayer.x * 100)}%
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={0}
                 max={1}
                 step={0.01}
                 value={selectedLayer.x}
-                onChange={(e) =>
+                onChange={(x) =>
                   onUpdateLayer(selectedLayer.id, {
-                    x: parseFloat(e.target.value),
+                    x,
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Position X"
+                className="w-full"
               />
             </div>
 
@@ -348,18 +349,18 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {Math.round(selectedLayer.y * 100)}%
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={0}
                 max={1}
                 step={0.01}
                 value={selectedLayer.y}
-                onChange={(e) =>
+                onChange={(y) =>
                   onUpdateLayer(selectedLayer.id, {
-                    y: parseFloat(e.target.value),
+                    y,
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Position Y"
+                className="w-full"
               />
             </div>
           </div>
@@ -373,17 +374,17 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {selectedLayer.rotation ?? 0}°
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={-45}
                 max={45}
                 value={selectedLayer.rotation ?? 0}
-                onChange={(e) =>
+                onChange={(rotation) =>
                   onUpdateLayer(selectedLayer.id, {
-                    rotation: parseInt(e.target.value, 10),
+                    rotation: Math.round(rotation),
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Rotation"
+                className="w-full"
               />
             </div>
 
@@ -394,18 +395,18 @@ export const ThumbnailOverlayEditor: React.FC<ThumbnailOverlayEditorProps> = ({
                   {Math.round((selectedLayer.opacity ?? 1) * 100)}%
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderTrack
                 min={0}
                 max={1}
                 step={0.05}
                 value={selectedLayer.opacity ?? 1}
-                onChange={(e) =>
+                onChange={(opacity) =>
                   onUpdateLayer(selectedLayer.id, {
-                    opacity: parseFloat(e.target.value),
+                    opacity,
                   })
                 }
-                className="w-full h-1.5 bg-neutral-800 rounded accent-sky-500"
+                ariaLabel="Opacity"
+                className="w-full"
               />
             </div>
           </div>

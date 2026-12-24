@@ -5,6 +5,7 @@ import {
   Info,
   HardDrive,
   MessageSquarePlus,
+  UserRound,
 } from "lucide-react";
 import { CaptionsTabIcon, ShortcutsIcon } from "@/components/ui/icons";
 import { platform } from "@/core/platform";
@@ -20,6 +21,7 @@ import { CacheSettings } from "@/components/settings/CacheSettings";
 import { AboutTab } from "@/components/settings/AboutTab";
 import { DiagnosticsTab } from "@/components/settings/DiagnosticsTab";
 import { FeedbackTab } from "@/components/settings/FeedbackTab";
+import { ModelSettings } from "@/components/settings/ModelSettings";
 
 // Re-export shared primitives for backward compatibility
 export { SettingRow } from "@/components/settings/SettingRow";
@@ -35,6 +37,7 @@ export type SettingsTabId =
   | "editor"
   | "shortcuts"
   | "captions"
+  | "subject"
   | "cache"
   | "diagnostics"
   | "about"
@@ -71,6 +74,12 @@ const TABS: TabDefinition[] = [
     labelKey: "settings.tabs.captions",
     defaultLabel: "Auto-Captions",
     icon: CaptionsTabIcon,
+  },
+  {
+    id: "subject",
+    labelKey: "settings.tabs.subject",
+    defaultLabel: "Subject",
+    icon: UserRound,
   },
   {
     id: "cache",
@@ -210,6 +219,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ) : (
               <WhisperSettings />
             ))}
+          {activeTab === "subject" && <ModelSettings />}
           {activeTab === "cache" && <CacheSettings />}
           {activeTab === "diagnostics" && <DiagnosticsTab />}
           {activeTab === "about" && <AboutTab />}

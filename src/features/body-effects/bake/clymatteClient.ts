@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "@/lib/platform/tauri";
 import type { Clip, ClipEffect } from "@/types";
+import type { SubjectMatteEngine } from "@/store/settingsTypes";
 import { getPersistedMatteArtifact } from "./matteArtifact";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
 export interface ClymatteStatus {
   exists: boolean;
@@ -13,6 +15,261 @@ export interface ClymatteStatus {
   fpsNum: number;
   fpsDen: number;
   fileSizeBytes: number;
+}
+
+export interface ClymatteFrame {
+  timestampUs: number;
+  width: number;
+  height: number;
+  r8Data: Uint8Array;
+}
+
+interface MatteFrameCacheEntry {
+  key: string;
+  clipId: string;
+  generation: number | null;
+  frame: ClymatteFrame;
+  lastUsed: number;
+}
+
+const MAX_MATTE_FRAME_CACHE_ENTRIES = 32;
+const matteFrameCache = new Map<string, MatteFrameCacheEntry>();
+const matteFrameGenerationByClip = new Map<string, number | null>();
+let matteFrameCacheSequence = 0;
+let clymatteInvalidationVersion = 0;
+
+/** Monotonic version bumped whenever matte frames are explicitly invalidated. */
+export function getClymatteInvalidationVersion(): number {
+  return clymatteInvalidationVersion;
+}
+
+function makeMatteFrameCacheKey(
+  clipId: string,
+  timestampUs: number,
+  options: { clipHash?: string; toleranceUs?: number } = {},
+): string {
+  return `${clipId}:${options.clipHash ?? ""}:${timestampUs}:${options.toleranceUs ?? 50_000}`;
+}
+
+/**
+ * Synchronously read a baked R8 matte frame from the WebView RAM cache.
+ * Returns null on a miss without touching IPC.
+ */
+export function getCachedClymatteFrame(
+  clipId: string,
+  timestampUs: number,
+  options: {
+    clipHash?: string;
+    toleranceUs?: number;
+    generation?: number | null;
+  } = {},
+): ClymatteFrame | null {
+  const generation = options.generation ?? null;
+  if (
+    generation !== null &&
+    matteFrameGenerationByClip.has(clipId) &&
+    matteFrameGenerationByClip.get(clipId) !== generation
+  ) {
+    return null;
+  }
+  const key = makeMatteFrameCacheKey(clipId, timestampUs, options);
+  const cached = matteFrameCache.get(key);
+  if (!cached) return null;
+  cached.lastUsed = ++matteFrameCacheSequence;
+  return cached.frame;
+}
+
+function invalidateMatteFramesForGeneration(
+  clipId: string,
+  generation: number | null,
+): void {
+  if (matteFrameGenerationByClip.get(clipId) === generation) return;
+  matteFrameGenerationByClip.set(clipId, generation);
+  for (const [key, entry] of matteFrameCache) {
+    if (entry.clipId === clipId) matteFrameCache.delete(key);
+  }
+}
+
+export function resetClymatteFrameCache(): void {
+  matteFrameCache.clear();
+  matteFrameGenerationByClip.clear();
+  clymatteInvalidationVersion += 1;
+}
+
+/** Drop derived matte frames for a source clip before a replacement bake. */
+export function invalidateClymatteFrames(clipId: string): void {
+  for (const [key, entry] of matteFrameCache) {
+    if (entry.clipId === clipId) matteFrameCache.delete(key);
+  }
+  matteFrameGenerationByClip.delete(clipId);
+  clymatteInvalidationVersion += 1;
+  dlog.debug("preview", "clymatte.webview-cache-invalidated", { clipId });
+}
+
+const CLYMATTE_BINARY_HEADER_BYTES = 12;
+
+type LegacyClymatteFrameResponse = {
+  timestampUs: number;
+  width: number;
+  height: number;
+  r8Data: number[] | Uint8Array;
+};
+
+/**
+ * Decode a `clymatte_read_frame` IPC response.
+ * Supports the binary `tauri::ipc::Response` wire format (12-byte LE header +
+ * raw R8 bytes) and falls back to the legacy JSON shape used by mocked tests.
+ */
+export function decodeClymatteFrameResponse(
+  response:
+    | ArrayBuffer
+    | Uint8Array
+    | LegacyClymatteFrameResponse
+    | null
+    | undefined,
+): ClymatteFrame | null {
+  if (response == null) return null;
+
+  if (response instanceof ArrayBuffer || response instanceof Uint8Array) {
+    const bytes =
+      response instanceof Uint8Array ? response : new Uint8Array(response);
+    if (bytes.byteLength === 0) return null;
+    if (bytes.byteLength < CLYMATTE_BINARY_HEADER_BYTES) {
+      throw new Error(
+        `Truncated clymatte binary response: ${bytes.byteLength} bytes`,
+      );
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const lo = view.getUint32(0, true);
+    const hi = view.getUint32(4, true);
+    const timestampUs = hi * 0x1_0000_0000 + lo;
+    const width = view.getUint16(8, true);
+    const height = view.getUint16(10, true);
+    const expectedLen = width * height;
+    const payloadLen = bytes.byteLength - CLYMATTE_BINARY_HEADER_BYTES;
+    if (payloadLen !== expectedLen) {
+      throw new Error(
+        `Malformed clymatte binary payload: expected ${expectedLen} bytes for ${width}x${height}, got ${payloadLen}`,
+      );
+    }
+    return {
+      timestampUs,
+      width,
+      height,
+      r8Data: bytes.subarray(CLYMATTE_BINARY_HEADER_BYTES),
+    };
+  }
+
+  return {
+    timestampUs: response.timestampUs,
+    width: response.width,
+    height: response.height,
+    r8Data:
+      response.r8Data instanceof Uint8Array
+        ? response.r8Data
+        : Uint8Array.from(response.r8Data),
+  };
+}
+
+export async function readClymatteFrame(
+  clipId: string,
+  timestampUs: number,
+  options: {
+    clipHash?: string;
+    toleranceUs?: number;
+    generation?: number | null;
+    isStale?: () => boolean;
+  } = {},
+): Promise<ClymatteFrame | null> {
+  if (!isTauriRuntime()) return null;
+  if (options.isStale?.()) {
+    dlog.debug("preview", "clymatte.webview-read-skipped-stale", {
+      clipId,
+      requestedTimestampUs: timestampUs,
+      stage: "before-ipc",
+    });
+    return null;
+  }
+  const generation = options.generation ?? null;
+  invalidateMatteFramesForGeneration(clipId, generation);
+  const key = makeMatteFrameCacheKey(clipId, timestampUs, options);
+  const cached = matteFrameCache.get(key);
+  if (cached) {
+    cached.lastUsed = ++matteFrameCacheSequence;
+    dlog.debug("preview", "clymatte.webview-cache-hit", {
+      clipId,
+      requestedTimestampUs: timestampUs,
+      selectedTimestampUs: cached.frame.timestampUs,
+      generation,
+    });
+    return cached.frame;
+  }
+
+  const flow = nextFlowId();
+  const span = dspan(
+    "preview",
+    "clymatte.webview-read-frame",
+    {
+      presenter: "dom-canvas",
+      clipId,
+      requestedTimestampUs: timestampUs,
+      generation,
+      clipHash: options.clipHash ?? null,
+    },
+    flow,
+  );
+  try {
+    const response = await invoke<
+      ArrayBuffer | Uint8Array | LegacyClymatteFrameResponse | null
+    >("clymatte_read_frame", {
+      clipId,
+      clipHash: options.clipHash,
+      timestampUs,
+      toleranceUs: options.toleranceUs,
+    });
+    if (options.isStale?.()) {
+      span.end({ outcome: "stale" });
+      dlog.debug("preview", "clymatte.webview-read-skipped-stale", {
+        clipId,
+        requestedTimestampUs: timestampUs,
+        stage: "before-convert",
+      });
+      return null;
+    }
+    const frame = decodeClymatteFrameResponse(response);
+    if (!frame) {
+      span.end({ outcome: "missing" });
+      return null;
+    }
+    matteFrameCache.set(key, {
+      key,
+      clipId,
+      generation,
+      frame,
+      lastUsed: ++matteFrameCacheSequence,
+    });
+    while (matteFrameCache.size > MAX_MATTE_FRAME_CACHE_ENTRIES) {
+      const oldest = [...matteFrameCache.values()].sort(
+        (a, b) => a.lastUsed - b.lastUsed,
+      )[0];
+      if (!oldest) break;
+      matteFrameCache.delete(oldest.key);
+    }
+    span.end({
+      outcome: "ready",
+      selectedTimestampUs: frame.timestampUs,
+      width: frame.width,
+      height: frame.height,
+      bytes: frame.r8Data.byteLength,
+    });
+    return frame;
+  } catch (error) {
+    span.end({
+      outcome: "error",
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+    throw error;
+  }
 }
 
 export interface ClymatteFrameInput {
@@ -32,8 +289,11 @@ export interface ClymatteWriteRequest {
 }
 
 export interface ClymatteBakeRequest {
+  jobId: string;
   clipId: string;
   videoPath: string;
+  /** Resolved engine requested by the UI; the native worker validates availability. */
+  engine?: SubjectMatteEngine;
   clipHash?: string;
   modelSignature?: string;
   startSecs?: number;
@@ -43,11 +303,68 @@ export interface ClymatteBakeRequest {
   height?: number;
 }
 
+export function createClymatteJobId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `clymatte-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export interface ClymatteProgressPayload {
+  jobId: string;
   clipId: string;
   progress: number;
   elapsedMs: number;
   stage: string;
+  clipHash?: string;
+  artifactPath?: string;
+}
+
+const MODNET_MODEL_ID = "modnet-photographic";
+let verifiedSubjectMatteModelPromise: Promise<boolean> | null = null;
+
+export async function verifySubjectMatteModel(
+  modelName: string = MODNET_MODEL_ID,
+  forceRefresh = false,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  if (modelName !== MODNET_MODEL_ID) {
+    return invoke<boolean>("verify_subject_matte_model", { modelName });
+  }
+  if (!forceRefresh && verifiedSubjectMatteModelPromise) {
+    return verifiedSubjectMatteModelPromise;
+  }
+  verifiedSubjectMatteModelPromise = invoke<boolean>("verify_subject_matte_model", {
+    modelName,
+  }).catch((error) => {
+    verifiedSubjectMatteModelPromise = null;
+    throw error;
+  });
+  return verifiedSubjectMatteModelPromise;
+}
+
+export function invalidateSubjectMatteModelVerification(): void {
+  verifiedSubjectMatteModelPromise = null;
+}
+
+export async function downloadSubjectMatteModel(
+  modelName: string = MODNET_MODEL_ID,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("Subject matte model downloads require Tauri runtime");
+  }
+  await invoke("download_subject_matte_model", { modelName });
+  invalidateSubjectMatteModelVerification();
+}
+
+export type ResolvedSubjectMatteEngine = "mediapipe" | "modnet";
+
+export async function resolveSubjectMatteEngine(
+  preference: SubjectMatteEngine,
+): Promise<ResolvedSubjectMatteEngine> {
+  if (preference === "mediapipe") return "mediapipe";
+  if (preference === "modnet") return "modnet";
+  return (await verifySubjectMatteModel()) ? "modnet" : "mediapipe";
 }
 
 export async function checkClymatteStatus(
@@ -156,8 +473,22 @@ export async function restorePersistedMattes(
         candidate.renderer === "body_cutout" || candidate.effectId === "body_cutout",
     );
     const artifact = getPersistedMatteArtifact(effect);
-    if (!artifact) return [];
-    return [{ clipId: clip.id, artifact }];
+    if (artifact) return [{ clipId: clip.id, artifact }];
+
+    if (
+      clip.behindSubject &&
+      clip.subjectMatteSourceClipId &&
+      clip.subjectMatteArtifact
+    ) {
+      return [
+        {
+          clipId: clip.subjectMatteSourceClipId,
+          artifact: clip.subjectMatteArtifact,
+        },
+      ];
+    }
+
+    return [];
   });
 
   await Promise.all(

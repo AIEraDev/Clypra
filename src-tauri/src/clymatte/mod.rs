@@ -515,6 +515,18 @@ impl MattePrefetcher {
 
     /// Fast-path retrieval: Returns cached frame or executes fast decode on current thread (<4ms)
     pub fn get_or_decode(&self, timestamp_us: u64, tolerance_us: u64) -> Option<Arc<Vec<u8>>> {
+        self.get_or_decode_with_timestamp(timestamp_us, tolerance_us)
+            .map(|(_, frame)| frame)
+    }
+
+    /// Returns the nearest decoded frame together with the artifact timestamp
+    /// that was actually selected. This is the shared exact-frame contract for
+    /// native and WebView presenters.
+    pub fn get_or_decode_with_timestamp(
+        &self,
+        timestamp_us: u64,
+        tolerance_us: u64,
+    ) -> Option<(u64, Arc<Vec<u8>>)> {
         let entry = self.reader.find_entry(timestamp_us, tolerance_us)?;
 
         // 1. Check in-memory prefetch cache
@@ -529,7 +541,7 @@ impl MattePrefetcher {
                     timestamp_us = entry.timestamp_us,
                     cache_entries = cache.len() as u64,
                 );
-                return Some(Arc::clone(frame));
+                return Some((entry.timestamp_us, Arc::clone(frame)));
             }
         }
 
@@ -545,11 +557,16 @@ impl MattePrefetcher {
         if let Ok(decoded) = self.reader.decode_entry(entry) {
             let shared = Arc::new(decoded);
             let mut cache = self.cache.write();
-            if cache.len() > 64 {
-                cache.clear();
+            if cache.len() >= 96 {
+                if let Some((&evict_ts, _)) = cache
+                    .iter()
+                    .max_by_key(|(&ts, _)| ts.abs_diff(entry.timestamp_us))
+                {
+                    cache.remove(&evict_ts);
+                }
             }
             cache.insert(entry.timestamp_us, Arc::clone(&shared));
-            Some(shared)
+            Some((entry.timestamp_us, shared))
         } else {
             None
         }

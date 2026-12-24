@@ -1,4 +1,4 @@
-import { dlog } from "@/lib/devLog";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 import type { EvaluatedScene } from "@/core/evaluation";
 import type { NativeFrameRequest } from "@/lib/platform/nativeCore";
 import type {
@@ -182,8 +182,23 @@ export class CanvasPresenter {
       return { painted: false, paintMs: 0 };
     }
     const started = performance.now();
+    const flow = nextFlowId();
+    const paintSpan = dspan(
+      "preview",
+      "preview.canvas.paint",
+      {
+        presenter: "dom-canvas",
+        generation: options.targetGeneration,
+        isPlaying: options.isPlaying,
+        forceCommit: options.forceCommit,
+        width: frame.width,
+        height: frame.height,
+      },
+      flow,
+    );
     const drawn = this.drawFrameFn(canvasEl, frame);
     if (!drawn) {
+      paintSpan.end({ outcome: "draw-failed" });
       throw new Error(
         "Native preview returned a frame that could not be drawn to the preview canvas",
       );
@@ -193,6 +208,7 @@ export class CanvasPresenter {
       options.targetGeneration,
     );
     const paintMs = performance.now() - started;
+    paintSpan.end({ outcome: "painted", paintMs: Math.round(paintMs * 1000) / 1000 });
     this.onFramePresentedFn(
       options.isPlaying,
       options.frameRate,
@@ -227,7 +243,16 @@ export class CanvasPresenter {
           requestGeneration: ctx.capturedGeneration,
           lastPaintedGeneration: this._lastPaintedPausedGeneration,
         });
-        if (!accept) return;
+        if (!accept) {
+          dlog.debug("preview", "preview.canvas.frame-dropped-stale", {
+            presenter: "dom-canvas",
+            frameIndex: ctx.capturedFrameIndex,
+            generation: ctx.capturedGeneration,
+            currentFrameIndex: current.currentFrameIndex,
+            currentGeneration: current.visibleRequestGeneration,
+          });
+          return;
+        }
 
         ctx.onFrameAccepted(loadedFrame, ctx.source.readbackRequestKey);
 
@@ -238,6 +263,7 @@ export class CanvasPresenter {
             targetCanvas.width !== loadedFrame.width ||
             targetCanvas.height !== loadedFrame.height)
         ) {
+          const paintStarted = performance.now();
           if (this.drawFrameFn(targetCanvas, loadedFrame)) {
             this._lastPaintedPausedGeneration = Math.max(
               this._lastPaintedPausedGeneration,
@@ -253,6 +279,15 @@ export class CanvasPresenter {
               ctx.capturedTimeToRender,
               current.frameRate,
             );
+            dlog.debug("preview", "preview.canvas.paint", {
+              presenter: "dom-canvas",
+              frameIndex: ctx.capturedFrameIndex,
+              generation: ctx.capturedGeneration,
+              width: loadedFrame.width,
+              height: loadedFrame.height,
+              paintMs: Math.round((performance.now() - paintStarted) * 1000) / 1000,
+              progressive: true,
+            });
           }
         }
 

@@ -45,6 +45,17 @@ describe("persisted body matte artifacts", () => {
     expect(first.endUs).toBe(12_000_000);
   });
 
+  it("changes baked dimensions and identity when matte quality changes", () => {
+    const fast = createPersistedMatteArtifact(clip, asset, undefined, "fast");
+    const high = createPersistedMatteArtifact(clip, asset, undefined, "high");
+
+    expect(fast.width).toBe(384);
+    expect(fast.height).toBe(216);
+    expect(high.width).toBe(1024);
+    expect(high.height).toBe(576);
+    expect(fast.clipHash).not.toBe(high.clipHash);
+  });
+
   it("rejects malformed persisted metadata instead of trusting project input", () => {
     expect(
       getPersistedMatteArtifact({

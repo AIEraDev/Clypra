@@ -19,6 +19,52 @@ export interface EnsureRenderGraphHooks {
   onSettled: () => void;
 }
 
+export interface DirectNativeSurfacePresentationInput {
+  nativeSurfaceUsable: boolean;
+  qualificationForcesWebView: boolean;
+  renderGraphConfiguring: boolean;
+}
+
+/**
+ * Identifies one native presentation attempt without conflating a newer
+ * cancellation generation with the same visual frame. Native frame request
+ * keys intentionally omit generation for cache reuse, but stale presentation
+ * suppression must include it so a later seek can retry the same frame.
+ */
+export function getNativePresentationRequestToken(
+  requestKey: string,
+  generation: number,
+): string {
+  return `${generation}:${requestKey}`;
+}
+
+export function shouldSkipStaleNativePresentationRequest(
+  requestKey: string,
+  generation: number,
+  staleRequestToken: string,
+): boolean {
+  return (
+    staleRequestToken !== "" &&
+    staleRequestToken === getNativePresentationRequestToken(requestKey, generation)
+  );
+}
+
+/**
+ * Direct surface presentation is the fallback for a settled native graph. A
+ * request must not enter it while the persistent graph is warming: the two
+ * paths share decoder/compositor resources and can otherwise race for visible
+ * ownership. The retained frame remains visible until the graph settles.
+ */
+export function canSubmitDirectNativeSurfacePresentation(
+  input: DirectNativeSurfacePresentationInput,
+): boolean {
+  return (
+    input.nativeSurfaceUsable &&
+    !input.qualificationForcesWebView &&
+    !input.renderGraphConfiguring
+  );
+}
+
 /**
  * Imperative presenter owning the persistent native GPU playback render graph
  * (`configure_native_playback_render` / `update_native_playback_render`),

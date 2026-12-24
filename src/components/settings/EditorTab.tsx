@@ -1,7 +1,10 @@
 import React from "react";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useSettingsStore } from "@/store/settingsStore";
-import { SUPPORTED_FRAME_RATES, type FrameRate } from "@/store/settingsTypes";
+import {
+  SUPPORTED_FRAME_RATES,
+  type FrameRate,
+} from "@/store/settingsTypes";
 import { useProjectStore } from "@/store/projectStore";
 import { useTimelineStore } from "@/store/timelineStore";
 import { refitClipsForCanvasChange } from "@/lib/timeline/refitClips";

@@ -15,6 +15,7 @@ import type { Clip, Track, MediaAsset, Project, TransitionTimelineItem, Gap, Tim
 import { evaluateTimelineSceneCached } from "@/core/evaluation/evaluator";
 import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideoPreview";
 import { isTauriRuntime, renderNativeFrame } from "@/lib/platform/tauri";
+import { getActiveSessionOrNull } from "@/core/runtime/ProjectSession";
 
 export interface ProjectThumbnailSourceState {
   tracks: Track[];
@@ -44,6 +45,7 @@ class ProjectThumbnailService {
   private lastGeneratedKey: string = "";
   private lastGeneratedAtMs: number = 0;
   private pendingGeneration: Promise<string | undefined> | null = null;
+  private invalidationGeneration = 0;
 
   /**
    * Determine the most representative timestamp for the project poster frame.
@@ -101,6 +103,33 @@ class ProjectThumbnailService {
 
     const frameRate = Math.max(1, Math.round(project.frameRate || 30));
     const frameIndex = Math.max(0, Math.round(targetTime * frameRate));
+    const activeSubjectCutout = scene.visualLayers.some(
+      (layer) =>
+        layer.layerType === "media" &&
+        (layer.effects ?? []).some((effect) => {
+          const renderer = (effect.renderer || effect.effectId)
+            .replace(/^fx-/, "")
+            .replace(/-/g, "_")
+            .toLowerCase();
+          return (
+            effect.intensity > 0.001 &&
+            (renderer === "body_cutout" || renderer === "subject_cutout")
+          );
+        }),
+    );
+    const nativeRasterBridge = getActiveSessionOrNull()?.nativeRasterBridge;
+    if (activeSubjectCutout && !nativeRasterBridge) {
+      // A thumbnail without the authoritative matte is misleading. Never
+      // silently replace the subject cutout with a transparent native layer.
+      return undefined;
+    }
+    const rasterLayers = nativeRasterBridge
+      ? await nativeRasterBridge.rasterize(scene, {
+          frameKey: frameIndex,
+          phase: "export",
+          requireSubjectMattes: activeSubjectCutout,
+        })
+      : [];
     const nativeRequest = buildNativeFrameRequest(
       scene,
       `${project.id}:${epoch}`,
@@ -108,7 +137,7 @@ class ProjectThumbnailService {
       frameRate,
       project.canvasWidth || 1920,
       project.canvasHeight || 1080,
-      [],
+      rasterLayers,
       { mode: "frameStep", quality: "full", applyEffectPacks: false },
     );
     if (!nativeRequest || (
@@ -189,6 +218,7 @@ class ProjectThumbnailService {
 
     this.lastGeneratedKey = revisionKey;
     this.lastGeneratedAtMs = now;
+    const generation = this.invalidationGeneration;
 
     // Run completely in background without blocking the caller
     const currentGenerationPromise: Promise<string | undefined> = (async () => {
@@ -200,7 +230,11 @@ class ProjectThumbnailService {
           options.quality ?? 0.85,
         );
 
-        if (thumbnailDataUrl && thumbnailDataUrl !== project.thumbnail) {
+        if (
+          generation === this.invalidationGeneration &&
+          thumbnailDataUrl &&
+          thumbnailDataUrl !== project.thumbnail
+        ) {
           const { useProjectStore } = await import("@/store/projectStore");
           useProjectStore.getState().setProjectThumbnail(thumbnailDataUrl);
         }
@@ -224,6 +258,16 @@ class ProjectThumbnailService {
     this.lastGeneratedKey = "";
     this.lastGeneratedAtMs = 0;
     this.pendingGeneration = null;
+    this.invalidationGeneration += 1;
+  }
+
+  /**
+   * Invalidate in-flight thumbnail work after a successful project save.
+   * The content key is preserved so an unchanged project does not render the
+   * same poster again, while a save that changed the scene gets a fresh request.
+   */
+  invalidateView(): void {
+    this.invalidationGeneration += 1;
   }
 }
 

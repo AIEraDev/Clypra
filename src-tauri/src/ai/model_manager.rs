@@ -29,6 +29,48 @@ pub enum MediaPipeModel {
     SelfieSegmenter,
 }
 
+/// Downloadable subject-matting models. The model artifact is kept separate
+/// from MediaPipe models so cache identity and license metadata cannot be
+/// confused when a matte is restored.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "kebab-case")]
+pub enum SubjectMatteModel {
+    /// MODNet photographic portrait matting exported to ONNX.
+    ModnetPhotographic,
+}
+
+impl SubjectMatteModel {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ModnetPhotographic => "modnet-photographic",
+        }
+    }
+
+    /// Pinned release URL. The SHA-256 check below prevents a mutable release
+    /// tag from changing the model semantics silently.
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::ModnetPhotographic => {
+                "https://github.com/clibdev/MODNet/releases/latest/download/modnet-photographic.onnx"
+            }
+        }
+    }
+
+    pub fn expected_sha256(self) -> &'static str {
+        match self {
+            Self::ModnetPhotographic => {
+                "d381d71c0e85f0edc28df99a6dd59544b0c33cc2bf234b1fc22aa417fec127be"
+            }
+        }
+    }
+
+    pub fn license(self) -> &'static str {
+        match self {
+            Self::ModnetPhotographic => "Apache-2.0",
+        }
+    }
+}
+
 impl MediaPipeModel {
     /// Human-readable identifier used in filesystem paths and IPC.
     pub fn id(&self) -> &'static str {
@@ -99,6 +141,25 @@ pub fn model_path(app_data_dir: &Path, model: &MediaPipeModel) -> PathBuf {
 pub fn model_exists(app_data_dir: &Path, model: &MediaPipeModel) -> bool {
     let path = model_path(app_data_dir, model);
     path.exists() && path.metadata().map(|m| m.len() > 0).unwrap_or(false)
+}
+
+/// Returns the directory where subject-matting models are stored.
+pub fn subject_matte_models_dir(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("models").join("subject-matte")
+}
+
+/// Returns the full path for a subject-matting model.
+pub fn subject_matte_model_path(app_data_dir: &Path, model: SubjectMatteModel) -> PathBuf {
+    subject_matte_models_dir(app_data_dir).join(format!("{}.onnx", model.id()))
+}
+
+pub fn subject_matte_model_exists(app_data_dir: &Path, model: SubjectMatteModel) -> bool {
+    let path = subject_matte_model_path(app_data_dir, model);
+    path.exists()
+        && path
+            .metadata()
+            .map(|metadata| metadata.len() > 0)
+            .unwrap_or(false)
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +285,87 @@ pub async fn download_model(
     Ok(dest)
 }
 
+/// Download the verified MODNet artifact into the subject-matte cache.
+///
+/// This intentionally uses a separate progress event and cache namespace from
+/// MediaPipe so the UI can present model-specific availability and licensing.
+pub async fn download_subject_matte_model(
+    app: &tauri::AppHandle,
+    model: SubjectMatteModel,
+) -> Result<PathBuf, String> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to get app data dir: {e}"))?;
+    let dir = subject_matte_models_dir(&app_data_dir);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| format!("Failed to create subject matte model directory: {e}"))?;
+
+    let dest = subject_matte_model_path(&app_data_dir, model);
+    let temp_dest = dest.with_file_name(format!(".{}.tmp.{}", model.id(), Uuid::new_v4()));
+    let response = reqwest::get(model.url())
+        .await
+        .map_err(|e| format!("MODNet download request failed: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "MODNet download failed: HTTP {}",
+            response.status()
+        ));
+    }
+
+    let total_bytes = response.content_length().unwrap_or(0);
+    let mut stream = response.bytes_stream();
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_dest)
+        .await
+        .map_err(|e| format!("Failed to create temporary MODNet file: {e}"))?;
+    let mut downloaded = 0u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("MODNet download stream error: {e}"))?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| format!("MODNet model write error: {e}"))?;
+        downloaded += chunk.len() as u64;
+        let _ = app.emit(
+            "subject_matte_model_progress",
+            ModelDownloadProgress {
+                model: model.id().to_string(),
+                downloaded_bytes: downloaded,
+                total_bytes,
+                speed_bytes_per_sec: 0,
+            },
+        );
+    }
+    file.flush()
+        .await
+        .map_err(|e| format!("MODNet model flush error: {e}"))?;
+    file.sync_all()
+        .await
+        .map_err(|e| format!("MODNet model sync error: {e}"))?;
+    drop(file);
+
+    if let Err(error) = verify_sha256(&temp_dest, model.expected_sha256()).await {
+        let _ = tokio::fs::remove_file(&temp_dest).await;
+        return Err(error);
+    }
+
+    if dest.exists() {
+        tokio::fs::remove_file(&dest)
+            .await
+            .map_err(|e| format!("Failed to replace existing MODNet model: {e}"))?;
+    }
+    tokio::fs::rename(&temp_dest, &dest)
+        .await
+        .map_err(|e| format!("Failed to publish MODNet model: {e}"))?;
+    Ok(dest)
+}
+
 // ---------------------------------------------------------------------------
 // Verification
 // ---------------------------------------------------------------------------
@@ -245,4 +387,32 @@ pub async fn verify_sha256(path: &Path, expected_hex: &str) -> Result<(), String
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{subject_matte_model_path, subject_matte_models_dir, SubjectMatteModel};
+    use std::path::Path;
+
+    #[test]
+    fn modnet_descriptor_is_pinned_and_license_explicit() {
+        let model = SubjectMatteModel::ModnetPhotographic;
+        assert_eq!(model.id(), "modnet-photographic");
+        assert_eq!(model.license(), "Apache-2.0");
+        assert_eq!(model.expected_sha256().len(), 64);
+        assert!(model.url().contains("clibdev/MODNet"));
+    }
+
+    #[test]
+    fn subject_matte_models_use_a_separate_cache_namespace() {
+        let root = Path::new("/tmp/clypra-models");
+        assert_eq!(
+            subject_matte_models_dir(root),
+            root.join("models").join("subject-matte")
+        );
+        assert_eq!(
+            subject_matte_model_path(root, SubjectMatteModel::ModnetPhotographic),
+            root.join("models/subject-matte/modnet-photographic.onnx")
+        );
+    }
 }

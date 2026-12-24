@@ -6,6 +6,7 @@ import { filterCacheManager } from "@/features/filters/cache/filterCache";
 import type { ColorAdjustments } from "@clypra-studio/engine";
 import { ColorWheelsSection } from "../video/sections/ColorWheelsSection";
 import { LUTSection } from "../video/sections/LUTSection";
+import { SliderTrack } from "../primitives/SliderTrack";
 import { ClypraColorPicker } from "@clypra/ui-color-picker";
 
 interface AdjustmentsSectionProps {
@@ -36,10 +37,6 @@ const AdjustmentSlider: React.FC<SliderProps> = ({
   onChange,
   onReset,
 }) => {
-  const range = max - min;
-  const fillPercent =
-    range > 0 ? Math.min(100, Math.max(0, ((value - min) / range) * 100)) : 0;
-
   return (
     <div className="space-y-1 group select-none">
       <div
@@ -61,22 +58,14 @@ const AdjustmentSlider: React.FC<SliderProps> = ({
       </div>
 
       <div className="flex items-center gap-2">
-        <input
-          type="range"
+        <SliderTrack
+          value={value}
           min={min}
           max={max}
           step={step}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          onDoubleClick={onReset}
-          className="flex-1 h-1 rounded-full appearance-none outline-none cursor-pointer bg-border/60 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:w-2.5 [&::-moz-range-thumb]:h-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-text-primary [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:cursor-pointer"
-          style={{
-            background: isOverridden
-              ? `linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) ${fillPercent}%, var(--color-border) ${fillPercent}%, var(--color-border) 100%)`
-              : isAuto
-                ? `linear-gradient(to right, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0.3) ${fillPercent}%, var(--color-border) ${fillPercent}%, var(--color-border) 100%)`
-                : `linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) ${fillPercent}%, var(--color-border) ${fillPercent}%, var(--color-border) 100%)`,
-          }}
+          onChange={onChange}
+          ariaLabel={label}
+          className="flex-1"
         />
         {isOverridden && (
           <button

@@ -1,20 +1,40 @@
-import type { Clip, ClipEffect, MediaAsset } from "@/types";
+import type {
+  Clip,
+  ClipEffect,
+  MediaAsset,
+  PersistedSubjectMatteArtifact,
+} from "@/types";
+import type { SubjectMatteEngine, SubjectMatteQuality } from "@/store/settingsTypes";
 
 export const BODY_MATTE_ARTIFACT_VERSION = 1;
 export const BODY_MATTE_MODEL_SIGNATURE = "mediapipe-selfie-segmentation-v1";
+export const MODNET_MATTE_MODEL_SIGNATURE = "modnet-photographic-v1";
 
-export interface PersistedMatteArtifact {
-  version: typeof BODY_MATTE_ARTIFACT_VERSION;
-  clipHash: string;
-  modelSignature: string;
-  startUs: number;
-  endUs: number;
-  fpsNum: number;
-  fpsDen: number;
-  width: number;
-  height: number;
-  status: "ready" | "missing" | "stale" | "failed";
+export function matteMaxDimensionForQuality(
+  quality: SubjectMatteQuality = "balanced",
+): number {
+  switch (quality) {
+    case "fast":
+      return 384;
+    case "high":
+      return 1024;
+    case "balanced":
+    default:
+      return 512;
+  }
 }
+
+export function matteModelSignatureForEngine(
+  engine: SubjectMatteEngine,
+): string {
+  return engine === "modnet"
+    ? MODNET_MATTE_MODEL_SIGNATURE
+    : BODY_MATTE_MODEL_SIGNATURE;
+}
+
+export type PersistedMatteArtifact = PersistedSubjectMatteArtifact & {
+  version: typeof BODY_MATTE_ARTIFACT_VERSION;
+};
 
 function stableDigest(input: string): string {
   let hash = 2166136261;
@@ -25,10 +45,13 @@ function stableDigest(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-function matteDimensions(asset: MediaAsset | undefined): { width: number; height: number } {
+function matteDimensions(
+  asset: MediaAsset | undefined,
+  maxDimension: number,
+): { width: number; height: number } {
   const sourceWidth = Math.max(1, asset?.width ?? 512);
   const sourceHeight = Math.max(1, asset?.height ?? 288);
-  const scale = Math.min(1, 512 / Math.max(sourceWidth, sourceHeight));
+  const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
   return {
     width: Math.max(1, Math.round(sourceWidth * scale)),
     height: Math.max(1, Math.round(sourceHeight * scale)),
@@ -38,8 +61,10 @@ function matteDimensions(asset: MediaAsset | undefined): { width: number; height
 export function createPersistedMatteArtifact(
   clip: Clip,
   asset: MediaAsset | undefined,
+  modelSignature: string = BODY_MATTE_MODEL_SIGNATURE,
+  quality: SubjectMatteQuality = "balanced",
 ): PersistedMatteArtifact {
-  const dimensions = matteDimensions(asset);
+  const dimensions = matteDimensions(asset, matteMaxDimensionForQuality(quality));
   const startUs = Math.max(0, Math.round((clip.trimIn || 0) * 1_000_000));
   const endUs = Math.max(
     startUs + 1,
@@ -54,7 +79,7 @@ export function createPersistedMatteArtifact(
     clip.trimIn || 0,
     clip.trimOut || 0,
     clip.duration,
-    BODY_MATTE_MODEL_SIGNATURE,
+    modelSignature,
     startUs,
     endUs,
     dimensions.width,
@@ -64,7 +89,7 @@ export function createPersistedMatteArtifact(
   return {
     version: BODY_MATTE_ARTIFACT_VERSION,
     clipHash: stableDigest(sourceSignature),
-    modelSignature: BODY_MATTE_MODEL_SIGNATURE,
+    modelSignature,
     startUs,
     endUs,
     fpsNum: 30,

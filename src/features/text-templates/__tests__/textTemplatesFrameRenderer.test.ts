@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderToFrameSequence, renderFrameSequenceToTauri } from "../FrameRenderer";
 import type { TextTemplate, TemplateCustomization } from "../types";
 
+const renderTemplateMock = vi.hoisted(() => vi.fn());
+
 // Mock the package-owned canonical renderer facade.
 vi.mock("@clypra-studio/engine", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@clypra-studio/engine")>();
@@ -17,7 +19,7 @@ vi.mock("@clypra-studio/engine", async (importOriginal) => {
       dependencies: { assets: [], fonts: [], textEffects: [] },
       revision: { revisionId: "test-revision", contentHash: "test-hash", schemaVersion: 4, rendererVersion: "1.5.0", createdAt: "2026-01-01" },
     }),
-    renderTextTemplateToCanvas: vi.fn(),
+    renderTextTemplateToCanvas: renderTemplateMock,
   };
 });
 
@@ -48,6 +50,7 @@ describe("Text Templates — Frame Renderer & Sequence Export Safety", () => {
   };
 
   beforeEach(() => {
+    renderTemplateMock.mockClear();
     // Mock HTMLCanvasElement.toBlob for jsdom testing
     HTMLCanvasElement.prototype.toBlob = vi.fn(function (this: HTMLCanvasElement, callback: (blob: Blob | null) => void) {
       const mockBlob = new Blob(["mock-png-data"], { type: "image/png" });
@@ -71,6 +74,22 @@ describe("Text Templates — Frame Renderer & Sequence Export Safety", () => {
       expect(sequence.fps).toBe(30);
       expect(sequence.frames.length).toBe(3); // 0.1s * 30fps = 3 frames
       expect(progressTracker[progressTracker.length - 1]).toBe(100);
+    });
+
+    it("passes deterministic export time into every canonical template render", async () => {
+      await renderToFrameSequence(mockTemplate, mockCustomization);
+
+      expect(renderTemplateMock).toHaveBeenCalledTimes(3);
+      expect(renderTemplateMock.mock.calls.map((call) => call[1].context.time)).toEqual([
+        0,
+        1 / 30,
+        2 / 30,
+      ]);
+      expect(
+        renderTemplateMock.mock.calls.every(
+          (call) => call[1].context.environment === "export",
+        ),
+      ).toBe(true);
     });
   });
 

@@ -34,6 +34,7 @@ describe("Behind Subject Layer Synthesis", () => {
   const tracks: Track[] = [
     { id: "t1", type: "text", name: "Text Track", muted: false, locked: false, visible: true, height: 56 },
     { id: "v1", type: "video", name: "Video Track", muted: false, locked: false, visible: true, height: 56 },
+    { id: "v2", type: "video", name: "Overlay Video Track", muted: false, locked: false, visible: true, height: 56 },
   ];
 
   const assets: MediaAsset[] = [
@@ -66,6 +67,20 @@ describe("Behind Subject Layer Synthesis", () => {
     rotation: 0,
   };
 
+  const secondaryVideoClip: VideoClip = {
+    ...videoClip,
+    id: "video-2",
+    trackId: "v2",
+    mediaId: "asset-2",
+  };
+
+  const secondaryAsset: MediaAsset = {
+    ...assets[0],
+    id: "asset-2",
+    name: "overlay.mp4",
+    path: "/media/overlay.mp4",
+  };
+
   const createTextClip = (overrides: Partial<TextClip> = {}): TextClip => ({
     id: "text-1",
     kind: "text",
@@ -96,6 +111,19 @@ describe("Behind Subject Layer Synthesis", () => {
     ...overrides,
   });
 
+  const readyMatte = {
+    version: 1,
+    clipHash: "matte-hash",
+    modelSignature: "test-model-v1",
+    startUs: 0,
+    endUs: 10_000_000,
+    fpsNum: 30,
+    fpsDen: 1,
+    width: 1920,
+    height: 1080,
+    status: "ready" as const,
+  };
+
   beforeEach(() => {
     useEffectsStore.setState({ definitions: {} });
   });
@@ -124,6 +152,7 @@ describe("Behind Subject Layer Synthesis", () => {
       text: "Behind Person Headline",
       behindSubject: true,
       subjectFeather: 6,
+      subjectMatteArtifact: readyMatte,
     });
 
     const scene = evaluateScene(3.0, [videoClip, textClip], tracks, assets, project);
@@ -168,6 +197,7 @@ describe("Behind Subject Layer Synthesis", () => {
       id: "text-default-feather",
       text: "Default Feather Text",
       behindSubject: true,
+      subjectMatteArtifact: readyMatte,
     });
 
     const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project);
@@ -182,11 +212,46 @@ describe("Behind Subject Layer Synthesis", () => {
     }
   });
 
+  it("carries the baked matte identity into the synthesized cutout layer", () => {
+    const textClip = createTextClip({
+      id: "text-baked-matte",
+      behindSubject: true,
+      subjectMatteSourceClipId: "video-1",
+      subjectMatteArtifact: {
+        version: 1,
+        clipHash: "matte-hash",
+        modelSignature: "modnet-photographic-v1",
+        startUs: 0,
+        endUs: 10_000_000,
+        fpsNum: 30,
+        fpsDen: 1,
+        width: 512,
+        height: 288,
+        status: "ready",
+      },
+    });
+
+    const scene = evaluateScene(1.0, [videoClip, textClip], tracks, assets, project);
+    const cutoutLayer = scene.visualLayers.find(
+      (layer) => layer.layerType === "media" && layer.layerId.endsWith(":subject-cutout"),
+    );
+    const cutoutEffect = cutoutLayer?.layerType === "media"
+      ? cutoutLayer.effects?.find((effect) => effect.renderer === "body_cutout")
+      : undefined;
+
+    expect(cutoutEffect?.parameters?.matteSourceClipId).toBe("video-1");
+    expect(cutoutEffect?.parameters?.matteArtifact).toMatchObject({
+      clipHash: "matte-hash",
+      status: "ready",
+    });
+  });
+
   it("ensures zero audio duplication when behindSubject is enabled", () => {
     const textClip = createTextClip({
       id: "text-behind-audio-check",
       text: "Audio Immunity Text",
       behindSubject: true,
+      subjectMatteArtifact: readyMatte,
     });
 
     const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project);
@@ -196,5 +261,80 @@ describe("Behind Subject Layer Synthesis", () => {
     expect(scene.audioLayers).toHaveLength(1);
     expect(scene.audioLayers[0].clipId).toBe(videoClip.id);
     expect(scene.audioLayers.some((a) => a.clipId.includes("subject-cutout"))).toBe(false);
+  });
+
+  it("uses the explicit subject matte source instead of cutting out every underlying visual", () => {
+    const textClip = createTextClip({
+      id: "text-explicit-source",
+      behindSubject: true,
+      subjectMatteSourceClipId: "video-2",
+      subjectMatteArtifact: readyMatte,
+    });
+
+    const scene = evaluateScene(
+      4.0,
+      [videoClip, secondaryVideoClip, textClip],
+      tracks,
+      [...assets, secondaryAsset],
+      project,
+    );
+    const cutouts = scene.visualLayers.filter(
+      (layer) =>
+        layer.layerType === "media" && layer.layerId.endsWith(":subject-cutout"),
+    );
+
+    expect(cutouts).toHaveLength(1);
+    expect(cutouts[0]?.clipId).toBe("video-2");
+  });
+
+  it("keeps text in front when an explicit matte source is unavailable", () => {
+    const textClip = createTextClip({
+      id: "text-missing-source",
+      behindSubject: true,
+      subjectMatteSourceClipId: "missing-video",
+      subjectMatteArtifact: readyMatte,
+    });
+
+    const scene = evaluateScene(
+      4.0,
+      [videoClip, secondaryVideoClip, textClip],
+      tracks,
+      [...assets, secondaryAsset],
+      project,
+    );
+
+    expect(
+      scene.visualLayers.some(
+        (layer) =>
+          layer.layerType === "media" &&
+          layer.layerId.endsWith(":subject-cutout"),
+      ),
+    ).toBe(false);
+    expect(scene.visualLayers.some((layer) => layer.clipId === textClip.id)).toBe(
+      true,
+    );
+  });
+
+  it("keeps text in front while a requested matte is pending or failed", () => {
+    for (const status of ["missing", "failed", "stale"] as const) {
+      const textClip = createTextClip({
+        id: `text-matte-${status}`,
+        behindSubject: true,
+        subjectMatteArtifact: { ...readyMatte, status },
+      });
+
+      const scene = evaluateScene(4.0, [videoClip, textClip], tracks, assets, project);
+
+      expect(
+        scene.visualLayers.some(
+          (layer) =>
+            layer.layerType === "media" &&
+            layer.layerId.endsWith(":subject-cutout"),
+        ),
+      ).toBe(false);
+      expect(scene.visualLayers.some((layer) => layer.clipId === textClip.id)).toBe(
+        true,
+      );
+    }
   });
 });

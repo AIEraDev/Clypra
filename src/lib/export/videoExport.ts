@@ -406,6 +406,8 @@ export async function exportVideo(
       );
       const rasterLayers = await nativeRasterBridge.rasterize(scene, {
         frameKey,
+        phase: "export",
+        requireSubjectMattes: true,
         rasterScale: Math.max(1, outputScale),
       });
       const activeSmartOverlays = clips.filter(

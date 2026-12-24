@@ -9,6 +9,25 @@ import { resolveCanonicalFamily } from '@/core/fonts/fontRegistry';
 import { checkTemplateRendererCompatibility } from './templateCompatibility';
 import { resolveTemplateRenderInputs } from '@/lib/text/templateControls';
 
+export function renderTemplatePreviewFrame(
+  ctx: CanvasRenderingContext2D,
+  artifact: NonNullable<ReturnType<typeof resolveTextTemplateArtifact>>,
+  context: {
+    time: number;
+    width: number;
+    height: number;
+    controlValues: Record<string, unknown>;
+  },
+): void {
+  renderTextTemplateToCanvas(ctx, {
+    artifact,
+    context: {
+      environment: "preview",
+      ...context,
+    },
+  });
+}
+
 export interface TemplatePreviewPlayerHandle {
   play:        () => void;
   pause:       () => void;
@@ -415,37 +434,28 @@ function computeTemplateContentBounds(
             ctx.scale(scale, scale);
             ctx.translate(-contentCenterX, -contentCenterY);
 
-            renderTextTemplateToCanvas(ctx, {
-              artifact: renderArtifact,
-              context: {
-                environment: "preview",
-                time: currentTime,
-                width,
-                height,
-              },
+            renderTemplatePreviewFrame(ctx, renderArtifact, {
+              time: currentTime,
+              width,
+              height,
+              controlValues: renderInputs.controlValues,
             });
 
             ctx.restore();
           } else {
-            renderTextTemplateToCanvas(ctx, {
-              artifact: renderArtifact,
-              context: {
-                environment: "preview",
-                time: currentTime,
-                width,
-                height,
-              },
-            });
-          }
-        } else {
-          renderTextTemplateToCanvas(ctx, {
-            artifact: renderArtifact,
-            context: {
-              environment: "preview",
+            renderTemplatePreviewFrame(ctx, renderArtifact, {
               time: currentTime,
               width,
               height,
-            },
+              controlValues: renderInputs.controlValues,
+            });
+          }
+        } else {
+          renderTemplatePreviewFrame(ctx, renderArtifact, {
+            time: currentTime,
+            width,
+            height,
+            controlValues: renderInputs.controlValues,
           });
         }
       }

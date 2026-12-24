@@ -72,6 +72,12 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     // Cards without a usable thumbnail still get the same canonical canvas
     // preview as the large inspector. Otherwise a missing image leaves an
     // apparently empty template card until the user happens to hover it.
+    const localTemplateData = template.templateData ?? template.lottieData;
+    if (localTemplateData && typeof localTemplateData === "object") {
+      setPreviewTemplate(localTemplateData);
+      return;
+    }
+
     const shouldLoadPreview =
       isHovered || thumbnailFailed || !resolvedThumbnailUrl;
     if (!shouldLoadPreview || previewTemplate || previewFailed) return;
@@ -113,6 +119,8 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
     revisionId,
     template.category,
     template.id,
+    template.lottieData,
+    template.templateData,
     thumbnailFailed,
   ]);
 

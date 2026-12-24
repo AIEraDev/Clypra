@@ -467,3 +467,124 @@ describe("Routing — getTextRaster dispatch predicates", () => {
     expect(computeStaticEffectKey(animatedDoc, 800, 200)).toBeNull();
   });
 });
+
+describe("TemplateRasterizerWorkerClient — animated template worker contract", () => {
+  let workerInstance: {
+    messages: Array<Record<string, unknown>>;
+    onmessage: ((event: MessageEvent) => void) | null;
+  } | null;
+
+  class MockOffscreenCanvas {
+    width: number;
+    height: number;
+
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+    }
+
+    getContext() {
+      return {
+        drawImage: vi.fn(),
+        getImageData: () => ({
+          data: new Uint8ClampedArray(this.width * this.height * 4),
+        }),
+      };
+    }
+  }
+
+  class MockWorker {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror: ((event: ErrorEvent) => void) | null = null;
+    messages: Array<Record<string, unknown>> = [];
+
+    constructor() {
+      workerInstance = this;
+    }
+
+    postMessage(message: Record<string, unknown>) {
+      this.messages.push(message);
+      queueMicrotask(() => {
+        this.onmessage?.({
+          data: {
+            type: "FRAME_READY",
+            id: message.id,
+            bitmap: {
+              width: 4,
+              height: 4,
+              close: vi.fn(),
+            },
+            offsetX: 6,
+            offsetY: 8,
+            croppedWidth: 4,
+            croppedHeight: 4,
+            workerRasterMs: 1.5,
+          },
+        } as MessageEvent);
+      });
+    }
+
+    terminate() {}
+  }
+
+  beforeEach(() => {
+    workerInstance = null;
+    vi.stubGlobal("Worker", MockWorker);
+    vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("forwards local time, duration, controls, and artifact to the worker", async () => {
+    const mod = await import("../templateRasterizerWorkerClient");
+    const { INTERVIEW_PULL_QUOTE_TEMPLATE } = await import(
+      "@/features/text-templates/templates/interviewPullQuote"
+    );
+    const engine = await import("@clypra-studio/engine");
+    vi.mocked(engine.resolveTextTemplateArtifact).mockReturnValue(
+      INTERVIEW_PULL_QUOTE_TEMPLATE,
+    );
+
+    const client = new mod.TemplateRasterizerWorkerClient();
+    const layer = makeLayer({
+      templateId: "interview-pull-quote",
+      templateSnapshot: INTERVIEW_PULL_QUOTE_TEMPLATE,
+      templateControlValues: {
+        "pull-quote-support-text": "CHANGED EVERYTHING",
+        "pull-quote-accent-color": "#D8A35D",
+      },
+      time: 0.45,
+      clipStartTime: 0,
+      clipDuration: 3.2,
+    });
+
+    const result = await client.rasterize(layer, "release8-worker-key", "export");
+    const message = workerInstance?.messages[0];
+
+    expect(message?.type).toBe("RENDER_TEMPLATE");
+    expect(message?.localTime).toBe(0.45);
+    expect(message?.clipDuration).toBe(3.2);
+    const workerControlValues = message?.controlValues;
+    expect(workerControlValues).toBeDefined();
+    if (!workerControlValues || typeof workerControlValues !== "object") {
+      throw new Error("Expected resolved template control values");
+    }
+    expect(workerControlValues).toMatchObject(layer.templateControlValues ?? {});
+    expect(workerControlValues).toMatchObject({
+      "pull-quote-reveal-duration": 0.9,
+      "text-pull-quote-support": "CHANGED EVERYTHING",
+      "color-pull-quote-support": "#D8A35D",
+    });
+    expect((message?.artifact as { metadata?: { id?: string } })?.metadata?.id).toBe(
+      "interview-pull-quote",
+    );
+    expect(result.width).toBe(4);
+    expect(result.height).toBe(4);
+    expect(result.timing?.phase).toBe("export");
+
+    client.dispose();
+  });
+});

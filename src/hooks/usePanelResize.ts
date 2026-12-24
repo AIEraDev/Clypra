@@ -74,10 +74,11 @@ export function usePanelResize({
   );
 
   const resetToDefault = useCallback(() => {
-    setSize(defaultSize);
-    sizeRef.current = defaultSize;
-    onCommit?.(defaultSize);
-  }, [defaultSize, onCommit]);
+    const clamped = Math.max(min, Math.min(resolveMax(), defaultSize));
+    setSize(clamped);
+    sizeRef.current = clamped;
+    onCommit?.(clamped);
+  }, [defaultSize, min, onCommit, resolveMax]);
 
   const handleDoubleClick = useCallback(() => {
     resetToDefault();

@@ -373,6 +373,20 @@ export type ClipRole =
   | "effect"
   | "background"
   | "audio";
+
+/** Persisted identity and geometry for a baked subject matte. */
+export interface PersistedSubjectMatteArtifact {
+  version: number;
+  clipHash: string;
+  modelSignature: string;
+  startUs: number;
+  endUs: number;
+  fpsNum: number;
+  fpsDen: number;
+  width: number;
+  height: number;
+  status: "ready" | "missing" | "stale" | "failed";
+}
 export type {
   SmartOverlayClip,
   SmartOverlayType,
@@ -485,6 +499,13 @@ export interface Clip {
   baseHeight?: number;
   /** When true, places this overlay clip behind foreground segmented subject(s) */
   behindSubject?: boolean;
+  /**
+   * Optional timeline clip that provides the foreground subject matte.
+   * When omitted, evaluation chooses the nearest underlying video/image layer.
+   */
+  subjectMatteSourceClipId?: string;
+  /** Persisted bake identity for the selected subject matte source. */
+  subjectMatteArtifact?: PersistedSubjectMatteArtifact;
   /** Soft edge feathering in pixels for subject cutout (default 4) */
   subjectFeather?: number;
   // Transform constraints

@@ -75,6 +75,8 @@ export interface SliderTrackProps {
   propertyId?: string;
   /** Property category for telemetry */
   category?: PropertyCategory;
+  /** Accessible label for keyboard and assistive-technology users. */
+  ariaLabel?: string;
   /**
    * Optional magnetic snap targets. When the drag position falls within a snap
    * point's threshold the output value is locked to that snap point's value.
@@ -101,6 +103,7 @@ export const SliderTrack: React.FC<SliderTrackProps> = ({
   decimals,
   propertyId,
   category,
+  ariaLabel,
   snapPoints,
   onSnapChange,
   className,
@@ -196,6 +199,35 @@ export const SliderTrack: React.FC<SliderTrackProps> = ({
     setIsDragging(false);
   }, [isDragging, propertyId, category, onSnapChange]);
 
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (disabled) return;
+      const delta = step;
+      let next: number | null = null;
+      switch (event.key) {
+        case "ArrowLeft":
+        case "ArrowDown":
+          next = value - delta;
+          break;
+        case "ArrowRight":
+        case "ArrowUp":
+          next = value + delta;
+          break;
+        case "Home":
+          next = min;
+          break;
+        case "End":
+          next = max;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      onChange(clamp(next));
+    },
+    [disabled, step, value, min, max, onChange, clamp],
+  );
+
   useEffect(() => {
     if (isDragging) {
       window.addEventListener("mousemove", handleMouseMove);
@@ -210,6 +242,13 @@ export const SliderTrack: React.FC<SliderTrackProps> = ({
   return (
     <div
       ref={trackRef}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={ariaLabel ?? propertyId}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      onKeyDown={handleKeyDown}
       className={`w-full relative cursor-pointer ${disabled ? "opacity-40 pointer-events-none" : ""} ${className}`}
       onMouseDown={handleMouseDown}
     >

@@ -865,6 +865,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   loadProject: (project, payload) =>
     withProjectTransition(async () => {
+      const matteBakeJobs = await import("@/features/body-effects");
+      const matteClipIds = matteBakeJobs.useClymatteStore
+        .getState()
+        .invalidateAllBakes();
+      await Promise.all(
+        matteClipIds.map((clipId) =>
+          matteBakeJobs.cancelClymatteBake(clipId).catch(() => false),
+        ),
+      );
       const loadId = ++currentLoadId;
       const initializationId = get().beginProjectInitialization(project.name);
       if (autoSaveTimer) {
@@ -1771,6 +1780,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   closeProject: () =>
     withProjectTransition(async () => {
+      const matteBakeJobs = await import("@/features/body-effects");
+      const matteClipIds = matteBakeJobs.useClymatteStore
+        .getState()
+        .invalidateAllBakes();
+      await Promise.all(
+        matteClipIds.map((clipId) =>
+          matteBakeJobs.cancelClymatteBake(clipId).catch(() => false),
+        ),
+      );
       currentLoadId++; // Cancel any active load
       get().clearProjectInitialization();
 
@@ -1961,6 +1979,25 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
       } catch {}
       set({ isDirty: false });
+      try {
+        const { projectThumbnailService } =
+          await import("@/core/thumbnails/ProjectThumbnailService");
+        projectThumbnailService.invalidateView();
+        projectThumbnailService.requestThumbnailUpdate(
+          snapshot.project,
+          {
+            tracks: snapshot.tracks,
+            clips: snapshot.clips,
+            transitions: snapshot.transitions,
+            gaps: snapshot.gaps,
+            markers: snapshot.markers,
+            mediaAssets: snapshot.mediaAssets,
+            epoch: snapshot.epoch,
+          },
+        );
+      } catch (thumbnailError) {
+        console.warn("[projectStore] Saved-project thumbnail refresh failed", thumbnailError);
+      }
     }
     const currentProjectId = get().project?.id;
     if (currentProjectId) {

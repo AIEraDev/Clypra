@@ -57,6 +57,11 @@ import { TemplateRasterizerWorkerClient } from "@/core/render/templateRasterizer
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { resolveTextPresentationGeometry } from "@/core/render/textPresentationGeometry";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
+import {
+  getCachedClymatteFrame,
+  getClymatteInvalidationVersion,
+  readClymatteFrame,
+} from "@/features/body-effects/bake/clymatteClient";
 
 type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   /**
@@ -117,6 +122,19 @@ export interface NativeRasterBridgeOptions {
    * timeline) so vector stickers rasterize at target output resolution up to 1024px.
    */
   rasterScale?: number;
+  /**
+   * Playback and scrubbing must not block waiting for cold baked subject
+   * mattes. When true, exact cache hits return immediately; cold misses warm
+   * in the background while reusing the last valid matte (or rendering text
+   * in front temporarily).
+   */
+  nonBlockingSubjectMattes?: boolean;
+  /**
+   * Export must fail loudly when a ready subject-cutout cannot provide its
+   * authoritative baked frame. Preview may omit the mask while it recovers;
+   * export must never silently produce text in front.
+   */
+  requireSubjectMattes?: boolean;
 }
 
 export type NativeRasterCacheStatus = "hit" | "miss" | "reuse" | "queued";
@@ -289,6 +307,25 @@ export class NativeRasterBridge {
     string,
     NativeRasterLayerSnapshot
   >();
+  /** Last registered baked matte snapshot per layer (non-blocking fallback). */
+  private readonly matteSnapshotsByLayerId = new Map<
+    string,
+    NativeRasterLayerSnapshot
+  >();
+  /** Exact assetId -> registered matte snapshot (skips repeat RGBA conversion & IPC). */
+  private readonly matteSnapshotByAssetId = new Map<
+    string,
+    NativeRasterLayerSnapshot
+  >();
+  /** Deduplicated in-flight matte reads/registrations. */
+  private readonly matteInFlightByAssetId = new Map<
+    string,
+    Promise<NativeRasterLayerSnapshot | null>
+  >();
+  /** Latest-request token per source clipId to cancel obsolete scrub reads. */
+  private readonly matteLatestTokenByClip = new Map<string, number>();
+  private matteRequestSeq = 0;
+  private observedMatteInvalidationVersion = getClymatteInvalidationVersion();
   private readonly assetsById = new Map<string, UploadableNativeRaster>();
   private readonly textAssetsById = new Map<string, UploadableNativeRaster>();
   private readonly registeredAssetIds = new Set<string>();
@@ -369,7 +406,7 @@ export class NativeRasterBridge {
     // Keep those pixels intact and let native own only final composition; the
     // native SDF path remains a compatibility fallback for frames that cannot
     // be rasterized in the WebView.
-    const [text, background, animatedStickers, images, drawings] = await Promise.all([
+    const [text, background, animatedStickers, images, drawings, subjectMattes] = await Promise.all([
       hasVisualLayers
         ? this.rasterizeText(
             scene,
@@ -399,8 +436,327 @@ export class NativeRasterBridge {
       hasVisualLayers
         ? this.rasterizeDrawings(scene, options.rasterScale)
         : Promise.resolve([]),
+      hasVisualLayers
+        ? this.rasterizeBakedSubjectMattes(scene, options)
+        : Promise.resolve([]),
     ]);
-    return [...background, ...text, ...animatedStickers, ...images, ...drawings];
+    return [
+      ...background,
+      ...text,
+      ...animatedStickers,
+      ...images,
+      ...drawings,
+      ...subjectMattes,
+    ];
+  }
+
+  /**
+   * Register the exact baked R8 matte frame required by native composition.
+   * The synthesized cutout effect carries the source clip and artifact hash;
+   * this keeps preview and export on the same timestamped matte contract.
+   */
+  private async rasterizeBakedSubjectMattes(
+    scene: EvaluatedScene,
+    options: NativeRasterBridgeOptions,
+  ): Promise<NativeRasterLayerSnapshot[]> {
+    const currentMatteVersion = getClymatteInvalidationVersion();
+    if (this.observedMatteInvalidationVersion !== currentMatteVersion) {
+      this.observedMatteInvalidationVersion = currentMatteVersion;
+      this.matteSnapshotsByLayerId.clear();
+      this.matteSnapshotByAssetId.clear();
+      this.matteInFlightByAssetId.clear();
+      this.matteLatestTokenByClip.clear();
+    }
+    const results: NativeRasterLayerSnapshot[] = [];
+    const layers = (scene.visualLayers ?? []).filter(
+      (layer): layer is EvaluatedMediaLayer =>
+        layer.layerType === "media" &&
+        (layer.effects ?? []).some((effect) => {
+          const renderer = (effect.renderer || effect.effectId)
+            .replace(/^fx-/, "")
+            .replace(/-/g, "_")
+            .toLowerCase();
+          return renderer === "body_cutout" || renderer === "subject_cutout";
+        }),
+    );
+
+    const registerMatteFrame = async (
+      layerId: string,
+      assetId: string,
+      frame: { width: number; height: number; r8Data: Uint8Array },
+    ): Promise<NativeRasterLayerSnapshot> => {
+      const existing = this.matteSnapshotByAssetId.get(assetId);
+      if (existing) {
+        this.matteSnapshotsByLayerId.set(layerId, existing);
+        return existing;
+      }
+      const rgba = new Uint8ClampedArray(frame.r8Data.length * 4);
+      for (let index = 0; index < frame.r8Data.length; index += 1) {
+        const offset = index * 4;
+        rgba[offset] = 255;
+        rgba[offset + 1] = 255;
+        rgba[offset + 2] = 255;
+        rgba[offset + 3] = frame.r8Data[index] ?? 0;
+      }
+      const asset: UploadableNativeRaster = {
+        layerId,
+        assetId,
+        rgba,
+        width: frame.width,
+        height: frame.height,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: -2_147_483_648,
+        blendMode: "normal",
+        isMask: true,
+        isText: false,
+      };
+      await this.register(asset);
+      const snap = snapshot(asset);
+      this.matteSnapshotByAssetId.set(assetId, snap);
+      this.matteSnapshotsByLayerId.set(layerId, snap);
+      evictOldest(this.matteSnapshotByAssetId, 64);
+      return snap;
+    };
+
+    for (const layer of layers) {
+      const effect = (layer.effects ?? []).find((candidate) => {
+        const renderer = (candidate.renderer || candidate.effectId)
+          .replace(/^fx-/, "")
+          .replace(/-/g, "_")
+          .toLowerCase();
+        return renderer === "body_cutout" || renderer === "subject_cutout";
+      });
+      if (!effect) continue;
+
+      const parameters = effect.parameters ?? {};
+      const artifact = parameters.matteArtifact;
+      const clipId = parameters.matteSourceClipId;
+      if (
+        !artifact ||
+        typeof artifact !== "object" ||
+        (artifact as { status?: unknown }).status !== "ready" ||
+        typeof (artifact as { clipHash?: unknown }).clipHash !== "string" ||
+        typeof clipId !== "string" ||
+        clipId.length === 0
+      ) {
+        continue;
+      }
+
+      const clipHash = (artifact as { clipHash: string }).clipHash;
+      const timestampUs = Math.max(0, Math.round(layer.sourceTime * 1_000_000));
+      const defaultMaskId = `${layer.layerId}_${effect.effectId}`;
+      const assetId = `${defaultMaskId}:matte:${clipHash}:${timestampUs}`;
+      const nonBlocking =
+        options.nonBlockingSubjectMattes === true &&
+        options.requireSubjectMattes !== true;
+
+      // Forward-prefetch the next 3 frames during steady playback so each
+      // upcoming frame hits matteSnapshotByAssetId (exact matte, 0 ms lag)
+      // instead of falling back to the previous frame's mask.
+      const scheduleForwardPrefetch = (): void => {
+        if (!nonBlocking || options.phase !== "visible-playback") return;
+        const fps =
+          typeof scene.metadata?.frameRate === "number" &&
+          Number.isFinite(scene.metadata.frameRate) &&
+          scene.metadata.frameRate > 0
+            ? scene.metadata.frameRate
+            : 30;
+        const frameDurationSec = 1 / fps;
+        const prefetchVersion = this.observedMatteInvalidationVersion;
+        for (let offset = 1; offset <= 3; offset += 1) {
+          const nextTimeUs = Math.max(
+            0,
+            Math.round((layer.sourceTime + frameDurationSec * offset) * 1_000_000),
+          );
+          const nextAssetId = `${defaultMaskId}:matte:${clipHash}:${nextTimeUs}`;
+          if (
+            this.matteSnapshotByAssetId.has(nextAssetId) ||
+            this.matteInFlightByAssetId.has(nextAssetId)
+          ) {
+            continue;
+          }
+          const prefetchPromise = (async () => {
+            try {
+              const cached = getCachedClymatteFrame(clipId, nextTimeUs, {
+                clipHash,
+                generation: null,
+              });
+              const frame =
+                cached ??
+                (await readClymatteFrame(clipId, nextTimeUs, {
+                  clipHash,
+                  generation: null,
+                  isStale: () =>
+                    getClymatteInvalidationVersion() !== prefetchVersion,
+                }));
+              if (!frame || getClymatteInvalidationVersion() !== prefetchVersion) {
+                return null;
+              }
+              return await registerMatteFrame(layer.layerId, nextAssetId, frame);
+            } catch {
+              return null;
+            } finally {
+              this.matteInFlightByAssetId.delete(nextAssetId);
+            }
+          })();
+          this.matteInFlightByAssetId.set(nextAssetId, prefetchPromise);
+        }
+      };
+
+      // Fast path 1: exact matte snapshot already registered on GPU.
+      const exactSnapshot = this.matteSnapshotByAssetId.get(assetId);
+      if (exactSnapshot) {
+        this.matteSnapshotsByLayerId.set(layer.layerId, exactSnapshot);
+        results.push(exactSnapshot);
+        scheduleForwardPrefetch();
+        continue;
+      }
+
+      // Fast path 2: exact R8 frame already in WebView RAM cache.
+      const ramFrame = getCachedClymatteFrame(clipId, timestampUs, {
+        clipHash,
+        generation: null,
+      });
+      if (ramFrame && !nonBlocking) {
+        const snap = await registerMatteFrame(layer.layerId, assetId, ramFrame);
+        results.push(snap);
+        continue;
+      }
+      if (ramFrame && nonBlocking) {
+        // Warm GPU registration without blocking if already in flight.
+        if (!this.matteInFlightByAssetId.has(assetId)) {
+          const regPromise = registerMatteFrame(layer.layerId, assetId, ramFrame)
+            .catch(() => null)
+            .finally(() => {
+              this.matteInFlightByAssetId.delete(assetId);
+            });
+          this.matteInFlightByAssetId.set(assetId, regPromise);
+        }
+        const fallback = this.matteSnapshotsByLayerId.get(layer.layerId);
+        if (fallback) results.push(fallback);
+        scheduleForwardPrefetch();
+        continue;
+      }
+
+      const requestToken = ++this.matteRequestSeq;
+      if (options.requireSubjectMattes !== true) {
+        this.matteLatestTokenByClip.set(clipId, requestToken);
+      }
+      const isStale = () =>
+        options.requireSubjectMattes !== true &&
+        this.matteLatestTokenByClip.get(clipId) !== requestToken;
+
+      const startMatteFetch = (): Promise<NativeRasterLayerSnapshot | null> => {
+        const inFlight = this.matteInFlightByAssetId.get(assetId);
+        if (inFlight) return inFlight;
+
+        const flow = nextFlowId();
+        const span = dspan(
+          "export",
+          "export.clymatte-mask",
+          {
+            clipId,
+            layerId: layer.layerId,
+            requestedTimestampUs: timestampUs,
+            frameKey: options.frameKey,
+            matteGeneration: clipHash,
+            nonBlocking,
+          },
+          flow,
+        );
+
+        const promise = (async () => {
+          try {
+            // Stable generation (null): artifact clipHash isolates replacements,
+            // never wipe the WebView RAM cache on every frameKey increment.
+            const frame = await readClymatteFrame(clipId, timestampUs, {
+              clipHash,
+              generation: null,
+              isStale,
+            });
+            if (isStale()) {
+              span.end({ outcome: "stale", cacheOutcome: "skipped-stale" });
+              return null;
+            }
+            if (!frame) {
+              span.end({ outcome: "missing", cacheOutcome: "missing" });
+              const message =
+                `[NativeRasterBridge] Missing baked subject matte frame for ${clipId} ` +
+                `at ${timestampUs}us`;
+              dlog("export", "export.clymatte-mask-missing", {
+                clipId,
+                layerId: layer.layerId,
+                requestedTimestampUs: timestampUs,
+                matteGeneration: clipHash,
+                required: options.requireSubjectMattes === true,
+              });
+              if (options.requireSubjectMattes) throw new Error(message);
+              return null;
+            }
+            if (isStale()) {
+              span.end({ outcome: "stale", cacheOutcome: "skipped-stale" });
+              return null;
+            }
+            const snap = await registerMatteFrame(layer.layerId, assetId, frame);
+            span.end({
+              outcome: "ready",
+              cacheOutcome: "ipc-read",
+              matteGeneration: clipHash,
+              selectedTimestampUs: frame.timestampUs,
+              width: frame.width,
+              height: frame.height,
+              bytes: frame.r8Data.byteLength,
+            });
+            return snap;
+          } catch (error) {
+            span.end({
+              outcome: "error",
+              matteGeneration: clipHash,
+              errorName: error instanceof Error ? error.name : "unknown",
+            });
+            if (options.requireSubjectMattes) throw error;
+            return null;
+          } finally {
+            this.matteInFlightByAssetId.delete(assetId);
+          }
+        })();
+
+        this.matteInFlightByAssetId.set(assetId, promise);
+        return promise;
+      };
+
+      if (nonBlocking) {
+        // Kick off latest-only background read without blocking playback/scrub.
+        void startMatteFetch();
+        scheduleForwardPrefetch();
+        const fallback = this.matteSnapshotsByLayerId.get(layer.layerId);
+        if (fallback) {
+          dlog.debug("preview", "clymatte.fallback-reused", {
+            clipId,
+            layerId: layer.layerId,
+            requestedTimestampUs: timestampUs,
+            matteGeneration: clipHash,
+          });
+          results.push(fallback);
+        }
+        continue;
+      }
+
+      const snap = await startMatteFetch();
+      if (snap) {
+        results.push(snap);
+      } else {
+        const fallback = this.matteSnapshotsByLayerId.get(layer.layerId);
+        if (fallback && options.requireSubjectMattes !== true) {
+          results.push(fallback);
+        }
+      }
+    }
+
+    return results;
   }
 
   /**
@@ -752,6 +1108,10 @@ export class NativeRasterBridge {
     this.imageCache.clear();
     this.imageSourcesById.clear();
     this.imageSnapshotsByLayerId.clear();
+    this.matteSnapshotsByLayerId.clear();
+    this.matteSnapshotByAssetId.clear();
+    this.matteInFlightByAssetId.clear();
+    this.matteLatestTokenByClip.clear();
     this.assetsById.clear();
     this.textAssetsById.clear();
     this.registeredAssetIds.clear();

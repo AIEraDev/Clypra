@@ -20,6 +20,8 @@ export function isValidFrameRate(v: unknown): v is FrameRate {
   return SUPPORTED_FRAME_RATES.includes(v as FrameRate);
 }
 export type PreviewQuality = "full" | "high" | "medium" | "low";
+export type SubjectMatteEngine = "auto" | "mediapipe" | "modnet" | "rvm" | "sam2";
+export type SubjectMatteQuality = "fast" | "balanced" | "high";
 export type LayoutPreset =
   | "default"
   | "tall-player-right"
@@ -48,10 +50,15 @@ export interface SettingsStore {
   autoSave: boolean;
   defaultFrameRate: FrameRate;
   previewQuality: PreviewQuality;
+  /** Preferred local subject-matte engine. Auto chooses the best installed engine. */
+  subjectMatteEngine: SubjectMatteEngine;
+  subjectMatteQuality: SubjectMatteQuality;
   setSnapToGrid: (v: boolean) => void;
   setAutoSave: (v: boolean) => void;
   setDefaultFrameRate: (v: FrameRate) => void;
   setPreviewQuality: (v: PreviewQuality) => void;
+  setSubjectMatteEngine: (v: SubjectMatteEngine) => void;
+  setSubjectMatteQuality: (v: SubjectMatteQuality) => void;
   // Performance
   proxyEditingEnabled: boolean;
   proxyResolution: "540p" | "720p";

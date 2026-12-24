@@ -44,6 +44,7 @@ import type {
 import type { AudioKeyframe } from "@/types/audio";
 import type { Clip, VisualPropertyKey } from "@/types";
 import { usePlaybackClock } from "@/hooks/usePlaybackClock";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 export const CurveEditorModal: React.FC = () => {
   const activeCurveEditor = useUIStore((s) => s.activeCurveEditor);
@@ -871,14 +872,12 @@ export const CurveEditorModal: React.FC = () => {
                   {controlPoints[0]}
                 </span>
               </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
+              <SliderTrack
+                min={0}
+                max={1}
+                step={0.01}
                 value={controlPoints[0]}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
+                onChange={(val) => {
                   setControlPoints([
                     val,
                     controlPoints[1],
@@ -887,7 +886,8 @@ export const CurveEditorModal: React.FC = () => {
                   ]);
                   setSelectedEasing("cubic-bezier");
                 }}
-                className="w-full accent-[#06b6d4]"
+                ariaLabel="P1.X (Time)"
+                className="w-full"
               />
             </div>
             <div>
@@ -897,14 +897,12 @@ export const CurveEditorModal: React.FC = () => {
                   {controlPoints[1]}
                 </span>
               </div>
-              <input
-                type="range"
-                min="-0.5"
-                max="1.5"
-                step="0.01"
+              <SliderTrack
+                min={-0.5}
+                max={1.5}
+                step={0.01}
                 value={controlPoints[1]}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
+                onChange={(val) => {
                   setControlPoints([
                     controlPoints[0],
                     val,
@@ -913,7 +911,8 @@ export const CurveEditorModal: React.FC = () => {
                   ]);
                   setSelectedEasing("cubic-bezier");
                 }}
-                className="w-full accent-[#06b6d4]"
+                ariaLabel="P1.Y (Value)"
+                className="w-full"
               />
             </div>
             <div>
@@ -923,14 +922,12 @@ export const CurveEditorModal: React.FC = () => {
                   {controlPoints[2]}
                 </span>
               </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
+              <SliderTrack
+                min={0}
+                max={1}
+                step={0.01}
                 value={controlPoints[2]}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
+                onChange={(val) => {
                   setControlPoints([
                     controlPoints[0],
                     controlPoints[1],
@@ -939,7 +936,8 @@ export const CurveEditorModal: React.FC = () => {
                   ]);
                   setSelectedEasing("cubic-bezier");
                 }}
-                className="w-full accent-[#f59e0b]"
+                ariaLabel="P2.X (Time)"
+                className="w-full"
               />
             </div>
             <div>
@@ -949,14 +947,12 @@ export const CurveEditorModal: React.FC = () => {
                   {controlPoints[3]}
                 </span>
               </div>
-              <input
-                type="range"
-                min="-0.5"
-                max="1.5"
-                step="0.01"
+              <SliderTrack
+                min={-0.5}
+                max={1.5}
+                step={0.01}
                 value={controlPoints[3]}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
+                onChange={(val) => {
                   setControlPoints([
                     controlPoints[0],
                     controlPoints[1],
@@ -965,7 +961,8 @@ export const CurveEditorModal: React.FC = () => {
                   ]);
                   setSelectedEasing("cubic-bezier");
                 }}
-                className="w-full accent-[#f59e0b]"
+                ariaLabel="P2.Y (Value)"
+                className="w-full"
               />
             </div>
           </div>

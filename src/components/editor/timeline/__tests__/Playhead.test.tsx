@@ -10,6 +10,7 @@ import { getFrameIndexAtTime } from "@/lib/utils/frameTime";
 import { TIMELINE_CLIP_START_OFFSET_PX } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
+import { useUIStore } from "@/store/uiStore";
 
 const beginScrubMock = vi.fn();
 const updateScrubMock = vi.fn();
@@ -52,6 +53,7 @@ describe("Playhead Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useTimelineStore.setState({ scrollLeft: 0 });
+    useUIStore.setState({ selectedClipIds: ["clip-selected"], selectedGapId: null, selectedTrackId: null });
     useProjectStore.setState({
       project: {
         id: "test-proj",
@@ -180,6 +182,7 @@ describe("Playhead Component", () => {
     });
 
     expect(beginScrubMock).toHaveBeenCalledTimes(1);
+    expect(useUIStore.getState().selectedClipIds).toEqual([]);
   });
 
   describe("getPlayheadFrameCellLayout (W6 parity math)", () => {

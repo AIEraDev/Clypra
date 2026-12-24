@@ -11,6 +11,7 @@ import {
   getPlaybackClock,
 } from "@/hooks/usePlaybackClock";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useUIStore } from "@/store/uiStore";
 import { useProjectStore } from "@/store/projectStore";
 import {
   snapToFrameBoundary,
@@ -605,6 +606,10 @@ export const Playhead: React.FC<PlayheadProps> = ({
     const parent = playheadRef.current?.parentElement;
     if (!container || !parent) return;
 
+    // Scrubbing changes the viewed frame, not the active edit target. Clear
+    // clip selection at the start of the interaction so a scrub cannot leave
+    // stale edit handles or selection chrome attached to the previous clips.
+    useUIStore.getState().clearSelection();
     scrubInteractionRef.current = previewInteractionCoordinator.begin("scrub");
 
     // ✅ Capture pointer to receive events even outside element

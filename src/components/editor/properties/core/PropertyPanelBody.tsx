@@ -8,6 +8,7 @@ import type {
 } from "../types";
 import type { TextPreset } from "@/store/presetStore";
 import { TextStyleSection } from "../text/sections/TextStyleSection";
+import { TextSubjectTab } from "../text/tabs/TextSubjectTab";
 import { VideoStyleSection } from "../video/sections/VideoStyleSection";
 import { ImageStyleSection } from "../image/sections/ImageStyleSection";
 import { TransformSection } from "../shared/TransformSection";
@@ -265,6 +266,10 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
           savePreset={savePreset}
           deletePreset={deletePreset}
         />
+      )}
+      {/* Subject matte controls (text clip + subject tab) */}
+      {isTextClip && activePropertyTab === "subject" && (
+        <TextSubjectTab textClip={textClip} handleUpdate={handleUpdate} />
       )}
       {/* Text Animations (text clip + animation tab) */}
       {isTextClip && activePropertyTab === "animation" && (

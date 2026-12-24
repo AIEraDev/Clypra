@@ -928,6 +928,12 @@ export class NativeAudioPreviewController {
           // the transport queue may have delay, so we want the live extrapolated
           // position at execution time, not at enqueue time.
           const handoffTime = this.clock.time;
+          dlog.info("audio", "replay.audio-handoff", {
+            intentId: interaction.telemetry.id,
+            transportEpoch,
+            handoffTime,
+            clockState: this.clock.state,
+          });
           dlog.info("audio", "audio.action.seek.start", {
             intentId: interaction.telemetry.id,
             caller: "NativeAudioPreviewController.play",
@@ -1262,6 +1268,10 @@ export class NativeAudioPreviewController {
    */
   async resyncFromHardwareAudio(): Promise<void> {
     if (!this.active || this.disposed) return;
+    // Only re-anchor an actively playing clock. When paused/stopped (especially
+    // at EOF), a stale CPAL position sample (e.g. 16.900s vs 16.933s) must not
+    // pull the playhead backward and trap replay.
+    if (this.clock.state !== "playing") return;
     const intentId = this.createIntentId("resync");
     dlog.info("audio", "audio.intent.resync", {
       intentId,

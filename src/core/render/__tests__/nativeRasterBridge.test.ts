@@ -5,6 +5,7 @@ import { buildNativeImageAssetId } from "@/core/render/nativeRasterAssetIds";
 const mocks = vi.hoisted(() => ({
   register: vi.fn().mockResolvedValue(undefined),
   registerImage: vi.fn().mockResolvedValue(undefined),
+  invoke: vi.fn(),
   rasterizeText: vi.fn(),
   textKey: vi.fn(() => "caption-key"),
 }));
@@ -13,6 +14,10 @@ vi.mock("@/lib/platform/tauri", () => ({
   isTauriRuntime: () => true,
   registerNativeImageAsset: mocks.registerImage,
   registerNativeRasterAsset: mocks.register,
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mocks.invoke,
 }));
 
 vi.mock("@/components/editor/preview/nativeTextPreview", () => ({
@@ -34,6 +39,7 @@ describe("NativeRasterBridge", () => {
     mocks.register.mockClear();
     mocks.registerImage.mockReset();
     mocks.registerImage.mockResolvedValue(undefined);
+    mocks.invoke.mockReset();
     mocks.rasterizeText.mockReset();
     mocks.textKey.mockClear();
   });
@@ -79,6 +85,72 @@ describe("NativeRasterBridge", () => {
       assetId: "native-text:title:hash",
       rgba: [255, 255, 255, 255],
     }));
+    bridge.dispose();
+  });
+
+  it("registers the authoritative baked matte as a native mask", async () => {
+    mocks.invoke.mockResolvedValueOnce({
+      timestampUs: 500000,
+      width: 2,
+      height: 1,
+      r8Data: [255, 128],
+    });
+    const scene = {
+      visualLayers: [{
+        layerType: "media",
+        layerId: "video-1:subject-cutout",
+        clipId: "video-1",
+        mediaId: "asset-1",
+        mediaType: "video",
+        sourcePath: "/Users/test/video.mp4",
+        sourceTime: 0.5,
+        width: 1920,
+        height: 1080,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 10,
+        blendMode: "normal",
+        effects: [{
+          effectId: "fx-body-cutout-video-1",
+          renderer: "body_cutout",
+          intensity: 1,
+          parameters: {
+            matteSourceClipId: "video-1",
+            matteArtifact: { status: "ready", clipHash: "matte-hash" },
+          },
+        }],
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene;
+    const bridge = new NativeRasterBridge();
+
+    const rasters = await bridge.rasterize(scene, {
+      frameKey: 15,
+      phase: "export",
+      requireSubjectMattes: true,
+    });
+
+    expect(mocks.invoke).toHaveBeenCalledWith("clymatte_read_frame", expect.objectContaining({
+      clipId: "video-1",
+      clipHash: "matte-hash",
+      timestampUs: 500000,
+    }));
+    expect(rasters).toContainEqual(expect.objectContaining({
+      assetId: "video-1:subject-cutout_fx-body-cutout-video-1:matte:matte-hash:500000",
+      width: 2,
+      height: 1,
+      isMask: true,
+    }));
+    const registeredMask = mocks.register.mock.calls[0]?.[0] as {
+      isMask?: boolean;
+      rgba?: Uint8ClampedArray;
+    };
+    expect(registeredMask.isMask).toBe(true);
+    expect(Array.from(registeredMask.rgba ?? [])).toEqual([
+      255, 255, 255, 255, 255, 255, 255, 128,
+    ]);
     bridge.dispose();
   });
 
@@ -592,6 +664,155 @@ describe("NativeRasterBridge", () => {
     expect(mocks.register).toHaveBeenCalledTimes(2);
     expect(mocks.register.mock.calls[1][0].rgba).toEqual([255, 200, 0, 255]);
 
+    bridge.dispose();
+  });
+
+  it("keeps baked matte cache valid across frameKey increments and reuses last matte in non-blocking mode", async () => {
+    const makeScene = (sourceTime: number) =>
+      ({
+        visualLayers: [
+          {
+            layerType: "media",
+            layerId: "video-cache:subject-cutout",
+            clipId: "video-cache",
+            mediaId: "asset-cache",
+            mediaType: "video",
+            sourcePath: "/Users/test/video.mp4",
+            sourceTime,
+            width: 1920,
+            height: 1080,
+            x: 0,
+            y: 0,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 10,
+            blendMode: "normal",
+            effects: [
+              {
+                effectId: "fx-body-cutout-video-cache",
+                renderer: "body_cutout",
+                intensity: 1,
+                parameters: {
+                  matteSourceClipId: "video-cache",
+                  matteArtifact: { status: "ready", clipHash: "stable-hash" },
+                },
+              },
+            ],
+          },
+        ],
+        metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+      }) as unknown as EvaluatedScene;
+
+    mocks.invoke.mockResolvedValueOnce({
+      timestampUs: 500000,
+      width: 2,
+      height: 1,
+      r8Data: [255, 128],
+    });
+
+    const bridge = new NativeRasterBridge();
+    const first = await bridge.rasterize(makeScene(0.5), { frameKey: 10 });
+    expect(first).toHaveLength(1);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.register).toHaveBeenCalledTimes(1);
+
+    // Same timestamp with a new frameKey must hit cache without IPC or re-upload.
+    const second = await bridge.rasterize(makeScene(0.5), { frameKey: 99 });
+    expect(second).toHaveLength(1);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.register).toHaveBeenCalledTimes(1);
+
+    // Cold timestamp in non-blocking playback mode must return immediately
+    // with the last valid matte rather than stalling on IPC.
+    let resolveCold!: (value: unknown) => void;
+    mocks.invoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCold = resolve;
+      }),
+    );
+    const nonBlockingResult = await bridge.rasterize(makeScene(0.6), {
+      frameKey: 100,
+      nonBlockingSubjectMattes: true,
+    });
+    expect(nonBlockingResult).toHaveLength(1);
+    expect(nonBlockingResult[0]?.assetId).toBe(first[0]?.assetId);
+
+    resolveCold({ timestampUs: 600000, width: 2, height: 1, r8Data: [200, 100] });
+    await Promise.resolve();
+    bridge.dispose();
+  });
+
+  it("forward-prefetches the next 3 baked matte frames during visible playback", async () => {
+    const makeScene = (sourceTime: number) =>
+      ({
+        visualLayers: [
+          {
+            layerType: "media",
+            layerId: "video-pf:subject-cutout",
+            clipId: "video-pf",
+            mediaId: "asset-pf",
+            mediaType: "video",
+            sourcePath: "/Users/test/video.mp4",
+            sourceTime,
+            width: 1920,
+            height: 1080,
+            x: 0,
+            y: 0,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 10,
+            blendMode: "normal",
+            effects: [
+              {
+                effectId: "fx-body-cutout-video-pf",
+                renderer: "body_cutout",
+                intensity: 1,
+                parameters: {
+                  matteSourceClipId: "video-pf",
+                  matteArtifact: { status: "ready", clipHash: "pf-hash" },
+                },
+              },
+            ],
+          },
+        ],
+        metadata: { canvasWidth: 1920, canvasHeight: 1080, frameRate: 30 },
+      }) as unknown as EvaluatedScene;
+
+    mocks.invoke.mockImplementation(async (_cmd: string, args: { timestampUs: number }) => ({
+      timestampUs: args.timestampUs,
+      width: 2,
+      height: 1,
+      r8Data: [255, 128],
+    }));
+
+    const bridge = new NativeRasterBridge();
+    await bridge.rasterize(makeScene(1.0), {
+      frameKey: 30,
+      phase: "visible-playback",
+      nonBlockingSubjectMattes: true,
+    });
+    // Wait for background prefetch promises to settle
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Current frame (1.0s) + 3 prefetched frames (1.0333s, 1.0667s, 1.1s)
+    const invokedTimestamps = mocks.invoke.mock.calls.map((c) => c[1].timestampUs);
+    expect(invokedTimestamps).toContain(1_000_000);
+    expect(invokedTimestamps).toContain(1_033_333);
+    expect(invokedTimestamps).toContain(1_066_667);
+    expect(invokedTimestamps).toContain(1_100_000);
+
+    // Advancing to frame +1 must hit the exact prefetched GPU snapshot immediately
+    const callsBefore = mocks.invoke.mock.calls.length;
+    const nextResult = await bridge.rasterize(makeScene(1.0 + 1 / 30), {
+      frameKey: 31,
+      phase: "visible-playback",
+      nonBlockingSubjectMattes: true,
+    });
+    expect(nextResult).toHaveLength(1);
+    expect(nextResult[0]?.assetId).toContain(":matte:pf-hash:1033333");
+    // Only the new tail frame (+3 from 31 = 34) is prefetched — frame 31 itself did not re-IPC.
+    const newCalls = mocks.invoke.mock.calls.slice(callsBefore).map((c) => c[1].timestampUs);
+    expect(newCalls).not.toContain(1_033_333);
     bridge.dispose();
   });
 });

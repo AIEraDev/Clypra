@@ -573,4 +573,33 @@ describe("Replay Behavioral Contract", () => {
       expect(after).toBe(before);
     });
   });
+
+  // ── Terminal EOF Replay Trap Regression ──────────────────────────────────
+
+  describe("Terminal EOF Replay", () => {
+    it("restarts from 0 when play() is invoked within one frame-snap of duration", () => {
+      const clock = new PlaybackClock();
+      clock.setFrameRate(30);
+      clock.setDuration(16.933333333333334);
+      // Simulate the paused EOF playhead pulled back 1 frame (16.933s -> 16.900s)
+      clock.seek(16.9);
+      clock.play();
+
+      expect(clock.state).toBe("playing");
+      expect(clock.time).toBe(0);
+      clock.dispose();
+    });
+
+    it("does not wrap when play() is invoked clearly before the end of the timeline", () => {
+      const clock = new PlaybackClock();
+      clock.setFrameRate(30);
+      clock.setDuration(16.933333333333334);
+      clock.seek(16.5);
+      clock.play();
+
+      expect(clock.state).toBe("playing");
+      expect(clock.time).toBeCloseTo(16.5, 4);
+      clock.dispose();
+    });
+  });
 });

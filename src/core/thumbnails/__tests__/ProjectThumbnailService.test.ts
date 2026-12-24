@@ -90,4 +90,24 @@ describe("ProjectThumbnailService", () => {
       expect(generateSpy).toHaveBeenCalledTimes(2);
     });
   });
+
+  it("invalidates an in-flight thumbnail result without forcing an unchanged rerender", async () => {
+    const mockProject = { id: "project-1", thumbnail: "old" } as any;
+    const generateSpy = vi
+      .spyOn(projectThumbnailService, "generateThumbnail")
+      .mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve("new"), 0)),
+      );
+
+    projectThumbnailService.requestThumbnailUpdate(
+      mockProject,
+      { tracks: [], clips: [], epoch: 1 },
+      { force: true },
+    );
+    projectThumbnailService.invalidateView();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(generateSpy).toHaveBeenCalledTimes(1);
+    expect(mockProject.thumbnail).toBe("old");
+  });
 });

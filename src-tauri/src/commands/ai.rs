@@ -12,7 +12,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ai::{
     mediapipe_tracker::{BoundingBox, MediaPipeFaceTracker},
-    model_manager::{self, MediaPipeModel},
+    model_manager::{self, MediaPipeModel, SubjectMatteModel},
+    modnet_segmenter::ModnetSegmenter,
 };
 
 // ---------------------------------------------------------------------------
@@ -180,6 +181,65 @@ pub async fn delete_mediapipe_model(
     Ok(())
 }
 
+/// Download the verified MODNet portrait-matting model to the local app cache.
+#[tauri::command]
+pub async fn download_subject_matte_model(
+    app: tauri::AppHandle,
+    model_name: String,
+) -> Result<(), String> {
+    let model = parse_subject_matte_model_name(&model_name)?;
+    model_manager::download_subject_matte_model(&app, model).await?;
+    Ok(())
+}
+
+/// Check whether a verified subject-matting model is available locally.
+#[tauri::command]
+pub async fn verify_subject_matte_model(
+    app: tauri::AppHandle,
+    model_name: String,
+) -> Result<bool, String> {
+    let model = parse_subject_matte_model_name(&model_name)?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to get app data dir: {e}"))?;
+    let path = model_manager::subject_matte_model_path(&app_data_dir, model);
+    if !model_manager::subject_matte_model_exists(&app_data_dir, model) {
+        return Ok(false);
+    }
+    if model_manager::verify_sha256(&path, model.expected_sha256())
+        .await
+        .is_err()
+    {
+        return Ok(false);
+    }
+
+    let model_path = path
+        .to_str()
+        .ok_or_else(|| "Subject matte model path is not valid UTF-8".to_string())?;
+    Ok(ModnetSegmenter::new(model_path).is_ok())
+}
+
+/// Delete a downloaded subject-matting model.
+#[tauri::command]
+pub async fn delete_subject_matte_model(
+    app: tauri::AppHandle,
+    model_name: String,
+) -> Result<(), String> {
+    let model = parse_subject_matte_model_name(&model_name)?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to get app data dir: {e}"))?;
+    let path = model_manager::subject_matte_model_path(&app_data_dir, model);
+    if path.exists() {
+        tokio::fs::remove_file(&path)
+            .await
+            .map_err(|e| format!("Failed to delete subject matte model: {e}"))?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -190,5 +250,12 @@ fn parse_model_name(name: &str) -> Result<MediaPipeModel, String> {
         "face-detector-full-range" => Ok(MediaPipeModel::FaceDetectorFullRange),
         "selfie-segmenter" => Ok(MediaPipeModel::SelfieSegmenter),
         _ => Err(format!("Unknown MediaPipe model: '{name}'")),
+    }
+}
+
+fn parse_subject_matte_model_name(name: &str) -> Result<SubjectMatteModel, String> {
+    match name {
+        "modnet-photographic" => Ok(SubjectMatteModel::ModnetPhotographic),
+        _ => Err(format!("Unknown subject matte model: '{name}'")),
     }
 }

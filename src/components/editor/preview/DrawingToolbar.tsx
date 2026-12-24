@@ -6,6 +6,7 @@ import {
   DEFAULT_DRAWING_COLORS,
   type DrawingToolMode,
 } from "@/types/drawing";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 interface DrawingToolbarProps {
   tool: DrawingToolMode;
@@ -119,15 +120,14 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         <span className="text-[10px] text-text-muted">
           {t("drawing.tool.size")}
         </span>
-        <input
-          type="range"
+        <SliderTrack
           min={0.003}
           max={0.03}
           step={0.001}
           value={sizeRatio}
-          aria-label={t("drawing.tool.size")}
-          onChange={(e) => onSizeRatioChange(Number(e.target.value))}
-          className="w-16 accent-accent-primary cursor-pointer"
+          ariaLabel={t("drawing.tool.size")}
+          onChange={onSizeRatioChange}
+          className="w-16"
         />
       </div>
 

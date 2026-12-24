@@ -199,6 +199,7 @@ export function makeBodyMaskCacheKey(options: BodySegmentationOptions): string {
     options.clipId || "composition",
     options.effectId,
     options.renderer,
+    options.generationKey ?? "live",
     options.width,
     options.height,
     frameTime.toFixed(3),

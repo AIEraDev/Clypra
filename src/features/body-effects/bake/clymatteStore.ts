@@ -1,84 +1,262 @@
 import { create } from "zustand";
-import { onClymatteProgress, type ClymatteProgressPayload } from "./clymatteClient";
+import type { PersistedSubjectMatteArtifact } from "@/types";
+import { useTimelineStore } from "@/store/timelineStore";
+import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
+import { dlog } from "@/lib/devLog";
+import {
+  onClymatteProgress,
+  type ClymatteProgressPayload,
+} from "./clymatteClient";
 
 export interface ClymatteBakeEntry {
+  jobId: string;
   progress: number;
   stage: string;
   clipName?: string;
+  clipHash?: string;
+  targetTextClipId?: string;
+  artifact?: PersistedSubjectMatteArtifact;
+  status: "queued" | "running" | "finalizing" | "cancelRequested";
+}
+
+export interface ClymatteBakeCompletion {
+  jobId: string;
+  clipId: string;
+  clipHash?: string;
+  artifactPath?: string;
+  targetTextClipId?: string;
+  artifact?: PersistedSubjectMatteArtifact;
+}
+
+type BakeCompletionListener = (completion: ClymatteBakeCompletion) => void;
+
+export interface StartBakeTarget {
+  targetTextClipId?: string;
+  artifact?: PersistedSubjectMatteArtifact;
 }
 
 interface ClymatteBakeState {
   bakingClips: Record<string, ClymatteBakeEntry>;
   bakedClips: Record<string, boolean>;
-  startBake: (clipId: string, clipName?: string) => void;
-  setBakeProgress: (clipId: string, progress: number, stage: string) => void;
-  setBakeComplete: (clipId: string) => void;
-  setBakeError: (clipId: string) => void;
-  clearBake: (clipId: string) => void;
+  startBake: (
+    clipId: string,
+    jobId: string,
+    clipName?: string,
+    clipHash?: string,
+    target?: StartBakeTarget,
+  ) => void;
+  setBakeProgress: (payload: ClymatteProgressPayload) => boolean;
+  setBakeComplete: (payload: ClymatteProgressPayload) => boolean;
+  setBakeError: (payload: ClymatteProgressPayload) => boolean;
+  cancelBake: (clipId: string, jobId?: string) => void;
+  clearBake: (clipId: string, jobId?: string) => void;
+  invalidateAllBakes: () => string[];
   initProgressListener: () => () => void;
 }
 
 let unlisten: (() => void) | null = null;
 let listenerRefCount = 0;
+const completionListeners = new Set<BakeCompletionListener>();
+
+export function onClymatteBakeCompletion(
+  listener: BakeCompletionListener,
+): () => void {
+  completionListeners.add(listener);
+  return () => completionListeners.delete(listener);
+}
+
+/**
+ * Project-level atomic commit of a completed subject-matte bake onto its
+ * original target text clip, independent of mounted panels or selection.
+ */
+function commitBakeToTargetTextClip(completion: ClymatteBakeCompletion): void {
+  const { targetTextClipId, artifact, clipId, clipHash, jobId } = completion;
+  if (!targetTextClipId || !artifact) return;
+
+  const timelineState = useTimelineStore.getState();
+  const targetClip = timelineState.clips.find((c) => c.id === targetTextClipId);
+  if (!targetClip || targetClip.kind !== "text") {
+    dlog.info("preview", "clymatte:bake-applied-to-text", {
+      jobId,
+      sourceClipId: clipId,
+      targetTextClipId,
+      clipHash: clipHash ?? artifact.clipHash,
+      outcome: "skipped-missing",
+    });
+    return;
+  }
+
+  if (
+    targetClip.subjectMatteSourceClipId &&
+    targetClip.subjectMatteSourceClipId !== clipId
+  ) {
+    dlog.info("preview", "clymatte:bake-applied-to-text", {
+      jobId,
+      sourceClipId: clipId,
+      targetTextClipId,
+      clipHash: clipHash ?? artifact.clipHash,
+      currentSourceClipId: targetClip.subjectMatteSourceClipId,
+      outcome: "skipped-source-changed",
+    });
+    return;
+  }
+
+  const readyArtifact: PersistedSubjectMatteArtifact = {
+    ...artifact,
+    status: "ready",
+  };
+  timelineState.updateClip(targetTextClipId, {
+    subjectMatteSourceClipId: clipId,
+    subjectMatteArtifact: readyArtifact,
+  });
+  dlog.info("preview", "clymatte:bake-applied-to-text", {
+    jobId,
+    sourceClipId: clipId,
+    targetTextClipId,
+    clipHash: readyArtifact.clipHash,
+    outcome: "applied",
+  });
+  requestPreviewRepaint("subject-matte-ready", "scene");
+}
 
 export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
   bakingClips: {},
   bakedClips: {},
-  startBake: (clipId, clipName) =>
-    set((state) => ({
-      bakingClips: {
-        ...state.bakingClips,
-        [clipId]: {
-          progress: state.bakingClips[clipId]?.progress ?? 0,
-          stage: state.bakingClips[clipId]?.stage ?? "starting",
-          clipName: clipName ?? state.bakingClips[clipId]?.clipName,
-        },
-      },
-    })),
-  setBakeProgress: (clipId, progress, stage) =>
-    set((state) => ({
-      bakingClips: {
-        ...state.bakingClips,
-        [clipId]: {
-          progress,
-          stage,
-          clipName: state.bakingClips[clipId]?.clipName,
-        },
-      },
-    })),
-  setBakeComplete: (clipId) =>
+  startBake: (clipId, jobId, clipName, clipHash, target) =>
     set((state) => {
-      const nextBaking = { ...state.bakingClips };
-      delete nextBaking[clipId];
+      const nextBaked = { ...state.bakedClips };
+      delete nextBaked[clipId];
       return {
-        bakingClips: nextBaking,
-        bakedClips: { ...state.bakedClips, [clipId]: true },
+        bakingClips: {
+          ...state.bakingClips,
+          [clipId]: {
+            jobId,
+            progress: 0,
+            stage: "queued",
+            status: "queued",
+            clipHash,
+            clipName,
+            ...(target?.targetTextClipId
+              ? { targetTextClipId: target.targetTextClipId }
+              : {}),
+            ...(target?.artifact ? { artifact: target.artifact } : {}),
+          },
+        },
+        bakedClips: nextBaked,
       };
     }),
-  setBakeError: (clipId) =>
+  setBakeProgress: (payload) => {
+    let accepted = false;
     set((state) => {
+      const current = state.bakingClips[payload.clipId];
+      if (!current || current.jobId !== payload.jobId || current.status === "cancelRequested") {
+        return state;
+      }
+      if (current.clipHash && payload.clipHash && current.clipHash !== payload.clipHash) {
+        const nextBaking = { ...state.bakingClips };
+        delete nextBaking[payload.clipId];
+        return { bakingClips: nextBaking };
+      }
+      accepted = true;
+      const status = payload.stage === "finalizing" ? "finalizing" : "running";
+      return {
+        bakingClips: {
+          ...state.bakingClips,
+          [payload.clipId]: {
+            ...current,
+            progress: Math.min(1, Math.max(0, payload.progress)),
+            stage: payload.stage,
+            status,
+          },
+        },
+      };
+    });
+    return accepted;
+  },
+  setBakeComplete: (payload) => {
+    let accepted = false;
+    let completedEntry: ClymatteBakeEntry | undefined;
+    set((state) => {
+      const current = state.bakingClips[payload.clipId];
+      if (!current || current.jobId !== payload.jobId || current.status === "cancelRequested") {
+        return state;
+      }
+      if (current.clipHash && payload.clipHash && current.clipHash !== payload.clipHash) {
+        const nextBaking = { ...state.bakingClips };
+        delete nextBaking[payload.clipId];
+        return { bakingClips: nextBaking };
+      }
+      accepted = true;
+      completedEntry = current;
+      const nextBaking = { ...state.bakingClips };
+      delete nextBaking[payload.clipId];
+      return {
+        bakingClips: nextBaking,
+        bakedClips: { ...state.bakedClips, [payload.clipId]: true },
+      };
+    });
+    if (accepted) {
+      const completion: ClymatteBakeCompletion = {
+        jobId: payload.jobId,
+        clipId: payload.clipId,
+        clipHash: payload.clipHash ?? completedEntry?.clipHash,
+        artifactPath: payload.artifactPath,
+        targetTextClipId: completedEntry?.targetTextClipId,
+        artifact: completedEntry?.artifact,
+      };
+      commitBakeToTargetTextClip(completion);
+      completionListeners.forEach((listener) => listener(completion));
+    }
+    return accepted;
+  },
+  setBakeError: (payload) => {
+    let accepted = false;
+    set((state) => {
+      const current = state.bakingClips[payload.clipId];
+      if (!current || current.jobId !== payload.jobId) return state;
+      accepted = true;
+      const nextBaking = { ...state.bakingClips };
+      delete nextBaking[payload.clipId];
+      return { bakingClips: nextBaking };
+    });
+    return accepted;
+  },
+  cancelBake: (clipId, jobId) =>
+    set((state) => {
+      const current = state.bakingClips[clipId];
+      if (jobId && current && current.jobId !== jobId) return state;
+      const nextBaking = { ...state.bakingClips };
+      if (!current) return state;
+      delete nextBaking[clipId];
+      return { bakingClips: nextBaking };
+    }),
+  clearBake: (clipId, jobId) =>
+    set((state) => {
+      const current = state.bakingClips[clipId];
+      if (jobId && current && current.jobId !== jobId) return state;
       const nextBaking = { ...state.bakingClips };
       delete nextBaking[clipId];
       return { bakingClips: nextBaking };
     }),
-  clearBake: (clipId) =>
-    set((state) => {
-      const nextBaking = { ...state.bakingClips };
-      delete nextBaking[clipId];
-      return { bakingClips: nextBaking };
-    }),
+  invalidateAllBakes: () => {
+    const clipIds = Object.keys(get().bakingClips);
+    set({ bakingClips: {} });
+    return clipIds;
+  },
   initProgressListener: () => {
     listenerRefCount += 1;
     if (!unlisten && listenerRefCount === 1) {
       let active = true;
       void onClymatteProgress((payload: ClymatteProgressPayload) => {
         if (!active) return;
-        if (payload.stage.startsWith("error") || payload.stage === "cancelled") {
-          get().setBakeError(payload.clipId);
-        } else if (payload.stage === "complete" || payload.progress >= 1.0) {
-          get().setBakeComplete(payload.clipId);
+        if (payload.stage.startsWith("error")) {
+          get().setBakeError(payload);
+        } else if (payload.stage === "cancelled") {
+          get().clearBake(payload.clipId, payload.jobId);
+        } else if (payload.stage === "complete") {
+          get().setBakeComplete(payload);
         } else {
-          get().setBakeProgress(payload.clipId, payload.progress, payload.stage);
+          get().setBakeProgress(payload);
         }
       }).then((unsub) => {
         if (listenerRefCount <= 0) {

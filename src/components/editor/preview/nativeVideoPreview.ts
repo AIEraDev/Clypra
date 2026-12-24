@@ -2412,7 +2412,7 @@ export function buildNativeVideoProjectRequest(
       const dimScrim: NativeRasterLayerSnapshot = {
         layerId: "native-backdrop:dim-scrim",
         assetId: "native-backdrop:dim",
-        rgba: new Uint8ClampedArray([0, 0, 0, 255]),
+        rgba: [0, 0, 0, 255],
         width: 1,
         height: 1,
         displayWidth: canvasWidth,
@@ -2607,14 +2607,19 @@ export function getNativePreviewBlockers(
     );
   }
   for (const layer of mediaLayers) {
-    if (
-      (layer.layerId.endsWith(":subject-cutout") ||
-        layer.effects?.some(
-          (fx) => fx.intensity > 0.001 && fx.renderer === "body_cutout",
-        )) &&
-      getNativeBodyEffect(layer, rasterLayers) === null
-    ) {
-      // In-flight cutout mask is non-blocking (base video continues rendering)
+    const requiresSubjectMask =
+      layer.layerId.endsWith(":subject-cutout") ||
+      layer.effects?.some(
+        (fx) => fx.intensity > 0.001 && fx.renderer === "body_cutout",
+      );
+    if (requiresSubjectMask && getNativeBodyEffect(layer, rasterLayers) === null) {
+      // The base video may remain visible while the mask is baking, but the
+      // native compositor must not receive an incomplete cutout graph. A
+      // transparent cutout layer changes the visible composition and can put
+      // text in front of the subject until registration catches up.
+      add(
+        `Body effect on media layer ${layer.layerId} is missing its native segmentation mask.`,
+      );
       continue;
     }
     for (const effect of (layer.effects ?? []).filter(
@@ -2915,6 +2920,7 @@ export function createCanvasBaseNativeFrameRequest(
 export function shouldUseNativeFrameRequest(
   scene: EvaluatedScene,
   request: NativeFrameRequest | null,
+  rasterLayers: NativeRasterLayerSnapshot[] = [],
 ): request is NativeFrameRequest {
   if (!request) return false;
   const hasVideoSceneLayer = scene.visualLayers.some(
@@ -2923,6 +2929,16 @@ export function shouldUseNativeFrameRequest(
       layer.mediaType === "video" &&
       !isNativeAnimatedStickerLayer(layer),
   );
-  return !hasVideoSceneLayer || request.project.videoLayers.length > 0;
+  if (!hasVideoSceneLayer) return true;
+  if (request.project.videoLayers.length === 0) return false;
+
+  // A body/subject cutout is only authoritative after its exact mask asset is
+  // present in the same raster snapshot as the frame request. Do not let a
+  // request with an opacity-zero placeholder cutout reach native presentation:
+  // that path can expose a transparent layer or stale mask during registration.
+  const missingSubjectMask = getNativePreviewBlockers(scene, rasterLayers).some(
+    (blocker) => /missing its native segmentation mask/i.test(blocker),
+  );
+  return !missingSubjectMask;
 }
 

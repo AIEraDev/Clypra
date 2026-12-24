@@ -13,6 +13,15 @@ pub struct ClymatteStatus {
     pub file_size_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClymatteFrameResponse {
+    pub timestamp_us: u64,
+    pub width: u16,
+    pub height: u16,
+    pub r8_data: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClymatteFrameInput {
@@ -36,8 +45,11 @@ pub struct ClymatteWriteRequest {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClymatteBakeRequest {
+    pub job_id: String,
     pub clip_id: String,
     pub video_path: String,
+    /// Resolved segmentation engine. Unsupported engines fail explicitly rather than falling back silently.
+    pub engine: Option<String>,
     pub clip_hash: Option<String>,
     pub model_signature: Option<String>,
     pub start_secs: Option<f64>,
@@ -50,8 +62,11 @@ pub struct ClymatteBakeRequest {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClymatteProgressPayload {
+    pub job_id: String,
     pub clip_id: String,
     pub progress: f32,
     pub elapsed_ms: u64,
     pub stage: String,
+    pub clip_hash: Option<String>,
+    pub artifact_path: Option<String>,
 }

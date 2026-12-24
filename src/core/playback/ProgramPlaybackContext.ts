@@ -1,6 +1,7 @@
 import type { PlaybackContext, PlaybackContextStateSnapshot, PlaybackContextListener } from "./PlaybackContext";
 import type { PlaybackClock, PlaybackState } from "./PlaybackClock";
 import type { PlaybackClockListener } from "./PlaybackClock";
+import { dlog } from "@/lib/devLog";
 
 /**
  * Program Playback Context - Wraps PlaybackClock for timeline (program) playback.
@@ -22,6 +23,13 @@ export class ProgramPlaybackContext implements PlaybackContext {
 
   play(): void {
     if (this.loopEnabled && this.isValidLoopRegion() && this.getTime() >= this.outPoint!) {
+      dlog.info("preview", "replay.start", {
+        reason: "wrap-on-play",
+        inPoint: this.inPoint,
+        outPoint: this.outPoint,
+        actualTime: this.getTime(),
+        playbackState: this.getState(),
+      });
       this.clock.seek(this.inPoint!, { keepPlaying: true });
     }
     this.clock.play();
@@ -106,6 +114,13 @@ export class ProgramPlaybackContext implements PlaybackContext {
   playMarkedRegion(): void {
     if (!this.isValidLoopRegion()) return;
     this.loopEnabled = true;
+    dlog.info("preview", "replay.start", {
+      reason: "play-marked-region",
+      inPoint: this.inPoint,
+      outPoint: this.outPoint,
+      actualTime: this.getTime(),
+      playbackState: this.getState(),
+    });
     this.clock.seek(this.inPoint!, { keepPlaying: true });
     this.clock.play();
     this.startLoopGuard();
@@ -155,6 +170,12 @@ export class ProgramPlaybackContext implements PlaybackContext {
       if (this.getTime() >= this.outPoint!) {
         // Keep the clock playing while seeking so the native/video pipeline can
         // prepare the loop start without introducing a second time source.
+        dlog.info("preview", "replay.boundary", {
+          inPoint: this.inPoint,
+          outPoint: this.outPoint,
+          actualTime: this.getTime(),
+          playbackState: this.getState(),
+        });
         this.clock.seek(this.inPoint!, { keepPlaying: true });
       }
 

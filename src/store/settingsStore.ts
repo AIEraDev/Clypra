@@ -9,7 +9,7 @@ import {
 } from "./themeRegistry";
 import { getProxyPlatformProfile } from "@/core/media/proxyPolicy";
 import { setProxyConfig } from "@/core/media/proxyRegistry";
-import type { SettingsStore, Theme, ColorMode } from "./settingsTypes";
+import type { SettingsStore, Theme, ColorMode, SubjectMatteEngine, SubjectMatteQuality } from "./settingsTypes";
 
 export type {
   ClipPalette,
@@ -19,10 +19,14 @@ export type {
   LayoutPreset,
   PreviewQuality,
   SettingsStore,
+  SubjectMatteEngine,
+  SubjectMatteQuality,
   Theme,
   UiTheme,
 } from "./settingsTypes";
 export * from "./themeRegistry";
+
+export const DEFAULT_PANEL_WIDTH = 400;
 
 export const useSettingsStore = create<SettingsStore>()(
   persist(
@@ -36,30 +40,30 @@ export const useSettingsStore = create<SettingsStore>()(
       autoSave: true,
       defaultFrameRate: 30,
       previewQuality: "high",
+      subjectMatteEngine: "auto",
+      subjectMatteQuality: "balanced",
       // Performance
       proxyEditingEnabled: true,
       proxyResolution: getProxyPlatformProfile().defaultResolution,
       proxyPolicy: "auto",
       autoClearCacheOnProjectClose: false,
-      // Layout — read legacy localStorage on first load, fall back to viewport-relative defaults
+      // Layout — read legacy localStorage on first load, default to 400px on fresh desktop install
       layoutPreset: "default",
       sidebarWidth: (() => {
-        if (typeof window === "undefined") return 300;
+        if (typeof window === "undefined") return DEFAULT_PANEL_WIDTH;
         const v = parseInt(
           localStorage.getItem("clypra_sidebar_width") ?? "",
           10,
         );
-        // Fallback: ~22% of viewport width, clamped between 240–480px
-        return !isNaN(v) && v >= 240 ? v : Math.round(Math.min(Math.max(window.innerWidth * 0.22, 240), 480));
+        return !isNaN(v) && v >= 240 ? v : DEFAULT_PANEL_WIDTH;
       })(),
       propertiesPanelWidth: (() => {
-        if (typeof window === "undefined") return 300;
+        if (typeof window === "undefined") return DEFAULT_PANEL_WIDTH;
         const v = parseInt(
           localStorage.getItem("clypra_properties_width") ?? "",
           10,
         );
-        // Fallback: ~22% of viewport width, clamped between 240–480px
-        return !isNaN(v) && v >= 240 ? v : Math.round(Math.min(Math.max(window.innerWidth * 0.22, 240), 480));
+        return !isNaN(v) && v >= 240 ? v : DEFAULT_PANEL_WIDTH;
       })(),
       tallPlayerWidth: (() => {
         if (typeof window === "undefined") return 480;
@@ -129,6 +133,8 @@ export const useSettingsStore = create<SettingsStore>()(
       setAutoSave: (autoSave) => set({ autoSave }),
       setDefaultFrameRate: (defaultFrameRate) => set({ defaultFrameRate }),
       setPreviewQuality: (previewQuality) => set({ previewQuality }),
+      setSubjectMatteEngine: (subjectMatteEngine) => set({ subjectMatteEngine }),
+      setSubjectMatteQuality: (subjectMatteQuality) => set({ subjectMatteQuality }),
       setProxyEditingEnabled: (proxyEditingEnabled) => {
         set({ proxyEditingEnabled });
         setProxyConfig({ enabled: proxyEditingEnabled });
@@ -165,9 +171,13 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: "clypra-settings",
-      version: 6,
+      version: 7,
       migrate: (persistedState: unknown, version: number) => {
         const persisted = (persistedState || {}) as Partial<SettingsStore>;
+
+        if (version < 7) {
+          persisted.subjectMatteEngine = persisted.subjectMatteEngine ?? "auto";
+        }
 
         // v5 → v6: Standardize default performance proxy resolution to 540p
         // across all OS profiles (empirically validated 60fps 4x shuttle &

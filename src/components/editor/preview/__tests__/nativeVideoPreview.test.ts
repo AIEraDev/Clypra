@@ -1063,6 +1063,76 @@ describe("shouldUseNativeFrameRequest", () => {
 
     expect(shouldUseNativeFrameRequest(makeScene([image]), request)).toBe(true);
   });
+
+  it("rejects a native cutout request until the matching mask is registered", () => {
+    const cutout = makeVideoLayer({
+      layerId: "video-1:subject-cutout",
+      effects: [
+        {
+          effectId: "fx-body-cutout-video-1",
+          type: "body_effect" as const,
+          renderer: "body_cutout",
+          parameters: { feather: 4 },
+          intensity: 1,
+          localTime: 0,
+        },
+      ],
+    });
+    const scene = makeScene([makeVideoLayer(), cutout]);
+    const request = buildNativeFrameRequest(
+      scene,
+      "project-1:1",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+
+    expect(request).not.toBeNull();
+    expect(shouldUseNativeFrameRequest(scene, request, [])).toBe(false);
+  });
+
+  it("accepts a native cutout request after the matching mask is registered", () => {
+    const cutout = makeVideoLayer({
+      layerId: "video-1:subject-cutout",
+      effects: [
+        {
+          effectId: "fx-body-cutout-video-1",
+          type: "body_effect" as const,
+          renderer: "body_cutout",
+          parameters: { feather: 4 },
+          intensity: 1,
+          localTime: 0,
+        },
+      ],
+    });
+    const scene = makeScene([makeVideoLayer(), cutout]);
+    const maskAsset = {
+      assetId: "video-1:subject-cutout_fx-body-cutout-video-1:frame-0",
+      width: 1920,
+      height: 1080,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      opacity: 1,
+      zIndex: -1_000_000,
+      blendMode: "normal" as const,
+      isMask: true,
+    };
+    const request = buildNativeFrameRequest(
+      scene,
+      "project-1:1",
+      0,
+      30,
+      1920,
+      1080,
+      [maskAsset],
+    );
+
+    expect(request).not.toBeNull();
+    expect(shouldUseNativeFrameRequest(scene, request, [maskAsset])).toBe(true);
+  });
 });
 
 describe("native preview readiness", () => {

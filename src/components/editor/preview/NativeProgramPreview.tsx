@@ -17,6 +17,9 @@ import {
   PreviewPresenterAuthority,
   CanvasPresenter,
   NativeSurfacePresenter,
+  canSubmitDirectNativeSurfacePresentation,
+  getNativePresentationRequestToken,
+  shouldSkipStaleNativePresentationRequest,
 } from "./presenters";
 import { ConnectedProgramTransport } from "./ConnectedProgramTransport";
 import { NativeProgramPreviewStage } from "./NativeProgramPreviewStage";
@@ -270,6 +273,7 @@ export const NativeProgramPreview: React.FC = () => {
   const showShortcutsModal = useUIStore((s) => s.showShortcutsModal);
   const activeCurveEditor = useUIStore((s) => s.activeCurveEditor);
   const activeOverlayIds = useUIStore((s) => s.activeOverlayIds);
+  const showSafeOverlay = useUIStore((s) => s.showSafeOverlay);
 
   const isAnyModalOpen = Boolean(
     showSettingsModal ||
@@ -346,7 +350,6 @@ export const NativeProgramPreview: React.FC = () => {
   const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
-  const [showSafeOverlay, setShowSafeOverlay] = useState(false);
   const nativeOnlyBlockersKeyRef = useRef("");
 
   const anyPreviewMenuOpen = aspectMenuOpen || speedMenuOpen || qualityMenuOpen;
@@ -876,6 +879,7 @@ export const NativeProgramPreview: React.FC = () => {
     let unlistenDemandPresentation: (() => void) | null = null;
     let unlistenDemandTerminal: (() => void) | null = null;
     let lastNativePlaybackRequestKey = "";
+    let staleNativePresentationRequestToken = "";
     if (isTauriRuntime()) {
       void listenForNativePlaybackStartup(({ stage }) => {
         if (stage === "first-native-frame-presented") {
@@ -1362,7 +1366,27 @@ export const NativeProgramPreview: React.FC = () => {
           const frameSpan = dspan(
             "preview",
             "preview.frame.total",
-            { frame: request.frameTime.frameIndex },
+            {
+              presenter: "dom-canvas",
+              frame: request.frameTime.frameIndex,
+              generation: request.generation ?? null,
+              mode: request.mode ?? null,
+              width: request.outputWidth,
+              height: request.outputHeight,
+            },
+            flowId,
+          );
+          const readbackSpan = dspan(
+            "preview",
+            "preview.canvas.native-readback",
+            {
+              presenter: "dom-canvas",
+              frame: request.frameTime.frameIndex,
+              generation: request.generation ?? null,
+              mode: request.mode ?? null,
+              width: request.outputWidth,
+              height: request.outputHeight,
+            },
             flowId,
           );
           const { compareWipeEnabled: wipeOn, compareWipePosition: wipePos } =
@@ -1394,6 +1418,7 @@ export const NativeProgramPreview: React.FC = () => {
             }
             return res;
           } finally {
+            readbackSpan.end({ outcome: "completed" });
             frameSpan.end();
             adaptiveReadbackPolicy.recordReadback(
               performance.now() - readbackStartedAt,
@@ -1559,6 +1584,23 @@ export const NativeProgramPreview: React.FC = () => {
       isPlaying: boolean,
     ) => {
       const startedAt = performance.now();
+      const presentFlow = nextFlowId();
+      const presentSpan = dspan(
+        "preview",
+        "preview.native-surface.present",
+        {
+          presenter: "native-surface",
+          frameIndex: request.frameTime.frameIndex,
+          frameTicks: request.frameTime.ticks,
+          frameTimescale: request.frameTime.timescale,
+          generation: request.generation ?? null,
+          mode: request.mode ?? null,
+          isPlaying,
+          width: request.outputWidth,
+          height: request.outputHeight,
+        },
+        presentFlow,
+      );
       const { compareWipeEnabled: wipeOn, compareWipePosition: wipePos } =
         useUIStore.getState();
       const enrichedRequest: NativeFrameRequest = wipeOn
@@ -1584,9 +1626,16 @@ export const NativeProgramPreview: React.FC = () => {
           request.frameTime.frameIndex,
           "native-surface",
         );
+        presentSpan.end({
+          outcome: result?.dropped ? "dropped" : "presented",
+          durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+        });
         return result;
       } catch (error) {
-        if (!(await reRegisterTextAssetsForRequest(request))) throw error;
+        if (!(await reRegisterTextAssetsForRequest(request))) {
+          presentSpan.end({ outcome: "error", errorName: error instanceof Error ? error.name : "unknown" });
+          throw error;
+        }
         const result = await presentOnNativeSurface(project.id, present);
         useTimelineCacheStore
           .getState()
@@ -1600,6 +1649,10 @@ export const NativeProgramPreview: React.FC = () => {
           request.frameTime.frameIndex,
           "native-surface",
         );
+        presentSpan.end({
+          outcome: result?.dropped ? "dropped-after-retry" : "presented-after-retry",
+          durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+        });
         return result;
       } finally {
         // Timing recorded by nativePerfCollector / dlog.
@@ -2203,6 +2256,13 @@ export const NativeProgramPreview: React.FC = () => {
             isDraggingTransform ||
             Boolean(requestIntent?.isScrubbing) ||
             requestIntent?.mode === "scrub",
+          // Playback and scrubbing must never stall waiting for cold baked
+          // subject mattes; reuse the last valid matte or render text in front.
+          nonBlockingSubjectMattes:
+            isPlaying ||
+            isDraggingTransform ||
+            Boolean(requestIntent?.isScrubbing) ||
+            requestIntent?.mode === "scrub",
         });
         // Playback is a latest-frame stream. If the clock advanced while the
         // WebView was rasterizing an integration layer, abandon this work
@@ -2244,6 +2304,8 @@ export const NativeProgramPreview: React.FC = () => {
         const nativeBodyMasks = await rasterizeNativeBodyMasks(
           scene,
           capturedSession.getPreviewVideoElements(),
+          // Baked .clymatte frames are already owned by nativeRasterBridge.rasterize().
+          { skipBakedMattes: true },
         );
         const nativeActiveSmartClips = renderClips.filter(
           (clip): clip is SmartOverlayClip =>
@@ -2388,6 +2450,7 @@ export const NativeProgramPreview: React.FC = () => {
         const nativeRequest = shouldUseNativeFrameRequest(
           scene,
           wipedNativeRequest,
+          nativeRasterLayers,
         )
           ? wipedNativeRequest
           : null;
@@ -3079,7 +3142,16 @@ export const NativeProgramPreview: React.FC = () => {
             : nativeRequest;
           if (requestToPresent) {
             const requestKey = getNativeFrameRequestKey(requestToPresent);
-            if (requestKey !== lastNativePlaybackRequestKey) {
+            const nativePresentationRequestToken =
+              getNativePresentationRequestToken(requestKey, targetGeneration);
+            if (
+              requestKey !== lastNativePlaybackRequestKey &&
+              !shouldSkipStaleNativePresentationRequest(
+                requestKey,
+                targetGeneration,
+                staleNativePresentationRequestToken,
+              )
+            ) {
               const requestSource: NativePreviewRequestSource = {
                 requestKey,
                 frameIndex: requestToPresent.frameTime.frameIndex,
@@ -3383,7 +3455,13 @@ export const NativeProgramPreview: React.FC = () => {
                 renderInFlight = false;
                 scheduleNextFrame();
                 return;
-              } else if (nativeSurfaceUsable && !qualificationForcesWebView) {
+              } else if (
+                canSubmitDirectNativeSurfacePresentation({
+                  nativeSurfaceUsable,
+                  qualificationForcesWebView,
+                  renderGraphConfiguring: nativeSurfacePresenter.isConfiguring,
+                })
+              ) {
                 const tracePresentation = isFirstFrame || !isPlaying;
                 if (tracePresentation) {
                   // tracePlayback("native-present-start", {
@@ -3414,6 +3492,7 @@ export const NativeProgramPreview: React.FC = () => {
                   isPlaying,
                 )
                   .then((presentation) => {
+                    staleNativePresentationRequestToken = "";
                     if (pendingPreviewInvalidation !== null || !isPlaying) {
                       const invalidation = pendingPreviewInvalidation ?? {
                         generation: visibleRequestGeneration,
@@ -3559,6 +3638,12 @@ export const NativeProgramPreview: React.FC = () => {
                           timelineTime: state.clock.time,
                           timelineEpoch: state.epoch,
                         });
+                        dlog.debug("preview", "replay.video-presented", {
+                          frameIndex: requestToPresent.frameTime.frameIndex,
+                          timelineTime: state.clock.time,
+                          timelineEpoch: state.epoch,
+                          isPlaying,
+                        });
                       } else if (
                         canRetainPresentedSurface &&
                         presentation.presented
@@ -3580,9 +3665,14 @@ export const NativeProgramPreview: React.FC = () => {
                     if (isExpectedStaleNativePreviewError(error)) {
                       // A newer playback tick can invalidate a request while
                       // native decode is still unwinding. This is expected
-                      // latest-frame behavior, not a renderer fault.
-                      lastNativePlaybackRequestKey = "";
-                      forceRenderNeeded = true;
+                      // latest-frame behavior, not a renderer fault. Treat
+                      // this request as terminal for its generation; clearing
+                      // the key and forcing another RAF here creates an
+                      // endless retry loop for the same stale request.
+                      staleNativePresentationRequestToken =
+                        nativePresentationRequestToken;
+                      forceRenderNeeded =
+                        visibleRequestGeneration !== targetGeneration;
                       return;
                     }
                     console.error("[native-preview] surface-present-failed", {

@@ -9,7 +9,8 @@ import {
   buildMaskLookaheadRequests,
   makeMaskLookaheadWindowKey,
 } from "@/features/body-effects/segmentation/maskLookahead";
-import { dlog } from "@/lib/devLog";
+import { dlog, dspan, nextFlowId } from "@/lib/devLog";
+import { readClymatteFrame } from "@/features/body-effects/bake/clymatteClient";
 import type { NativeRasterLayerSnapshot } from "@/lib/platform/nativeCore";
 import {
   isTauriRuntime,
@@ -17,6 +18,12 @@ import {
 } from "@/lib/platform/tauri";
 
 const GLOBAL_MAX_BODY_MASKS = 16; // ~59MB at 3.68MB/mask — well under the shared 128MB Rust pool
+
+let globalBodyMaskInvalidationVersion = 0;
+
+export function invalidateProgramBodyMaskPipelines(): void {
+  globalBodyMaskInvalidationVersion += 1;
+}
 
 const BODY_MASK_RENDERERS = new Set([
   "body_outline",
@@ -32,6 +39,88 @@ function extractMaskTime(assetId: string): number {
   return parseFloat(parts[parts.length - 2]) || 0;
 }
 
+function bakedMatteParameters(effect: {
+  parameters?: Record<string, unknown>;
+  renderer: string;
+}): { clipId: string; clipHash: string; generationKey: string } | null {
+  if (effect.renderer !== "body_cutout" && effect.renderer !== "subject_cutout") {
+    return null;
+  }
+  const artifact = effect.parameters?.matteArtifact;
+  const clipId = effect.parameters?.matteSourceClipId;
+  if (
+    !artifact ||
+    typeof artifact !== "object" ||
+    (artifact as { status?: unknown }).status !== "ready" ||
+    typeof (artifact as { clipHash?: unknown }).clipHash !== "string" ||
+    typeof clipId !== "string" ||
+    clipId.length === 0
+  ) {
+    return null;
+  }
+  return {
+    clipId,
+    clipHash: (artifact as { clipHash: string }).clipHash,
+    generationKey: `${clipId}:${(artifact as { clipHash: string }).clipHash}`,
+  };
+}
+
+function r8FrameToImageData(frame: {
+  width: number;
+  height: number;
+  r8Data: Uint8Array;
+}): ImageData {
+  const rgba = new Uint8ClampedArray(frame.width * frame.height * 4);
+  for (let index = 0; index < frame.r8Data.length; index += 1) {
+    const offset = index * 4;
+    rgba[offset] = 255;
+    rgba[offset + 1] = 255;
+    rgba[offset + 2] = 255;
+    rgba[offset + 3] = frame.r8Data[index] ?? 0;
+  }
+  return new ImageData(rgba, frame.width, frame.height);
+}
+
+async function readAuthoritativeMatte(
+  effect: { parameters?: Record<string, unknown>; renderer: string },
+  time: number,
+  isStale?: () => boolean,
+): Promise<{ hasBakedArtifact: boolean; mask: ImageData | null; stale?: boolean }> {
+  const baked = bakedMatteParameters(effect);
+  if (!baked) return { hasBakedArtifact: false, mask: null };
+  if (isStale?.()) return { hasBakedArtifact: true, mask: null, stale: true };
+  try {
+    const frame = await readClymatteFrame(
+      baked.clipId,
+      Math.max(0, Math.round(time * 1_000_000)),
+      {
+        clipHash: baked.clipHash,
+        // Keep generation stable (artifact hash isolates replacement bakes);
+        // never pass volatile per-seek/lookahead numbers that wipe RAM cache.
+        generation: null,
+        isStale,
+      },
+    );
+    if (isStale?.()) return { hasBakedArtifact: true, mask: null, stale: true };
+    if (!frame) {
+      dlog("preview", "clymatte:frame-missing", {
+        clipId: baked.clipId,
+        matteGeneration: baked.clipHash,
+        time,
+      });
+      return { hasBakedArtifact: true, mask: null };
+    }
+    return { hasBakedArtifact: true, mask: r8FrameToImageData(frame) };
+  } catch (error) {
+    dlog("preview", "clymatte:frame-error", {
+      clipId: baked.clipId,
+      matteGeneration: baked.clipHash,
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+    return { hasBakedArtifact: true, mask: null };
+  }
+}
+
 export interface ProgramBodyMaskPipelineOptions {
   isActive: () => boolean;
   isPlaying: () => boolean;
@@ -39,11 +128,21 @@ export interface ProgramBodyMaskPipelineOptions {
   scheduleNextFrame: () => void;
 }
 
+export interface RasterizeNativeBodyMasksOptions {
+  /**
+   * Skip effects backed by a ready `.clymatte` artifact because
+   * `NativeRasterBridge.rasterizeBakedSubjectMattes` already owns their
+   * exact-frame IPC reads, caching, and GPU uploads.
+   */
+  skipBakedMattes?: boolean;
+}
+
 export interface ProgramBodyMaskPipeline {
   purgeMaskFromRegistry: (assetId: string) => void;
   rasterizeNativeBodyMasks: (
     scene: EvaluatedScene,
     videoElements: Map<string, HTMLVideoElement>,
+    options?: RasterizeNativeBodyMasksOptions,
   ) => Promise<NativeRasterLayerSnapshot[]>;
   dispose: () => void;
 }
@@ -70,8 +169,30 @@ export function createProgramBodyMaskPipeline(
   const lookaheadInFlightByClip = new Map<string, Promise<void>>();
   const lookaheadWindowByClip = new Map<string, { key: string; generation: number }>();
   const lookaheadGenerationByClip = new Map<string, number>();
+  const latestVisibleRequestTokenByClip = new Map<string, number>();
+  let visibleRequestSeq = 0;
   const lastVisibleTimeByClip = new Map<string, number>();
+  let observedInvalidationVersion = globalBodyMaskInvalidationVersion;
   let disposed = false;
+
+  const invalidateIfNeeded = (): void => {
+    if (observedInvalidationVersion === globalBodyMaskInvalidationVersion) return;
+    observedInvalidationVersion = globalBodyMaskInvalidationVersion;
+    nativeBodyMaskInFlight.clear();
+    nativeBodyMaskAssetsById.clear();
+    globalMaskRegistry.clear();
+    maskIdsByBaseId.clear();
+    lookaheadInFlightByClip.clear();
+    lookaheadWindowByClip.clear();
+    lookaheadGenerationByClip.clear();
+    latestVisibleRequestTokenByClip.clear();
+    lastVisibleTimeByClip.clear();
+    activeMaskAnalysesByClip.clear();
+    bodyMaskCache.clear();
+    dlog("preview", "remove-bg:mask-pipeline-invalidated", {
+      invalidationVersion: observedInvalidationVersion,
+    });
+  };
 
   const emitMaskStatus = (
     clipId: string,
@@ -345,10 +466,15 @@ export function createProgramBodyMaskPipeline(
             .replace(/^fx-/, "")
             .replace(/-/g, "_")
             .toLowerCase();
+          const bakedSource = bakedMatteParameters({
+            renderer,
+            parameters: effect.parameters,
+          });
           const maskKey = makeBodyMaskCacheKey({
             clipId: layer.clipId,
             effectId: effect.effectId,
             renderer,
+            generationKey: bakedSource?.generationKey,
             time: request.time,
             width,
             height,
@@ -358,6 +484,21 @@ export function createProgramBodyMaskPipeline(
           if (nativeBodyMaskAssetsById.has(assetId) || nativeBodyMaskInFlight.has(assetId)) continue;
 
           const startedAt = performance.now();
+          const maskFlow = nextFlowId();
+          const maskSpan = dspan(
+            "preview",
+            "preview.canvas.body-mask",
+            {
+              presenter: "dom-canvas",
+              source: bakedSource ? "baked-clymatte" : "live-segmentation-fallback",
+              clipId: layer.clipId,
+              renderer,
+              time: request.time,
+              priority: "lookahead",
+              generation,
+            },
+            maskFlow,
+          );
           dlog("preview", "remove-bg:mask-request", {
             clipId: layer.clipId,
             renderer,
@@ -366,19 +507,63 @@ export function createProgramBodyMaskPipeline(
             height,
             priority: "lookahead",
           });
-          const mask = await segmentBodyMask(video, {
-            clipId: layer.clipId,
-            effectId: effect.effectId,
-            renderer,
-            time: request.time,
-            width,
-            height,
-          }, "lookahead");
+          let mask;
+          try {
+            const authoritative = await readAuthoritativeMatte(
+              { renderer, parameters: effect.parameters },
+              request.time,
+              () => disposed || !options.isActive() || lookaheadGenerationByClip.get(layer.clipId) !== generation,
+            );
+            if (authoritative.stale) {
+              maskSpan.end({
+                outcome: "stale",
+                durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+              });
+              continue;
+            }
+            if (!authoritative.hasBakedArtifact) {
+              dlog("preview", "clymatte:live-segmentation-fallback", {
+                clipId: layer.clipId,
+                renderer,
+                time: request.time,
+              });
+            }
+            mask = authoritative.hasBakedArtifact
+              ? authoritative.mask
+              : await segmentBodyMask(video, {
+                  clipId: layer.clipId,
+                  effectId: effect.effectId,
+                  renderer,
+                  generationKey: bakedSource?.generationKey,
+                  time: request.time,
+                  width,
+                  height,
+                }, "lookahead");
+          } catch (error) {
+            maskSpan.end({
+              outcome: "error",
+              errorName: error instanceof Error ? error.name : "unknown",
+              durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+            });
+            throw error;
+          }
           if (
             disposed ||
             !mask ||
             lookaheadGenerationByClip.get(layer.clipId) !== generation
-          ) continue;
+          ) {
+            maskSpan.end({
+              outcome: disposed ? "disposed" : !mask ? "empty" : "stale",
+              durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+            });
+            continue;
+          }
+          maskSpan.end({
+            outcome: "ready",
+            width: mask.width,
+            height: mask.height,
+            durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+          });
           const nativeAsset: NativeRasterLayerSnapshot & { rgba: Uint8ClampedArray | number[] } = {
             assetId,
             rgba: mask.data,
@@ -418,7 +603,9 @@ export function createProgramBodyMaskPipeline(
   const rasterizeNativeBodyMasks = async (
     scene: EvaluatedScene,
     videoElements: Map<string, HTMLVideoElement>,
+    maskOptions?: RasterizeNativeBodyMasksOptions,
   ): Promise<NativeRasterLayerSnapshot[]> => {
+    invalidateIfNeeded();
     if (!isTauriRuntime()) return [];
     const assets: NativeRasterLayerSnapshot[] = [];
     const mediaLayers = scene.visualLayers.filter(
@@ -431,7 +618,16 @@ export function createProgramBodyMaskPipeline(
           .replace(/^fx-/, "")
           .replace(/-/g, "_")
           .toLowerCase();
-        return effect.intensity > 0.001 && BODY_MASK_RENDERERS.has(renderer);
+        if (effect.intensity <= 0.001 || !BODY_MASK_RENDERERS.has(renderer)) {
+          return false;
+        }
+        if (
+          maskOptions?.skipBakedMattes &&
+          bakedMatteParameters({ renderer, parameters: effect.parameters }) !== null
+        ) {
+          return false;
+        }
+        return true;
       });
       if (bodyEffects.length === 0) continue;
 
@@ -521,10 +717,15 @@ export function createProgramBodyMaskPipeline(
           .replace(/^fx-/, "")
           .replace(/-/g, "_")
           .toLowerCase();
+        const bakedSource = bakedMatteParameters({
+          renderer,
+          parameters: effect.parameters,
+        });
         const maskKey = makeBodyMaskCacheKey({
           clipId: layer.clipId,
           effectId: effect.effectId,
           renderer,
+          generationKey: bakedSource?.generationKey,
           time: layer.sourceTime,
           width,
           height,
@@ -549,6 +750,21 @@ export function createProgramBodyMaskPipeline(
         let pending = nativeBodyMaskInFlight.get(assetId);
         if (!pending) {
           const segStartMs = performance.now();
+          const maskFlow = nextFlowId();
+          const maskSpan = dspan(
+            "preview",
+            "preview.canvas.body-mask",
+            {
+              presenter: "dom-canvas",
+              source: bakedSource ? "baked-clymatte" : "live-segmentation-fallback",
+              clipId: layer.clipId,
+              renderer,
+              time: layer.sourceTime,
+              priority: "visible",
+              generation: null,
+            },
+            maskFlow,
+          );
           dlog("preview", "remove-bg:mask-request", {
             clipId: layer.clipId,
             renderer,
@@ -561,16 +777,39 @@ export function createProgramBodyMaskPipeline(
           });
           const fallbackIdBeforeRequest = findNewestMaskForClip(baseAssetId);
           beginMaskAnalysis(layer.clipId, !fallbackIdBeforeRequest);
-          pending = segmentBodyMask(source, {
-            clipId: layer.clipId,
-            effectId: effect.effectId,
-            renderer,
-            time: layer.sourceTime,
-            width,
-            height,
-          })
+          const visibleToken = ++visibleRequestSeq;
+          latestVisibleRequestTokenByClip.set(layer.clipId, visibleToken);
+          const isVisibleStale = () =>
+            disposed || latestVisibleRequestTokenByClip.get(layer.clipId) !== visibleToken;
+          pending = (async () => {
+            const authoritative = await readAuthoritativeMatte(
+              { renderer, parameters: effect.parameters },
+              layer.sourceTime,
+              isVisibleStale,
+            );
+            if (authoritative.stale) return null;
+            if (authoritative.hasBakedArtifact) return authoritative.mask;
+            dlog("preview", "clymatte:live-segmentation-fallback", {
+              clipId: layer.clipId,
+              renderer,
+              time: layer.sourceTime,
+            });
+            return segmentBodyMask(source, {
+              clipId: layer.clipId,
+              effectId: effect.effectId,
+              renderer,
+              generationKey: bakedSource?.generationKey,
+              time: layer.sourceTime,
+              width,
+              height,
+            });
+          })()
             .then(async (mask) => {
               if (!mask) {
+                maskSpan.end({
+                  outcome: "empty",
+                  durationMs: Math.round((performance.now() - segStartMs) * 1000) / 1000,
+                });
                 dlog("preview", "remove-bg:mask-empty", {
                   clipId: layer.clipId,
                   renderer,
@@ -583,6 +822,12 @@ export function createProgramBodyMaskPipeline(
                 );
                 return null;
               }
+              maskSpan.end({
+                outcome: "ready",
+                width: mask.width,
+                height: mask.height,
+                durationMs: Math.round((performance.now() - segStartMs) * 1000) / 1000,
+              });
               dlog("preview", "remove-bg:mask-ready", {
                 clipId: layer.clipId,
                 renderer,
@@ -628,7 +873,12 @@ export function createProgramBodyMaskPipeline(
               );
               return nativeAsset;
             })
-            .catch(() => {
+            .catch((error) => {
+              maskSpan.end({
+                outcome: "error",
+                errorName: error instanceof Error ? error.name : "unknown",
+                durationMs: Math.round((performance.now() - segStartMs) * 1000) / 1000,
+              });
               endMaskAnalysis(
                 layer.clipId,
                 "idle",
@@ -691,6 +941,7 @@ export function createProgramBodyMaskPipeline(
     lookaheadInFlightByClip.clear();
     lookaheadWindowByClip.clear();
     lookaheadGenerationByClip.clear();
+    latestVisibleRequestTokenByClip.clear();
     lastVisibleTimeByClip.clear();
     activeMaskAnalysesByClip.clear();
   };

@@ -112,6 +112,103 @@ pub async fn clymatte_register_active_matte(
     Ok(status)
 }
 
+/// Read the nearest baked R8 matte frame for any preview presenter.
+///
+/// Returns a binary `tauri::ipc::Response` to avoid serializing hundreds of
+/// thousands of R8 bytes as a JSON number array (which previously cost ~55 ms
+/// per 1024×576 frame in WebView IPC).
+///
+/// Wire format (little-endian):
+/// - empty payload (0 bytes): frame not found
+/// - bytes `0..8`: `timestamp_us` (`u64`)
+/// - bytes `8..10`: `width` (`u16`)
+/// - bytes `10..12`: `height` (`u16`)
+/// - bytes `12..`: raw R8 alpha bytes (`width * height`)
+///
+/// The active native prefetcher is preferred so canvas and native preview use
+/// the same decoded artifact/cache. Opening the reader directly is the cold
+/// fallback for a canvas-only session or after a session restart.
+#[tauri::command]
+pub async fn clymatte_read_frame(
+    app: AppHandle,
+    clip_id: String,
+    clip_hash: Option<String>,
+    timestamp_us: u64,
+    tolerance_us: Option<u64>,
+) -> Result<tauri::ipc::Response, String> {
+    let started = std::time::Instant::now();
+    let tolerance_us = tolerance_us.unwrap_or(50_000);
+    let active_prefetcher = app
+        .try_state::<Arc<Mutex<NativePreviewSession>>>()
+        .map(|state| state.inner().clone());
+    let prefetcher = if let Some(state) = active_prefetcher {
+        state.lock().await.get_matte_prefetcher(&clip_id)
+    } else {
+        None
+    };
+
+    let frame = if let Some(prefetcher) = prefetcher {
+        prefetcher
+            .get_or_decode_with_timestamp(timestamp_us, tolerance_us)
+            .map(|(selected_timestamp_us, data)| {
+                (
+                    selected_timestamp_us,
+                    prefetcher.width(),
+                    prefetcher.height(),
+                    data.to_vec(),
+                )
+            })
+    } else {
+        let path = resolve_matte_path(&app, &clip_id, clip_hash.as_deref())?;
+        if !path.exists() {
+            None
+        } else {
+            let reader = ClymatteReader::open(&path)
+                .map_err(|error| format!("Failed to open .clymatte file: {error}"))?;
+            reader
+                .find_entry(timestamp_us, tolerance_us)
+                .map(|entry| {
+                    let selected_timestamp_us = entry.timestamp_us;
+                    let data = reader
+                        .decode_entry(entry)
+                        .map_err(|error| format!("Failed to decode matte frame: {error}"))?;
+                    Ok::<(u64, u16, u16, Vec<u8>), String>((
+                        selected_timestamp_us,
+                        reader.header.width,
+                        reader.header.height,
+                        data,
+                    ))
+                })
+                .transpose()?
+        }
+    };
+
+    let (found, bytes, payload) = match frame {
+        Some((selected_timestamp_us, width, height, r8_data)) => {
+            let byte_len = r8_data.len();
+            let mut buf = Vec::with_capacity(12 + byte_len);
+            buf.extend_from_slice(&selected_timestamp_us.to_le_bytes());
+            buf.extend_from_slice(&width.to_le_bytes());
+            buf.extend_from_slice(&height.to_le_bytes());
+            buf.extend_from_slice(&r8_data);
+            (true, byte_len, buf)
+        }
+        None => (false, 0, Vec::new()),
+    };
+
+    crate::dlog!(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "clymatte.read-frame",
+        timestamp_us = timestamp_us,
+        found = found,
+        bytes = bytes,
+        duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+    );
+
+    Ok(tauri::ipc::Response::new(payload))
+}
+
 /// Unregister an active matte prefetcher when the effect is toggled off or clip removed.
 #[tauri::command]
 pub async fn clymatte_unregister_active_matte(

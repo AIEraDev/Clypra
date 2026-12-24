@@ -1550,13 +1550,9 @@ async fn render_native_video_project_frame_bytes_timed(
 
 fn native_preview_render_deadline(request: &NativeVideoProjectFrameRequest) -> std::time::Duration {
     match request.mode.as_deref() {
-        Some("prefetch") | Some("playback-lookahead") => {
-            std::time::Duration::from_millis(300)
-        }
+        Some("prefetch") | Some("playback-lookahead") => std::time::Duration::from_millis(300),
         Some("playback") => std::time::Duration::from_millis(750),
-        Some("scrub") | Some("seek") | Some("frameStep") => {
-            std::time::Duration::from_millis(1500)
-        }
+        Some("scrub") | Some("seek") | Some("frameStep") => std::time::Duration::from_millis(1500),
         _ => std::time::Duration::from_millis(3000),
     }
 }

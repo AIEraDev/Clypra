@@ -1,5 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import { Undo2 } from "lucide-react";
+import { SliderTrack } from "./SliderTrack";
 
 export interface ColorWheelValue {
   r: number; // -1.0 to 1.0 (Red shift)
@@ -150,14 +151,14 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
           <span>Lum</span>
           <span className="tabular-nums font-mono text-text-primary">{(y * 100).toFixed(0)}%</span>
         </div>
-        <input
-          type="range"
+        <SliderTrack
           min={-1}
           max={1}
           step={0.05}
           value={y}
-          onChange={(e) => onChange({ r, g, b, y: parseFloat(e.target.value) })}
-          className="w-full h-1 bg-surface rounded appearance-none outline-none cursor-pointer accent-accent"
+          onChange={(nextY) => onChange({ r, g, b, y: nextY })}
+          ariaLabel="Lum"
+          className="w-full"
         />
       </div>
     </div>

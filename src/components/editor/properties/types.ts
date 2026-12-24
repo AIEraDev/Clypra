@@ -1,6 +1,7 @@
 export type TextPropertyTab =
   | "text"
   | "animation"
+  | "subject"
   | "tracking"
   | "tts"
   | "ai_avatars";

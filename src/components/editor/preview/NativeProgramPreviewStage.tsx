@@ -163,7 +163,11 @@ export const NativeProgramPreviewStage: React.FC<
                           aria-label={t("properties.removeBg.cancelFeature")}
                           title={t("properties.removeBg.cancelFeature")}
                           onClick={() => {
-                            useClymatteStore.getState().clearBake(clipId);
+                            const activeBake =
+                              useClymatteStore.getState().bakingClips[clipId];
+                            useClymatteStore
+                              .getState()
+                              .cancelBake(clipId, activeBake?.jobId);
                             void cancelClymatteBake(clipId).catch(
                               () => undefined,
                             );

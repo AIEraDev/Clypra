@@ -106,6 +106,8 @@ export async function exportFrame(options: ExportFrameOptions): Promise<Blob> {
     const frameKey = Math.round(time * (project?.frameRate || 30));
     const rasterLayers = await nativeRasterBridge.rasterize(scene, {
       frameKey,
+      phase: "export",
+      requireSubjectMattes: true,
     });
     const activeSmartOverlays = clips.filter(
       (clip): clip is SmartOverlayClip =>

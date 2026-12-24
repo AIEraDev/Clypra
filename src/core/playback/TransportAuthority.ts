@@ -6,7 +6,7 @@ import {
 } from "./seekController";
 import { logPlaybackIntent, withPlaybackIntent } from "./intentDiagnostics";
 import { recordSeekRequested } from "@/lib/playback/syncMetrics";
-import type { PlaybackState } from "./PlaybackClock";
+import { isAtTerminalPlaybackPosition, type PlaybackState } from "./PlaybackClock";
 
 export type AuthorityContextSwitchListener = (type: PlaybackContextType | null) => void;
 export type AuthorityStateListener = (state: PlaybackContextStateSnapshot) => void;
@@ -156,12 +156,15 @@ export class TransportAuthority {
       return;
     }
     const duration = this.getDuration();
-    if (duration > 0 && this.getTime() >= duration) {
+    const restartedFromEnd = isAtTerminalPlaybackPosition(this.getTime(), duration);
+    if (restartedFromEnd) {
       const intent = this.seekController.request({ time: 0, mode: "playback" });
       this.dispatchSeek(0, intent);
     }
     this._advanceTransportEpoch("play");
-    this.issueTransportIntent("playback");
+    if (!restartedFromEnd) {
+      this.issueTransportIntent("playback");
+    }
     this.activeContext?.play();
   }
 
@@ -178,13 +181,15 @@ export class TransportAuthority {
         return;
       }
       const duration = this.getDuration();
-      const isAtEnd = duration > 0 && this.getTime() >= duration;
+      const isAtEnd = isAtTerminalPlaybackPosition(this.getTime(), duration);
       if (isAtEnd) {
         const intent = this.seekController.request({ time: 0, mode: "playback" });
         this.dispatchSeek(0, intent);
       }
       this._advanceTransportEpoch("play");
-      this.issueTransportIntent("playback");
+      if (!isAtEnd) {
+        this.issueTransportIntent("playback");
+      }
       context.play();
     }
   }

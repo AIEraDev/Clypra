@@ -10,7 +10,63 @@ export interface SubjectMatteResolution {
   mode: "behind-subject" | "in-front";
   mattePath?: string;
   featherPx: number;
-  fallbackReason?: "flag-disabled" | "not-requested" | "missing-matte";
+  fallbackReason?:
+    | "flag-disabled"
+    | "not-requested"
+    | "missing-matte"
+    | "source-unavailable";
+}
+
+export interface SubjectMatteSourceCandidate {
+  clipId: string;
+  layerId: string;
+  zIndex: number;
+  layerType: "media";
+  mediaType: "video" | "image";
+}
+
+export interface SubjectMatteSourceResolution<
+  T extends SubjectMatteSourceCandidate = SubjectMatteSourceCandidate,
+> {
+  source?: T;
+  fallbackReason?: "source-unavailable" | "no-underlying-media";
+}
+
+/**
+ * Select the one visual layer that owns the foreground subject matte.
+ * Explicit source selection is strict: if the requested clip is absent or is
+ * above the text, evaluation returns no source so callers can keep text in
+ * front rather than silently masking the wrong media.
+ */
+export function resolveSubjectMatteSource<
+  T extends SubjectMatteSourceCandidate,
+>(options: {
+  explicitSourceClipId?: string;
+  overlayZIndex: number;
+  mediaLayers: T[];
+}): SubjectMatteSourceResolution<T> {
+  const underlyingMedia = options.mediaLayers.filter(
+    (media) => media.zIndex < options.overlayZIndex,
+  );
+
+  if (options.explicitSourceClipId) {
+    const explicitSource = underlyingMedia.find(
+      (media) => media.clipId === options.explicitSourceClipId,
+    );
+    return explicitSource
+      ? { source: explicitSource }
+      : { fallbackReason: "source-unavailable" };
+  }
+
+  const nearestSource = underlyingMedia.reduce<T | undefined>(
+    (nearest, media) =>
+      !nearest || media.zIndex > nearest.zIndex ? media : nearest,
+    undefined,
+  );
+
+  return nearestSource
+    ? { source: nearestSource }
+    : { fallbackReason: "no-underlying-media" };
 }
 
 let _textBehindSubjectFlag = false;
@@ -21,6 +77,20 @@ export function isTextBehindSubjectEnabled(): boolean {
 
 export function setTextBehindSubjectEnabled(enabled: boolean): void {
   _textBehindSubjectFlag = Boolean(enabled);
+}
+
+/**
+ * Return whether the behind-subject request is currently renderable.
+ * The timeline badge must use the same readiness contract as the body-mask
+ * pipeline so it never claims an effect is active while the matte is pending.
+ */
+export function isBehindSubjectEffectivelyActive(options: {
+  behindSubject?: boolean;
+  matteArtifact?: { status?: unknown } | null;
+}): boolean {
+  return Boolean(
+    options.behindSubject && options.matteArtifact?.status === "ready",
+  );
 }
 
 /**

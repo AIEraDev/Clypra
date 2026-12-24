@@ -30,6 +30,8 @@ import { ChromaKeySection } from "../../effects/sections/ChromaKeySection";
 import {
   bakeClymatteClip,
   cancelClymatteBake,
+  onClymatteBakeCompletion,
+  createClymatteJobId,
   createPersistedMatteArtifact,
   getPersistedMatteArtifact,
   useClymatteStore,
@@ -104,7 +106,6 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   const [customExpanded, setCustomExpanded] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const bakeState = useClymatteStore((state) => state.bakingClips[selectedClip.id]);
-  const isBaked = useClymatteStore((state) => Boolean(state.bakedClips[selectedClip.id]));
   const activeBrushClipId = useCutoutBrushStore((s) => s.activeClipId);
   const activeBrushTool = useCutoutBrushStore((s) => s.tool);
   const brushSize = useCutoutBrushStore((s) => s.brushSize);
@@ -136,6 +137,8 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
   const isUnsupportedWebDecodeContainer = /\.(mkv|avi|wmv|flv)$/i.test(sourcePath);
   const autoEffect = findAutoRemoveBgEffect(selectedClip);
   const autoEnabled = Boolean(autoEffect);
+  const persistedAutoArtifact = getPersistedMatteArtifact(autoEffect);
+  const isBaked = persistedAutoArtifact?.status === "ready";
   const feather =
     typeof autoEffect?.params?.feather === "number"
       ? autoEffect.params.feather
@@ -183,20 +186,52 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
     );
   };
 
+  useEffect(() => {
+    return onClymatteBakeCompletion((completion) => {
+      const currentEffect = findAutoRemoveBgEffect(selectedClip);
+      const currentArtifact = getPersistedMatteArtifact(currentEffect);
+      if (
+        completion.clipId !== selectedClip.id ||
+        !currentEffect ||
+        !currentArtifact ||
+        completion.clipHash !== currentArtifact.clipHash
+      ) {
+        return;
+      }
+      commitEffects(
+        (selectedClip.effects ?? []).map((effect) =>
+          effect.id === currentEffect.id
+            ? {
+                ...effect,
+                params: {
+                  ...(effect.params ?? {}),
+                  matteArtifact: { ...currentArtifact, status: "ready" },
+                },
+              }
+            : effect,
+        ),
+      );
+    });
+  }, [selectedClip]);
+
   const startBackgroundBake = (effectForBake: ClipEffect) => {
     if (!isTauriRuntime() || !sourcePath) return;
     const store = useClymatteStore.getState();
-    if (store.bakingClips[selectedClip.id] || store.bakedClips[selectedClip.id]) {
+    if (store.bakingClips[selectedClip.id]) {
       return;
     }
     const artifact =
       getPersistedMatteArtifact(effectForBake) ??
       createPersistedMatteArtifact(selectedClip, sourceAsset);
+    const jobId = createClymatteJobId();
     store.startBake(
       selectedClip.id,
+      jobId,
       sourceAsset?.name || selectedClip.name || undefined,
+      artifact.clipHash,
     );
     void bakeClymatteClip({
+      jobId,
       clipId: selectedClip.id,
       videoPath: sourcePath,
       clipHash: artifact.clipHash,
@@ -207,7 +242,13 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
       width: artifact.width,
       height: artifact.height,
     }).catch((error) => {
-      useClymatteStore.getState().setBakeError(selectedClip.id);
+      useClymatteStore.getState().setBakeError({
+        jobId,
+        clipId: selectedClip.id,
+        progress: 0,
+        elapsedMs: 0,
+        stage: "error:invoke",
+      });
       console.warn("[VideoRemoveBgTab] Matte bake failed", error);
     });
   };
@@ -252,8 +293,9 @@ export const VideoRemoveBgTab: React.FC<VideoRemoveBgTabProps> = ({
             fx.effectId !== AUTO_REMOVE_BG_RENDERER,
         ),
       );
-      if (useClymatteStore.getState().bakingClips[selectedClip.id]) {
-        useClymatteStore.getState().clearBake(selectedClip.id);
+      const activeBake = useClymatteStore.getState().bakingClips[selectedClip.id];
+      if (activeBake) {
+        useClymatteStore.getState().cancelBake(selectedClip.id, activeBake.jobId);
         void cancelClymatteBake(selectedClip.id).catch(() => undefined);
       }
     }

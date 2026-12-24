@@ -14,6 +14,10 @@ export {
 } from "./CanvasPresenter";
 export {
   NativeSurfacePresenter,
+  canSubmitDirectNativeSurfacePresentation,
+  getNativePresentationRequestToken,
+  shouldSkipStaleNativePresentationRequest,
   type NativeSurfacePresenterOptions,
   type EnsureRenderGraphHooks,
+  type DirectNativeSurfacePresentationInput,
 } from "./NativeSurfacePresenter";

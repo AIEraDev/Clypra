@@ -21,8 +21,6 @@ export type {
   ProgressBarVariant,
 } from "./ProgressBar";
 export { ProgressRing } from "./ProgressRing";
-export { Slider, ClypraSlider } from "./Slider";
-export type { SliderProps, SliderSize } from "./Slider";
 export { SuccessCheck } from "./SuccessCheck";
 export { SuccessToast } from "./SuccessToast";
 export {

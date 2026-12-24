@@ -33,6 +33,24 @@ export interface PlaybackClockState {
   frameRate: number;
 }
 
+/**
+ * True when a playhead sits at or within one frame-snap / audio-sample rounding
+ * step of the timeline end so pressing Play restarts instead of immediately
+ * triggering `complete()`.
+ */
+export function isAtTerminalPlaybackPosition(
+  time: number,
+  duration: number,
+  frameRate: number = 30,
+): boolean {
+  if (!Number.isFinite(time) || !Number.isFinite(duration) || duration <= 0 || time <= 0) {
+    return false;
+  }
+  const safeFps = Number.isFinite(frameRate) && frameRate > 0 ? frameRate : 30;
+  const eofEpsilon = Math.min(0.05, Math.max(0.01, 1.5 / safeFps));
+  return time >= duration - eofEpsilon;
+}
+
 export type PlaybackClockListener = (state: PlaybackClockState) => void;
 
 /**
@@ -684,10 +702,20 @@ export class PlaybackClock {
       return;
     }
 
-    // Treat Play at the terminal playhead position as a restart. Without this,
-    // the next RAF tick immediately reaches duration again and playback appears
-    // to do nothing after a completed timeline.
-    if (this._speed >= 0 && this._duration > 0 && this._time >= this._duration) {
+    // Treat Play at (or within one frame-snap/audio-sample rounding step of)
+    // the terminal playhead position as a restart. Without this epsilon, a
+    // paused EOF playhead pulled back 1 frame (e.g. 16.900s vs 16.933s) skips
+    // the restart and immediately hits complete() on the next RAF tick.
+    if (
+      this._speed >= 0 &&
+      isAtTerminalPlaybackPosition(this._time, this._duration, this._frameRate)
+    ) {
+      dlog.info("preview", "replay.start", {
+        reason: "wrap-at-eof",
+        previousTime: this._time,
+        duration: this._duration,
+        frameRate: this._frameRate,
+      });
       this._time = 0;
     }
 

@@ -3,6 +3,7 @@ import {
   VolumeIcon as VolumeOnIcon,
   VolumeMuteIcon,
 } from "@/components/ui/icons";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 interface VolumeControlProps {
   isMuted: boolean;
@@ -65,17 +66,16 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
 
       {/* Inline slider when container is wide enough (>= 440px) */}
       <div className="hidden @[440px]:flex items-center">
-        <input
-          type="range"
-          min="0"
-          max="100"
+        <SliderTrack
+          min={0}
+          max={100}
           value={isMuted ? 0 : volume}
-          onChange={(e) => {
+          onChange={(value) => {
             if (isMuted) setIsMuted(false);
-            setVolume(Number(e.target.value));
+            setVolume(value);
           }}
-          className="w-12 h-1 bg-surface-raised rounded-full appearance-none outline-none cursor-pointer"
-          title={`Volume: ${volume}%`}
+          ariaLabel="Volume"
+          className="w-12"
         />
       </div>
 
@@ -86,17 +86,16 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
-          <input
-            type="range"
-            min="0"
-            max="100"
+          <SliderTrack
+            min={0}
+            max={100}
             value={isMuted ? 0 : volume}
-            onChange={(e) => {
+            onChange={(value) => {
               if (isMuted) setIsMuted(false);
-              setVolume(Number(e.target.value));
+              setVolume(value);
             }}
-            className="w-16 h-1 bg-surface-raised rounded-full appearance-none outline-none cursor-pointer"
-            title={`Volume: ${volume}%`}
+            ariaLabel="Volume"
+            className="w-16"
           />
           <span className="text-[10px] text-text-muted font-mono w-7 text-right select-none">
             {isMuted ? "0%" : `${volume}%`}

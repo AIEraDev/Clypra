@@ -33,6 +33,7 @@ export interface BodySegmentationOptions {
   clipId?: string;
   effectId: string;
   renderer: string;
+  generationKey?: string;
   time: number;
   width: number;
   height: number;

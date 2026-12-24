@@ -2,6 +2,7 @@ import React from "react";
 import { formatEditorTimecode } from "@/lib/media/projectThumbnail";
 import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { PlayIcon } from "@/components/ui/icons";
+import { SliderTrack } from "@/components/editor/properties/primitives/SliderTrack";
 
 interface ThumbnailFrameScrubberProps {
   durationSeconds: number;
@@ -47,14 +48,14 @@ export const ThumbnailFrameScrubber: React.FC<ThumbnailFrameScrubberProps> = ({
 
       {/* Range Scrubber Slider */}
       <div className="relative flex items-center py-1">
-        <input
-          type="range"
+        <SliderTrack
           min={0}
           max={maxDuration}
           step={0.05}
           value={clampedTime}
-          onChange={(e) => onSeek(parseFloat(e.target.value))}
-          className="w-full h-2 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-sky-500 focus:outline-none"
+          onChange={onSeek}
+          ariaLabel="Source Frame"
+          className="w-full"
         />
       </div>
 

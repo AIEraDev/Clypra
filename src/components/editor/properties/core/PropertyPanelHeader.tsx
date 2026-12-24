@@ -81,7 +81,7 @@ const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
                   className={`px-2.5 py-1.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors cursor-pointer rounded ${
                     isActive
                       ? "text-accent-primary font-semibold"
-                      : "text-text-secondary hover:text-text-primary hover:bg-surface-hover"
+                    : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <span className="flex items-center gap-1">

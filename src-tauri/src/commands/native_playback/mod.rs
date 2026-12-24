@@ -490,8 +490,8 @@ pub fn get_native_playback_state(app: AppHandle) -> Result<PlaybackState, String
 #[tauri::command]
 pub fn native_play(app: AppHandle, clock: FrameTime) -> Result<PlaybackState, String> {
     let state = with_runtime(&app, |runtime| runtime.play(clock))?;
-    if let Some(surface) = app
-        .try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
+    if let Some(surface) =
+        app.try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
     {
         if let Ok(surface) = surface.inner().clone().lock() {
             surface.set_presentation_allowed(true);
@@ -636,8 +636,8 @@ pub fn native_play_from_audio(app: AppHandle) -> Result<PlaybackState, String> {
         }),
     );
 
-    if let Some(surface) = app
-        .try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
+    if let Some(surface) =
+        app.try_state::<Arc<Mutex<crate::commands::native_surface::NativeSurfaceRuntime>>>()
     {
         if let Ok(surface) = surface.inner().clone().lock() {
             surface.set_presentation_allowed(true);

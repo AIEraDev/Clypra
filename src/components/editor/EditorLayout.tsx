@@ -9,7 +9,7 @@ import { useWindowSize } from "@/hooks/useWindowSize";
 import { MobileEditorLayout } from "./MobileEditorLayout";
 import { useAddToTimeline } from "@/hooks/useAddToTimeline";
 import { usePanelResize } from "@/hooks/usePanelResize";
-import { useSettingsStore } from "@/store/settingsStore";
+import { DEFAULT_PANEL_WIDTH, useSettingsStore } from "@/store/settingsStore";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CurveEditorModal } from "./curves/CurveEditorModal";
 
@@ -88,8 +88,11 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 768;
 
-  // Default panel widths: 22% of viewport, clamped [240, 480]
-  const defaultPanelW = Math.round(Math.min(Math.max(vw * 0.22, 240), 480));
+  // Panel resize constraints — ensure 400px default is always reachable on desktop viewports.
+  const panelMin = Math.min(DEFAULT_PANEL_WIDTH, Math.round(Math.max(vw * 0.16, 280)));
+  const panelMax = Math.round(Math.max(DEFAULT_PANEL_WIDTH, Math.min(vw * 0.42, 640)));
+  // Default side panel width: 400px (clamped to viewport bounds on very narrow windows)
+  const defaultPanelW = Math.min(DEFAULT_PANEL_WIDTH, panelMax);
   // Compact panel widths for presets that need narrower side panels: 18% vw, clamped [200, 300]
   const compactPanelW = Math.round(Math.min(Math.max(vw * 0.18, 200), 300));
   // Default timeline height: 30% vh, clamped [160, 400]
@@ -101,32 +104,38 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({
     Math.min(Math.max(vw * 0.32, 320), 600),
   );
 
-  // Per-preset initial panel widths
-  const initialSidebarWidth =
+  // Per-preset reset targets (used by double-click on resizer handles)
+  const defaultSidebarWidth =
     isTimelineFocus || isDualPlayer
       ? compactPanelW
       : isCinemaPreview
         ? Math.round(Math.min(Math.max(vw * 0.15, 180), 260))
         : isInspectorFocus
           ? Math.round(Math.min(Math.max(vw * 0.16, 200), 280))
-          : sidebarWidth;
-  const initialPropertiesPanelWidth =
+          : defaultPanelW;
+  const defaultPropertiesPanelWidth =
     isTimelineFocus || isDualPlayer
       ? compactPanelW
       : isCinemaPreview
         ? Math.round(Math.min(Math.max(vw * 0.15, 180), 260))
         : isInspectorFocus
           ? // Inspector focus: wide properties panel — 35% vw, floor at 380px
-            Math.max(
-              propertiesPanelWidth,
-              Math.round(Math.min(Math.max(vw * 0.35, 380), 560)),
-            )
-          : propertiesPanelWidth;
+            Math.round(Math.min(Math.max(vw * 0.35, 380), 560))
+          : defaultPanelW;
 
-  // Panel resize constraints — all viewport-relative so they scale with screen size
-  const panelMin = Math.round(Math.max(vw * 0.16, 400)); // ~16% vw, min 280px
-  const panelMax = Math.round(Math.min(vw * 0.42, 500)); // ~42% vw, max 640px
-  // Snap points relative to viewport: compact (~18% vw) and default (~22% vw)
+  // Per-preset initial panel widths (persisted width for standard layouts)
+  const initialSidebarWidth =
+    isTimelineFocus || isDualPlayer || isCinemaPreview || isInspectorFocus
+      ? defaultSidebarWidth
+      : sidebarWidth;
+  const initialPropertiesPanelWidth =
+    isTimelineFocus || isDualPlayer || isCinemaPreview
+      ? defaultPropertiesPanelWidth
+      : isInspectorFocus
+        ? Math.max(propertiesPanelWidth, defaultPropertiesPanelWidth)
+        : propertiesPanelWidth;
+
+  // Snap points: compact (~18% vw) and canonical default (400px)
   const panelSnapPoints = [compactPanelW, defaultPanelW];
 
   // Timeline vertical height resizer
@@ -153,7 +162,7 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({
     handleDoubleClick: handleSidebarDoubleClick,
   } = usePanelResize({
     initial: initialSidebarWidth,
-    defaultSize: initialSidebarWidth,
+    defaultSize: defaultSidebarWidth,
     snapPoints: panelSnapPoints,
     min: panelMin,
     max: panelMax,
@@ -169,7 +178,7 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({
     handleDoubleClick: handlePropertiesDoubleClick,
   } = usePanelResize({
     initial: initialPropertiesPanelWidth,
-    defaultSize: initialPropertiesPanelWidth,
+    defaultSize: defaultPropertiesPanelWidth,
     snapPoints: panelSnapPoints,
     min: panelMin,
     max: panelMax,
