@@ -166,6 +166,47 @@ export function analyzeDevlogRecords(records) {
     rustPresentNativeFrame: summarizeSpanMs(body, "rust.present_native_frame"),
   };
 
+  const textAnimFrames = body.filter((r) => r.msg === "text.animation.frame");
+  const textAnimAnomalies = body.filter((r) => r.msg === "text.animation.anomaly");
+  const textAnimByPreset = new Map();
+  for (const r of textAnimFrames) {
+    const f = r.fields ?? {};
+    const key = `${f.presetId ?? "unknown"}|${f.phase ?? "unknown"}|${f.path ?? "unknown"}`;
+    const bucket = textAnimByPreset.get(key) ?? {
+      presetId: f.presetId ?? "unknown",
+      phase: f.phase ?? "unknown",
+      path: f.path ?? "unknown",
+      totalMs: [],
+      frameGapMs: [],
+      sequentialCount: 0,
+      samples: 0,
+      anomalyCount: 0,
+    };
+    bucket.samples += 1;
+    if (typeof f.totalMs === "number") bucket.totalMs.push(f.totalMs);
+    if (typeof f.frameGapMs === "number" && f.frameGapMs < 1000) bucket.frameGapMs.push(f.frameGapMs);
+    if (f.sequential !== false) bucket.sequentialCount += 1;
+    textAnimByPreset.set(key, bucket);
+  }
+  for (const r of textAnimAnomalies) {
+    const f = r.fields ?? {};
+    const key = `${f.presetId ?? "unknown"}|${f.phase ?? "unknown"}|${f.path ?? "unknown"}`;
+    const bucket = textAnimByPreset.get(key);
+    if (bucket) bucket.anomalyCount += 1;
+  }
+  const textAnimations = [...textAnimByPreset.values()].map((b) => ({
+    presetId: b.presetId,
+    phase: b.phase,
+    path: b.path,
+    samples: b.samples,
+    totalMsP50: percentile(b.totalMs, 50),
+    totalMsP95: percentile(b.totalMs, 95),
+    totalMsMax: b.totalMs.length ? Math.max(...b.totalMs) : null,
+    frameGapMsP95: percentile(b.frameGapMs, 95),
+    sequentialPct: b.samples ? (b.sequentialCount / b.samples) * 100 : 100,
+    anomalyCount: b.anomalyCount,
+  }));
+
   return {
     header,
     seeks,
@@ -181,13 +222,14 @@ export function analyzeDevlogRecords(records) {
       abortedCanvasPaints: abortedCanvasPaints.length,
     },
     latencies,
+    textAnimations,
     anomalies,
     passed: anomalies.length === 0,
   };
 }
 
 export function formatDevlogReport(sessionName, analysis) {
-  const { header, seeks, seekGroups, counts, latencies, anomalies, passed } = analysis;
+  const { header, seeks, seekGroups, counts, latencies, textAnimations = [], anomalies, passed } = analysis;
   const verdict = passed
     ? "PASS (0 preview anomalies)"
     : `FAIL (${anomalies.length} preview ${anomalies.length === 1 ? "anomaly" : "anomalies"})`;
@@ -231,6 +273,18 @@ export function formatDevlogReport(sessionName, analysis) {
     lines.push("| Metric | Samples | p50 | p95 | max |");
     lines.push("|---|---:|---:|---:|---:|");
     lines.push(...latencyRows);
+    lines.push("");
+  }
+
+  if (textAnimations.length > 0) {
+    lines.push("## Text Animation Performance & Smoothness", "");
+    lines.push("| Preset | Phase | Path | Samples | totalMs p50 | p95 | max | frameGap p95 | Sequential | Anomalies |");
+    lines.push("|---|---|---|---:|---:|---:|---:|---:|---:|---:|");
+    for (const row of textAnimations) {
+      lines.push(
+        `| \`${row.presetId}\` | ${row.phase} | ${row.path} | ${row.samples} | ${row.totalMsP50?.toFixed(2) ?? "-"} | ${row.totalMsP95?.toFixed(2) ?? "-"} | ${row.totalMsMax?.toFixed(2) ?? "-"} | ${row.frameGapMsP95?.toFixed(2) ?? "-"} | ${row.sequentialPct.toFixed(1)}% | ${row.anomalyCount} |`,
+      );
+    }
     lines.push("");
   }
 

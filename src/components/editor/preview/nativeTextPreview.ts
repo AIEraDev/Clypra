@@ -34,6 +34,9 @@ import { resolveTextPresentationGeometry } from "@/core/render/textPresentationG
 import { blurCanvasInPlace } from "@/core/render/softwareBlur";
 import { resolveEffectiveTextBackdrop } from "./nativeVideoPreview";
 import { ExportFontResolutionError } from "@/core/fonts/fontErrors";
+import { getTextAnimationPreset } from "@/features/text-animations/animationCatalog";
+import { isGlyphAnimatedPreset } from "@/core/animation/glyphAnimator";
+import { resolveMotionPhaseDurations } from "@/core/animation/motionPresets";
 import { dlog } from "@/lib/devLog";
 
 // ─── Module-level worker client singleton ────────────────────────────────────
@@ -1101,17 +1104,27 @@ function buildNativeTextKeyObject(
     textFinishing: layer.textFinishing,
     textRole: layer.textRole,
     maxWidth: layer.maxWidth,
+    // The same progress value can belong to a different preset, duration, or
+    // easing after an edit. Include the motion definition so those edits
+    // invalidate the animated glyph raster instead of reusing stale pixels.
+    motion: getObjectKey(layer.motion),
     time: timeDependent ? layer.time : undefined,
     // Per-glyph motion animation: each progress step produces a unique raster.
-    // Round to 2 decimal places (100 steps) to avoid runaway cache growth while
-    // still producing frame-accurate glyph transforms.
+    // Keep enough precision to distinguish adjacent animation frames. Two
+    // decimal places collapsed valid progress values on longer clips/high-FPS
+    // timelines and reused a stale glyph raster. The bridge still bounds the
+    // cache, so frame identity must take precedence over coarse quantization.
     motionInProgress:
       layer.motionInProgress !== undefined
-        ? Math.round(layer.motionInProgress * 100) / 100
+        ? Math.round(layer.motionInProgress * 1_000_000) / 1_000_000
         : undefined,
     motionOutProgress:
       layer.motionOutProgress !== undefined
-        ? Math.round(layer.motionOutProgress * 100) / 100
+        ? Math.round(layer.motionOutProgress * 1_000_000) / 1_000_000
+        : undefined,
+    motionLoopProgress:
+      layer.motionLoopProgress !== undefined
+        ? Math.round(layer.motionLoopProgress * 1_000_000) / 1_000_000
         : undefined,
     width: layer.baseWidth ?? layer.width,
     height: layer.baseHeight ?? layer.height,
@@ -1129,6 +1142,8 @@ function buildNativeTextKeyObject(
     letterSpacing: layer.letterSpacing,
     styleId: layer.styleId,
     styleVersion: layer.styleVersion,
+    styleRevisionId: layer.styleRevisionId,
+    styleContentHash: layer.styleContentHash,
     parameterOverrides: getObjectKey(layer.parameterOverrides),
     templateId: layer.templateId,
     templateRevisionId: layer.templateRevisionId,
@@ -1595,6 +1610,128 @@ export function _clearTextLayoutMetricsCache(): void {
  * path used by the native text bridge. The returned bitmap is positioned in
  * project space including the same effect bleed as the browser renderer.
  */
+const _lastTextAnimState = new Map<
+  string,
+  { progress: number; timelineTime: number; wallMs: number }
+>();
+const _MAX_TEXT_ANIM_TRACKED = 64;
+
+function emitTextAnimationTelemetry(
+  layer: EvaluatedTextLayer,
+  metrics: {
+    rasterPhase: string;
+    rendererPath: string;
+    rasterMs: number;
+    readbackMs: number;
+    totalMs: number;
+  },
+): void {
+  const motion = layer.motion;
+  if (!motion) return;
+
+  let phase: "in" | "out" | "loop" | null = null;
+  let presetId: string | undefined;
+  let progress: number | undefined;
+  let expectedDurationSec: number | undefined;
+
+  const resolvedDurations = resolveMotionPhaseDurations(motion);
+  if (layer.motionInProgress !== undefined && resolvedDurations.hasIn) {
+    phase = "in";
+    presetId = motion.inPreset;
+    progress = layer.motionInProgress;
+    expectedDurationSec = resolvedDurations.inDuration;
+  } else if (layer.motionOutProgress !== undefined && resolvedDurations.hasOut) {
+    phase = "out";
+    presetId = motion.outPreset;
+    progress = layer.motionOutProgress;
+    expectedDurationSec = resolvedDurations.outDuration;
+  } else if (layer.motionLoopProgress !== undefined && motion.loopPreset && motion.loopPreset !== "none") {
+    phase = "loop";
+    presetId = motion.loopPreset;
+    progress = layer.motionLoopProgress;
+    const loopPreset = getTextAnimationPreset(presetId);
+    expectedDurationSec =
+      Math.max(0.1, loopPreset?.defaultDuration ?? 1.2) /
+      Math.max(0.1, motion.loopSpeed ?? 1);
+  }
+
+  if (!phase || !presetId || progress === undefined) return;
+
+  const preset = getTextAnimationPreset(presetId);
+  const path = preset && isGlyphAnimatedPreset(preset) ? "glyph" : "clip";
+  const now = performance.now();
+  const timelineTime = Number((layer.time ?? 0).toFixed(4));
+  const key = `${layer.layerId}:${phase}:${presetId}`;
+  const prev = _lastTextAnimState.get(key);
+
+  let frameGapMs: number | null = null;
+  let progressDelta: number | null = null;
+  let sequential = true;
+
+  if (prev) {
+    frameGapMs = Number((now - prev.wallMs).toFixed(2));
+    progressDelta = Number((progress - prev.progress).toFixed(5));
+    const timelineAdvanced = timelineTime > prev.timelineTime + 1e-4;
+    if (timelineAdvanced && frameGapMs < 1000) {
+      if (phase === "loop") {
+        const wrappedForward = prev.progress > 0.7 && progress < 0.3;
+        sequential = progress >= prev.progress - 1e-4 || wrappedForward;
+      } else {
+        sequential = progress >= prev.progress - 1e-4;
+      }
+    }
+  }
+
+  if (_lastTextAnimState.size >= _MAX_TEXT_ANIM_TRACKED && !prev) {
+    const oldestKey = _lastTextAnimState.keys().next().value;
+    if (oldestKey) _lastTextAnimState.delete(oldestKey);
+  }
+  _lastTextAnimState.set(key, { progress, timelineTime, wallMs: now });
+
+  const fields = {
+    layerId: layer.layerId,
+    clipId: layer.clipId,
+    presetId,
+    phase,
+    path,
+    rendererPath: metrics.rendererPath,
+    rasterPhase: metrics.rasterPhase,
+    expectedProgress: Number(progress.toFixed(5)),
+    progressDelta,
+    timelineTime,
+    expectedDurationSec: Number((expectedDurationSec ?? 0).toFixed(3)),
+    sequential,
+    frameGapMs,
+    rasterMs: Number(metrics.rasterMs.toFixed(2)),
+    readbackMs: Number(metrics.readbackMs.toFixed(2)),
+    totalMs: Number(metrics.totalMs.toFixed(2)),
+    blur: Number((layer.blur ?? 0).toFixed(2)),
+    letterSpacing: Number((layer.letterSpacing ?? 0).toFixed(2)),
+    staggerUnit: preset?.stagger?.unit ?? "none",
+    staggerOrder: preset?.stagger?.order ?? "left-to-right",
+  };
+
+  dlog.info("text", "text.animation.frame", fields);
+
+  if (metrics.totalMs > 33.3) {
+    dlog.warn("text", "text.animation.anomaly", {
+      code: "SLOW_TEXT_ANIM_RASTER",
+      ...fields,
+    });
+  } else if (frameGapMs !== null && frameGapMs > 50 && frameGapMs < 1000) {
+    dlog.warn("text", "text.animation.anomaly", {
+      code: "TEXT_ANIM_JANK",
+      ...fields,
+    });
+  }
+  if (!sequential) {
+    dlog.warn("text", "text.animation.anomaly", {
+      code: "NON_SEQUENTIAL_PROGRESS",
+      ...fields,
+    });
+  }
+}
+
 export async function rasterizeTextLayerForNative(
   layer: EvaluatedTextLayer,
   options: {
@@ -1934,8 +2071,13 @@ export async function rasterizeTextLayerForNative(
   const croppedTemplate = effectiveCropKey
     ? cropTemplateAsset(rgba, width, height, effectiveCropKey)
     : null;
+  const hasActiveMotionPhase =
+    layer.motionInProgress !== undefined ||
+    layer.motionOutProgress !== undefined ||
+    layer.motionLoopProgress !== undefined;
   const croppedPlainText =
     !croppedTemplate &&
+    !hasActiveMotionPhase &&
     getTextRenderKind(layer) === "plain" &&
     !layer.background &&
     !(layer as { backgroundColor?: string }).backgroundColor
@@ -1944,6 +2086,13 @@ export async function rasterizeTextLayerForNative(
   const croppedAsset = croppedTemplate ?? croppedPlainText;
   const cacheKey = buildNativeTextRasterKey(layer);
   const totalMs = performance.now() - totalStartedAt;
+  emitTextAnimationTelemetry(layer, {
+    rasterPhase: options.phase ?? "visible-playback",
+    rendererPath: options.rendererPath ?? "native-surface",
+    rasterMs,
+    readbackMs,
+    totalMs,
+  });
   const timing = {
     phase: options.phase ?? "visible-playback",
     kind: getTextRenderKind(layer),
