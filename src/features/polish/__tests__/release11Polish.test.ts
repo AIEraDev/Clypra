@@ -42,4 +42,50 @@ describe("Release 11: Colour and sound polish (11c & 11d)", () => {
     const halfPatch = buildShotMatchPatch(look, 0.5);
     expect(halfPatch.adjustments?.exposure).toBe(0.2);
   });
+
+  it("C5: preserves active colorGrade LUT fields, scales lutIntensity, and keeps non-numeric adjustments intact", () => {
+    const source = {
+      id: "clip-graded",
+      x: 50,
+      adjustments: {
+        exposure: 0.6,
+        lut: { protectSkinTone: true },
+        hslChannels: { red: { hue: 10, saturation: 20, brightness: 0 } },
+      },
+      colorGrade: {
+        lutId: "lut-cinematic",
+        hasLut: 1,
+        lutIntensity: 0.8,
+        lutSize: 33,
+        unrelatedField: "ignore-me",
+      },
+    };
+
+    const look = extractColorLook(source);
+    expect(look.colorGrade).toEqual({
+      lutId: "lut-cinematic",
+      hasLut: 1,
+      lutIntensity: 0.8,
+      lutSize: 33,
+    });
+
+    const patch = buildShotMatchPatch(look, 0.5, {
+      lift: 0.1,
+      lutId: "lut-old",
+      hasLut: 1,
+      lutIntensity: 1,
+    });
+    expect(patch.adjustments).toEqual({
+      exposure: 0.3,
+      lut: { protectSkinTone: true },
+      hslChannels: { red: { hue: 10, saturation: 20, brightness: 0 } },
+    });
+    expect(patch.colorGrade).toEqual({
+      lift: 0.1,
+      lutId: "lut-cinematic",
+      hasLut: 1,
+      lutIntensity: 0.4,
+      lutSize: 33,
+    });
+  });
 });

@@ -1,35 +1,65 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
+import { X } from "lucide-react";
 import type { Clip } from "@/types";
 import { useI18n } from "@/i18n";
 import { filterCacheManager } from "@/features/filters/cache/filterCache";
 import type { ColorAdjustments } from "@clypra-studio/engine";
 import { LUTSection } from "../sections/LUTSection";
 import { PropertySectionHeader } from "../../primitives/PropertySectionHeader";
+import { SliderTrack } from "../../primitives/SliderTrack";
 import {
   extractColorLook,
   buildShotMatchPatch,
   type ColorLookSnapshot,
 } from "@/features/polish/shotMatching";
-
-let copiedColorLook: ColorLookSnapshot | null = null;
 import { GradientSliderControl } from "../../primitives/GradientSliderControl";
 import { HSLSection } from "../sections/HSLSection";
+
+let copiedColorLook: ColorLookSnapshot | null = null;
+const copiedLookListeners = new Set<() => void>();
+
+function setCopiedColorLook(next: ColorLookSnapshot | null): void {
+  copiedColorLook = next;
+  copiedLookListeners.forEach((listener) => listener());
+}
+
+function subscribeCopiedColorLook(listener: () => void): () => void {
+  copiedLookListeners.add(listener);
+  return () => copiedLookListeners.delete(listener);
+}
+
+function getCopiedColorLookSnapshot(): ColorLookSnapshot | null {
+  return copiedColorLook;
+}
+
+/** Test helper to reset the shared shot-match clipboard cleanly. */
+export function resetCopiedColorLookForTest(): void {
+  setCopiedColorLook(null);
+}
 
 type AdjustSubTab = "basic" | "hsl" | "curves" | "color-wheel" | "mask";
 
 interface VideoAdjustTabProps {
   selectedClip: Clip;
   handleUpdate: (key: string, value: any) => void;
+  handleUpdateMultiple?: (fields: Record<string, any>) => void;
 }
 
 export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
   selectedClip,
   handleUpdate,
+  handleUpdateMultiple,
 }) => {
   const { t } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<AdjustSubTab>("basic");
   const [lutOpen, setLutOpen] = useState(true);
   const [adjustOpen, setAdjustOpen] = useState(true);
+  const [matchStrength, setMatchStrength] = useState(100);
+  const activeCopiedLook = useSyncExternalStore(
+    subscribeCopiedColorLook,
+    getCopiedColorLookSnapshot,
+    getCopiedColorLookSnapshot,
+  );
 
   // Resolve preset parameters
   const presetParams = useMemo(() => {
@@ -120,30 +150,78 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
       {/* Basic Sub-tab Content */}
       {activeSubTab === "basic" && (
         <div className="p-3 space-y-3">
-          {/* Release 11d: One-Step Shot Matching */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                copiedColorLook = extractColorLook(selectedClip as any);
-              }}
-              className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
-            >
-              Copy Colour Look
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!copiedColorLook) return;
-                const patch = buildShotMatchPatch(copiedColorLook, 1.0);
-                for (const [k, v] of Object.entries(patch)) {
-                  handleUpdate(k, v);
-                }
-              }}
-              className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
-            >
-              Match Shot
-            </button>
+          {/* Release 11d / Phase 3 C5: One-Step Shot Matching */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCopiedColorLook(extractColorLook(selectedClip as any));
+                }}
+                className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer"
+              >
+                {activeCopiedLook
+                  ? t("properties.adjust.shotMatch.copied")
+                  : t("properties.adjust.shotMatch.copy")}
+              </button>
+              <button
+                type="button"
+                disabled={!activeCopiedLook}
+                onClick={() => {
+                  if (!activeCopiedLook) return;
+                  const patch = buildShotMatchPatch(
+                    activeCopiedLook,
+                    matchStrength / 100,
+                    selectedClip.colorGrade as Record<string, unknown> | undefined,
+                  );
+                  if (Object.keys(patch).length === 0) return;
+                  if (handleUpdateMultiple) {
+                    handleUpdateMultiple(patch);
+                  } else {
+                    for (const [k, v] of Object.entries(patch)) {
+                      handleUpdate(k, v);
+                    }
+                  }
+                }}
+                className="flex-1 px-2 py-1 text-[11px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {t("properties.adjust.shotMatch.apply")}
+              </button>
+              {activeCopiedLook && (
+                <button
+                  type="button"
+                  onClick={() => setCopiedColorLook(null)}
+                  title={t("properties.adjust.shotMatch.clear")}
+                  aria-label={t("properties.adjust.shotMatch.clear")}
+                  className="p-1 rounded border border-border-default bg-surface-elevated text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {activeCopiedLook ? (
+              <div className="flex items-center gap-2 px-0.5">
+                <span className="text-[10px] text-text-secondary whitespace-nowrap">
+                  {t("properties.adjust.shotMatch.strength")}
+                </span>
+                <SliderTrack
+                  value={matchStrength}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={setMatchStrength}
+                  ariaLabel={t("properties.adjust.shotMatch.strength")}
+                  className="flex-1"
+                />
+                <span className="text-[10px] text-text-primary tabular-nums w-8 text-right">
+                  {matchStrength}%
+                </span>
+              </div>
+            ) : (
+              <p className="text-[10px] text-text-muted px-0.5">
+                {t("properties.adjust.shotMatch.emptyHint")}
+              </p>
+            )}
           </div>
 
           <div className="h-px bg-border-default/60" />

@@ -201,6 +201,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
           <VideoAdjustTab
             selectedClip={selectedClip}
             handleUpdate={handleUpdate}
+            handleUpdateMultiple={handleUpdateMultiple}
           />
         )}
       {/* Image Tab: Dedicated ImageStyleSection — mirrors VideoStyleSection for image clips */}
@@ -231,6 +232,7 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         <VideoAdjustTab
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
+          handleUpdateMultiple={handleUpdateMultiple}
         />
       )}
       {/* Legacy: Audio properties (audio clips or video clips without tabs) */}
