@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "큐 추가",
   "captions.toolbar.removeFillers": "군더더기 말 제거 (um, uh, you know)",
   "captions.toolbar.noFillers": "군더더기 말을 찾지 못했습니다.",
-  "captions.toolbar.removedFillers": "{ranges}개 구간에서 군더더기 말 {count}개를 제거했습니다."
+  "captions.toolbar.removedFillers": "{ranges}개 구간에서 군더더기 말 {count}개를 제거했습니다.",
+  "captions.generate.reasonModelMissing": "자막을 생성하려면 먼저 \"{model}\" 모델을 다운로드하세요.",
+  "captions.generate.reasonSelectClip": "자막을 만들거나 가져오려면 타임라인에서 비디오 또는 오디오 클립을 선택하세요.",
+  "captions.generate.reasonSelectStyle": "자막을 생성하기 전에 아래에서 자막 스타일을 선택하세요."
 }

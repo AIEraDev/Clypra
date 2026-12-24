@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "新增字幕",
   "captions.toolbar.removeFillers": "移除贅字 (um, uh, you know)",
   "captions.toolbar.noFillers": "未找到贅字。",
-  "captions.toolbar.removedFillers": "已在 {ranges} 個剪輯區間中移除 {count} 個贅字。"
+  "captions.toolbar.removedFillers": "已在 {ranges} 個剪輯區間中移除 {count} 個贅字。",
+  "captions.generate.reasonModelMissing": "請先下載模型「{model}」以產生字幕。",
+  "captions.generate.reasonSelectClip": "請在時間軸上選取影片或音訊片段以建立或匯入字幕。",
+  "captions.generate.reasonSelectStyle": "產生字幕前請先在下方選擇字幕樣式。"
 }

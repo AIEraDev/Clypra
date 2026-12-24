@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "Añadir línea",
   "captions.toolbar.removeFillers": "Eliminar muletillas (um, uh, you know)",
   "captions.toolbar.noFillers": "No se encontraron muletillas.",
-  "captions.toolbar.removedFillers": "Se eliminaron {count} muletilla(s) en {ranges} rango(s)."
+  "captions.toolbar.removedFillers": "Se eliminaron {count} muletilla(s) en {ranges} rango(s).",
+  "captions.generate.reasonModelMissing": "Descarga primero el modelo \"{model}\" para generar subtítulos.",
+  "captions.generate.reasonSelectClip": "Selecciona un clip de vídeo o audio en la línea de tiempo para crear o importar subtítulos.",
+  "captions.generate.reasonSelectStyle": "Elige un estilo de subtítulos abajo antes de generarlos."
 }

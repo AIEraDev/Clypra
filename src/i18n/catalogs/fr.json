@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "Ajouter",
   "captions.toolbar.removeFillers": "Supprimer les mots de remplissage (um, uh, you know)",
   "captions.toolbar.noFillers": "Aucun mot de remplissage trouvé.",
-  "captions.toolbar.removedFillers": "{count} mot(s) de remplissage supprimé(s) sur {ranges} segment(s)."
+  "captions.toolbar.removedFillers": "{count} mot(s) de remplissage supprimé(s) sur {ranges} segment(s).",
+  "captions.generate.reasonModelMissing": "Téléchargez d'abord le modèle « {model} » pour générer des sous-titres.",
+  "captions.generate.reasonSelectClip": "Sélectionnez un clip vidéo ou audio sur la timeline pour créer ou importer des sous-titres.",
+  "captions.generate.reasonSelectStyle": "Choisissez un style de sous-titres ci-dessous avant de générer."
 }

@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "Add Cue",
   "captions.toolbar.removeFillers": "Remove Filler Words (um, uh, you know)",
   "captions.toolbar.noFillers": "No filler words found.",
-  "captions.toolbar.removedFillers": "Removed {count} filler word(s) across {ranges} cut range(s)."
+  "captions.toolbar.removedFillers": "Removed {count} filler word(s) across {ranges} cut range(s).",
+  "captions.generate.reasonModelMissing": "Download model \"{model}\" first to generate captions.",
+  "captions.generate.reasonSelectClip": "Select a video or audio clip on the timeline to create or import captions for it.",
+  "captions.generate.reasonSelectStyle": "Choose a caption style below before generating captions."
 }

@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "添加字幕",
   "captions.toolbar.removeFillers": "移除填充词 (um, uh, you know)",
   "captions.toolbar.noFillers": "未找到填充词。",
-  "captions.toolbar.removedFillers": "已在 {ranges} 个剪切区间中移除 {count} 个填充词。"
+  "captions.toolbar.removedFillers": "已在 {ranges} 个剪切区间中移除 {count} 个填充词。",
+  "captions.generate.reasonModelMissing": "请先下载模型“{model}”以生成字幕。",
+  "captions.generate.reasonSelectClip": "请在时间轴上选择一个视频或音频片段以创建或导入字幕。",
+  "captions.generate.reasonSelectStyle": "生成字幕前请先在下方选择字幕样式。"
 }

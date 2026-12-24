@@ -1,7 +1,8 @@
 import React, { useCallback } from "react";
-import { AlertCircle, Sparkles } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { SpinnerIcon, SettingsIcon } from "@/components/ui/icons";
 import { ClypraProgressBar } from "@/components/ui/primitives";
+import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { useCaptionGenerationStore } from "@/store/captionGenerationStore";
 import type { CaptionPacingPreset } from "@/features/subtitles/segmentation";
@@ -28,6 +29,7 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
   onPacingChange,
   onOpenSettings,
 }) => {
+  const { t } = useI18n();
   const {
     status: generationStatus,
     generationProgress,
@@ -63,6 +65,15 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
       setIsDownloadingModel(false);
     }
   };
+  const disabledReason = !isModelDownloaded
+    ? t("captions.generate.reasonModelMissing", { model: selectedModel })
+    : !hasSelectedMediaClips
+      ? t("captions.generate.reasonSelectClip")
+      : !hasSelectedTemplate
+        ? t("captions.generate.reasonSelectStyle")
+        : null;
+  const isButtonDisabled = isGenerating || Boolean(disabledReason);
+
   return (
     <div className="space-y-1.5 p-2 rounded-md bg-surface-raised/40 border border-border-subtle">
       {/* Header */}
@@ -111,8 +122,16 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
       {/* Media clip requirement hint */}
       {!hasSelectedMediaClips && (
         <p className="rounded-md border border-border-default bg-background/40 p-2 text-[10px] text-text-muted">
-          Select a video or audio clip on the timeline to create or import
-          captions for it.
+          {t("captions.generate.reasonSelectClip")}
+        </p>
+      )}
+      {/* Caption style/template requirement hint */}
+      {!hasSelectedTemplate && (
+        <p
+          role="status"
+          className="rounded-md border border-border-default bg-background/40 p-2 text-[10px] text-text-muted"
+        >
+          {t("captions.generate.reasonSelectStyle")}
         </p>
       )}
       {/* Pacing preset selector */}
@@ -154,20 +173,22 @@ export const CaptionGeneratePanel: React.FC<CaptionGeneratePanelProps> = ({
       {/* Generate CTA + progress */}
       <div className="space-y-1.5">
         <button
+          type="button"
           onClick={handleGenerate}
-          disabled={
-            isGenerating ||
-            !isModelDownloaded ||
-            !hasSelectedTemplate ||
-            !hasSelectedMediaClips
-          }
-          className="w-full h-9 flex items-center justify-center gap-2 rounded-md text-xs font-bold transition-all border border-accent-primary bg-accent-primary/20 disabled:cursor-not-allowed cursor-pointer"
+          disabled={isButtonDisabled}
+          title={disabledReason ?? undefined}
+          className="w-full h-9 flex items-center justify-center gap-2 rounded-md text-xs font-bold transition-all border border-accent-primary bg-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isGenerating && <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />}
           {isGenerating
             ? generationProgress || "Generating captions…"
             : "Generate captions"}
         </button>
+        {!isGenerating && disabledReason && (
+          <p className="text-[10px] text-text-muted" role="status">
+            {disabledReason}
+          </p>
+        )}
         {isGenerating && (
           <div className="flex items-center gap-2 mt-2">
             <div className="flex-1">

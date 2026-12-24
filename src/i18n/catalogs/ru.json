@@ -1276,5 +1276,8 @@
   "captions.toolbar.addCue": "Добавить",
   "captions.toolbar.removeFillers": "Удалить слова-паразиты (um, uh, you know)",
   "captions.toolbar.noFillers": "Слова-паразиты не найдены.",
-  "captions.toolbar.removedFillers": "Удалено слов-паразитов: {count} ({ranges} фрагмент(ов))."
+  "captions.toolbar.removedFillers": "Удалено слов-паразитов: {count} ({ranges} фрагмент(ов)).",
+  "captions.generate.reasonModelMissing": "Сначала скачайте модель «{model}» для создания субтитров.",
+  "captions.generate.reasonSelectClip": "Выберите видео- или аудиоклип на таймлайне для создания или импорта субтитров.",
+  "captions.generate.reasonSelectStyle": "Выберите стиль субтитров ниже перед генерацией."
 }

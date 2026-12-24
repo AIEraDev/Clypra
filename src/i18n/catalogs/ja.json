@@ -1272,5 +1272,8 @@
   "captions.toolbar.addCue": "追加",
   "captions.toolbar.removeFillers": "フィラー語を削除 (um, uh, you know)",
   "captions.toolbar.noFillers": "フィラー語は見つかりませんでした。",
-  "captions.toolbar.removedFillers": "{ranges} か所で {count} 個のフィラー語を削除しました。"
+  "captions.toolbar.removedFillers": "{ranges} か所で {count} 個のフィラー語を削除しました。",
+  "captions.generate.reasonModelMissing": "字幕を生成する前にモデル「{model}」をダウンロードしてください。",
+  "captions.generate.reasonSelectClip": "字幕を作成またはインポートするには、タイムライン上の動画または音声クリップを選択してください。",
+  "captions.generate.reasonSelectStyle": "字幕を生成する前に下で字幕スタイルを選択してください。"
 }
