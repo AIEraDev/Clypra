@@ -264,32 +264,6 @@ describe("MotionPresetSection CapCut Parity & Kinematics", () => {
     expect(payload.visualKeyframes.opacity).toBeDefined();
   });
 
-  it("automatically composes a coherent In, Out, and Loop motion set", async () => {
-    const handleUpdateMultiple = vi.fn();
-    render(
-      <MotionPresetSection
-        selectedClip={mockClip}
-        handleUpdateMultiple={handleUpdateMultiple}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Auto animate/i }));
-
-    await waitFor(() => {
-      expect(handleUpdateMultiple).toHaveBeenCalled();
-    });
-    const motions = handleUpdateMultiple.mock.calls
-      .map(([payload]) => payload.motion)
-      .filter((motion): motion is Record<string, unknown> => Boolean(motion));
-    const finalMotion = motions[motions.length - 1];
-    expect(finalMotion).toMatchObject({
-      inPreset: "slide-up",
-      outPreset: "slide-up-out",
-      loopPreset: "float",
-    });
-    expect(fetchAnimationPhaseMock).toHaveBeenCalledTimes(3);
-  });
-
   it("clears legacy entranceAnimation and exitAnimation when compiling motion presets on a text clip", () => {
     const handleUpdateMultiple = vi.fn();
     const clipWithLegacyAnimations: TextClip = {
@@ -443,9 +417,9 @@ describe("MotionPresetSection CapCut Parity & Kinematics", () => {
     expect(screen.getByText("Float")).toBeDefined();
     expect(screen.getByText("Pulse")).toBeDefined();
 
-    // Verify speed & intensity controls
-    expect(screen.getByText("Speed")).toBeDefined();
-    expect(screen.getByText("Intensity")).toBeDefined();
+    // Speed & intensity are delegated to the sticky panel footer (matching Duration)
+    expect(screen.queryByText("Speed")).toBeNull();
+    expect(screen.queryByText("Intensity")).toBeNull();
   });
 
   it("only enables useAnimationPhase for tabs that have been visited (lazy gating)", () => {

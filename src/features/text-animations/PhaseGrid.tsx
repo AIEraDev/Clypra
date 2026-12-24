@@ -2,6 +2,7 @@ import React, { useMemo, useEffect } from "react";
 import { Ban } from "lucide-react";
 import { useI18n } from "@/i18n";
 import PresetCard from "@/features/media-animations/PresetCard";
+import { TextAnimationPreviewThumb } from "./TextAnimationPreviewThumb";
 import {
   useAnimationPhase,
   type RemoteTextAnimationPreset,
@@ -129,6 +130,16 @@ const PhaseGrid: React.FC<PhaseGridProps> = ({
             icon={preset.icon}
             thumbnailUrl={preset.thumbnailUrl}
             previewUrl={preset.previewUrl}
+            customPreview={
+              !preset.thumbnailUrl && !preset.previewUrl
+                ? (isHovered) => (
+                    <TextAnimationPreviewThumb
+                      preset={preset}
+                      isHovered={isHovered}
+                    />
+                  )
+                : undefined
+            }
             isSelected={activePresetId === preset.id}
             isFavorite={favorites.has(preset.id)}
             onSelect={() => onSelect(preset.id)}

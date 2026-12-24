@@ -9,7 +9,11 @@ import { UnlinkAudioCommand } from "@/core/history/commands/UnlinkAudioCommand";
 import { supportsVisualAnimation } from "@/lib/timeline/timelineClip";
 import { getClipTypeInfo } from "@/lib/timeline/clipPropertyTransform";
 import type { TextClip, MediaAsset, ClipMotionConfig } from "@/types";
-import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
+import {
+  compileClipMotionKeyframes,
+  MIN_MOTION_DURATION_SEC,
+  resolveMotionPhaseDurations,
+} from "@/core/animation/motionPresets";
 import { getCatalogSnapshot } from "@/features/media-animations/mediaAnimationCatalog";
 import { getTextAnimationCatalogSnapshot } from "@/features/text-animations/animationCatalog";
 import { usePropertyEditCoordinator } from "@/hooks/usePropertyEditCoordinator";
@@ -280,6 +284,170 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         const activeInPreset = motion?.inPreset && motion.inPreset !== "none";
         const activeOutPreset =
           motion?.outPreset && motion.outPreset !== "none";
+        const activeLoopPreset =
+          motion?.loopPreset && motion.loopPreset !== "none";
+
+        const renderFooterSlider = (cfg: {
+          label: string;
+          value: number;
+          min: number;
+          max: number;
+          stepSize: number;
+          suffix: string;
+          decreaseLabel: string;
+          increaseLabel: string;
+          onChange: (val: number) => void;
+        }) => {
+          const clamped = Math.max(cfg.min, Math.min(cfg.max, cfg.value));
+          const ratioPct =
+            cfg.max > cfg.min
+              ? ((clamped - cfg.min) / (cfg.max - cfg.min)) * 100
+              : 0;
+          const nudge = (delta: number) => {
+            cfg.onChange(
+              Math.max(
+                cfg.min,
+                Math.min(cfg.max, +(clamped + delta).toFixed(2)),
+              ),
+            );
+          };
+          const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+            const track = e.currentTarget;
+            track.setPointerCapture(e.pointerId);
+            const updateFromPointer = (clientX: number) => {
+              const rect = track.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const ratio = Math.max(
+                0,
+                Math.min(1, (clientX - rect.left) / rect.width),
+              );
+              const raw = cfg.min + ratio * (cfg.max - cfg.min);
+              const snapped = Math.round(raw / cfg.stepSize) * cfg.stepSize;
+              cfg.onChange(
+                Math.max(cfg.min, Math.min(cfg.max, +snapped.toFixed(2))),
+              );
+            };
+            updateFromPointer(e.clientX);
+            const onMove = (moveEvent: PointerEvent) =>
+              updateFromPointer(moveEvent.clientX);
+            const onUp = (upEvent: PointerEvent) => {
+              try {
+                track.releasePointerCapture(upEvent.pointerId);
+              } catch {}
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              window.removeEventListener("pointercancel", onUp);
+            };
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+            window.addEventListener("pointercancel", onUp);
+          };
+          return (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-text-muted">
+                  {cfg.label}
+                </span>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label={cfg.decreaseLabel}
+                    onClick={() => nudge(-cfg.stepSize)}
+                    className="p-0.5 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 14 14"
+                      fill="none"
+                      className="stroke-current stroke-[1.5]"
+                    >
+                      <path d="M3 7h8" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                  <span className="min-w-[44px] text-center text-[11px] font-mono text-text-primary bg-surface-input border border-border-default rounded px-1.5 py-0.5">
+                    {clamped.toFixed(1)}
+                    {cfg.suffix}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={cfg.increaseLabel}
+                    onClick={() => nudge(cfg.stepSize)}
+                    className="p-0.5 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 14 14"
+                      fill="none"
+                      className="stroke-current stroke-[1.5]"
+                    >
+                      <path d="M7 3v8M3 7h8" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div
+                className="relative h-1.5 rounded-full bg-border-default cursor-pointer select-none touch-none"
+                onPointerDown={handlePointerDown}
+              >
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-accent-primary/70 pointer-events-none"
+                  style={{ width: `${ratioPct}%` }}
+                />
+                <div
+                  className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-accent-primary shadow border border-accent-primary/40 pointer-events-none"
+                  style={{ left: `calc(${ratioPct}% - 6px)` }}
+                />
+              </div>
+            </div>
+          );
+        };
+
+        // Loop tab sticky footer: reuses the Duration footer slot for Speed
+        // and adds Intensity right below it when a loop preset is active.
+        if (
+          isAnimationTab &&
+          isAnimatableClip &&
+          animationSubTab === "loop" &&
+          activeLoopPreset &&
+          selectedClip
+        ) {
+          const updateLoopMotion = (patch: Partial<ClipMotionConfig>) => {
+            const nextMotion: ClipMotionConfig = { ...motion, ...patch };
+            const updateFn = isTextClip
+              ? handlers.handleUpdateMultipleImmediate
+              : handlers.handleUpdateMultiple;
+            updateFn({ motion: nextMotion });
+          };
+          return (
+            <div className="sticky bottom-0 left-0 right-0 bg-surface-panel border-t border-border-default px-3 py-2 space-y-2.5">
+              {renderFooterSlider({
+                label: t("properties.animation.speed"),
+                value: motion?.loopSpeed ?? 1.0,
+                min: 0.2,
+                max: 3.0,
+                stepSize: 0.1,
+                suffix: "x",
+                decreaseLabel: "Decrease speed",
+                increaseLabel: "Increase speed",
+                onChange: (val) => updateLoopMotion({ loopSpeed: val }),
+              })}
+              {renderFooterSlider({
+                label: t("properties.animation.intensity"),
+                value: motion?.loopIntensity ?? 1.0,
+                min: 0.2,
+                max: 2.5,
+                stepSize: 0.1,
+                suffix: "",
+                decreaseLabel: "Decrease intensity",
+                increaseLabel: "Increase intensity",
+                onChange: (val) => updateLoopMotion({ loopIntensity: val }),
+              })}
+            </div>
+          );
+        }
+
         // Determine whether to target in or out preset based on active animation sub-tab.
         // Fall back to whichever preset is active if user hasn't explicitly picked a sub-tab yet.
         const tab =
@@ -294,14 +462,22 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           hasActivePreset;
 
         if (showDurationControl && selectedClip) {
+          const activeCatalog = isTextClip
+            ? getTextAnimationCatalogSnapshot().presets
+            : getCatalogSnapshot().presets;
+          const phaseDurations = resolveMotionPhaseDurations(
+            motion,
+            selectedClip.duration,
+            (id) => activeCatalog.find((p) => p.id === id)?.defaultDuration,
+          );
           const currentDuration =
             tab === "in"
-              ? (motion?.inDuration ?? 0.5)
-              : (motion?.outDuration ?? 0.5);
-          const maxDuration = Math.max(
-            0.5,
-            Math.min(5.0, selectedClip.duration),
-          );
+              ? phaseDurations.inDuration
+              : phaseDurations.outDuration;
+          const maxDuration =
+            tab === "in"
+              ? phaseDurations.maxInDuration
+              : phaseDurations.maxOutDuration;
 
           const updateDuration = (nextDuration: number) => {
             const nextMotion: ClipMotionConfig =
@@ -330,110 +506,19 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             });
           };
 
-          const step = (delta: number) => {
-            const next = Math.max(
-              0.1,
-              Math.min(maxDuration, +(currentDuration + delta).toFixed(2)),
-            );
-            updateDuration(next);
-          };
-
-          const handleTrackPointerDown = (
-            e: React.PointerEvent<HTMLDivElement>,
-          ) => {
-            const track = e.currentTarget;
-            track.setPointerCapture(e.pointerId);
-            const updateFromPointer = (clientX: number) => {
-              const rect = track.getBoundingClientRect();
-              if (rect.width <= 0) return;
-              const ratio = Math.max(
-                0,
-                Math.min(1, (clientX - rect.left) / rect.width),
-              );
-              const val = Math.max(
-                0.1,
-                Math.min(maxDuration, +(ratio * maxDuration).toFixed(2)),
-              );
-              updateDuration(val);
-            };
-            updateFromPointer(e.clientX);
-
-            const onPointerMove = (moveEvent: PointerEvent) => {
-              updateFromPointer(moveEvent.clientX);
-            };
-            const onPointerUp = (upEvent: PointerEvent) => {
-              try {
-                track.releasePointerCapture(upEvent.pointerId);
-              } catch {}
-              window.removeEventListener("pointermove", onPointerMove);
-              window.removeEventListener("pointerup", onPointerUp);
-              window.removeEventListener("pointercancel", onPointerUp);
-            };
-            window.addEventListener("pointermove", onPointerMove);
-            window.addEventListener("pointerup", onPointerUp);
-            window.addEventListener("pointercancel", onPointerUp);
-          };
-
           return (
-            <div className="sticky bottom-0 left-0 right-0 bg-surface-panel border-t border-border-default px-3 py-2 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-text-muted">
-                  {t("properties.animation.duration")}
-                </span>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    aria-label="Decrease duration"
-                    onClick={() => step(-0.1)}
-                    className="p-0.5 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                      className="stroke-current stroke-[1.5]"
-                    >
-                      <path d="M3 7h8" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                  <span className="min-w-[44px] text-center text-[11px] font-mono text-text-primary bg-surface-input border border-border-default rounded px-1.5 py-0.5">
-                    {currentDuration.toFixed(1)}s
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase duration"
-                    onClick={() => step(0.1)}
-                    className="p-0.5 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                      className="stroke-current stroke-[1.5]"
-                    >
-                      <path d="M7 3v8M3 7h8" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-              {/* Slider track with click & drag scrubbing */}
-              <div
-                className="relative h-1.5 rounded-full bg-border-default cursor-pointer select-none touch-none"
-                onPointerDown={handleTrackPointerDown}
-              >
-                <div
-                  className="absolute inset-y-0 left-0 rounded-full bg-accent-primary/70 pointer-events-none"
-                  style={{ width: `${(currentDuration / maxDuration) * 100}%` }}
-                />
-                <div
-                  className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-accent-primary shadow border border-accent-primary/40 pointer-events-none"
-                  style={{
-                    left: `calc(${(currentDuration / maxDuration) * 100}% - 6px)`,
-                  }}
-                />
-              </div>
+            <div className="sticky bottom-0 left-0 right-0 bg-surface-panel border-t border-border-default px-3 py-2">
+              {renderFooterSlider({
+                label: t("properties.animation.duration"),
+                value: currentDuration,
+                min: MIN_MOTION_DURATION_SEC,
+                max: maxDuration,
+                stepSize: 0.1,
+                suffix: "s",
+                decreaseLabel: "Decrease duration",
+                increaseLabel: "Increase duration",
+                onChange: updateDuration,
+              })}
             </div>
           );
         }

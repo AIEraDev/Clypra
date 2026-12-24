@@ -28,6 +28,8 @@ import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
 import { useClymatteStore } from "@/features/body-effects/bake/clymatteStore";
+import { isBehindSubjectEffectivelyActive } from "@/core/render/subjectMatteLayering";
+import { resolveMotionPhaseDurations } from "@/core/animation/motionPresets";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
 import { SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
@@ -965,12 +967,23 @@ const ClipInner: React.FC<ClipProps> = ({
             ? "Ducking"
             : undefined);
 
-  const hasKeyframes = Boolean(
-    (clip.visualKeyframes &&
+  const hasManualVisualKeyframes = Boolean(
+    clip.visualKeyframes &&
       Object.values(clip.visualKeyframes).some(
-        (kfs) => Array.isArray(kfs) && kfs.length > 0,
-      )) ||
-    (clip.volumeKeyframes && clip.volumeKeyframes.length > 0),
+        (kfs) =>
+          Array.isArray(kfs) &&
+          kfs.some(
+            (kf) =>
+              typeof kf?.id !== "string" ||
+              (!kf.id.startsWith("api-in-") &&
+                !kf.id.startsWith("api-out-") &&
+                !kf.id.startsWith("api-loop-")),
+          ),
+      ),
+  );
+  const hasKeyframes = Boolean(
+    hasManualVisualKeyframes ||
+      (clip.volumeKeyframes && clip.volumeKeyframes.length > 0),
   );
 
   // Check if text clip is a caption or title
@@ -1148,9 +1161,12 @@ const ClipInner: React.FC<ClipProps> = ({
                 {isCaption ? "CC" : "T"}
               </div>
             )}
-            <div className="text-[12px] text-clypra-clip-fg font-medium tracking-[0.01em] truncate max-w-full select-none pointer-events-none pl-4 flex items-center gap-1.5">
+            <div className="relative z-20 text-[12px] text-clypra-clip-fg font-medium tracking-[0.01em] truncate max-w-full select-none pointer-events-none pl-4 flex items-center gap-1.5">
               <span className="truncate">{getClipDisplayText(clip)}</span>
-              {(clip as any).behindSubject && (
+              {isBehindSubjectEffectivelyActive({
+                behindSubject: (clip as any).behindSubject,
+                matteArtifact: (clip as any).subjectMatteArtifact,
+              }) && (
                 <span
                   data-testid="clip-behind-subject-badge"
                   title="Behind Subject (AI Cutout)"
@@ -1188,8 +1204,8 @@ const ClipInner: React.FC<ClipProps> = ({
               <div
                 className={
                   isKeyframeExpanded
-                    ? "absolute inset-x-0 bottom-0 z-20 pointer-events-auto"
-                    : "absolute inset-0 pointer-events-none z-20 flex items-center"
+                    ? "absolute inset-x-0 bottom-0 z-30 pointer-events-auto"
+                    : "absolute inset-x-0 bottom-0 h-[12px] pointer-events-none z-10 flex items-center"
                 }
               >
                 <InlineKeyframeLane
@@ -1248,8 +1264,8 @@ const ClipInner: React.FC<ClipProps> = ({
               <div
                 className={
                   isKeyframeExpanded
-                    ? "absolute inset-x-0 bottom-0 z-20 pointer-events-auto"
-                    : "absolute inset-0 pointer-events-none z-20 flex items-center"
+                    ? "absolute inset-x-0 bottom-0 z-30 pointer-events-auto"
+                    : "absolute inset-x-0 bottom-0 h-[12px] pointer-events-none z-10 flex items-center"
                 }
               >
                 <InlineKeyframeLane
@@ -1618,64 +1634,62 @@ const ClipInner: React.FC<ClipProps> = ({
         )}
         {/* ── Media animation duration indicator ──────────────────────────
              A thin arrow bar at the bottom of the clip shows which animation
-             presets are applied and how long they run. The bar width is
-             proportional to the animation duration in px (capped to half
-             the clip width so In and Out never overlap). ── */}
-        {(clip.motion?.inPreset && clip.motion.inPreset !== "none") ||
-        (clip.motion?.outPreset && clip.motion.outPreset !== "none") ? (
-          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[5px] z-10">
-            {/* In animation — left-anchored, right-pointing arrow */}
-            {clip.motion?.inPreset && clip.motion.inPreset !== "none" && (
-              <div
-                className="absolute bottom-0 left-0 flex items-center"
-                style={{
-                  width: `${Math.min(
-                    Math.max(
-                      8,
-                      (clip.motion.inDuration ?? 0.5) * pixelsPerSecond,
-                    ),
-                    width / 2 - 2,
-                  )}px`,
-                }}
-              >
-                <div className="flex-1 h-[2px] bg-accent-primary/80 rounded-l-full" />
-                <svg
-                  width="5"
-                  height="5"
-                  viewBox="0 0 5 5"
-                  className="shrink-0 text-accent-primary/80 fill-current"
+             presets are applied and how long they run. When only one phase is
+             active, it can span up to the full clip width. When both In and
+             Out are active, they scale proportionally if needed so they never
+             overlap. ── */}
+        {(() => {
+          const { hasIn: hasInArrow, hasOut: hasOutArrow, inDuration, outDuration } =
+            resolveMotionPhaseDurations(clip.motion, clip.duration);
+          if (!hasInArrow && !hasOutArrow) return null;
+
+          const usableWidth = Math.max(8, width - 4);
+          const inArrowWidth = hasInArrow
+            ? Math.min(Math.max(8, inDuration * pixelsPerSecond), usableWidth)
+            : 0;
+          const outArrowWidth = hasOutArrow
+            ? Math.min(Math.max(8, outDuration * pixelsPerSecond), usableWidth)
+            : 0;
+
+          return (
+            <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[5px] z-10">
+              {/* In animation — left-anchored, right-pointing arrow */}
+              {hasInArrow && (
+                <div
+                  className="absolute bottom-0 left-0 flex items-center"
+                  style={{ width: `${inArrowWidth}px` }}
                 >
-                  <polygon points="0,0 5,2.5 0,5" />
-                </svg>
-              </div>
-            )}
-            {/* Out animation — right-anchored, left-pointing arrow */}
-            {clip.motion?.outPreset && clip.motion.outPreset !== "none" && (
-              <div
-                className="absolute bottom-0 right-0 flex items-center"
-                style={{
-                  width: `${Math.min(
-                    Math.max(
-                      8,
-                      (clip.motion.outDuration ?? 0.5) * pixelsPerSecond,
-                    ),
-                    width / 2 - 2,
-                  )}px`,
-                }}
-              >
-                <svg
-                  width="5"
-                  height="5"
-                  viewBox="0 0 5 5"
-                  className="shrink-0 text-amber-400/70 fill-current"
+                  <div className="flex-1 h-[2px] bg-accent-primary/80 rounded-l-full" />
+                  <svg
+                    width="5"
+                    height="5"
+                    viewBox="0 0 5 5"
+                    className="shrink-0 text-accent-primary/80 fill-current"
+                  >
+                    <polygon points="0,0 5,2.5 0,5" />
+                  </svg>
+                </div>
+              )}
+              {/* Out animation — right-anchored, left-pointing arrow */}
+              {hasOutArrow && (
+                <div
+                  className="absolute bottom-0 right-0 flex items-center"
+                  style={{ width: `${outArrowWidth}px` }}
                 >
-                  <polygon points="5,0 0,2.5 5,5" />
-                </svg>
-                <div className="flex-1 h-[2px] bg-amber-400/70 rounded-r-full" />
-              </div>
-            )}
-          </div>
-        ) : null}
+                  <svg
+                    width="5"
+                    height="5"
+                    viewBox="0 0 5 5"
+                    className="shrink-0 text-amber-400/70 fill-current"
+                  >
+                    <polygon points="5,0 0,2.5 5,5" />
+                  </svg>
+                  <div className="flex-1 h-[2px] bg-amber-400/70 rounded-r-full" />
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
       {/* end inner body */}
 

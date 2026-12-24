@@ -10,7 +10,6 @@ import {
   ZoomOut,
   CloudDownload,
   Loader2,
-  Check,
 } from "lucide-react";
 import { useI18n } from "@/i18n";
 
@@ -29,6 +28,7 @@ interface PresetCardProps {
   icon: string;
   thumbnailUrl?: string;
   previewUrl?: string;
+  customPreview?: (isHovered: boolean) => React.ReactNode;
   isSelected: boolean;
   isFavorite: boolean;
   onSelect: () => void;
@@ -44,6 +44,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
   icon,
   thumbnailUrl,
   previewUrl,
+  customPreview,
   isSelected,
   isFavorite,
   onSelect,
@@ -143,8 +144,15 @@ const PresetCard: React.FC<PresetCardProps> = ({
           />
         )}
 
-        {/* Fallback — shown only when neither thumbnail nor preview exists */}
-        {!thumbnailUrl && !previewUrl && (
+        {/* Custom live preview (e.g., built-in text animation thumbnails) */}
+        {!thumbnailUrl && !previewUrl && customPreview && (
+          <div className="absolute inset-0 w-full h-full">
+            {customPreview(isHovered)}
+          </div>
+        )}
+
+        {/* Fallback — shown only when neither thumbnail, preview, nor customPreview exists */}
+        {!thumbnailUrl && !previewUrl && !customPreview && (
           <>
             <span className="text-[9px] font-bold text-white/60 tracking-tight">
               ABC
@@ -170,36 +178,32 @@ const PresetCard: React.FC<PresetCardProps> = ({
           />
         </button>
 
-        {/* Download / downloading / downloaded indicator — bottom-left */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!isDownloaded && !isDownloading) onDownload(e);
-          }}
-          className={`absolute bottom-0.5 left-0.5 p-0.5 rounded transition-all z-10 cursor-pointer ${
-            isDownloaded
-              ? "opacity-40 text-green-400"
-              : isDownloading
+        {/* Download / downloading indicator — hidden once downloaded or loaded locally */}
+        {!isDownloaded && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isDownloading) onDownload(e);
+            }}
+            className={`absolute bottom-0.5 left-0.5 p-0.5 rounded transition-all z-10 cursor-pointer ${
+              isDownloading
                 ? "opacity-100 text-white"
                 : "opacity-0 group-hover:opacity-60 text-text-muted hover:text-white"
-          }`}
-          aria-label={
-            isDownloaded
-              ? t("properties.mediaAnimation.downloaded")
-              : isDownloading
+            }`}
+            aria-label={
+              isDownloading
                 ? t("properties.mediaAnimation.downloading")
                 : t("properties.mediaAnimation.downloadAnimation")
-          }
-        >
-          {isDownloading ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : isDownloaded ? (
-            <Check className="w-3 h-3" />
-          ) : (
-            <CloudDownload className="w-3 h-3" />
-          )}
-        </button>
+            }
+          >
+            {isDownloading ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <CloudDownload className="w-3 h-3" />
+            )}
+          </button>
+        )}
       </div>
       <span
         title={name}

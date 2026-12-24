@@ -14,26 +14,25 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { Gauge, Activity, Star, WandSparkles } from "lucide-react";
+import { Star } from "lucide-react";
 import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import type { ClipMotionConfig, MotionBehaviorCategory } from "@/types/motion";
-import { compileClipMotionKeyframes } from "@/core/animation/motionPresets";
+import {
+  compileClipMotionKeyframes,
+  resolveMotionPhaseDurations,
+} from "@/core/animation/motionPresets";
+import { getPlaybackClock, useTransportControls } from "@/hooks/usePlaybackClock";
 import {
   useTextAnimationCatalog,
-  fetchAnimationPhase,
-  getTextAnimationCatalogSnapshot,
   downloadAnimationPreset,
   getTextAnimationPreset,
 } from "@/features/text-animations/animationCatalog";
-import { selectAutomaticMotion } from "@/core/animation/animationAutomation";
 import { textAnimationCacheManager } from "@/features/text-animations/cache/textAnimationCache";
 import { useI18n } from "@/i18n";
 import PhaseGrid, {
   type CategoryFilter,
 } from "@/features/text-animations/PhaseGrid";
-import { SliderTrack } from "../primitives/SliderTrack";
-import { NumericControl } from "../primitives/NumericControl";
 
 interface MotionPresetSectionProps {
   selectedClip: Clip;
@@ -75,6 +74,8 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
   onTabChange,
 }) => {
   const { t } = useI18n();
+  const transport = useTransportControls();
+  const autoplayRafRef = useRef<number | null>(null);
   const [internalActiveTab, setInternalActiveTab] =
     useState<MotionBehaviorCategory>("in");
   const activeTab = controlledActiveTab ?? internalActiveTab;
@@ -124,7 +125,6 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
     );
     return new Set(keys);
   });
-  const [isAutoApplying, setIsAutoApplying] = useState(false);
 
   useEffect(() => {
     return textAnimationCacheManager.onHydrated(() => {
@@ -279,6 +279,15 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
     [motion.inPreset, motion.outPreset, motion.loopPreset],
   );
 
+  useEffect(() => {
+    return () => {
+      if (autoplayRafRef.current !== null) {
+        cancelAnimationFrame(autoplayRafRef.current);
+        autoplayRafRef.current = null;
+      }
+    };
+  }, []);
+
   const handleSelectPreset = useCallback(
     (phase: MotionBehaviorCategory, id: string) => {
       if (id === "none") {
@@ -306,45 +315,55 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
 
       updateMotion(updates);
 
+      // Immediately seek through TransportAuthority (SeekController) to 1s
+      // before the selected animation phase starts and autoplay so the editor
+      // previews the applied motion without racing a superseded direct-clock
+      // seek against Rust's old playback frame.
+      const currentClip = latestSelectedClipRef.current;
+      if (currentClip.kind === "text" || currentClip.kind === "text-template") {
+        if (autoplayRafRef.current !== null) {
+          cancelAnimationFrame(autoplayRafRef.current);
+          autoplayRafRef.current = null;
+        }
+        const clock = getPlaybackClock();
+        const resolved = resolveMotionPhaseDurations(
+          targetMotion,
+          currentClip.duration,
+        );
+        const animationStart =
+          phase === "out"
+            ? Math.max(
+                currentClip.startTime,
+                currentClip.startTime +
+                  currentClip.duration -
+                  resolved.outDuration,
+              )
+            : currentClip.startTime;
+        const seekTarget = Math.max(0, animationStart - 1);
+        const wasPlaying = clock.state === "playing";
+        transport.seek(seekTarget, {
+          mode: "seek",
+          source: "animation-preset-apply",
+          allowKeyframeApprox: false,
+        });
+        if (!wasPlaying) {
+          autoplayRafRef.current = requestAnimationFrame(() => {
+            autoplayRafRef.current = null;
+            if (getPlaybackClock().state !== "playing") {
+              transport.play();
+            }
+          });
+        }
+      }
+
       const preset = getTextAnimationPreset(id);
       const version = preset?.revisionId;
       if (version && !textAnimationCacheManager.isCached(id, version)) {
         void handleDownload(phase, id, undefined, targetMotion);
       }
     },
-    [updateMotion, handleDownload],
+    [updateMotion, handleDownload, transport],
   );
-
-  const handleAutoAnimate = useCallback(async () => {
-    if (isAutoApplying) return;
-    setIsAutoApplying(true);
-    try {
-      await Promise.all(
-        (["in", "out", "loop"] as MotionBehaviorCategory[]).map((phase) =>
-          fetchAnimationPhase(phase),
-        ),
-      );
-
-      const selection = selectAutomaticMotion(
-        getTextAnimationCatalogSnapshot().presets,
-      );
-      if (Object.keys(selection.motion).length === 0) return;
-
-      updateMotion(selection.motion);
-
-      await Promise.all(
-        (
-          Object.entries(selection.presetIds) as Array<
-            [MotionBehaviorCategory, string]
-          >
-        ).map(([phase, presetId]) =>
-          handleDownload(phase, presetId, undefined, selection.motion),
-        ),
-      );
-    } finally {
-      setIsAutoApplying(false);
-    }
-  }, [handleDownload, isAutoApplying, updateMotion]);
 
   return (
     <div className="space-y-1.5 select-none text-text-primary relative p-2">
@@ -402,18 +421,6 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
           <span>{t("properties.animation.loop")}</span>
         </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => void handleAutoAnimate()}
-        disabled={isAutoApplying}
-        title={t("properties.animation.autoAnimate")}
-        aria-label={t("properties.animation.autoAnimate")}
-        className="w-full flex items-center justify-center gap-1.5 rounded-md border border-accent-primary/40 bg-accent-primary/10 py-1 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:cursor-wait disabled:opacity-60"
-      >
-        <WandSparkles className="h-3.5 w-3.5" />
-        {t("properties.animation.autoAnimate")}
-      </button>
 
       {/* ── 2. CapCut Search Bar & Favorites Toggle ─────────────────────────── */}
       <div className="flex items-center gap-1">
@@ -481,70 +488,6 @@ export const MotionPresetSection: React.FC<MotionPresetSectionProps> = ({
           />
         </div>
       ))}
-
-      {/* ── 4. Loop Speed & Intensity Controls (when Loop tab is active and has loop) ── */}
-      {activeTab === "loop" && hasLoop && (
-        <div className="space-y-3 pt-2 border-t border-border-default">
-          {/* Speed control */}
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <Gauge className="w-3 h-3 text-text-muted" />
-              <span className="text-[11px] text-text-primary select-none block">
-                {t("properties.animation.speed")}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <SliderTrack
-                value={motion.loopSpeed ?? 1.0}
-                min={0.2}
-                max={3.0}
-                step={0.1}
-                onChange={(val) => updateMotion({ loopSpeed: val })}
-              />
-              <NumericControl
-                value={motion.loopSpeed ?? 1.0}
-                onChange={(val) => updateMotion({ loopSpeed: val })}
-                step={0.1}
-                suffix="x"
-                ariaLabel={t("properties.animation.speed")}
-                min={0.2}
-                max={3.0}
-                inputPosition="text-right"
-                decimals={1}
-              />
-            </div>
-          </div>
-
-          {/* Intensity control */}
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <Activity className="w-3 h-3 text-text-muted" />
-              <span className="text-[11px] text-text-primary select-none block">
-                {t("properties.animation.intensity")}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <SliderTrack
-                value={motion.loopIntensity ?? 1.0}
-                min={0.2}
-                max={2.5}
-                step={0.1}
-                onChange={(val) => updateMotion({ loopIntensity: val })}
-              />
-              <NumericControl
-                value={motion.loopIntensity ?? 1.0}
-                onChange={(val) => updateMotion({ loopIntensity: val })}
-                step={0.1}
-                ariaLabel={t("properties.animation.intensity")}
-                min={0.2}
-                max={2.5}
-                inputPosition="text-right"
-                decimals={1}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
