@@ -1757,6 +1757,27 @@ describe("buildNativeFrameRequest", () => {
       expect(key2).toContain('"frame":15');
     });
   });
+
+  it("allows colour look pack metadata keys (colorLookId, colorLookIntensity) without native blockers", () => {
+    const scene = makeScene([
+      makeVideoLayer({
+        adjustments: {
+          temperature: 18,
+          tint: 4,
+          contrast: 22,
+          highlights: -15,
+          shadows: 10,
+          blacks: -12,
+          saturation: 6,
+          vignette: 22,
+          colorLookId: "cinematic-warm",
+          colorLookIntensity: 1,
+        } as any,
+      }),
+    ]);
+
+    expect(getNativePreviewBlockers(scene, [])).toEqual([]);
+  });
 });
 
 

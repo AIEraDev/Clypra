@@ -208,6 +208,8 @@ const NATIVE_COLOR_GRADE_KEYS = new Set([
   "clarity",
   "lut",
   "hslChannels",
+  "colorLookId",
+  "colorLookIntensity",
 ]);
 const NATIVE_BODY_EFFECT_RENDERERS = new Set([
   "body_outline",
