@@ -821,6 +821,7 @@ pub fn run() {
             detect_silence_ranges,
             calculate_auto_reframe,
             run_face_tracking,
+            run_object_tracking,
             cancel_face_tracking,
             download_mediapipe_model,
             verify_mediapipe_model,
@@ -835,6 +836,8 @@ pub fn run() {
             clymatte_read_frame,
             clymatte_write_frames,
             clymatte_bake_clip,
+            clymatte_benchmark_engine,
+            clymatte_run_accuracy_benchmark,
             clymatte_cancel_bake,
             // Screen recording & native smoke test commands
             trim_video,

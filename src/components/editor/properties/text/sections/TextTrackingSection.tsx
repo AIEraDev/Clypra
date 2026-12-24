@@ -194,15 +194,17 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
 
     setIsTracking(true);
     try {
-      const hasModel = await invoke<boolean>("verify_mediapipe_model", {
-        modelName: TRACKING_MODEL_NAME,
-      });
-      if (!mountedRef.current || cancelledRef.current) return;
-      setModelReady(hasModel);
-      if (!hasModel) {
-        setErrorMsg(t("properties.tracking.modelMissing"));
-        setIsTracking(false);
-        return;
+      if (trackingMode === "face") {
+        const hasModel = await invoke<boolean>("verify_mediapipe_model", {
+          modelName: TRACKING_MODEL_NAME,
+        });
+        if (!mountedRef.current || cancelledRef.current) return;
+        setModelReady(hasModel);
+        if (!hasModel) {
+          setErrorMsg(t("properties.tracking.modelMissing"));
+          setIsTracking(false);
+          return;
+        }
       }
 
       const sampleTimes = computeTrackingSampleTimes(
@@ -264,11 +266,24 @@ export const TextTrackingSection: React.FC<TextTrackingSectionProps> = ({
         return;
       }
 
-      const results = await invoke<RustTrackingResult[]>("run_face_tracking", {
-        clipId: textClip.id,
-        modelName: TRACKING_MODEL_NAME,
-        frames,
-      });
+      const results =
+        trackingMode === "object"
+          ? await invoke<RustTrackingResult[]>("run_object_tracking", {
+              clipId: textClip.id,
+              initialBox: {
+                x: Math.max(0, Math.min(0.9, (textClip.x ?? 0) / Math.max(1, canvasWidth))),
+                y: Math.max(0, Math.min(0.9, (textClip.y ?? 0) / Math.max(1, canvasHeight))),
+                width: Math.max(0.08, Math.min(0.6, (textClip.width ?? 200) / Math.max(1, canvasWidth))),
+                height: Math.max(0.08, Math.min(0.6, (textClip.height ?? 60) / Math.max(1, canvasHeight))),
+                confidence: 1.0,
+              },
+              frames,
+            })
+          : await invoke<RustTrackingResult[]>("run_face_tracking", {
+              clipId: textClip.id,
+              modelName: TRACKING_MODEL_NAME,
+              frames,
+            });
       if (!mountedRef.current || cancelledRef.current) return;
 
       const samples = results

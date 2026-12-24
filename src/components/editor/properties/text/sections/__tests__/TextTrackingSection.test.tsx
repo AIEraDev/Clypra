@@ -195,4 +195,71 @@ describe("TextTrackingSection behavior", () => {
       screen.getByRole("button", { name: /properties\.tracking\.trackingComplete/i }),
     ).toBeInTheDocument();
   });
+
+  it("uses model-free Rust run_object_tracking when Object mode is selected", async () => {
+    mockIsTauri.mockReturnValue(true);
+    useProjectStore.setState({
+      project: { id: "proj-1", frameRate: 30, canvasWidth: 1920, canvasHeight: 1080 } as any,
+      mediaAssets: [
+        { id: "asset-1", name: "video.mp4", type: "video", path: "/tmp/video.mp4", duration: 5, width: 1920, height: 1080 } as any,
+      ],
+    });
+    useTimelineStore.setState({
+      tracks: [
+        { id: "t-vid", type: "video", name: "Video", order: 0, isHidden: false, isMuted: false, isLocked: false } as any,
+        { id: "t-text", type: "text", name: "Text", order: 1, isHidden: false, isMuted: false, isLocked: false } as any,
+      ],
+      clips: [
+        {
+          id: "video-1",
+          kind: "video",
+          trackId: "t-vid",
+          mediaId: "asset-1",
+          mediaAssetId: "asset-1",
+          startTime: 0,
+          duration: 5,
+          trimIn: 0,
+          trimOut: 5,
+        } as any,
+        makeTextClip(),
+      ],
+    });
+    mockBuildNativeFrameRequest.mockReturnValue({
+      project: { videoLayers: [{ id: "video-1" }], textLayers: [], rasterLayers: [] },
+    });
+    mockRenderNativeFrame.mockResolvedValue(new Uint8Array(128 * 128 * 4).buffer);
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "run_object_tracking") {
+        return [
+          {
+            timestamp_ms: 0,
+            bounding_box: { x: 0.1, y: 0.2, width: 0.2, height: 0.2, confidence: 1.0 },
+          },
+          {
+            timestamp_ms: 1000,
+            bounding_box: { x: 0.25, y: 0.2, width: 0.2, height: 0.2, confidence: 0.96 },
+          },
+        ];
+      }
+      return undefined;
+    });
+
+    render(<TextTrackingSection textClip={makeTextClip()} canvasWidth={1920} canvasHeight={1080} />);
+    fireEvent.click(screen.getByRole("button", { name: "properties.tracking.object" }));
+    fireEvent.click(screen.getByRole("button", { name: /properties\.tracking\.startTracking/i }));
+
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "run_object_tracking",
+        expect.objectContaining({
+          clipId: "text-1",
+        }),
+      );
+      expect(mockExecute).toHaveBeenCalledTimes(1);
+    });
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "verify_mediapipe_model",
+      expect.anything(),
+    );
+  });
 });
