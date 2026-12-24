@@ -902,6 +902,7 @@ export interface NativeColorGradeSnapshot {
   lutId?: string;
   lutIntensity: number;
   lutSize: number;
+  lutProtectSkinTone?: number;
   blurStrength: number;
   blurRadius: number;
   pixelateSize: number;

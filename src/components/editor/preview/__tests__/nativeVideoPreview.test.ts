@@ -594,6 +594,7 @@ describe("buildNativeVideoProjectRequest", () => {
       grainIntensity: 0,
       grainSize: 1,
       lutIntensity: 1,
+      lutProtectSkinTone: 0,
       lutSize: 33,
       blurStrength: 0,
       blurRadius: 0,

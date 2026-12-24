@@ -1585,8 +1585,13 @@ export function getNativeColorGrade(
             typeof grade?.lutSize === "number" && Number.isFinite(grade.lutSize)
               ? grade.lutSize
               : 33,
+          lutProtectSkinTone:
+            ((adjustments as Record<string, any> | undefined)?.lut
+              ?.protectSkinTone ?? true)
+              ? 1
+              : 0,
         }
-      : { lutIntensity: 1, lutSize: 33 }),
+      : { lutIntensity: 1, lutSize: 33, lutProtectSkinTone: 0 }),
     blurStrength: blurRadius > 0 ? 1 : 0,
     blurRadius,
     pixelateSize,

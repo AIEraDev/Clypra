@@ -631,6 +631,7 @@ fn color_grade_from_snapshot(snapshot: Option<&ColorGradeSnapshot>) -> ColorGrad
         grain_size: grade.grain_size,
         lut_intensity: grade.lut_intensity,
         lut_size: grade.lut_size,
+        lut_protect_skin_tone: grade.lut_protect_skin_tone,
         blur_strength: grade.blur_strength,
         blur_radius: grade.blur_radius,
         pixelate_size: grade.pixelate_size,

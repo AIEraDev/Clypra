@@ -56,7 +56,7 @@ struct ColorGradeUniforms {
     blacks: f32,             // Hard clip floor
     fade: f32,               // Mix towards mid-gray [0.0, 1.0]
     compare_wipe_px: f32,    // Screen-space X threshold (< 0 disables before/after wipe)
-    _pad_wipe: f32,          // 4-byte alignment padding before vec4<f32>
+    lut_protect_skin_tone: f32, // 0.0 = off, 1.0 = dampen LUT on skin tones (reuses 4-byte align slot)
     channel_mix: vec4<f32>, // RGB weights + enabled flag
     duotone_dark: vec4<f32>, // RGB + enabled flag
     duotone_light: vec4<f32>, // RGB + padding
@@ -885,8 +885,17 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         let lut_coord = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * scale + offset;
         let lut_graded = textureSampleLevel(t_lut_3d, s_lut_3d, lut_coord, 0.0).rgb;
 
-        // Blend graded result by lut_intensity slider
-        rgb = mix(rgb, lut_graded, layer.color_grade.lut_intensity);
+        // Blend graded result by lut_intensity slider, dampening on skin tones
+        // when protectSkinTone is enabled (YCbCr chrominance mask).
+        var lut_weight = layer.color_grade.lut_intensity;
+        if (layer.color_grade.lut_protect_skin_tone > 0.5) {
+            let cb = 0.5 - 0.168736 * rgb.r - 0.331264 * rgb.g + 0.5 * rgb.b;
+            let cr = 0.5 + 0.5 * rgb.r - 0.418688 * rgb.g - 0.081312 * rgb.b;
+            let skin_dist = length(vec2<f32>(cb - 0.415, cr - 0.605));
+            let skin_mask = 1.0 - smoothstep(0.055, 0.135, skin_dist);
+            lut_weight = lut_weight * (1.0 - skin_mask * 0.75);
+        }
+        rgb = mix(rgb, lut_graded, lut_weight);
     }
 
     if (layer.color_grade.vignette > 0.0) {

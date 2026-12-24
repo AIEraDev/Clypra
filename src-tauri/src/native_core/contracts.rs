@@ -291,6 +291,8 @@ pub struct ColorGradeSnapshot {
     #[serde(default = "default_color_grade_lut_size")]
     pub lut_size: f32,
     #[serde(default)]
+    pub lut_protect_skin_tone: f32,
+    #[serde(default)]
     pub blur_strength: f32,
     #[serde(default)]
     pub blur_radius: f32,

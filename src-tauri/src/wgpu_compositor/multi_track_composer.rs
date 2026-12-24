@@ -148,7 +148,7 @@ pub struct ColorGradeUniforms {
     pub blacks: f32,                         // Hard clip floor adjustment
     pub fade: f32,                           // Mix towards mid-gray (0..1)
     pub compare_wipe_px: f32, // Screen-space X threshold (< 0 disables before/after wipe)
-    pub _padding0: f32,       // align following vec4 uniforms to 16 bytes
+    pub lut_protect_skin_tone: f32, // 0.0 = off, 1.0 = dampen LUT on YCbCr skin tones (reuses 4-byte align slot)
     pub channel_mix: [f32; 4], // RGB weights + enabled flag
     pub duotone_dark: [f32; 4], // RGB + enabled flag
     pub duotone_light: [f32; 4], // RGB + padding
@@ -233,7 +233,7 @@ impl Default for ColorGradeUniforms {
             blacks: 0.0,
             fade: 0.0,
             compare_wipe_px: -1.0,
-            _padding0: 0.0,
+            lut_protect_skin_tone: 0.0,
             channel_mix: [0.0, 0.0, 0.0, 0.0],
             duotone_dark: [0.0, 0.0, 0.0, 0.0],
             duotone_light: [1.0, 1.0, 1.0, 0.0],
