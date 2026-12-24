@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "중앙 프레이밍으로 {aspect}(으)로 리프레임했습니다.",
   "properties.autoReframe.fallbackNoModel": "{aspect}(으)로 리프레임했습니다 (중앙 대체 — 모델 미다운로드).",
   "properties.autoReframe.fallbackNoFace": "{aspect}(으)로 리프레임했습니다 (중앙 대체 — 얼굴 미감지).",
-  "properties.autoReframe.error": "자동 리프레임 실패: {message}"
+  "properties.autoReframe.error": "자동 리프레임 실패: {message}",
+  "export.platform.title": "플랫폼 대상",
+  "export.platform.custom": "프로젝트 기본값",
+  "export.platform.targetSpec": "권장 사양",
+  "export.platform.durationWarning": "타임라인이 {platform} 최대 길이({maxSeconds}초)를 초과합니다."
 }

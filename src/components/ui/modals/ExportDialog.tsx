@@ -61,6 +61,7 @@ import {
   resolveExportDimensions,
 } from "@/lib/export/exportDimensions";
 import { PRESET_CONFIGS, PRESET_ORDER } from "@/lib/export/exportPresets";
+import { SOCIAL_PLATFORM_PRESETS } from "@/features/social-shorts/platformPresets";
 
 // Lazy load video export functionality (code splitting)
 const exportVideoModule = () => import("@/lib/export/videoExport");
@@ -184,6 +185,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   >([]);
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
   const [ffmpegVersion, setFfmpegVersion] = useState<string>("");
+  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(
+    null,
+  );
   const [mobileExportMode, setMobileExportMode] = useState<"cloud" | "clypra">(
     "cloud",
   );
@@ -203,6 +207,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const cancelExportFnRef = useRef<(() => Promise<void>) | null>(null);
 
   const selectedPreset = PRESET_CONFIGS[preset];
+  const selectedPlatform =
+    SOCIAL_PLATFORM_PRESETS.find((p) => p.id === selectedPlatformId) ?? null;
   const recentProjectExports = exportHistory
     .filter((entry) => entry.projectId === project?.id)
     .slice(0, 4);
@@ -258,6 +264,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const qualityTier = getQualityTierForPreset(preset);
   const { width: resolvedWidth, height: resolvedHeight } =
     resolveExportDimensions(projectW, projectH, qualityTier);
+  const exportWidth = selectedPlatform ? selectedPlatform.width : resolvedWidth;
+  const exportHeight = selectedPlatform
+    ? selectedPlatform.height
+    : resolvedHeight;
+  const exportFrameRate = selectedPlatform
+    ? selectedPlatform.frameRate
+    : (project?.frameRate ?? 30);
 
   // ─── Component Lifecycle & Unmount Teardown ────────────────────────
   useEffect(() => {
@@ -559,9 +572,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
             startTime: 0,
             endTime: sequenceDuration,
             outputPath,
-            width: resolvedWidth,
-            height: resolvedHeight,
-            frameRate: project.frameRate,
+            width: exportWidth,
+            height: exportHeight,
+            frameRate: exportFrameRate,
             codec: selectedPreset.codecValue as any,
             preset: selectedPreset.preset,
             crf: selectedPreset.crf,
@@ -637,11 +650,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           startTime: 0,
           endTime: sequenceDuration,
           outputPath,
-          width: resolvedWidth,
-          height: resolvedHeight,
-          // FIX (BUG-5): Explicitly pass frameRate from project settings
+          width: exportWidth,
+          height: exportHeight,
+          // FIX (BUG-5): Explicitly pass frameRate from selected platform or project settings
           // so the user knows exactly what fps the export uses
-          frameRate: project.frameRate,
+          frameRate: exportFrameRate,
           codec: selectedPreset.codecValue as any,
           preset: selectedPreset.preset,
           crf: selectedPreset.crf,
@@ -720,8 +733,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       epoch,
       selectedPreset,
       sequenceDuration,
-      resolvedWidth,
-      resolvedHeight,
+      exportWidth,
+      exportHeight,
+      exportFrameRate,
       safeSetPhase,
       safeSetError,
       safeSetResult,
@@ -957,7 +971,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                   <div className="rounded-lg border border-border/40 bg-surface-raised/40 p-3 space-y-0.5">
                     <DetailRow
                       label="Resolution"
-                      value={`${resolvedWidth}×${resolvedHeight}`}
+                      value={`${exportWidth}×${exportHeight}`}
                       icon={Monitor}
                     />
                     <DetailRow
@@ -975,7 +989,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     {/* FIX (BUG-5): Show the frame rate that will be used in the export */}
                     <DetailRow
                       label="Frame Rate"
-                      value={`${project?.frameRate || 30} fps`}
+                      value={`${exportFrameRate} fps`}
                     />
                     <DetailRow
                       label={t("export.fileSize")}
@@ -983,6 +997,61 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                       icon={HardDrive}
                     />
                   </div>
+                </section>
+
+                {/* Social Platform Delivery Targets (B2) */}
+                <section>
+                  <h3 className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-2">
+                    {t("export.platform.title")}
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlatformId(null)}
+                      className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${
+                        selectedPlatformId === null
+                          ? "bg-accent/15 border-accent text-text-primary font-medium"
+                          : "bg-surface-raised/40 border-border/50 text-text-muted hover:text-text-primary"
+                      }`}
+                    >
+                      {t("export.platform.custom")}
+                    </button>
+                    {SOCIAL_PLATFORM_PRESETS.map((platformPreset) => (
+                      <button
+                        key={platformPreset.id}
+                        type="button"
+                        onClick={() => setSelectedPlatformId(platformPreset.id)}
+                        className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${
+                          selectedPlatformId === platformPreset.id
+                            ? "bg-accent/15 border-accent text-text-primary font-medium"
+                            : "bg-surface-raised/40 border-border/50 text-text-muted hover:text-text-primary"
+                        }`}
+                      >
+                        {platformPreset.name}
+                      </button>
+                    ))}
+                  </div>
+                  {selectedPlatform && (
+                    <div className="mt-2 rounded-lg border border-border/40 bg-surface-raised/30 p-2.5 text-[11px] space-y-1">
+                      <div className="flex items-center justify-between text-text-secondary">
+                        <span>{t("export.platform.targetSpec")}</span>
+                        <span className="font-mono text-text-primary">
+                          {selectedPlatform.width}×{selectedPlatform.height} ·{" "}
+                          {selectedPlatform.frameRate} fps
+                        </span>
+                      </div>
+                      {sequenceDuration > selectedPlatform.maxDurationSeconds && (
+                        <p className="text-amber-400 leading-snug" role="alert">
+                          {t("export.platform.durationWarning", {
+                            platform: selectedPlatform.name,
+                            maxSeconds: String(
+                              selectedPlatform.maxDurationSeconds,
+                            ),
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </section>
 
                 {/* Output/Sharing section */}

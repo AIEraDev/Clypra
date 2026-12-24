@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "Reframed to {aspect} using center framing.",
   "properties.autoReframe.fallbackNoModel": "Reframed to {aspect} (center fallback — tracking model not downloaded).",
   "properties.autoReframe.fallbackNoFace": "Reframed to {aspect} (center fallback — no face detected).",
-  "properties.autoReframe.error": "Auto-reframe failed: {message}"
+  "properties.autoReframe.error": "Auto-reframe failed: {message}",
+  "export.platform.title": "Platform Target",
+  "export.platform.custom": "Project Default",
+  "export.platform.targetSpec": "Recommended",
+  "export.platform.durationWarning": "Timeline exceeds {platform} max duration ({maxSeconds}s)."
 }

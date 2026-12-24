@@ -1264,5 +1264,9 @@
   "properties.autoReframe.appliedCenter": "Кадрировано в {aspect} по центру.",
   "properties.autoReframe.fallbackNoModel": "Кадрировано в {aspect} (центр — модель не загружена).",
   "properties.autoReframe.fallbackNoFace": "Кадрировано в {aspect} (центр — лицо не обнаружено).",
-  "properties.autoReframe.error": "Ошибка автокадрирования: {message}"
+  "properties.autoReframe.error": "Ошибка автокадрирования: {message}",
+  "export.platform.title": "Целевая платформа",
+  "export.platform.custom": "По умолчанию",
+  "export.platform.targetSpec": "Рекомендуется",
+  "export.platform.durationWarning": "Длина таймлайна превышает лимит {platform} ({maxSeconds} с)."
 }

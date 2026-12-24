@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "Reencuadrado a {aspect} usando encuadre centrado.",
   "properties.autoReframe.fallbackNoModel": "Reencuadrado a {aspect} (centrado — modelo no descargado).",
   "properties.autoReframe.fallbackNoFace": "Reencuadrado a {aspect} (centrado — no se detectó rostro).",
-  "properties.autoReframe.error": "Error en auto-encuadre: {message}"
+  "properties.autoReframe.error": "Error en auto-encuadre: {message}",
+  "export.platform.title": "Plataforma destino",
+  "export.platform.custom": "Predeterminado",
+  "export.platform.targetSpec": "Recomendado",
+  "export.platform.durationWarning": "La línea de tiempo supera la duración máxima de {platform} ({maxSeconds} s)."
 }

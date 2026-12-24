@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "Recadré en {aspect} (cadrage centré).",
   "properties.autoReframe.fallbackNoModel": "Recadré en {aspect} (centré — modèle non téléchargé).",
   "properties.autoReframe.fallbackNoFace": "Recadré en {aspect} (centré — aucun visage détecté).",
-  "properties.autoReframe.error": "Échec du recadrage auto : {message}"
+  "properties.autoReframe.error": "Échec du recadrage auto : {message}",
+  "export.platform.title": "Plateforme cible",
+  "export.platform.custom": "Par défaut",
+  "export.platform.targetSpec": "Recommandé",
+  "export.platform.durationWarning": "La timeline dépasse la durée maximale de {platform} ({maxSeconds} s)."
 }

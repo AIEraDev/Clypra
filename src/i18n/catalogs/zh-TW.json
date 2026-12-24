@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "已使用置中構圖為 {aspect}。",
   "properties.autoReframe.fallbackNoModel": "已構圖為 {aspect}（置中回退 — 尚未下載追蹤模型）。",
   "properties.autoReframe.fallbackNoFace": "已構圖為 {aspect}（置中回退 — 未偵測到人臉）。",
-  "properties.autoReframe.error": "自動構圖失敗：{message}"
+  "properties.autoReframe.error": "自動構圖失敗：{message}",
+  "export.platform.title": "目標平台",
+  "export.platform.custom": "專案預設",
+  "export.platform.targetSpec": "建議規格",
+  "export.platform.durationWarning": "時間軸超過 {platform} 的最大長度（{maxSeconds} 秒）。"
 }

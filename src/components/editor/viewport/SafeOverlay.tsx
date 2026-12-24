@@ -1,17 +1,24 @@
 import React from "react";
 import { computeSafeMarginBounds } from "@/lib/text/readablePlacement";
+import {
+  computePlatformSafeRect,
+  type SocialPlatformPreset,
+} from "@/features/social-shorts/platformPresets";
 
 interface SafeOverlayProps {
   visible: boolean;
   displayWidth: number;
   displayHeight: number;
   displayOffset?: { x: number; y: number };
+  /** Optional social delivery target to overlay platform UI safe-zone insets. */
+  platformPreset?: SocialPlatformPreset | null;
 }
 
 export const SafeOverlay: React.FC<SafeOverlayProps> = ({
   visible,
   displayWidth,
   displayHeight,
+  platformPreset,
 }) => {
   if (!visible) return null;
 
@@ -23,6 +30,22 @@ export const SafeOverlay: React.FC<SafeOverlayProps> = ({
 
   // Authoritative title-safe bounds shared with Readable Placement clamping
   const titleSafe = computeSafeMarginBounds(displayWidth, displayHeight);
+
+  // Optional platform UI safe-zone (scaled from preset reference dimensions)
+  const platformSafe = platformPreset
+    ? (() => {
+        const rect = computePlatformSafeRect(platformPreset);
+        const sx = displayWidth / Math.max(1, platformPreset.width);
+        const sy = displayHeight / Math.max(1, platformPreset.height);
+        return {
+          x: rect.x * sx,
+          y: rect.y * sy,
+          width: rect.width * sx,
+          height: rect.height * sy,
+          label: platformPreset.name,
+        };
+      })()
+    : null;
 
   return (
     <div
@@ -61,6 +84,24 @@ export const SafeOverlay: React.FC<SafeOverlayProps> = ({
           Title Safe (84%)
         </span>
       </div>
+
+      {/* Optional Platform UI Safe-Zone Boundary */}
+      {platformSafe && (
+        <div
+          data-testid="platform-safe-zone"
+          className="absolute border border-dashed border-amber-400/70 rounded-sm"
+          style={{
+            left: platformSafe.x,
+            top: platformSafe.y,
+            width: platformSafe.width,
+            height: platformSafe.height,
+          }}
+        >
+          <span className="absolute -bottom-4 right-1 text-[8px] font-bold font-mono text-amber-300/80 uppercase tracking-wider select-none">
+            {platformSafe.label}
+          </span>
+        </div>
+      )}
 
       {/* Center Crosshair Marker (relative to viewport container) */}
       <div

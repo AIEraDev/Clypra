@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "中央フレーミングで {aspect} にリフレームしました。",
   "properties.autoReframe.fallbackNoModel": "{aspect} にリフレームしました（中央フォールバック — モデル未ダウンロード）。",
   "properties.autoReframe.fallbackNoFace": "{aspect} にリフレームしました（中央フォールバック — 顔未検出）。",
-  "properties.autoReframe.error": "オートリフレームに失敗しました: {message}"
+  "properties.autoReframe.error": "オートリフレームに失敗しました: {message}",
+  "export.platform.title": "配信先プラットフォーム",
+  "export.platform.custom": "プロジェクト既定",
+  "export.platform.targetSpec": "推奨設定",
+  "export.platform.durationWarning": "タイムラインが {platform} の最大長（{maxSeconds}秒）を超えています。"
 }

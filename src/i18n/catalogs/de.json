@@ -1260,5 +1260,9 @@
   "properties.autoReframe.appliedCenter": "Auf {aspect} zentriert angepasst.",
   "properties.autoReframe.fallbackNoModel": "Auf {aspect} angepasst (Zentrum — Tracking-Modell nicht heruntergeladen).",
   "properties.autoReframe.fallbackNoFace": "Auf {aspect} angepasst (Zentrum — kein Gesicht erkannt).",
-  "properties.autoReframe.error": "Auto-Reframe fehlgeschlagen: {message}"
+  "properties.autoReframe.error": "Auto-Reframe fehlgeschlagen: {message}",
+  "export.platform.title": "Plattformziel",
+  "export.platform.custom": "Projektstandard",
+  "export.platform.targetSpec": "Empfohlen",
+  "export.platform.durationWarning": "Timeline überschreitet die maximale Dauer von {platform} ({maxSeconds} s)."
 }
