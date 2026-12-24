@@ -18,6 +18,7 @@ import {
   clearProxyRegistry,
   ensureEditProxiesForAssets,
   getProxyStatusSummary,
+  invalidateReadyProxy,
   isProxyEditingActive,
   isProxyPlaybackYielded,
   registerReadyProxyForTest,
@@ -98,6 +99,7 @@ describe("proxyRegistry", () => {
       total: 1,
       ready: 1,
       generating: 0,
+      failed: 0,
     });
     // 720p variant is isolated from 540p
     expect(resolvePreviewVideoPath("/media/4k.mp4", true, "720p")).toBe(
@@ -203,5 +205,33 @@ describe("proxyRegistry", () => {
     });
     expect(isProxyPlaybackYielded()).toBe(false);
     expect(mockSetPaused).toHaveBeenCalledWith(false);
+  });
+
+  it("invalidates a corrupt/missing proxy, falls back to source, and counts it as failed", () => {
+    const asset = makeAsset({
+      id: "v-corrupt",
+      path: "/media/4k-corrupt.mp4",
+      width: 3840,
+      height: 2160,
+    });
+    registerReadyProxyForTest(asset.path, "/cache/proxies/intra_bad.mp4", "540p");
+    expect(resolvePreviewVideoPath(asset.path, true, "540p")).toBe(
+      "/cache/proxies/intra_bad.mp4",
+    );
+    expect(getProxyStatusSummary([asset], "540p", "auto")).toEqual({
+      total: 1,
+      ready: 1,
+      generating: 0,
+      failed: 0,
+    });
+
+    invalidateReadyProxy(asset.path, "540p");
+    expect(resolvePreviewVideoPath(asset.path, true, "540p")).toBe(asset.path);
+    expect(getProxyStatusSummary([asset], "540p", "auto")).toEqual({
+      total: 1,
+      ready: 0,
+      generating: 0,
+      failed: 1,
+    });
   });
 });

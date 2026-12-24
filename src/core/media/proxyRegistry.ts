@@ -25,6 +25,7 @@ export interface ProxyStatusSummary {
   total: number;
   ready: number;
   generating: number;
+  failed: number;
 }
 
 export interface ProxyRuntimeConfig {
@@ -298,6 +299,23 @@ export function registerReadyProxyForTest(
   notifyListeners();
 }
 
+/**
+ * Invalidate a cached proxy entry (e.g. after a missing/corrupt file error on
+ * decode) so preview falls back seamlessly to `sourcePath`.
+ */
+export function invalidateReadyProxy(
+  sourcePath: string,
+  resolution: ProxyResolution = activeResolution,
+): void {
+  if (!sourcePath) return;
+  const height = proxyResolutionToHeight(resolution);
+  const cacheKey = makeVariantKey(normalizePathKey(sourcePath), height);
+  if (readyProxies.delete(cacheKey)) {
+    failedKeys.add(cacheKey);
+    notifyListeners();
+  }
+}
+
 export function getProxyStatusSummary(
   assets: readonly MediaAsset[],
   resolution: ProxyResolution = activeResolution,
@@ -306,6 +324,7 @@ export function getProxyStatusSummary(
   let total = 0;
   let ready = 0;
   let generating = 0;
+  let failed = 0;
   const seen = new Set<string>();
   const height = proxyResolutionToHeight(resolution);
 
@@ -320,10 +339,12 @@ export function getProxyStatusSummary(
       ready += 1;
     } else if (generatingKeys.has(cacheKey)) {
       generating += 1;
+    } else if (failedKeys.has(cacheKey)) {
+      failed += 1;
     }
   }
 
-  return { total, ready, generating };
+  return { total, ready, generating, failed };
 }
 
 export function subscribeProxyRegistry(listener: ProxyListener): () => void {
