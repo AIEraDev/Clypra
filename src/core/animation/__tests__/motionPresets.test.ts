@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyLoopMotion, compileClipMotionKeyframes } from "../motionPresets";
+import {
+  applyLoopMotion,
+  compileClipMotionKeyframes,
+  resolveMotionPhaseDurations,
+} from "../motionPresets";
 import type { RemoteTextAnimationPreset } from "@/features/text-animations/animationCatalog";
 
 const presets: RemoteTextAnimationPreset[] = [
@@ -125,5 +129,72 @@ describe("API-backed motion preset compiler", () => {
     expect(keyframes.height?.map((k) => k.value)).toEqual([0, 300]);
     expect(keyframes.width?.map((k) => k.time)).toEqual([0, 0.5]);
     expect(keyframes.height?.map((k) => k.time)).toEqual([0, 0.5]);
+  });
+
+  it("compiles a non-stagger blur track into the shared visual keyframe path", () => {
+    const blurPreset: RemoteTextAnimationPreset = {
+      id: "api-in-blur",
+      name: "API Blur In",
+      phase: "in",
+      category: "in",
+      subCategory: "Motion",
+      tags: ["blur"],
+      description: "API blur fixture",
+      defaultDuration: 0.5,
+      icon: "Sparkles",
+      minDuration: 0.1,
+      maxDuration: 3,
+      previewLoopDuration: 1.2,
+      stagger: { unit: "none", overlap: 0, order: "left-to-right" },
+      tracks: [
+        {
+          property: "blur",
+          keyframes: [
+            { progress: 0, value: 16 },
+            { progress: 1, value: 0, easing: "easeOutCubic" },
+          ],
+        },
+      ],
+    };
+
+    const keyframes = compileClipMotionKeyframes(
+      clip,
+      { inPreset: "api-in-blur", inDuration: 0.5 },
+      1920,
+      1080,
+      [blurPreset],
+    );
+
+    expect(keyframes.blur?.map((keyframe) => keyframe.value)).toEqual([16, 0]);
+    expect(keyframes.blur?.map((keyframe) => keyframe.time)).toEqual([0, 0.5]);
+    expect(keyframes.blur?.every((keyframe) => keyframe.anchor === "start")).toBe(true);
+  });
+
+  it("resolveMotionPhaseDurations keeps UI, timeline arrow, and evaluator on one budget", () => {
+    // Single phase can fill full clip up to 5s
+    const single = resolveMotionPhaseDurations(
+      { inPreset: "soft-fade-in", inDuration: 3.9 },
+      5.0,
+    );
+    expect(single.inDuration).toBe(3.9);
+    expect(single.maxInDuration).toBe(5.0);
+    expect(single.hasOut).toBe(false);
+
+    // Combined phases exceeding clip duration scale proportionally
+    const scaled = resolveMotionPhaseDurations(
+      { inPreset: "soft-fade-in", inDuration: 3.0, outPreset: "soft-fade-out", outDuration: 3.0 },
+      4.0,
+    );
+    expect(scaled.inDuration).toBeCloseTo(2.0, 4);
+    expect(scaled.outDuration).toBeCloseTo(2.0, 4);
+    expect(scaled.maxInDuration).toBeCloseTo(2.0, 4);
+    expect(scaled.maxOutDuration).toBeCloseTo(2.0, 4);
+
+    // Unset duration uses preset defaultDuration
+    const defaults = resolveMotionPhaseDurations(
+      { inPreset: "blur-in" },
+      5.0,
+    );
+    expect(defaults.inDuration).toBeCloseTo(0.55, 4);
   });
 });

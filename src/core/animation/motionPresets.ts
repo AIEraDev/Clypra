@@ -54,6 +54,7 @@ function propertiesFor(trackProperty: string): VisualPropertyKey[] {
     case "scale": return ["width", "height"];
     case "scaleX": return ["width"];
     case "scaleY": return ["height"];
+    case "blur": return ["blur"];
     // The editor's generic visual-keyframe contract does not yet expose these.
     // They stay in the remote definition for renderers that support them.
     default: return [];
@@ -131,6 +132,86 @@ function addTrackKeyframes(
   }
 }
 
+export const MIN_MOTION_DURATION_SEC = 0.1;
+export const DEFAULT_MOTION_DURATION_SEC = 0.5;
+export const MAX_MOTION_DURATION_SEC = 5.0;
+
+export interface ResolvedMotionPhaseDurations {
+  hasIn: boolean;
+  hasOut: boolean;
+  inDuration: number;
+  outDuration: number;
+  maxInDuration: number;
+  maxOutDuration: number;
+}
+
+/**
+ * Single source of truth for In/Out motion phase durations and budget limits.
+ * Used by the Duration slider, timeline arrow bar, evaluator, compiler, and
+ * animation telemetry so UI, preview, and export can never drift apart.
+ */
+export function resolveMotionPhaseDurations(
+  motion: ClipMotionConfig | undefined,
+  clipDuration?: number,
+  getDefaultDuration?: (presetId: string | undefined) => number | undefined,
+): ResolvedMotionPhaseDurations {
+  const hasIn = Boolean(motion?.inPreset && motion.inPreset !== "none");
+  const hasOut = Boolean(motion?.outPreset && motion.outPreset !== "none");
+
+  const rawInDefault =
+    getDefaultDuration?.(motion?.inPreset) ??
+    getTextAnimationPreset(motion?.inPreset)?.defaultDuration ??
+    DEFAULT_MOTION_DURATION_SEC;
+  const rawOutDefault =
+    getDefaultDuration?.(motion?.outPreset) ??
+    getTextAnimationPreset(motion?.outPreset)?.defaultDuration ??
+    DEFAULT_MOTION_DURATION_SEC;
+
+  let inDuration = hasIn
+    ? Math.max(MIN_MOTION_DURATION_SEC, motion?.inDuration ?? rawInDefault)
+    : 0;
+  let outDuration = hasOut
+    ? Math.max(MIN_MOTION_DURATION_SEC, motion?.outDuration ?? rawOutDefault)
+    : 0;
+
+  const hasFiniteClipDuration =
+    typeof clipDuration === "number" &&
+    Number.isFinite(clipDuration) &&
+    clipDuration > 0;
+  const totalBudget = hasFiniteClipDuration
+    ? Math.max(MIN_MOTION_DURATION_SEC, clipDuration)
+    : MAX_MOTION_DURATION_SEC;
+
+  // When both phases are active and exceed clip duration, scale proportionally
+  // so neither overlaps the other and their ratio stays faithful.
+  if (hasIn && hasOut && inDuration + outDuration > totalBudget) {
+    const scale = totalBudget / (inDuration + outDuration);
+    inDuration = Math.max(MIN_MOTION_DURATION_SEC, inDuration * scale);
+    outDuration = Math.max(MIN_MOTION_DURATION_SEC, outDuration * scale);
+  } else if (hasFiniteClipDuration) {
+    if (hasIn) inDuration = Math.min(inDuration, totalBudget);
+    if (hasOut) outDuration = Math.min(outDuration, totalBudget);
+  }
+
+  const maxInDuration = Math.max(
+    MIN_MOTION_DURATION_SEC,
+    Math.min(MAX_MOTION_DURATION_SEC, totalBudget - (hasOut ? outDuration : 0)),
+  );
+  const maxOutDuration = Math.max(
+    MIN_MOTION_DURATION_SEC,
+    Math.min(MAX_MOTION_DURATION_SEC, totalBudget - (hasIn ? inDuration : 0)),
+  );
+
+  return {
+    hasIn,
+    hasOut,
+    inDuration,
+    outDuration,
+    maxInDuration,
+    maxOutDuration,
+  };
+}
+
 /**
  * Compiles API preset tracks into the editor's persistent visual-keyframe
  * format. The optional catalog argument makes a caller's just-fetched catalog
@@ -148,6 +229,11 @@ export function compileClipMotionKeyframes(
   const findPreset = (id: string | undefined) => catalog?.find((preset) => preset.id === id) ?? getTextAnimationPreset(id);
   const result: Partial<Record<VisualPropertyKey, VisualPropertyKeyframe[]>> = {};
   const base = getBaseValues(clip);
+  const { inDuration, outDuration } = resolveMotionPhaseDurations(
+    motion,
+    undefined,
+    (id) => findPreset(id)?.defaultDuration,
+  );
 
   const inPreset = findPreset(motion.inPreset);
   // Stagger-based presets (e.g. "Flip In") are handled entirely by the
@@ -155,12 +241,12 @@ export function compileClipMotionKeyframes(
   // clip-level visualKeyframes — doing so rotates the whole text box as a
   // rigid rectangle instead of animating individual characters.
   if (inPreset?.phase === "in" && !isGlyphAnimatedPreset(inPreset)) {
-    addTrackKeyframes(result, inPreset, "in", Math.max(0.1, motion.inDuration ?? inPreset.defaultDuration ?? 0.6), base, motion.inEasing);
+    addTrackKeyframes(result, inPreset, "in", inDuration, base, motion.inEasing);
   }
 
   const outPreset = findPreset(motion.outPreset);
   if (outPreset?.phase === "out" && !isGlyphAnimatedPreset(outPreset)) {
-    addTrackKeyframes(result, outPreset, "out", Math.max(0.1, motion.outDuration ?? outPreset.defaultDuration ?? 0.6), base, motion.outEasing);
+    addTrackKeyframes(result, outPreset, "out", outDuration, base, motion.outEasing);
   }
 
   return result;
@@ -186,15 +272,25 @@ function interpolateTrack(
 }
 
 /** Evaluate loop tracks directly from the cached API definition on every frame. */
-export function applyLoopMotion(
+export function applyLoopMotion<
+  T extends {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    opacity: number;
+    letterSpacing?: number;
+  },
+>(
   presetId: string | undefined,
   time: number,
-  transform: { x: number; y: number; width: number; height: number; rotation: number; opacity: number },
+  transform: T,
   speed = 1,
   intensity = 1,
-): typeof transform {
+): T {
   const preset = getTextAnimationPreset(presetId);
-  if (!preset || preset.phase !== "loop") return transform;
+  if (!preset || preset.phase !== "loop" || isGlyphAnimatedPreset(preset)) return transform;
   const period = Math.max(0.1, preset.defaultDuration ?? 1.2) / Math.max(0.1, speed);
   const progress = ((time % period) + period) % period / period;
   const result = { ...transform };
@@ -209,6 +305,7 @@ export function applyLoopMotion(
       case "scale": result.width = transform.width * (1 + (value - 1) * intensity); result.height = transform.height * (1 + (value - 1) * intensity); break;
       case "scaleX": result.width = transform.width * (1 + (value - 1) * intensity); break;
       case "scaleY": result.height = transform.height * (1 + (value - 1) * intensity); break;
+      case "tracking": result.letterSpacing = (transform.letterSpacing ?? 0) + value * intensity; break;
     }
   }
   return result;

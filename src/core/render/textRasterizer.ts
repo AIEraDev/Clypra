@@ -454,26 +454,41 @@ function renderTemplateArtifact(
 function resolveActiveGlyphPreset(layer: EvaluatedTextLayer): {
   preset: NonNullable<ReturnType<typeof getTextAnimationPreset>>;
   progress: number;
+  intensity: number;
 } | null {
-  if (
-    !layer.motion ||
-    (layer.motionInProgress === undefined && layer.motionOutProgress === undefined)
-  ) {
+  if (!layer.motion) {
     return null;
   }
-  const presetId =
-    layer.motionInProgress !== undefined
-      ? layer.motion.inPreset
-      : layer.motion.outPreset;
-  const progress =
-    layer.motionInProgress !== undefined
-      ? layer.motionInProgress
-      : (layer.motionOutProgress ?? 0);
 
-  const preset = getTextAnimationPreset(presetId);
-  if (preset && isGlyphAnimatedPreset(preset)) {
-    return { preset, progress };
+  if (layer.motionInProgress !== undefined) {
+    const preset = getTextAnimationPreset(layer.motion.inPreset);
+    if (preset && isGlyphAnimatedPreset(preset)) {
+      return { preset, progress: layer.motionInProgress, intensity: 1 };
+    }
   }
+
+  if (layer.motionOutProgress !== undefined) {
+    const preset = getTextAnimationPreset(layer.motion.outPreset);
+    if (preset && isGlyphAnimatedPreset(preset)) {
+      return { preset, progress: layer.motionOutProgress, intensity: 1 };
+    }
+  }
+
+  if (
+    layer.motionLoopProgress !== undefined &&
+    layer.motion.loopPreset &&
+    layer.motion.loopPreset !== "none"
+  ) {
+    const preset = getTextAnimationPreset(layer.motion.loopPreset);
+    if (preset && preset.phase === "loop" && isGlyphAnimatedPreset(preset)) {
+      return {
+        preset,
+        progress: layer.motionLoopProgress,
+        intensity: layer.motion.loopIntensity ?? 1,
+      };
+    }
+  }
+
   return null;
 }
 
@@ -643,6 +658,7 @@ function getOrCreateBlurredGlyph(
   if (!scratch || !sCtx) return null;
 
   sCtx.font = fontSpec;
+  sCtx.textAlign = "left";
   sCtx.textBaseline = "alphabetic";
   drawStyledGlyphUnit(
     sCtx,
@@ -692,6 +708,7 @@ async function renderGlyphAnimatedText(
   progress: number,
   width: number,
   height: number,
+  intensity = 1,
 ): Promise<void> {
   const rawText = applyTextTransformCase(
     layer.text ?? "",
@@ -708,6 +725,10 @@ async function renderGlyphAnimatedText(
   const wrapText = engineConfig.wrapText !== false;
 
   ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}"`;
+  // Pooled offscreen canvases retain prior context state (renderTextEffectToCanvas
+  // leaves textAlign = "center"). Force left alignment because drawStyledGlyphUnit
+  // places each unit's left edge at -halfAdvance relative to its center pivot.
+  ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
   const panelEnabled = Boolean(engineConfig.panelEnabled);
@@ -805,12 +826,27 @@ async function renderGlyphAnimatedText(
       const advance = advances[uIdx];
       const halfAdvance = advance / 2;
 
-      const transform = evaluateGlyphTransform(
+      const rawTransform = evaluateGlyphTransform(
         preset,
         progress,
         globalUnitIndex,
         totalUnits,
       );
+      const transform =
+        intensity !== 1
+          ? {
+              ...rawTransform,
+              opacity: 1 + (rawTransform.opacity - 1) * intensity,
+              scaleX: 1 + (rawTransform.scaleX - 1) * intensity,
+              scaleY: 1 + (rawTransform.scaleY - 1) * intensity,
+              translateX: rawTransform.translateX * intensity,
+              translateY: rawTransform.translateY * intensity,
+              rotation: rawTransform.rotation * intensity,
+              skewX: rawTransform.skewX * intensity,
+              blur: Math.max(0, rawTransform.blur * intensity),
+              tracking: rawTransform.tracking * intensity,
+            }
+          : rawTransform;
       globalUnitIndex++;
 
       const glyphCenterX = cursorX + halfAdvance;
@@ -1255,6 +1291,7 @@ export async function rasterizeTextLayer(ctx: CanvasRenderingContext2D | Offscre
         activeGlyphAnimation.progress,
         unscaledOffW,
         unscaledOffH,
+        activeGlyphAnimation.intensity,
       );
     } else if (needsCustomBackground && backgroundGeometry && layer.background) {
       const textOnlyCanvas = CanvasDevice.acquire(unscaledOffW, unscaledOffH);

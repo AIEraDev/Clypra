@@ -232,6 +232,17 @@ export function normalizePreset(value: unknown): RemoteTextAnimationPreset | nul
  * - Already-ready phases are served from the in-memory snapshot without
  *   re-fetching unless `force` is true.
  */
+export function mergePhaseAnimationPresets(
+  remote: RemoteTextAnimationPreset[],
+  phase: MotionBehaviorCategory,
+): RemoteTextAnimationPreset[] {
+  const ids = new Set(remote.map((preset) => preset.id));
+  return [
+    ...remote,
+    ...getBuiltinTextAnimationPresets(phase).filter((preset) => !ids.has(preset.id)),
+  ];
+}
+
 export async function fetchAnimationPhase(
   phase: MotionBehaviorCategory,
   force = false,
@@ -268,14 +279,26 @@ export async function fetchAnimationPhase(
         : Array.isArray((payload as Record<string, unknown>)?.items)
           ? ((payload as Record<string, unknown>).items as unknown[])
           : [];
-      const presets = items.map(normalizePreset).filter(Boolean) as RemoteTextAnimationPreset[];
+      const presets = mergePhaseAnimationPresets(
+        items.map(normalizePreset).filter(Boolean) as RemoteTextAnimationPreset[],
+        phase,
+      );
       phaseSnapshots[phase] = { presets, status: "ready" };
     } catch (error) {
-      phaseSnapshots[phase] = {
-        ...previous,
-        status: "error",
-        error: error instanceof Error ? error.message : "Unable to load animation catalog",
-      };
+      const fallback = getBuiltinTextAnimationPresets(phase);
+      if (fallback.length > 0) {
+        phaseSnapshots[phase] = {
+          presets: mergePhaseAnimationPresets(previous.presets, phase),
+          status: "ready",
+          error: error instanceof Error ? error.message : "Unable to load animation catalog",
+        };
+      } else {
+        phaseSnapshots[phase] = {
+          ...previous,
+          status: "error",
+          error: error instanceof Error ? error.message : "Unable to load animation catalog",
+        };
+      }
     } finally {
       phaseRequests[phase] = undefined;
       emit();
@@ -361,16 +384,103 @@ export function subscribeToTextAnimationCatalog(listener: () => void): () => voi
 }
 
 const BUILTIN_CINEMATIC_PRESETS: Record<string, RemoteTextAnimationPreset> = {
+  "soft-fade-in": {
+    id: "soft-fade-in",
+    name: "Soft Fade In",
+    category: "in",
+    phase: "in",
+    subCategory: "Basic",
+    tags: ["fade", "soft", "opacity"],
+    description: "Whole phrase eases from transparent to settled without movement.",
+    icon: "Sun",
+    minDuration: 0.3,
+    maxDuration: 0.8,
+    previewLoopDuration: 1.2,
+    defaultDuration: 0.45,
+    stagger: { unit: "none", overlap: 0, order: "left-to-right" },
+    tracks: [
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOutCubic" },
+          { progress: 1, value: 1 },
+        ],
+      },
+    ],
+  },
+  "rise-word-in": {
+    id: "rise-word-in",
+    name: "Rise Word In",
+    category: "in",
+    phase: "in",
+    subCategory: "Motion",
+    tags: ["word", "rise", "stagger"],
+    description: "Words rise gently and settle one after another.",
+    icon: "ArrowUp",
+    minDuration: 0.4,
+    maxDuration: 0.9,
+    previewLoopDuration: 1.4,
+    defaultDuration: 0.6,
+    stagger: { unit: "word", overlap: 0.6, order: "left-to-right" },
+    tracks: [
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOutCubic" },
+          { progress: 1, value: 1 },
+        ],
+      },
+      {
+        property: "translateY",
+        keyframes: [
+          { progress: 0, value: 24, easing: "easeOutCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
+  "slide-left-in": {
+    id: "slide-left-in",
+    name: "Slide Left In",
+    category: "in",
+    phase: "in",
+    subCategory: "Motion",
+    tags: ["slide", "left"],
+    description: "Phrase enters from left and decelerates into its authored position.",
+    icon: "ArrowUp",
+    minDuration: 0.3,
+    maxDuration: 0.7,
+    previewLoopDuration: 1.2,
+    defaultDuration: 0.45,
+    stagger: { unit: "none", overlap: 0, order: "left-to-right" },
+    tracks: [
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOutQuad" },
+          { progress: 1, value: 1 },
+        ],
+      },
+      {
+        property: "translateX",
+        keyframes: [
+          { progress: 0, value: -64, easing: "easeOutCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
   "blur-in": {
     id: "blur-in",
     name: "Blur In",
     category: "in",
     phase: "in",
     subCategory: "Motion",
+    tags: ["blur", "word", "stagger"],
     description: "Words arrive out of focus and sharpen smoothly into place.",
-    icon: "sparkles",
-    minDuration: 0.15,
-    maxDuration: 3.0,
+    icon: "Sparkles",
+    minDuration: 0.35,
+    maxDuration: 0.8,
     previewLoopDuration: 1.5,
     defaultDuration: 0.55,
     stagger: { unit: "word", overlap: 0.65, order: "left-to-right" },
@@ -392,7 +502,64 @@ const BUILTIN_CINEMATIC_PRESETS: Record<string, RemoteTextAnimationPreset> = {
       {
         property: "translateY",
         keyframes: [
-          { progress: 0, value: 10, easing: "springGentle" },
+          { progress: 0, value: 10, easing: "easeOutCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
+  "spring-pop-in": {
+    id: "spring-pop-in",
+    name: "Spring Pop In",
+    category: "in",
+    phase: "in",
+    subCategory: "Motion",
+    tags: ["pop", "spring", "character"],
+    description: "Characters arrive with restrained scale overshoot.",
+    icon: "ZoomIn",
+    minDuration: 0.35,
+    maxDuration: 0.8,
+    previewLoopDuration: 1.5,
+    defaultDuration: 0.5,
+    stagger: { unit: "character", overlap: 0.72, order: "left-to-right" },
+    tracks: [
+      {
+        property: "scale",
+        keyframes: [
+          { progress: 0, value: 0.72, easing: "easeOutCubic" },
+          { progress: 0.72, value: 1.1, easing: "easeInOut" },
+          { progress: 1, value: 1 },
+        ],
+      },
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeOut" },
+          { progress: 0.4, value: 1 },
+          { progress: 1, value: 1 },
+        ],
+      },
+    ],
+  },
+  "soft-fade-out": {
+    id: "soft-fade-out",
+    name: "Soft Fade Out",
+    category: "out",
+    phase: "out",
+    subCategory: "Basic",
+    tags: ["fade", "soft", "opacity"],
+    description: "Phrase fades out in place.",
+    icon: "Sun",
+    minDuration: 0.2,
+    maxDuration: 0.6,
+    previewLoopDuration: 1.2,
+    defaultDuration: 0.35,
+    stagger: { unit: "none", overlap: 0, order: "left-to-right" },
+    tracks: [
+      {
+        property: "opacity",
+        keyframes: [
+          { progress: 0, value: 1, easing: "easeInCubic" },
           { progress: 1, value: 0 },
         ],
       },
@@ -404,10 +571,11 @@ const BUILTIN_CINEMATIC_PRESETS: Record<string, RemoteTextAnimationPreset> = {
     category: "out",
     phase: "out",
     subCategory: "Motion",
+    tags: ["blur", "word", "stagger"],
     description: "Words softly defocus and fade away.",
-    icon: "sparkles",
-    minDuration: 0.15,
-    maxDuration: 3.0,
+    icon: "Sparkles",
+    minDuration: 0.25,
+    maxDuration: 0.7,
     previewLoopDuration: 1.5,
     defaultDuration: 0.45,
     stagger: { unit: "word", overlap: 0.65, order: "left-to-right" },
@@ -428,38 +596,104 @@ const BUILTIN_CINEMATIC_PRESETS: Record<string, RemoteTextAnimationPreset> = {
       },
     ],
   },
-  "spring-pop-in": {
-    id: "spring-pop-in",
-    name: "Spring Pop In",
-    category: "in",
-    phase: "in",
+  "drop-line-out": {
+    id: "drop-line-out",
+    name: "Drop Line Out",
+    category: "out",
+    phase: "out",
     subCategory: "Motion",
-    description: "Words spring in with subtle overshoot and settle.",
-    icon: "sparkles",
-    minDuration: 0.15,
-    maxDuration: 3.0,
-    previewLoopDuration: 1.5,
+    tags: ["drop", "line", "stagger"],
+    description: "Lines leave downward in sequence.",
+    icon: "ArrowUp",
+    minDuration: 0.3,
+    maxDuration: 0.7,
+    previewLoopDuration: 1.4,
     defaultDuration: 0.5,
-    stagger: { unit: "word", overlap: 0.6, order: "left-to-right" },
+    stagger: { unit: "line", overlap: 0.55, order: "left-to-right" },
     tracks: [
       {
-        property: "scale",
+        property: "opacity",
         keyframes: [
-          { progress: 0, value: 0.72, easing: "springSnappy" },
-          { progress: 1, value: 1 },
+          { progress: 0, value: 1, easing: "easeInCubic" },
+          { progress: 1, value: 0 },
+        ],
+      },
+      {
+        property: "translateY",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeInCubic" },
+          { progress: 1, value: 28 },
+        ],
+      },
+    ],
+  },
+  "tracking-breathe": {
+    id: "tracking-breathe",
+    name: "Tracking Breathe",
+    category: "loop",
+    phase: "loop",
+    subCategory: "Motion",
+    tags: ["tracking", "loop", "breathe"],
+    description: "Letter spacing gently expands and contracts around neutral.",
+    icon: "Waves",
+    minDuration: 0.8,
+    maxDuration: 2.0,
+    previewLoopDuration: 1.6,
+    defaultDuration: 1.6,
+    stagger: { unit: "none", overlap: 0, order: "left-to-right" },
+    tracks: [
+      {
+        property: "tracking",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeInOut" },
+          { progress: 0.5, value: 4, easing: "easeInOut" },
+          { progress: 1, value: 0 },
+        ],
+      },
+    ],
+  },
+  "float-word": {
+    id: "float-word",
+    name: "Float Word",
+    category: "loop",
+    phase: "loop",
+    subCategory: "Motion",
+    tags: ["float", "word", "loop", "stagger"],
+    description: "Words drift a few pixels vertically with a quiet phase offset.",
+    icon: "Waves",
+    minDuration: 1.0,
+    maxDuration: 2.4,
+    previewLoopDuration: 1.8,
+    defaultDuration: 1.8,
+    stagger: { unit: "word", overlap: 0.75, order: "alternating" },
+    tracks: [
+      {
+        property: "translateY",
+        keyframes: [
+          { progress: 0, value: 0, easing: "easeInOut" },
+          { progress: 0.5, value: -6, easing: "easeInOut" },
+          { progress: 1, value: 0 },
         ],
       },
       {
         property: "opacity",
         keyframes: [
-          { progress: 0, value: 0, easing: "easeOut" },
-          { progress: 0.4, value: 1 },
+          { progress: 0, value: 1, easing: "easeInOut" },
+          { progress: 0.5, value: 0.9, easing: "easeInOut" },
           { progress: 1, value: 1 },
         ],
       },
     ],
   },
 };
+
+/** Return the built-in shared text animation presets, optionally filtered by phase. */
+export function getBuiltinTextAnimationPresets(
+  phase?: MotionBehaviorCategory,
+): RemoteTextAnimationPreset[] {
+  const all = Object.values(BUILTIN_CINEMATIC_PRESETS);
+  return phase ? all.filter((preset) => preset.phase === phase) : all;
+}
 
 /** Look up a preset by id — checks downloaded cache first, then disk cache, merged snapshot, then built-in cinematic presets. */
 export function getTextAnimationPreset(id: string | undefined): RemoteTextAnimationPreset | undefined {

@@ -235,6 +235,13 @@ export interface EvaluatedTextLayer extends BaseVisualLayer {
    */
   readonly motionOutProgress?: number;
 
+  /**
+   * Normalized loop-animation progress [0, 1) at the current eval time.
+   * Defined when a loop preset is active so staggered loop presets can be
+   * evaluated consistently in preview, thumbnails, and export.
+   */
+  readonly motionLoopProgress?: number;
+
   // ─── Text Content ─────────────────────────────────────────────────────────
 
   /** Text content to render */

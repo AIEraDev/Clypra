@@ -157,6 +157,10 @@ export function calculateGlyphStaggerProgress(
   } else if (order === "center-out") {
     const center = (totalItems - 1) / 2;
     seqIndex = Math.abs(itemIndex - center);
+  } else if (order === "alternating") {
+    // Even indices lead, odd indices follow so neighboring words drift out of phase.
+    const evenCount = Math.ceil(totalItems / 2);
+    seqIndex = itemIndex % 2 === 0 ? Math.floor(itemIndex / 2) : evenCount + Math.floor(itemIndex / 2);
   } else if (order === "random") {
     seqIndex = ((itemIndex * 9301 + 49297) % 233280) % totalItems;
   }
