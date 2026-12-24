@@ -242,14 +242,22 @@ impl WindowedAudioStream {
         self.ensure_chunk(current_chunk).await?;
 
         if prefetch_ahead > 0 {
-            for offset in 1..=prefetch_ahead {
-                let next_idx = current_chunk + offset;
-                if next_idx < self.total_chunks && !self.is_chunk_loaded(next_idx) {
-                    let stream = Arc::clone(self);
-                    tauri::async_runtime::spawn(async move {
-                        let _ = stream.ensure_chunk(next_idx).await;
-                    });
-                }
+            let upcoming: Vec<usize> = (1..=prefetch_ahead)
+                .map(|offset| current_chunk + offset)
+                .filter(|&next_idx| next_idx < self.total_chunks && !self.is_chunk_loaded(next_idx))
+                .collect();
+            if !upcoming.is_empty() {
+                let stream = Arc::clone(self);
+                // Decode upcoming 8s chunks sequentially in one background task
+                // so parallel FFmpeg seeks never contend on the same media file
+                // or starve interactive preview frame rendering.
+                tauri::async_runtime::spawn(async move {
+                    for next_idx in upcoming {
+                        if !stream.is_chunk_loaded(next_idx) {
+                            let _ = stream.ensure_chunk(next_idx).await;
+                        }
+                    }
+                });
             }
         }
         Ok(())

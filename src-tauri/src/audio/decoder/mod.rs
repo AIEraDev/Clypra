@@ -64,6 +64,7 @@ fn decode_audio_clip_sync(
     target_sample_rate: u32,
     target_channels: u16,
 ) -> Result<DecodedAudioClip, String> {
+    let started = std::time::Instant::now();
     // ffmpeg-next's format metadata APIs (including duration probing) require
     // process initialization. The thumbnail decoder initializes its own path,
     // but audio can be the first native media service used in a session.
@@ -74,6 +75,16 @@ fn decode_audio_clip_sync(
     // Attempt FFmpeg in-process decode first
     match decode_with_ffmpeg_next(path, &config, target_sample_rate, target_channels) {
         Ok((clip, _reached_source_end)) if !is_materially_truncated(&clip, &config) => {
+            let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+            crate::dlog!(
+                crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+                crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                "audio.decode_clip",
+                backend = "ffmpeg_next",
+                duration_us = duration_us,
+                samples = clip.samples.len() as u64,
+                requested_ms = (config.duration_ticks.max(0) / 1000) as u64,
+            );
             crate::cold_start::add_audio_pcm_bytes((clip.samples.len() * 4) as u64);
             Ok(clip)
         }
@@ -85,6 +96,16 @@ fn decode_audio_clip_sync(
             // If the source genuinely ended before the requested range, this is valid EOF,
             // not an in-process decode truncation!
             if is_expected_source_end(path, &clip, &config) {
+                let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                crate::dlog!(
+                    crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+                    crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+                    "audio.decode_clip",
+                    backend = "ffmpeg_next_eof",
+                    duration_us = duration_us,
+                    samples = clip.samples.len() as u64,
+                    requested_ms = req_ms,
+                );
                 crate::cold_start::add_audio_pcm_bytes((clip.samples.len() * 4) as u64);
                 return Ok(clip);
             }
@@ -103,6 +124,16 @@ fn decode_audio_clip_sync(
 
             match decode_with_ffmpeg_cli(path, &config, target_sample_rate, target_channels) {
                 Ok(recovered) => {
+                    let duration_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                    crate::dlog!(
+                        crate::diagnostics::dev_log_categories::DevLogCategory::Audio,
+                        crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+                        "audio.decode_clip",
+                        backend = "cli_fallback",
+                        duration_us = duration_us,
+                        samples = recovered.samples.len() as u64,
+                        requested_ms = req_ms,
+                    );
                     crate::cold_start::add_audio_pcm_bytes((recovered.samples.len() * 4) as u64);
                     Ok(recovered)
                 }
