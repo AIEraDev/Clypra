@@ -1200,5 +1200,22 @@
   "properties.adjust.shotMatch.apply": "Согласовать кадр",
   "properties.adjust.shotMatch.strength": "Сила совпадения",
   "properties.adjust.shotMatch.clear": "Очистить скопированный цвет",
-  "properties.adjust.shotMatch.emptyHint": "Скопируйте обработанный клип, чтобы перенести его цвет."
+  "properties.adjust.shotMatch.emptyHint": "Скопируйте обработанный клип, чтобы перенести его цвет.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "Сбросить все FX",
+  "properties.audioFX.voicePresets": "Пресеты очистки голоса",
+  "properties.audioFX.preset.podcast-warmth": "Подкаст",
+  "properties.audioFX.preset.broadcast-crisp": "Чёткий эфир",
+  "properties.audioFX.preset.noisy-room-rescue": "Шумная комната",
+  "properties.audioFX.noiseSuppression": "Шумоподавление",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "Сбросить EQ",
+  "properties.audioFX.eqLow": "Низкие",
+  "properties.audioFX.eqMid": "Средние",
+  "properties.audioFX.eqHigh": "Высокие",
+  "properties.audioFX.compressor": "Компрессор",
+  "properties.audioFX.resetCompressor": "Сбросить компрессор",
+  "properties.audioFX.threshold": "Порог",
+  "properties.audioFX.ratio": "Соотношение",
+  "properties.audioFX.resetItem": "Сбросить {label}"
 }

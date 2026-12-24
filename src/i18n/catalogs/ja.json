@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "ショットを合わせる",
   "properties.adjust.shotMatch.strength": "適用強度",
   "properties.adjust.shotMatch.clear": "コピーしたルックをクリア",
-  "properties.adjust.shotMatch.emptyHint": "調整済みクリップをコピーするとここで適用できます。"
+  "properties.adjust.shotMatch.emptyHint": "調整済みクリップをコピーするとここで適用できます。",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "すべてのFXをリセット",
+  "properties.audioFX.voicePresets": "音声クリーンアッププリセット",
+  "properties.audioFX.preset.podcast-warmth": "ポッドキャスト",
+  "properties.audioFX.preset.broadcast-crisp": "クリア放送",
+  "properties.audioFX.preset.noisy-room-rescue": "ノイズ除去強",
+  "properties.audioFX.noiseSuppression": "ノイズ抑制",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "EQをリセット",
+  "properties.audioFX.eqLow": "低音",
+  "properties.audioFX.eqMid": "中音",
+  "properties.audioFX.eqHigh": "高音",
+  "properties.audioFX.compressor": "コンプレッサー",
+  "properties.audioFX.resetCompressor": "コンプレッサーをリセット",
+  "properties.audioFX.threshold": "スレッショルド",
+  "properties.audioFX.ratio": "レシオ",
+  "properties.audioFX.resetItem": "{label}をリセット"
 }

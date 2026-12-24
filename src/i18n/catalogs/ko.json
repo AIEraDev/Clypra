@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "샷 일치",
   "properties.adjust.shotMatch.strength": "일치 강도",
   "properties.adjust.shotMatch.clear": "복사된 룩 지우기",
-  "properties.adjust.shotMatch.emptyHint": "보정된 클립을 복사해 여기에서 룩을 일치시키세요."
+  "properties.adjust.shotMatch.emptyHint": "보정된 클립을 복사해 여기에서 룩을 일치시키세요.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "모든 FX 초기화",
+  "properties.audioFX.voicePresets": "음성 정리 프리셋",
+  "properties.audioFX.preset.podcast-warmth": "팟캐스트 웜스",
+  "properties.audioFX.preset.broadcast-crisp": "방송 클리어",
+  "properties.audioFX.preset.noisy-room-rescue": "소음 제거 강",
+  "properties.audioFX.noiseSuppression": "노이즈 억제",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "EQ 초기화",
+  "properties.audioFX.eqLow": "저음",
+  "properties.audioFX.eqMid": "중음",
+  "properties.audioFX.eqHigh": "고음",
+  "properties.audioFX.compressor": "컴프레서",
+  "properties.audioFX.resetCompressor": "컴프레서 초기화",
+  "properties.audioFX.threshold": "임계값",
+  "properties.audioFX.ratio": "비율",
+  "properties.audioFX.resetItem": "{label} 초기화"
 }

@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "Igualar plano",
   "properties.adjust.shotMatch.strength": "Intensidad de igualación",
   "properties.adjust.shotMatch.clear": "Borrar estilo copiado",
-  "properties.adjust.shotMatch.emptyHint": "Copia un clip con etalonaje para igualar su aspecto aquí."
+  "properties.adjust.shotMatch.emptyHint": "Copia un clip con etalonaje para igualar su aspecto aquí.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "Restablecer todos los FX",
+  "properties.audioFX.voicePresets": "Presets de limpieza de voz",
+  "properties.audioFX.preset.podcast-warmth": "Calidez Podcast",
+  "properties.audioFX.preset.broadcast-crisp": "Voz Broadcast",
+  "properties.audioFX.preset.noisy-room-rescue": "Rescate de sala",
+  "properties.audioFX.noiseSuppression": "Reducción de ruido",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "Restablecer EQ",
+  "properties.audioFX.eqLow": "Graves",
+  "properties.audioFX.eqMid": "Medios",
+  "properties.audioFX.eqHigh": "Agudos",
+  "properties.audioFX.compressor": "Compresor",
+  "properties.audioFX.resetCompressor": "Restablecer compresor",
+  "properties.audioFX.threshold": "Umbral",
+  "properties.audioFX.ratio": "Relación",
+  "properties.audioFX.resetItem": "Restablecer {label}"
 }

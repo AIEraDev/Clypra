@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "匹配镜头",
   "properties.adjust.shotMatch.strength": "匹配强度",
   "properties.adjust.shotMatch.clear": "清除已复制风格",
-  "properties.adjust.shotMatch.emptyHint": "复制已调色片段即可在此匹配风格。"
+  "properties.adjust.shotMatch.emptyHint": "复制已调色片段即可在此匹配风格。",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "重置所有音效",
+  "properties.audioFX.voicePresets": "人声清理预设",
+  "properties.audioFX.preset.podcast-warmth": "播客温暖",
+  "properties.audioFX.preset.broadcast-crisp": "清晰播音",
+  "properties.audioFX.preset.noisy-room-rescue": "强力降噪",
+  "properties.audioFX.noiseSuppression": "降噪",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "重置 EQ",
+  "properties.audioFX.eqLow": "低频",
+  "properties.audioFX.eqMid": "中频",
+  "properties.audioFX.eqHigh": "高频",
+  "properties.audioFX.compressor": "压缩器",
+  "properties.audioFX.resetCompressor": "重置压缩器",
+  "properties.audioFX.threshold": "阈值",
+  "properties.audioFX.ratio": "比率",
+  "properties.audioFX.resetItem": "重置 {label}"
 }

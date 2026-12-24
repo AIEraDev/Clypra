@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "Harmoniser le plan",
   "properties.adjust.shotMatch.strength": "Intensité d’harmonisation",
   "properties.adjust.shotMatch.clear": "Effacer le rendu copié",
-  "properties.adjust.shotMatch.emptyHint": "Copiez un clip étalonné pour appliquer son rendu ici."
+  "properties.adjust.shotMatch.emptyHint": "Copiez un clip étalonné pour appliquer son rendu ici.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "Réinitialiser tous les FX",
+  "properties.audioFX.voicePresets": "Préréglages voix",
+  "properties.audioFX.preset.podcast-warmth": "Chaleur Podcast",
+  "properties.audioFX.preset.broadcast-crisp": "Voix Broadcast",
+  "properties.audioFX.preset.noisy-room-rescue": "Pièce bruyante",
+  "properties.audioFX.noiseSuppression": "Réduction du bruit",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "Réinitialiser l’EQ",
+  "properties.audioFX.eqLow": "Basses",
+  "properties.audioFX.eqMid": "Médiums",
+  "properties.audioFX.eqHigh": "Aigus",
+  "properties.audioFX.compressor": "Compresseur",
+  "properties.audioFX.resetCompressor": "Réinitialiser le compresseur",
+  "properties.audioFX.threshold": "Seuil",
+  "properties.audioFX.ratio": "Ratio",
+  "properties.audioFX.resetItem": "Réinitialiser {label}"
 }

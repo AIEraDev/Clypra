@@ -13,9 +13,10 @@ import { RotateCcw } from "lucide-react";
 import type { Clip } from "@/types";
 import type { AudioFXConfig } from "@/types/audio";
 import { PropertySectionHeader } from "../../primitives/PropertySectionHeader";
-import { VOICE_CLEANUP_PRESETS } from "@/features/polish/voiceCleanup";
+import { VOICE_CLEANUP_PRESETS, type VoiceCleanupPreset } from "@/features/polish/voiceCleanup";
 import { SliderTrack } from "../../primitives/SliderTrack";
 import { NumericControl } from "../../primitives/NumericControl";
+import { useI18n } from "@/i18n";
 
 interface AudioFXSectionProps {
   selectedClip: Clip;
@@ -27,10 +28,22 @@ const DEFAULT_FX: AudioFXConfig = {
   noiseSuppression: 0,
 };
 
+const approxEqual = (a: number, b: number) => Math.abs(a - b) < 0.05;
+
+function isVoicePresetActive(preset: VoiceCleanupPreset, fx: AudioFXConfig): boolean {
+  return (
+    approxEqual(fx.noiseSuppression ?? 0, preset.config.noiseReduction) &&
+    approxEqual(fx.eq?.low ?? 0, preset.config.eqLowDb) &&
+    approxEqual(fx.eq?.mid ?? 0, preset.config.eqMidDb) &&
+    approxEqual(fx.eq?.high ?? 0, preset.config.eqHighDb)
+  );
+}
+
 export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
   selectedClip,
   handleUpdate,
 }) => {
+  const { t } = useI18n();
   const fx: AudioFXConfig = selectedClip.audioFX ?? DEFAULT_FX;
 
   const eqLow = fx.eq?.low ?? 0;
@@ -114,8 +127,8 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
             type="button"
             onClick={onReset}
             className="w-4 h-4 flex items-center justify-center rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
-            title={`Reset ${label}`}
-            aria-label={`Reset ${label}`}
+            title={t("properties.audioFX.resetItem", { label })}
+            aria-label={t("properties.audioFX.resetItem", { label })}
           >
             <RotateCcw className="w-2.5 h-2.5" />
           </button>
@@ -164,48 +177,59 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
   return (
     <div className="space-y-4 px-3 py-2">
       <PropertySectionHeader
-        title="FX"
+        title={t("properties.audioFX.title")}
         isCollapsed={!isExpanded}
         onToggleCollapse={() => setIsExpanded((v) => !v)}
         onReset={hasActiveFX ? handleResetAll : undefined}
-        resetTitle="Reset all FX"
+        resetTitle={t("properties.audioFX.resetAll")}
         isKeyframe={hasActiveFX}
       />
 
       {isExpanded && (
         <>
-          {/* Release 11c: One-Click Voice Clean-Up Presets */}
+          {/* Release 11c / Phase 3 C4: One-Click Voice Clean-Up Presets */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-medium text-text-secondary block">
-              Voice Clean-Up Presets
+              {t("properties.audioFX.voicePresets")}
             </span>
             <div className="grid grid-cols-3 gap-1">
-              {VOICE_CLEANUP_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  title={preset.description}
-                  onClick={() =>
-                    updateFX({
-                      noiseSuppression: preset.config.noiseReduction,
-                      eq: {
-                        low: preset.config.eqLowDb,
-                        mid: preset.config.eqMidDb,
-                        high: preset.config.eqHighDb,
-                      },
-                    })
-                  }
-                  className="px-1.5 py-1 text-[10px] font-medium rounded border bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60 transition-colors cursor-pointer truncate"
-                >
-                  {preset.name}
-                </button>
-              ))}
+              {VOICE_CLEANUP_PRESETS.map((preset) => {
+                const isActive = isVoicePresetActive(preset, fx);
+                const presetLabel = t(`properties.audioFX.preset.${preset.id}`);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    title={preset.description}
+                    onClick={() =>
+                      isActive
+                        ? handleResetAll()
+                        : updateFX({
+                            noiseSuppression: preset.config.noiseReduction,
+                            eq: {
+                              low: preset.config.eqLowDb,
+                              mid: preset.config.eqMidDb,
+                              high: preset.config.eqHighDb,
+                            },
+                          })
+                    }
+                    className={`px-1.5 py-1 text-[10px] font-medium rounded border transition-colors cursor-pointer truncate ${
+                      isActive
+                        ? "bg-cyan-500/15 border-cyan-400 text-white"
+                        : "bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary hover:border-cyan-400/60"
+                    }`}
+                  >
+                    {presetLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Noise Suppression */}
           <SliderRow
-            label="Noise suppression"
+            label={t("properties.audioFX.noiseSuppression")}
             value={Math.round(noiseSuppression * 100)}
             min={0}
             max={100}
@@ -221,22 +245,22 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-medium text-text-primary">
-                EQ
+                {t("properties.audioFX.eq")}
               </label>
               {(eqLow !== 0 || eqMid !== 0 || eqHigh !== 0) && (
                 <button
                   type="button"
                   onClick={resetEQ}
                   className="w-4 h-4 flex items-center justify-center rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
-                  title="Reset EQ"
-                  aria-label="Reset EQ"
+                  title={t("properties.audioFX.resetEq")}
+                  aria-label={t("properties.audioFX.resetEq")}
                 >
                   <RotateCcw className="w-2.5 h-2.5" />
                 </button>
               )}
             </div>
             <SliderRow
-              label="Low"
+              label={t("properties.audioFX.eqLow")}
               value={eqLow}
               min={-12}
               max={12}
@@ -248,7 +272,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
               onChange={(v) => updateEQ("low", v)}
             />
             <SliderRow
-              label="Mid"
+              label={t("properties.audioFX.eqMid")}
               value={eqMid}
               min={-12}
               max={12}
@@ -260,7 +284,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
               onChange={(v) => updateEQ("mid", v)}
             />
             <SliderRow
-              label="High"
+              label={t("properties.audioFX.eqHigh")}
               value={eqHigh}
               min={-12}
               max={12}
@@ -277,22 +301,22 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-medium text-text-primary">
-                Compressor
+                {t("properties.audioFX.compressor")}
               </label>
               {fx.compressor && (
                 <button
                   type="button"
                   onClick={resetCompressor}
                   className="w-4 h-4 flex items-center justify-center rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
-                  title="Reset compressor"
-                  aria-label="Reset compressor"
+                  title={t("properties.audioFX.resetCompressor")}
+                  aria-label={t("properties.audioFX.resetCompressor")}
                 >
                   <RotateCcw className="w-2.5 h-2.5" />
                 </button>
               )}
             </div>
             <SliderRow
-              label="Threshold"
+              label={t("properties.audioFX.threshold")}
               value={compThreshold}
               min={-60}
               max={0}
@@ -305,7 +329,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
               }
             />
             <SliderRow
-              label="Ratio"
+              label={t("properties.audioFX.ratio")}
               value={compRatio}
               min={1}
               max={20}

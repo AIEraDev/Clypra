@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "Match Shot",
   "properties.adjust.shotMatch.strength": "Match Strength",
   "properties.adjust.shotMatch.clear": "Clear copied look",
-  "properties.adjust.shotMatch.emptyHint": "Copy a graded clip to match its look here."
+  "properties.adjust.shotMatch.emptyHint": "Copy a graded clip to match its look here.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "Reset all FX",
+  "properties.audioFX.voicePresets": "Voice Clean-Up Presets",
+  "properties.audioFX.preset.podcast-warmth": "Podcast Warmth",
+  "properties.audioFX.preset.broadcast-crisp": "Broadcast Crisp",
+  "properties.audioFX.preset.noisy-room-rescue": "Noisy Room Rescue",
+  "properties.audioFX.noiseSuppression": "Noise suppression",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "Reset EQ",
+  "properties.audioFX.eqLow": "Low",
+  "properties.audioFX.eqMid": "Mid",
+  "properties.audioFX.eqHigh": "High",
+  "properties.audioFX.compressor": "Compressor",
+  "properties.audioFX.resetCompressor": "Reset compressor",
+  "properties.audioFX.threshold": "Threshold",
+  "properties.audioFX.ratio": "Ratio",
+  "properties.audioFX.resetItem": "Reset {label}"
 }

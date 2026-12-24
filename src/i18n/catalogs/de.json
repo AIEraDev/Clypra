@@ -1196,5 +1196,22 @@
   "properties.adjust.shotMatch.apply": "Aufnahme anpassen",
   "properties.adjust.shotMatch.strength": "Anpassungsstärke",
   "properties.adjust.shotMatch.clear": "Kopierten Look löschen",
-  "properties.adjust.shotMatch.emptyHint": "Kopiere einen gegradeten Clip, um seinen Look zu übernehmen."
+  "properties.adjust.shotMatch.emptyHint": "Kopiere einen gegradeten Clip, um seinen Look zu übernehmen.",
+  "properties.audioFX.title": "FX",
+  "properties.audioFX.resetAll": "Alle Effekte zurücksetzen",
+  "properties.audioFX.voicePresets": "Sprachbereinigung-Presets",
+  "properties.audioFX.preset.podcast-warmth": "Podcast Wärme",
+  "properties.audioFX.preset.broadcast-crisp": "Broadcast Klar",
+  "properties.audioFX.preset.noisy-room-rescue": "Raumhall-Rettung",
+  "properties.audioFX.noiseSuppression": "Rauschunterdrückung",
+  "properties.audioFX.eq": "EQ",
+  "properties.audioFX.resetEq": "EQ zurücksetzen",
+  "properties.audioFX.eqLow": "Tiefen",
+  "properties.audioFX.eqMid": "Mitten",
+  "properties.audioFX.eqHigh": "Höhen",
+  "properties.audioFX.compressor": "Kompressor",
+  "properties.audioFX.resetCompressor": "Kompressor zurücksetzen",
+  "properties.audioFX.threshold": "Schwellenwert",
+  "properties.audioFX.ratio": "Verhältnis",
+  "properties.audioFX.resetItem": "{label} zurücksetzen"
 }
