@@ -598,9 +598,12 @@ export interface Clip {
   compoundChildren?: Clip[];
   /** Optional preview image used by the compact parent timeline block. */
   compoundPreview?: string;
+  /** Phase 4 D1: Optional vector shape specification (strictly optional). */
+  shapeSpec?: import("./motionGraphics").ShapeSpec;
 }
 
 export * from "./motion";
+export * from "./motionGraphics";
 
 export interface StickerSettings {
   speed: number;
