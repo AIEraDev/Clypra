@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Activity, BarChart2, Radio, Sliders } from "lucide-react";
 import { CloseIcon } from "@/components/ui/icons";
@@ -12,6 +12,7 @@ import { buildNativeFrameRequest } from "@/components/editor/preview/nativeVideo
 import { getFrameIndexAtTime, getFrameStartTime } from "@/lib/utils/frameTime";
 import { getColorScopesWorkerClient } from "@/core/workers/colorScopesWorkerClient";
 import { isTauriRuntime } from "@/lib/platform/tauri";
+import { useI18n } from "@/i18n";
 
 interface VideoScopesModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [activeScope, setActiveScope] = useState<ScopeType>("waveform");
   const [telemetry, setTelemetry] = useState<VideoScopePayload | undefined>(
     undefined,
@@ -39,33 +41,70 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
   const canvasHeight = project?.canvasHeight ?? 1080;
   const frameRate = project?.frameRate ?? 30;
 
+  // Keep latest render inputs in a ref so the polling interval never tears
+  // down and bursts duplicate GPU scope renders on every clock tick.
+  const latestRef = useRef({
+    clockTime: clock.time,
+    tracks,
+    clips,
+    transitions,
+    epoch,
+    project,
+    mediaAssets,
+    canvasWidth,
+    canvasHeight,
+    frameRate,
+    activeScope,
+  });
+  latestRef.current = {
+    clockTime: clock.time,
+    tracks,
+    clips,
+    transitions,
+    epoch,
+    project,
+    mediaAssets,
+    canvasWidth,
+    canvasHeight,
+    frameRate,
+    activeScope,
+  };
+
+  const inFlightRef = useRef(false);
+  const requestTokenRef = useRef(0);
+
   useEffect(() => {
     if (!isOpen) return;
 
     let isMounted = true;
 
     const fetchScopes = async () => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const token = ++requestTokenRef.current;
+
       try {
-        const frameIndex = getFrameIndexAtTime(clock.time, frameRate);
-        const frameStartTime = getFrameStartTime(frameIndex, frameRate);
+        const snap = latestRef.current;
+        const frameIndex = getFrameIndexAtTime(snap.clockTime, snap.frameRate);
+        const frameStartTime = getFrameStartTime(frameIndex, snap.frameRate);
 
         const scene = evaluateTimelineSceneCached(
           frameStartTime,
-          clips,
-          tracks,
-          mediaAssets,
-          project,
-          epoch,
-          transitions,
+          snap.clips,
+          snap.tracks,
+          snap.mediaAssets,
+          snap.project,
+          snap.epoch,
+          snap.transitions,
         );
 
         const nativeReq = buildNativeFrameRequest(
           scene,
-          `${project?.id ?? "unknown-project"}:${epoch}`,
+          `${snap.project?.id ?? "unknown-project"}:${snap.epoch}`,
           frameIndex,
-          frameRate,
-          Math.min(canvasWidth, 960),
-          Math.min(canvasHeight, 540),
+          snap.frameRate,
+          Math.min(snap.canvasWidth, 960),
+          Math.min(snap.canvasHeight, 540),
           [],
           { mode: "scrub" },
         );
@@ -73,10 +112,10 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
         if (isTauriRuntime() && nativeReq) {
           const result = await invoke<VideoScopePayload>("get_video_scopes", {
             request: nativeReq,
-            scopeType: activeScope === "all" ? "all" : activeScope,
+            scopeType: snap.activeScope === "all" ? "all" : snap.activeScope,
           });
 
-          if (isMounted) {
+          if (isMounted && requestTokenRef.current === token) {
             setTelemetry(result);
           }
         } else {
@@ -91,11 +130,11 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
             previewCanvas.height > 0
           ) {
             const scopeKind =
-              activeScope === "rgb_parade"
+              snap.activeScope === "rgb_parade"
                 ? "parade"
-                : activeScope === "all"
+                : snap.activeScope === "all"
                   ? ["histogram", "vectorscope", "waveform", "parade"]
-                  : [activeScope];
+                  : [snap.activeScope];
             const scopes = Array.isArray(scopeKind)
               ? (scopeKind as any)
               : [scopeKind as any];
@@ -104,7 +143,7 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
               scopes,
               2,
             );
-            if (isMounted && scopeRes) {
+            if (isMounted && requestTokenRef.current === token && scopeRes) {
               setTelemetry({
                 histogram: scopeRes.histogram
                   ? {
@@ -138,30 +177,23 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
         }
       } catch (err) {
         console.error("Failed to compute video scopes:", err);
+      } finally {
+        inFlightRef.current = false;
       }
     };
 
-    fetchScopes();
+    void fetchScopes();
 
-    const interval = setInterval(fetchScopes, 150); // ~7 FPS telemetry poll
+    const interval = setInterval(() => {
+      void fetchScopes();
+    }, 150); // ~7 FPS telemetry poll, strictly single in-flight
     return () => {
       isMounted = false;
+      requestTokenRef.current += 1;
+      inFlightRef.current = false;
       clearInterval(interval);
     };
-  }, [
-    isOpen,
-    activeScope,
-    clock.time,
-    tracks,
-    clips,
-    transitions,
-    epoch,
-    project,
-    mediaAssets,
-    canvasWidth,
-    canvasHeight,
-    frameRate,
-  ]);
+  }, [isOpen, activeScope]);
 
   if (!isOpen) return null;
 
@@ -172,13 +204,15 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
         <div className="flex items-center gap-2">
           <Activity className="w-3.5 h-3.5 text-accent" />
           <span className="text-xs font-semibold text-text-primary tracking-wide">
-            Video Scopes
+            {t("preview.scopes.title")}
           </span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="text-text-muted hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-hover"
+          aria-label={t("preview.scopes.close")}
+          title={t("preview.scopes.close")}
+          className="text-text-muted hover:text-text-primary transition-colors p-1 rounded-lg hover:bg-surface-hover cursor-pointer"
         >
           <CloseIcon className="w-3.5 h-3.5" />
         </button>
@@ -188,54 +222,58 @@ export const VideoScopesModal: React.FC<VideoScopesModalProps> = ({
       <div className="flex items-center gap-1 p-2 border-b border-border bg-surface-panel/40">
         <button
           type="button"
+          aria-pressed={activeScope === "waveform"}
           onClick={() => setActiveScope("waveform")}
-          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeScope === "waveform"
               ? "bg-accent text-white shadow"
               : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
           }`}
         >
           <Sliders className="w-3 h-3" />
-          <span>Waveform</span>
+          <span>{t("preview.scopes.waveform")}</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeScope === "rgb_parade"}
           onClick={() => setActiveScope("rgb_parade")}
-          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeScope === "rgb_parade"
               ? "bg-accent text-white shadow"
               : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
           }`}
         >
           <BarChart2 className="w-3 h-3" />
-          <span>Parade</span>
+          <span>{t("preview.scopes.parade")}</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeScope === "vectorscope"}
           onClick={() => setActiveScope("vectorscope")}
-          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeScope === "vectorscope"
               ? "bg-accent text-white shadow"
               : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
           }`}
         >
           <Radio className="w-3 h-3" />
-          <span>Vectorscope</span>
+          <span>{t("preview.scopes.vectorscope")}</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeScope === "histogram"}
           onClick={() => setActiveScope("histogram")}
-          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-1 px-2 text-[10px] rounded font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeScope === "histogram"
               ? "bg-accent text-white shadow"
               : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
           }`}
         >
           <BarChart2 className="w-3 h-3 rotate-90" />
-          <span>Histogram</span>
+          <span>{t("preview.scopes.histogram")}</span>
         </button>
       </div>
 

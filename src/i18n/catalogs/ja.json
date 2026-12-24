@@ -1234,5 +1234,11 @@
   "properties.lut.packs.preset.crisp-portrait": "クリアポートレート",
   "properties.lut.packs.preset.soft-pastel": "ソフトパステル",
   "properties.lut.importError": "LUTファイルを読み込めませんでした。有効な .cube ファイルか確認してください。",
-  "properties.lut.missingWarning": "このセッションにLUTが読み込まれていません。再インポートしてください。"
+  "properties.lut.missingWarning": "このセッションにLUTが読み込まれていません。再インポートしてください。",
+  "preview.scopes.title": "ビデオスコープ",
+  "preview.scopes.close": "ビデオスコープを閉じる",
+  "preview.scopes.waveform": "波形",
+  "preview.scopes.parade": "パレード",
+  "preview.scopes.vectorscope": "ベクトルスコープ",
+  "preview.scopes.histogram": "ヒストグラム"
 }

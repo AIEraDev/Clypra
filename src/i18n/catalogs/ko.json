@@ -1234,5 +1234,11 @@
   "properties.lut.packs.preset.crisp-portrait": "크리스프 포트레이트",
   "properties.lut.packs.preset.soft-pastel": "소프트 파스텔",
   "properties.lut.importError": "LUT 파일을 가져올 수 없습니다. 올바른 .cube 파일인지 확인하세요.",
-  "properties.lut.missingWarning": "이 세션에 LUT가 로드되지 않았습니다. 다시 가져오세요."
+  "properties.lut.missingWarning": "이 세션에 LUT가 로드되지 않았습니다. 다시 가져오세요.",
+  "preview.scopes.title": "비디오 스코프",
+  "preview.scopes.close": "비디오 스코프 닫기",
+  "preview.scopes.waveform": "파형",
+  "preview.scopes.parade": "퍼레이드",
+  "preview.scopes.vectorscope": "벡터스코프",
+  "preview.scopes.histogram": "히스토그램"
 }

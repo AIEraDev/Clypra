@@ -1234,5 +1234,11 @@
   "properties.lut.packs.preset.crisp-portrait": "Retrato nítido",
   "properties.lut.packs.preset.soft-pastel": "Pastel suave",
   "properties.lut.importError": "No se pudo importar el archivo LUT. Comprueba que sea un .cube válido.",
-  "properties.lut.missingWarning": "El LUT no está cargado en esta sesión. Vuelve a importarlo."
+  "properties.lut.missingWarning": "El LUT no está cargado en esta sesión. Vuelve a importarlo.",
+  "preview.scopes.title": "Ámbitos de vídeo",
+  "preview.scopes.close": "Cerrar ámbitos de vídeo",
+  "preview.scopes.waveform": "Forma de onda",
+  "preview.scopes.parade": "Desfile RGB",
+  "preview.scopes.vectorscope": "Vectorscopio",
+  "preview.scopes.histogram": "Histograma"
 }

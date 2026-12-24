@@ -1238,5 +1238,11 @@
   "properties.lut.packs.preset.crisp-portrait": "Чёткий портрет",
   "properties.lut.packs.preset.soft-pastel": "Мягкая пастель",
   "properties.lut.importError": "Не удалось импортировать LUT. Проверьте формат файла .cube.",
-  "properties.lut.missingWarning": "LUT не загружен в этой сессии. Импортируйте его повторно."
+  "properties.lut.missingWarning": "LUT не загружен в этой сессии. Импортируйте его повторно.",
+  "preview.scopes.title": "Видеоскопы",
+  "preview.scopes.close": "Закрыть видеоскопы",
+  "preview.scopes.waveform": "Осциллограф",
+  "preview.scopes.parade": "Парад RGB",
+  "preview.scopes.vectorscope": "Вектороскоп",
+  "preview.scopes.histogram": "Гистограмма"
 }

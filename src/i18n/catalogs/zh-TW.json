@@ -1234,5 +1234,11 @@
   "properties.lut.packs.preset.crisp-portrait": "清晰人像",
   "properties.lut.packs.preset.soft-pastel": "柔和粉彩",
   "properties.lut.importError": "無法匯入 LUT 檔案，請確認是否為有效的 .cube 檔案。",
-  "properties.lut.missingWarning": "目前工作階段未載入此 LUT，請重新匯入。"
+  "properties.lut.missingWarning": "目前工作階段未載入此 LUT，請重新匯入。",
+  "preview.scopes.title": "視訊示波器",
+  "preview.scopes.close": "關閉視訊示波器",
+  "preview.scopes.waveform": "波形",
+  "preview.scopes.parade": "分量圖",
+  "preview.scopes.vectorscope": "向量示波器",
+  "preview.scopes.histogram": "直方圖"
 }

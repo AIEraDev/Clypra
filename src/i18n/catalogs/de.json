@@ -1234,5 +1234,11 @@
   "properties.lut.packs.preset.crisp-portrait": "Klares Porträt",
   "properties.lut.packs.preset.soft-pastel": "Sanftes Pastell",
   "properties.lut.importError": "LUT-Datei konnte nicht importiert werden. Prüfe das .cube-Format.",
-  "properties.lut.missingWarning": "LUT ist in dieser Sitzung nicht geladen. Bitte erneut importieren."
+  "properties.lut.missingWarning": "LUT ist in dieser Sitzung nicht geladen. Bitte erneut importieren.",
+  "preview.scopes.title": "Video-Scopes",
+  "preview.scopes.close": "Video-Scopes schließen",
+  "preview.scopes.waveform": "Waveform",
+  "preview.scopes.parade": "Parade",
+  "preview.scopes.vectorscope": "Vektorskop",
+  "preview.scopes.histogram": "Histogramm"
 }

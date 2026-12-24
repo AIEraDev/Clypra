@@ -1391,13 +1391,15 @@ pub async fn get_video_scopes(
     request: NativeVideoProjectFrameRequest,
     scope_type: Option<crate::wgpu_compositor::scopes::ScopeType>,
 ) -> Result<crate::wgpu_compositor::scopes::VideoScopePayload, String> {
-    let rgba = render_native_video_project_frame_bytes(app, request.clone()).await?;
-    crate::wgpu_compositor::scopes::compute_video_scopes(
-        &rgba,
-        request.canvas_width,
-        request.canvas_height,
-        scope_type.unwrap_or(crate::wgpu_compositor::scopes::ScopeType::All),
-    )
+    let width = request.canvas_width;
+    let height = request.canvas_height;
+    let scope = scope_type.unwrap_or(crate::wgpu_compositor::scopes::ScopeType::All);
+    let rgba = render_native_video_project_frame_bytes(app, request).await?;
+    tokio::task::spawn_blocking(move || {
+        crate::wgpu_compositor::scopes::compute_video_scopes(&rgba, width, height, scope)
+    })
+    .await
+    .map_err(|e| format!("Video scope computation panicked: {e}"))?
 }
 
 /// Decode, color-convert, and composite real video layers in native Rust/wgpu.
