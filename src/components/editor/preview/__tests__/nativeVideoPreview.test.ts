@@ -1064,7 +1064,7 @@ describe("shouldUseNativeFrameRequest", () => {
     expect(shouldUseNativeFrameRequest(makeScene([image]), request)).toBe(true);
   });
 
-  it("rejects a native cutout request until the matching mask is registered", () => {
+  it("keeps the base video on native preview with opacity-0 cutout while the mask is warming", () => {
     const cutout = makeVideoLayer({
       layerId: "video-1:subject-cutout",
       effects: [
@@ -1090,7 +1090,11 @@ describe("shouldUseNativeFrameRequest", () => {
     );
 
     expect(request).not.toBeNull();
-    expect(shouldUseNativeFrameRequest(scene, request, [])).toBe(false);
+    expect(shouldUseNativeFrameRequest(scene, request, [])).toBe(true);
+    const cutoutLayer = request!.project.videoLayers.find(
+      (l) => l.layerId === "video-1:subject-cutout",
+    );
+    expect(cutoutLayer?.opacity).toBe(0);
   });
 
   it("accepts a native cutout request after the matching mask is registered", () => {

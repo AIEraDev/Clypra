@@ -2932,10 +2932,18 @@ export function shouldUseNativeFrameRequest(
   if (!hasVideoSceneLayer) return true;
   if (request.project.videoLayers.length === 0) return false;
 
-  // A body/subject cutout is only authoritative after its exact mask asset is
-  // present in the same raster snapshot as the frame request. Do not let a
-  // request with an opacity-zero placeholder cutout reach native presentation:
-  // that path can expose a transparent layer or stale mask during registration.
+  // A missing `:subject-cutout` mask on a cold frame must never kill the entire
+  // native video graph and force a black webview-canvas fallback.
+  // `buildNativeVideoFrameRequest` already sets `opacity: 0` on the unready
+  // cutout overlay so the underlying video plays cleanly with text temporarily
+  // in front until the first matte frame finishes warming.
+  const hasNonCutoutVideoLayer = request.project.videoLayers.some(
+    (layer) => !(layer.layerId ?? "").endsWith(":subject-cutout"),
+  );
+  if (hasNonCutoutVideoLayer) {
+    return true;
+  }
+
   const missingSubjectMask = getNativePreviewBlockers(scene, rasterLayers).some(
     (blocker) => /missing its native segmentation mask/i.test(blocker),
   );
