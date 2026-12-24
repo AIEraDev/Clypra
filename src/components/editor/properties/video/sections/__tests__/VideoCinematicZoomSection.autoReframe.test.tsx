@@ -3,11 +3,24 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { Clip } from "@/types";
 
-const { mockDetectSubjects, mockCancelDetection, mockExecute } = vi.hoisted(() => ({
-  mockDetectSubjects: vi.fn(),
-  mockCancelDetection: vi.fn(() => Promise.resolve()),
-  mockExecute: vi.fn(),
-}));
+const { mockDetectSubjects, mockCancelDetection, mockExecute, mockInvoke, mockIsTauri } =
+  vi.hoisted(() => ({
+    mockDetectSubjects: vi.fn(),
+    mockCancelDetection: vi.fn(() => Promise.resolve()),
+    mockExecute: vi.fn(),
+    mockInvoke: vi.fn(),
+    mockIsTauri: vi.fn(() => false),
+  }));
+
+vi.mock("@tauri-apps/api/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tauri-apps/api/core")>();
+  return { ...actual, invoke: mockInvoke };
+});
+
+vi.mock("@/lib/platform/tauri", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/platform/tauri")>();
+  return { ...actual, isTauriRuntime: mockIsTauri };
+});
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -63,12 +76,20 @@ describe("VideoCinematicZoomSection (B1 Auto-Reframe)", () => {
     });
   });
 
-  it("feeds detected subject samples into Auto-Reframe and commits one undoable command", async () => {
+  it("feeds detected subject samples through Rust calculate_auto_reframe and commits one undoable command", async () => {
+    mockIsTauri.mockReturnValue(true);
     mockDetectSubjects.mockResolvedValue({
       status: "detected",
       samples: [
         { time: 0, centerX: 0.25, centerY: 0.45 },
         { time: 2, centerX: 0.75, centerY: 0.45 },
+      ],
+    });
+    mockInvoke.mockResolvedValue({
+      target_aspect: "9:16",
+      keyframes: [
+        { timestamp: 0, pan_x: 0.5, pan_y: 0, scale: 3.16 },
+        { timestamp: 2, pan_x: -0.5, pan_y: 0, scale: 3.16 },
       ],
     });
 
@@ -83,6 +104,15 @@ describe("VideoCinematicZoomSection (B1 Auto-Reframe)", () => {
 
     await waitFor(() => {
       expect(mockDetectSubjects).toHaveBeenCalledTimes(1);
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "calculate_auto_reframe",
+        expect.objectContaining({
+          duration: 4,
+          detections: expect.arrayContaining([
+            expect.objectContaining({ timestamp: 0, center_x: 0.25, center_y: 0.45 }),
+          ]),
+        }),
+      );
       expect(mockExecute).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByRole("status")).toHaveTextContent(

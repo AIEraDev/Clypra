@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { RotateCcw, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
@@ -14,6 +15,7 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
+import { isTauriRuntime } from "@/lib/platform/tauri";
 import {
   FOCUS_PRESETS,
   buildSlowZoomKeyframes,
@@ -180,6 +182,49 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
           if (result.status === "detected" && result.samples.length > 0) {
             detections = result.samples;
             statusKey = "properties.autoReframe.appliedTracked";
+            // Run temporal smoothing & pan clamping in Rust (src-tauri/src/commands/auto_reframe.rs)
+            if (isTauriRuntime()) {
+              const clipDuration = Math.max(0.2, selectedClip.duration || 1);
+              const srcAspect =
+                Math.max(1, selectedClip.width || projectState.project.canvasWidth || 1920) /
+                Math.max(1, selectedClip.height || projectState.project.canvasHeight || 1080);
+              const dstAspect = dims.width / Math.max(1, dims.height);
+              const rustResult = await invoke<{
+                target_aspect: string;
+                keyframes: Array<{
+                  timestamp: number;
+                  pan_x: number;
+                  pan_y: number;
+                  scale: number;
+                }>;
+              }>("calculate_auto_reframe", {
+                detections: result.samples.map((s) => ({
+                  timestamp: s.time,
+                  center_x: s.centerX,
+                  center_y: s.centerY,
+                  width: 0.2,
+                  height: 0.2,
+                  confidence: 1.0,
+                })),
+                duration: clipDuration,
+                options: {
+                  smoothing_window: 0.8,
+                  max_pan_speed: 0.8,
+                  source_aspect: srcAspect,
+                  target_aspect: dstAspect,
+                },
+              });
+              if (!reframeMountedRef.current || reframeCancelledRef.current) {
+                return;
+              }
+              if (rustResult?.keyframes?.length > 0) {
+                detections = rustResult.keyframes.map((kf) => ({
+                  time: Math.round(kf.timestamp * 100) / 100,
+                  centerX: Math.max(0, Math.min(1, 0.5 - kf.pan_x / 2)),
+                  centerY: Math.max(0, Math.min(1, 0.42 - kf.pan_y / 2)),
+                }));
+              }
+            }
           } else if (result.status === "no-model") {
             statusKey = "properties.autoReframe.fallbackNoModel";
           } else if (result.status === "no-detections") {
