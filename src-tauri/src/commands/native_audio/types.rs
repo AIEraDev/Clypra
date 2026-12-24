@@ -33,6 +33,12 @@ pub struct NativeAudioClipRequest {
     /// Used by the mixer to remap source position within the clip's timeline footprint.
     #[serde(default = "default_clip_speed")]
     pub clip_speed: f32,
+    /// Optional voice-cleanup noise suppression strength (0.0..=1.0).
+    #[serde(default)]
+    pub noise_suppression: Option<f32>,
+    /// Optional voice-cleanup de-esser strength (0.0..=1.0).
+    #[serde(default)]
+    pub de_esser: Option<f32>,
 }
 
 fn default_clip_speed() -> f32 {

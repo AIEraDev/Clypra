@@ -1165,4 +1165,72 @@ mod tests {
             &output[..4]
         );
     }
+
+    #[test]
+    fn test_voice_cleanup_dsp_thresholds() {
+        assert!(!has_voice_cleanup_dsp(None, None));
+        assert!(!has_voice_cleanup_dsp(Some(0.05), Some(0.01)));
+        assert!(has_voice_cleanup_dsp(Some(0.06), None));
+        assert!(has_voice_cleanup_dsp(None, Some(0.02)));
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        let sum_sq: f64 = samples.iter().map(|&s| (s as f64) * (s as f64)).sum();
+        (sum_sq / samples.len().max(1) as f64).sqrt() as f32
+    }
+
+    fn sine_wave(freq_hz: f32, sample_rate: u32, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|i| {
+                0.5 * (2.0 * std::f32::consts::PI * freq_hz * i as f32 / sample_rate as f32).sin()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_voice_cleanup_noise_suppression_cuts_low_rumble() {
+        let sr = 48_000;
+        let frames = 24_000; // 0.5 s
+        let mut rumble = sine_wave(30.0, sr, frames);
+        let before_rumble = rms(&rumble[frames / 2..]);
+        apply_voice_cleanup_dsp(&mut rumble, sr, 1, Some(1.0), None);
+        let after_rumble = rms(&rumble[frames / 2..]);
+        assert!(
+            after_rumble < before_rumble * 0.25,
+            "expected 30 Hz rumble cut >12 dB, before={before_rumble}, after={after_rumble}"
+        );
+
+        let mut voice = sine_wave(1000.0, sr, frames);
+        let before_voice = rms(&voice[frames / 2..]);
+        apply_voice_cleanup_dsp(&mut voice, sr, 1, Some(1.0), None);
+        let after_voice = rms(&voice[frames / 2..]);
+        assert!(
+            (after_voice - before_voice).abs() < 0.02,
+            "expected 1 kHz voice preserved, before={before_voice}, after={after_voice}"
+        );
+    }
+
+    #[test]
+    fn test_voice_cleanup_de_esser_cuts_sibilance_band() {
+        let sr = 48_000;
+        let frames = 24_000;
+        let mut sib = sine_wave(6500.0, sr, frames);
+        let before_sib = rms(&sib[frames / 2..]);
+        apply_voice_cleanup_dsp(&mut sib, sr, 1, None, Some(1.0));
+        let after_sib = rms(&sib[frames / 2..]);
+        // -8 dB ≈ 0.398 linear gain
+        assert!(
+            after_sib < before_sib * 0.5,
+            "expected 6.5 kHz sibilance cut (~-8 dB), before={before_sib}, after={after_sib}"
+        );
+
+        let mut voice = sine_wave(1000.0, sr, frames);
+        let before_voice = rms(&voice[frames / 2..]);
+        apply_voice_cleanup_dsp(&mut voice, sr, 1, None, Some(1.0));
+        let after_voice = rms(&voice[frames / 2..]);
+        assert!(
+            (after_voice - before_voice).abs() < 0.02,
+            "expected 1 kHz voice preserved, before={before_voice}, after={after_voice}"
+        );
+    }
 }

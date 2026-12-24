@@ -117,6 +117,107 @@ impl From<NativePcmClip> for DecodedAudioClip {
     }
 }
 
+/// Returns `true` when either voice-cleanup DSP filter is active above its
+/// export-parity threshold (`noise_suppression > 0.05` or `de_esser > 0.01`).
+#[inline]
+pub fn has_voice_cleanup_dsp(noise_suppression: Option<f32>, de_esser: Option<f32>) -> bool {
+    let ns_active = noise_suppression.is_some_and(|v| v > 0.05);
+    let de_ess_active = de_esser.is_some_and(|v| v > 0.01);
+    ns_active || de_ess_active
+}
+
+/// Applies offline/decode-time RBJ biquad voice-cleanup filters to interleaved
+/// PCM samples (`f32`) with export parity to `commands/export/audio_filter.rs`:
+/// - `noise_suppression > 0.05`: 2nd-order Butterworth high-pass at 80 Hz (Q=0.7071)
+/// - `de_esser > 0.01`: peaking EQ at 6500 Hz (Q=2.5), cut = `-(clamped * 8.0)` dB
+///
+/// Running here (at decode/chunk-install time) keeps the real-time CPAL audio
+/// callback completely stateless, lock-free, and zero-allocation.
+pub fn apply_voice_cleanup_dsp(
+    samples: &mut [f32],
+    sample_rate: u32,
+    channels: u16,
+    noise_suppression: Option<f32>,
+    de_esser: Option<f32>,
+) {
+    let ch_count = usize::from(channels);
+    if ch_count == 0 || sample_rate == 0 || samples.is_empty() {
+        return;
+    }
+    let sr = sample_rate as f64;
+    let nyquist = sr * 0.5;
+
+    // 1) Noise suppression: 80 Hz Butterworth high-pass (cuts low-end rumble)
+    if noise_suppression.is_some_and(|v| v > 0.05) && 80.0 < nyquist {
+        let coeffs = BiquadCoeffs::highpass(sr, 80.0, std::f64::consts::FRAC_1_SQRT_2);
+        apply_biquad_interleaved(samples, ch_count, &coeffs);
+    }
+
+    // 2) De-esser: 6500 Hz peaking cut (Q=2.5, up to -8.0 dB)
+    if let Some(de_ess) = de_esser {
+        let clamped = de_ess.clamp(0.0, 1.0);
+        if clamped > 0.01 && 6500.0 < nyquist {
+            let cut_db = -((clamped * 8.0 * 10.0).round() / 10.0) as f64;
+            let coeffs = BiquadCoeffs::peaking_eq(sr, 6500.0, 2.5, cut_db);
+            apply_biquad_interleaved(samples, ch_count, &coeffs);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BiquadCoeffs {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+impl BiquadCoeffs {
+    fn highpass(sample_rate: f64, freq_hz: f64, q: f64) -> Self {
+        let omega = 2.0 * std::f64::consts::PI * freq_hz / sample_rate;
+        let cos_w = omega.cos();
+        let alpha = omega.sin() / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: ((1.0 + cos_w) * 0.5) / a0,
+            b1: -(1.0 + cos_w) / a0,
+            b2: ((1.0 + cos_w) * 0.5) / a0,
+            a1: (-2.0 * cos_w) / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
+    fn peaking_eq(sample_rate: f64, freq_hz: f64, q: f64, gain_db: f64) -> Self {
+        let a = 10.0_f64.powf(gain_db / 40.0);
+        let omega = 2.0 * std::f64::consts::PI * freq_hz / sample_rate;
+        let cos_w = omega.cos();
+        let alpha = omega.sin() / (2.0 * q);
+        let a0 = 1.0 + alpha / a;
+        Self {
+            b0: (1.0 + alpha * a) / a0,
+            b1: (-2.0 * cos_w) / a0,
+            b2: (1.0 - alpha * a) / a0,
+            a1: (-2.0 * cos_w) / a0,
+            a2: (1.0 - alpha / a) / a0,
+        }
+    }
+}
+
+fn apply_biquad_interleaved(samples: &mut [f32], ch_count: usize, c: &BiquadCoeffs) {
+    let mut z1 = vec![0.0_f64; ch_count];
+    let mut z2 = vec![0.0_f64; ch_count];
+    for frame in samples.chunks_exact_mut(ch_count) {
+        for ch in 0..ch_count {
+            let x = frame[ch] as f64;
+            let y = c.b0 * x + z1[ch];
+            z1[ch] = c.b1 * x - c.a1 * y + z2[ch];
+            z2[ch] = c.b2 * x - c.a2 * y;
+            frame[ch] = y.clamp(-1.0, 1.0) as f32;
+        }
+    }
+}
+
 /// Decodes an audio clip file into a `NativePcmClip` using the high-performance
 /// format-agnostic audio decoder.
 pub async fn decode_native_audio_clip(

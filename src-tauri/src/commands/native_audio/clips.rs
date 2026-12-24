@@ -1,6 +1,7 @@
 use crate::native_audio::{
-    decode_native_audio_clip, NativeAudioClipStatus, NativeAudioKeyframe, NativePcmClip,
-    WindowedAudioStream, AUDIO_STREAM_THRESHOLD_TICKS,
+    apply_voice_cleanup_dsp, decode_native_audio_clip, has_voice_cleanup_dsp,
+    NativeAudioClipStatus, NativeAudioKeyframe, NativePcmClip, WindowedAudioStream,
+    AUDIO_STREAM_THRESHOLD_TICKS,
 };
 use futures_util::future::join_all;
 use std::collections::HashMap;
@@ -350,14 +351,17 @@ pub async fn replace_native_audio_clips(
                 request.duration_ticks
             };
             if source_duration_ticks > AUDIO_STREAM_THRESHOLD_TICKS {
-                let stream = Arc::new(WindowedAudioStream::new(
-                    PathBuf::from(&request.path),
-                    request.clip_id.clone(),
-                    request.source_start_ticks,
-                    source_duration_ticks,
-                    sample_rate,
-                    decode_channels,
-                ));
+                let stream = Arc::new(
+                    WindowedAudioStream::new(
+                        PathBuf::from(&request.path),
+                        request.clip_id.clone(),
+                        request.source_start_ticks,
+                        source_duration_ticks,
+                        sample_rate,
+                        decode_channels,
+                    )
+                    .with_voice_cleanup(request.noise_suppression, request.de_esser),
+                );
                 let clip_start = request.timeline_start_ticks;
                 let clip_end = clip_start.saturating_add(request.duration_ticks.max(0));
                 if clip_end > current_position_ticks.saturating_sub(2_000_000)
@@ -414,13 +418,27 @@ pub async fn replace_native_audio_clips(
                     request.clip_id,
                     request.path
                 );
+                let samples = if has_voice_cleanup_dsp(request.noise_suppression, request.de_esser)
+                {
+                    let mut filtered = cached_samples.to_vec();
+                    apply_voice_cleanup_dsp(
+                        &mut filtered,
+                        sample_rate,
+                        decode_channels,
+                        request.noise_suppression,
+                        request.de_esser,
+                    );
+                    Arc::from(filtered)
+                } else {
+                    cached_samples
+                };
                 let mut volume_keyframes = request.volume_keyframes;
                 volume_keyframes.sort_by_key(|point| point.time);
                 return NativePcmClip {
                     id: request.clip_id,
                     sample_rate,
                     channels: decode_channels,
-                    samples: cached_samples,
+                    samples,
                     timeline_start_ticks: request.timeline_start_ticks,
                     duration_ticks: request.duration_ticks,
                     gain: request.gain.clamp(0.0, 4.0),
@@ -462,8 +480,21 @@ pub async fn replace_native_audio_clips(
             )
             .await
             {
-                Ok(clip) => {
+                Ok(mut clip) => {
+                    // Cache the raw decoded PCM so adjusting voice-cleanup sliders
+                    // never forces a slow FFmpeg re-decode from disk.
                     cache_insert(cache_key, Arc::clone(&clip.samples));
+                    if has_voice_cleanup_dsp(request.noise_suppression, request.de_esser) {
+                        let mut filtered = clip.samples.to_vec();
+                        apply_voice_cleanup_dsp(
+                            &mut filtered,
+                            clip.sample_rate,
+                            clip.channels,
+                            request.noise_suppression,
+                            request.de_esser,
+                        );
+                        clip.samples = Arc::from(filtered);
+                    }
                     clip
                 }
                 Err(error) => {

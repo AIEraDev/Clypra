@@ -6,6 +6,7 @@ use tokio::sync::Notify;
 use crate::audio::decoder::decode_audio_clip;
 use crate::audio::mixer::AudioClipConfig;
 
+use super::clip::{apply_voice_cleanup_dsp, has_voice_cleanup_dsp};
 use super::types::TICKS_PER_SECOND;
 
 /// Fixed chunk duration for windowed streaming audio (8 seconds).
@@ -30,6 +31,8 @@ pub struct WindowedAudioStream {
     channels: u16,
     chunk_frames: usize,
     total_chunks: usize,
+    noise_suppression: Option<f32>,
+    de_esser: Option<f32>,
     /// Real-time audio callback reads via `try_read()` so it never blocks.
     chunks: RwLock<BTreeMap<usize, Arc<[f32]>>>,
     /// Deduplicates concurrent async decodes of the same chunk index.
@@ -79,9 +82,22 @@ impl WindowedAudioStream {
             channels: channels.max(1),
             chunk_frames,
             total_chunks,
+            noise_suppression: None,
+            de_esser: None,
             chunks: RwLock::new(BTreeMap::new()),
             in_flight: Arc::new(SyncMutex::new(HashMap::new())),
         }
+    }
+
+    /// Configures decode-time voice-cleanup DSP for each streamed 8s chunk.
+    pub fn with_voice_cleanup(
+        mut self,
+        noise_suppression: Option<f32>,
+        de_esser: Option<f32>,
+    ) -> Self {
+        self.noise_suppression = noise_suppression;
+        self.de_esser = de_esser;
+        self
     }
 
     pub fn clip_id(&self) -> &str {
@@ -216,7 +232,20 @@ impl WindowedAudioStream {
 
         match decode_result {
             Ok(decoded) => {
-                self.insert_chunk_and_evict(chunk_index, decoded.samples);
+                let samples = if has_voice_cleanup_dsp(self.noise_suppression, self.de_esser) {
+                    let mut filtered = decoded.samples.to_vec();
+                    apply_voice_cleanup_dsp(
+                        &mut filtered,
+                        self.sample_rate,
+                        self.channels,
+                        self.noise_suppression,
+                        self.de_esser,
+                    );
+                    Arc::from(filtered)
+                } else {
+                    decoded.samples
+                };
+                self.insert_chunk_and_evict(chunk_index, samples);
                 Ok(())
             }
             Err(error) => {

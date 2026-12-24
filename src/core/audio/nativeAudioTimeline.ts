@@ -55,6 +55,10 @@ export interface NativeAudioTimelineClip {
    * Default 1.0 when absent (no time remapping needed).
    */
   clipSpeed: number;
+  /** Optional voice-cleanup noise suppression strength (0..1). */
+  noiseSuppression?: number;
+  /** Optional voice-cleanup de-esser strength (0..1). */
+  deEsser?: number;
 }
 
 export interface NativeAudioTimelineSnapshot {
@@ -235,6 +239,12 @@ function toNativeAudioTimelineClip(
     // Per-clip speed: how many source-media ticks to advance per timeline tick.
     // Default 1.0 keeps existing clips unchanged.
     clipSpeed: config.speed ?? 1.0,
+    ...(typeof config.noiseSuppression === "number" && config.noiseSuppression > 0
+      ? { noiseSuppression: config.noiseSuppression }
+      : {}),
+    ...(typeof config.deEsser === "number" && config.deEsser > 0
+      ? { deEsser: config.deEsser }
+      : {}),
   };
 }
 

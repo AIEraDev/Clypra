@@ -22,6 +22,8 @@ mod tests {
             channel_map: None,
             preserve_pitch: false,
             clip_speed: 1.0,
+            noise_suppression: None,
+            de_esser: None,
         };
         let is_muted = muted_req.gain <= 0.0001
             && (muted_req.volume_keyframes.is_empty()
@@ -80,6 +82,8 @@ mod tests {
                 channel_map: None,
                 preserve_pitch: false,
                 clip_speed: 1.0,
+                noise_suppression: None,
+                de_esser: None,
             })
             .collect();
 
