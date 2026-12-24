@@ -7,9 +7,13 @@ import {
   findFillerWordIndices,
 } from "@/features/social-shorts/transcriptEditing";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useProjectStore } from "@/store/projectStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
-import type { TextClip } from "@/types";
+import { SplitClipCommand } from "@/core/history/commands/SplitClipCommand";
+import { RippleDeleteRangeCommand } from "@/core/history/commands/RippleDeleteRangeCommand";
+import type { Clip, TextClip } from "@/types";
+import type { CutRange } from "@/features/social-shorts/transcriptEditing";
 import type { CaptionToolbarProps } from "./types";
 
 /**
@@ -50,7 +54,7 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
       nextText: string;
       nextWords: NonNullable<TextClip["words"]>;
       removed: number;
-      cutRanges: number;
+      cutRanges: CutRange[];
     }> = [];
 
     for (const clip of captionClips) {
@@ -70,7 +74,7 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
         nextText,
         nextWords,
         removed: fillerSet.size,
-        cutRanges: cutRanges.length,
+        cutRanges,
       });
     }
 
@@ -79,14 +83,26 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
       return;
     }
 
+    const frameRate = Math.max(1, useProjectStore.getState().project?.frameRate || 30);
     const history = useHistoryStore.getState();
     let removedCount = 0;
     let cutRangeCount = 0;
+    // Merge all cut ranges descending so earlier splits/ripples never shift later timestamps.
+    const allRanges: CutRange[] = updates
+      .flatMap((u) => u.cutRanges)
+      .filter((r) => r.end - r.start > 0.01)
+      .sort((a, b) => b.start - a.start);
+    const linkedIds = new Set<string>(
+      updates
+        .map((u) => u.clip.linkedClipId)
+        .filter((id): id is string => Boolean(id)),
+    );
+
     history.beginTransaction("Remove Filler Words");
     try {
       for (const entry of updates) {
         removedCount += entry.removed;
-        cutRangeCount += entry.cutRanges;
+        cutRangeCount += entry.cutRanges.length;
         history.execute(
           new UpdateClipCommand(
             entry.clip.id,
@@ -95,6 +111,65 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           ),
         );
       }
+
+      // Ripple-cut each filler range out of linked (or overlapping) video/audio clips.
+      for (const range of allRanges) {
+        const liveClips = useTimelineStore.getState().clips;
+        const targetClips = liveClips.filter((c: Clip) => {
+          const kind = c.kind || (c as { type?: string }).type;
+          if (kind !== "video" && kind !== "audio") return false;
+          if (linkedIds.size > 0 && !linkedIds.has(c.id)) return false;
+          const start = c.startTime;
+          const end = start + c.duration;
+          return end > range.start + 0.005 && start < range.end - 0.005;
+        });
+
+        const segmentIdsToDelete: string[] = [];
+        for (const target of targetClips) {
+          const clipStart = target.startTime;
+          const clipEnd = clipStart + target.duration;
+          let activeClip: Clip | undefined = target;
+          if (range.end < clipEnd - 0.01) {
+            history.execute(
+              new SplitClipCommand(activeClip.id, range.end, frameRate, activeClip),
+            );
+            activeClip = useTimelineStore
+              .getState()
+              .clips.find(
+                (c) =>
+                  c.trackId === target.trackId &&
+                  c.startTime <= range.start + 0.02 &&
+                  c.startTime + c.duration > range.start + 0.01,
+              );
+          }
+          if (!activeClip) continue;
+          if (range.start > activeClip.startTime + 0.01) {
+            history.execute(
+              new SplitClipCommand(
+                activeClip.id,
+                range.start,
+                frameRate,
+                activeClip,
+              ),
+            );
+            activeClip = useTimelineStore
+              .getState()
+              .clips.find(
+                (c) =>
+                  c.trackId === target.trackId &&
+                  c.startTime >= range.start - 0.05 &&
+                  c.startTime + c.duration <= range.end + 0.05,
+              );
+          }
+          if (activeClip) {
+            segmentIdsToDelete.push(activeClip.id);
+          }
+        }
+        if (segmentIdsToDelete.length > 0) {
+          history.execute(new RippleDeleteRangeCommand(segmentIdsToDelete));
+        }
+      }
+
       history.commitTransaction();
     } catch (err) {
       history.rollbackTransaction();

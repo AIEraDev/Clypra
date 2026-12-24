@@ -111,4 +111,75 @@ describe("CaptionToolbar (B3 Transcript Editing)", () => {
       'captions.toolbar.removedFillers:{"count":"4","ranges":"3"}',
     );
   });
+
+  it("splits and ripple-deletes linked media clips for filler ranges in the same transaction", () => {
+    useTimelineStore.setState({
+      tracks: [
+        { id: "t-vid", type: "video", name: "Video", order: 0, locked: false, muted: false, hidden: false } as any,
+        { id: "t-text", type: "text", name: "Text", order: 1, locked: false, muted: false, hidden: false } as any,
+      ],
+      clips: [
+        {
+          id: "vid-1",
+          kind: "video",
+          trackId: "t-vid",
+          startTime: 0,
+          duration: 5,
+          trimIn: 0,
+          trimOut: 5,
+        } as any,
+        {
+          id: "cap-1",
+          kind: "text",
+          trackId: "t-text",
+          textRole: "caption",
+          linkedClipId: "vid-1",
+          startTime: 0,
+          duration: 3,
+          text: "hello um world",
+          words: [
+            { word: "hello", start: 0.5, end: 0.8 },
+            { word: "um", start: 1.0, end: 1.4 },
+            { word: "world", start: 1.6, end: 2.0 },
+          ],
+        } as any,
+      ],
+      gaps: [],
+      epoch: 1,
+    });
+
+    // Apply commands against the real timeline store so splits/ripples take effect.
+    mockExecute.mockImplementation((cmd: any) => {
+      const next = cmd.apply(useTimelineStore.getState());
+      useTimelineStore.setState(next);
+    });
+
+    render(
+      <CaptionToolbar
+        canImport
+        canExport
+        errorMsg={null}
+        onExportSrt={vi.fn()}
+        onFileChange={vi.fn()}
+        onAddCue={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "captions.toolbar.removeFillers" }),
+    );
+
+    expect(mockBegin).toHaveBeenCalledTimes(1);
+    const executedLabels = mockExecute.mock.calls.map(([cmd]) => cmd.label);
+    expect(executedLabels).toContain("Split Clip");
+    expect(executedLabels).toContain("Ripple Delete Clips");
+    expect(mockCommit).toHaveBeenCalledTimes(1);
+
+    // Total remaining video duration should shrink from 5.0s by ~0.4s ("um": 1.0..1.4)
+    const remainingVideoDuration = useTimelineStore
+      .getState()
+      .clips.filter((c) => c.kind === "video")
+      .reduce((sum, c) => sum + c.duration, 0);
+    expect(remainingVideoDuration).toBeCloseTo(4.6, 1);
+  });
 });
