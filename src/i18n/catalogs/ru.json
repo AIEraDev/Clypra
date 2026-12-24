@@ -1253,5 +1253,16 @@
   "preview.scopes.parade": "Парад RGB",
   "preview.scopes.vectorscope": "Вектороскоп",
   "preview.scopes.histogram": "Гистограмма",
-  "properties.audioFX.deEsser": "Деэссер"
+  "properties.audioFX.deEsser": "Деэссер",
+  "properties.autoReframe.title": "Автокадрирование (Shorts)",
+  "properties.autoReframe.desc": "Кадрирует клип под вертикальный или квадратный формат с плавными ключевыми кадрами.",
+  "properties.autoReframe.panOffset": "Сдвиг",
+  "properties.autoReframe.cancel": "Отмена",
+  "properties.autoReframe.analyzing": "Анализ положения объекта...",
+  "properties.autoReframe.cancelled": "Автокадрирование отменено.",
+  "properties.autoReframe.appliedTracked": "Кадрировано в {aspect} по {count} точкам отслеживания.",
+  "properties.autoReframe.appliedCenter": "Кадрировано в {aspect} по центру.",
+  "properties.autoReframe.fallbackNoModel": "Кадрировано в {aspect} (центр — модель не загружена).",
+  "properties.autoReframe.fallbackNoFace": "Кадрировано в {aspect} (центр — лицо не обнаружено).",
+  "properties.autoReframe.error": "Ошибка автокадрирования: {message}"
 }

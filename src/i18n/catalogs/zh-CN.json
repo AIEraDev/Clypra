@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "分量图",
   "preview.scopes.vectorscope": "矢量示波器",
   "preview.scopes.histogram": "直方图",
-  "properties.audioFX.deEsser": "去齿音"
+  "properties.audioFX.deEsser": "去齿音",
+  "properties.autoReframe.title": "自动构图（短视频）",
+  "properties.autoReframe.desc": "使用平滑的平移/缩放关键帧将片段适配为竖屏或方形社交格式。",
+  "properties.autoReframe.panOffset": "水平偏移",
+  "properties.autoReframe.cancel": "取消",
+  "properties.autoReframe.analyzing": "正在分析主体位置...",
+  "properties.autoReframe.cancelled": "已取消自动构图。",
+  "properties.autoReframe.appliedTracked": "已使用 {count} 个跟踪检测结果构图为 {aspect}。",
+  "properties.autoReframe.appliedCenter": "已使用居中构图为 {aspect}。",
+  "properties.autoReframe.fallbackNoModel": "已构图为 {aspect}（居中回退 — 尚未下载跟踪模型）。",
+  "properties.autoReframe.fallbackNoFace": "已构图为 {aspect}（居中回退 — 未检测到人脸）。",
+  "properties.autoReframe.error": "自动构图失败：{message}"
 }

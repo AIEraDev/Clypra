@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "Parade RVB",
   "preview.scopes.vectorscope": "Vectorscope",
   "preview.scopes.histogram": "Histogramme",
-  "properties.audioFX.deEsser": "Dé-esseur"
+  "properties.audioFX.deEsser": "Dé-esseur",
+  "properties.autoReframe.title": "Recadrage auto (Shorts)",
+  "properties.autoReframe.desc": "Recadre ce clip aux formats verticaux ou carrés avec des images clés fluides.",
+  "properties.autoReframe.panOffset": "Décalage",
+  "properties.autoReframe.cancel": "Annuler",
+  "properties.autoReframe.analyzing": "Analyse de la position du sujet...",
+  "properties.autoReframe.cancelled": "Recadrage auto annulé.",
+  "properties.autoReframe.appliedTracked": "Recadré en {aspect} avec {count} détections suivies.",
+  "properties.autoReframe.appliedCenter": "Recadré en {aspect} (cadrage centré).",
+  "properties.autoReframe.fallbackNoModel": "Recadré en {aspect} (centré — modèle non téléchargé).",
+  "properties.autoReframe.fallbackNoFace": "Recadré en {aspect} (centré — aucun visage détecté).",
+  "properties.autoReframe.error": "Échec du recadrage auto : {message}"
 }

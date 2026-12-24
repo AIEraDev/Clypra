@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "퍼레이드",
   "preview.scopes.vectorscope": "벡터스코프",
   "preview.scopes.histogram": "히스토그램",
-  "properties.audioFX.deEsser": "디에서"
+  "properties.audioFX.deEsser": "디에서",
+  "properties.autoReframe.title": "자동 리프레임 (쇼츠)",
+  "properties.autoReframe.desc": "부드러운 팬/배율 키프레임으로 세로 또는 정사각형 비율에 맞게 리프레임합니다.",
+  "properties.autoReframe.panOffset": "팬 오프셋",
+  "properties.autoReframe.cancel": "취소",
+  "properties.autoReframe.analyzing": "피사체 위치 분석 중...",
+  "properties.autoReframe.cancelled": "자동 리프레임이 취소되었습니다.",
+  "properties.autoReframe.appliedTracked": "{count}개의 추적 감지를 사용해 {aspect}(으)로 리프레임했습니다.",
+  "properties.autoReframe.appliedCenter": "중앙 프레이밍으로 {aspect}(으)로 리프레임했습니다.",
+  "properties.autoReframe.fallbackNoModel": "{aspect}(으)로 리프레임했습니다 (중앙 대체 — 모델 미다운로드).",
+  "properties.autoReframe.fallbackNoFace": "{aspect}(으)로 리프레임했습니다 (중앙 대체 — 얼굴 미감지).",
+  "properties.autoReframe.error": "자동 리프레임 실패: {message}"
 }

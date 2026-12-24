@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "パレード",
   "preview.scopes.vectorscope": "ベクトルスコープ",
   "preview.scopes.histogram": "ヒストグラム",
-  "properties.audioFX.deEsser": "ディエッサー"
+  "properties.audioFX.deEsser": "ディエッサー",
+  "properties.autoReframe.title": "オートリフレーム (ショート)",
+  "properties.autoReframe.desc": "滑らかなパン・スケールキーフレームで縦型や正方形フォーマットにリフレームします。",
+  "properties.autoReframe.panOffset": "パン補正",
+  "properties.autoReframe.cancel": "キャンセル",
+  "properties.autoReframe.analyzing": "被写体の位置を解析中...",
+  "properties.autoReframe.cancelled": "オートリフレームをキャンセルしました。",
+  "properties.autoReframe.appliedTracked": "{count}件の追跡検出を使って {aspect} にリフレームしました。",
+  "properties.autoReframe.appliedCenter": "中央フレーミングで {aspect} にリフレームしました。",
+  "properties.autoReframe.fallbackNoModel": "{aspect} にリフレームしました（中央フォールバック — モデル未ダウンロード）。",
+  "properties.autoReframe.fallbackNoFace": "{aspect} にリフレームしました（中央フォールバック — 顔未検出）。",
+  "properties.autoReframe.error": "オートリフレームに失敗しました: {message}"
 }

@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "Parade",
   "preview.scopes.vectorscope": "Vectorscope",
   "preview.scopes.histogram": "Histogram",
-  "properties.audioFX.deEsser": "De-esser"
+  "properties.audioFX.deEsser": "De-esser",
+  "properties.autoReframe.title": "Auto-Reframe (Social Shorts)",
+  "properties.autoReframe.desc": "Reframes this clip for vertical or square social formats using smooth pan/scale keyframes.",
+  "properties.autoReframe.panOffset": "Pan Offset",
+  "properties.autoReframe.cancel": "Cancel",
+  "properties.autoReframe.analyzing": "Analyzing subject position...",
+  "properties.autoReframe.cancelled": "Auto-reframe cancelled.",
+  "properties.autoReframe.appliedTracked": "Reframed to {aspect} using {count} tracked detections.",
+  "properties.autoReframe.appliedCenter": "Reframed to {aspect} using center framing.",
+  "properties.autoReframe.fallbackNoModel": "Reframed to {aspect} (center fallback — tracking model not downloaded).",
+  "properties.autoReframe.fallbackNoFace": "Reframed to {aspect} (center fallback — no face detected).",
+  "properties.autoReframe.error": "Auto-reframe failed: {message}"
 }

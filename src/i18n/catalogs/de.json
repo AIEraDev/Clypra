@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "Parade",
   "preview.scopes.vectorscope": "Vektorskop",
   "preview.scopes.histogram": "Histogramm",
-  "properties.audioFX.deEsser": "De-Esser"
+  "properties.audioFX.deEsser": "De-Esser",
+  "properties.autoReframe.title": "Auto-Reframe (Social Shorts)",
+  "properties.autoReframe.desc": "Passt diesen Clip mit sanften Schwenk-/Skalierungs-Keyframes an vertikale oder quadratische Formate an.",
+  "properties.autoReframe.panOffset": "Schwenk",
+  "properties.autoReframe.cancel": "Abbrechen",
+  "properties.autoReframe.analyzing": "Motivposition wird analysiert...",
+  "properties.autoReframe.cancelled": "Auto-Reframe abgebrochen.",
+  "properties.autoReframe.appliedTracked": "Auf {aspect} mit {count} verfolgten Erkennungen angepasst.",
+  "properties.autoReframe.appliedCenter": "Auf {aspect} zentriert angepasst.",
+  "properties.autoReframe.fallbackNoModel": "Auf {aspect} angepasst (Zentrum — Tracking-Modell nicht heruntergeladen).",
+  "properties.autoReframe.fallbackNoFace": "Auf {aspect} angepasst (Zentrum — kein Gesicht erkannt).",
+  "properties.autoReframe.error": "Auto-Reframe fehlgeschlagen: {message}"
 }

@@ -5,11 +5,15 @@
  * Video > Cinematic sub-tab.
  */
 
-import React, { useState, useCallback } from "react";
-import { RotateCcw } from "lucide-react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
+import { RotateCcw, X } from "lucide-react";
+import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
 import type { KeyframeEasing } from "@/types/keyframes";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useProjectStore } from "@/store/projectStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
 import {
   FOCUS_PRESETS,
   buildSlowZoomKeyframes,
@@ -25,7 +29,12 @@ import {
   buildAutoReframeKeyframes,
   getTargetDimensionsForAspect,
   type ReframeAspectRatio,
+  type SubjectDetectionSample,
 } from "@/features/social-shorts/autoReframe";
+import {
+  detectSubjectsInClipRange,
+  cancelSubjectDetection,
+} from "@/features/social-shorts/subjectDetection";
 import { SliderTrack } from "../../primitives/SliderTrack";
 
 interface VideoCinematicZoomSectionProps {
@@ -37,12 +46,26 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
   selectedClip,
   handleUpdate,
 }) => {
+  const { t } = useI18n();
   const [zoomPercent, setZoomPercent] = useState(114);
   const [focusId, setFocusId] = useState<string>("face-upper");
   const [easing, setEasing] = useState<KeyframeEasing>("ease-in-out");
+  const [manualOffsetPct, setManualOffsetPct] = useState(0);
+  const [isReframing, setIsReframing] = useState(false);
+  const [reframeStatus, setReframeStatus] = useState<string | null>(null);
+  const reframeCancelledRef = useRef(false);
+  const reframeMountedRef = useRef(true);
+
+  useEffect(() => {
+    reframeMountedRef.current = true;
+    return () => {
+      reframeMountedRef.current = false;
+      reframeCancelledRef.current = true;
+      void cancelSubjectDetection(selectedClip.id);
+    };
+  }, [selectedClip.id]);
 
   const clips = useTimelineStore((s) => s.clips);
-  const updateClip = useTimelineStore((s) => s.updateClip);
 
   const activeFocus: FocusPoint =
     FOCUS_PRESETS.find((f) => f.id === focusId)?.point ?? FOCUS_PRESETS[0].point;
@@ -84,10 +107,31 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
       startZoomed: targets.length === 1,
       focusPoint: activeFocus,
     });
-    for (const { clipId, patch } of patches) {
-      updateClip(clipId, patch);
+    const history = useHistoryStore.getState();
+    history.beginTransaction("Apply Punch-In Cuts");
+    try {
+      for (const { clipId, patch } of patches) {
+        const clip = clips.find((candidate) => candidate.id === clipId);
+        if (!clip) continue;
+        history.execute(
+          new UpdateClipCommand(
+            clipId,
+            {
+              x: clip.x,
+              y: clip.y,
+              width: clip.width,
+              height: clip.height,
+            },
+            patch,
+          ),
+        );
+      }
+      history.commitTransaction();
+    } catch (error) {
+      history.rollbackTransaction();
+      throw error;
     }
-  }, [selectedVideoClips, selectedClip, zoomPercent, activeFocus, updateClip]);
+  }, [clips, selectedVideoClips, selectedClip, zoomPercent, activeFocus]);
 
   const filmLookActive = hasFilmLookApplied(selectedClip);
   const handleToggleFilmLook = useCallback(() => {
@@ -95,17 +139,89 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
     handleUpdate("effects", nextEffects);
   }, [selectedClip, handleUpdate]);
 
+  const handleCancelAutoReframe = useCallback(() => {
+    reframeCancelledRef.current = true;
+    void cancelSubjectDetection(selectedClip.id);
+    setIsReframing(false);
+    setReframeStatus(t("properties.autoReframe.cancelled"));
+  }, [selectedClip.id, t]);
+
   const handleAutoReframe = useCallback(
-    (aspect: ReframeAspectRatio) => {
-      const dims = getTargetDimensionsForAspect(aspect);
-      const nextKfs = buildAutoReframeKeyframes(selectedClip, {
-        targetAspect: aspect,
-        targetCanvasWidth: dims.width,
-        targetCanvasHeight: dims.height,
-      });
-      handleUpdate("visualKeyframes", nextKfs);
+    async (aspect: ReframeAspectRatio) => {
+      reframeCancelledRef.current = false;
+      setReframeStatus(null);
+      setIsReframing(true);
+      try {
+        const dims = getTargetDimensionsForAspect(aspect);
+        const timeline = useTimelineStore.getState();
+        const projectState = useProjectStore.getState();
+        let detections: SubjectDetectionSample[] | undefined = undefined;
+        let statusKey = "properties.autoReframe.appliedCenter";
+
+        if (projectState.project) {
+          const result = await detectSubjectsInClipRange({
+            clipId: selectedClip.id,
+            clipStart: selectedClip.startTime ?? 0,
+            clipDuration: Math.max(0.2, selectedClip.duration || 1),
+            project: projectState.project,
+            tracks: timeline.tracks,
+            clips: timeline.clips,
+            transitions: timeline.transitions,
+            mediaAssets: projectState.mediaAssets,
+            epoch: timeline.epoch,
+            isCancelled: () =>
+              !reframeMountedRef.current || reframeCancelledRef.current,
+          });
+          if (!reframeMountedRef.current || reframeCancelledRef.current) return;
+          if (result.status === "cancelled") {
+            setReframeStatus(t("properties.autoReframe.cancelled"));
+            return;
+          }
+          if (result.status === "detected" && result.samples.length > 0) {
+            detections = result.samples;
+            statusKey = "properties.autoReframe.appliedTracked";
+          } else if (result.status === "no-model") {
+            statusKey = "properties.autoReframe.fallbackNoModel";
+          } else if (result.status === "no-detections") {
+            statusKey = "properties.autoReframe.fallbackNoFace";
+          }
+        }
+
+        const nextKfs = buildAutoReframeKeyframes(selectedClip, {
+          targetAspect: aspect,
+          targetCanvasWidth: dims.width,
+          targetCanvasHeight: dims.height,
+          detections,
+          manualOffsetX: manualOffsetPct / 100,
+        });
+
+        useHistoryStore.getState().execute(
+          new UpdateClipCommand(
+            selectedClip.id,
+            { visualKeyframes: selectedClip.visualKeyframes },
+            { visualKeyframes: nextKfs },
+          ),
+        );
+        if (reframeMountedRef.current) {
+          setReframeStatus(
+            t(statusKey, { aspect, count: String(detections?.length ?? 0) }),
+          );
+        }
+      } catch (err) {
+        if (reframeMountedRef.current && !reframeCancelledRef.current) {
+          setReframeStatus(
+            t("properties.autoReframe.error", {
+              message: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        }
+      } finally {
+        if (reframeMountedRef.current) {
+          setIsReframing(false);
+        }
+      }
     },
-    [selectedClip, handleUpdate],
+    [selectedClip, manualOffsetPct, t],
   );
 
   return (
@@ -264,24 +380,67 @@ export const VideoCinematicZoomSection: React.FC<VideoCinematicZoomSectionProps>
 
       {/* 9a Auto-Reframe */}
       <div className="space-y-2">
-        <span className="text-xs font-semibold text-text-primary block">
-          Auto-Reframe (Social Shorts)
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-text-primary block">
+            {t("properties.autoReframe.title")}
+          </span>
+          {isReframing && (
+            <button
+              type="button"
+              onClick={handleCancelAutoReframe}
+              aria-label={t("properties.autoReframe.cancel")}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded border border-border-default bg-surface-elevated hover:bg-surface-hover text-text-primary cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              {t("properties.autoReframe.cancel")}
+            </button>
+          )}
+        </div>
         <p className="text-[10px] text-text-muted leading-snug">
-          Reframes this clip for vertical or square social formats using smooth pan/scale keyframes.
+          {t("properties.autoReframe.desc")}
         </p>
+        {/* Manual horizontal pan override */}
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-text-secondary w-16 shrink-0">
+            {t("properties.autoReframe.panOffset")}
+          </span>
+          <div className="flex-1 min-w-0">
+            <SliderTrack
+              value={manualOffsetPct}
+              min={-50}
+              max={50}
+              step={1}
+              onChange={(v) => setManualOffsetPct(Math.round(v))}
+              ariaLabel={t("properties.autoReframe.panOffset")}
+            />
+          </div>
+          <span className="text-[11px] text-text-primary w-10 text-right tabular-nums">
+            {manualOffsetPct > 0 ? `+${manualOffsetPct}%` : `${manualOffsetPct}%`}
+          </span>
+        </div>
         <div className="grid grid-cols-3 gap-1.5">
           {(["9:16", "1:1", "4:5"] as const).map((aspect) => (
             <button
               key={aspect}
               type="button"
-              onClick={() => handleAutoReframe(aspect)}
-              className="px-2 py-1.5 text-[11px] font-semibold rounded border bg-surface-elevated border-border-default text-text-primary hover:border-cyan-400 transition-colors cursor-pointer"
+              disabled={isReframing}
+              onClick={() => void handleAutoReframe(aspect)}
+              className="px-2 py-1.5 text-[11px] font-semibold rounded border bg-surface-elevated border-border-default text-text-primary hover:border-cyan-400 disabled:opacity-60 transition-colors cursor-pointer"
             >
               {aspect}
             </button>
           ))}
         </div>
+        {isReframing && (
+          <p className="text-[10px] text-cyan-300" role="status">
+            {t("properties.autoReframe.analyzing")}
+          </p>
+        )}
+        {!isReframing && reframeStatus && (
+          <p className="text-[10px] text-text-muted leading-snug" role="status">
+            {reframeStatus}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1249,5 +1249,16 @@
   "preview.scopes.parade": "Desfile RGB",
   "preview.scopes.vectorscope": "Vectorscopio",
   "preview.scopes.histogram": "Histograma",
-  "properties.audioFX.deEsser": "De-esser"
+  "properties.audioFX.deEsser": "De-esser",
+  "properties.autoReframe.title": "Auto-encuadre (Shorts)",
+  "properties.autoReframe.desc": "Reencuadra este clip para formatos verticales o cuadrados con fotogramas clave suaves.",
+  "properties.autoReframe.panOffset": "Desplazamiento",
+  "properties.autoReframe.cancel": "Cancelar",
+  "properties.autoReframe.analyzing": "Analizando la posición del sujeto...",
+  "properties.autoReframe.cancelled": "Auto-encuadre cancelado.",
+  "properties.autoReframe.appliedTracked": "Reencuadrado a {aspect} con {count} detecciones.",
+  "properties.autoReframe.appliedCenter": "Reencuadrado a {aspect} usando encuadre centrado.",
+  "properties.autoReframe.fallbackNoModel": "Reencuadrado a {aspect} (centrado — modelo no descargado).",
+  "properties.autoReframe.fallbackNoFace": "Reencuadrado a {aspect} (centrado — no se detectó rostro).",
+  "properties.autoReframe.error": "Error en auto-encuadre: {message}"
 }
