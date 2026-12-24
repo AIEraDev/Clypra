@@ -4,6 +4,8 @@ import {
   resolveWordTimings,
   classifyWordState,
   buildWordTimedRuns,
+  applyReduceMotionToWordTiming,
+  getWordTimingStatus,
   WORD_TIMING_PRESETS,
 } from "../wordTimedText";
 import { evaluateTimelineScene } from "@/core/evaluation/evaluator";
@@ -159,5 +161,68 @@ describe("Release 8c: Word-timed text (coming / active / past + stacked lines)",
 
     expect(atTransition.runs[0].style.opacity).toBeCloseTo(0.25, 4);
     expect(atTransition.runs[1].style.opacity).toBe(0);
+  });
+
+  it("reports transcript coverage or explicit estimated fallback status", () => {
+    expect(getWordTimingStatus("one two three", undefined)).toEqual({
+      mode: "estimated",
+      wordCount: 3,
+      timedCount: 0,
+      coverage: 0,
+    });
+
+    const partial = getWordTimingStatus("one two three four", [
+      { word: "one", start: 0, end: 0.5 },
+      { word: "two", start: 0.5, end: 1.0 },
+    ]);
+    expect(partial.mode).toBe("transcript");
+    expect(partial.timedCount).toBe(2);
+    expect(partial.wordCount).toBe(4);
+    expect(partial.coverage).toBeCloseTo(0.5, 4);
+  });
+
+  it("swaps scale, blur, and stacked-line motion for readable highlight in reduce-motion mode", () => {
+    const stackedPreset = WORD_TIMING_PRESETS.find((p) => p.id === "stacked-focus")!;
+    const reduced = applyReduceMotionToWordTiming(stackedPreset.config);
+    expect(reduced.reduceMotion).toBe(true);
+    expect(reduced.stackedLines).toBe(false);
+    expect(reduced.coming?.scale).toBe(1);
+    expect(reduced.coming?.blur).toBe(0);
+    expect(reduced.active?.scale).toBe(1);
+    expect(reduced.active?.blur).toBe(0);
+    expect(reduced.past?.scale).toBe(1);
+    expect(reduced.past?.blur).toBe(0);
+
+    const { runs } = buildWordTimedRuns(
+      "line one words here line two active now",
+      2.75,
+      { ...stackedPreset.config, reduceMotion: true },
+      { clipDuration: 4.0 },
+    );
+
+    // Earlier line must not shrink or blur under reduce motion
+    expect(runs[0].style.fontSizeScale).toBe(1);
+    expect(runs[0].style.blur).toBe(0);
+    // Active word uses crisp highlight without scaling
+    expect(runs[5].style.fontSizeScale).toBe(1);
+    expect(runs[5].style.opacity).toBe(1);
+    expect(runs[5].style.fontWeight).toBe(700);
+    // Coming word stays legible instead of hidden
+    expect(runs[7].style.opacity).toBeGreaterThan(0);
+  });
+
+  it("handles overlapping word timestamps without producing negative durations", () => {
+    const timed = resolveWordTimings(
+      "hello world",
+      [
+        { word: "hello", start: 0.2, end: 0.8 },
+        { word: "world", start: 0.6, end: 0.5 },
+      ],
+      2.0,
+    );
+    expect(timed[0].startTime).toBeCloseTo(0.2, 4);
+    expect(timed[0].endTime).toBeCloseTo(0.8, 4);
+    expect(timed[1].startTime).toBeCloseTo(0.6, 4);
+    expect(timed[1].endTime).toBeGreaterThan(timed[1].startTime);
   });
 });

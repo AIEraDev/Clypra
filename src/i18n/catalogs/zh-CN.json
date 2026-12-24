@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "缓入缓出",
   "properties.mixedStyle.title": "词语强调",
   "properties.mixedStyle.clear": "清除词语强调",
-  "properties.mixedStyle.emptyHint": "输入短语以强调单个词语。"
+  "properties.mixedStyle.emptyHint": "输入短语以强调单个词语。",
+  "properties.wordTiming.title": "逐词时间轴",
+  "properties.wordTiming.enable": "启用逐词时间轴",
+  "properties.wordTiming.reset": "重置逐词时间轴",
+  "properties.wordTiming.wordsPerLine": "词数 / 行",
+  "properties.wordTiming.auto": "自动",
+  "properties.wordTiming.stackedLines": "缩小并模糊前几行",
+  "properties.wordTiming.reduceMotion": "减少动态效果",
+  "properties.wordTiming.statusTranscript": "转写时间轴 ({timed}/{total} 词)",
+  "properties.wordTiming.statusEstimated": "无转写时间轴 — 使用均匀分布"
 }

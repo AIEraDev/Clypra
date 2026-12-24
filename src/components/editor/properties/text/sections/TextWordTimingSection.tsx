@@ -1,16 +1,21 @@
 /**
  * TextWordTimingSection.tsx
  *
- * Release 8c: Word-timed text UI inside the Cinematic sub-tab.
+ * Release 8c / A4: Word-timed text UI inside the advanced text controls.
  * Supports coming / active / past word states, short speech-sized lines,
- * and stacked lines where earlier lines shrink, fade, and blur.
+ * stacked lines where earlier lines shrink/fade/blur, reduce-motion mode,
+ * and explicit timing-source coverage feedback.
  */
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { RotateCcw } from "lucide-react";
 import type { TextClip, WordTimingConfig } from "@/types";
-import { WORD_TIMING_PRESETS } from "@/core/render/wordTimedText";
+import {
+  WORD_TIMING_PRESETS,
+  getWordTimingStatus,
+} from "@/core/render/wordTimedText";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
+import { useI18n } from "@/i18n";
 
 interface TextWordTimingSectionProps {
   textClip: TextClip;
@@ -21,9 +26,15 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
   textClip,
   handleUpdate,
 }) => {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(true);
   const config = textClip.wordTiming;
   const isEnabled = Boolean(config?.enabled);
+
+  const timingStatus = useMemo(
+    () => getWordTimingStatus(textClip.text ?? "", textClip.words),
+    [textClip.text, textClip.words],
+  );
 
   const handleToggleEnabled = useCallback(() => {
     if (isEnabled) {
@@ -35,9 +46,13 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
 
   const handleSelectPreset = useCallback(
     (presetConfig: WordTimingConfig) => {
-      handleUpdate("wordTiming", { ...presetConfig, enabled: true });
+      handleUpdate("wordTiming", {
+        ...presetConfig,
+        enabled: true,
+        ...(config?.reduceMotion ? { reduceMotion: true } : {}),
+      });
     },
-    [handleUpdate],
+    [config?.reduceMotion, handleUpdate],
   );
 
   const updateConfig = useCallback(
@@ -61,7 +76,7 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
             type="checkbox"
             checked={isEnabled}
             onChange={handleToggleEnabled}
-            aria-label="Enable Word Timing"
+            aria-label={t("properties.wordTiming.enable")}
             className="w-3.5 h-3.5 accent-cyan-400 cursor-pointer"
           />
           <button
@@ -69,9 +84,13 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
             onClick={() => setIsExpanded((v) => !v)}
             className="flex items-center gap-1.5 text-xs font-semibold text-text-primary hover:text-white transition-colors cursor-pointer"
           >
-            <span>Word Timing</span>
+            <span>{t("properties.wordTiming.title")}</span>
             <span className="text-[10px] text-text-muted">
-              {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
+              {isExpanded ? (
+                <ChevronUpIcon className="w-3 h-3" />
+              ) : (
+                <ChevronDownIcon className="w-3 h-3" />
+              )}
             </span>
           </button>
         </div>
@@ -80,7 +99,8 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            title="Reset Word Timing"
+            title={t("properties.wordTiming.reset")}
+            aria-label={t("properties.wordTiming.reset")}
             className="p-1 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -114,10 +134,23 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
 
           {isEnabled && (
             <>
+              {/* Timing source / fallback status */}
+              <p
+                className="text-[10px] text-text-muted"
+                data-testid="word-timing-status"
+              >
+                {timingStatus.mode === "transcript"
+                  ? t("properties.wordTiming.statusTranscript", {
+                      timed: String(timingStatus.timedCount),
+                      total: String(timingStatus.wordCount),
+                    })
+                  : t("properties.wordTiming.statusEstimated")}
+              </p>
+
               {/* Max words per speech line */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-text-secondary">
-                  Words / Line
+                  {t("properties.wordTiming.wordsPerLine")}
                 </span>
                 <div className="flex items-center gap-1">
                   {[0, 3, 4, 5, 6].map((count) => {
@@ -133,7 +166,9 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
                             : "bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary"
                         }`}
                       >
-                        {count === 0 ? "Auto" : count}
+                        {count === 0
+                          ? t("properties.wordTiming.auto")
+                          : count}
                       </button>
                     );
                   })}
@@ -142,12 +177,26 @@ export const TextWordTimingSection: React.FC<TextWordTimingSectionProps> = ({
 
               {/* Stacked lines toggle */}
               <label className="flex items-center justify-between text-[11px] text-text-secondary cursor-pointer">
-                <span>Shrink &amp; blur earlier lines</span>
+                <span>{t("properties.wordTiming.stackedLines")}</span>
                 <input
                   type="checkbox"
                   checked={Boolean(config?.stackedLines)}
+                  disabled={Boolean(config?.reduceMotion)}
                   onChange={(e) =>
                     updateConfig({ stackedLines: e.target.checked })
+                  }
+                  className="w-3.5 h-3.5 accent-cyan-400 cursor-pointer disabled:opacity-50"
+                />
+              </label>
+
+              {/* Reduce motion toggle */}
+              <label className="flex items-center justify-between text-[11px] text-text-secondary cursor-pointer">
+                <span>{t("properties.wordTiming.reduceMotion")}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(config?.reduceMotion)}
+                  onChange={(e) =>
+                    updateConfig({ reduceMotion: e.target.checked })
                   }
                   className="w-3.5 h-3.5 accent-cyan-400 cursor-pointer"
                 />

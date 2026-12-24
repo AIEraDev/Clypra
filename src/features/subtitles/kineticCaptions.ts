@@ -9,6 +9,7 @@
 
 import type { WordTimingConfig } from "@/types";
 import { computeSafeMarginBounds } from "@/lib/text/readablePlacement";
+import { applyReduceMotionToWordTiming } from "@/core/render/wordTimedText";
 
 export type KineticTechnique =
   | "word-pop-in"
@@ -332,20 +333,7 @@ export function applyReduceMotionToCaptionStyle(
     inMotion: "none",
     activeWordMotion: "plain-highlight",
     outMotion: "none",
-    wordTiming: {
-      ...style.wordTiming,
-      enabled: true,
-      coming: { opacity: 0.65, scale: 1, blur: 0 },
-      active: {
-        opacity: 1,
-        scale: 1,
-        blur: 0,
-        fontWeight: 700,
-        color: style.wordTiming.active?.color ?? "#FACC15",
-      },
-      past: { opacity: 0.85, scale: 1, blur: 0 },
-      stackedLines: false,
-    },
+    wordTiming: applyReduceMotionToWordTiming(style.wordTiming),
   };
 }
 

@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "Ein- und Ausblenden",
   "properties.mixedStyle.title": "Worthervorhebung",
   "properties.mixedStyle.clear": "Worthervorhebung löschen",
-  "properties.mixedStyle.emptyHint": "Geben Sie einen Satz ein, um einzelne Wörter hervorzuheben."
+  "properties.mixedStyle.emptyHint": "Geben Sie einen Satz ein, um einzelne Wörter hervorzuheben.",
+  "properties.wordTiming.title": "Wort-Timing",
+  "properties.wordTiming.enable": "Wort-Timing aktivieren",
+  "properties.wordTiming.reset": "Wort-Timing zurücksetzen",
+  "properties.wordTiming.wordsPerLine": "Wörter / Zeile",
+  "properties.wordTiming.auto": "Auto",
+  "properties.wordTiming.stackedLines": "Vorherige Zeilen verkleinern & weichzeichnen",
+  "properties.wordTiming.reduceMotion": "Bewegung reduzieren",
+  "properties.wordTiming.statusTranscript": "Transkript-Timing ({timed}/{total} Wörter)",
+  "properties.wordTiming.statusEstimated": "Kein Transkript-Timing — gleichmäßig verteilt"
 }

@@ -42,6 +42,61 @@ export interface WordTimingPreset {
   config: WordTimingConfig;
 }
 
+export interface WordTimingStatus {
+  mode: "transcript" | "estimated";
+  wordCount: number;
+  timedCount: number;
+  coverage: number;
+}
+
+/**
+ * Inspect whether a text clip has full transcript word timing or is falling
+ * back to evenly distributed timing across clip duration.
+ */
+export function getWordTimingStatus(
+  text: string,
+  words: readonly CaptionWord[] | undefined,
+): WordTimingStatus {
+  const spans = extractWordSpans(text);
+  const wordCount = spans.length;
+  const timedCount = words ? Math.min(wordCount, words.length) : 0;
+  if (wordCount === 0) {
+    return { mode: "estimated", wordCount: 0, timedCount: 0, coverage: 0 };
+  }
+  const hasTranscript = Boolean(words && words.length > 0);
+  return {
+    mode: hasTranscript ? "transcript" : "estimated",
+    wordCount,
+    timedCount,
+    coverage: hasTranscript ? timedCount / wordCount : 0,
+  };
+}
+
+/**
+ * Reduce-motion transform for any WordTimingConfig (shared by both captions
+ * and manual/AI text clips): swaps scale, blur, and stacked-line movement for
+ * a crisp, readable color/weight highlight.
+ */
+export function applyReduceMotionToWordTiming(
+  config: WordTimingConfig,
+): WordTimingConfig {
+  return {
+    ...config,
+    enabled: true,
+    reduceMotion: true,
+    coming: { opacity: 0.65, scale: 1, blur: 0 },
+    active: {
+      opacity: 1,
+      scale: 1,
+      blur: 0,
+      fontWeight: 700,
+      color: config.active?.color ?? "#FACC15",
+    },
+    past: { opacity: 0.85, scale: 1, blur: 0 },
+    stackedLines: false,
+  };
+}
+
 /**
  * Group text into short speech-sized lines by inserting newlines every
  * `maxWordsPerLine` words (preserving any existing explicit newlines).
@@ -225,9 +280,13 @@ export function buildWordTimedRuns(
     cinematicMotion?: CinematicMotionConfig;
   } = {},
 ): { text: string; runs: TextRun[] } {
+  const effectiveConfig = config.reduceMotion
+    ? applyReduceMotionToWordTiming(config)
+    : config;
+
   const formattedText =
-    config.maxWordsPerLine && config.maxWordsPerLine > 0
-      ? chunkIntoSpeechLines(text, config.maxWordsPerLine)
+    effectiveConfig.maxWordsPerLine && effectiveConfig.maxWordsPerLine > 0
+      ? chunkIntoSpeechLines(text, effectiveConfig.maxWordsPerLine)
       : text;
 
   const timedWords = resolveWordTimings(
@@ -246,10 +305,14 @@ export function buildWordTimedRuns(
     }
   }
 
-  const pastLineScale = config.pastLineScale ?? 0.85;
-  const pastLineOpacity = config.pastLineOpacity ?? 0.5;
-  const pastLineBlur = config.pastLineBlur ?? 2;
-  const cinematicMotion = resolveCinematicMotion(options.cinematicMotion);
+  const pastLineScale = effectiveConfig.pastLineScale ?? 0.85;
+  const pastLineOpacity = effectiveConfig.pastLineOpacity ?? 0.5;
+  const pastLineBlur = effectiveConfig.pastLineBlur ?? 2;
+  const cinematicMotion = resolveCinematicMotion(
+    effectiveConfig.reduceMotion
+      ? { ...options.cinematicMotion, wordTransitionDuration: 0 }
+      : options.cinematicMotion,
+  );
 
   const wordRuns: TextRun[] = [];
   for (const tw of timedWords) {
@@ -257,12 +320,12 @@ export function buildWordTimedRuns(
     const style: TextRunStyle = resolveTimedWordStyle(
       localTime,
       tw,
-      config,
+      effectiveConfig,
       cinematicMotion,
     );
 
     // Stacked lines: earlier lines shrink, fade, and blur relative to active line
-    if (config.stackedLines && tw.lineIndex < activeLineIndex) {
+    if (effectiveConfig.stackedLines && tw.lineIndex < activeLineIndex) {
       const lineAge = activeLineIndex - tw.lineIndex;
       const lineScale = Math.pow(pastLineScale, lineAge);
       const lineOpacity = Math.pow(pastLineOpacity, lineAge);

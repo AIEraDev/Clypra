@@ -1101,5 +1101,14 @@
   "properties.text.easing.ease-in-out": "Замедление в начале и конце",
   "properties.mixedStyle.title": "Выделение слов",
   "properties.mixedStyle.clear": "Очистить выделение слов",
-  "properties.mixedStyle.emptyHint": "Введите фразу, чтобы выделить отдельные слова."
+  "properties.mixedStyle.emptyHint": "Введите фразу, чтобы выделить отдельные слова.",
+  "properties.wordTiming.title": "Тайминг слов",
+  "properties.wordTiming.enable": "Включить тайминг слов",
+  "properties.wordTiming.reset": "Сбросить тайминг слов",
+  "properties.wordTiming.wordsPerLine": "Слов / строка",
+  "properties.wordTiming.auto": "Авто",
+  "properties.wordTiming.stackedLines": "Уменьшать и размывать прошлые строки",
+  "properties.wordTiming.reduceMotion": "Уменьшить движение",
+  "properties.wordTiming.statusTranscript": "Тайминг субтитров ({timed}/{total} слов)",
+  "properties.wordTiming.statusEstimated": "Нет тайминга — равномерное деление"
 }

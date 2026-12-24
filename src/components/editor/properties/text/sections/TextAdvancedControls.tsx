@@ -9,6 +9,7 @@ import React from "react";
 import type { TextClip } from "@/types";
 import { TextPlacementSection } from "./TextPlacementSection";
 import { TextMixedStyleSection } from "./TextMixedStyleSection";
+import { TextWordTimingSection } from "./TextWordTimingSection";
 
 interface TextAdvancedControlsProps {
   textClip: TextClip;
@@ -37,6 +38,14 @@ export const TextAdvancedControls: React.FC<TextAdvancedControlsProps> = ({
         textClip={textClip}
         handleUpdate={handleUpdate}
         handleUpdateMultiple={handleUpdateMultiple}
+      />
+
+      <div className="border-t border-border-default my-2" />
+
+      {/* Release 8c / A4: Word-Timed Text */}
+      <TextWordTimingSection
+        textClip={textClip}
+        handleUpdate={handleUpdate}
       />
     </div>
   );

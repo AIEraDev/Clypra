@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "イーズインアウト",
   "properties.mixedStyle.title": "単語の強調",
   "properties.mixedStyle.clear": "単語の強調をクリア",
-  "properties.mixedStyle.emptyHint": "語句を入力して個別の単語を強調します。"
+  "properties.mixedStyle.emptyHint": "語句を入力して個別の単語を強調します。",
+  "properties.wordTiming.title": "ワードタイミング",
+  "properties.wordTiming.enable": "ワードタイミングを有効化",
+  "properties.wordTiming.reset": "ワードタイミングをリセット",
+  "properties.wordTiming.wordsPerLine": "単語 / 行",
+  "properties.wordTiming.auto": "自動",
+  "properties.wordTiming.stackedLines": "前の行を縮小・ぼかし",
+  "properties.wordTiming.reduceMotion": "モーションを減らす",
+  "properties.wordTiming.statusTranscript": "文字起こし同期 ({timed}/{total} 語)",
+  "properties.wordTiming.statusEstimated": "文字起こしなし — 均等配分を使用"
 }

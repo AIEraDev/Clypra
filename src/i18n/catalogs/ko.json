@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "이즈 인-아웃",
   "properties.mixedStyle.title": "단어 강조",
   "properties.mixedStyle.clear": "단어 강조 지우기",
-  "properties.mixedStyle.emptyHint": "문구를 입력하여 개별 단어를 강조하세요."
+  "properties.mixedStyle.emptyHint": "문구를 입력하여 개별 단어를 강조하세요.",
+  "properties.wordTiming.title": "단어 타이밍",
+  "properties.wordTiming.enable": "단어 타이밍 사용",
+  "properties.wordTiming.reset": "단어 타이밍 초기화",
+  "properties.wordTiming.wordsPerLine": "단어 / 줄",
+  "properties.wordTiming.auto": "자동",
+  "properties.wordTiming.stackedLines": "이전 줄 축소 및 흐림",
+  "properties.wordTiming.reduceMotion": "모션 줄이기",
+  "properties.wordTiming.statusTranscript": "전사 타이밍 ({timed}/{total} 단어)",
+  "properties.wordTiming.statusEstimated": "전사 타이밍 없음 — 균등 분할 사용"
 }

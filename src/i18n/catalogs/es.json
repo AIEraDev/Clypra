@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "Entrada y salida suave",
   "properties.mixedStyle.title": "Énfasis de palabras",
   "properties.mixedStyle.clear": "Borrar énfasis de palabras",
-  "properties.mixedStyle.emptyHint": "Escribe una frase para resaltar palabras individuales."
+  "properties.mixedStyle.emptyHint": "Escribe una frase para resaltar palabras individuales.",
+  "properties.wordTiming.title": "Ritmo por palabra",
+  "properties.wordTiming.enable": "Activar ritmo por palabra",
+  "properties.wordTiming.reset": "Restablecer ritmo por palabra",
+  "properties.wordTiming.wordsPerLine": "Palabras / línea",
+  "properties.wordTiming.auto": "Auto",
+  "properties.wordTiming.stackedLines": "Reducir y desenfocar líneas anteriores",
+  "properties.wordTiming.reduceMotion": "Reducir movimiento",
+  "properties.wordTiming.statusTranscript": "Sincronización de transcripción ({timed}/{total} palabras)",
+  "properties.wordTiming.statusEstimated": "Sin transcripción — reparto uniforme"
 }

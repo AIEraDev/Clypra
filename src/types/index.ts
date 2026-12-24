@@ -880,6 +880,8 @@ export interface WordTimingConfig {
   pastLineOpacity?: number;
   /** Blur radius in px for older lines in stacked mode (default 2). */
   pastLineBlur?: number;
+  /** When true, swaps scale/blur/stacking motion for a readable color/weight highlight. */
+  reduceMotion?: boolean;
 }
 
 /**

@@ -1097,5 +1097,14 @@
   "properties.text.easing.ease-in-out": "Ease In-Out",
   "properties.mixedStyle.title": "Word Emphasis",
   "properties.mixedStyle.clear": "Clear Word Emphasis",
-  "properties.mixedStyle.emptyHint": "Type a phrase to emphasize individual words."
+  "properties.mixedStyle.emptyHint": "Type a phrase to emphasize individual words.",
+  "properties.wordTiming.title": "Word Timing",
+  "properties.wordTiming.enable": "Enable Word Timing",
+  "properties.wordTiming.reset": "Reset Word Timing",
+  "properties.wordTiming.wordsPerLine": "Words / Line",
+  "properties.wordTiming.auto": "Auto",
+  "properties.wordTiming.stackedLines": "Shrink & blur earlier lines",
+  "properties.wordTiming.reduceMotion": "Reduce motion",
+  "properties.wordTiming.statusTranscript": "Transcript timing ({timed}/{total} words)",
+  "properties.wordTiming.statusEstimated": "No transcript timing — using even split"
 }
