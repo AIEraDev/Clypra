@@ -1264,5 +1264,13 @@
   "export.platform.title": "目标平台",
   "export.platform.custom": "项目默认",
   "export.platform.targetSpec": "推荐规格",
-  "export.platform.durationWarning": "时间轴超过 {platform} 的最大时长（{maxSeconds} 秒）。"
+  "export.platform.durationWarning": "时间轴超过 {platform} 的最大时长（{maxSeconds} 秒）。",
+  "captions.toolbar.heading": "字幕",
+  "captions.toolbar.import": "导入",
+  "captions.toolbar.importHint": "导入前请选择已发布样式和媒体片段",
+  "captions.toolbar.exportSrt": "导出 SRT",
+  "captions.toolbar.addCue": "添加字幕",
+  "captions.toolbar.removeFillers": "移除填充词 (um, uh, you know)",
+  "captions.toolbar.noFillers": "未找到填充词。",
+  "captions.toolbar.removedFillers": "已在 {ranges} 个剪切区间中移除 {count} 个填充词。"
 }

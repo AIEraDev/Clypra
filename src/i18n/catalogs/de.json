@@ -1264,5 +1264,13 @@
   "export.platform.title": "Plattformziel",
   "export.platform.custom": "Projektstandard",
   "export.platform.targetSpec": "Empfohlen",
-  "export.platform.durationWarning": "Timeline überschreitet die maximale Dauer von {platform} ({maxSeconds} s)."
+  "export.platform.durationWarning": "Timeline überschreitet die maximale Dauer von {platform} ({maxSeconds} s).",
+  "captions.toolbar.heading": "Untertitel",
+  "captions.toolbar.import": "Importieren",
+  "captions.toolbar.importHint": "Wähle vor dem Import einen veröffentlichten Stil und einen Medienclip aus",
+  "captions.toolbar.exportSrt": "SRT exportieren",
+  "captions.toolbar.addCue": "Zeile hinzufügen",
+  "captions.toolbar.removeFillers": "Füllwörter entfernen (um, uh, you know)",
+  "captions.toolbar.noFillers": "Keine Füllwörter gefunden.",
+  "captions.toolbar.removedFillers": "{count} Füllwort(e) in {ranges} Schnittbereich(en) entfernt."
 }

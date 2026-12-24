@@ -1264,5 +1264,13 @@
   "export.platform.title": "配信先プラットフォーム",
   "export.platform.custom": "プロジェクト既定",
   "export.platform.targetSpec": "推奨設定",
-  "export.platform.durationWarning": "タイムラインが {platform} の最大長（{maxSeconds}秒）を超えています。"
+  "export.platform.durationWarning": "タイムラインが {platform} の最大長（{maxSeconds}秒）を超えています。",
+  "captions.toolbar.heading": "字幕",
+  "captions.toolbar.import": "インポート",
+  "captions.toolbar.importHint": "インポート前に公開済みスタイルとメディアクリップを選択してください",
+  "captions.toolbar.exportSrt": "SRT出力",
+  "captions.toolbar.addCue": "追加",
+  "captions.toolbar.removeFillers": "フィラー語を削除 (um, uh, you know)",
+  "captions.toolbar.noFillers": "フィラー語は見つかりませんでした。",
+  "captions.toolbar.removedFillers": "{ranges} か所で {count} 個のフィラー語を削除しました。"
 }

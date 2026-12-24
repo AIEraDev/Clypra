@@ -1,7 +1,11 @@
 import React, { useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { DownloadIcon, PlusIcon, UploadIcon } from "@/components/ui/icons";
-import { findFillerWordIndices } from "@/features/social-shorts/transcriptEditing";
+import { useI18n } from "@/i18n";
+import {
+  buildCutRangesFromDeletedWords,
+  findFillerWordIndices,
+} from "@/features/social-shorts/transcriptEditing";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useHistoryStore } from "@/store/historyStore";
 import { UpdateClipCommand } from "@/core/history/commands/UpdateClipCommand";
@@ -25,6 +29,7 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
   onFileChange,
   onAddCue,
 }) => {
+  const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [fillerStatus, setFillerStatus] = useState<string | null>(null);
 
@@ -39,26 +44,68 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
         (c): c is TextClip =>
           c.kind === "text" && (c as TextClip).textRole === "caption",
       );
-    let removedCount = 0;
+
+    const updates: Array<{
+      clip: TextClip;
+      nextText: string;
+      nextWords: NonNullable<TextClip["words"]>;
+      removed: number;
+      cutRanges: number;
+    }> = [];
+
     for (const clip of captionClips) {
       if (!clip.words || clip.words.length === 0) continue;
-      const fillerIdx = new Set(findFillerWordIndices(clip.words));
-      if (fillerIdx.size === 0) continue;
-      removedCount += fillerIdx.size;
-      const nextWords = clip.words.filter((_, i) => !fillerIdx.has(i));
-      const nextText = nextWords.map((w) => w.word).join(" ");
-      useHistoryStore.getState().execute(
-        new UpdateClipCommand(
-          clip.id,
-          { text: clip.text, words: clip.words } as Partial<TextClip>,
-          { text: nextText, words: nextWords } as Partial<TextClip>,
-        ),
+      const fillerIndices = findFillerWordIndices(clip.words);
+      if (fillerIndices.length === 0) continue;
+      const fillerSet = new Set(fillerIndices);
+      const cutRanges = buildCutRangesFromDeletedWords(
+        clip.words,
+        fillerIndices,
+        { reason: "filler-word" },
       );
+      const nextWords = clip.words.filter((_, i) => !fillerSet.has(i));
+      const nextText = nextWords.map((w) => w.word).join(" ");
+      updates.push({
+        clip,
+        nextText,
+        nextWords,
+        removed: fillerSet.size,
+        cutRanges: cutRanges.length,
+      });
     }
+
+    if (updates.length === 0) {
+      setFillerStatus(t("captions.toolbar.noFillers"));
+      return;
+    }
+
+    const history = useHistoryStore.getState();
+    let removedCount = 0;
+    let cutRangeCount = 0;
+    history.beginTransaction("Remove Filler Words");
+    try {
+      for (const entry of updates) {
+        removedCount += entry.removed;
+        cutRangeCount += entry.cutRanges;
+        history.execute(
+          new UpdateClipCommand(
+            entry.clip.id,
+            { text: entry.clip.text, words: entry.clip.words } as Partial<TextClip>,
+            { text: entry.nextText, words: entry.nextWords } as Partial<TextClip>,
+          ),
+        );
+      }
+      history.commitTransaction();
+    } catch (err) {
+      history.rollbackTransaction();
+      throw err;
+    }
+
     setFillerStatus(
-      removedCount > 0
-        ? `Removed ${removedCount} filler word${removedCount === 1 ? "" : "s"}.`
-        : "No filler words found.",
+      t("captions.toolbar.removedFillers", {
+        count: String(removedCount),
+        ranges: String(cutRangeCount),
+      }),
     );
   };
 
@@ -75,7 +122,7 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
 
       {/* Section label */}
       <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-muted/70">
-        Captions
+        {t("captions.toolbar.heading")}
       </div>
 
       {/* Toolbar buttons */}
@@ -83,11 +130,11 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
         <button
           onClick={handleImportClick}
           disabled={!canImport}
-          title="Select a published style and a media clip before importing"
+          title={t("captions.toolbar.importHint")}
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all disabled:opacity-35 disabled:pointer-events-none"
         >
           <UploadIcon className="w-3 h-3 text-accent" />
-          Import
+          {t("captions.toolbar.import")}
         </button>
         <button
           onClick={onExportSrt}
@@ -95,34 +142,39 @@ export const CaptionToolbar: React.FC<CaptionToolbarProps> = ({
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all disabled:opacity-35 disabled:pointer-events-none"
         >
           <DownloadIcon className="w-3 h-3 text-accent" />
-          Export SRT
+          {t("captions.toolbar.exportSrt")}
         </button>
         <button
           onClick={onAddCue}
           className="flex items-center justify-center gap-1.5 h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-semibold text-text-primary transition-all"
         >
           <PlusIcon className="w-3 h-3 text-accent" />
-          Add Cue
+          {t("captions.toolbar.addCue")}
         </button>
       </div>
 
-      {/* Release 9c: One-click Remove Filler Words */}
+      {/* Release 9c: One-click Remove Filler Words (atomic undo transaction) */}
       <button
         type="button"
         onClick={handleRemoveFillerWords}
         className="w-full h-7 px-2 rounded-lg bg-surface-raised border border-border-default hover:border-accent/40 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-all cursor-pointer"
       >
-        Remove Filler Words (um, uh, you know)
+        {t("captions.toolbar.removeFillers")}
       </button>
       {fillerStatus && (
-        <p className="text-[10px] text-text-muted">{fillerStatus}</p>
+        <p className="text-[10px] text-text-muted" role="status">
+          {fillerStatus}
+        </p>
       )}
 
-      {/* Error message */}
+      {/* Error banner */}
       {errorMsg && (
-        <div className="flex items-start gap-2 p-2 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
+        <div
+          role="alert"
+          className="flex items-start gap-2 p-2 rounded-lg bg-danger/10 border border-danger/25 text-danger text-[11px] leading-snug"
+        >
           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span className="flex-1">{errorMsg}</span>
+          <span>{errorMsg}</span>
         </div>
       )}
     </>

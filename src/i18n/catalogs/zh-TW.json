@@ -1264,5 +1264,13 @@
   "export.platform.title": "目標平台",
   "export.platform.custom": "專案預設",
   "export.platform.targetSpec": "建議規格",
-  "export.platform.durationWarning": "時間軸超過 {platform} 的最大長度（{maxSeconds} 秒）。"
+  "export.platform.durationWarning": "時間軸超過 {platform} 的最大長度（{maxSeconds} 秒）。",
+  "captions.toolbar.heading": "字幕",
+  "captions.toolbar.import": "匯入",
+  "captions.toolbar.importHint": "匯入前請先選擇已發布樣式與媒體片段",
+  "captions.toolbar.exportSrt": "匯出 SRT",
+  "captions.toolbar.addCue": "新增字幕",
+  "captions.toolbar.removeFillers": "移除贅字 (um, uh, you know)",
+  "captions.toolbar.noFillers": "未找到贅字。",
+  "captions.toolbar.removedFillers": "已在 {ranges} 個剪輯區間中移除 {count} 個贅字。"
 }

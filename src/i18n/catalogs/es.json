@@ -1264,5 +1264,13 @@
   "export.platform.title": "Plataforma destino",
   "export.platform.custom": "Predeterminado",
   "export.platform.targetSpec": "Recomendado",
-  "export.platform.durationWarning": "La línea de tiempo supera la duración máxima de {platform} ({maxSeconds} s)."
+  "export.platform.durationWarning": "La línea de tiempo supera la duración máxima de {platform} ({maxSeconds} s).",
+  "captions.toolbar.heading": "Subtítulos",
+  "captions.toolbar.import": "Importar",
+  "captions.toolbar.importHint": "Selecciona un estilo publicado y un clip antes de importar",
+  "captions.toolbar.exportSrt": "Exportar SRT",
+  "captions.toolbar.addCue": "Añadir línea",
+  "captions.toolbar.removeFillers": "Eliminar muletillas (um, uh, you know)",
+  "captions.toolbar.noFillers": "No se encontraron muletillas.",
+  "captions.toolbar.removedFillers": "Se eliminaron {count} muletilla(s) en {ranges} rango(s)."
 }

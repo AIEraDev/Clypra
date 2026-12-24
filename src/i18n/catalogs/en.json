@@ -1264,5 +1264,13 @@
   "export.platform.title": "Platform Target",
   "export.platform.custom": "Project Default",
   "export.platform.targetSpec": "Recommended",
-  "export.platform.durationWarning": "Timeline exceeds {platform} max duration ({maxSeconds}s)."
+  "export.platform.durationWarning": "Timeline exceeds {platform} max duration ({maxSeconds}s).",
+  "captions.toolbar.heading": "Captions",
+  "captions.toolbar.import": "Import",
+  "captions.toolbar.importHint": "Select a published style and a media clip before importing",
+  "captions.toolbar.exportSrt": "Export SRT",
+  "captions.toolbar.addCue": "Add Cue",
+  "captions.toolbar.removeFillers": "Remove Filler Words (um, uh, you know)",
+  "captions.toolbar.noFillers": "No filler words found.",
+  "captions.toolbar.removedFillers": "Removed {count} filler word(s) across {ranges} cut range(s)."
 }

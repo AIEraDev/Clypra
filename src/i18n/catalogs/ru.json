@@ -1268,5 +1268,13 @@
   "export.platform.title": "Целевая платформа",
   "export.platform.custom": "По умолчанию",
   "export.platform.targetSpec": "Рекомендуется",
-  "export.platform.durationWarning": "Длина таймлайна превышает лимит {platform} ({maxSeconds} с)."
+  "export.platform.durationWarning": "Длина таймлайна превышает лимит {platform} ({maxSeconds} с).",
+  "captions.toolbar.heading": "Субтитры",
+  "captions.toolbar.import": "Импорт",
+  "captions.toolbar.importHint": "Выберите стиль и медиафайл перед импортом",
+  "captions.toolbar.exportSrt": "Экспорт SRT",
+  "captions.toolbar.addCue": "Добавить",
+  "captions.toolbar.removeFillers": "Удалить слова-паразиты (um, uh, you know)",
+  "captions.toolbar.noFillers": "Слова-паразиты не найдены.",
+  "captions.toolbar.removedFillers": "Удалено слов-паразитов: {count} ({ranges} фрагмент(ов))."
 }

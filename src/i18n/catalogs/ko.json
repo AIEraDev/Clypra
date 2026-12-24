@@ -1264,5 +1264,13 @@
   "export.platform.title": "플랫폼 대상",
   "export.platform.custom": "프로젝트 기본값",
   "export.platform.targetSpec": "권장 사양",
-  "export.platform.durationWarning": "타임라인이 {platform} 최대 길이({maxSeconds}초)를 초과합니다."
+  "export.platform.durationWarning": "타임라인이 {platform} 최대 길이({maxSeconds}초)를 초과합니다.",
+  "captions.toolbar.heading": "자막",
+  "captions.toolbar.import": "가져오기",
+  "captions.toolbar.importHint": "가져오기 전에 게시된 스타일과 미디어 클립을 선택하세요",
+  "captions.toolbar.exportSrt": "SRT 내보내기",
+  "captions.toolbar.addCue": "큐 추가",
+  "captions.toolbar.removeFillers": "군더더기 말 제거 (um, uh, you know)",
+  "captions.toolbar.noFillers": "군더더기 말을 찾지 못했습니다.",
+  "captions.toolbar.removedFillers": "{ranges}개 구간에서 군더더기 말 {count}개를 제거했습니다."
 }
