@@ -17,6 +17,8 @@ vi.mock("@/i18n", () => ({
         "properties.tabs.speed": "Speed",
         "properties.tabs.adjust": "Adjust",
         "properties.tabs.voiceChanger": "Voice changer",
+        "properties.tabs.subject": "Subject",
+        "properties.tabs.tracking": "Tracking",
       };
       return dict[key] || key;
     },
@@ -76,6 +78,11 @@ describe("PropertyPanelHeader: Text Template & Clip Kind Tab Suite", () => {
 
     expect(screen.getByRole("button", { name: /^Text$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Animation$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Subject$/i })).toBeInTheDocument();
+    const trackingTabButton = screen.getByRole("button", { name: /^Tracking$/i });
+    expect(trackingTabButton).toBeInTheDocument();
+    fireEvent.click(trackingTabButton);
+    expect(setActiveTab).toHaveBeenCalledWith("tracking");
   });
 
   it("renders video tabs including audio when hasAudioTrack=true", () => {

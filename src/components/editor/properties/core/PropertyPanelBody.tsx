@@ -285,9 +285,13 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         />
       )}
       {/* Text Tracking */}
-      {/* {isTextClip && activePropertyTab === "tracking" && (
-        <TextTrackingSection textClip={textClip} />
-      )} */}
+      {isTextClip && activePropertyTab === "tracking" && (
+        <TextTrackingSection
+          textClip={textClip}
+          canvasWidth={canvasWidth}
+          canvasHeight={canvasHeight}
+        />
+      )}
       {/* Text To Speech */}
       {/* {isTextClip && activePropertyTab === "tts" && (
         <TextToSpeechSection textClip={textClip} />
