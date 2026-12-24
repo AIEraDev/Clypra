@@ -405,17 +405,14 @@ function drawRunTextWithSpacing(
 }
 
 /**
- * Render a TextLayer with Release 8b `textRuns` onto a 2D canvas context.
- * All runs on the same line share one alphabetic baseline.
+ * Build the base ResolvedRunStyle from an evaluated text layer and engine config.
+ * Shared by both static rich-text rendering and per-glyph animation rendering.
  */
-export function renderRichTextRuns(
-  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+export function buildBaseRunStyle(
   layer: EvaluatedTextLayer,
   engineConfig: TextEffectConfig,
-  canvasWidth: number,
-  canvasHeight: number,
-): LaidOutRichLine[] {
-  const baseStyle: ResolvedRunStyle = {
+): ResolvedRunStyle {
+  return {
     fontFamily: engineConfig.fontFamily || layer.fontFamily || "Inter",
     fontSize: engineConfig.fontSize || layer.fontSize || 48,
     fontWeight: engineConfig.fontWeight ?? layer.fontWeight ?? 400,
@@ -429,6 +426,20 @@ export function renderRichTextRuns(
     highlightRadius: 6,
     underlineProgress: 1,
   };
+}
+
+/**
+ * Render a TextLayer with Release 8b `textRuns` onto a 2D canvas context.
+ * All runs on the same line share one alphabetic baseline.
+ */
+export function renderRichTextRuns(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  layer: EvaluatedTextLayer,
+  engineConfig: TextEffectConfig,
+  canvasWidth: number,
+  canvasHeight: number,
+): LaidOutRichLine[] {
+  const baseStyle = buildBaseRunStyle(layer, engineConfig);
 
   const paddingX = engineConfig.panelPaddingX ?? 16;
   const paddingY = engineConfig.panelPaddingY ?? 16;

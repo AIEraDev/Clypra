@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "선형",
   "properties.text.easing.ease-in": "이즈 인",
   "properties.text.easing.ease-out": "이즈 아웃",
-  "properties.text.easing.ease-in-out": "이즈 인-아웃"
+  "properties.text.easing.ease-in-out": "이즈 인-아웃",
+  "properties.mixedStyle.title": "단어 강조",
+  "properties.mixedStyle.clear": "단어 강조 지우기",
+  "properties.mixedStyle.emptyHint": "문구를 입력하여 개별 단어를 강조하세요."
 }

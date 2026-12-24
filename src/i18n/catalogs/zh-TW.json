@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "線性",
   "properties.text.easing.ease-in": "緩入",
   "properties.text.easing.ease-out": "緩出",
-  "properties.text.easing.ease-in-out": "緩入緩出"
+  "properties.text.easing.ease-in-out": "緩入緩出",
+  "properties.mixedStyle.title": "詞語強調",
+  "properties.mixedStyle.clear": "清除詞語強調",
+  "properties.mixedStyle.emptyHint": "輸入短語以強調單個詞語。"
 }

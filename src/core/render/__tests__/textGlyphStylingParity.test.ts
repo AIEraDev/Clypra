@@ -174,4 +174,59 @@ describe("Task 1: Glyph Animation Styling Preservation (No Styling Pop)", () => 
       releaseSpy.mockRestore();
     }
   });
+
+  it("preserves textRuns color and font styling during staggered glyph animation", async () => {
+    const fillCalls: Array<{ text: string; fillStyle: string; font: string }> = [];
+    const mockOffCtx = createMockCtx();
+    mockOffCtx.fillText = vi.fn((text: string) => {
+      fillCalls.push({
+        text,
+        fillStyle: String(mockOffCtx.fillStyle),
+        font: String(mockOffCtx.font),
+      });
+      mockOffCtx.ops.push(`fillText:${text}`);
+    });
+    const mockMainCtx = createMockCtx();
+
+    const { CanvasDevice } = await import("@clypra-studio/engine");
+    const acquireSpy = vi.spyOn(CanvasDevice, "acquire").mockImplementation(() => ({
+      width: 500,
+      height: 200,
+      getContext: () => mockOffCtx,
+    }) as any);
+    const releaseSpy = vi.spyOn(CanvasDevice, "release").mockImplementation(() => {});
+
+    const mixedStyleLayer: EvaluatedTextLayer = {
+      ...styledLayer,
+      layerId: "layer-mixed-glyph",
+      clipId: "clip-mixed-glyph",
+      text: "Hello World",
+      textRuns: [
+        {
+          start: 6,
+          end: 11,
+          style: {
+            color: "#facc15",
+            fontStyle: "italic",
+            fontFamily: "Georgia",
+            fontSizeScale: 1.25,
+          },
+        },
+      ],
+    };
+
+    try {
+      await rasterizeTextLayer(mockMainCtx, mixedStyleLayer, 400, 120, 1, 1);
+
+      const worldCall = fillCalls.find((c) => c.text === "World");
+      expect(worldCall).toBeDefined();
+      expect(worldCall!.fillStyle.toLowerCase()).toBe("#facc15");
+      expect(worldCall!.font).toContain("italic");
+      expect(worldCall!.font).toContain("Georgia");
+      expect(worldCall!.font).toContain("60px");
+    } finally {
+      acquireSpy.mockRestore();
+      releaseSpy.mockRestore();
+    }
+  });
 });

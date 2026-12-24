@@ -1098,5 +1098,8 @@
   "properties.text.easing.linear": "Линейное",
   "properties.text.easing.ease-in": "Замедление в начале",
   "properties.text.easing.ease-out": "Замедление в конце",
-  "properties.text.easing.ease-in-out": "Замедление в начале и конце"
+  "properties.text.easing.ease-in-out": "Замедление в начале и конце",
+  "properties.mixedStyle.title": "Выделение слов",
+  "properties.mixedStyle.clear": "Очистить выделение слов",
+  "properties.mixedStyle.emptyHint": "Введите фразу, чтобы выделить отдельные слова."
 }

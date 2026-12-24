@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "Linéaire",
   "properties.text.easing.ease-in": "Accélération",
   "properties.text.easing.ease-out": "Décélération",
-  "properties.text.easing.ease-in-out": "Accélération et décélération"
+  "properties.text.easing.ease-in-out": "Accélération et décélération",
+  "properties.mixedStyle.title": "Emphase des mots",
+  "properties.mixedStyle.clear": "Effacer l'emphase des mots",
+  "properties.mixedStyle.emptyHint": "Saisissez une phrase pour mettre des mots en valeur."
 }

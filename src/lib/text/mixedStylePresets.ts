@@ -48,6 +48,43 @@ export function extractWordSpans(text: string): WordSpan[] {
   return spans;
 }
 
+function runStylesEqual(a: TextRunStyle, b: TextRunStyle): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof TextRunStyle>;
+  for (const key of keys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+/**
+ * Normalize text runs: drop empty/invalid ranges, sort by start offset, and
+ * merge adjacent/overlapping runs that share identical style properties.
+ */
+export function mergeAdjacentTextRuns(runs: readonly TextRun[]): TextRun[] {
+  const valid = runs
+    .filter(
+      (r) =>
+        Number.isFinite(r.start) &&
+        Number.isFinite(r.end) &&
+        r.end > r.start &&
+        r.style &&
+        typeof r.style === "object",
+    )
+    .map((r) => ({ start: Math.floor(r.start), end: Math.floor(r.end), style: { ...r.style } }))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const merged: TextRun[] = [];
+  for (const run of valid) {
+    const prev = merged[merged.length - 1];
+    if (prev && run.start <= prev.end && runStylesEqual(prev.style, run.style)) {
+      prev.end = Math.max(prev.end, run.end);
+    } else {
+      merged.push(run);
+    }
+  }
+  return merged;
+}
+
 /**
  * Build TextRun[] for the given 0-based word indices using `style`.
  */
@@ -69,7 +106,7 @@ export function buildWordEmphasisRuns(
       });
     }
   }
-  return runs;
+  return mergeAdjacentTextRuns(runs);
 }
 
 /**

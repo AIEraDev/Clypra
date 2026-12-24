@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "Linear",
   "properties.text.easing.ease-in": "Einblenden",
   "properties.text.easing.ease-out": "Ausblenden",
-  "properties.text.easing.ease-in-out": "Ein- und Ausblenden"
+  "properties.text.easing.ease-in-out": "Ein- und Ausblenden",
+  "properties.mixedStyle.title": "Worthervorhebung",
+  "properties.mixedStyle.clear": "Worthervorhebung löschen",
+  "properties.mixedStyle.emptyHint": "Geben Sie einen Satz ein, um einzelne Wörter hervorzuheben."
 }

@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "Linear",
   "properties.text.easing.ease-in": "Ease In",
   "properties.text.easing.ease-out": "Ease Out",
-  "properties.text.easing.ease-in-out": "Ease In-Out"
+  "properties.text.easing.ease-in-out": "Ease In-Out",
+  "properties.mixedStyle.title": "Word Emphasis",
+  "properties.mixedStyle.clear": "Clear Word Emphasis",
+  "properties.mixedStyle.emptyHint": "Type a phrase to emphasize individual words."
 }

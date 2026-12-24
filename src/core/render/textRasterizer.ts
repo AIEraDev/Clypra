@@ -18,7 +18,14 @@ import {
 } from "../animation/glyphAnimator";
 import { getTextAnimationPreset } from "../../features/text-animations/animationCatalog";
 import { applySoftwareBlurRGBA, quantizeBlurRadius } from "./softwareBlur";
-import { renderRichTextRuns } from "./richTextRuns";
+import {
+  applyRunTextTransform,
+  buildBaseRunStyle,
+  formatCanvasFont,
+  renderRichTextRuns,
+  resolveTextSegments,
+  type ResolvedRunStyle,
+} from "./richTextRuns";
 import { buildWordTimedRuns } from "./wordTimedText";
 import { evaluateTextFinishing } from "./textFinishing";
 
@@ -802,16 +809,83 @@ async function renderGlyphAnimatedText(
     Boolean(shadowColor) &&
     (shadowBlur > 0 || shadowOffsetX !== 0 || shadowOffsetY !== 0);
 
+  const hasTextRuns = Boolean(layer.textRuns && layer.textRuns.length > 0);
+  const baseRunStyle = hasTextRuns
+    ? buildBaseRunStyle(layer, engineConfig)
+    : null;
+  const resolvedSegments =
+    hasTextRuns && baseRunStyle
+      ? resolveTextSegments(layer.text ?? "", layer.textRuns, baseRunStyle)
+      : [];
+  const resolveUnitStyle = (charStart: number): ResolvedRunStyle | null => {
+    if (!baseRunStyle || resolvedSegments.length === 0) return null;
+    for (const seg of resolvedSegments) {
+      if (charStart >= seg.start && charStart < seg.end) {
+        return seg.style;
+      }
+    }
+    return baseRunStyle;
+  };
+
   let globalUnitIndex = 0;
+  let lineCharOffset = 0;
+  const sourceText = layer.text ?? "";
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
     const units = lineUnits[lineIdx];
-    const advances = units.map(
-      (u) => ctx.measureText(u).width + Math.max(0, u.length - 1) * letterSpacing,
-    );
+    const unitMeta: Array<{
+      text: string;
+      style: ResolvedRunStyle | null;
+      fontSpec: string;
+      fontSize: number;
+      fillColor: string;
+      letterSpacing: number;
+      underline: boolean;
+      advance: number;
+    }> = [];
+
+    let unitCharCursor = lineCharOffset;
+    const baseFontSpec = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}"`;
+
+    for (const unit of units) {
+      const style = hasTextRuns ? resolveUnitStyle(unitCharCursor) : null;
+      unitCharCursor += unit.length;
+      const unitFontSpec = style ? formatCanvasFont(style) : baseFontSpec;
+      const unitText = style
+        ? applyRunTextTransform(unit, style.textTransform)
+        : unit;
+      const unitFontSize = style ? style.fontSize : fontSize;
+      const unitFill = style ? style.color : fillColor;
+      const unitLetterSpacing = style ? style.letterSpacing : letterSpacing;
+      const unitUnderline = style
+        ? style.textDecoration === "underline"
+        : layer.textDecoration === "underline";
+
+      ctx.font = unitFontSpec;
+      const advance =
+        ctx.measureText(unitText).width +
+        Math.max(0, unitText.length - 1) * unitLetterSpacing;
+
+      unitMeta.push({
+        text: unitText,
+        style,
+        fontSpec: unitFontSpec,
+        fontSize: unitFontSize,
+        fillColor: unitFill,
+        letterSpacing: unitLetterSpacing,
+        underline: unitUnderline,
+        advance,
+      });
+    }
+    // Advance past the newline separator in the source text if present.
+    lineCharOffset = unitCharCursor;
+    if (lineCharOffset < sourceText.length && sourceText[lineCharOffset] === "\n") {
+      lineCharOffset += 1;
+    }
+
     const lineWidth =
-      advances.reduce((a, b) => a + b, 0) +
-      Math.max(0, units.length - 1) * letterSpacing;
+      unitMeta.reduce((a, m) => a + m.advance, 0) +
+      Math.max(0, unitMeta.length - 1) * letterSpacing;
 
     let cursorX =
       align === "left"
@@ -821,9 +895,10 @@ async function renderGlyphAnimatedText(
           : anchorX - lineWidth / 2;
     const cursorY = verticalAnchor + lineIdx * fontSize * lineHeight;
 
-    for (let uIdx = 0; uIdx < units.length; uIdx++) {
-      const unit = units[uIdx];
-      const advance = advances[uIdx];
+    for (let uIdx = 0; uIdx < unitMeta.length; uIdx++) {
+      const meta = unitMeta[uIdx];
+      const unit = meta.text;
+      const advance = meta.advance;
       const halfAdvance = advance / 2;
 
       const rawTransform = evaluateGlyphTransform(
@@ -852,6 +927,7 @@ async function renderGlyphAnimatedText(
       const glyphCenterX = cursorX + halfAdvance;
 
       ctx.save();
+      ctx.font = meta.fontSpec;
 
       ctx.translate(
         glyphCenterX + transform.translateX,
@@ -867,17 +943,18 @@ async function renderGlyphAnimatedText(
         ctx.transform(1, 0, Math.tan((transform.skewX * Math.PI) / 180), 1, 0, 0);
       }
 
-      ctx.globalAlpha = Math.max(0, Math.min(1, transform.opacity));
+      const unitOpacity = meta.style ? meta.style.opacity : 1;
+      ctx.globalAlpha = Math.max(0, Math.min(1, transform.opacity * unitOpacity));
 
-      const qBlur = quantizeBlurRadius(transform.blur);
+      const qBlur = quantizeBlurRadius(transform.blur + (meta.style?.blur ?? 0));
       const blurred =
         qBlur > 0
           ? getOrCreateBlurredGlyph(
               unit,
               advance,
-              ctx.font,
-              fontSize,
-              fillColor,
+              meta.fontSpec,
+              meta.fontSize,
+              meta.fillColor,
               strokeWidth,
               strokeColor,
               hasShadow,
@@ -885,7 +962,7 @@ async function renderGlyphAnimatedText(
               shadowBlur,
               shadowOffsetX,
               shadowOffsetY,
-              layer.textDecoration === "underline",
+              meta.underline,
               qBlur,
             )
           : null;
@@ -903,8 +980,8 @@ async function renderGlyphAnimatedText(
           -halfAdvance,
           0,
           halfAdvance,
-          fontSize,
-          fillColor,
+          meta.fontSize,
+          meta.fillColor,
           strokeWidth,
           strokeColor,
           hasShadow,
@@ -912,13 +989,13 @@ async function renderGlyphAnimatedText(
           shadowBlur,
           shadowOffsetX,
           shadowOffsetY,
-          layer.textDecoration === "underline",
+          meta.underline,
         );
       }
 
       ctx.restore();
 
-      cursorX += advance + letterSpacing + transform.tracking;
+      cursorX += advance + meta.letterSpacing + transform.tracking;
     }
   }
 }

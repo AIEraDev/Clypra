@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "Lineal",
   "properties.text.easing.ease-in": "Entrada suave",
   "properties.text.easing.ease-out": "Salida suave",
-  "properties.text.easing.ease-in-out": "Entrada y salida suave"
+  "properties.text.easing.ease-in-out": "Entrada y salida suave",
+  "properties.mixedStyle.title": "Énfasis de palabras",
+  "properties.mixedStyle.clear": "Borrar énfasis de palabras",
+  "properties.mixedStyle.emptyHint": "Escribe una frase para resaltar palabras individuales."
 }

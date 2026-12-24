@@ -1094,5 +1094,8 @@
   "properties.text.easing.linear": "リニア",
   "properties.text.easing.ease-in": "イーズイン",
   "properties.text.easing.ease-out": "イーズアウト",
-  "properties.text.easing.ease-in-out": "イーズインアウト"
+  "properties.text.easing.ease-in-out": "イーズインアウト",
+  "properties.mixedStyle.title": "単語の強調",
+  "properties.mixedStyle.clear": "単語の強調をクリア",
+  "properties.mixedStyle.emptyHint": "語句を入力して個別の単語を強調します。"
 }

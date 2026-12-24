@@ -8,6 +8,7 @@
 
 import React, { useState, useMemo, useCallback } from "react";
 import { RotateCcw } from "lucide-react";
+import { useI18n } from "@/i18n";
 import type { TextClip, TextRun } from "@/types";
 import {
   MIXED_STYLE_EMPHASIS_PRESETS,
@@ -28,6 +29,7 @@ export const TextMixedStyleSection: React.FC<TextMixedStyleSectionProps> = ({
   handleUpdate,
   handleUpdateMultiple,
 }) => {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(true);
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
     MIXED_STYLE_EMPHASIS_PRESETS[0].id,
@@ -118,7 +120,7 @@ export const TextMixedStyleSection: React.FC<TextMixedStyleSectionProps> = ({
           onClick={() => setIsExpanded((v) => !v)}
           className="flex items-center gap-1.5 text-xs font-semibold text-text-primary hover:text-white transition-colors cursor-pointer"
         >
-          <span>Word Emphasis</span>
+          <span>{t("properties.mixedStyle.title")}</span>
           <span className="text-[10px] text-text-muted">
             {isExpanded ? <ChevronUpIcon className="w-3 h-3" /> : <ChevronDownIcon className="w-3 h-3" />}
           </span>
@@ -128,7 +130,8 @@ export const TextMixedStyleSection: React.FC<TextMixedStyleSectionProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            title="Clear Word Emphasis"
+            title={t("properties.mixedStyle.clear")}
+            aria-label={t("properties.mixedStyle.clear")}
             className="p-1 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -161,7 +164,7 @@ export const TextMixedStyleSection: React.FC<TextMixedStyleSectionProps> = ({
             </div>
           ) : (
             <p className="text-[11px] text-text-muted">
-              Type a phrase to emphasize individual words.
+              {t("properties.mixedStyle.emptyHint")}
             </p>
           )}
 
