@@ -157,6 +157,8 @@ describe("Task 5: Full-frame video backdrop (dim & blur) behind text", () => {
     const rasters = request!.rasterLayers!;
     expect(rasters.length).toBe(2);
     expect(rasters[0].assetId).toBe("native-backdrop:dim");
+    expect(Array.isArray(rasters[0].rgba)).toBe(true);
+    expect(rasters[0].rgba).toEqual([0, 0, 0, 255]);
     expect(rasters[0].opacity).toBeCloseTo(0.45, 5);
     expect(rasters[0].displayWidth).toBe(1920);
     expect(rasters[0].displayHeight).toBe(1080);

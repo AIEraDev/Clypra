@@ -58,12 +58,14 @@ interface UIStore {
   drawingMode: boolean;
   compareWipeEnabled: boolean;
   compareWipePosition: number;
+  showSafeOverlay: boolean;
   overlayDismissNonce: number;
   settingsInitialTab:
     | "appearance"
     | "editor"
     | "shortcuts"
     | "captions"
+    | "subject"
     | "cache"
     | "about"
     | "feedback"
@@ -117,6 +119,8 @@ interface UIStore {
   toggleDrawingMode: () => void;
   toggleCompareWipe: () => void;
   setCompareWipePosition: (position: number) => void;
+  setShowSafeOverlay: (visible: boolean) => void;
+  toggleSafeOverlay: () => void;
   setTransferModal: (open: boolean) => void;
   setPasteAttributesDialogOpen: (open: boolean) => void;
   registerOverlay: (id: string) => void;
@@ -128,6 +132,7 @@ interface UIStore {
       | "editor"
       | "shortcuts"
       | "captions"
+      | "subject"
       | "cache"
       | "about"
       | "feedback",
@@ -166,6 +171,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   drawingMode: false,
   compareWipeEnabled: false,
   compareWipePosition: 0.5,
+  showSafeOverlay: false,
   overlayDismissNonce: 0,
   settingsInitialTab: null,
   expandedKeyframeClipIds: [],
@@ -315,6 +321,14 @@ export const useUIStore = create<UIStore>((set, get) => ({
   setCompareWipePosition: (position: number) => {
     const clamped = Math.min(0.95, Math.max(0.05, Number.isFinite(position) ? position : 0.5));
     set({ compareWipePosition: clamped });
+  },
+
+  setShowSafeOverlay: (visible: boolean) => {
+    set({ showSafeOverlay: visible });
+  },
+
+  toggleSafeOverlay: () => {
+    set((state) => ({ showSafeOverlay: !state.showSafeOverlay }));
   },
 
   setTransferModal: (open: boolean) => {

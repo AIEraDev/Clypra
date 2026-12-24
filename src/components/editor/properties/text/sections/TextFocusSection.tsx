@@ -8,6 +8,8 @@
 import React, { useState, useCallback } from "react";
 import { RotateCcw } from "lucide-react";
 import { getPlaybackClock } from "@/core/playback/PlaybackClock";
+import { useTimelineStore } from "@/store/timelineStore";
+import { useI18n } from "@/i18n";
 import type { TextBackdropConfig, TextClip } from "@/types";
 import { InlineKeyframeNav } from "../../primitives/InlineKeyframeNav";
 import { NumericControl } from "../../primitives/NumericControl";
@@ -28,7 +30,11 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
   handleUpdate,
   handleUpdateMultiple,
 }) => {
+  const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(true);
+  const hasVideoClip = useTimelineStore((s) =>
+    s.clips.some((clip) => clip.kind === "video"),
+  );
 
   const blurValue = clamp(
     typeof textClip.blur === "number" && Number.isFinite(textClip.blur)
@@ -294,53 +300,69 @@ export const TextFocusSection: React.FC<TextFocusSectionProps> = ({
             />
           </div>
 
-          {/* Video Backdrop Dim */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-secondary w-20 shrink-0">
-              Video Dim
-            </span>
-            <div className="flex-1 min-w-0">
-              <SliderTrack
+          {/* Video Backdrop Dim & Blur (disabled when timeline has no video) */}
+          <fieldset
+            disabled={!hasVideoClip}
+            title={
+              !hasVideoClip ? t("properties.placement.noVideoHint") : undefined
+            }
+            className={`space-y-2.5 border-0 p-0 m-0 ${
+              !hasVideoClip ? "opacity-50 pointer-events-none" : ""
+            }`}
+          >
+            {/* Video Backdrop Dim */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-text-secondary w-20 shrink-0">
+                Video Dim
+              </span>
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={backdropDimPercent}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(v) => updateBackdrop({ dim: v / 100 })}
+                />
+              </div>
+              <NumericControl
                 value={backdropDimPercent}
                 min={0}
                 max={100}
-                step={1}
+                step={5}
+                suffix="%"
                 onChange={(v) => updateBackdrop({ dim: v / 100 })}
               />
             </div>
-            <NumericControl
-              value={backdropDimPercent}
-              min={0}
-              max={100}
-              step={5}
-              suffix="%"
-              onChange={(v) => updateBackdrop({ dim: v / 100 })}
-            />
-          </div>
 
-          {/* Video Backdrop Blur */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-secondary w-20 shrink-0">
-              Video Blur
-            </span>
-            <div className="flex-1 min-w-0">
-              <SliderTrack
+            {/* Video Backdrop Blur */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-text-secondary w-20 shrink-0">
+                Video Blur
+              </span>
+              <div className="flex-1 min-w-0">
+                <SliderTrack
+                  value={backdropBlurPx}
+                  min={0}
+                  max={64}
+                  step={1}
+                  onChange={(v) => updateBackdrop({ blur: Math.round(v) })}
+                />
+              </div>
+              <NumericControl
                 value={backdropBlurPx}
                 min={0}
                 max={64}
                 step={1}
-                onChange={(v) => updateBackdrop({ blur: Math.round(v) })}
+                suffix="px"
+                onChange={(v) => updateBackdrop({ blur: v })}
               />
             </div>
-            <NumericControl
-              value={backdropBlurPx}
-              min={0}
-              max={64}
-              step={1}
-              suffix="px"
-              onChange={(v) => updateBackdrop({ blur: v })}
-            />
-          </div>
+          </fieldset>
+          {!hasVideoClip && (
+            <p className="text-[10px] text-text-muted leading-snug">
+              {t("properties.placement.noVideoHint")}
+            </p>
+          )}
         </div>
       )}
     </div>

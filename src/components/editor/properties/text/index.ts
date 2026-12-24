@@ -8,7 +8,6 @@
 
 // Tabs
 export { TextBasicTab } from "./tabs/TextBasicTab";
-export { TextCinematicTab } from "./tabs/TextCinematicTab";
 export { TextBubbleTab } from "./tabs/TextBubbleTab";
 
 // Sections
@@ -17,9 +16,9 @@ export { TextTransformSection } from "./sections/TextTransformSection";
 export { TextStrokeSection } from "./sections/TextStrokeSection";
 export { TextBackgroundSection } from "./sections/TextBackgroundSection";
 export { TextFocusSection } from "./sections/TextFocusSection";
+export { TextAdvancedControls } from "./sections/TextAdvancedControls";
 export { TextMixedStyleSection } from "./sections/TextMixedStyleSection";
 export { TextWordTimingSection } from "./sections/TextWordTimingSection";
-export { TextStylePackSection } from "./sections/TextStylePackSection";
 export { TextPlacementSection } from "./sections/TextPlacementSection";
 export { TextAnimationControls } from "./sections/TextAnimationControls";
 export { PresetStyleGrid } from "./sections/PresetStyleGrid";

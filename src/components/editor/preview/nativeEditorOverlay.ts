@@ -7,6 +7,7 @@ import {
   isTauriRuntime,
 } from "@/lib/platform/tauri";
 import { isClipActiveAtTime } from "@/lib/timeline/timelineClip";
+import { computeSafeMarginBounds } from "@/lib/text/readablePlacement";
 import {
   getTransformHandleDiameter,
   resolveClipVisualBounds,
@@ -168,13 +169,10 @@ export function rasterizeNativeEditorOverlay(
     ctx.lineWidth = Math.max(1, 1.5 * invScale);
     ctx.strokeRect(actionX, actionY, actionW, actionH);
 
-    // 80% Title Safe
-    const titleW = canvasWidth * 0.8;
-    const titleH = canvasHeight * 0.8;
-    const titleX = (canvasWidth - titleW) / 2;
-    const titleY = (canvasHeight - titleH) / 2;
+    // Authoritative Title Safe bounds shared with Readable Placement clamping
+    const titleSafe = computeSafeMarginBounds(canvasWidth, canvasHeight);
     ctx.strokeStyle = "rgba(129, 140, 248, 0.55)"; // indigo-400
-    ctx.strokeRect(titleX, titleY, titleW, titleH);
+    ctx.strokeRect(titleSafe.x, titleSafe.y, titleSafe.width, titleSafe.height);
 
     // Center Crosshair Marker
     const crosshairLen = Math.max(8, 12 * invScale);
