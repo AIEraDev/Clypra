@@ -13,6 +13,7 @@ export interface ColorGradeUniforms {
   lutSize: number;        // default 33.0
   hasLut: number;         // 0: Disabled, 1: Enabled
   lutId?: string;
+  lutPath?: string;       // Persisted local .cube file path for reload across restarts
 }
 
 export const defaultColorGradeUniforms: ColorGradeUniforms = {

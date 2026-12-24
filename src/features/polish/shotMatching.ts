@@ -17,6 +17,7 @@ export interface ColorLookSnapshot {
 
 const COLOR_GRADE_LUT_KEYS = [
   "lutId",
+  "lutPath",
   "hasLut",
   "lutIntensity",
   "lutSize",

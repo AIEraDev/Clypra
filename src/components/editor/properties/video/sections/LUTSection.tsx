@@ -12,13 +12,13 @@
  * - Clear inline feedback for import errors and missing session LUTs.
  */
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { TrashIcon, UploadIcon } from "@/components/ui/icons";
 import type { Clip } from "@/types";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { useI18n } from "@/i18n";
 import { isTauriRuntime } from "@/lib/platform/tauri";
-import { useLutStore } from "@/store/lutStore";
+import { useLutStore, reloadLutIfMissing } from "@/store/lutStore";
 import {
   COLOR_LOOK_CATEGORIES,
   COLOR_LOOK_PACKS,
@@ -49,10 +49,17 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
   // Active LUT is stored on clip.colorGrade
   const colorGrade = selectedClip.colorGrade;
   const activeLutId: string = colorGrade?.lutId ?? "";
+  const activeLutPath: string = colorGrade?.lutPath ?? "";
   const isLutMissing = Boolean(
     activeLutId && !entries.some((e) => e.id === activeLutId),
   );
   const intensity = Math.round((colorGrade?.lutIntensity ?? 1) * 100);
+
+  // Automatically reload a persisted `.cube` LUT after app restart if missing
+  useEffect(() => {
+    if (!isLutMissing || !activeLutPath) return;
+    void reloadLutIfMissing(activeLutId, activeLutPath);
+  }, [activeLutId, activeLutPath, isLutMissing]);
 
   // Built-in colour look pack state stored on clip.adjustments
   const adjustments = (selectedClip.adjustments ?? {}) as Record<string, any>;
@@ -91,13 +98,14 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
   }, [adjustments, handleUpdate]);
 
   const setActiveLut = useCallback(
-    (id: string) => {
+    (id: string, explicitPath?: string, explicitSize?: number) => {
       setImportError(null);
       if (!id) {
         // Deselect — clear colorGrade LUT fields
         handleUpdate("colorGrade", {
           ...colorGrade,
           lutId: undefined,
+          lutPath: undefined,
           hasLut: 0,
           lutIntensity: 1,
           lutSize: 33,
@@ -108,9 +116,10 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
       handleUpdate("colorGrade", {
         ...colorGrade,
         lutId: id,
+        lutPath: explicitPath ?? entry?.path,
         hasLut: 1,
         lutIntensity: intensity / 100,
-        lutSize: entry?.size ?? 33,
+        lutSize: explicitSize ?? entry?.size ?? 33,
       });
     },
     [colorGrade, entries, handleUpdate, intensity],
@@ -180,8 +189,8 @@ export const LUTSection: React.FC<LUTSectionProps> = ({
         size: info.size,
       });
 
-      // Auto-select the imported LUT
-      setActiveLut(info.id);
+      // Auto-select the imported LUT (persist path for restart reload)
+      setActiveLut(info.id, selected, info.size);
     } catch (err) {
       console.error("[LUTSection] Import failed:", err);
       setImportError(t("properties.lut.importError"));
