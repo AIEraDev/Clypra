@@ -35,6 +35,7 @@ export interface ExportAudioClip {
   eqMid?: number;
   eqHigh?: number;
   noiseSuppression?: number;
+  deEsser?: number;
   /** Automation points local to the exported portion of the clip. */
   volumeKeyframes?: ExportAudioKeyframe[];
   /** Explicit source-channel handling shared with preview. */

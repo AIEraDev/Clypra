@@ -1240,5 +1240,6 @@
   "preview.scopes.waveform": "파형",
   "preview.scopes.parade": "퍼레이드",
   "preview.scopes.vectorscope": "벡터스코프",
-  "preview.scopes.histogram": "히스토그램"
+  "preview.scopes.histogram": "히스토그램",
+  "properties.audioFX.deEsser": "디에서"
 }

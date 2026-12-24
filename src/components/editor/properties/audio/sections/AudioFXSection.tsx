@@ -26,6 +26,7 @@ interface AudioFXSectionProps {
 const DEFAULT_FX: AudioFXConfig = {
   eq: { low: 0, mid: 0, high: 0 },
   noiseSuppression: 0,
+  deEsser: 0,
 };
 
 const approxEqual = (a: number, b: number) => Math.abs(a - b) < 0.05;
@@ -33,6 +34,7 @@ const approxEqual = (a: number, b: number) => Math.abs(a - b) < 0.05;
 function isVoicePresetActive(preset: VoiceCleanupPreset, fx: AudioFXConfig): boolean {
   return (
     approxEqual(fx.noiseSuppression ?? 0, preset.config.noiseReduction) &&
+    approxEqual(fx.deEsser ?? 0, preset.config.deEsser) &&
     approxEqual(fx.eq?.low ?? 0, preset.config.eqLowDb) &&
     approxEqual(fx.eq?.mid ?? 0, preset.config.eqMidDb) &&
     approxEqual(fx.eq?.high ?? 0, preset.config.eqHighDb)
@@ -50,6 +52,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
   const eqMid = fx.eq?.mid ?? 0;
   const eqHigh = fx.eq?.high ?? 0;
   const noiseSuppression = fx.noiseSuppression ?? 0;
+  const deEsser = fx.deEsser ?? 0;
   const compThreshold = fx.compressor?.threshold ?? -20;
   const compRatio = fx.compressor?.ratio ?? 2;
 
@@ -58,6 +61,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
     eqMid !== 0 ||
     eqHigh !== 0 ||
     noiseSuppression > 0 ||
+    deEsser > 0 ||
     fx.compressor !== undefined;
 
   // Start expanded when any FX is already active, collapsed otherwise
@@ -87,6 +91,10 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
 
   const resetNoise = useCallback(() => {
     updateFX({ noiseSuppression: 0 });
+  }, [updateFX]);
+
+  const resetDeEsser = useCallback(() => {
+    updateFX({ deEsser: 0 });
   }, [updateFX]);
 
   const resetCompressor = useCallback(() => {
@@ -207,6 +215,7 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
                         ? handleResetAll()
                         : updateFX({
                             noiseSuppression: preset.config.noiseReduction,
+                            deEsser: preset.config.deEsser,
                             eq: {
                               low: preset.config.eqLowDb,
                               mid: preset.config.eqMidDb,
@@ -239,6 +248,20 @@ export const AudioFXSection: React.FC<AudioFXSectionProps> = ({
             propertyId="noiseSuppression"
             onChange={(pct) => updateFX({ noiseSuppression: pct / 100 })}
             onReset={noiseSuppression !== 0 ? resetNoise : undefined}
+          />
+
+          {/* De-esser */}
+          <SliderRow
+            label={t("properties.audioFX.deEsser")}
+            value={Math.round(deEsser * 100)}
+            min={0}
+            max={100}
+            step={1}
+            decimals={0}
+            suffix="%"
+            propertyId="deEsser"
+            onChange={(pct) => updateFX({ deEsser: pct / 100 })}
+            onReset={deEsser !== 0 ? resetDeEsser : undefined}
           />
 
           {/* EQ */}

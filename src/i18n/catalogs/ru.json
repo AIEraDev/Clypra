@@ -1244,5 +1244,6 @@
   "preview.scopes.waveform": "Осциллограф",
   "preview.scopes.parade": "Парад RGB",
   "preview.scopes.vectorscope": "Вектороскоп",
-  "preview.scopes.histogram": "Гистограмма"
+  "preview.scopes.histogram": "Гистограмма",
+  "properties.audioFX.deEsser": "Деэссер"
 }

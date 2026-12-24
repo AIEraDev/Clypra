@@ -1240,5 +1240,6 @@
   "preview.scopes.waveform": "Waveform",
   "preview.scopes.parade": "Parade",
   "preview.scopes.vectorscope": "Vektorskop",
-  "preview.scopes.histogram": "Histogramm"
+  "preview.scopes.histogram": "Histogramm",
+  "properties.audioFX.deEsser": "De-Esser"
 }

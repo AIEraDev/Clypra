@@ -1240,5 +1240,6 @@
   "preview.scopes.waveform": "波形",
   "preview.scopes.parade": "パレード",
   "preview.scopes.vectorscope": "ベクトルスコープ",
-  "preview.scopes.histogram": "ヒストグラム"
+  "preview.scopes.histogram": "ヒストグラム",
+  "properties.audioFX.deEsser": "ディエッサー"
 }

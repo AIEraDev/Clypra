@@ -81,6 +81,8 @@ export interface AudioFXConfig {
     high: number;
   };
   noiseSuppression?: number;
+  /** De-esser strength in [0, 1] targeting sibilance around 6.5 kHz. */
+  deEsser?: number;
   compressor?: {
     threshold: number;
     ratio: number;

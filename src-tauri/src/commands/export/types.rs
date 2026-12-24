@@ -109,6 +109,9 @@ pub struct ExportAudioClip {
     /// Noise suppression level (0.0 to 1.0)
     pub noise_suppression: Option<f64>,
 
+    /// De-esser strength (0.0 to 1.0) targeting sibilance around 6.5 kHz
+    pub de_esser: Option<f64>,
+
     /// Volume automation points rebased to this exported clip slice.
     pub volume_keyframes: Option<Vec<ExportAudioKeyframe>>,
 

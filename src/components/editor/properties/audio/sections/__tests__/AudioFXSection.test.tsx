@@ -50,6 +50,7 @@ describe("Phase 3 / C4 — AudioFXSection voice cleanup", () => {
     const presetCfg = VOICE_CLEANUP_PRESETS[0].config;
     expect(handleUpdate).toHaveBeenCalledWith("audioFX", {
       noiseSuppression: presetCfg.noiseReduction,
+      deEsser: presetCfg.deEsser,
       eq: {
         low: presetCfg.eqLowDb,
         mid: presetCfg.eqMidDb,
@@ -63,6 +64,7 @@ describe("Phase 3 / C4 — AudioFXSection voice cleanup", () => {
         selectedClip={makeAudioClip({
           audioFX: {
             noiseSuppression: presetCfg.noiseReduction,
+            deEsser: presetCfg.deEsser,
             eq: {
               low: presetCfg.eqLowDb,
               mid: presetCfg.eqMidDb,
@@ -79,6 +81,7 @@ describe("Phase 3 / C4 — AudioFXSection voice cleanup", () => {
     fireEvent.click(podcastBtn);
     expect(handleUpdate).toHaveBeenLastCalledWith("audioFX", {
       noiseSuppression: 0,
+      deEsser: 0,
       eq: { low: 0, mid: 0, high: 0 },
     });
   });

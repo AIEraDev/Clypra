@@ -179,6 +179,15 @@ pub(crate) fn build_export_audio_filter_complex(
             }
         }
 
+        // Apply De-esser if configured (parity with buildVoiceCleanupFilterGraph)
+        if let Some(de_ess) = clip.de_esser {
+            let clamped = de_ess.clamp(0.0, 1.0);
+            if clamped > 0.01 {
+                let cut_db = -(clamped * 8.0 * 10.0).round() / 10.0;
+                chain.push_str(&format!(",equalizer=f=6500:width_type=q:w=2.5:g={:.1}", cut_db));
+            }
+        }
+
         if let Some(points) = &clip.volume_keyframes {
             if let Some(expression) = build_automation_volume_expression(points) {
                 chain.push_str(&format!(",volume='{}':eval=frame", expression));

@@ -1240,5 +1240,6 @@
   "preview.scopes.waveform": "Forma de onda",
   "preview.scopes.parade": "Desfile RGB",
   "preview.scopes.vectorscope": "Vectorscopio",
-  "preview.scopes.histogram": "Histograma"
+  "preview.scopes.histogram": "Histograma",
+  "properties.audioFX.deEsser": "De-esser"
 }

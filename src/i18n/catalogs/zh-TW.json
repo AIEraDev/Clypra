@@ -1240,5 +1240,6 @@
   "preview.scopes.waveform": "波形",
   "preview.scopes.parade": "分量圖",
   "preview.scopes.vectorscope": "向量示波器",
-  "preview.scopes.histogram": "直方圖"
+  "preview.scopes.histogram": "直方圖",
+  "properties.audioFX.deEsser": "去齒音"
 }
