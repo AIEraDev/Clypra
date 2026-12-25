@@ -472,7 +472,7 @@ private struct RecentStoryboardRail: View {
                 HStack {
                     if scrollIndex > 0 {
                         Button {
-                            let target = max(0, scrollIndex - 1)
+                            let target = max(0, scrollIndex <= 2 ? 0 : scrollIndex - 1)
                             scrollIndex = target
                             withAnimation(.easeInOut(duration: 0.28)) {
                                 proxy.scrollTo(target, anchor: .leading)
@@ -489,7 +489,7 @@ private struct RecentStoryboardRail: View {
                     Spacer()
                     if items.count > 2 && scrollIndex < items.count - 1 {
                         Button {
-                            let target = min(items.count - 1, scrollIndex + 1)
+                            let target = min(items.count - 1, scrollIndex == 0 ? 2 : scrollIndex + 1)
                             scrollIndex = target
                             withAnimation(.easeInOut(duration: 0.28)) {
                                 proxy.scrollTo(target, anchor: .trailing)
