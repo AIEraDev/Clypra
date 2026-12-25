@@ -501,7 +501,7 @@ fn median(values: &mut [f64]) -> Option<f64> {
     }
     values.sort_by(f64::total_cmp);
     let middle = values.len() / 2;
-    if values.len() % 2 == 0 {
+    if values.len().is_multiple_of(2) {
         Some((values[middle - 1] + values[middle]) / 2.0)
     } else {
         Some(values[middle])
@@ -728,8 +728,7 @@ fn write_accuracy_text_behind_render(
         .ok_or_else(|| "Decoded frame buffer does not match text-behind dimensions".to_string())?;
     let mut background = original.clone();
     let mut foreground = image::RgbaImage::new(width, height);
-    for index in 0..candidate.len() {
-        let alpha = candidate[index];
+    for (index, &alpha) in candidate.iter().enumerate() {
         let pixel = original.as_raw()[index * 4..index * 4 + 4].to_vec();
         let background_pixel = if alpha >= 128 {
             [12, 14, 18, 255]

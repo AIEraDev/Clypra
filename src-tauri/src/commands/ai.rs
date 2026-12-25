@@ -261,7 +261,7 @@ pub fn track_object_template_sequence(
         cur_h = cur_h.min(fh - cur_y);
 
         // Normalize mean absolute difference into a [0, 1] confidence score.
-        let sampled_pixels = (((cur_w + step_xy - 1) / step_xy) * ((cur_h + step_xy - 1) / step_xy)).max(1) as f32;
+        let sampled_pixels = (cur_w.div_ceil(step_xy) * cur_h.div_ceil(step_xy)).max(1) as f32;
         let mean_diff = best_sad / sampled_pixels;
         let confidence = (1.0 - mean_diff).clamp(0.0, 1.0);
 
