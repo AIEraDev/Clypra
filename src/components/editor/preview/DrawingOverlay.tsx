@@ -45,6 +45,7 @@ function findActiveDrawingClip(
 ): DrawingClip | undefined {
   const isAtTime = (clip: Clip): clip is DrawingClip =>
     clip.kind === "drawing" &&
+    !clip.shapeSpec &&
     time >= clip.startTime - 1e-4 &&
     time <= clip.startTime + clip.duration + 1e-4;
 
