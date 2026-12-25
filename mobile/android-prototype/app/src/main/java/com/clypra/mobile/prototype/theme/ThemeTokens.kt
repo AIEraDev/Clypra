@@ -168,39 +168,41 @@ object ClypraMotion {
 val LocalClypraPalette = staticCompositionLocalOf { DarkClypraPalette }
 
 /**
- * Exact desktop UI font family: Inter Variable (src/store/themeRegistry.ts:374, src/index.css:5).
+ * Exact latest desktop UI font family: Google Sans Flex
+ * (converted from clypra/src/assets/fonts/google-sans-flex-latin-full-normal.woff2;
+ * see desktop src/store/settingsStore.ts:37 and src/store/themeRegistry.ts:374).
  */
 @OptIn(ExperimentalTextApi::class)
-val ClypraInterFontFamily = FontFamily(
+val ClypraGoogleSansFlex = FontFamily(
     Font(
-        resId = R.font.inter_variable,
+        resId = R.font.google_sans_flex,
         weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400))
     ),
     Font(
-        resId = R.font.inter_variable,
+        resId = R.font.google_sans_flex,
         weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(FontVariation.weight(500))
     ),
     Font(
-        resId = R.font.inter_variable,
+        resId = R.font.google_sans_flex,
         weight = FontWeight.SemiBold,
         variationSettings = FontVariation.Settings(FontVariation.weight(600))
     ),
     Font(
-        resId = R.font.inter_variable,
+        resId = R.font.google_sans_flex,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(FontVariation.weight(700))
     )
 )
 
 val ClypraTypography = Typography(
-    headlineSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
-    titleMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
-    bodyMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
-    labelMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
-    labelSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+    headlineSmall = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    titleMedium = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+    titleSmall = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+    bodyMedium = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
+    labelMedium = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
+    labelSmall = TextStyle(fontFamily = ClypraGoogleSansFlex, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
     bodySmall = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
 )
 

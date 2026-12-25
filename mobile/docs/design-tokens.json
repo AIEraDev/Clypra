@@ -71,7 +71,7 @@
     }
   },
   "typography": {
-    "fontFamily.ui": "Inter Variable (bundled from Google Fonts, matching desktop src/store/themeRegistry.ts)",
+    "fontFamily.ui": "Google Sans Flex (converted from desktop src/assets/fonts/google-sans-flex-latin-full-normal.woff2)",
     "fontFamily.mono": "System Monospace (Roboto Mono / SF Mono, tabular numerals)",
     "scale": {
       "display": { "sizeSp": 24, "lineHeightSp": 30, "weight": 700 },
