@@ -2,8 +2,10 @@ package com.clypra.mobile.prototype.ui
 
 import android.os.Build
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -77,9 +80,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -189,15 +194,18 @@ fun HomeShell(store: PrototypeStore) {
                 }
             }
         } else {
-            Column(contentModifier) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    HomeTabContent(store, columns = if (isMedium) 2 else 1)
-                }
+            Box(contentModifier) {
+                HomeTabContent(store, columns = if (isMedium) 2 else 1)
                 if (store.homeTab != HomeTab.CAPTURE) {
                     ClypraBottomNavBar(
                         activeTab = store.homeTab,
-                        hairline = hairline,
-                        onSelect = { store.homeTab = it }
+                        hapticsEnabled = store.scenario.hapticsEnabled,
+                        reduceMotion = store.scenario.reduceMotion,
+                        onSelect = { store.homeTab = it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
                     )
                 }
             }
@@ -248,62 +256,107 @@ fun HomeShell(store: PrototypeStore) {
 @Composable
 private fun ClypraBottomNavBar(
     activeTab: HomeTab,
-    hairline: Color,
-    onSelect: (HomeTab) -> Unit
+    hapticsEnabled: Boolean,
+    reduceMotion: Boolean,
+    onSelect: (HomeTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalClypraPalette.current
-    Column(
-        modifier = Modifier
+    val isDark = palette.isDark
+    val haptic = LocalHapticFeedback.current
+    val activeIdx = PRIMARY_NAV_TABS.indexOf(activeTab).coerceAtLeast(0)
+    val islandBg = if (isDark) Color(0xFF161E27).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF111827).copy(alpha = 0.08f)
+    val pillBg = palette.accentPrimary.copy(alpha = if (isDark) 0.17f else 0.14f)
+
+    Surface(
+        color = islandBg,
+        shape = CircleShape,
+        border = BorderStroke(0.5.dp, rimColor),
+        shadowElevation = if (isDark) 14.dp else 10.dp,
+        modifier = modifier
             .fillMaxWidth()
-            .background(palette.surfaceCard)
-            .navigationBarsPadding()
+            .height(60.dp)
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = hairline)
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .padding(5.dp)
         ) {
-            PRIMARY_NAV_TABS.forEach { tab ->
-                val selected = activeTab == tab
-                val tint = if (selected) palette.accentPrimary else palette.textMuted
-                val labelColor = if (selected) palette.textPrimary else palette.textMuted
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onSelect(tab) }
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        painter = painterResource(tabIconRes(tab)),
-                        contentDescription = tabLabel(tab),
-                        tint = tint,
-                        modifier = Modifier.size(21.dp)
+            val slotWidth = maxWidth / PRIMARY_NAV_TABS.size
+            val indicatorOffsetX by animateDpAsState(
+                targetValue = slotWidth * activeIdx,
+                animationSpec = if (reduceMotion) {
+                    tween(durationMillis = 120)
+                } else {
+                    spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                },
+                label = "BottomNavPillX"
+            )
+
+            // Gliding spring cyan capsule highlight
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffsetX)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(pillBg)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PRIMARY_NAV_TABS.forEach { tab ->
+                    val selected = activeTab == tab
+                    val tint = if (selected) palette.accentPrimary else palette.textMuted
+                    val labelColor = if (selected) palette.textPrimary else palette.textMuted
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected && !reduceMotion) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+                        label = "BottomNavIconScale"
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = tabLabel(tab),
-                        color = labelColor,
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Box(
+
+                    Column(
                         modifier = Modifier
-                            .size(width = 14.dp, height = 2.dp)
+                            .weight(1f)
+                            .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(if (selected) palette.accentPrimary else Color.Transparent)
-                    )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {
+                                    if (!selected && hapticsEnabled) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSelect(tab)
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(tabIconRes(tab)),
+                            contentDescription = tabLabel(tab),
+                            tint = tint,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = tabLabel(tab),
+                            color = labelColor,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -408,8 +461,9 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(top = 66.dp, bottom = 24.dp)
+                .padding(top = 66.dp, bottom = 96.dp)
         ) {
             // Equal-size borderless Bento Hero Cards
             Row(
@@ -1073,7 +1127,7 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
             columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 20.dp)
+            contentPadding = PaddingValues(bottom = 104.dp)
         ) {
             items(fetchResult.items, key = { it.id }) { item ->
                 TemplatePreviewCard(item = item, hairline = hairline) {
@@ -1300,7 +1354,7 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
                 columns = GridCells.Fixed(columns),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 20.dp)
+                contentPadding = PaddingValues(bottom = 104.dp)
             ) {
                 items(filtered, key = { it.id }) { proj ->
                     ProjectCard(
@@ -1587,7 +1641,8 @@ private fun SettingsScreen(store: PrototypeStore) {
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 98.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
