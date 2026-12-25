@@ -708,149 +708,467 @@ private struct ToolBentoCard: View {
 struct TemplatesHubView: View {
     @ObservedObject var store: PrototypeStore
     @State private var selectedKind: CatalogKind = .textTemplate
+    @State private var searchBtnCenter: CGPoint = .zero
 
     var body: some View {
         let p = store.palette
-        let hairline = p.isDark ? Color.white.opacity(0.07) : p.borderDefault
-        let kinds: [(CatalogKind, String)] = [(.textTemplate, "Templates"), (.textEffect, "Text FX"), (.captionStyle, "Captions")]
+        let isDark = p.isDark
+        let kinds: [(CatalogKind, String)] = [
+            (.textTemplate, "Templates"),
+            (.textEffect, "Text FX"),
+            (.captionStyle, "Captions"),
+            (.sticker, "Stickers"),
+            (.filter, "Filters"),
+            (.videoEffect, "Effects"),
+            (.transition, "Transitions"),
+            (.audio, "Audio")
+        ]
         let res = store.catalogRepo.fetch(selectedKind, isOnline: store.scenario.isOnline)
+        let useItem: (CatalogItem) -> Void = { item in
+            if let first = store.projects.first { store.openProject(first.id) }
+            else { store.createProject(name: item.title, aspectRatio: store.defaultAspect, openPickerAfter: false) }
+            store.applyCatalogItem(item)
+        }
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Templates").font(ClypraFont.sans(20, weight: .bold)).foregroundColor(p.textPrimary)
+                Text("Templates")
+                    .font(ClypraFont.sans(22, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundColor(p.textPrimary)
+                Text("\(res.items.count)")
+                    .font(ClypraFont.sans(12, weight: .medium))
+                    .foregroundColor(p.textMuted)
+                    .padding(.leading, 2)
                 Spacer()
                 if res.isFromOfflineCache {
-                    Text("Offline cache")
+                    Text("Offline")
                         .font(ClypraFont.sans(10.5, weight: .semibold))
                         .foregroundColor(p.warning)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(p.warning.opacity(0.14))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.trailing, 4)
                 }
+                Button { store.openSpotlight(origin: searchBtnCenter) } label: {
+                    ClypraIcon(name: .search, size: 18)
+                        .foregroundColor(p.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05))
+                        .clipShape(Circle())
+                }
+                .background(GeometryReader { geo in
+                    Color.clear.onAppear { let f = geo.frame(in: .global); searchBtnCenter = CGPoint(x: f.midX, y: f.midY) }
+                })
             }
-            HStack(spacing: 8) {
-                ForEach(kinds, id: \.0) { kind, label in
-                    let active = selectedKind == kind
-                    Button { selectedKind = kind } label: {
-                        Text(label)
-                            .font(ClypraFont.sans(12.5, weight: active ? .semibold : .medium))
-                            .foregroundColor(active ? p.bgCanvas : p.textMuted)
-                            .padding(.horizontal, 14).frame(height: 34)
-                            .background(active ? p.textPrimary : p.surfaceRaised)
-                            .clipShape(Capsule())
+            .frame(height: 52)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(kinds, id: \.0) { kind, label in
+                        let active = selectedKind == kind
+                        Button { selectedKind = kind } label: {
+                            Text(label)
+                                .font(ClypraFont.sans(12.5, weight: active ? .semibold : .medium))
+                                .foregroundColor(active ? p.bgCanvas : p.textMuted)
+                                .padding(.horizontal, 14).frame(height: 34)
+                                .background(active ? p.textPrimary : p.surfaceRaised)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(res.items) { item in
-                        let base = Color(hex: item.colorSeedHex)
-                        Button {
-                            if let first = store.projects.first { store.openProject(first.id) }
-                            else { store.createProject(name: item.title, aspectRatio: store.defaultAspect, openPickerAfter: false) }
-                            store.applyCatalogItem(item)
-                        } label: {
-                            VStack(spacing: 0) {
-                                LinearGradient(colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    .frame(height: 110)
-                                    .overlay(Text(item.title).font(ClypraFont.sans(15, weight: .bold)).foregroundColor(.white).multilineTextAlignment(.center).padding(10))
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(item.title).font(ClypraFont.sans(12.5, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
-                                        Text(item.category).font(ClypraFont.sans(10.5)).foregroundColor(p.textMuted)
-                                    }
+            .padding(.top, 4)
+            .padding(.bottom, 14)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 10) {
+                    // Featured hero template banner
+                    if let featured = res.items.first {
+                        let base = Color(hex: featured.colorSeedHex)
+                        Button { useItem(featured) } label: {
+                            ZStack(alignment: .bottomLeading) {
+                                LinearGradient(
+                                    colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.48)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                VStack(alignment: .leading) {
+                                    Text("FEATURED · \(featured.kind.rawValue.uppercased())")
+                                        .font(ClypraFont.sans(9.5, weight: .bold))
+                                        .tracking(0.6)
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(Color.white.opacity(0.18))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
                                     Spacer()
-                                    Text("Use").font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.accentPrimary)
+                                    HStack(alignment: .bottom) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(featured.title)
+                                                .font(ClypraFont.sans(20, weight: .bold))
+                                                .tracking(-0.4)
+                                                .foregroundColor(.white)
+                                                .lineLimit(1)
+                                            Text("\(featured.category) · \(featured.revisionId)")
+                                                .font(ClypraFont.sans(11.5))
+                                                .foregroundColor(.white.opacity(0.78))
+                                        }
+                                        Spacer()
+                                        Text("Use")
+                                            .font(ClypraFont.sans(12, weight: .semibold))
+                                            .foregroundColor(Color(hex: 0x0B0E12))
+                                            .padding(.horizontal, 14).padding(.vertical, 7)
+                                            .background(Color.white)
+                                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                                    }
                                 }
-                                .padding(.horizontal, 10).padding(.vertical, 9)
+                                .padding(16)
                             }
-                            .background(p.surfaceCard)
+                            .frame(height: 138)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(res.items) { item in
+                            TemplateGridCardView(
+                                item: item,
+                                cached: item.isBuiltIn || store.catalogRepo.isCached(item.id),
+                                palette: p
+                            ) {
+                                useItem(item)
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, 100)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
         .background(p.bgCanvas.ignoresSafeArea())
     }
+}
+
+private struct TemplateGridCardView: View {
+    let item: CatalogItem
+    let cached: Bool
+    let palette: ClypraPalette
+    let action: () -> Void
+
+    var body: some View {
+        let isDark = palette.isDark
+        let base = Color(hex: item.colorSeedHex)
+        Button(action: action) {
+            VStack(spacing: 0) {
+                ZStack {
+                    LinearGradient(
+                        colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    switch item.kind {
+                    case .captionStyle:
+                        Text("Hello world")
+                            .font(ClypraFont.sans(13, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Color.black.opacity(0.65))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    case .audio:
+                        HStack(spacing: 4) {
+                            ForEach([14, 28, 20, 38, 24, 32, 16], id: \.self) { h in
+                                Capsule().fill(Color.white.opacity(0.88)).frame(width: 4, height: CGFloat(h))
+                            }
+                        }
+                    case .filter:
+                        ZStack {
+                            HStack(spacing: 0) {
+                                base.blended(with: .gray, fraction: 0.45)
+                                base.blended(with: Color(hex: 0x5AB8D4), fraction: 0.25)
+                            }
+                            Rectangle().fill(Color.white.opacity(0.85)).frame(width: 1.5)
+                        }
+                    case .sticker, .videoEffect, .transition:
+                        let icon: ClypraIconName = item.kind == .sticker ? .stickersTab : (item.kind == .transition ? .transitionsTab : .effectsTab)
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(Color.white.opacity(0.16))
+                            .frame(width: 48, height: 48)
+                            .overlay(ClypraIcon(name: icon, size: 22).foregroundColor(.white))
+                    default:
+                        Text(item.title)
+                            .font(ClypraFont.sans(15, weight: .bold))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .padding(10)
+                    }
+
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Circle()
+                                .fill(cached ? palette.success : Color.white.opacity(0.45))
+                                .frame(width: 7, height: 7)
+                        }
+                        Spacer()
+                        if let dur = item.durationSec {
+                            HStack {
+                                Spacer()
+                                Text(dur < 1 ? "\(dur)s" : "\(Int(dur))s")
+                                    .font(ClypraFont.mono(9.5))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Color.black.opacity(0.72))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
+                        }
+                    }
+                    .padding(6)
+                }
+                .frame(height: 106)
+                .clipped()
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).font(ClypraFont.sans(12.5, weight: .semibold)).foregroundColor(palette.textPrimary).lineLimit(1)
+                        Text("\(item.category) · \(item.revisionId)").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
+                    }
+                    Spacer()
+                    Text("Use")
+                        .font(ClypraFont.sans(11, weight: .semibold))
+                        .foregroundColor(palette.accentPrimary)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(palette.accentPrimary.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .padding(.horizontal, 10).padding(.vertical, 9)
+            }
+            .background(isDark ? palette.surfaceCard : Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private enum ProjectFilterOption: String, CaseIterable {
+    case all = "All", vertical = "9:16", wide = "16:9", missing = "Missing"
 }
 
 struct ProjectsListView: View {
     @ObservedObject var store: PrototypeStore
     @State private var searchBtnCenter: CGPoint = .zero
+    @State private var isGridView = false
+    @State private var sortByName = false
+    @State private var filter: ProjectFilterOption = .all
 
     var body: some View {
         let p = store.palette
-        let hairline = p.isDark ? Color.white.opacity(0.07) : p.borderDefault
+        let isDark = p.isDark
+        let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05)
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Projects").font(ClypraFont.sans(20, weight: .bold)).foregroundColor(p.textPrimary)
-                Text(store.projects.count == 1 ? "1 draft" : "\(store.projects.count) drafts")
-                    .font(ClypraFont.sans(12, weight: .medium)).foregroundColor(p.textMuted)
-                Spacer()
-                Button { store.openSpotlight(origin: searchBtnCenter) } label: {
-                    ClypraIcon(name: .search, size: 19).foregroundColor(p.textPrimary).frame(width: 40, height: 40)
-                }
-                Button { store.showNewProjectSheet = true } label: {
-                    ClypraIcon(name: .launchPlus, size: 20).foregroundColor(p.accentPrimary).frame(width: 40, height: 40)
+        let filtered: [Project] = {
+            let base = store.projects.filter { pr in
+                switch filter {
+                case .all: return true
+                case .vertical: return pr.aspectRatio == "9:16"
+                case .wide: return pr.aspectRatio == "16:9"
+                case .missing: return pr.missingAssetCount > 0
                 }
             }
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(store.projects) { proj in
-                        let base = Color(hex: proj.clips.first?.colorSeedHex ?? 0x2B3540)
-                        HStack(spacing: 12) {
-                            ZStack(alignment: .bottomTrailing) {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.12), base.blended(with: .black, fraction: 0.38)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .frame(width: 84, height: 52)
-                                Text(store.formatTimecode(proj.totalDurationSec))
-                                    .font(ClypraFont.mono(9.5)).foregroundColor(.white)
-                                    .padding(.horizontal, 4).padding(.vertical, 1)
-                                    .background(Color.black.opacity(0.72))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                                    .padding(4)
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(proj.name).font(ClypraFont.sans(14.5, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
-                                Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)")
-                                    .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted).lineLimit(1)
-                                if proj.missingAssetCount > 0 {
-                                    Text("\(proj.missingAssetCount) missing clip")
-                                        .font(ClypraFont.sans(10.5, weight: .medium)).foregroundColor(p.warning)
-                                        .padding(.horizontal, 6).padding(.vertical, 2)
-                                        .background(p.warning.opacity(0.12))
-                                        .clipShape(RoundedRectangle(cornerRadius: 5))
+            return sortByName ? base.sorted { $0.name.lowercased() < $1.name.lowercased() } : base
+        }()
+        let totalDur = store.projects.reduce(0.0) { $0 + $1.totalDurationSec }
+        let missingTotal = store.projects.reduce(0) { $0 + $1.missingAssetCount }
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Text("Projects")
+                    .font(ClypraFont.sans(22, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundColor(p.textPrimary)
+                Spacer()
+                Button { store.openSpotlight(origin: searchBtnCenter) } label: {
+                    ClypraIcon(name: .search, size: 18).foregroundColor(p.textPrimary)
+                        .frame(width: 36, height: 36).background(glassBg).clipShape(Circle())
+                }
+                .background(GeometryReader { geo in
+                    Color.clear.onAppear { let f = geo.frame(in: .global); searchBtnCenter = CGPoint(x: f.midX, y: f.midY) }
+                })
+                Button { isGridView.toggle() } label: {
+                    Image(systemName: isGridView ? "list.bullet" : "square.grid.2x2")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(p.textPrimary)
+                        .frame(width: 36, height: 36).background(glassBg).clipShape(Circle())
+                }
+                Button { store.showNewProjectSheet = true } label: {
+                    ClypraIcon(name: .launchPlus, size: 18).foregroundColor(p.accentOnPrimary)
+                        .frame(width: 36, height: 36).background(p.accentPrimary).clipShape(Circle())
+                }
+            }
+            .frame(height: 52)
+
+            Text("\(store.projects.count == 1 ? "1 draft" : "\(store.projects.count) drafts") · \(store.formatTimecode(totalDur)) total\(missingTotal > 0 ? " · \(missingTotal) missing" : "")")
+                .font(ClypraFont.sans(11.5))
+                .foregroundColor(p.textMuted)
+                .padding(.bottom, 10)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(ProjectFilterOption.allCases, id: \.self) { f in
+                        let active = filter == f
+                        Button { filter = f } label: {
+                            Text(f.rawValue)
+                                .font(ClypraFont.sans(12, weight: active ? .semibold : .medium))
+                                .foregroundColor(active ? p.bgCanvas : p.textMuted)
+                                .padding(.horizontal, 13).frame(height: 32)
+                                .background(active ? p.textPrimary : p.surfaceRaised)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button { sortByName.toggle() } label: {
+                        Text(sortByName ? "A–Z" : "Recent")
+                            .font(ClypraFont.sans(11.5, weight: .semibold))
+                            .foregroundColor(p.accentPrimary)
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .background(p.surfaceRaised)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.bottom, 12)
+
+            ScrollView(showsIndicators: false) {
+                if filtered.isEmpty {
+                    VStack(spacing: 8) {
+                        ClypraIcon(name: .folder, size: 30).foregroundColor(p.textMuted)
+                        Text(filter == .all ? "No projects yet" : "No matching projects")
+                            .font(ClypraFont.sans(15, weight: .semibold)).foregroundColor(p.textPrimary)
+                        Button(filter == .all ? "New Project" : "Show all") {
+                            if filter != .all { filter = .all } else { store.showNewProjectSheet = true }
+                        }
+                        .font(ClypraFont.sans(13, weight: .semibold))
+                        .foregroundColor(p.accentOnPrimary)
+                        .padding(.horizontal, 16).frame(height: 38)
+                        .background(p.accentPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
+                    .background(isDark ? p.surfaceCard : Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else if isGridView {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) {
+                        ForEach(filtered) { proj in
+                            let base = Color(hex: proj.clips.first?.colorSeedHex ?? 0x2B3540)
+                            VStack(alignment: .leading, spacing: 6) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(height: 98)
+                                        .overlay(ClypraIcon(name: .play, size: 22).foregroundColor(.white.opacity(0.24)))
+                                    if proj.missingAssetCount > 0 {
+                                        VStack {
+                                            HStack {
+                                                Spacer()
+                                                Image(systemName: "exclamationmark.triangle")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundColor(p.warning)
+                                                    .padding(4)
+                                                    .background(Color.black.opacity(0.65))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(6)
+                                    }
+                                    VStack {
+                                        Spacer()
+                                        HStack {
+                                            Spacer()
+                                            Text(store.formatTimecode(proj.totalDurationSec))
+                                                .font(ClypraFont.mono(9.5)).foregroundColor(.white)
+                                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                                .background(Color.black.opacity(0.74))
+                                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        }
+                                    }
+                                    .padding(6)
+                                }
+                                HStack(alignment: .top) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(proj.name).font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                                        Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)").font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Menu {
+                                        Button("Open") { store.openProject(proj.id) }
+                                        Button("Duplicate") { store.duplicateProject(proj) }
+                                        Button("Delete", role: .destructive) { store.deleteProject(proj) }
+                                    } label: {
+                                        ClypraIcon(name: .more, size: 15).foregroundColor(p.textMuted).frame(width: 24, height: 24)
+                                    }
                                 }
                             }
-                            Spacer()
-                            Menu {
-                                Button("Open") { store.openProject(proj.id) }
-                                Button("Duplicate") { store.duplicateProject(proj) }
-                                Button("Send to Desktop") { store.activeSheet = .sendToDesktop }
-                                Button("Delete", role: .destructive) { store.deleteProject(proj) }
-                            } label: {
-                                ClypraIcon(name: .more, size: 17).foregroundColor(p.textMuted).frame(width: 36, height: 36)
-                            }
+                            .onTapGesture { store.openProject(proj.id) }
                         }
-                        .padding(10)
-                        .background(p.surfaceCard)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
-                        .onTapGesture { store.openProject(proj.id) }
                     }
+                    .padding(.bottom, 100)
+                } else {
+                    LazyVStack(spacing: 8) {
+                        ForEach(filtered) { proj in
+                            let base = Color(hex: proj.clips.first?.colorSeedHex ?? 0x2B3540)
+                            HStack(spacing: 12) {
+                                ZStack(alignment: .bottomTrailing) {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.12), base.blended(with: .black, fraction: 0.38)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 84, height: 52)
+                                    Text(store.formatTimecode(proj.totalDurationSec))
+                                        .font(ClypraFont.mono(9.5)).foregroundColor(.white)
+                                        .padding(.horizontal, 4).padding(.vertical, 1)
+                                        .background(Color.black.opacity(0.72))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        .padding(4)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(proj.name).font(ClypraFont.sans(14.5, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                                    Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)")
+                                        .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted).lineLimit(1)
+                                    if proj.missingAssetCount > 0 {
+                                        Text("\(proj.missingAssetCount) missing clip")
+                                            .font(ClypraFont.sans(10.5, weight: .medium)).foregroundColor(p.warning)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(p.warning.opacity(0.12))
+                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                                    }
+                                }
+                                Spacer()
+                                Menu {
+                                    Button("Open") { store.openProject(proj.id) }
+                                    Button("Duplicate") { store.duplicateProject(proj) }
+                                    Button("Send to Desktop") { store.activeSheet = .sendToDesktop }
+                                    Button("Delete", role: .destructive) { store.deleteProject(proj) }
+                                } label: {
+                                    ClypraIcon(name: .more, size: 17).foregroundColor(p.textMuted).frame(width: 36, height: 36)
+                                }
+                            }
+                            .padding(10)
+                            .background(isDark ? p.surfaceCard : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+                            .onTapGesture { store.openProject(proj.id) }
+                        }
+                    }
+                    .padding(.bottom, 100)
                 }
-                .padding(.bottom, 100)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
         .background(p.bgCanvas.ignoresSafeArea())
     }
 }
@@ -891,19 +1209,25 @@ struct CaptureView: View {
 struct SettingsView: View {
     @ObservedObject var store: PrototypeStore
     @State private var testBtnCenter: CGPoint = .zero
+    @State private var cachedCount: Int = 0
 
     var body: some View {
         let p = store.palette
-        let hairline = p.isDark ? Color.white.opacity(0.07) : p.borderDefault
+        let isDark = p.isDark
+        let cardBg = isDark ? p.surfaceCard : Color.white
+        let hairline = isDark ? Color.white.opacity(0.06) : p.borderDefault
 
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Settings")
-                    .font(ClypraFont.sans(20, weight: .bold))
+                    .font(ClypraFont.sans(22, weight: .bold))
+                    .tracking(-0.5)
                     .foregroundColor(p.textPrimary)
-                    .padding(.bottom, 4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
 
-                toggleCard("Dark Mode", "Switch between dark and light themes", isOn: Binding(get: { store.darkTheme }, set: { store.toggleTheme(targetDark: $0) }), p: p, hairline: hairline)
+                sectionLabel("APPEARANCE & MOTION", p)
+                toggleCard("Dark Mode", "Switch between dark and light themes", isOn: Binding(get: { store.darkTheme }, set: { store.toggleTheme(targetDark: $0) }), p: p, cardBg: cardBg)
 
                 // Theme Transition 6-chip picker + Test
                 VStack(alignment: .leading, spacing: 10) {
@@ -916,9 +1240,7 @@ struct SettingsView: View {
                                 .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
                         }
                         Spacer()
-                        Button {
-                            store.toggleTheme(origin: testBtnCenter)
-                        } label: {
+                        Button { store.toggleTheme(origin: testBtnCenter) } label: {
                             Text("Test")
                                 .font(ClypraFont.sans(12, weight: .semibold))
                                 .foregroundColor(p.accentOnPrimary)
@@ -943,17 +1265,15 @@ struct SettingsView: View {
                                     .frame(maxWidth: .infinity).frame(height: 34)
                                     .background(active ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? p.accentPrimary : hairline, lineWidth: active ? 1 : 0.5))
                             }
                         }
                     }
                 }
                 .padding(16)
-                .background(p.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
+                .background(cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
 
-                // Launch Splash Replay
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Launch Splash").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
@@ -970,26 +1290,96 @@ struct SettingsView: View {
                     }
                 }
                 .padding(16)
-                .background(p.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
+                .background(cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
 
-                toggleCard("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", isOn: $store.scenario.hapticsEnabled, p: p, hairline: hairline)
-                toggleCard("Magnetic Snap", "Snap clips to playhead and adjacent edges", isOn: $store.scenario.magneticSnapEnabled, p: p, hairline: hairline)
-                toggleCard("Reduce Motion", "Replace spring animations with calm fades", isOn: $store.scenario.reduceMotion, p: p, hairline: hairline)
+                toggleCard("Reduce Motion", "Replace spring animations with calm fades", isOn: $store.scenario.reduceMotion, p: p, cardBg: cardBg)
 
+                sectionLabel("EDITING DEFAULTS", p).padding(.top, 4)
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Default Aspect Ratio").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                        HStack(spacing: 6) {
+                            ForEach(["9:16", "16:9", "1:1", "21:9"], id: \.self) { ratio in
+                                let sel = store.defaultAspect == ratio
+                                Button { store.defaultAspect = ratio } label: {
+                                    Text(ratio)
+                                        .font(ClypraFont.sans(12, weight: sel ? .semibold : .medium))
+                                        .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                        .frame(maxWidth: .infinity).frame(height: 34)
+                                        .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                            }
+                        }
+                    }
+                    Rectangle().fill(hairline).frame(height: 0.5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Default Frame Rate").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                        HStack(spacing: 6) {
+                            ForEach([24, 30, 60], id: \.self) { fps in
+                                let sel = store.defaultFps == fps
+                                Button { store.defaultFps = fps } label: {
+                                    Text("\(fps) fps")
+                                        .font(ClypraFont.sans(12, weight: sel ? .semibold : .medium))
+                                        .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                        .frame(maxWidth: .infinity).frame(height: 34)
+                                        .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                .background(cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+
+                toggleCard("Magnetic Snap", "Snap clips to playhead and adjacent edges", isOn: $store.scenario.magneticSnapEnabled, p: p, cardBg: cardBg)
+                toggleCard("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", isOn: $store.scenario.hapticsEnabled, p: p, cardBg: cardBg)
+
+                sectionLabel("ENVIRONMENT & CACHE", p).padding(.top, 4)
+                toggleCard("Online Mode", "Turn off to test offline catalog cache", isOn: $store.scenario.isOnline, p: p, cardBg: cardBg)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
+                        Text("Offline Catalog Cache").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                        Text("\(cachedCount) pinned items stored locally").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
+                    }
+                    Spacer()
+                    Button {
+                        let cleared = store.catalogRepo.clearCache()
+                        cachedCount = store.catalogRepo.cachedCount
+                        store.showToast("Cleared \(cleared) cached items")
+                    } label: {
+                        Text("Clear")
+                            .font(ClypraFont.sans(12, weight: .semibold))
+                            .foregroundColor(p.textPrimary)
+                            .padding(.horizontal, 12).frame(height: 34)
+                            .background(p.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+                .padding(16)
+                .background(cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+
+                sectionLabel("ABOUT", p).padding(.top, 4)
+                HStack(spacing: 12) {
+                    ClypraBrandMarkView(tint: p.textPrimary, height: 20)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Clypra Mobile").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("v0.3.0-proto · Native SwiftUI (Long-press for Debug)").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
+                        Text("v0.3.0 · Native SwiftUI (Long-press for Debug)").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
                     }
                     Spacer()
                     Image(systemName: "ant").foregroundColor(p.textMuted)
                 }
                 .padding(16)
-                .background(p.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
+                .background(cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
                 .onLongPressGesture { store.showDebugMenu = true }
 
                 Spacer().frame(height: 100)
@@ -998,9 +1388,19 @@ struct SettingsView: View {
             .padding(.top, 12)
         }
         .background(p.bgCanvas.ignoresSafeArea())
+        .onAppear { cachedCount = store.catalogRepo.cachedCount }
     }
 
-    private func toggleCard(_ title: String, _ sub: String, isOn: Binding<Bool>, p: ClypraPalette, hairline: Color) -> some View {
+    private func sectionLabel(_ text: String, _ p: ClypraPalette) -> some View {
+        Text(text)
+            .font(ClypraFont.sans(10.5, weight: .semibold))
+            .tracking(0.8)
+            .foregroundColor(p.textMuted)
+            .padding(.leading, 4)
+            .padding(.top, 4)
+    }
+
+    private func toggleCard(_ title: String, _ sub: String, isOn: Binding<Bool>, p: ClypraPalette, cardBg: Color) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
@@ -1009,9 +1409,9 @@ struct SettingsView: View {
         }
         .tint(p.accentPrimary)
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(p.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.5))
+        .background(cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(p.isDark ? 0 : 0.04), radius: 3, y: 1)
     }
 }
 

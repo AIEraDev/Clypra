@@ -46,6 +46,14 @@ class CatalogRepository {
 
     fun isCached(id: String): Boolean = cachedIds.contains(id)
 
+    val cachedCount: Int get() = cachedIds.size
+
+    fun clearCache(): Int {
+        val count = cachedIds.size
+        cachedIds.clear()
+        return count
+    }
+
     fun markCached(item: CatalogItem) {
         cachedIds.add(item.id)
     }

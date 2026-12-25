@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -1203,26 +1205,44 @@ private fun CrashDraftBanner(
 }
 
 /**
- * Dedicated Templates discovery tab powered directly by CatalogRepository
- * (TEXT_TEMPLATE, TEXT_EFFECT, CAPTION_STYLE).
+ * Flagship Templates Discovery Hub covering all 8 creative catalogs
+ * with featured hero banner, kind-specific artwork previews, and Spotlight search trigger.
  */
 @Composable
 private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     val palette = LocalClypraPalette.current
-    val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
+    val isDark = palette.isDark
     var selectedKind by remember { mutableStateOf(CatalogKind.TEXT_TEMPLATE) }
+    var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
+
     val kinds = listOf(
         CatalogKind.TEXT_TEMPLATE to "Templates",
         CatalogKind.TEXT_EFFECT to "Text FX",
-        CatalogKind.CAPTION_STYLE to "Captions"
+        CatalogKind.CAPTION_STYLE to "Captions",
+        CatalogKind.STICKER to "Stickers",
+        CatalogKind.FILTER to "Filters",
+        CatalogKind.VIDEO_EFFECT to "Effects",
+        CatalogKind.TRANSITION to "Transitions",
+        CatalogKind.AUDIO to "Audio"
     )
     val fetchResult = remember(selectedKind, store.scenario.isOnline) {
         store.catalogRepo.fetch(selectedKind, store.scenario.isOnline)
     }
 
+    val useItem: (CatalogItem) -> Unit = { item ->
+        val existing = store.projects.firstOrNull()
+        if (existing != null) {
+            store.openProject(existing.id)
+        } else {
+            store.createProject(item.title, store.defaultAspect, openPickerAfter = false)
+        }
+        store.applyCatalogItem(item)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.bgCanvas)
             .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
@@ -1235,9 +1255,16 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
             Text(
                 "Templates",
                 color = palette.textPrimary,
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
+                letterSpacing = (-0.5).sp
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${fetchResult.items.size}",
+                color = palette.textMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.weight(1f))
             if (fetchResult.isFromOfflineCache) {
@@ -1247,18 +1274,39 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        "Offline cache",
+                        "Offline",
                         color = palette.warning,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+            }
+            val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f)
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    searchBtnCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                }
+            ) {
+                HeaderCircleButton(
+                    iconRes = ClypraIcons.Search,
+                    contentDescription = "Search catalog",
+                    bg = glassBg,
+                    tint = palette.textPrimary,
+                    onClick = { store.openSpotlight(searchBtnCenter) }
+                )
             }
         }
 
+        Spacer(Modifier.height(4.dp))
+
+        // Scrollable 8-catalog pill strip
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             kinds.forEach { (kind, label) ->
                 val active = selectedKind == kind
@@ -1275,7 +1323,8 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                             label,
                             color = if (active) palette.bgCanvas else palette.textMuted,
                             fontSize = 12.5.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
                 }
@@ -1284,22 +1333,89 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
 
         Spacer(Modifier.height(14.dp))
 
+        val featured = fetchResult.items.firstOrNull()
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
-            items(fetchResult.items, key = { it.id }) { item ->
-                TemplatePreviewCard(item = item, hairline = hairline) {
-                    val existing = store.projects.firstOrNull()
-                    if (existing != null) {
-                        store.openProject(existing.id)
-                    } else {
-                        store.createProject(item.title, store.defaultAspect, openPickerAfter = false)
+            if (featured != null) {
+                item(key = "featured-hero", span = { GridItemSpan(maxLineSpan) }) {
+                    val base = Color(featured.colorSeedHex)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(138.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(lerp(base, palette.accentPrimary, 0.25f), lerp(base, Color.Black, 0.48f))
+                                )
+                            )
+                            .clickable { useItem(featured) }
+                            .padding(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                "FEATURED · ${featured.kind.displayName.uppercase()}",
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    featured.title,
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${featured.category} · ${featured.revisionId}",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(9.dp)
+                            ) {
+                                Text(
+                                    "Use",
+                                    color = Color(0xFF0B0E12),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
                     }
-                    store.applyCatalogItem(item)
                 }
+            }
+
+            items(fetchResult.items, key = { it.id }) { item ->
+                TemplatePreviewCard(
+                    item = item,
+                    cached = item.isBuiltIn || store.catalogRepo.isCached(item.id),
+                    onClick = { useItem(item) }
+                )
             }
         }
     }
@@ -1308,52 +1424,137 @@ private fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
 @Composable
 private fun TemplatePreviewCard(
     item: CatalogItem,
-    hairline: Color,
+    cached: Boolean,
     onClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
     val base = Color(item.colorSeedHex)
     Surface(
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, hairline),
+        color = if (isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp)
+                    .height(106.dp)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(lerp(base, Color.White, 0.14f), lerp(base, Color.Black, 0.45f))
+                            colors = listOf(lerp(base, Color.White, 0.14f), lerp(base, Color.Black, 0.44f))
                         )
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                // Tailored visual preview per catalog kind
+                when (item.kind) {
+                    CatalogKind.CAPTION_STYLE -> {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("Hello world", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    CatalogKind.AUDIO -> {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(14, 28, 20, 38, 24, 32, 16).forEach { h ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height(h.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.88f))
+                                )
+                            }
+                        }
+                    }
+                    CatalogKind.FILTER -> {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color.Gray, 0.45f)))
+                            Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color(0xFF5AB8D4), 0.25f)))
+                        }
+                        Box(
+                            Modifier
+                                .width(1.5.dp)
+                                .fillMaxHeight()
+                                .background(Color.White.copy(alpha = 0.85f))
+                        )
+                    }
+                    CatalogKind.STICKER, CatalogKind.VIDEO_EFFECT, CatalogKind.TRANSITION -> {
+                        val iconRes = when (item.kind) {
+                            CatalogKind.STICKER -> ClypraIcons.StickersTab
+                            CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
+                            else -> ClypraIcons.EffectsTab
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                    }
+                }
+
+                // Built-in / cached status dot top-right
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (cached) palette.success else Color.White.copy(alpha = 0.45f))
                 )
+
+                // Duration pill if audio/transition/stock clip
+                item.durationSec?.let { dur ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = if (dur < 1.0) "${dur}s" else "${dur.toInt()}s",
+                            color = Color.White,
+                            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         item.title,
                         color = palette.textPrimary,
@@ -1363,35 +1564,66 @@ private fun TemplatePreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        item.category,
+                        "${item.category} · ${item.revisionId}",
                         color = palette.textMuted,
                         fontSize = 10.5.sp,
                         maxLines = 1
                     )
                 }
-                Text(
-                    "Use",
-                    color = palette.accentPrimary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Box(
+                    modifier = Modifier
+                        .background(palette.accentPrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "Use",
+                        color = palette.accentPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
 }
 
+private enum class ProjectFilter(val label: String) {
+    ALL("All"), VERTICAL("9:16"), WIDE("16:9"), MISSING("Missing")
+}
+
 /**
- * Full Recent Projects management view (search, duplicate, send to desktop, delete).
+ * Flagship Projects Library — Grid/List toggle, sort order, filter pills,
+ * summary metrics bar, Spotlight search, and borderless 12dp cards.
  */
 @Composable
 private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
     val palette = LocalClypraPalette.current
-    val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
-    var showSearch by remember { mutableStateOf(false) }
+    val isDark = palette.isDark
+    var isGridView by remember { mutableStateOf(false) }
+    var sortByName by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf(ProjectFilter.ALL) }
+    var projSearchCenter by remember { mutableStateOf(Offset.Unspecified) }
+
+    val filtered = remember(store.projects, store.searchQuery, activeFilter, sortByName) {
+        val base = store.projects.filter { p ->
+            val matchQuery = store.searchQuery.isBlank() || p.name.contains(store.searchQuery, ignoreCase = true)
+            val matchFilter = when (activeFilter) {
+                ProjectFilter.ALL -> true
+                ProjectFilter.VERTICAL -> p.aspectRatio == "9:16"
+                ProjectFilter.WIDE -> p.aspectRatio == "16:9"
+                ProjectFilter.MISSING -> p.missingAssetCount > 0
+            }
+            matchQuery && matchFilter
+        }
+        if (sortByName) base.sortedBy { it.name.lowercase() } else base
+    }
+    val totalDur = store.projects.sumOf { it.totalDurationSec }
+    val missingTotal = store.projects.sumOf { it.missingAssetCount }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.bgCanvas)
             .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
@@ -1404,65 +1636,114 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
             Text(
                 "Projects",
                 color = palette.textPrimary,
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (store.projects.size == 1) "1 draft" else "${store.projects.size} drafts",
-                color = palette.textMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                letterSpacing = (-0.5).sp
             )
             Spacer(Modifier.weight(1f))
-            var projSearchCenter by remember { mutableStateOf(Offset.Unspecified) }
-            IconButton(
-                onClick = { store.openSpotlight(projSearchCenter) },
-                modifier = Modifier
-                    .size(40.dp)
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        projSearchCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
-                    }
+            val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f)
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    projSearchCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                }
             ) {
-                Icon(
-                    painter = painterResource(ClypraIcons.Search),
+                HeaderCircleButton(
+                    iconRes = ClypraIcons.Search,
                     contentDescription = "Search projects, effects, commands",
+                    bg = glassBg,
                     tint = palette.textPrimary,
-                    modifier = Modifier.size(19.dp)
+                    onClick = { store.openSpotlight(projSearchCenter) }
                 )
             }
-            IconButton(
-                onClick = { store.showNewProjectSheet = true },
-                modifier = Modifier.size(40.dp)
+            Spacer(Modifier.width(7.dp))
+            HeaderCircleButton(
+                iconRes = if (isGridView) ClypraIcons.ViewList else ClypraIcons.ViewGrid,
+                contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
+                bg = glassBg,
+                tint = palette.textPrimary,
+                onClick = { isGridView = !isGridView }
+            )
+            Spacer(Modifier.width(7.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.accentPrimary)
+                    .clickable { store.showNewProjectSheet = true },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(ClypraIcons.LaunchPlus),
                     contentDescription = "New project",
-                    tint = palette.accentPrimary,
-                    modifier = Modifier.size(20.dp)
+                    tint = palette.accentOnPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        if (showSearch) {
-            OutlinedTextField(
-                value = store.searchQuery,
-                onValueChange = { store.searchQuery = it },
-                placeholder = { Text("Search projects", fontSize = 13.5.sp, color = palette.textMuted) },
-                singleLine = true,
+        // Summary metrics micro-bar
+        val summaryParts = buildList {
+            add(if (store.projects.size == 1) "1 draft" else "${store.projects.size} drafts")
+            add("${store.formatTimecode(totalDur)} total")
+            if (missingTotal > 0) add(if (missingTotal == 1) "1 missing" else "$missingTotal missing")
+        }.joinToString(" · ")
+        Text(
+            summaryParts,
+            color = palette.textMuted,
+            fontSize = 11.5.sp,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+
+        // Filter pills + sort toggle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ProjectFilter.entries.forEach { f ->
+                val active = activeFilter == f
+                Surface(
+                    color = if (active) palette.textPrimary else palette.surfaceRaised,
+                    shape = RoundedCornerShape(ClypraRadius.pill),
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(ClypraRadius.pill))
+                        .clickable { activeFilter = f }
+                ) {
+                    Box(Modifier.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            f.label,
+                            color = if (active) palette.bgCanvas else palette.textMuted,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(2.dp))
+            Surface(
+                color = palette.surfaceRaised,
+                shape = RoundedCornerShape(ClypraRadius.pill),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-            )
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(ClypraRadius.pill))
+                    .clickable { sortByName = !sortByName }
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (sortByName) "A–Z" else "Recent",
+                        color = palette.accentPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
-        val filtered = store.projects.filter {
-            store.searchQuery.isBlank() || it.name.contains(store.searchQuery, ignoreCase = true)
-        }
-
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (store.isHomeLoading) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1471,7 +1752,7 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(72.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(palette.surfaceRaised)
                     )
                 }
@@ -1479,8 +1760,7 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
         } else if (filtered.isEmpty()) {
             Surface(
                 color = palette.surfaceCard,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(0.5.dp, hairline),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1494,34 +1774,64 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("No projects yet", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (activeFilter == ProjectFilter.ALL) "No projects yet" else "No matching projects",
+                        color = palette.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Create a blank timeline or import clips from your phone.",
+                        if (activeFilter == ProjectFilter.ALL) "Create a blank timeline or import clips from your phone."
+                        else "Try clearing your filter or starting a new edit.",
                         color = palette.textMuted,
                         fontSize = 12.5.sp,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(14.dp))
                     Button(
-                        onClick = { store.showNewProjectSheet = true },
+                        onClick = {
+                            if (activeFilter != ProjectFilter.ALL) activeFilter = ProjectFilter.ALL
+                            else store.showNewProjectSheet = true
+                        },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
-                    ) { Text("New Project", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+                    ) {
+                        Text(
+                            if (activeFilter != ProjectFilter.ALL) "Show all" else "New Project",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        } else if (isGridView) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(maxOf(2, columns)),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 104.dp)
+            ) {
+                items(filtered, key = { it.id }) { proj ->
+                    ProjectGridCard(
+                        project = proj,
+                        durationLabel = store.formatTimecode(proj.totalDurationSec),
+                        onClick = { store.openProject(proj.id) },
+                        onMoreClick = { store.projectMenuTarget = proj }
+                    )
                 }
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 104.dp)
             ) {
                 items(filtered, key = { it.id }) { proj ->
                     ProjectCard(
                         project = proj,
                         durationLabel = store.formatTimecode(proj.totalDurationSec),
-                        hairline = hairline,
                         onClick = { store.openProject(proj.id) },
                         onLongClick = { store.projectMenuTarget = proj }
                     )
@@ -1533,25 +1843,97 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun ProjectGridCard(
+    project: Project,
+    durationLabel: String,
+    onClick: () -> Unit,
+    onMoreClick: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: palette.surfaceRaised
+    val tracksLabel = if (project.tracks.size == 1) "1 track" else "${project.tracks.size} tracks"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onMoreClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(98.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(lerp(baseSeed, Color.White, 0.14f), lerp(baseSeed, Color.Black, 0.44f))
+                    )
+                )
+        ) {
+            Icon(
+                painter = painterResource(ClypraIcons.Play),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.24f),
+                modifier = Modifier.align(Alignment.Center).size(22.dp)
+            )
+            if (project.missingAssetCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                        .padding(4.dp)
+                ) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = "Missing media", tint = palette.warning, modifier = Modifier.size(12.dp))
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.74f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = durationLabel,
+                    color = Color.White,
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(project.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${project.aspectRatio} · $tracksLabel · ${project.updatedAtLabel}", color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(modifier = Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onMoreClick), contentAlignment = Alignment.Center) {
+                Icon(painter = painterResource(ClypraIcons.More), contentDescription = "Options", tint = palette.textMuted, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun ProjectCard(
     project: Project,
     durationLabel: String,
-    hairline: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
     val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: palette.surfaceRaised
     val tracksLabel = if (project.tracks.size == 1) "1 track" else "${project.tracks.size} tracks"
     val missingLabel = if (project.missingAssetCount == 1) "1 missing clip" else "${project.missingAssetCount} missing clips"
 
     Surface(
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, hairline),
+        color = if (isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = "Open project ${project.name}" }
     ) {
@@ -1796,30 +2178,38 @@ private fun CaptureScreen(store: PrototypeStore) {
 @Composable
 private fun SettingsScreen(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
-    val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
+    val isDark = palette.isDark
+    val hairline = if (isDark) Color.White.copy(alpha = 0.06f) else palette.borderDefault
+    var cachedCount by remember { mutableStateOf(store.catalogRepo.cachedCount) }
+    val cardBg = if (isDark) palette.surfaceCard else Color.White
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.bgCanvas)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 98.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             "Settings",
             color = palette.textPrimary,
-            fontSize = 20.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.4).sp,
-            modifier = Modifier.padding(bottom = 4.dp)
+            letterSpacing = (-0.5).sp,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
         )
+
+        // APPEARANCE & MOTION
+        SettingsSectionLabel("APPEARANCE & MOTION")
         SettingToggleRow("Dark Mode", "Switch between dark and light themes", store.darkTheme) { store.toggleTheme(targetDark = it) }
         ThemeTransitionPickerCard(store)
         Surface(
-            color = palette.surfaceCard,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(0.5.dp, hairline),
+            color = cardBg,
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = if (isDark) 0.dp else 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -1845,35 +2235,166 @@ private fun SettingsScreen(store: PrototypeStore) {
                 }
             }
         }
-        SettingToggleRow("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", store.scenario.hapticsEnabled) {
-            store.scenario = store.scenario.copy(hapticsEnabled = it)
+        SettingToggleRow("Reduce Motion", "Replace spring animations with calm fades", store.scenario.reduceMotion) {
+            store.scenario = store.scenario.copy(reduceMotion = it)
+        }
+
+        // EDITING DEFAULTS
+        Spacer(Modifier.height(4.dp))
+        SettingsSectionLabel("EDITING DEFAULTS")
+        Surface(
+            color = cardBg,
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = if (isDark) 0.dp else 1.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Default Aspect Ratio", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("9:16", "16:9", "1:1", "21:9").forEach { ratio ->
+                            val sel = store.defaultAspect == ratio
+                            Surface(
+                                color = if (sel) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { store.defaultAspect = ratio }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        ratio,
+                                        color = if (sel) palette.accentPrimary else palette.textPrimary.copy(alpha = 0.85f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = hairline)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Default Frame Rate", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(24, 30, 60).forEach { fps ->
+                            val sel = store.defaultFps == fps
+                            Surface(
+                                color = if (sel) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { store.defaultFps = fps }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "$fps fps",
+                                        color = if (sel) palette.accentPrimary else palette.textPrimary.copy(alpha = 0.85f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         SettingToggleRow("Magnetic Snap", "Snap clips to playhead and adjacent edges", store.scenario.magneticSnapEnabled) {
             store.scenario = store.scenario.copy(magneticSnapEnabled = it)
         }
-        SettingToggleRow("Reduce Motion", "Replace spring animations with calm fades", store.scenario.reduceMotion) {
-            store.scenario = store.scenario.copy(reduceMotion = it)
+        SettingToggleRow("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", store.scenario.hapticsEnabled) {
+            store.scenario = store.scenario.copy(hapticsEnabled = it)
+        }
+
+        // ENVIRONMENT & CACHE
+        Spacer(Modifier.height(4.dp))
+        SettingsSectionLabel("ENVIRONMENT & CACHE")
+        SettingToggleRow("Online Mode", "Turn off to test offline catalog cache", store.scenario.isOnline) {
+            store.scenario = store.scenario.copy(isOnline = it)
         }
         Surface(
-            color = palette.surfaceCard,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(0.5.dp, hairline),
+            color = cardBg,
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = if (isDark) 0.dp else 1.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Offline Catalog Cache", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$cachedCount pinned items stored locally", color = palette.textMuted, fontSize = 11.5.sp)
+                }
+                Button(
+                    onClick = {
+                        val cleared = store.catalogRepo.clearCache()
+                        cachedCount = store.catalogRepo.cachedCount
+                        store.showToast("Cleared $cleared cached items")
+                    },
+                    modifier = Modifier.height(34.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.surfaceRaised,
+                        contentColor = palette.textPrimary
+                    )
+                ) {
+                    Text("Clear", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // ABOUT
+        Spacer(Modifier.height(4.dp))
+        SettingsSectionLabel("ABOUT")
+        Surface(
+            color = cardBg,
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = if (isDark) 0.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { store.showToast("Long-press Version to open Debug Scenario Menu") },
+                    onClick = { store.showToast("Long-press to open Debug Scenario Menu") },
                     onLongClick = { store.showDebugMenu = true }
                 )
         ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.clypra_mark),
+                    contentDescription = "Clypra",
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(palette.textPrimary),
+                    modifier = Modifier.height(20.dp)
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Clypra Mobile", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("v0.3.0-proto · Native Kotlin/Compose (Long-press for Debug)", color = palette.textMuted, fontSize = 11.5.sp)
+                    Text("v0.3.0 · Native Kotlin/Compose (Long-press for Debug)", color = palette.textMuted, fontSize = 11.5.sp)
                 }
-                Icon(Icons.Outlined.BugReport, contentDescription = "Debug menu", tint = palette.textMuted, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.BugReport, contentDescription = "Debug menu", tint = palette.textMuted, modifier = Modifier.size(19.dp))
             }
         }
     }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    val palette = LocalClypraPalette.current
+    Text(
+        text = text,
+        color = palette.textMuted,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 0.dp)
+    )
 }
 
 @Composable
@@ -1884,9 +2405,9 @@ private fun ThemeTransitionPickerCard(store: PrototypeStore) {
     val selected = store.themeTransitionStyle
 
     Surface(
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, hairline),
+        color = if (palette.isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (palette.isDark) 0.dp else 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1985,9 +2506,9 @@ private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean, 
     val palette = LocalClypraPalette.current
     val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
     Surface(
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.5.dp, hairline),
+        color = if (palette.isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (palette.isDark) 0.dp else 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

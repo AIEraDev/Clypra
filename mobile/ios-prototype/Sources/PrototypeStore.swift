@@ -29,6 +29,7 @@ final class PrototypeStore: ObservableObject {
 
     let catalogRepo = CatalogRepository()
     @Published var defaultAspect: String = "9:16"
+    @Published var defaultFps: Int = 30
     @Published var scenario = DebugScenario()
     @Published var homeTab: HomeTab = .edit
     @Published var showSpotlightSearch: Bool = false

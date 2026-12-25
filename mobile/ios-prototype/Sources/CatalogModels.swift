@@ -36,6 +36,12 @@ final class CatalogRepository {
     private var cachedIds: Set<String> = []
 
     func isCached(_ id: String) -> Bool { cachedIds.contains(id) }
+    var cachedCount: Int { cachedIds.count }
+    func clearCache() -> Int {
+        let count = cachedIds.count
+        cachedIds.removeAll()
+        return count
+    }
     func markCached(_ item: CatalogItem) { cachedIds.insert(item.id) }
 
     func fetch(_ kind: CatalogKind, isOnline: Bool) -> CatalogFetchResult {
