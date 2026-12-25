@@ -650,14 +650,14 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 Spacer(Modifier.height(10.dp))
                 val recentListState = rememberLazyListState()
                 val recentScope = rememberCoroutineScope()
+                val canScrollLeft by remember { derivedStateOf { recentListState.canScrollBackward } }
                 val canScrollRight by remember { derivedStateOf { recentListState.canScrollForward } }
-                val rightButtonBg = if (isDark) Color(0xFF1A222C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+                val edgeButtonBg = if (isDark) Color(0xFF1A222C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     LazyRow(
                         state = recentListState,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(end = 44.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(store.projects.take(6), key = { it.id }) { proj ->
                             RecentStripThumbnail(
@@ -669,7 +669,37 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                         }
                     }
 
-                    // Positioned right-edge scroll button (scrolls rail forward, never navigates away)
+                    // Positioned left-edge scroll-back button
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = canScrollLeft,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(150)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(width = 36.dp, height = 86.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(edgeButtonBg)
+                                .clickable {
+                                    recentScope.launch {
+                                        recentListState.animateScrollBy(-460f)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                contentDescription = "Scroll recent projects left",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    // Positioned right-edge scroll-forward button (scrolls rail forward, never navigates away)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = canScrollRight,
                         enter = fadeIn(tween(150)),
@@ -682,7 +712,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(rightButtonBg)
+                                .background(edgeButtonBg)
                                 .clickable {
                                     recentScope.launch {
                                         recentListState.animateScrollBy(460f)
