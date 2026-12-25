@@ -71,7 +71,7 @@
     }
   },
   "typography": {
-    "fontFamily.ui": "System Sans (Roboto on Android, SF Pro on iOS)",
+    "fontFamily.ui": "Inter Variable (bundled from Google Fonts, matching desktop src/store/themeRegistry.ts)",
     "fontFamily.mono": "System Monospace (Roboto Mono / SF Mono, tabular numerals)",
     "scale": {
       "display": { "sizeSp": 24, "lineHeightSp": 30, "weight": 700 },

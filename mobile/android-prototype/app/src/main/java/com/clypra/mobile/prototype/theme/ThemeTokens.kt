@@ -11,11 +11,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.clypra.mobile.prototype.R
 
 /**
  * Design tokens matching mobile/docs/design-tokens.json (v1.0.0)
@@ -163,14 +167,41 @@ object ClypraMotion {
 
 val LocalClypraPalette = staticCompositionLocalOf { DarkClypraPalette }
 
+/**
+ * Exact desktop UI font family: Inter Variable (src/store/themeRegistry.ts:374, src/index.css:5).
+ */
+@OptIn(ExperimentalTextApi::class)
+val ClypraInterFontFamily = FontFamily(
+    Font(
+        resId = R.font.inter_variable,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.inter_variable,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.inter_variable,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+    ),
+    Font(
+        resId = R.font.inter_variable,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
 val ClypraTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
-    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
-    bodyMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
-    labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
-    bodySmall = TextStyle(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+    headlineSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    titleMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+    titleSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+    bodyMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
+    labelMedium = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
+    labelSmall = TextStyle(fontFamily = ClypraInterFontFamily, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+    bodySmall = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
 )
 
 @Composable
