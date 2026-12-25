@@ -137,8 +137,29 @@ impl DevLogCategory {
 }
 
 pub const CATEGORY_NAMES: [&str; NUM_CATEGORIES] = [
-    "general", "preview", "decode", "audio", "timeline", "text", "ipc", "export", "process",
-    "console", "devlog",
+    "general",
+    "preview",
+    "decode",
+    "audio",
+    "timeline",
+    "text",
+    "ipc",
+    "export",
+    "process",
+    "console",
+    "devlog",
 ];
 
-pub const CATEGORY_DEFAULT_LEVELS: [u8; NUM_CATEGORIES] = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
+pub const CATEGORY_DEFAULT_LEVELS: [u8; NUM_CATEGORIES] = [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+];
