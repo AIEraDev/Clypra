@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -436,11 +438,14 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = palette.surfaceCard,
-        modifier = Modifier.fillMaxHeight(0.94f)
+        modifier = Modifier
+            .statusBarsPadding()
+            .fillMaxHeight(0.96f)
     ) {
         Column(
             Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
                 .padding(horizontal = ClypraSpacing.lg, vertical = ClypraSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)
         ) {
