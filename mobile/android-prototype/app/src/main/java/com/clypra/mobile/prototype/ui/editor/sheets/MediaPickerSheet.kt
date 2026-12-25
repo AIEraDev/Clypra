@@ -1,13 +1,20 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
-import androidx.compose.foundation.BorderStroke
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,253 +30,515 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.clypra.mobile.prototype.model.DummyFixtures
-import com.clypra.mobile.prototype.model.MediaAsset
-import com.clypra.mobile.prototype.model.MediaKind
-import com.clypra.mobile.prototype.state.EditorSheet
-import com.clypra.mobile.prototype.state.ExportStage
-import com.clypra.mobile.prototype.state.PrototypeStore
-import com.clypra.mobile.prototype.state.TransferStage
-import com.clypra.mobile.prototype.theme.ClypraRadius
-import com.clypra.mobile.prototype.theme.ClypraSpacing
-import com.clypra.mobile.prototype.theme.LocalClypraPalette
-import kotlinx.coroutines.delay
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clypra.mobile.prototype.platform.DeviceGalleryItem
+import com.clypra.mobile.prototype.platform.DeviceGalleryRepository
+import com.clypra.mobile.prototype.platform.GalleryAccessLevel
 import com.clypra.mobile.prototype.platform.RealMediaImporter
+import com.clypra.mobile.prototype.state.EditorSheet
+import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.LocalClypraPalette
+import com.clypra.mobile.prototype.ui.ClypraIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.clypra.mobile.prototype.ui.ClypraIcons
+
+private enum class GalleryTab(val label: String) { ALL("All"), VIDEOS("Videos"), PHOTOS("Photos") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaPickerModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
-    val selected = remember { mutableStateListOf<MediaAsset>() }
-    var filter by remember { mutableStateOf<MediaKind?>(null) }
-    var isImporting by remember { mutableStateOf(false) }
+    val isDark = palette.isDark
+    val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
+    val hairline = if (isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val devicePicker = rememberLauncherForActivityResult(
+
+    var access by remember { mutableStateOf(DeviceGalleryRepository.checkAccess(context)) }
+    var galleryItems by remember { mutableStateOf<List<DeviceGalleryItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(GalleryTab.ALL) }
+    val selected = remember { mutableStateListOf<DeviceGalleryItem>() }
+
+    suspend fun reloadGallery() {
+        access = DeviceGalleryRepository.checkAccess(context)
+        if (access != GalleryAccessLevel.DENIED) {
+            isLoading = true
+            galleryItems = withContext(Dispatchers.IO) { DeviceGalleryRepository.queryRecent(context) }
+            isLoading = false
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        scope.launch { reloadGallery() }
+    }
+
+    val filesPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
             isImporting = true
             scope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    RealMediaImporter.importUris(context, uris)
-                }
+                val imported = withContext(Dispatchers.IO) { RealMediaImporter.importUris(context, uris) }
                 isImporting = false
                 if (imported.isNotEmpty()) {
                     store.importMediaAssets(imported, store.pendingImportAsOverlay)
-                    store.showToast("Imported ${imported.size} real file(s) for Rust engine")
+                    store.showToast("Imported ${imported.size} file(s)")
                 } else {
-                    store.showToast("Could not read selected media file(s)")
+                    store.showToast("Could not read selected file(s)")
                 }
             }
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (access == GalleryAccessLevel.DENIED) {
+            permLauncher.launch(DeviceGalleryRepository.requiredPermissions())
+        } else {
+            reloadGallery()
+        }
+    }
+
+    val filtered = remember(galleryItems, activeTab) {
+        when (activeTab) {
+            GalleryTab.ALL -> galleryItems
+            GalleryTab.VIDEOS -> galleryItems.filter { it.isVideo }
+            GalleryTab.PHOTOS -> galleryItems.filter { !it.isVideo }
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
-        containerColor = palette.surfaceCard,
+        sheetState = sheetState,
+        containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { SheetDragHandlePill() }
+        dragHandle = { SheetDragHandlePill() },
+        modifier = Modifier.statusBarsPadding().fillMaxHeight(0.95f)
     ) {
-        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
-            Text(
-                if (store.pendingImportAsOverlay) "Add Overlay Media" else "Import Media",
-                color = palette.textPrimary,
-                fontWeight = FontWeight.Bold
-            )
-
-            Button(
-                enabled = !isImporting,
-                onClick = { devicePicker.launch(arrayOf("video/*", "image/*", "audio/*")) },
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(10.dp),
-                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentPrimary,
-                    contentColor = palette.accentOnPrimary
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+        ) {
+            // Top bar: Close · Recents · Files fallback
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(ClypraIcons.LaunchImportMedia),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (isImporting) "Importing to Rust workspace…" else "Pick Real Media from Device",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(glassBg)
+                        .clickable { store.activeSheet = EditorSheet.NONE },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(painterResource(ClypraIcons.Close), contentDescription = "Close", tint = palette.textPrimary, modifier = Modifier.size(16.dp))
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (store.pendingImportAsOverlay) "Add Overlay" else "Recents",
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (access != GalleryAccessLevel.DENIED) {
+                        Text(
+                            "${filtered.size} items",
+                            color = palette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { filesPicker.launch(arrayOf("video/*", "image/*", "audio/*")) }
+                ) {
+                    Text("Files", color = palette.accentPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
 
-            if (!store.scenario.permissionsGranted) {
-                Surface(
-                    color = palette.surfaceRaised,
-                    shape = RoundedCornerShape(ClypraRadius.md),
-                    border = BorderStroke(1.dp, palette.warning)
-                ) {
-                    Column(Modifier.padding(ClypraSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.warning)
-                        Spacer(Modifier.height(ClypraSpacing.sm))
-                        Text("Photo Library Access Denied", color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                        Text("Grant access in Settings to pick your own videos and photos, or load sample media.", color = palette.textMuted)
-                        Spacer(Modifier.height(ClypraSpacing.md))
-                        Row(horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
-                            Button(
-                                onClick = { store.scenario = store.scenario.copy(permissionsGranted = true) },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
-                            ) { Text("Allow Access") }
-                            OutlinedButton(onClick = {
-                                store.importMediaAssets(listOf(DummyFixtures.mediaLibrary.first()), store.pendingImportAsOverlay)
-                            }) { Text("Use Sample") }
+            // 3-segment All / Videos / Photos switcher
+            Surface(
+                color = if (isDark) palette.surfaceRaised else Color(0xFFF1F5F9),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(36.dp)
+            ) {
+                Row(Modifier.fillMaxSize().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    GalleryTab.entries.forEach { tab ->
+                        val active = activeTab == tab
+                        Surface(
+                            color = if (active) (if (isDark) palette.surfaceCard else Color.White) else Color.Transparent,
+                            shape = RoundedCornerShape(8.dp),
+                            shadowElevation = if (active && !isDark) 1.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { activeTab = tab }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    tab.label,
+                                    color = if (active) palette.textPrimary else palette.textMuted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(ClypraSpacing.lg))
-                return@ModalBottomSheet
             }
 
-            if (store.scenario.limitedPhotoAccess) {
+            Spacer(Modifier.height(10.dp))
+
+            // Partial Access Banner (Android 14+)
+            if (access == GalleryAccessLevel.PARTIAL) {
                 Surface(
-                    color = palette.surfaceRaised,
-                    shape = RoundedCornerShape(ClypraRadius.sm),
-                    modifier = Modifier.fillMaxWidth()
+                    color = palette.warning.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    Row(Modifier.padding(ClypraSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Showing selected photos only", color = palette.textMuted, modifier = Modifier.weight(1f))
-                        TextButton(onClick = {
-                            store.scenario = store.scenario.copy(limitedPhotoAccess = false)
-                            store.showToast("Full library unlocked")
-                        }) { Text("Select More") }
-                    }
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
-                listOf(null to "All", MediaKind.VIDEO to "Video", MediaKind.IMAGE to "Photos", MediaKind.AUDIO to "Audio").forEach { (k, lbl) ->
-                    val active = filter == k
-                    Surface(
-                        color = if (active) palette.accentPrimary else palette.surfaceRaised,
-                        shape = RoundedCornerShape(ClypraRadius.pill),
-                        modifier = Modifier.clip(RoundedCornerShape(ClypraRadius.pill)).clickable { filter = k }
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            lbl,
-                            color = if (active) palette.accentOnPrimary else palette.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            val items = DummyFixtures.mediaLibrary.filter { filter == null || it.kind == filter }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.height(230.dp),
-                horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)
-            ) {
-                items(items, key = { it.id }) { asset ->
-                    val idx = selected.indexOf(asset)
-                    Box(
-                        modifier = Modifier
-                            .height(82.dp)
-                            .clip(RoundedCornerShape(ClypraRadius.sm))
-                            .background(Color(asset.colorSeedHex))
-                            .clickable {
-                                if (idx >= 0) selected.removeAt(idx) else selected.add(asset)
-                            }
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            asset.name,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.BottomStart)
+                            "Showing selected media only",
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
-                            if (asset.isCorrupt) "ERR" else asset.aspectLabel,
-                            color = if (asset.isCorrupt) palette.warning else Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.sp,
+                            "Manage",
+                            color = palette.accentPrimary,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.TopStart)
+                            modifier = Modifier.clickable {
+                                permLauncher.launch(DeviceGalleryRepository.requiredPermissions())
+                            }
                         )
-                        if (idx >= 0) {
+                    }
+                }
+            }
+
+            // Body: Denied / Loading / Empty / 3-col Real Thumbnail Grid
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    access == GalleryAccessLevel.DENIED -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.accentPrimary),
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(palette.accentPrimary.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("${idx + 1}", color = palette.accentOnPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Icon(painterResource(ClypraIcons.LaunchImportMedia), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(26.dp))
+                            }
+                            Text("Allow Gallery Access", color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Grant photo & video access to browse your Recents here, or use Files to pick items without permission.",
+                                color = palette.textMuted,
+                                fontSize = 12.5.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { permLauncher.launch(DeviceGalleryRepository.requiredPermissions()) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                                ) { Text("Allow Access", fontWeight = FontWeight.SemiBold) }
+                                Surface(
+                                    color = palette.surfaceRaised,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { filesPicker.launch(arrayOf("video/*", "image/*", "audio/*")) }
+                                ) {
+                                    Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                                        Text("Open Files", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    isLoading -> {
+                        CircularProgressIndicator(color = palette.accentPrimary, modifier = Modifier.align(Alignment.Center))
+                    }
+                    filtered.isEmpty() -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("No media found", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Record a clip or tap Files to browse storage.", color = palette.textMuted, fontSize = 12.sp)
+                        }
+                    }
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(filtered, key = { it.id }) { item ->
+                                val orderIndex = selected.indexOf(item)
+                                RealGalleryTile(
+                                    item = item,
+                                    orderNumber = if (orderIndex >= 0) orderIndex + 1 else null,
+                                    onClick = {
+                                        if (orderIndex >= 0) selected.removeAt(orderIndex) else selected.add(item)
+                                    }
+                                )
                             }
                         }
                     }
                 }
             }
 
-            Button(
-                enabled = selected.isNotEmpty(),
-                onClick = { store.importMediaAssets(selected.toList(), store.pendingImportAsOverlay) },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+            // Sticky Bottom Selection Tray
+            HorizontalDivider(thickness = 0.5.dp, color = hairline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (isDark) palette.surfaceCard else Color.White)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(if (store.pendingImportAsOverlay) "Add ${selected.size} Overlay(s)" else "Add ${selected.size} Clip(s)")
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selected.isEmpty()) {
+                        Text("Tap clips to set drop order", color = palette.textMuted, fontSize = 12.5.sp)
+                    } else {
+                        selected.forEachIndexed { idx, item ->
+                            SelectedMiniThumb(item = item, number = idx + 1) {
+                                selected.remove(item)
+                            }
+                        }
+                    }
+                }
+                Button(
+                    enabled = selected.isNotEmpty() && !isImporting,
+                    shape = RoundedCornerShape(10.dp),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    modifier = Modifier.height(42.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary),
+                    onClick = {
+                        isImporting = true
+                        val chosenUris = selected.map { it.uri }
+                        scope.launch {
+                            val imported = withContext(Dispatchers.IO) { RealMediaImporter.importUris(context, chosenUris) }
+                            isImporting = false
+                            if (imported.isNotEmpty()) {
+                                store.importMediaAssets(imported, store.pendingImportAsOverlay)
+                                store.showToast("Added ${imported.size} clip(s)")
+                            } else {
+                                store.showToast("Could not import selected media")
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (isImporting) "Adding…" else if (selected.isEmpty()) "Add" else "Add (${selected.size})",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
-            Spacer(Modifier.height(ClypraSpacing.md))
+        }
+    }
+}
+
+@Composable
+private fun RealGalleryTile(
+    item: DeviceGalleryItem,
+    orderNumber: Int?,
+    onClick: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val context = LocalContext.current
+    var bitmap by remember(item.id) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(item.id) {
+        bitmap = withContext(Dispatchers.IO) { DeviceGalleryRepository.loadThumbnail(context, item) }
+    }
+
+    val isSelected = orderNumber != null
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF1A222C))
+            .then(
+                if (isSelected) Modifier.border(2.dp, palette.accentPrimary, RoundedCornerShape(8.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+    ) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = item.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        // Subtle scrim for legibility
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                    )
+                )
+        )
+        // Top-left format pill
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(5.dp)
+                .background(Color.Black.copy(alpha = 0.56f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text(
+                item.formatTag,
+                color = Color.White,
+                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+            )
+        }
+        // Top-right numbered multi-select badge
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) palette.accentPrimary else Color.Black.copy(alpha = 0.36f))
+                .border(
+                    width = if (isSelected) 0.dp else 1.25.dp,
+                    color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.8f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (orderNumber != null) {
+                Text(
+                    "$orderNumber",
+                    color = palette.accentOnPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        // Bottom-right duration pill for videos
+        if (item.isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(5.dp)
+                    .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    DeviceGalleryRepository.formatDuration(item.durationSec),
+                    color = Color.White,
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedMiniThumb(item: DeviceGalleryItem, number: Int, onRemove: () -> Unit) {
+    val palette = LocalClypraPalette.current
+    val context = LocalContext.current
+    var bitmap by remember(item.id) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(item.id) {
+        bitmap = withContext(Dispatchers.IO) { DeviceGalleryRepository.loadThumbnail(context, item) }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0xFF1A222C))
+            .border(1.5.dp, palette.accentPrimary, RoundedCornerShape(7.dp))
+            .clickable(onClick = onRemove)
+    ) {
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = item.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .background(palette.accentPrimary, RoundedCornerShape(topStart = 4.dp))
+                .padding(horizontal = 3.dp)
+        ) {
+            Text("$number", color = palette.accentOnPrimary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
