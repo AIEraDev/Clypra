@@ -404,16 +404,26 @@ struct IOSClipPillView: View {
                 .overlay(Rectangle().stroke(selected ? Color.white : (clip.isMissing ? palette.danger : fill.opacity(0.8)), lineWidth: selected ? 2 : 1))
                 .onTapGesture(perform: onTap)
                 .gesture(
-                    DragGesture().onChanged { val in
-                        dragX = val.translation.width
-                        dragY = val.translation.height
-                        onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
-                    }.onEnded { val in
-                        let ns = max(0, clip.startTimeSec + Double(val.translation.width / pps))
-                        let rowDelta = Int((val.translation.height / 40.0).rounded())
-                        dragX = 0; dragY = 0
-                        onMoveCommit(ns, max(0, trackIndex + rowDelta))
-                    }
+                    LongPressGesture(minimumDuration: 0.22)
+                        .sequenced(before: DragGesture())
+                        .onChanged { value in
+                            if case .second(true, let drag?) = value {
+                                dragX = drag.translation.width
+                                dragY = drag.translation.height
+                                onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
+                            }
+                        }
+                        .onEnded { value in
+                            if case .second(true, let drag?) = value {
+                                let ns = max(0, clip.startTimeSec + Double(drag.translation.width / pps))
+                                let rowDelta = Int((drag.translation.height / 40.0).rounded())
+                                dragX = 0; dragY = 0
+                                onMoveCommit(ns, max(0, trackIndex + rowDelta))
+                            } else {
+                                dragX = 0; dragY = 0
+                                onMovePreview(nil)
+                            }
+                        }
                 )
 
             if selected {

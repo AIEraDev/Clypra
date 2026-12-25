@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -804,7 +805,7 @@ private fun TimelineClipPill(
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(ClypraRadius.clip))
             .clickable(onClick = onTap)
             .pointerInput(clip.id, pps) {
-                detectDragGestures(
+                detectDragGesturesAfterLongPress(
                     onDragEnd = {
                         val deltaSec = (dragOffsetX / density) / pps
                         val rowDelta = ((dragOffsetY / density) / 42f).roundToInt()
