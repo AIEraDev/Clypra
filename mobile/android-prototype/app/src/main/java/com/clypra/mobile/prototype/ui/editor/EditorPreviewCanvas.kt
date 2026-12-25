@@ -287,6 +287,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
+                        setZOrderMediaOverlay(true)
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
                                 store.engineSession.attachSurface(holder.surface, width.coerceAtLeast(1), height.coerceAtLeast(1))

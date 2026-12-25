@@ -73,8 +73,15 @@ import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.ClypraSpacing
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import kotlinx.coroutines.delay
-
-
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.clypra.mobile.prototype.platform.RealMediaImporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.clypra.mobile.prototype.ui.ClypraIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +90,28 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val selected = remember { mutableStateListOf<MediaAsset>() }
     var filter by remember { mutableStateOf<MediaKind?>(null) }
+    var isImporting by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val devicePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            isImporting = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    RealMediaImporter.importUris(context, uris)
+                }
+                isImporting = false
+                if (imported.isNotEmpty()) {
+                    store.importMediaAssets(imported, store.pendingImportAsOverlay)
+                    store.showToast("Imported ${imported.size} real file(s) for Rust engine")
+                } else {
+                    store.showToast("Could not read selected media file(s)")
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
@@ -94,6 +123,30 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                 color = palette.textPrimary,
                 fontWeight = FontWeight.Bold
             )
+
+            Button(
+                enabled = !isImporting,
+                onClick = { devicePicker.launch(arrayOf("video/*", "image/*", "audio/*")) },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(10.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accentPrimary,
+                    contentColor = palette.accentOnPrimary
+                )
+            ) {
+                Icon(
+                    painter = painterResource(ClypraIcons.LaunchImportMedia),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (isImporting) "Importing to Rust workspace…" else "Pick Real Media from Device",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp
+                )
+            }
 
             if (!store.scenario.permissionsGranted) {
                 Surface(

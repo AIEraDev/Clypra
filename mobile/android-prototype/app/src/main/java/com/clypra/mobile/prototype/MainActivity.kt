@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.persistence.PersistedAppState
+import com.clypra.mobile.prototype.persistence.ProjectPersistence
 import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.ClypraSpacing
 import com.clypra.mobile.prototype.theme.ClypraTheme
@@ -50,9 +52,45 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val store = remember {
-                PrototypeStore().also {
-                    appStore = it
-                    it.engineSession.initializeAsync()
+                PrototypeStore().also { s ->
+                    appStore = s
+                    ProjectPersistence.load(this@MainActivity)?.let { saved ->
+                        s.darkTheme = saved.darkTheme
+                        s.defaultAspect = saved.defaultAspect
+                        s.defaultFps = saved.defaultFps
+                        s.previewQuality = saved.previewQuality
+                        s.proxyEditingEnabled = saved.proxyEditingEnabled
+                        s.autoSaveEnabled = saved.autoSaveEnabled
+                        if (saved.projects.isNotEmpty()) {
+                            s.projects = saved.projects
+                        }
+                    }
+                    s.engineSession.initializeAsync()
+                }
+            }
+            LaunchedEffect(
+                store.projects,
+                store.darkTheme,
+                store.defaultAspect,
+                store.defaultFps,
+                store.previewQuality,
+                store.proxyEditingEnabled,
+                store.autoSaveEnabled
+            ) {
+                if (store.autoSaveEnabled) {
+                    delay(450L)
+                    ProjectPersistence.save(
+                        this@MainActivity,
+                        PersistedAppState(
+                            darkTheme = store.darkTheme,
+                            defaultAspect = store.defaultAspect,
+                            defaultFps = store.defaultFps,
+                            previewQuality = store.previewQuality,
+                            proxyEditingEnabled = store.proxyEditingEnabled,
+                            autoSaveEnabled = store.autoSaveEnabled,
+                            projects = store.projects
+                        )
+                    )
                 }
             }
             ClypraPrototypeApp(store)
@@ -60,8 +98,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        appStore?.let { s ->
+            if (s.autoSaveEnabled) {
+                ProjectPersistence.save(
+                    this,
+                    PersistedAppState(
+                        darkTheme = s.darkTheme,
+                        defaultAspect = s.defaultAspect,
+                        defaultFps = s.defaultFps,
+                        previewQuality = s.previewQuality,
+                        proxyEditingEnabled = s.proxyEditingEnabled,
+                        autoSaveEnabled = s.autoSaveEnabled,
+                        projects = s.projects
+                    )
+                )
+            }
+            s.engineSession.onPause()
+        }
         super.onPause()
-        appStore?.engineSession?.onPause()
     }
 
     override fun onResume() {

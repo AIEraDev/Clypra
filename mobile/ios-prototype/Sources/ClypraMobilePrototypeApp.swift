@@ -46,8 +46,25 @@ struct ClypraMobilePrototypeApp: App {
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
             .onAppear {
+                if let saved = ProjectPersistence.load() {
+                    store.darkTheme = saved.darkTheme
+                    store.defaultAspect = saved.defaultAspect
+                    store.defaultFps = saved.defaultFps
+                    store.previewQuality = saved.previewQuality
+                    store.proxyEditingEnabled = saved.proxyEditingEnabled
+                    store.autoSaveEnabled = saved.autoSaveEnabled
+                    if !saved.projects.isEmpty {
+                        store.projects = saved.projects
+                    }
+                }
                 store.engineBridge.initializeAsync()
             }
+            .onChange(of: store.projects) { _, _ in persistState() }
+            .onChange(of: store.darkTheme) { _, _ in persistState() }
+            .onChange(of: store.defaultAspect) { _, _ in persistState() }
+            .onChange(of: store.defaultFps) { _, _ in persistState() }
+            .onChange(of: store.previewQuality) { _, _ in persistState() }
+            .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
             .task(id: store.isPlaying) {
                 while store.isPlaying {
                     try? await Task.sleep(nanoseconds: 33_000_000)
@@ -67,5 +84,20 @@ struct ClypraMobilePrototypeApp: App {
                 }
             }
         }
+    }
+
+    private func persistState() {
+        guard store.autoSaveEnabled else { return }
+        ProjectPersistence.save(
+            PersistedAppState(
+                darkTheme: store.darkTheme,
+                defaultAspect: store.defaultAspect,
+                defaultFps: store.defaultFps,
+                previewQuality: store.previewQuality,
+                proxyEditingEnabled: store.proxyEditingEnabled,
+                autoSaveEnabled: store.autoSaveEnabled,
+                projects: store.projects
+            )
+        )
     }
 }

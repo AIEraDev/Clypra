@@ -13,7 +13,7 @@ public enum ClypraBridgeError: Error, LocalizedError {
 
 /// Real C-ABI Swift wrapper around `ClypraEngineHandle` (`libclypra_engine_ffi.dylib`).
 /// Enforces API version handshake, main-queue event delivery, and clean resource teardown.
-public final class ClypraEngineHost {
+public final class ClypraEngineHost: @unchecked Sendable {
     private var handle: OpaquePointer?
     private var callbackBoxPtr: UnsafeMutableRawPointer?
     public let apiMajorVersion: UInt16

@@ -1,10 +1,10 @@
 import Foundation
 
-enum TrackType: String, CaseIterable { case video, overlay, audio, text, caption }
-enum MediaKind: String, CaseIterable { case video, image, audio }
-enum ClipKind: String { case video, image, audio, text, caption }
+enum TrackType: String, CaseIterable, Codable { case video, overlay, audio, text, caption }
+enum MediaKind: String, CaseIterable, Codable { case video, image, audio }
+enum ClipKind: String, Codable { case video, image, audio, text, caption }
 
-struct Keyframe: Identifiable, Equatable {
+struct Keyframe: Identifiable, Equatable, Codable {
     let id: String
     var timeOffsetSec: Double
     var property: String
@@ -21,7 +21,7 @@ struct MediaAsset: Identifiable, Equatable {
     var isCorrupt: Bool = false
 }
 
-struct Track: Identifiable, Equatable {
+struct Track: Identifiable, Equatable, Codable {
     let id: String
     let type: TrackType
     var name: String
@@ -30,7 +30,7 @@ struct Track: Identifiable, Equatable {
     var locked: Bool = false
 }
 
-struct Clip: Identifiable, Equatable {
+struct Clip: Identifiable, Equatable, Codable {
     let id: String
     var trackId: String
     var mediaAssetId: String?
@@ -67,7 +67,7 @@ struct Clip: Identifiable, Equatable {
     var isMissing: Bool = false
 }
 
-struct Project: Identifiable, Equatable {
+struct Project: Identifiable, Equatable, Codable {
     let id: String
     var name: String
     var aspectRatio: String

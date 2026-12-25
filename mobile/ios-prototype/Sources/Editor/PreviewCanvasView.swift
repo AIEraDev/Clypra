@@ -32,6 +32,9 @@ struct PreviewCanvasView: View {
                     Text("Start your cut").font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(.white)
                     Text("Tap canvas to add clips").font(ClypraFont.sans(11)).foregroundColor(.white.opacity(0.55))
                 }
+            } else if base != nil, hasRealMedia && store.engineBridge.isEngineReady {
+                // Real Metal wgpu frame rendered directly by Rust clypra-engine behind overlays
+                Color.clear
             } else if let b = base {
                 let baseColor = Color(hex: b.colorSeedHex)
                 LinearGradient(
