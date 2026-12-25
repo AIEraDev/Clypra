@@ -18151,6 +18151,7 @@
           "line": 111,
           "kind": "rule",
           "text": "5. Deliver the bundle and report per the protocol. Publishing is a separate human step.",
+          "targetText": "6. Deliver the external bundle and report per the protocol. R2 staging and\n   publishing are separate human-approved Studio steps.",
           "targetFile": ".agents/skills/catalog-generator/references/text-templates.md",
           "disposition": "preserve"
         },
