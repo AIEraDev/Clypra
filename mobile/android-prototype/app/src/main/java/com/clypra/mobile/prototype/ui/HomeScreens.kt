@@ -1867,7 +1867,7 @@ private fun SettingsScreen(store: PrototypeStore) {
         ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Clypra Mobile Prototype", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Clypra Mobile", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text("v0.3.0-proto · Native Kotlin/Compose (Long-press for Debug)", color = palette.textMuted, fontSize = 11.5.sp)
                 }
                 Icon(Icons.Outlined.BugReport, contentDescription = "Debug menu", tint = palette.textMuted, modifier = Modifier.size(20.dp))
