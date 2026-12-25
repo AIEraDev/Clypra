@@ -14,6 +14,7 @@ xcrun swiftc \
   -o "$OUT_DIR/ClypraMobilePrototype" \
   "$IOS_PROTO/Sources/ThemeTokens.swift" \
   "$IOS_PROTO/Sources/CatalogModels.swift" \
+  "$IOS_PROTO/Sources/EngineBridge.swift" \
   "$IOS_PROTO/Sources/ProjectModels.swift" \
   "$IOS_PROTO/Sources/PrototypeStore.swift" \
   "$IOS_PROTO/Sources/HomeViews.swift" \
