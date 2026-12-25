@@ -44,6 +44,13 @@ struct Clip: Identifiable, Equatable {
     var volume: Float = 1.0
     var opacity: Float = 1.0
     var scale: Float = 1.0
+    var offsetX: Float = 0.0
+    var offsetY: Float = 0.0
+    var rotationDeg: Float = 0.0
+    var flipX: Bool = false
+    var flipY: Bool = false
+    var blendMode: String = "Normal"
+    var fitMode: String = "Fit"
     var colorSeedHex: UInt32 = 0x28477F
     var aspectLabel: String = "9:16"
     var textContent: String = ""

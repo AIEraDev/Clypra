@@ -75,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -164,6 +165,7 @@ fun EditorScreen(store: PrototypeStore) {
             EditorSheet.CAPTIONS -> CaptionsSheet(store)
             EditorSheet.AUDIO -> AudioVoiceOverSheet(store)
             EditorSheet.FILTERS_EFFECTS -> FiltersEffectsSheet(store)
+            EditorSheet.TRANSFORM -> TransformBlendSheet(store)
             EditorSheet.HISTORY -> HistoryModalSheet(store)
             EditorSheet.EXPORT_SETTINGS -> ExportSettingsModalSheet(store)
             EditorSheet.SEND_TO_DESKTOP -> SendToDesktopModalSheet(store)
@@ -308,15 +310,70 @@ private fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             }
         }
 
-        // Stacked PIP Overlays
-        overlays.forEachIndexed { i, ov ->
+        // Stacked PIP Overlays (Direct-Manipulation: drag, pinch-zoom, rotate, snap-to-center)
+        overlays.forEach { ov ->
+            val isOvSelected = store.selectedClipId == ov.id
+            var liveX by remember(ov.id, ov.offsetX) { mutableFloatStateOf(ov.offsetX) }
+            var liveY by remember(ov.id, ov.offsetY) { mutableFloatStateOf(ov.offsetY) }
+            var liveScale by remember(ov.id, ov.scale) { mutableFloatStateOf(ov.scale) }
+            var liveRot by remember(ov.id, ov.rotationDeg) { mutableFloatStateOf(ov.rotationDeg) }
+
+            val snappedX = if (kotlin.math.abs(liveX) < 0.03f) 0f else liveX
+            val snappedY = if (kotlin.math.abs(liveY) < 0.03f) 0f else liveY
+
+            if (isOvSelected && (snappedX == 0f || snappedY == 0f)) {
+                if (snappedX == 0f) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(palette.accentPrimary.copy(alpha = 0.7f))
+                    )
+                }
+                if (snappedY == 0f) {
+                    Box(
+                        modifier = Modifier
+                            .height(1.dp)
+                            .fillMaxWidth()
+                            .background(palette.accentPrimary.copy(alpha = 0.7f))
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(ov.scale.coerceIn(0.3f, 0.85f))
-                    .fillMaxHeight(ov.scale.coerceIn(0.25f, 0.7f))
-                    .offset(x = (i * 12).dp, y = (i * 12).dp)
+                    .graphicsLayer {
+                        translationX = snappedX * 180f
+                        translationY = snappedY * 260f
+                        rotationZ = liveRot
+                        alpha = ov.opacity
+                        scaleX = if (ov.flipX) -1f else 1f
+                        scaleY = if (ov.flipY) -1f else 1f
+                    }
+                    .fillMaxWidth(liveScale.coerceIn(0.25f, 1.0f))
+                    .fillMaxHeight(liveScale.coerceIn(0.2f, 0.85f))
                     .background(Color(ov.colorSeedHex))
-                    .border(2.dp, palette.trackOverlayBorder),
+                    .border(
+                        width = if (isOvSelected) 2.dp else 1.dp,
+                        color = if (isOvSelected) palette.accentPrimary else palette.trackOverlayBorder
+                    )
+                    .clickable { store.selectedClipId = ov.id }
+                    .pointerInput(ov.id) {
+                        detectTransformGestures { _, pan, zoom, rotation ->
+                            store.selectedClipId = ov.id
+                            liveX = (liveX + pan.x / 180f).coerceIn(-0.6f, 0.6f)
+                            liveY = (liveY + pan.y / 260f).coerceIn(-0.6f, 0.6f)
+                            liveScale = (liveScale * zoom).coerceIn(0.25f, 2.0f)
+                            liveRot += rotation
+                            store.updateSelectedTransform(
+                                offsetX = if (kotlin.math.abs(liveX) < 0.03f) 0f else liveX,
+                                offsetY = if (kotlin.math.abs(liveY) < 0.03f) 0f else liveY,
+                                scale = liveScale,
+                                rotationDeg = liveRot,
+                                label = "Transform Overlay"
+                            )
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -328,6 +385,12 @@ private fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(4.dp)
                 )
+                if (isOvSelected) {
+                    Box(Modifier.size(8.dp).align(Alignment.TopStart).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.BottomStart).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.BottomEnd).background(palette.accentPrimary))
+                }
             }
         }
 
@@ -803,6 +866,7 @@ private fun EditorBottomToolbar(store: PrototypeStore, triggerHaptic: (HapticFee
                         palette.textPrimary
                     ) { store.toggleSelectedMute() }
                     ToolButton(Icons.Outlined.Diamond, "Keyframe", palette.accentPrimary) { store.toggleKeyframeAtPlayhead() }
+                    ToolButton(Icons.Outlined.AutoAwesome, "Transform", palette.textPrimary) { store.activeSheet = EditorSheet.TRANSFORM }
                     ToolButton(Icons.Outlined.FileCopy, "Duplicate", palette.textPrimary) { store.duplicateSelectedClip(false) }
                     ToolButton(Icons.Outlined.Layers, "Stack", palette.textPrimary) { store.duplicateSelectedClip(true) }
                     ToolButton(Icons.Outlined.Delete, "Delete", palette.danger) {

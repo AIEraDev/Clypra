@@ -134,6 +134,7 @@ struct EditorView: View {
                 case .captions: CaptionsSheetView(store: store)
                 case .audio: AudioSheetView(store: store)
                 case .filtersEffects: FiltersEffectsSheetView(store: store)
+                case .transform: TransformBlendSheetView(store: store)
                 case .history: HistorySheetView(store: store)
                 case .exportSettings: ExportSettingsSheetView(store: store)
                 case .sendToDesktop: SendToDesktopSheetView(store: store)
@@ -175,10 +176,28 @@ struct PreviewCanvasView: View {
             }
 
             ForEach(overlays) { ov in
+                let isSel = store.selectedClipId == ov.id
                 Color(hex: ov.colorSeedHex)
-                    .frame(width: 96, height: 64)
+                    .frame(width: CGFloat(140 * ov.scale), height: CGFloat(100 * ov.scale))
+                    .opacity(Double(ov.opacity))
+                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+                    .rotationEffect(.degrees(Double(ov.rotationDeg)))
                     .overlay(Text("PIP").font(.caption2.bold()).foregroundColor(.white))
-                    .overlay(Rectangle().stroke(p.trackOverlayBorder, lineWidth: 2))
+                    .overlay(Rectangle().stroke(isSel ? p.accentPrimary : p.trackOverlayBorder, lineWidth: isSel ? 2 : 1))
+                    .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
+                    .onTapGesture { store.selectedClipId = ov.id }
+                    .gesture(
+                        DragGesture().onEnded { val in
+                            store.selectedClipId = ov.id
+                            let nx = ov.offsetX + Float(val.translation.width / 160.0)
+                            let ny = ov.offsetY + Float(val.translation.height / 220.0)
+                            store.updateSelectedTransform(
+                                offsetX: abs(nx) < 0.04 ? 0 : nx,
+                                offsetY: abs(ny) < 0.04 ? 0 : ny,
+                                label: "Move Overlay"
+                            )
+                        }
+                    )
             }
 
             if let t = texts.first {
@@ -285,6 +304,7 @@ struct ContextualToolbarView: View {
                 HStack(spacing: ClypraSpacing.sm) {
                     toolItem("chevron.left", "Back", p.textPrimary) { store.selectedClipId = nil }
                     toolItem("scissors", "Split", p.textPrimary) { store.splitSelectedClip() }
+                    toolItem("slider.horizontal.3", "Transform", p.textPrimary) { store.activeSheet = .transform }
                     toolItem("trash", "Delete", p.danger) { store.deleteSelectedClip() }
                 }.padding(.horizontal, ClypraSpacing.sm)
             }
@@ -432,6 +452,48 @@ struct FiltersEffectsSheetView: View {
             Button("Done") { store.activeSheet = nil }.buttonStyle(.borderedProminent)
             Spacer()
         }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct TransformBlendSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    let blendModes = ["Normal", "Multiply", "Screen", "Overlay"]
+
+    var body: some View {
+        let p = store.palette
+        if let target = store.selectedClip {
+            VStack(alignment: .leading, spacing: ClypraSpacing.md) {
+                HStack {
+                    Text("Transform & Blend").font(.headline).foregroundColor(p.textPrimary)
+                    Spacer()
+                    Button("Reset") { store.resetSelectedTransform() }
+                }
+                Text("Drag overlays directly on the preview above.").font(.caption).foregroundColor(p.textMuted)
+                HStack(spacing: ClypraSpacing.xs) {
+                    Button("Fit") { store.updateSelectedTransform(fitMode: "Fit", label: "Fit") }.buttonStyle(.bordered)
+                    Button("Fill") { store.updateSelectedTransform(fitMode: "Fill", label: "Fill") }.buttonStyle(.bordered)
+                    Button("Flip H") { store.updateSelectedTransform(flipX: !target.flipX, label: "Flip H") }.buttonStyle(.bordered)
+                    Button("Flip V") { store.updateSelectedTransform(flipY: !target.flipY, label: "Flip V") }.buttonStyle(.bordered)
+                }
+                Text("Opacity: \(Int(target.opacity * 100))%").font(.caption).foregroundColor(p.textMuted)
+                Slider(value: Binding(
+                    get: { Double(target.opacity) },
+                    set: { store.updateSelectedTransform(opacity: Float($0), label: "Opacity") }
+                ), in: 0...1)
+                HStack(spacing: ClypraSpacing.xs) {
+                    ForEach(blendModes, id: \.self) { m in
+                        Button(m) { store.updateSelectedTransform(blendMode: m, label: "Blend \(m)") }
+                            .buttonStyle(.bordered)
+                            .tint(target.blendMode == m ? p.accentPrimary : p.textMuted)
+                    }
+                }
+                Spacer()
+            }
+            .padding(ClypraSpacing.lg)
+            .presentationDetents([.medium])
+        } else {
+            EmptyView()
+        }
     }
 }
 

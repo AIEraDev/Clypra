@@ -5,7 +5,7 @@ import UIKit
 
 enum HomeTab: String, CaseIterable { case projects, capture, settings }
 enum EditorSheet: String, Identifiable {
-    case mediaPicker, text, captions, audio, filtersEffects, history, exportSettings, sendToDesktop
+    case mediaPicker, text, captions, audio, filtersEffects, transform, history, exportSettings, sendToDesktop
     var id: String { rawValue }
 }
 enum ExportStage { case idle, running, complete, failed }
@@ -269,6 +269,49 @@ final class PrototypeStore: ObservableObject {
             return (newTracks, clips + [clip])
         }
         activeSheet = nil
+    }
+
+    func updateSelectedTransform(
+        offsetX: Float? = nil,
+        offsetY: Float? = nil,
+        scale: Float? = nil,
+        rotationDeg: Float? = nil,
+        opacity: Float? = nil,
+        flipX: Bool? = nil,
+        flipY: Bool? = nil,
+        blendMode: String? = nil,
+        fitMode: String? = nil,
+        label: String = "Transform Clip"
+    ) {
+        guard let target = selectedClip else { return }
+        executeCommand(label) { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.id == target.id else { return c }
+                var copy = c
+                if let v = offsetX { copy.offsetX = max(-0.6, min(0.6, v)) }
+                if let v = offsetY { copy.offsetY = max(-0.6, min(0.6, v)) }
+                if let v = scale { copy.scale = max(0.25, min(2.5, v)) }
+                if let v = rotationDeg { copy.rotationDeg = v }
+                if let v = opacity { copy.opacity = max(0.0, min(1.0, v)) }
+                if let v = flipX { copy.flipX = v }
+                if let v = flipY { copy.flipY = v }
+                if let v = blendMode { copy.blendMode = v }
+                if let v = fitMode { copy.fitMode = v }
+                return copy
+            }
+            return (tracks, updated)
+        }
+    }
+
+    func resetSelectedTransform() {
+        guard let target = selectedClip else { return }
+        let isOverlay = activeProject?.tracks.first(where: { $0.id == target.trackId })?.type == .overlay
+        updateSelectedTransform(
+            offsetX: 0, offsetY: 0, scale: isOverlay ? 0.55 : 1.0, rotationDeg: 0,
+            opacity: 1.0, flipX: false, flipY: false, blendMode: "Normal", fitMode: "Fit",
+            label: "Reset Transform"
+        )
+        showToast("Transform reset")
     }
 
     func loadDebugFixture(_ kind: String) {

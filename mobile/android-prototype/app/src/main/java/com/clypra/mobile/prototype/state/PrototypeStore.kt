@@ -25,7 +25,7 @@ import kotlin.math.min
 
 enum class HomeTab { PROJECTS, CAPTURE, SETTINGS }
 enum class EditorSheet {
-    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
+    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, TRANSFORM, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
 }
 enum class ExportStage { IDLE, RUNNING, COMPLETE, FAILED }
 enum class TransferStage { IDLE, SCANNING, WAITING_APPROVAL, TRANSFERRING, COMPLETE, OFFLINE, DECLINED }
@@ -481,6 +481,54 @@ class PrototypeStore {
             selectedClipId = created.id
             newTracks to (clips + created)
         }
+    }
+
+    fun updateSelectedTransform(
+        offsetX: Float? = null,
+        offsetY: Float? = null,
+        scale: Float? = null,
+        rotationDeg: Float? = null,
+        opacity: Float? = null,
+        flipX: Boolean? = null,
+        flipY: Boolean? = null,
+        blendMode: String? = null,
+        fitMode: String? = null,
+        label: String = "Transform Clip"
+    ) {
+        val target = selectedClip ?: return
+        executeCommand(label, flashClipId = target.id) { tracks, clips ->
+            tracks to clips.map { c ->
+                if (c.id == target.id) c.copy(
+                    offsetX = (offsetX ?: c.offsetX).coerceIn(-0.6f, 0.6f),
+                    offsetY = (offsetY ?: c.offsetY).coerceIn(-0.6f, 0.6f),
+                    scale = (scale ?: c.scale).coerceIn(0.25f, 2.5f),
+                    rotationDeg = rotationDeg ?: c.rotationDeg,
+                    opacity = (opacity ?: c.opacity).coerceIn(0.0f, 1.0f),
+                    flipX = flipX ?: c.flipX,
+                    flipY = flipY ?: c.flipY,
+                    blendMode = blendMode ?: c.blendMode,
+                    fitMode = fitMode ?: c.fitMode
+                ) else c
+            }
+        }
+    }
+
+    fun resetSelectedTransform() {
+        val target = selectedClip ?: return
+        val defaultScale = if (activeProject?.tracks?.find { it.id == target.trackId }?.type == TrackType.OVERLAY) 0.55f else 1.0f
+        updateSelectedTransform(
+            offsetX = 0f,
+            offsetY = 0f,
+            scale = defaultScale,
+            rotationDeg = 0f,
+            opacity = 1f,
+            flipX = false,
+            flipY = false,
+            blendMode = "Normal",
+            fitMode = "Fit",
+            label = "Reset Transform"
+        )
+        showToast("Transform reset")
     }
 
     fun updateSelectedColorAndEffect(

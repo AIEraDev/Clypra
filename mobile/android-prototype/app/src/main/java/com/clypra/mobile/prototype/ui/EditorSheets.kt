@@ -421,6 +421,60 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun TransformBlendSheet(store: PrototypeStore) {
+    val palette = LocalClypraPalette.current
+    val target = store.selectedClip ?: return
+    var opacity by remember(target.id, target.opacity) { mutableStateOf(target.opacity) }
+    val blendModes = listOf("Normal", "Multiply", "Screen", "Overlay")
+
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard
+    ) {
+        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Transform & Blend", color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { store.resetSelectedTransform() }) { Text("Reset") }
+            }
+            Text("Drag, pinch, or rotate the overlay directly on the preview above.", color = palette.textMuted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+                StyleChip("Fit", target.fitMode == "Fit", Modifier.weight(1f)) {
+                    store.updateSelectedTransform(fitMode = "Fit", label = "Fit to Canvas")
+                }
+                StyleChip("Fill", target.fitMode == "Fill", Modifier.weight(1f)) {
+                    store.updateSelectedTransform(fitMode = "Fill", label = "Fill Canvas")
+                }
+                StyleChip("Flip H", target.flipX, Modifier.weight(1f)) {
+                    store.updateSelectedTransform(flipX = !target.flipX, label = "Flip Horizontal")
+                }
+                StyleChip("Flip V", target.flipY, Modifier.weight(1f)) {
+                    store.updateSelectedTransform(flipY = !target.flipY, label = "Flip Vertical")
+                }
+            }
+            Text("Opacity (${(opacity * 100).toInt()}%)", color = palette.textMuted, fontSize = 12.sp)
+            Slider(
+                value = opacity,
+                onValueChange = { opacity = it },
+                valueRange = 0f..1f,
+                onValueChangeFinished = {
+                    store.updateSelectedTransform(opacity = opacity, label = "Adjust Opacity")
+                }
+            )
+            Text("Blend Mode", color = palette.textMuted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+                blendModes.forEach { mode ->
+                    StyleChip(mode, target.blendMode == mode, Modifier.weight(1f)) {
+                        store.updateSelectedTransform(blendMode = mode, label = "Blend $mode")
+                    }
+                }
+            }
+            Spacer(Modifier.height(ClypraSpacing.md))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun HistoryModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
