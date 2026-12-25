@@ -85,9 +85,10 @@ final class ClypraEngineBridge: ObservableObject {
 
     func attach(metalLayer: CAMetalLayer, width: UInt32, height: UInt32) {
         guard let engine = host else { return }
+        nonisolated(unsafe) let layer = metalLayer
         queue.async { [weak self] in
             do {
-                try engine.attach(metalLayer: metalLayer, width: width, height: height)
+                try engine.attach(metalLayer: layer, width: width, height: height)
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.surfaceAttached = true

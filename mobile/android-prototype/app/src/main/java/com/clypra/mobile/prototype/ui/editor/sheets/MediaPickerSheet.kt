@@ -115,7 +115,9 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
-        containerColor = palette.surfaceCard
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { SheetDragHandlePill() }
     ) {
         Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
             Text(
