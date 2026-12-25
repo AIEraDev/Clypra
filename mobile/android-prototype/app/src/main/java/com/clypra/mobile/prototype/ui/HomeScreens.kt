@@ -537,7 +537,10 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 Spacer(Modifier.height(14.dp))
                 CrashDraftBanner(
                     crashDraft = crashDraft,
-                    onDismiss = { store.crashDraftDismissed = true },
+                    onDismiss = {
+                        store.crashDraftDismissed = true
+                        store.showToast("Draft prompt dismissed")
+                    },
                     onResume = {
                         store.crashDraftDismissed = true
                         store.openProject(crashDraft.id)
@@ -888,55 +891,97 @@ private fun CrashDraftBanner(
     onResume: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
+    val baseSeed = crashDraft.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: Color(0xFF2B4A62)
+    val surfaceBg = if (palette.isDark) palette.surfaceRaised else palette.surfaceCard
+    val dismissBg = if (palette.isDark) Color.White.copy(alpha = 0.08f) else palette.surfaceRaised
+
     Surface(
-        color = palette.surfaceRaised,
+        color = surfaceBg,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(0.5.dp, palette.accentPrimary.copy(alpha = 0.45f)),
+        shadowElevation = if (palette.isDark) 0.dp else 3.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    "Resume autosaved draft?",
-                    color = palette.textPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${crashDraft.name} · ${crashDraft.updatedAtLabel}",
-                    color = palette.textMuted,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            TextButton(
-                onClick = onDismiss,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier.height(34.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Dismiss", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = palette.textMuted)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(lerp(baseSeed, Color.White, 0.14f), lerp(baseSeed, Color.Black, 0.42f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.Video),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Autosaved draft ready",
+                        color = palette.textPrimary,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${crashDraft.name} · ${crashDraft.updatedAtLabel}",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Spacer(Modifier.width(4.dp))
-            Button(
-                onClick = onResume,
-                modifier = Modifier.height(34.dp),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentPrimary,
-                    contentColor = palette.accentOnPrimary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Resume", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = dismissBg,
+                        contentColor = palette.textPrimary
+                    )
+                ) {
+                    Text("Dismiss", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+                Button(
+                    onClick = onResume,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentPrimary,
+                        contentColor = palette.accentOnPrimary
+                    )
+                ) {
+                    Text("Resume editing", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
