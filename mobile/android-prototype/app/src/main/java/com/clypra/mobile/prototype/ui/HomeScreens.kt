@@ -377,7 +377,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(370.dp)
+                .height(300.dp)
                 .background(
                     Brush.verticalGradient(
                         0f to heroTopColor,
@@ -390,12 +390,12 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(320.dp)
+                .height(260.dp)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(glowColor, Color.Transparent),
-                        center = Offset(900f, 160f),
-                        radius = 780f
+                        center = Offset(900f, 140f),
+                        radius = 720f
                     )
                 )
         )
@@ -409,52 +409,8 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(top = 84.dp, bottom = 24.dp)
+                .padding(top = 66.dp, bottom = 24.dp)
         ) {
-            // Editorial Hero Title
-            Text(
-                text = "Video studio",
-                color = palette.textPrimary.copy(alpha = 0.72f),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.1.sp
-            )
-            Spacer(Modifier.height(3.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { store.showNewProjectSheet = true }
-                    .padding(vertical = 2.dp)
-            ) {
-                Text(
-                    text = "Get started",
-                    color = palette.textPrimary,
-                    fontSize = 27.sp,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
             // Bold Asymmetric Bento Hero Cards
             Row(
                 modifier = Modifier.fillMaxWidth(),
