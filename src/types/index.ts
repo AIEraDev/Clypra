@@ -606,6 +606,8 @@ export interface Clip {
   motionPath?: import("./motionGraphics").MotionPathSpec;
   /** Phase 4 D4: Optional track matte mask sourced from another clip. */
   trackMatte?: import("./motionGraphics").TrackMatteSpec;
+  /** Shared geometric SDF mask applied during GPU compositing. */
+  mask?: import("./motionGraphics").ClipMaskConfig;
 }
 
 export * from "./motion";

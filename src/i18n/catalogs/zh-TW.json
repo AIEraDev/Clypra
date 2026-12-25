@@ -1314,5 +1314,14 @@
   "properties.voiceChanger.telephone": "電話",
   "properties.voiceChanger.telephoneDesc": "窄帶復古效果",
   "properties.voiceChanger.warm": "錄音室暖聲",
-  "properties.voiceChanger.warmDesc": "柔和播客音色"
+  "properties.voiceChanger.warmDesc": "柔和播客音色",
+  "properties.mask.shape": "遮罩形狀",
+  "properties.mask.none": "無",
+  "properties.mask.rect": "矩形",
+  "properties.mask.circle": "圓形",
+  "properties.mask.split": "分割",
+  "properties.mask.size": "大小",
+  "properties.mask.feather": "羽化",
+  "properties.mask.invert": "反轉",
+  "properties.mask.reset": "重設"
 }

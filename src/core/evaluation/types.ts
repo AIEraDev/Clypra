@@ -145,6 +145,8 @@ export interface EvaluatedMediaLayer extends BaseVisualLayer {
   readonly adjustments?: import("@clypra-studio/engine").ColorAdjustments;
   /** Native-capable clip color grade and LUT binding. */
   readonly colorGrade?: import("@/types/compositor").ColorGradeUniforms;
+  /** Shared geometric SDF mask applied during GPU compositing. */
+  readonly mask?: import("@/types/motionGraphics").ClipMaskConfig;
 
   /** Dimensions of the original source media file */
   readonly sourceWidth?: number;

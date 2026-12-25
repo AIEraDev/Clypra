@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n";
 import { VideoBasicTab } from "../tabs/VideoBasicTab";
 import { VideoRemoveBgTab } from "../tabs/VideoRemoveBgTab";
 import { VideoCinematicZoomSection } from "./VideoCinematicZoomSection";
+import { ClipMaskSection } from "../../shared/ClipMaskSection";
 
 interface VideoStyleSectionProps {
   selectedClip: Clip;
@@ -37,7 +38,7 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
 }) => {
   const { t } = useI18n();
   const [videoSubTab, setVideoSubTab] = useState<
-    "basic" | "cinematic" | "removebg" | "mask" | "retouch"
+    "basic" | "motion" | "removebg" | "mask" | "retouch"
   >("basic");
 
   return (
@@ -45,11 +46,11 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
       {/* Sticky header: sub-tab switcher */}
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
-          {(["basic", "cinematic", "removebg", "mask", "retouch"] as const).map((tab) => {
-            const isLocked = tab === "mask" || tab === "retouch";
+          {(["basic", "motion", "removebg", "mask", "retouch"] as const).map((tab) => {
+            const isLocked = tab === "retouch";
             const labels = {
               basic: t("properties.subtabs.basic"),
-              cinematic: "Cinematic",
+              motion: t("properties.subtabs.motion"),
               removebg: t("properties.subtabs.removeBg"),
               mask: t("properties.subtabs.mask"),
               retouch: t("properties.subtabs.retouch"),
@@ -105,8 +106,8 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
         />
       )}
 
-      {/* Cinematic tab: Release 8g Slow Zoom + 8i Punch-In Cuts */}
-      {videoSubTab === "cinematic" && (
+      {/* Motion tab: Release 8g Slow Zoom + 8i Punch-In Cuts */}
+      {videoSubTab === "motion" && (
         <VideoCinematicZoomSection
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
@@ -120,9 +121,10 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
 
       {/* Mask tab */}
       {videoSubTab === "mask" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.maskComingSoon")}
-        </div>
+        <ClipMaskSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
 
       {/* Retouch tab */}

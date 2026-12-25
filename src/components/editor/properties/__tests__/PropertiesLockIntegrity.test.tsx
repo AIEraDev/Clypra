@@ -23,6 +23,15 @@ vi.mock("@/i18n", () => ({
         "properties.subtabs.removeBg": "Remove BG",
         "properties.subtabs.mask": "Mask",
         "properties.subtabs.retouch": "Retouch",
+        "properties.mask.shape": "Mask shape",
+        "properties.mask.none": "None",
+        "properties.mask.rect": "Rect",
+        "properties.mask.circle": "Circle",
+        "properties.mask.split": "Split",
+        "properties.mask.size": "Size",
+        "properties.mask.feather": "Feather",
+        "properties.mask.invert": "Invert",
+        "properties.mask.reset": "Reset",
         "properties.subtabs.hsl": "HSL",
         "properties.subtabs.curves": "Curves",
         "properties.subtabs.colorWheel": "Color wheel",
@@ -103,7 +112,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     paddingY: 16,
   };
 
-  it("SCN-LOCK-VID-01: VideoStyleSection unlocks Remove BG while keeping Mask and Retouch locked", () => {
+  it("SCN-LOCK-VID-01: VideoStyleSection unlocks Remove BG and Mask while keeping Retouch locked", () => {
     render(
       <VideoStyleSection
         selectedClip={dummyVideoClip}
@@ -127,17 +136,16 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(maskTab).toBeInTheDocument();
     expect(retouchTab).toBeInTheDocument();
 
-    // Basic and Remove BG are unlocked; Mask and Retouch remain locked
+    // Basic, Remove BG, and Mask are unlocked; Retouch remains locked
     expect(basicTab).not.toBeDisabled();
     expect(removeBgTab).not.toBeDisabled();
-    expect(maskTab).toBeDisabled();
-    expect(maskTab).toHaveAttribute("title", "Coming soon");
+    expect(maskTab).not.toBeDisabled();
     expect(retouchTab).toBeDisabled();
     expect(retouchTab).toHaveAttribute("title", "Coming soon");
 
-    // Clicking locked Mask tab does NOT switch away from Basic
+    // Clicking unlocked Mask tab displays mask shape controls
     fireEvent.click(maskTab);
-    expect(screen.getByText("Transform")).toBeInTheDocument();
+    expect(screen.getByText("Mask shape")).toBeInTheDocument();
 
     // Clicking unlocked Remove BG tab renders Auto Removal + Chroma Key controls
     fireEvent.click(removeBgTab);
@@ -145,7 +153,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(screen.getByLabelText(/properties\.removeBg\.autoTitle|Auto Removal/i)).toBeInTheDocument();
   });
 
-  it("SCN-LOCK-VID-02: VideoAdjustTab keeps Curves, Color wheel, Mask locked while HSL is unlocked", () => {
+  it("SCN-LOCK-VID-02: VideoAdjustTab keeps Curves locked while HSL, Color wheel, and Mask are unlocked", () => {
     render(
       <VideoAdjustTab
         selectedClip={dummyVideoClip}
@@ -170,11 +178,10 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(hslTab).not.toBeDisabled();
     expect(colorWheelTab).not.toBeDisabled();
 
-    // Curves and Mask remain locked
+    // Curves remains locked; Mask is unlocked
     expect(curvesTab).toBeDisabled();
     expect(curvesTab).toHaveAttribute("title", "Coming soon");
-    expect(maskTab).toBeDisabled();
-    expect(maskTab).toHaveAttribute("title", "Coming soon");
+    expect(maskTab).not.toBeDisabled();
 
     // Clicking HSL successfully switches
     fireEvent.click(hslTab);

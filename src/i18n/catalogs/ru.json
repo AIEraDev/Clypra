@@ -1318,5 +1318,14 @@
   "properties.voiceChanger.telephone": "Телефон",
   "properties.voiceChanger.telephoneDesc": "Узкая полоса лоу-фай",
   "properties.voiceChanger.warm": "Студийный",
-  "properties.voiceChanger.warmDesc": "Мягкий тон подкаста"
+  "properties.voiceChanger.warmDesc": "Мягкий тон подкаста",
+  "properties.mask.shape": "Форма маски",
+  "properties.mask.none": "Нет",
+  "properties.mask.rect": "Прямоугольник",
+  "properties.mask.circle": "Круг",
+  "properties.mask.split": "Разделение",
+  "properties.mask.size": "Размер",
+  "properties.mask.feather": "Растушёвка",
+  "properties.mask.invert": "Инвертировать",
+  "properties.mask.reset": "Сбросить"
 }

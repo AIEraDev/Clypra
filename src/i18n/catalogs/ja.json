@@ -1314,5 +1314,14 @@
   "properties.voiceChanger.telephone": "電話",
   "properties.voiceChanger.telephoneDesc": "狭帯域ローファイ",
   "properties.voiceChanger.warm": "スタジオウォーム",
-  "properties.voiceChanger.warmDesc": "滑らかなポッドキャスト調"
+  "properties.voiceChanger.warmDesc": "滑らかなポッドキャスト調",
+  "properties.mask.shape": "マスク形状",
+  "properties.mask.none": "なし",
+  "properties.mask.rect": "長方形",
+  "properties.mask.circle": "円形",
+  "properties.mask.split": "分割",
+  "properties.mask.size": "サイズ",
+  "properties.mask.feather": "境界ぼかし",
+  "properties.mask.invert": "反転",
+  "properties.mask.reset": "リセット"
 }

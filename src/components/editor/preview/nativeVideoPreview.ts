@@ -623,6 +623,7 @@ export function getNativeColorGrade(
   filter: EvaluatedMediaLayer["filter"],
   effects: EvaluatedMediaLayer["effects"],
   mpgStack?: ReadonlyArray<{ type: string; params?: Record<string, unknown> }>,
+  mask?: EvaluatedMediaLayer["mask"],
 ): NativeColorGradeSnapshot | null | undefined {
   const grade = colorGrade as Record<string, unknown> | undefined;
   const activeFilter = filter && filter.intensity > 0.001 ? filter : undefined;
@@ -680,11 +681,13 @@ export function getNativeColorGrade(
   const activeEffects = (effects ?? []).filter(
     (effect) => effect.intensity > 0.001,
   );
+  const hasMask = Boolean(mask && mask.shape !== "none");
   if (
     !hasMeaningfulObject(adjustments) &&
     !hasGradeValues &&
     !activeFilter &&
-    activeEffects.length === 0
+    activeEffects.length === 0 &&
+    !hasMask
   )
     return undefined;
   if (hasLut && !effectiveLutId) return null;
@@ -1721,6 +1724,32 @@ export function getNativeColorGrade(
       if (entries.length === 0) return {};
       return { hslChannelCount: entries.length, hslChannels: entries };
     })(),
+    ...(() => {
+      if (!mask || mask.shape === "none") return {};
+      const shapeCode =
+        mask.shape === "rect"
+          ? 1
+          : mask.shape === "circle"
+            ? 2
+            : mask.shape === "split"
+              ? 3
+              : 0;
+      if (shapeCode === 0) return {};
+      const signedShape = mask.invert ? -shapeCode : shapeCode;
+      const clampedSize = Math.max(
+        0.05,
+        Math.min(1, Number.isFinite(mask.size) ? mask.size : 0.75),
+      );
+      const clampedFeather = Math.max(
+        0,
+        Math.min(0.5, Number.isFinite(mask.feather) ? mask.feather : 0.05),
+      );
+      return {
+        maskShape: signedShape,
+        maskSize: clampedSize,
+        maskFeather: clampedFeather,
+      };
+    })(),
   };
 }
 
@@ -1875,6 +1904,7 @@ function isSupportedNativeVideoLayer(
       layer.filter,
       layer.effects,
       mpgStack,
+      layer.mask,
     ) !== null &&
     NATIVE_BLEND_MODES.has(layer.blendMode)
   );
@@ -2180,6 +2210,7 @@ export function buildNativeVideoProjectRequest(
       layer.filter,
       layer.effects,
       scene.activeFilter?.effectStack,
+      layer.mask,
     );
     const bodyEffect = getNativeBodyEffect(layer, rasterLayers);
     const isCutout = layer.layerId.endsWith(":subject-cutout");
@@ -2784,6 +2815,7 @@ export function buildNativeFrameRequest(
         layer.filter,
         layer.effects,
         scene.activeFilter?.effectStack,
+        layer.mask,
       );
       const bodyEffect = getNativeBodyEffect(layer, rasterLayers);
       const isCutout = layer.layerId.endsWith(":subject-cutout");

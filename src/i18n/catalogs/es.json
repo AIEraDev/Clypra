@@ -1314,5 +1314,14 @@
   "properties.voiceChanger.telephone": "Teléfono",
   "properties.voiceChanger.telephoneDesc": "Filtro estrecho lo-fi",
   "properties.voiceChanger.warm": "Cálido",
-  "properties.voiceChanger.warmDesc": "Tono suave de pódcast"
+  "properties.voiceChanger.warmDesc": "Tono suave de pódcast",
+  "properties.mask.shape": "Forma de máscara",
+  "properties.mask.none": "Ninguna",
+  "properties.mask.rect": "Rectángulo",
+  "properties.mask.circle": "Círculo",
+  "properties.mask.split": "Dividir",
+  "properties.mask.size": "Tamaño",
+  "properties.mask.feather": "Difuminar",
+  "properties.mask.invert": "Invertir",
+  "properties.mask.reset": "Restablecer"
 }

@@ -980,6 +980,12 @@ export interface NativeColorGradeSnapshot {
   hslChannelCount?: number;
   /** Each entry: [hue_offset_rad, sat_offset (−1..1), bri_offset (−1..1), center_hue_rad]. Up to 8. */
   hslChannels?: Array<[number, number, number, number]>;
+  /** Geometric SDF mask shape: 0 = off, 1 = rect, 2 = circle, 3 = split (negative = inverted). */
+  maskShape?: number;
+  /** Normalized mask extent [0.05..1.0]. */
+  maskSize?: number;
+  /** Normalized mask feather [0.0..0.5]. */
+  maskFeather?: number;
 }
 
 export interface NativeRasterLayerSnapshot {

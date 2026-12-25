@@ -1314,5 +1314,14 @@
   "properties.voiceChanger.telephone": "전화기",
   "properties.voiceChanger.telephoneDesc": "협대역 로파이",
   "properties.voiceChanger.warm": "스튜디오 웜",
-  "properties.voiceChanger.warmDesc": "부드러운 팟캐스트 톤"
+  "properties.voiceChanger.warmDesc": "부드러운 팟캐스트 톤",
+  "properties.mask.shape": "마스크 모양",
+  "properties.mask.none": "없음",
+  "properties.mask.rect": "사각형",
+  "properties.mask.circle": "원형",
+  "properties.mask.split": "분할",
+  "properties.mask.size": "크기",
+  "properties.mask.feather": "페더",
+  "properties.mask.invert": "반전",
+  "properties.mask.reset": "초기화"
 }

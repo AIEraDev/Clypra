@@ -15,6 +15,7 @@ import {
 import { GradientSliderControl } from "../../primitives/GradientSliderControl";
 import { HSLSection } from "../sections/HSLSection";
 import { ColorWheelsSection } from "../sections/ColorWheelsSection";
+import { ClipMaskSection } from "../../shared/ClipMaskSection";
 
 let copiedColorLook: ColorLookSnapshot | null = null;
 const copiedLookListeners = new Set<() => void>();
@@ -101,7 +102,7 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "hsl", "curves", "color-wheel", "mask"] as const).map(
             (tab) => {
-              const isLocked = tab === "curves" || tab === "mask";
+              const isLocked = tab === "curves";
               const labels = {
                 basic: t("properties.subtabs.basic"),
                 hsl: t("properties.subtabs.hsl"),
@@ -409,11 +410,12 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         />
       )}
 
-      {/* Mask Sub-tab (Locked) */}
+      {/* Mask Sub-tab (unlocked — shared geometric SDF mask) */}
       {activeSubTab === "mask" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.maskComingSoon")}
-        </div>
+        <ClipMaskSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
     </div>
   );

@@ -293,6 +293,12 @@ pub struct ColorGradeSnapshot {
     #[serde(default)]
     pub lut_protect_skin_tone: f32,
     #[serde(default)]
+    pub mask_shape: f32,
+    #[serde(default = "default_color_grade_mask_size")]
+    pub mask_size: f32,
+    #[serde(default = "default_color_grade_mask_feather")]
+    pub mask_feather: f32,
+    #[serde(default)]
     pub blur_strength: f32,
     #[serde(default)]
     pub blur_radius: f32,
@@ -464,6 +470,12 @@ fn default_color_grade_lut_intensity() -> f32 {
 }
 fn default_color_grade_lut_size() -> f32 {
     33.0
+}
+fn default_color_grade_mask_size() -> f32 {
+    0.75
+}
+fn default_color_grade_mask_feather() -> f32 {
+    0.05
 }
 fn default_vibrance_protected_hue_r() -> f32 {
     0.91

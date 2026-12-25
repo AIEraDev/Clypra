@@ -1838,6 +1838,48 @@ describe("buildNativeFrameRequest", () => {
     expect(grade?.highlights).toBeCloseTo(0.3, 4);
     expect(grade?.whites).toBeCloseTo(0.15, 4);
   });
+
+  it("packs geometric SDF mask onto GPU colorGrade uniforms with zero blockers", () => {
+    const circleScene = makeScene([
+      makeVideoLayer({
+        mask: { shape: "circle", size: 0.6, feather: 0.1, invert: false },
+      }),
+    ]);
+
+    expect(getNativePreviewBlockers(circleScene, [])).toEqual([]);
+    const circleReq = buildNativeFrameRequest(
+      circleScene,
+      "proj-mask-circle",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+    const circleGrade = circleReq?.project.videoLayers[0]?.colorGrade;
+    expect(circleGrade?.maskShape).toBe(2);
+    expect(circleGrade?.maskSize).toBeCloseTo(0.6, 5);
+    expect(circleGrade?.maskFeather).toBeCloseTo(0.1, 5);
+
+    const invertedSplitScene = makeScene([
+      makeVideoLayer({
+        mask: { shape: "split", size: 0.01, feather: 0.9, invert: true },
+      }),
+    ]);
+    const invertedReq = buildNativeFrameRequest(
+      invertedSplitScene,
+      "proj-mask-split",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+    const invertedGrade = invertedReq?.project.videoLayers[0]?.colorGrade;
+    expect(invertedGrade?.maskShape).toBe(-3);
+    expect(invertedGrade?.maskSize).toBeCloseTo(0.05, 5);
+    expect(invertedGrade?.maskFeather).toBeCloseTo(0.5, 5);
+  });
 });
 
 

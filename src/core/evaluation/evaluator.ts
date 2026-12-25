@@ -958,6 +958,7 @@ export function evaluateTimelineScene(
       conform: (clip as any).conform,
       adjustments: clip.adjustments,
       colorGrade: clip.colorGrade,
+      ...(clip.mask ? { mask: clip.mask } : {}),
       layout: (clip as any).layout,
       crop: (clip as any).layout?.crop ?? (clip as any).crop,
       x: evalX,

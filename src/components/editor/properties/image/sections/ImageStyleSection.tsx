@@ -15,6 +15,7 @@ import type { Clip } from "@/types";
 import { useI18n } from "@/i18n";
 import { VideoBasicTab } from "../../video/tabs/VideoBasicTab";
 import { VideoRemoveBgTab } from "../../video/tabs/VideoRemoveBgTab";
+import { ClipMaskSection } from "../../shared/ClipMaskSection";
 
 interface ImageStyleSectionProps {
   selectedClip: Clip;
@@ -46,7 +47,7 @@ export const ImageStyleSection: React.FC<ImageStyleSectionProps> = ({
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "removebg", "mask", "retouch"] as const).map((tab) => {
-            const isLocked = tab === "mask" || tab === "retouch";
+            const isLocked = tab === "retouch";
             const labels = {
               basic: t("properties.subtabs.basic"),
               removebg: t("properties.subtabs.removeBg"),
@@ -111,9 +112,10 @@ export const ImageStyleSection: React.FC<ImageStyleSectionProps> = ({
 
       {/* Mask tab */}
       {imageSubTab === "mask" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.maskComingSoon")}
-        </div>
+        <ClipMaskSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
 
       {/* Retouch tab */}

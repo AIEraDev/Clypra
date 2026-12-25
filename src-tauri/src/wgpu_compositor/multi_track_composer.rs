@@ -149,21 +149,21 @@ pub struct ColorGradeUniforms {
     pub fade: f32,                           // Mix towards mid-gray (0..1)
     pub compare_wipe_px: f32, // Screen-space X threshold (< 0 disables before/after wipe)
     pub lut_protect_skin_tone: f32, // 0.0 = off, 1.0 = dampen LUT on YCbCr skin tones (reuses 4-byte align slot)
-    pub channel_mix: [f32; 4], // RGB weights + enabled flag
-    pub duotone_dark: [f32; 4], // RGB + enabled flag
-    pub duotone_light: [f32; 4], // RGB + padding
-    pub shadow_tint: [f32; 4], // RGB + strength
-    pub highlight_tint: [f32; 4], // RGB + strength
-    pub split_params: [f32; 4], // balance + padding
+    pub channel_mix: [f32; 4],      // RGB weights + enabled flag
+    pub duotone_dark: [f32; 4],     // RGB + enabled flag
+    pub duotone_light: [f32; 4],    // RGB + padding
+    pub shadow_tint: [f32; 4],      // RGB + strength
+    pub highlight_tint: [f32; 4],   // RGB + strength
+    pub split_params: [f32; 4],     // balance + padding
     pub glow_color_strength: [f32; 4], // RGB + strength
-    pub glow_params: [f32; 4], // radius + padding
+    pub glow_params: [f32; 4],      // radius + padding
     pub flash_color_strength: [f32; 4], // RGB + strength
     pub temporal_effects: [f32; 4], // flicker, strobe frequency/time/strength
     pub light_leak_color_strength: [f32; 4], // RGB + strength
     pub light_leak_params: [f32; 4], // angle, time + padding
-    pub glitch_params: [f32; 4], // intensity, time, slice count, color shift
+    pub glitch_params: [f32; 4],    // intensity, time, slice count, color shift
     pub distortion_params: [f32; 4], // type, strength, time, frequency
-    pub fire_params: [f32; 4], // height, particle count, intensity, time
+    pub fire_params: [f32; 4],      // height, particle count, intensity, time
     pub fire_color_1: [f32; 4],
     pub fire_color_2: [f32; 4],
     pub fire_color_3: [f32; 4],
@@ -174,7 +174,11 @@ pub struct ColorGradeUniforms {
     // Per-channel HSL: up to 8 color-range targets (red/orange/yellow/green/cyan/blue/purple/magenta)
     // Each vec4: [hue_offset_rad, sat_offset (−1..1), bri_offset (−1..1), center_hue_rad]
     pub hsl_channel_count: u32,
-    pub _hsl_pad: [f32; 3], // align to 16 bytes before the array
+    // Geometric clip mask reusing the 12-byte alignment slot (zero size change):
+    // mask_shape: 0=off, 1=rect, 2=circle, 3=split (negative = inverted)
+    pub mask_shape: f32,
+    pub mask_size: f32,    // 0.1..=1.0
+    pub mask_feather: f32, // 0.0..=0.5
     pub hsl_channels: [[f32; 4]; 8],
 }
 
@@ -257,7 +261,9 @@ impl Default for ColorGradeUniforms {
             particle_time: [0.0, 0.0, 0.0, 0.0],
             chromatic_params: [0.0, 0.0, 0.0, 0.0],
             hsl_channel_count: 0,
-            _hsl_pad: [0.0, 0.0, 0.0],
+            mask_shape: 0.0,
+            mask_size: 0.75,
+            mask_feather: 0.05,
             hsl_channels: [[0.0, 0.0, 0.0, 0.0]; 8],
         }
     }

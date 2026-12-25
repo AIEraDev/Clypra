@@ -71,4 +71,16 @@ export interface TrackMatteSpec {
   mode: TrackMatteMode;
 }
 
+export type ClipMaskShape = "none" | "rect" | "circle" | "split";
+
+export interface ClipMaskConfig {
+  shape: ClipMaskShape;
+  /** Normalized mask radius/extent in [0.05, 1.0]. */
+  size: number;
+  /** Normalized edge softness in [0.0, 0.5]. */
+  feather: number;
+  /** When true, invert the mask (keep outside, cut inside). */
+  invert?: boolean;
+}
+
 

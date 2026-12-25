@@ -737,6 +737,9 @@ fn color_grade_from_snapshot(snapshot: Option<&ColorGradeSnapshot>) -> ColorGrad
             },
         ],
         hsl_channel_count: grade.hsl_channel_count.min(8),
+        mask_shape: grade.mask_shape,
+        mask_size: grade.mask_size.clamp(0.05, 1.0),
+        mask_feather: grade.mask_feather.clamp(0.0, 0.5),
         hsl_channels: {
             let mut arr = [[0.0_f32; 4]; 8];
             for (i, ch) in grade.hsl_channels.iter().enumerate().take(8) {

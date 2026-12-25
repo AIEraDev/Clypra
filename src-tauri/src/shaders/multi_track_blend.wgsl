@@ -83,9 +83,11 @@ struct ColorGradeUniforms {
     // Each vec4: [hue_offset_rad, sat_offset (-1..1), bri_offset (-1..1), center_hue_rad]
     // Layout: hsl_channel_count(u32) + 3×f32 pad = 16 bytes, then 8×vec4 = 128 bytes
     hsl_channel_count: u32,
-    _hsl_pad0: f32,
-    _hsl_pad1: f32,
-    _hsl_pad2: f32,
+    // Geometric clip mask reusing the 12-byte alignment slot (zero size change):
+    // mask_shape: 0=off, 1=rect, 2=circle, 3=split (negative = inverted)
+    mask_shape: f32,
+    mask_size: f32,
+    mask_feather: f32,
     hsl_channels: array<vec4<f32>, 8>,
 };
 
@@ -929,6 +931,31 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     if (layer.color_grade.temporal_effects.x > 0.0) {
         let flicker_noise = fract(sin(layer.grain_seed * 12.9898 + 17.0) * 43758.5453);
         alpha_multiplier = 1.0 - flicker_noise * layer.color_grade.temporal_effects.x * 0.5;
+    }
+
+    // Geometric Clip Mask (reuses alignment slot: 0=off, 1=rect, 2=circle, 3=split; negative=inverted)
+    let raw_mask_shape = layer.color_grade.mask_shape;
+    if (abs(raw_mask_shape) > 0.5) {
+        let mask_kind = i32(round(abs(raw_mask_shape)));
+        let mask_invert = raw_mask_shape < 0.0;
+        let mask_size = clamp(layer.color_grade.mask_size, 0.05, 1.0);
+        let mask_feather = max(0.001, clamp(layer.color_grade.mask_feather, 0.0, 0.5));
+        let centered = in.uv - vec2<f32>(0.5);
+        var sdf = 0.0;
+        if (mask_kind == 1) {
+            let half_ext = vec2<f32>(mask_size * 0.5);
+            let q = abs(centered) - half_ext;
+            sdf = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0);
+        } else if (mask_kind == 2) {
+            sdf = length(centered) - (mask_size * 0.5);
+        } else {
+            sdf = in.uv.x - mask_size;
+        }
+        var mask_alpha = 1.0 - smoothstep(-mask_feather, mask_feather, sdf);
+        if (mask_invert) {
+            mask_alpha = 1.0 - mask_alpha;
+        }
+        alpha_multiplier = alpha_multiplier * clamp(mask_alpha, 0.0, 1.0);
     }
 
     // Bounded animated diagonal screen blend. The evaluated effect time is
