@@ -4,7 +4,7 @@
         android:allowBackup="false"
         android:label="Clypra Prototype"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Clypra.Launch">
         <activity
             android:name=".MainActivity"
             android:exported="true"

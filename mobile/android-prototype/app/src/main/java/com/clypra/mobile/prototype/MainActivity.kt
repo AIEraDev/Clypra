@@ -36,6 +36,7 @@ import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.ClypraSpacing
 import com.clypra.mobile.prototype.theme.ClypraTheme
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
+import com.clypra.mobile.prototype.ui.CinemaFrameSpliceSplash
 import com.clypra.mobile.prototype.ui.EditorScreen
 import com.clypra.mobile.prototype.ui.HomeShell
 import com.clypra.mobile.prototype.ui.ThemeTransitionHost
@@ -182,6 +183,9 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                         )
                     }
                 }
+
+                // Cinema Frame Splice GPU splash overlay (runs on cold launch or Settings replay)
+                CinemaFrameSpliceSplash(store)
             }
         }
     }

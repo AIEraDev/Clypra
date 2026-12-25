@@ -52,6 +52,7 @@ class PrototypeStore {
     var themeTransitionStyle by mutableStateOf(ThemeTransitionStyle.RANDOM)
     var lastPlayedThemeTransition by mutableStateOf<ThemeTransitionStyle?>(null)
     var themeTransitionTrigger by mutableIntStateOf(0)
+    var splashReplayTrigger by mutableIntStateOf(0)
     var pendingDarkTheme by mutableStateOf<Boolean?>(null)
     var themeTransitionOrigin by mutableStateOf(Offset.Unspecified)
 

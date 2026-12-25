@@ -1786,6 +1786,35 @@ private fun SettingsScreen(store: PrototypeStore) {
         )
         SettingToggleRow("Dark Mode", "Switch between dark and light themes", store.darkTheme) { store.toggleTheme(targetDark = it) }
         ThemeTransitionPickerCard(store)
+        Surface(
+            color = palette.surfaceCard,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(0.5.dp, hairline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Launch Splash", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Cinema Frame Splice · AGSL GPU aurora", color = palette.textMuted, fontSize = 11.5.sp)
+                }
+                Button(
+                    onClick = { store.splashReplayTrigger++ },
+                    modifier = Modifier.height(34.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentPrimary,
+                        contentColor = palette.accentOnPrimary
+                    )
+                ) {
+                    Text("Replay", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         SettingToggleRow("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", store.scenario.hapticsEnabled) {
             store.scenario = store.scenario.copy(hapticsEnabled = it)
         }
