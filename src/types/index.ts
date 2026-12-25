@@ -602,6 +602,8 @@ export interface Clip {
   shapeSpec?: import("./motionGraphics").ShapeSpec;
   /** Phase 4 D2: Optional parent clip ID for hierarchical transform inheritance. */
   parentClipId?: string | null;
+  /** Phase 4 D3: Optional cubic Bezier spatial motion path. */
+  motionPath?: import("./motionGraphics").MotionPathSpec;
 }
 
 export * from "./motion";

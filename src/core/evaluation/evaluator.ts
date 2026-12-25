@@ -29,6 +29,7 @@ import {
   resolveWorldTransform,
   type LocalTransform,
 } from "@/features/motion-graphics/parenting";
+import { sampleMotionPath } from "@/features/motion-graphics/motionPath";
 import type {
   EvaluatedScene,
   EvaluatedVisualLayer,
@@ -1103,6 +1104,33 @@ export function evaluateTimelineScene(
           zIndex: idx,
         });
       }
+    }
+  }
+
+  // Phase 4 D3: Cubic Bezier spatial motion paths (runs before D2 parenting).
+  let motionPathMap: Map<string, (typeof clips)[number]> | null = null;
+  for (let cIdx = 0; cIdx < clips.length; cIdx++) {
+    const clip = clips[cIdx];
+    if (clip.motionPath?.segments?.length) {
+      if (!motionPathMap) motionPathMap = new Map();
+      motionPathMap.set(clip.id, clip);
+    }
+  }
+  if (motionPathMap) {
+    for (let lIdx = 0; lIdx < visualLayers.length; lIdx++) {
+      const layer = visualLayers[lIdx];
+      const srcClip = motionPathMap.get(layer.clipId);
+      if (!srcClip?.motionPath) continue;
+      const sample = sampleMotionPath(srcClip.motionPath, time - srcClip.startTime);
+      if (!sample) continue;
+      visualLayers[lIdx] = {
+        ...layer,
+        x: sample.x,
+        y: sample.y,
+        ...(srcClip.motionPath.orientToPath
+          ? { rotation: layer.rotation + sample.angleDeg }
+          : {}),
+      };
     }
   }
 

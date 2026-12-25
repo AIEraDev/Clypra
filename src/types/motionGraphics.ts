@@ -34,3 +34,27 @@ export const DEFAULT_SHAPE_SPEC: ShapeSpec = {
   cornerRadius: 16,
   sides: 6,
 };
+
+export interface MotionPathPoint {
+  x: number;
+  y: number;
+}
+
+export interface MotionPathSegment {
+  /** Segment start time relative to clip start (seconds). */
+  startTime: number;
+  /** Segment end time relative to clip start (seconds). */
+  endTime: number;
+  p0: MotionPathPoint;
+  c1: MotionPathPoint;
+  c2: MotionPathPoint;
+  p1: MotionPathPoint;
+}
+
+export interface MotionPathSpec {
+  version: 1;
+  segments: MotionPathSegment[];
+  /** When true, rotate clip to align with the path tangent. */
+  orientToPath?: boolean;
+}
+
