@@ -200,4 +200,3 @@ export function selectSubjectMatteEngine(
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
   return scored[0]?.id ?? candidates[0] ?? "mediapipe";
 }
-
