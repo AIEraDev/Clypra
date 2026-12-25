@@ -602,21 +602,31 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 )
             }
 
-            // Compact Horizontal Recent Projects Filmstrip
+            // Cinema Storyboard Recent Projects Rail
             if (store.projects.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(22.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Recent",
-                        color = palette.textMuted,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Recent",
+                            color = palette.textPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.15).sp
+                        )
+                        Text(
+                            text = if (store.projects.size == 1) "1 draft" else "${store.projects.size} drafts",
+                            color = palette.textMuted,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
                     Text(
                         text = "All projects ›",
                         color = palette.accentPrimary,
@@ -629,9 +639,9 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(end = 4.dp)
                 ) {
                     items(store.projects.take(6), key = { it.id }) { proj ->
@@ -639,17 +649,16 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                             project = proj,
                             durationLabel = store.formatTimecode(proj.totalDurationSec),
                             onClick = { store.openProject(proj.id) },
-                            onLongClick = { store.projectMenuTarget = proj }
+                            onMoreClick = { store.projectMenuTarget = proj }
                         )
                     }
                     item(key = "see_all") {
                         Surface(
                             color = palette.surfaceRaised,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.06f) else palette.borderDefault),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
-                                .size(width = 48.dp, height = 104.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(width = 48.dp, height = 86.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { store.homeTab = HomeTab.PROJECTS }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -851,89 +860,113 @@ private fun RecentStripThumbnail(
     project: Project,
     durationLabel: String,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onMoreClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
     val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: Color(0xFF2B3540)
     val topColor = lerp(baseSeed, Color.White, 0.14f)
-    val bottomColor = lerp(baseSeed, Color.Black, 0.45f)
+    val bottomColor = lerp(baseSeed, Color.Black, 0.44f)
 
-    Box(
+    Column(
         modifier = Modifier
-            .size(width = 90.dp, height = 104.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Brush.linearGradient(colors = listOf(topColor, bottomColor)))
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .width(152.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onMoreClick)
             .semantics { contentDescription = "Open project ${project.name}" }
     ) {
-        // Subtle stylized filmstrip sheen
-        Icon(
-            painter = painterResource(ClypraIcons.Video),
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.16f),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(28.dp)
-        )
-        // Bottom scrim for crisp white metadata
+        // Clean widescreen 16:9 borderless thumbnail
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.78f)
+                .fillMaxWidth()
+                .height(86.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(colors = listOf(topColor, bottomColor)))
+        ) {
+            Icon(
+                painter = painterResource(ClypraIcons.Play),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.24f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(22.dp)
+            )
+            // Missing clip amber warning chip (top-right)
+            if (project.missingAssetCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = "Missing media",
+                        tint = palette.warning,
+                        modifier = Modifier.size(12.dp)
                     )
-                )
-        )
-        // Missing asset amber dot
-        if (project.missingAssetCount > 0) {
+                }
+            }
+            // Bottom-right tabular duration pill
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(7.dp)
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(palette.warning)
-            )
-        }
-        // Bottom-left tiny duration badge with official scissors icon
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 7.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(ClypraIcons.Scissors),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier.size(10.dp)
-                )
-                Spacer(Modifier.width(3.dp))
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.74f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
                 Text(
                     text = durationLabel,
                     color = Color.White,
                     style = TextStyle(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.5.sp,
-                        lineHeight = 12.sp,
+                        lineHeight = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
                     )
                 )
             }
-            Text(
-                text = project.name,
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        }
+        Spacer(Modifier.height(6.dp))
+        // Clean 2-line metadata + options menu below the thumbnail
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = project.name,
+                    color = palette.textPrimary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${project.aspectRatio} · ${project.updatedAtLabel}",
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(ClypraIcons.More),
+                    contentDescription = "Project options",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
         }
     }
 }
