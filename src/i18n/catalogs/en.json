@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "Removed {count} filler word(s) across {ranges} cut range(s).",
   "captions.generate.reasonModelMissing": "Download model \"{model}\" first to generate captions.",
   "captions.generate.reasonSelectClip": "Select a video or audio clip on the timeline to create or import captions for it.",
-  "captions.generate.reasonSelectStyle": "Choose a caption style below before generating captions."
+  "captions.generate.reasonSelectStyle": "Choose a caption style below before generating captions.",
+  "properties.shape.title": "Shape",
+  "properties.shape.primitive": "Shape Type",
+  "properties.shape.rect": "Rect",
+  "properties.shape.ellipse": "Ellipse",
+  "properties.shape.polygon": "Polygon",
+  "properties.shape.path": "Path",
+  "properties.shape.fill": "Fill",
+  "properties.shape.none": "None",
+  "properties.shape.enableFill": "Enable",
+  "properties.shape.stroke": "Stroke",
+  "properties.shape.strokeWidth": "Stroke Width",
+  "properties.shape.cornerRadius": "Corner Radius",
+  "properties.shape.sides": "Sides",
+  "properties.shape.pathData": "SVG Path Data"
 }

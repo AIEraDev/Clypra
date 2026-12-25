@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "Se eliminaron {count} muletilla(s) en {ranges} rango(s).",
   "captions.generate.reasonModelMissing": "Descarga primero el modelo \"{model}\" para generar subtítulos.",
   "captions.generate.reasonSelectClip": "Selecciona un clip de vídeo o audio en la línea de tiempo para crear o importar subtítulos.",
-  "captions.generate.reasonSelectStyle": "Elige un estilo de subtítulos abajo antes de generarlos."
+  "captions.generate.reasonSelectStyle": "Elige un estilo de subtítulos abajo antes de generarlos.",
+  "properties.shape.title": "Forma",
+  "properties.shape.primitive": "Tipo de forma",
+  "properties.shape.rect": "Rect.",
+  "properties.shape.ellipse": "Elipse",
+  "properties.shape.polygon": "Polígono",
+  "properties.shape.path": "Trazo",
+  "properties.shape.fill": "Relleno",
+  "properties.shape.none": "Ninguno",
+  "properties.shape.enableFill": "Activar",
+  "properties.shape.stroke": "Contorno",
+  "properties.shape.strokeWidth": "Grosor",
+  "properties.shape.cornerRadius": "Radio",
+  "properties.shape.sides": "Lados",
+  "properties.shape.pathData": "Datos SVG"
 }

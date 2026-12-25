@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "已在 {ranges} 个剪切区间中移除 {count} 个填充词。",
   "captions.generate.reasonModelMissing": "请先下载模型“{model}”以生成字幕。",
   "captions.generate.reasonSelectClip": "请在时间轴上选择一个视频或音频片段以创建或导入字幕。",
-  "captions.generate.reasonSelectStyle": "生成字幕前请先在下方选择字幕样式。"
+  "captions.generate.reasonSelectStyle": "生成字幕前请先在下方选择字幕样式。",
+  "properties.shape.title": "形状",
+  "properties.shape.primitive": "形状类型",
+  "properties.shape.rect": "矩形",
+  "properties.shape.ellipse": "椭圆",
+  "properties.shape.polygon": "多边形",
+  "properties.shape.path": "路径",
+  "properties.shape.fill": "填充",
+  "properties.shape.none": "无",
+  "properties.shape.enableFill": "启用",
+  "properties.shape.stroke": "描边",
+  "properties.shape.strokeWidth": "描边宽度",
+  "properties.shape.cornerRadius": "圆角",
+  "properties.shape.sides": "边数",
+  "properties.shape.pathData": "SVG 路径"
 }

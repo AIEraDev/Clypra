@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "{ranges}개 구간에서 군더더기 말 {count}개를 제거했습니다.",
   "captions.generate.reasonModelMissing": "자막을 생성하려면 먼저 \"{model}\" 모델을 다운로드하세요.",
   "captions.generate.reasonSelectClip": "자막을 만들거나 가져오려면 타임라인에서 비디오 또는 오디오 클립을 선택하세요.",
-  "captions.generate.reasonSelectStyle": "자막을 생성하기 전에 아래에서 자막 스타일을 선택하세요."
+  "captions.generate.reasonSelectStyle": "자막을 생성하기 전에 아래에서 자막 스타일을 선택하세요.",
+  "properties.shape.title": "도형",
+  "properties.shape.primitive": "도형 유형",
+  "properties.shape.rect": "사각형",
+  "properties.shape.ellipse": "타원",
+  "properties.shape.polygon": "다각형",
+  "properties.shape.path": "경로",
+  "properties.shape.fill": "채우기",
+  "properties.shape.none": "없음",
+  "properties.shape.enableFill": "사용",
+  "properties.shape.stroke": "선",
+  "properties.shape.strokeWidth": "선 두께",
+  "properties.shape.cornerRadius": "모서리 반경",
+  "properties.shape.sides": "변 개수",
+  "properties.shape.pathData": "SVG 경로"
 }

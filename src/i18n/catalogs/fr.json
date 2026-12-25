@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "{count} mot(s) de remplissage supprimé(s) sur {ranges} segment(s).",
   "captions.generate.reasonModelMissing": "Téléchargez d'abord le modèle « {model} » pour générer des sous-titres.",
   "captions.generate.reasonSelectClip": "Sélectionnez un clip vidéo ou audio sur la timeline pour créer ou importer des sous-titres.",
-  "captions.generate.reasonSelectStyle": "Choisissez un style de sous-titres ci-dessous avant de générer."
+  "captions.generate.reasonSelectStyle": "Choisissez un style de sous-titres ci-dessous avant de générer.",
+  "properties.shape.title": "Forme",
+  "properties.shape.primitive": "Type",
+  "properties.shape.rect": "Rect.",
+  "properties.shape.ellipse": "Ellipse",
+  "properties.shape.polygon": "Polygone",
+  "properties.shape.path": "Tracé",
+  "properties.shape.fill": "Remplissage",
+  "properties.shape.none": "Aucun",
+  "properties.shape.enableFill": "Activer",
+  "properties.shape.stroke": "Contour",
+  "properties.shape.strokeWidth": "Épaisseur",
+  "properties.shape.cornerRadius": "Rayon",
+  "properties.shape.sides": "Côtés",
+  "properties.shape.pathData": "Données SVG"
 }

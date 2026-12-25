@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "已在 {ranges} 個剪輯區間中移除 {count} 個贅字。",
   "captions.generate.reasonModelMissing": "請先下載模型「{model}」以產生字幕。",
   "captions.generate.reasonSelectClip": "請在時間軸上選取影片或音訊片段以建立或匯入字幕。",
-  "captions.generate.reasonSelectStyle": "產生字幕前請先在下方選擇字幕樣式。"
+  "captions.generate.reasonSelectStyle": "產生字幕前請先在下方選擇字幕樣式。",
+  "properties.shape.title": "形狀",
+  "properties.shape.primitive": "形狀類型",
+  "properties.shape.rect": "矩形",
+  "properties.shape.ellipse": "橢圓",
+  "properties.shape.polygon": "多邊形",
+  "properties.shape.path": "路徑",
+  "properties.shape.fill": "填色",
+  "properties.shape.none": "無",
+  "properties.shape.enableFill": "啟用",
+  "properties.shape.stroke": "筆畫",
+  "properties.shape.strokeWidth": "筆畫寬度",
+  "properties.shape.cornerRadius": "圓角",
+  "properties.shape.sides": "邊數",
+  "properties.shape.pathData": "SVG 路徑"
 }

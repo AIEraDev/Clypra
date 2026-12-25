@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "{count} Füllwort(e) in {ranges} Schnittbereich(en) entfernt.",
   "captions.generate.reasonModelMissing": "Lade zuerst das Modell „{model}“ herunter, um Untertitel zu erstellen.",
   "captions.generate.reasonSelectClip": "Wähle einen Video- oder Audioclip auf der Timeline aus, um Untertitel zu erstellen oder zu importieren.",
-  "captions.generate.reasonSelectStyle": "Wähle unten einen Untertitelstil aus, bevor du Untertitel erstellst."
+  "captions.generate.reasonSelectStyle": "Wähle unten einen Untertitelstil aus, bevor du Untertitel erstellst.",
+  "properties.shape.title": "Form",
+  "properties.shape.primitive": "Formtyp",
+  "properties.shape.rect": "Rechteck",
+  "properties.shape.ellipse": "Ellipse",
+  "properties.shape.polygon": "Polygon",
+  "properties.shape.path": "Pfad",
+  "properties.shape.fill": "Füllung",
+  "properties.shape.none": "Keine",
+  "properties.shape.enableFill": "Aktivieren",
+  "properties.shape.stroke": "Kontur",
+  "properties.shape.strokeWidth": "Konturbreite",
+  "properties.shape.cornerRadius": "Eckenradius",
+  "properties.shape.sides": "Seiten",
+  "properties.shape.pathData": "SVG-Pfaddaten"
 }

@@ -1279,5 +1279,19 @@
   "captions.toolbar.removedFillers": "Удалено слов-паразитов: {count} ({ranges} фрагмент(ов)).",
   "captions.generate.reasonModelMissing": "Сначала скачайте модель «{model}» для создания субтитров.",
   "captions.generate.reasonSelectClip": "Выберите видео- или аудиоклип на таймлайне для создания или импорта субтитров.",
-  "captions.generate.reasonSelectStyle": "Выберите стиль субтитров ниже перед генерацией."
+  "captions.generate.reasonSelectStyle": "Выберите стиль субтитров ниже перед генерацией.",
+  "properties.shape.title": "Фигура",
+  "properties.shape.primitive": "Тип фигуры",
+  "properties.shape.rect": "Прямоуг.",
+  "properties.shape.ellipse": "Эллипс",
+  "properties.shape.polygon": "Многоуг.",
+  "properties.shape.path": "Контур",
+  "properties.shape.fill": "Заливка",
+  "properties.shape.none": "Нет",
+  "properties.shape.enableFill": "Включить",
+  "properties.shape.stroke": "Обводка",
+  "properties.shape.strokeWidth": "Толщина",
+  "properties.shape.cornerRadius": "Скругление",
+  "properties.shape.sides": "Стороны",
+  "properties.shape.pathData": "SVG-путь"
 }

@@ -15,6 +15,7 @@ import { TransformSection } from "../shared/TransformSection";
 import { MotionPresetSection } from "../shared/MotionPresetSection";
 import { MediaAnimationSection } from "@/features/media-animations/MediaAnimationSection";
 import { TextTrackingSection } from "../text/sections/TextTrackingSection";
+import { ShapeInspectorSection } from "../shape/ShapeInspectorSection";
 import { TextToSpeechSection } from "../text/sections/TextToSpeechSection";
 import { TextAiAvatarsSection } from "../text/sections/TextAiAvatarsSection";
 import { AudioSection } from "../audio/sections/AudioSection";
@@ -116,6 +117,13 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
       {/* Sticker properties */}
       {isSticker && (
         <StickerSettingsSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
+      )}
+      {/* Phase 4 D1: Shape properties */}
+      {selectedClip.shapeSpec && (
+        <ShapeInspectorSection
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
         />

@@ -1275,5 +1275,19 @@
   "captions.toolbar.removedFillers": "{ranges} か所で {count} 個のフィラー語を削除しました。",
   "captions.generate.reasonModelMissing": "字幕を生成する前にモデル「{model}」をダウンロードしてください。",
   "captions.generate.reasonSelectClip": "字幕を作成またはインポートするには、タイムライン上の動画または音声クリップを選択してください。",
-  "captions.generate.reasonSelectStyle": "字幕を生成する前に下で字幕スタイルを選択してください。"
+  "captions.generate.reasonSelectStyle": "字幕を生成する前に下で字幕スタイルを選択してください。",
+  "properties.shape.title": "シェイプ",
+  "properties.shape.primitive": "図形タイプ",
+  "properties.shape.rect": "矩形",
+  "properties.shape.ellipse": "楕円",
+  "properties.shape.polygon": "多角形",
+  "properties.shape.path": "パス",
+  "properties.shape.fill": "塗り",
+  "properties.shape.none": "なし",
+  "properties.shape.enableFill": "有効",
+  "properties.shape.stroke": "線",
+  "properties.shape.strokeWidth": "線幅",
+  "properties.shape.cornerRadius": "角丸",
+  "properties.shape.sides": "辺の数",
+  "properties.shape.pathData": "SVGパス"
 }
