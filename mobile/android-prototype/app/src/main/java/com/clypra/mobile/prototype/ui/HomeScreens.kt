@@ -367,61 +367,17 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 )
         )
 
+        val headerScrollProgress = (scrollState.value / 120f).coerceIn(0f, 1f)
+        val headerHairline = (if (isDark) Color.White else Color.Black).copy(alpha = 0.08f * headerScrollProgress)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
+                .padding(top = 84.dp, bottom = 24.dp)
         ) {
-            // Minimal airy top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = { store.showDebugMenu = true }
-                        )
-                        .padding(horizontal = 2.dp)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.clypra_mark),
-                        contentDescription = "Clypra",
-                        contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(palette.textPrimary),
-                        modifier = Modifier.height(28.dp)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                val glassBg = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
-                HeaderCircleButton(
-                    iconRes = ClypraIcons.Search,
-                    contentDescription = "Search projects",
-                    bg = glassBg,
-                    tint = palette.textPrimary,
-                    onClick = { store.homeTab = HomeTab.PROJECTS }
-                )
-                Spacer(Modifier.width(8.dp))
-                HeaderCircleButton(
-                    iconRes = if (isDark) ClypraIcons.ThemeLight else ClypraIcons.ThemeDark,
-                    contentDescription = "Toggle theme",
-                    bg = glassBg,
-                    tint = palette.textPrimary,
-                    onClick = { store.darkTheme = !store.darkTheme }
-                )
-            }
-
-            Spacer(Modifier.height(32.dp))
-
             // Editorial Hero Title
             Text(
                 text = "Video studio",
@@ -747,6 +703,61 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     }
                 }
             }
+        }
+
+        // Sticky top header — transparent over hero at scroll 0, frosted canvas backdrop on scroll
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(palette.bgCanvas.copy(alpha = 0.94f * headerScrollProgress))
+                .statusBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { store.showDebugMenu = true }
+                        )
+                        .padding(horizontal = 2.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.clypra_mark),
+                        contentDescription = "Clypra",
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(palette.textPrimary),
+                        modifier = Modifier.height(28.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                val glassBg = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
+                HeaderCircleButton(
+                    iconRes = ClypraIcons.Search,
+                    contentDescription = "Search projects",
+                    bg = glassBg,
+                    tint = palette.textPrimary,
+                    onClick = { store.homeTab = HomeTab.PROJECTS }
+                )
+                Spacer(Modifier.width(8.dp))
+                HeaderCircleButton(
+                    iconRes = if (isDark) ClypraIcons.ThemeLight else ClypraIcons.ThemeDark,
+                    contentDescription = "Toggle theme",
+                    bg = glassBg,
+                    tint = palette.textPrimary,
+                    onClick = { store.darkTheme = !store.darkTheme }
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = headerHairline)
         }
     }
 }
