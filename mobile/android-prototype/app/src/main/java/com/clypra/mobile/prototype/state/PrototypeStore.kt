@@ -65,6 +65,9 @@ class PrototypeStore {
     val catalogRepo = CatalogRepository()
     var defaultAspect by mutableStateOf("9:16")
     var defaultFps by mutableIntStateOf(30)
+    var previewQuality by mutableStateOf("High")
+    var proxyEditingEnabled by mutableStateOf(false)
+    var autoSaveEnabled by mutableStateOf(true)
     var scenario by mutableStateOf(DebugScenario())
 
     var homeTab by mutableStateOf(HomeTab.EDIT)

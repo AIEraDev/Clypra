@@ -1209,183 +1209,455 @@ struct CaptureView: View {
 struct SettingsView: View {
     @ObservedObject var store: PrototypeStore
     @State private var testBtnCenter: CGPoint = .zero
+    @State private var searchBtnCenter: CGPoint = .zero
     @State private var cachedCount: Int = 0
+    @State private var scrollOffset: CGFloat = 0
 
     var body: some View {
         let p = store.palette
         let isDark = p.isDark
         let cardBg = isDark ? p.surfaceCard : Color.white
-        let hairline = isDark ? Color.white.opacity(0.06) : p.borderDefault
+        let hairline = isDark ? Color.white.opacity(0.065) : p.borderDefault
+        let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
+        let showStickyBar = scrollOffset > 20
 
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Settings")
-                    .font(ClypraFont.sans(22, weight: .bold))
-                    .tracking(-0.5)
-                    .foregroundColor(p.textPrimary)
-                    .padding(.top, 6)
-                    .padding(.bottom, 2)
+        let draftMb = Double(store.projects.count) * 4.8
+        let cacheMb = Double(cachedCount) * 1.4
+        let proxyMb = store.proxyEditingEnabled ? Double(store.projects.count) * 6.2 : 0.0
+        let totalMb = max(draftMb + cacheMb + proxyMb, 0.1)
 
-                sectionLabel("APPEARANCE & MOTION", p)
-                toggleCard("Dark Mode", "Switch between dark and light themes", isOn: Binding(get: { store.darkTheme }, set: { store.toggleTheme(targetDark: $0) }), p: p, cardBg: cardBg)
+        ZStack(alignment: .top) {
+            let settingsScrollBase = ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Spacer().frame(height: 46)
 
-                // Theme Transition 6-chip picker + Test
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Theme Transition").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                            Text(store.themeTransitionStyle == .random && store.lastPlayedThemeTransition != nil
-                                 ? "Last played: \(store.lastPlayedThemeTransition!.displayName)"
-                                 : store.themeTransitionStyle.description)
-                                .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
-                        }
-                        Spacer()
-                        Button { store.toggleTheme(origin: testBtnCenter) } label: {
-                            Text("Test")
-                                .font(ClypraFont.sans(12, weight: .semibold))
-                                .foregroundColor(p.accentOnPrimary)
-                                .padding(.horizontal, 12).frame(height: 34)
-                                .background(p.accentPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .background(GeometryReader { geo in
-                            Color.clear.onAppear { let f = geo.frame(in: .global); testBtnCenter = CGPoint(x: f.midX, y: f.midY) }
-                        })
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        ForEach(ThemeTransitionStyle.allCases) { style in
-                            let active = store.themeTransitionStyle == style
-                            Button {
-                                store.themeTransitionStyle = style
-                                store.toggleTheme(origin: testBtnCenter)
-                            } label: {
-                                Text(style.shortLabel)
-                                    .font(ClypraFont.sans(11.5, weight: active ? .semibold : .medium))
-                                    .foregroundColor(active ? p.accentPrimary : p.textPrimary.opacity(0.85))
-                                    .frame(maxWidth: .infinity).frame(height: 34)
-                                    .background(active ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    // 1. Studio Workspace Hero Card
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(LinearGradient(colors: [Color(hex: 0x151C24), Color(hex: 0x0B0E12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 44, height: 44)
+                                ClypraBrandMarkView(tint: p.accentPrimary, height: 18)
                             }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 7) {
+                                    Text("Clypra Studio")
+                                        .font(ClypraFont.sans(15.5, weight: .bold))
+                                        .foregroundColor(p.textPrimary)
+                                    HStack(spacing: 4) {
+                                        Circle()
+                                            .fill(store.scenario.isOnline ? Color(hex: 0x22C55E) : p.warning)
+                                            .frame(width: 5, height: 5)
+                                        Text(store.scenario.isOnline ? "Online" : "Offline")
+                                            .font(ClypraFont.sans(10, weight: .semibold))
+                                            .foregroundColor(store.scenario.isOnline ? Color(hex: 0x22C55E) : p.warning)
+                                    }
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background((store.scenario.isOnline ? Color(hex: 0x22C55E) : p.warning).opacity(0.14))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                }
+                                Text("\(store.projects.count) drafts · \(cachedCount) cached · \(store.defaultAspect) · \(store.defaultFps) fps")
+                                    .font(ClypraFont.sans(11.5))
+                                    .foregroundColor(p.textMuted)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
                         }
-                    }
-                }
-                .padding(16)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+                        .padding(.horizontal, 16).padding(.vertical, 14)
 
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Launch Splash").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("Cinema Frame Splice · GPU cyan aurora").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
-                    }
-                    Spacer()
-                    Button { store.splashReplayTrigger += 1 } label: {
-                        Text("Replay")
-                            .font(ClypraFont.sans(12, weight: .semibold))
-                            .foregroundColor(p.accentOnPrimary)
-                            .padding(.horizontal, 12).frame(height: 34)
-                            .background(p.accentPrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                }
-                .padding(16)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
+                        Rectangle().fill(hairline).frame(height: 0.5).padding(.horizontal, 16)
 
-                toggleCard("Reduce Motion", "Replace spring animations with calm fades", isOn: $store.scenario.reduceMotion, p: p, cardBg: cardBg)
+                        Button { store.activeSheet = .sendToDesktop } label: {
+                            HStack(spacing: 12) {
+                                iconTile(.launchPhoneTransfer, tint: p.accentPrimary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Send & Pair with Desktop")
+                                        .font(ClypraFont.sans(13.5, weight: .semibold))
+                                        .foregroundColor(p.textPrimary)
+                                    Text("Continue timeline edits on Mac or Windows")
+                                        .font(ClypraFont.sans(11))
+                                        .foregroundColor(p.textMuted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(p.textMuted)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(cardBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .shadow(color: .black.opacity(isDark ? 0 : 0.045), radius: 3, y: 1)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: ScrollOffsetPreferenceKey.self,
+                                value: max(0, -geo.frame(in: .named("settingsScroll")).minY)
+                            )
+                        }
+                    )
 
-                sectionLabel("EDITING DEFAULTS", p).padding(.top, 4)
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Default Aspect Ratio").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        HStack(spacing: 6) {
-                            ForEach(["9:16", "16:9", "1:1", "21:9"], id: \.self) { ratio in
-                                let sel = store.defaultAspect == ratio
-                                Button { store.defaultAspect = ratio } label: {
-                                    Text(ratio)
-                                        .font(ClypraFont.sans(12, weight: sel ? .semibold : .medium))
-                                        .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
-                                        .frame(maxWidth: .infinity).frame(height: 34)
-                                        .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    // 2. APPEARANCE
+                    VStack(alignment: .leading, spacing: 7) {
+                        sectionLabel("APPEARANCE", p)
+                        VStack(spacing: 0) {
+                            HStack(spacing: 10) {
+                                themePreviewTile(title: "Dark", isPreviewDark: true, selected: store.darkTheme, p: p) {
+                                    store.toggleTheme(targetDark: true, origin: testBtnCenter)
+                                }
+                                themePreviewTile(title: "Light", isPreviewDark: false, selected: !store.darkTheme, p: p) {
+                                    store.toggleTheme(targetDark: false, origin: testBtnCenter)
                                 }
                             }
-                        }
-                    }
-                    Rectangle().fill(hairline).frame(height: 0.5)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Default Frame Rate").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        HStack(spacing: 6) {
-                            ForEach([24, 30, 60], id: \.self) { fps in
-                                let sel = store.defaultFps == fps
-                                Button { store.defaultFps = fps } label: {
-                                    Text("\(fps) fps")
-                                        .font(ClypraFont.sans(12, weight: sel ? .semibold : .medium))
-                                        .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
-                                        .frame(maxWidth: .infinity).frame(height: 34)
-                                        .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .padding(.horizontal, 14).padding(.vertical, 14)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 12) {
+                                    iconTile(isDark ? .themeDark : .themeLight, tint: p.accentPrimary)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Theme Transition")
+                                            .font(ClypraFont.sans(14, weight: .semibold))
+                                            .foregroundColor(p.textPrimary)
+                                        Text(store.themeTransitionStyle == .random && store.lastPlayedThemeTransition != nil
+                                             ? "Last: \(store.lastPlayedThemeTransition!.displayName)"
+                                             : store.themeTransitionStyle.description)
+                                            .font(ClypraFont.sans(11))
+                                            .foregroundColor(p.textMuted)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Button { store.toggleTheme(origin: testBtnCenter) } label: {
+                                        Text("Test")
+                                            .font(ClypraFont.sans(11.5, weight: .semibold))
+                                            .foregroundColor(p.accentOnPrimary)
+                                            .padding(.horizontal, 12).frame(height: 30)
+                                            .background(p.accentPrimary)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .background(GeometryReader { geo in
+                                        Color.clear.onAppear { let f = geo.frame(in: .global); testBtnCenter = CGPoint(x: f.midX, y: f.midY) }
+                                    })
+                                }
+                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                                    ForEach(ThemeTransitionStyle.allCases) { style in
+                                        let active = store.themeTransitionStyle == style
+                                        Button {
+                                            store.themeTransitionStyle = style
+                                            store.toggleTheme(origin: testBtnCenter)
+                                        } label: {
+                                            Text(style.shortLabel)
+                                                .font(ClypraFont.sans(11.5, weight: active ? .semibold : .medium))
+                                                .foregroundColor(active ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                                .frame(maxWidth: .infinity).frame(height: 32)
+                                                .background(active ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            HStack(spacing: 12) {
+                                iconTile(.play, tint: Color(hex: 0x38BDF8))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Launch Splash")
+                                        .font(ClypraFont.sans(14, weight: .semibold))
+                                        .foregroundColor(p.textPrimary)
+                                    Text("Cinema Frame Splice · GPU cyan aurora")
+                                        .font(ClypraFont.sans(11))
+                                        .foregroundColor(p.textMuted)
+                                }
+                                Spacer()
+                                Button { store.splashReplayTrigger += 1 } label: {
+                                    Text("Replay")
+                                        .font(ClypraFont.sans(11.5, weight: .semibold))
+                                        .foregroundColor(p.accentPrimary)
+                                        .padding(.horizontal, 12).frame(height: 30)
+                                        .background(p.surfaceRaised)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 11)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            groupedToggleRow(.layers, tint: Color(hex: 0xA78BFA), title: "Reduce Motion", sub: "Replace springs with calm fades", isOn: $store.scenario.reduceMotion, p: p)
                         }
+                        .background(cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .shadow(color: .black.opacity(isDark ? 0 : 0.045), radius: 3, y: 1)
                     }
+
+                    // 3. EDITING & PLAYBACK
+                    VStack(alignment: .leading, spacing: 7) {
+                        sectionLabel("EDITING & PLAYBACK", p)
+                        VStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Default Aspect Ratio")
+                                    .font(ClypraFont.sans(14, weight: .semibold))
+                                    .foregroundColor(p.textPrimary)
+                                HStack(spacing: 6) {
+                                    ForEach([
+                                        ("9:16", ClypraIconName.ratioVertical),
+                                        ("16:9", ClypraIconName.ratioWidescreen),
+                                        ("1:1", ClypraIconName.ratioSquare),
+                                        ("21:9", ClypraIconName.ratioUltrawide)
+                                    ], id: \.0) { ratio, icon in
+                                        let sel = store.defaultAspect == ratio
+                                        Button { store.defaultAspect = ratio } label: {
+                                            VStack(spacing: 2) {
+                                                ClypraIcon(name: icon, size: 14)
+                                                    .foregroundColor(sel ? p.accentPrimary : p.textMuted)
+                                                Text(ratio)
+                                                    .font(ClypraFont.sans(11, weight: sel ? .semibold : .medium))
+                                                    .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                            }
+                                            .frame(maxWidth: .infinity).frame(height: 42)
+                                            .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Default Frame Rate")
+                                    .font(ClypraFont.sans(14, weight: .semibold))
+                                    .foregroundColor(p.textPrimary)
+                                HStack(spacing: 6) {
+                                    ForEach([24, 30, 60], id: \.self) { fps in
+                                        let sel = store.defaultFps == fps
+                                        Button { store.defaultFps = fps } label: {
+                                            Text("\(fps) fps")
+                                                .font(ClypraFont.sans(12, weight: sel ? .semibold : .medium))
+                                                .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                                .frame(maxWidth: .infinity).frame(height: 34)
+                                                .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Preview Quality")
+                                    .font(ClypraFont.sans(14, weight: .semibold))
+                                    .foregroundColor(p.textPrimary)
+                                HStack(spacing: 6) {
+                                    ForEach(["Full", "High", "Med", "Low"], id: \.self) { q in
+                                        let sel = store.previewQuality == q
+                                        Button { store.previewQuality = q } label: {
+                                            Text(q)
+                                                .font(ClypraFont.sans(11.5, weight: sel ? .semibold : .medium))
+                                                .foregroundColor(sel ? p.accentPrimary : p.textPrimary.opacity(0.85))
+                                                .frame(maxWidth: .infinity).frame(height: 32)
+                                                .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
+
+                            groupedToggleRow(.video, tint: Color(hex: 0x34D399), title: "Proxy Editing", sub: "Generate 720p playback proxies automatically", isOn: $store.proxyEditingEnabled, p: p)
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+                            groupedToggleRow(.folder, tint: Color(hex: 0x60A5FA), title: "Auto-Save Drafts", sub: "Keep timeline recovery snapshots updated", isOn: $store.autoSaveEnabled, p: p)
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+                            groupedToggleRow(.scissors, tint: p.accentPrimary, title: "Magnetic Snap", sub: "Snap clips to playhead and adjacent edges", isOn: $store.scenario.magneticSnapEnabled, p: p)
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+                            groupedToggleRow(.settings, tint: Color(hex: 0xF59E0B), title: "Haptic Feedback", sub: "Subtle detent on snap, split, trim, and drop", isOn: $store.scenario.hapticsEnabled, p: p)
+                        }
+                        .background(cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .shadow(color: .black.opacity(isDark ? 0 : 0.045), radius: 3, y: 1)
+                    }
+
+                    // 4. NETWORK & STORAGE
+                    VStack(alignment: .leading, spacing: 7) {
+                        sectionLabel("NETWORK & STORAGE", p)
+                        VStack(spacing: 0) {
+                            groupedToggleRow(.launchTemplates, tint: Color(hex: 0x22C55E), title: "Online Mode", sub: "Fetch live captions, FX, and templates", isOn: $store.scenario.isOnline, p: p)
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("Storage & Cache")
+                                        .font(ClypraFont.sans(14, weight: .semibold))
+                                        .foregroundColor(p.textPrimary)
+                                    Spacer()
+                                    Text(String(format: "%.1f MB", totalMb))
+                                        .font(ClypraFont.mono(11.5))
+                                        .foregroundColor(p.textMuted)
+                                }
+                                GeometryReader { geo in
+                                    let w = max(geo.size.width - 4, 1)
+                                    HStack(spacing: 2) {
+                                        Rectangle()
+                                            .fill(p.accentPrimary)
+                                            .frame(width: w * CGFloat(max(draftMb / totalMb, 0.08)))
+                                        if cacheMb > 0.01 {
+                                            Rectangle()
+                                                .fill(Color(hex: 0x34D399))
+                                                .frame(width: w * CGFloat(max(cacheMb / totalMb, 0.05)))
+                                        }
+                                        if proxyMb > 0.01 {
+                                            Rectangle()
+                                                .fill(Color(hex: 0xF59E0B))
+                                                .frame(maxWidth: .infinity)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .frame(height: 7)
+                                .background(p.surfaceRaised)
+                                .clipShape(Capsule())
+
+                                HStack(spacing: 12) {
+                                    legendDot(p.accentPrimary, "Drafts", p)
+                                    legendDot(Color(hex: 0x34D399), "Cache (\(cachedCount))", p)
+                                    if store.proxyEditingEnabled {
+                                        legendDot(Color(hex: 0xF59E0B), "Proxies", p)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        let cleared = store.catalogRepo.clearCache()
+                                        cachedCount = store.catalogRepo.cachedCount
+                                        store.showToast("Cleared \(cleared) cached items")
+                                    } label: {
+                                        Text("Clear")
+                                            .font(ClypraFont.sans(11.5, weight: .semibold))
+                                            .foregroundColor(cachedCount > 0 ? p.textPrimary : p.textMuted)
+                                            .padding(.horizontal, 12).frame(height: 30)
+                                            .background(p.surfaceRaised)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .disabled(cachedCount == 0)
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                        }
+                        .background(cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .shadow(color: .black.opacity(isDark ? 0 : 0.045), radius: 3, y: 1)
+                    }
+
+                    // 5. ABOUT & DIAGNOSTICS
+                    VStack(alignment: .leading, spacing: 7) {
+                        sectionLabel("ABOUT", p)
+                        VStack(spacing: 0) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 8).fill(p.surfaceRaised).frame(width: 30, height: 30)
+                                    ClypraBrandMarkView(tint: p.textPrimary, height: 12)
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Clypra Mobile").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                                    Text("Native SwiftUI · Prototype").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+                                }
+                                Spacer()
+                                Text("v0.3.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                            .onTapGesture { store.showToast("Clypra Mobile v0.3.0 is up to date") }
+                            .onLongPressGesture { store.showDebugMenu = true }
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            Button { store.showDebugMenu = true } label: {
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 8).fill(p.textMuted.opacity(0.14)).frame(width: 30, height: 30)
+                                        Image(systemName: "ant").font(.system(size: 14)).foregroundColor(p.textMuted)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Debug Scenarios").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                                        Text("Fixtures, offline, errors & frame-time HUD").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .background(cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .shadow(color: .black.opacity(isDark ? 0 : 0.045), radius: 3, y: 1)
+                    }
+
+                    Spacer().frame(height: 100)
                 }
-                .padding(16)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
-
-                toggleCard("Magnetic Snap", "Snap clips to playhead and adjacent edges", isOn: $store.scenario.magneticSnapEnabled, p: p, cardBg: cardBg)
-                toggleCard("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", isOn: $store.scenario.hapticsEnabled, p: p, cardBg: cardBg)
-
-                sectionLabel("ENVIRONMENT & CACHE", p).padding(.top, 4)
-                toggleCard("Online Mode", "Turn off to test offline catalog cache", isOn: $store.scenario.isOnline, p: p, cardBg: cardBg)
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Offline Catalog Cache").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("\(cachedCount) pinned items stored locally").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
-                    }
-                    Spacer()
-                    Button {
-                        let cleared = store.catalogRepo.clearCache()
-                        cachedCount = store.catalogRepo.cachedCount
-                        store.showToast("Cleared \(cleared) cached items")
-                    } label: {
-                        Text("Clear")
-                            .font(ClypraFont.sans(12, weight: .semibold))
-                            .foregroundColor(p.textPrimary)
-                            .padding(.horizontal, 12).frame(height: 34)
-                            .background(p.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                }
-                .padding(16)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
-
-                sectionLabel("ABOUT", p).padding(.top, 4)
-                HStack(spacing: 12) {
-                    ClypraBrandMarkView(tint: p.textPrimary, height: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Clypra Mobile").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("v0.3.0 · Native SwiftUI (Long-press for Debug)").font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
-                    }
-                    Spacer()
-                    Image(systemName: "ant").foregroundColor(p.textMuted)
-                }
-                .padding(16)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
-                .onLongPressGesture { store.showDebugMenu = true }
-
-                Spacer().frame(height: 100)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
+
+            if #available(iOS 18.0, *) {
+                settingsScrollBase
+                    .onScrollGeometryChange(for: CGFloat.self) { geo in
+                        max(0, geo.contentOffset.y + geo.contentInsets.top)
+                    } action: { _, newVal in
+                        scrollOffset = newVal
+                    }
+            } else {
+                settingsScrollBase
+                    .coordinateSpace(name: "settingsScroll")
+                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { val in
+                        scrollOffset = max(0, val)
+                    }
+            }
+
+            // Solid-opaque sticky header
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Settings")
+                        .font(ClypraFont.sans(22, weight: .bold))
+                        .tracking(-0.5)
+                        .foregroundColor(p.textPrimary)
+                    Spacer()
+                    Button { store.openSpotlight(origin: searchBtnCenter) } label: {
+                        ClypraIcon(name: .search, size: 18)
+                            .foregroundColor(p.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(glassBg)
+                            .clipShape(Circle())
+                    }
+                    .background(GeometryReader { geo in
+                        Color.clear.onAppear { let f = geo.frame(in: .global); searchBtnCenter = CGPoint(x: f.midX, y: f.midY) }
+                    })
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 52)
+                if showStickyBar {
+                    Rectangle().fill(hairline).frame(height: 0.5)
+                }
+            }
+            .background(
+                (showStickyBar ? p.bgCanvas : Color.clear)
+                    .ignoresSafeArea(edges: .top)
+            )
         }
         .background(p.bgCanvas.ignoresSafeArea())
         .onAppear { cachedCount = store.catalogRepo.cachedCount }
@@ -1394,24 +1666,87 @@ struct SettingsView: View {
     private func sectionLabel(_ text: String, _ p: ClypraPalette) -> some View {
         Text(text)
             .font(ClypraFont.sans(10.5, weight: .semibold))
-            .tracking(0.8)
+            .tracking(0.9)
             .foregroundColor(p.textMuted)
-            .padding(.leading, 4)
-            .padding(.top, 4)
+            .padding(.leading, 6)
     }
 
-    private func toggleCard(_ title: String, _ sub: String, isOn: Binding<Bool>, p: ClypraPalette, cardBg: Color) -> some View {
+    private func iconTile(_ name: ClypraIconName, tint: Color) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(tint.opacity(0.14))
+                .frame(width: 30, height: 30)
+            ClypraIcon(name: name, size: 16).foregroundColor(tint)
+        }
+    }
+
+    private func legendDot(_ color: Color, _ label: String, _ p: ClypraPalette) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label).font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+        }
+    }
+
+    private func themePreviewTile(title: String, isPreviewDark: Bool, selected: Bool, p: ClypraPalette, action: @escaping () -> Void) -> some View {
+        let canvasBg = isPreviewDark ? Color(hex: 0x0E1319) : Color(hex: 0xF3F6FA)
+        let barBg = isPreviewDark ? Color(hex: 0x1A222C) : Color.white
+        let trackMuted = isPreviewDark ? Color(hex: 0x283444) : Color(hex: 0xD9E2EC)
+
+        return Button(action: action) {
+            VStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(barBg)
+                    .overlay(
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 2).fill(p.accentPrimary.opacity(0.75)).frame(width: 18, height: 6)
+                            RoundedRectangle(cornerRadius: 2).fill(trackMuted).frame(width: 12, height: 6)
+                            Spacer()
+                        }
+                        .padding(.leading, 6)
+                    )
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 2).fill(p.accentPrimary.opacity(0.65)).frame(height: 7)
+                    RoundedRectangle(cornerRadius: 2).fill(trackMuted).frame(width: 44, height: 7)
+                }
+                HStack {
+                    Text(title)
+                        .font(ClypraFont.sans(11.5, weight: .semibold))
+                        .foregroundColor(isPreviewDark ? .white : Color(hex: 0x0F172A))
+                    Spacer()
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(p.accentOnPrimary)
+                            .frame(width: 16, height: 16)
+                            .background(p.accentPrimary)
+                            .clipShape(Circle())
+                    }
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity).frame(height: 82)
+            .background(canvasBg)
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11)
+                    .stroke(selected ? p.accentPrimary : p.borderDefault, lineWidth: selected ? 1.5 : 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func groupedToggleRow(_ icon: ClypraIconName, tint: Color, title: String, sub: String, isOn: Binding<Bool>, p: ClypraPalette) -> some View {
         Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                Text(sub).font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted)
+            HStack(spacing: 12) {
+                iconTile(icon, tint: tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                    Text(sub).font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
+                }
             }
         }
         .tint(p.accentPrimary)
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(cardBg)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(p.isDark ? 0 : 0.04), radius: 3, y: 1)
+        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 }
 
