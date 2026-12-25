@@ -38,6 +38,7 @@ import com.clypra.mobile.prototype.theme.ClypraTheme
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.EditorScreen
 import com.clypra.mobile.prototype.ui.HomeShell
+import com.clypra.mobile.prototype.ui.ThemeTransitionHost
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -128,56 +129,58 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             onDispose { Choreographer.getInstance().removeFrameCallback(cb) }
         }
 
-        Box(Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = store.activeProjectId != null,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "RootNavigation"
-            ) { inEditor ->
-                if (inEditor) EditorScreen(store) else HomeShell(store)
-            }
+        ThemeTransitionHost(store = store) {
+            Box(Modifier.fillMaxSize()) {
+                AnimatedContent(
+                    targetState = store.activeProjectId != null,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "RootNavigation"
+                ) { inEditor ->
+                    if (inEditor) EditorScreen(store) else HomeShell(store)
+                }
 
-            // Toast Pill with optional Undo action
-            store.toast?.let { msg ->
-                Surface(
-                    color = palette.surfaceFloating,
-                    shape = RoundedCornerShape(ClypraRadius.pill),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 86.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = ClypraSpacing.lg, vertical = ClypraSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
+                // Toast Pill with optional Undo action
+                store.toast?.let { msg ->
+                    Surface(
+                        color = palette.surfaceFloating,
+                        shape = RoundedCornerShape(ClypraRadius.pill),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 86.dp)
                     ) {
-                        Text(msg.text, color = palette.textPrimary, fontSize = 13.sp)
-                        if (msg.canUndo && store.canUndo) {
-                            Spacer(Modifier.width(ClypraSpacing.sm))
-                            TextButton(onClick = { store.undo(); store.toast = null }) {
-                                Text("Undo", color = palette.accentPrimary, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.padding(horizontal = ClypraSpacing.lg, vertical = ClypraSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(msg.text, color = palette.textPrimary, fontSize = 13.sp)
+                            if (msg.canUndo && store.canUndo) {
+                                Spacer(Modifier.width(ClypraSpacing.sm))
+                                TextButton(onClick = { store.undo(); store.toast = null }) {
+                                    Text("Undo", color = palette.accentPrimary, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Frame-Time HUD (when toggled in Debug Menu)
-            if (store.scenario.showFrameHud) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 52.dp, end = 8.dp)
-                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        "${store.fpsEstimate} FPS · ${String.format("%.1f", store.lastFrameMs)} ms",
-                        color = if (store.lastFrameMs <= 16.7f) palette.success else palette.warning,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                // Frame-Time HUD (when toggled in Debug Menu)
+                if (store.scenario.showFrameHud) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 52.dp, end = 8.dp)
+                            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            "${store.fpsEstimate} FPS · ${String.format("%.1f", store.lastFrameMs)} ms",
+                            color = if (store.lastFrameMs <= 16.7f) palette.success else palette.warning,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

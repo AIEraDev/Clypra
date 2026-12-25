@@ -72,6 +72,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -749,12 +751,11 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     onClick = { store.homeTab = HomeTab.PROJECTS }
                 )
                 Spacer(Modifier.width(8.dp))
-                HeaderCircleButton(
-                    iconRes = if (isDark) ClypraIcons.ThemeLight else ClypraIcons.ThemeDark,
-                    contentDescription = "Toggle theme",
+                AnimatedThemeToggleButton(
+                    darkTheme = isDark,
                     bg = glassBg,
                     tint = palette.textPrimary,
-                    onClick = { store.darkTheme = !store.darkTheme }
+                    onToggleFrom = { origin -> store.toggleTheme(targetDark = !isDark, origin = origin) }
                 )
             }
             HorizontalDivider(thickness = 0.5.dp, color = headerHairline)
@@ -1552,7 +1553,8 @@ private fun SettingsScreen(store: PrototypeStore) {
             letterSpacing = (-0.4).sp,
             modifier = Modifier.padding(bottom = 4.dp)
         )
-        SettingToggleRow("Dark Mode", "Switch between dark and light themes", store.darkTheme) { store.darkTheme = it }
+        SettingToggleRow("Dark Mode", "Switch between dark and light themes", store.darkTheme) { store.toggleTheme(targetDark = it) }
+        ThemeTransitionPickerCard(store)
         SettingToggleRow("Haptic Feedback", "Vibrate lightly on snap, split, trim, and drop", store.scenario.hapticsEnabled) {
             store.scenario = store.scenario.copy(hapticsEnabled = it)
         }
@@ -1579,6 +1581,110 @@ private fun SettingsScreen(store: PrototypeStore) {
                     Text("v0.3.0-proto · Native Kotlin/Compose (Long-press for Debug)", color = palette.textMuted, fontSize = 11.5.sp)
                 }
                 Icon(Icons.Outlined.BugReport, contentDescription = "Debug menu", tint = palette.textMuted, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeTransitionPickerCard(store: PrototypeStore) {
+    val palette = LocalClypraPalette.current
+    val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
+    var buttonCenter by remember { mutableStateOf(Offset.Unspecified) }
+    val selected = store.themeTransitionStyle
+
+    Surface(
+        color = palette.surfaceCard,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.5.dp, hairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Theme Transition",
+                        color = palette.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val statusLine = if (selected == ThemeTransitionStyle.RANDOM && store.lastPlayedThemeTransition != null) {
+                        "Last played: ${store.lastPlayedThemeTransition!!.displayName}"
+                    } else {
+                        selected.description
+                    }
+                    Text(
+                        statusLine,
+                        color = palette.textMuted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { store.toggleTheme(origin = buttonCenter) },
+                    modifier = Modifier
+                        .height(34.dp)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            buttonCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                        },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentPrimary,
+                        contentColor = palette.accentOnPrimary
+                    )
+                ) {
+                    Text("Test", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Two crisp 3-chip rows covering Random + all 5 transitions
+            val rows = ThemeTransitionStyle.entries.chunked(3)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                rows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        row.forEach { style ->
+                            val active = selected == style
+                            Surface(
+                                color = if (active) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(
+                                    if (active) 1.dp else 0.5.dp,
+                                    if (active) palette.accentPrimary else hairline
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        store.themeTransitionStyle = style
+                                        store.toggleTheme(origin = buttonCenter)
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = style.shortLabel,
+                                        color = if (active) palette.accentPrimary else palette.textPrimary.copy(alpha = 0.85f),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

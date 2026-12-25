@@ -22,6 +22,8 @@ import com.clypra.mobile.prototype.model.MediaKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
+import androidx.compose.ui.geometry.Offset
+import com.clypra.mobile.prototype.ui.ThemeTransitionStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -47,6 +49,18 @@ data class ToastMessage(
  */
 class PrototypeStore {
     var darkTheme by mutableStateOf(true)
+    var themeTransitionStyle by mutableStateOf(ThemeTransitionStyle.RANDOM)
+    var lastPlayedThemeTransition by mutableStateOf<ThemeTransitionStyle?>(null)
+    var themeTransitionTrigger by mutableIntStateOf(0)
+    var pendingDarkTheme by mutableStateOf<Boolean?>(null)
+    var themeTransitionOrigin by mutableStateOf(Offset.Unspecified)
+
+    fun toggleTheme(targetDark: Boolean = !darkTheme, origin: Offset = Offset.Unspecified) {
+        if (targetDark == darkTheme) return
+        pendingDarkTheme = targetDark
+        themeTransitionOrigin = origin
+        themeTransitionTrigger++
+    }
     val catalogRepo = CatalogRepository()
     var defaultAspect by mutableStateOf("9:16")
     var defaultFps by mutableIntStateOf(30)
