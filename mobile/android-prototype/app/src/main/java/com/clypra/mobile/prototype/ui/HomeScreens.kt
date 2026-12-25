@@ -382,31 +382,23 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     .height(52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
+                        .height(36.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { store.showDebugMenu = true }
                         )
-                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                        .padding(horizontal = 2.dp)
                 ) {
                     Image(
                         painter = painterResource(R.drawable.clypra_mark),
                         contentDescription = "Clypra",
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(palette.textPrimary),
-                        modifier = Modifier.height(18.dp)
-                    )
-                    Spacer(Modifier.width(9.dp))
-                    Text(
-                        text = "Clypra",
-                        color = palette.textPrimary,
-                        fontSize = 17.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp
+                        modifier = Modifier.height(28.dp)
                     )
                 }
                 Spacer(Modifier.weight(1f))
