@@ -27,7 +27,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-enum class HomeTab { PROJECTS, CAPTURE, SETTINGS }
+enum class HomeTab { EDIT, TEMPLATES, PROJECTS, CAPTURE, SETTINGS }
 enum class EditorSheet {
     NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, TRANSFORM, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
 }
@@ -52,7 +52,7 @@ class PrototypeStore {
     var defaultFps by mutableIntStateOf(30)
     var scenario by mutableStateOf(DebugScenario())
 
-    var homeTab by mutableStateOf(HomeTab.PROJECTS)
+    var homeTab by mutableStateOf(HomeTab.EDIT)
     var projects by mutableStateOf(DummyFixtures.initialProjects())
     var searchQuery by mutableStateOf("")
     var isHomeLoading by mutableStateOf(false)
