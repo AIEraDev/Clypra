@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "선 두께",
   "properties.shape.cornerRadius": "모서리 반경",
   "properties.shape.sides": "변 개수",
-  "properties.shape.pathData": "SVG 경로"
+  "properties.shape.pathData": "SVG 경로",
+  "properties.motionLinks.title": "부모 연결 및 트랙 매트",
+  "properties.motionLinks.parent": "부모 클립",
+  "properties.motionLinks.trackMatte": "트랙 매트 소스",
+  "properties.motionLinks.none": "없음",
+  "properties.motionLinks.matte.alpha": "알파",
+  "properties.motionLinks.matte.alpha-inverted": "알파 반전",
+  "properties.motionLinks.matte.luma": "루마",
+  "properties.motionLinks.matte.luma-inverted": "루마 반전"
 }

@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "Épaisseur",
   "properties.shape.cornerRadius": "Rayon",
   "properties.shape.sides": "Côtés",
-  "properties.shape.pathData": "Données SVG"
+  "properties.shape.pathData": "Données SVG",
+  "properties.motionLinks.title": "Parenté et cache",
+  "properties.motionLinks.parent": "Clip parent",
+  "properties.motionLinks.trackMatte": "Source de cache",
+  "properties.motionLinks.none": "Aucun",
+  "properties.motionLinks.matte.alpha": "Alpha",
+  "properties.motionLinks.matte.alpha-inverted": "Alpha inversé",
+  "properties.motionLinks.matte.luma": "Luma",
+  "properties.motionLinks.matte.luma-inverted": "Luma inversé"
 }

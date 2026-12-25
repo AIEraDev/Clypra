@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "描边宽度",
   "properties.shape.cornerRadius": "圆角",
   "properties.shape.sides": "边数",
-  "properties.shape.pathData": "SVG 路径"
+  "properties.shape.pathData": "SVG 路径",
+  "properties.motionLinks.title": "父级关联与轨道遮罩",
+  "properties.motionLinks.parent": "父级片段",
+  "properties.motionLinks.trackMatte": "遮罩源",
+  "properties.motionLinks.none": "无",
+  "properties.motionLinks.matte.alpha": "Alpha",
+  "properties.motionLinks.matte.alpha-inverted": "Alpha 反相",
+  "properties.motionLinks.matte.luma": "亮度",
+  "properties.motionLinks.matte.luma-inverted": "亮度反相"
 }

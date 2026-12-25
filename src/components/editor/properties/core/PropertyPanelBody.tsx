@@ -16,6 +16,7 @@ import { MotionPresetSection } from "../shared/MotionPresetSection";
 import { MediaAnimationSection } from "@/features/media-animations/MediaAnimationSection";
 import { TextTrackingSection } from "../text/sections/TextTrackingSection";
 import { ShapeInspectorSection } from "../shape/ShapeInspectorSection";
+import { MotionGraphicsLinksSection } from "../shape/MotionGraphicsLinksSection";
 import { TextToSpeechSection } from "../text/sections/TextToSpeechSection";
 import { TextAiAvatarsSection } from "../text/sections/TextAiAvatarsSection";
 import { AudioSection } from "../audio/sections/AudioSection";
@@ -352,6 +353,13 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
       {/* Legacy: Color Adjustments (without tabs) */}
       {isVisualClip && !isVideoClip && !isImageClip && (
         <AdjustmentsSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
+      )}
+      {/* Phase 4 D2/D4: Parenting & Track Matte links */}
+      {isVisualClip && (
+        <MotionGraphicsLinksSection
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
         />

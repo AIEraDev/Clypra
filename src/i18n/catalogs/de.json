@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "Konturbreite",
   "properties.shape.cornerRadius": "Eckenradius",
   "properties.shape.sides": "Seiten",
-  "properties.shape.pathData": "SVG-Pfaddaten"
+  "properties.shape.pathData": "SVG-Pfaddaten",
+  "properties.motionLinks.title": "Verknüpfung & Maske",
+  "properties.motionLinks.parent": "Übergeordneter Clip",
+  "properties.motionLinks.trackMatte": "Track-Matte-Quelle",
+  "properties.motionLinks.none": "Keine",
+  "properties.motionLinks.matte.alpha": "Alpha",
+  "properties.motionLinks.matte.alpha-inverted": "Alpha invertiert",
+  "properties.motionLinks.matte.luma": "Luma",
+  "properties.motionLinks.matte.luma-inverted": "Luma invertiert"
 }

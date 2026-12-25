@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "線幅",
   "properties.shape.cornerRadius": "角丸",
   "properties.shape.sides": "辺の数",
-  "properties.shape.pathData": "SVGパス"
+  "properties.shape.pathData": "SVGパス",
+  "properties.motionLinks.title": "親子付け・トラックマット",
+  "properties.motionLinks.parent": "親クリップ",
+  "properties.motionLinks.trackMatte": "マットソース",
+  "properties.motionLinks.none": "なし",
+  "properties.motionLinks.matte.alpha": "アルファ",
+  "properties.motionLinks.matte.alpha-inverted": "アルファ反転",
+  "properties.motionLinks.matte.luma": "輝度",
+  "properties.motionLinks.matte.luma-inverted": "輝度反転"
 }

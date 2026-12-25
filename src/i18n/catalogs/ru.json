@@ -1293,5 +1293,13 @@
   "properties.shape.strokeWidth": "Толщина",
   "properties.shape.cornerRadius": "Скругление",
   "properties.shape.sides": "Стороны",
-  "properties.shape.pathData": "SVG-путь"
+  "properties.shape.pathData": "SVG-путь",
+  "properties.motionLinks.title": "Связь и маска",
+  "properties.motionLinks.parent": "Родительский клип",
+  "properties.motionLinks.trackMatte": "Источник маски",
+  "properties.motionLinks.none": "Нет",
+  "properties.motionLinks.matte.alpha": "Альфа",
+  "properties.motionLinks.matte.alpha-inverted": "Альфа инв.",
+  "properties.motionLinks.matte.luma": "Люма",
+  "properties.motionLinks.matte.luma-inverted": "Люма инв."
 }

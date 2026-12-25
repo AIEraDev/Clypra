@@ -1289,5 +1289,13 @@
   "properties.shape.strokeWidth": "Grosor",
   "properties.shape.cornerRadius": "Radio",
   "properties.shape.sides": "Lados",
-  "properties.shape.pathData": "Datos SVG"
+  "properties.shape.pathData": "Datos SVG",
+  "properties.motionLinks.title": "Vinculación y mate",
+  "properties.motionLinks.parent": "Clip padre",
+  "properties.motionLinks.trackMatte": "Fuente de mate",
+  "properties.motionLinks.none": "Ninguno",
+  "properties.motionLinks.matte.alpha": "Alfa",
+  "properties.motionLinks.matte.alpha-inverted": "Alfa invertido",
+  "properties.motionLinks.matte.luma": "Luma",
+  "properties.motionLinks.matte.luma-inverted": "Luma invertido"
 }
