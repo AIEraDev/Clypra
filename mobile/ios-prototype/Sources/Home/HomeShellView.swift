@@ -1,0 +1,57 @@
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+struct HomeShellView: View {
+    @ObservedObject var store: PrototypeStore
+    @Namespace private var navNamespace
+
+    var body: some View {
+        let p = store.palette
+
+        ZStack(alignment: .bottom) {
+            Group {
+                switch store.homeTab {
+                case .edit: EditStudioHomeView(store: store)
+                case .templates: TemplatesHubView(store: store)
+                case .projects: ProjectsListView(store: store)
+                case .capture: CaptureView(store: store)
+                case .settings: SettingsView(store: store)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scaleEffect(store.showSpotlightSearch && !store.scenario.reduceMotion ? 0.975 : 1.0)
+            .blur(radius: store.showSpotlightSearch && !store.scenario.reduceMotion ? 14 : 0)
+            .animation(.easeOut(duration: 0.22), value: store.showSpotlightSearch)
+
+            // Solid opaque Floating Glass Island bottom bar (Option A, subtle 3pt shadow)
+            if store.homeTab != .capture {
+                ClypraFloatingBottomBar(
+                    activeTab: store.homeTab,
+                    palette: p,
+                    reduceMotion: store.scenario.reduceMotion,
+                    namespace: navNamespace
+                ) { nextTab in
+                    if nextTab != store.homeTab {
+                        store.haptic(0)
+                    }
+                    store.homeTab = nextTab
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 0)
+            }
+
+            if store.showSpotlightSearch {
+                SpotlightSearchOverlay(store: store)
+                    .zIndex(50)
+            }
+        }
+        .background(p.bgCanvas.ignoresSafeArea())
+        .sheet(isPresented: $store.showNewProjectSheet) { NewProjectSheetView(store: store) }
+        .sheet(isPresented: $store.showDebugMenu) { DebugScenarioSheetView(store: store) }
+        .sheet(item: $store.activeSheet) { sheet in
+            if sheet == .sendToDesktop { SendToDesktopSheetView(store: store) }
+        }
+    }
+}

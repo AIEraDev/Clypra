@@ -8,24 +8,17 @@ APP_BUNDLE="$OUT_DIR/Clypra.app"
 mkdir -p "$OUT_DIR" "$APP_BUNDLE"
 
 echo "==> Typechecking & compiling Clypra iOS SwiftUI app for iOS Simulator (arm64)..."
+SWIFT_FILES=()
+while IFS= read -r file; do
+  SWIFT_FILES+=("$file")
+done < <(find "$IOS_PROTO/Sources" -name "*.swift" | sort)
+
 xcrun swiftc \
   -sdk "$SDK_PATH" \
   -target arm64-apple-ios17.0-simulator \
   -parse-as-library \
   -o "$OUT_DIR/ClypraMobilePrototype" \
-  "$IOS_PROTO/Sources/ThemeTokens.swift" \
-  "$IOS_PROTO/Sources/ClypraIcons.swift" \
-  "$IOS_PROTO/Sources/CatalogModels.swift" \
-  "$IOS_PROTO/Sources/EngineBridge.swift" \
-  "$IOS_PROTO/Sources/PlatformServices.swift" \
-  "$IOS_PROTO/Sources/ProjectModels.swift" \
-  "$IOS_PROTO/Sources/ThemeTransition.swift" \
-  "$IOS_PROTO/Sources/SplashOverlay.swift" \
-  "$IOS_PROTO/Sources/PrototypeStore.swift" \
-  "$IOS_PROTO/Sources/SpotlightSearchOverlay.swift" \
-  "$IOS_PROTO/Sources/HomeViews.swift" \
-  "$IOS_PROTO/Sources/EditorViews.swift" \
-  "$IOS_PROTO/Sources/ClypraMobilePrototypeApp.swift"
+  "${SWIFT_FILES[@]}"
 
 echo "==> Packaging Clypra.app simulator bundle..."
 cp "$OUT_DIR/ClypraMobilePrototype" "$APP_BUNDLE/Clypra"

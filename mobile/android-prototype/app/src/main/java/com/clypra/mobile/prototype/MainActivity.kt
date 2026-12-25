@@ -38,7 +38,7 @@ import com.clypra.mobile.prototype.theme.ClypraTheme
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.CinemaFrameSpliceSplash
 import com.clypra.mobile.prototype.ui.EditorScreen
-import com.clypra.mobile.prototype.ui.HomeShell
+import com.clypra.mobile.prototype.ui.home.HomeShell
 import com.clypra.mobile.prototype.ui.ThemeTransitionHost
 import kotlinx.coroutines.delay
 
