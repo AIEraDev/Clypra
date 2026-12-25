@@ -78,8 +78,10 @@ Derived from desktop sidebar tabs (`src/components/editor/sidebar/tabs/`) and st
 | **iOS Support** | **None** (Android only). Cannot validate iOS HIG, safe areas, or iOS share/Live Activity flows. | **Full iOS + Android + Web/Tablet**. Uses existing `ios/` and `android/` Capacitor 8 projects already in the repo (`package.json:149-151`). | Full iOS + Android, but requires creating brand-new Xcode/Gradle projects from scratch. |
 | **Effort to Build Full Prototype** | **High** (verbose raw Java Views, no layout preview, no hot reload, no tablet/foldable media queries, `d8` inner-class restriction). | **Lowest**. Hot reload in Vite, instant responsive testing (phone / large phone / tablet / portrait / landscape), Playwright automated screenshots & accessibility audits, plus real-device Capacitor APK/IPA. | **High** (new toolchain install, offline dependency risk, rejected by ADR-0004:84). |
 
-### Gate 1 Decision — APPROVED BY OWNER
-- **Chosen Architecture**: **100% Native Android (`mobile/android-app/`) and Native iOS (`mobile/ios-spike/` → `mobile/ios-app/`)**; Capacitor is removed from the mobile roadmap.
+### Gate 1 & Gate 2 Decisions — APPROVED BY OWNER
+- **Chosen Architecture**: **100% Native Android (Kotlin + Jetpack Compose) and Native iOS (Swift + SwiftUI)** built together in lockstep; Capacitor is removed from the mobile roadmap.
+- **Home Navigation**: **3 Bottom Tabs** (`Projects` | `Capture` | `Settings`) on phone; Navigation Rail on tablet.
+- **Dark-Mode Contrast**: WCAG 2.2 AA enforced across all tokens (`#0b0e12` dark ink on `#5ab8d4` cyan Export/primary buttons in Dark mode; `#ffffff` on `#2a7d99` teal in Light mode).
 - **Implication for Prototype**:
-  - The clickable dummy-data prototype will be built natively on Android (`mobile/android-app/`) using a clean **Mock Engine / Dummy Repository** layer whose data model mirrors desktop's real TypeScript schema (`src/types/index.ts`, `src/types/keyframes.ts`, `src/core/history/`), consuming shared `mobile/docs/design-tokens.json` tokens so iOS SwiftUI shares the exact same tokens, flows, and contracts.
-  - Zero desktop files are touched during prototype phases (Capacitor removal from root repo is deferred until explicitly scoped outside the mobile prototype).
+  - Both Android (`mobile/android-prototype/` — Kotlin + Jetpack Compose + Material 3) and iOS (`mobile/ios-prototype/` — Swift + SwiftUI) consume the exact same `mobile/docs/design-tokens.json`, dummy project fixtures modeled after desktop's `src/types/index.ts` & `src/types/keyframes.ts`, and identical command/history contracts.
+  - Zero desktop files are touched during prototype phases.
