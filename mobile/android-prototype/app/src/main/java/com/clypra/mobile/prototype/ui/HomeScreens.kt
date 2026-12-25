@@ -411,10 +411,10 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 .padding(horizontal = 16.dp)
                 .padding(top = 66.dp, bottom = 24.dp)
         ) {
-            // Bold Asymmetric Bento Hero Cards
+            // Equal-size borderless Bento Hero Cards
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Primary hero tile: high-contrast luminous studio surface
                 val primaryBg = if (isDark) Color(0xFFEDF2F4) else Color(0xFFFFFFFF)
@@ -424,7 +424,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     shape = RoundedCornerShape(18.dp),
                     shadowElevation = if (isDark) 0.dp else 4.dp,
                     modifier = Modifier
-                        .weight(1.38f)
+                        .weight(1f)
                         .height(112.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable { store.showNewProjectSheet = true }
@@ -461,12 +461,11 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     }
                 }
 
-                // Secondary glass bento tile: Import media
+                // Secondary borderless glass bento tile: Import media
                 val secondaryBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.92f)
                 Surface(
                     color = secondaryBg,
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(0.5.dp, hairline),
                     shadowElevation = if (isDark) 0.dp else 2.dp,
                     modifier = Modifier
                         .weight(1f)
