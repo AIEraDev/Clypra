@@ -273,28 +273,34 @@ private fun EditorTopBar(store: PrototypeStore, project: Project) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .padding(horizontal = ClypraSpacing.sm),
+            .height(48.dp)
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
             onClick = { store.closeEditor() },
-            modifier = Modifier.size(ClypraSpacing.touchMin)
+            modifier = Modifier.size(44.dp)
         ) {
-            Icon(Icons.Outlined.Close, contentDescription = "Close project", tint = palette.textPrimary)
+            Icon(Icons.Outlined.Close, contentDescription = "Close project", tint = palette.textPrimary, modifier = Modifier.size(21.dp))
         }
-        Text(
-            "Saved",
-            color = palette.textMuted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = ClypraSpacing.xs)
-        )
+        Surface(
+            color = palette.surfaceRaised,
+            shape = RoundedCornerShape(ClypraRadius.pill)
+        ) {
+            Text(
+                "${project.aspectRatio} · Saved",
+                color = palette.textMuted,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+            )
+        }
         Spacer(Modifier.weight(1f))
         IconButton(
             onClick = { store.activeSheet = EditorSheet.SEND_TO_DESKTOP },
-            modifier = Modifier.size(ClypraSpacing.touchMin)
+            modifier = Modifier.size(40.dp)
         ) {
-            Icon(Icons.Outlined.Devices, contentDescription = "Send to Desktop", tint = palette.textPrimary)
+            Icon(Icons.Outlined.Devices, contentDescription = "Send to Desktop", tint = palette.textPrimary, modifier = Modifier.size(19.dp))
         }
         IconButton(
             onClick = {
@@ -302,26 +308,26 @@ private fun EditorTopBar(store: PrototypeStore, project: Project) {
                 store.activeSheet = EditorSheet.MEDIA_PICKER
             },
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(ClypraRadius.xs))
+                .size(32.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(palette.surfaceRaised)
-                .border(1.dp, palette.borderDefault, RoundedCornerShape(ClypraRadius.xs))
+                .border(0.75.dp, palette.borderDefault.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
         ) {
-            Icon(Icons.Outlined.Add, contentDescription = "Import media", tint = palette.textPrimary)
+            Icon(Icons.Outlined.Add, contentDescription = "Import media", tint = palette.textPrimary, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.width(ClypraSpacing.sm))
+        Spacer(Modifier.width(8.dp))
         Button(
             enabled = project.clips.isNotEmpty(),
             onClick = { store.activeSheet = EditorSheet.EXPORT_SETTINGS },
-            shape = RoundedCornerShape(ClypraRadius.sm),
+            shape = RoundedCornerShape(8.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.height(32.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = palette.accentPrimary,
                 contentColor = palette.accentOnPrimary
             )
         ) {
-            Text("Export", fontWeight = FontWeight.Bold)
+            Text("Export", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
         }
     }
 }
@@ -840,7 +846,7 @@ private fun TimelineClipPill(
             .width(widthDp)
             .fillMaxHeight()
             .background(fill, RoundedCornerShape(ClypraRadius.clip))
-            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(ClypraRadius.clip))
+            .border(if (selected) 2.dp else 0.75.dp, borderColor, RoundedCornerShape(ClypraRadius.clip))
             .clickable(onClick = onTap)
             .pointerInput(clip.id, pps) {
                 detectDragGesturesAfterLongPress(
@@ -867,6 +873,26 @@ private fun TimelineClipPill(
                 )
             }
     ) {
+        // Subtle top inner accent strip + inline clip label for pro timeline readability
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(borderColor.copy(alpha = 0.65f))
+        )
+        Text(
+            clip.name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(horizontal = if (selected) 15.dp else 6.dp)
+        )
+
         // Keyframe diamonds
         clip.keyframes.forEach { kf ->
             Icon(
@@ -1055,15 +1081,15 @@ private fun EditorBottomToolbar(store: PrototypeStore, triggerHaptic: (HapticFee
 private fun ToolButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Column(
         modifier = Modifier
-            .size(width = 62.dp, height = 56.dp)
-            .clip(RoundedCornerShape(ClypraRadius.sm))
+            .size(width = 60.dp, height = 54.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = tint, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, letterSpacing = 0.1.sp)
     }
 }

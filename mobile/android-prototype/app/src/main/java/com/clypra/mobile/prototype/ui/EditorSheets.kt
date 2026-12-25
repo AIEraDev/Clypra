@@ -505,16 +505,30 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                     val cached = store.catalogRepo.isCached(item.id)
                     Surface(
                         color = Color(item.colorSeedHex),
-                        shape = RoundedCornerShape(ClypraRadius.sm),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
                         modifier = Modifier
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(ClypraRadius.sm))
+                            .height(84.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 store.applyCatalogItem(item)
                                 store.activeSheet = EditorSheet.NONE
                             }
                     ) {
-                        Box(Modifier.padding(ClypraSpacing.sm)) {
+                        Box(Modifier.padding(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    if (item.isBuiltIn) "Built-in" else if (cached) "Cached · ${item.revisionId}" else "Cloud · ${item.revisionId}",
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Text(
                                 item.title,
                                 color = Color.White,
@@ -523,12 +537,6 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.BottomStart)
-                            )
-                            Text(
-                                if (item.isBuiltIn) "Built-in" else if (cached) "Cached · ${item.revisionId}" else "Cloud · ${item.revisionId}",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 10.sp,
-                                modifier = Modifier.align(Alignment.TopStart)
                             )
                         }
                     }

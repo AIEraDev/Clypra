@@ -271,37 +271,39 @@ private fun ProjectsHubScreen(store: PrototypeStore, columns: Int) {
 
         Spacer(Modifier.height(ClypraSpacing.md))
 
-        // Primary Hero CTAs
+        // Primary Hero CTAs (production height & tight icon-label spacing)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.md)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
                 onClick = { store.showNewProjectSheet = true },
                 modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(ClypraRadius.md),
+                    .weight(1.15f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.accentPrimary,
                     contentColor = palette.accentOnPrimary
                 )
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
-                Spacer(Modifier.width(ClypraSpacing.xs))
-                Text("New Project", fontWeight = FontWeight.Bold)
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("New Project", fontWeight = FontWeight.Bold, maxLines = 1)
             }
             OutlinedButton(
                 onClick = { store.createProject("Imported Edit", store.defaultAspect, openPickerAfter = true) },
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(ClypraRadius.md),
-                border = BorderStroke(1.dp, palette.borderDefault)
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                border = BorderStroke(1.dp, palette.borderDefault.copy(alpha = 0.8f))
             ) {
-                Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = palette.textPrimary)
-                Spacer(Modifier.width(ClypraSpacing.xs))
-                Text("Import Media", color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Import", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
 
@@ -410,51 +412,70 @@ private fun ProjectCard(
     val thumbColor = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: palette.surfaceRaised
     Surface(
         color = palette.surfaceCard,
-        shape = RoundedCornerShape(ClypraRadius.md),
-        border = BorderStroke(1.dp, palette.borderDefault),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ClypraRadius.md))
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = "Open project ${project.name}" }
     ) {
         Row(
-            modifier = Modifier.padding(ClypraSpacing.md),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 68.dp, height = 46.dp)
-                    .clip(RoundedCornerShape(ClypraRadius.sm))
-                    .background(thumbColor),
-                contentAlignment = Alignment.Center
+                    .size(width = 78.dp, height = 50.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(thumbColor)
             ) {
-                Text(project.aspectRatio, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    project.aspectRatio,
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 5.dp, vertical = 3.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(durationLabel, color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
             }
-            Spacer(Modifier.width(ClypraSpacing.md))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     project.name,
                     color = palette.textPrimary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(ClypraSpacing.xxs))
                 Text(
-                    "$durationLabel · ${project.tracks.size} track(s) · ${project.updatedAtLabel}",
+                    "${project.tracks.size} track(s) · ${project.updatedAtLabel}",
                     color = palette.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (project.missingAssetCount > 0) {
-                    Spacer(Modifier.height(ClypraSpacing.xxs))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.warning, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(ClypraSpacing.xs))
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.warning, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("${project.missingAssetCount} missing clip", color = palette.warning)
                     }
                 }
+            }
+            IconButton(
+                onClick = onLongClick,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text("⋯", color = palette.textMuted, fontWeight = FontWeight.Bold)
             }
         }
     }
