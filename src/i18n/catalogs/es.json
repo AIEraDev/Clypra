@@ -1323,5 +1323,13 @@
   "properties.mask.size": "Tamaño",
   "properties.mask.feather": "Difuminar",
   "properties.mask.invert": "Invertir",
-  "properties.mask.reset": "Restablecer"
+  "properties.mask.reset": "Restablecer",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "V",
+  "properties.curves.blue": "A",
+  "properties.curves.presetSCurve": "Curva S",
+  "properties.curves.presetMatte": "Mate suave",
+  "properties.curves.reset": "Restablecer",
+  "properties.curves.hint": "Haz clic para añadir un punto, arrastra para ajustar y haz doble clic para eliminar."
 }

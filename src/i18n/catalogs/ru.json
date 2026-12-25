@@ -1327,5 +1327,13 @@
   "properties.mask.size": "Размер",
   "properties.mask.feather": "Растушёвка",
   "properties.mask.invert": "Инвертировать",
-  "properties.mask.reset": "Сбросить"
+  "properties.mask.reset": "Сбросить",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "G",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "S-кривая",
+  "properties.curves.presetMatte": "Матовый",
+  "properties.curves.reset": "Сбросить",
+  "properties.curves.hint": "Нажмите, чтобы добавить точку, перетащите для настройки, дважды нажмите для удаления."
 }

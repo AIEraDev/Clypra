@@ -89,6 +89,12 @@ struct ColorGradeUniforms {
     mask_size: f32,
     mask_feather: f32,
     hsl_channels: array<vec4<f32>, 8>,
+    // Color Curves LUT: 16 knots (x = i / 15.0), each vec4 = [R, G, B, Master].
+    curves_enabled: u32,
+    _curves_pad0: u32,
+    _curves_pad1: u32,
+    _curves_pad2: u32,
+    curve_lut: array<vec4<f32>, 16>,
 };
 
 struct LayerUniforms {
@@ -862,6 +868,34 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             }
         }
         rgb = hsv_to_rgb(hsv);
+    }
+
+    // Monotone spline Color Curves (16-knot piecewise linear lookup per channel)
+    if (layer.color_grade.curves_enabled != 0u) {
+        let clamped_rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+        // Master curve applied uniformly to R, G, B
+        let mr_pos = clamped_rgb.r * 15.0;
+        let mr_i = min(u32(floor(mr_pos)), 14u);
+        let mr_val = mix(layer.color_grade.curve_lut[mr_i].w, layer.color_grade.curve_lut[mr_i + 1u].w, fract(mr_pos));
+        let mg_pos = clamped_rgb.g * 15.0;
+        let mg_i = min(u32(floor(mg_pos)), 14u);
+        let mg_val = mix(layer.color_grade.curve_lut[mg_i].w, layer.color_grade.curve_lut[mg_i + 1u].w, fract(mg_pos));
+        let mb_pos = clamped_rgb.b * 15.0;
+        let mb_i = min(u32(floor(mb_pos)), 14u);
+        let mb_val = mix(layer.color_grade.curve_lut[mb_i].w, layer.color_grade.curve_lut[mb_i + 1u].w, fract(mb_pos));
+
+        // Individual R, G, B curves
+        let r_pos = clamp(mr_val, 0.0, 1.0) * 15.0;
+        let r_i = min(u32(floor(r_pos)), 14u);
+        let r_out = mix(layer.color_grade.curve_lut[r_i].x, layer.color_grade.curve_lut[r_i + 1u].x, fract(r_pos));
+        let g_pos = clamp(mg_val, 0.0, 1.0) * 15.0;
+        let g_i = min(u32(floor(g_pos)), 14u);
+        let g_out = mix(layer.color_grade.curve_lut[g_i].y, layer.color_grade.curve_lut[g_i + 1u].y, fract(g_pos));
+        let b_pos = clamp(mb_val, 0.0, 1.0) * 15.0;
+        let b_i = min(u32(floor(b_pos)), 14u);
+        let b_out = mix(layer.color_grade.curve_lut[b_i].z, layer.color_grade.curve_lut[b_i + 1u].z, fract(b_pos));
+
+        rgb = clamp(vec3<f32>(r_out, g_out, b_out), vec3<f32>(0.0), vec3<f32>(1.0));
     }
 
     // White Balance (Temperature & Tint)

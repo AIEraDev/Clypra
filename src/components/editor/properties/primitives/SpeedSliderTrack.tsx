@@ -15,7 +15,7 @@
  * zone width. The `onSnapChange` callback mirrors the pattern used by SliderTrack.
  */
 
-import React, { useCallback, useRef, useState, useEffect } from "react";
+import React, { useCallback, useRef, useState } from "react";
 
 export interface SpeedSliderTrackProps {
   /** Current speed value */
@@ -102,6 +102,7 @@ export const SpeedSliderTrack: React.FC<SpeedSliderTrackProps> = ({
 
   // ── Drag handling ─────────────────────────────────────────────────────────
   const trackRef = useRef<HTMLDivElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [snappedTickIndex, setSnappedTickIndex] = useState<number>(-1);
   const snappedTickRef = useRef<number>(-1);
@@ -149,42 +150,44 @@ export const SpeedSliderTrack: React.FC<SpeedSliderTrackProps> = ({
     [logMin, logRange, decimals, min, max, onChange, clamp, onSnapChange],
   );
 
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
       if (disabled) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      e.stopPropagation();
+      activePointerIdRef.current = e.pointerId;
+      trackRef.current?.setPointerCapture?.(e.pointerId);
       setIsDragging(true);
       handleDrag(e.clientX);
     },
     [disabled, handleDrag],
   );
 
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (isDragging) handleDrag(e.clientX);
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      e.preventDefault();
+      handleDrag(e.clientX);
     },
-    [isDragging, handleDrag],
+    [handleDrag],
   );
 
-  const handleMouseUp = useCallback(() => {
-    if (isSnappedRef.current) {
-      isSnappedRef.current = false;
-      snappedTickRef.current = -1;
-      setSnappedTickIndex(-1);
-      onSnapChange?.(false);
-    }
-    setIsDragging(false);
-  }, [onSnapChange]);
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      return () => {
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-      };
-    }
-  }, [isDragging, handleMouseMove, handleMouseUp]);
+  const endPointerDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      trackRef.current?.releasePointerCapture?.(e.pointerId);
+      activePointerIdRef.current = null;
+      if (isSnappedRef.current) {
+        isSnappedRef.current = false;
+        snappedTickRef.current = -1;
+        setSnappedTickIndex(-1);
+        onSnapChange?.(false);
+      }
+      setIsDragging(false);
+    },
+    [onSnapChange],
+  );
 
   // Pre-filter ticks once for rendering
   const visibleTicks = SPEED_TICKS.filter((t) => t >= min && t <= max);
@@ -193,13 +196,17 @@ export const SpeedSliderTrack: React.FC<SpeedSliderTrackProps> = ({
   return (
     <div
       ref={trackRef}
-      className={`w-full relative cursor-pointer ${disabled ? "opacity-40 pointer-events-none" : ""} ${className}`}
-      onMouseDown={handleMouseDown}
+      className={`w-full relative cursor-pointer touch-none select-none ${disabled ? "opacity-40 pointer-events-none" : ""} ${className}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endPointerDrag}
+      onPointerCancel={endPointerDrag}
+      onLostPointerCapture={endPointerDrag}
     >
       {/* Track background with fill */}
       <div className="bg-surface-elevated border border-border-subtle w-full h-[3px] rounded-2xl relative overflow-hidden">
         <div
-          className="absolute left-0 top-0 h-full bg-accent-primary transition-all"
+          className={`absolute left-0 top-0 h-full bg-accent-primary ${isDragging ? "" : "transition-all"}`}
           style={{ width: `${fillPercent}%` }}
         />
       </div>
@@ -225,12 +232,11 @@ export const SpeedSliderTrack: React.FC<SpeedSliderTrackProps> = ({
       <div
         role="button"
         aria-label="Speed Slider"
-        className="h-3 w-2.5 bg-accent-primary ring-2 ring-surface-panel shadow-md absolute top-1/2 -translate-y-1/2 rounded-full transition-all cursor-grab active:cursor-grabbing"
+        className={`h-3 w-2.5 bg-accent-primary ring-2 ring-surface-panel shadow-md absolute top-1/2 -translate-y-1/2 rounded-full pointer-events-none ${isDragging ? "cursor-grabbing" : "transition-all cursor-grab"}`}
         style={{
           left: `${fillPercent}%`,
           transform: `translateX(-50%)`,
         }}
-        onMouseDown={handleMouseDown}
       />
     </div>
   );

@@ -1880,6 +1880,49 @@ describe("buildNativeFrameRequest", () => {
     expect(invertedGrade?.maskSize).toBeCloseTo(0.05, 5);
     expect(invertedGrade?.maskFeather).toBeCloseTo(0.5, 5);
   });
+
+  it("packs non-linear color curves onto GPU colorGrade uniforms with zero blockers", () => {
+    const curvesScene = makeScene([
+      makeVideoLayer({
+        adjustments: {
+          curves: {
+            master: [
+              { x: 0, y: 0 },
+              { x: 0.25, y: 0.18 },
+              { x: 0.75, y: 0.82 },
+              { x: 1, y: 1 },
+            ],
+            red: [
+              { x: 0, y: 0 },
+              { x: 1, y: 1 },
+            ],
+            green: [
+              { x: 0, y: 0 },
+              { x: 1, y: 1 },
+            ],
+            blue: [
+              { x: 0, y: 0 },
+              { x: 1, y: 1 },
+            ],
+          },
+        } as any,
+      }),
+    ]);
+
+    expect(getNativePreviewBlockers(curvesScene, [])).toEqual([]);
+    const req = buildNativeFrameRequest(
+      curvesScene,
+      "proj-curves",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+    const grade = req?.project.videoLayers[0]?.colorGrade;
+    expect(grade?.curves?.master).toHaveLength(4);
+    expect(grade?.curves?.master[1]).toEqual({ x: 0.25, y: 0.18 });
+  });
 });
 
 

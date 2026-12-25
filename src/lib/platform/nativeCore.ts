@@ -986,6 +986,13 @@ export interface NativeColorGradeSnapshot {
   maskSize?: number;
   /** Normalized mask feather [0.0..0.5]. */
   maskFeather?: number;
+  /** Optional monotone cubic Hermite color curves (Master, Red, Green, Blue). */
+  curves?: {
+    master: Array<{ x: number; y: number }>;
+    red: Array<{ x: number; y: number }>;
+    green: Array<{ x: number; y: number }>;
+    blue: Array<{ x: number; y: number }>;
+  };
 }
 
 export interface NativeRasterLayerSnapshot {

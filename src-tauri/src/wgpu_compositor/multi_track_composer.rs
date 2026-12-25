@@ -180,6 +180,11 @@ pub struct ColorGradeUniforms {
     pub mask_size: f32,    // 0.1..=1.0
     pub mask_feather: f32, // 0.0..=0.5
     pub hsl_channels: [[f32; 4]; 8],
+    // Color Curves LUT resampled from monotone cubic Hermite splines (16 knots: x = i / 15.0).
+    // Each vec4: [red, green, blue, master] output in [0.0..1.0].
+    pub curves_enabled: u32,
+    pub _curves_pad: [u32; 3],
+    pub curve_lut: [[f32; 4]; 16],
 }
 
 /// Mask-driven body effect controls matching multi_track_blend.wgsl (32 bytes).
@@ -265,6 +270,12 @@ impl Default for ColorGradeUniforms {
             mask_size: 0.75,
             mask_feather: 0.05,
             hsl_channels: [[0.0, 0.0, 0.0, 0.0]; 8],
+            curves_enabled: 0,
+            _curves_pad: [0; 3],
+            curve_lut: std::array::from_fn(|i| {
+                let v = i as f32 / 15.0;
+                [v, v, v, v]
+            }),
         }
     }
 }

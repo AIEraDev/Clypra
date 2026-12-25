@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from "react";
+import React, { useRef, useState, useCallback } from "react";
 import { Undo2 } from "lucide-react";
 import { SliderTrack } from "./SliderTrack";
 
@@ -23,6 +23,7 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
   onReset,
 }) => {
   const wheelRef = useRef<HTMLDivElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const r = value.r ?? 0;
@@ -36,14 +37,30 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
   const puckY = Math.max(-1, Math.min(1, (g - b) * 0.866));
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
     e.preventDefault();
+    activePointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     setIsDragging(true);
     updateFromPointer(e);
   };
 
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    updateFromPointer(e);
+  };
+
+  const endWheelDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    activePointerIdRef.current = null;
+    setIsDragging(false);
+  };
+
   const updateFromPointer = useCallback(
-    (e: React.PointerEvent<HTMLDivElement> | MouseEvent) => {
+    (e: React.PointerEvent<HTMLDivElement> | PointerEvent | MouseEvent) => {
       const wheel = wheelRef.current;
       if (!wheel) return;
 
@@ -72,21 +89,6 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
     },
     [onChange, y]
   );
-
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const handleMove = (e: MouseEvent) => updateFromPointer(e);
-    const handleUp = () => setIsDragging(false);
-
-    window.addEventListener("mousemove", handleMove);
-    window.addEventListener("mouseup", handleUp);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMove);
-      window.removeEventListener("mouseup", handleUp);
-    };
-  }, [isDragging, updateFromPointer]);
 
   const handleResetPuck = () => {
     if (onReset) {
@@ -118,8 +120,14 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
       <div
         ref={wheelRef}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endWheelDrag}
+        onPointerCancel={endWheelDrag}
+        onLostPointerCapture={endWheelDrag}
         onDoubleClick={handleResetPuck}
-        className="relative w-20 h-20 rounded-full border border-border-default cursor-crosshair shadow-inner overflow-hidden flex items-center justify-center"
+        className={`relative w-20 h-20 rounded-full border border-border-default shadow-inner overflow-hidden flex items-center justify-center touch-none select-none ${
+          isDragging ? "cursor-grabbing" : "cursor-crosshair"
+        }`}
         style={{
           background: `conic-gradient(
             from 90deg,
@@ -136,7 +144,9 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
 
         {/* Draggable Puck Indicator */}
         <div
-          className="absolute w-3 h-3 border-2 border-white rounded-full bg-accent shadow-[0_0_6px_rgba(0,0,0,0.8)] transition-transform pointer-events-none"
+          className={`absolute w-3 h-3 border-2 border-white rounded-full bg-accent shadow-[0_0_6px_rgba(0,0,0,0.8)] pointer-events-none ${
+            isDragging ? "" : "transition-transform"
+          }`}
           style={{
             left: `${50 + puckX * 42}%`,
             top: `${50 + puckY * 42}%`,

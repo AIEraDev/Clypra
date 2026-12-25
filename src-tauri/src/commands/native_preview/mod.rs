@@ -747,6 +747,33 @@ fn color_grade_from_snapshot(snapshot: Option<&ColorGradeSnapshot>) -> ColorGrad
             }
             arr
         },
+        curves_enabled: if grade.curves.is_some() { 1 } else { 0 },
+        _curves_pad: [0; 3],
+        curve_lut: if let Some(ref curves) = grade.curves {
+            let to_points = |pts: &[crate::native_core::contracts::CurvePointSnapshot]| {
+                pts.iter()
+                    .map(|p| crate::wgpu_compositor::CurvePoint::new(p.x, p.y))
+                    .collect::<Vec<_>>()
+            };
+            let red = to_points(&curves.red);
+            let green = to_points(&curves.green);
+            let blue = to_points(&curves.blue);
+            let master = to_points(&curves.master);
+            std::array::from_fn(|i| {
+                let x = i as f32 / 15.0;
+                [
+                    crate::wgpu_compositor::evaluate_monotone_spline(&red, x),
+                    crate::wgpu_compositor::evaluate_monotone_spline(&green, x),
+                    crate::wgpu_compositor::evaluate_monotone_spline(&blue, x),
+                    crate::wgpu_compositor::evaluate_monotone_spline(&master, x),
+                ]
+            })
+        } else {
+            std::array::from_fn(|i| {
+                let v = i as f32 / 15.0;
+                [v, v, v, v]
+            })
+        },
         ..ColorGradeUniforms::default()
     })
 }

@@ -32,6 +32,14 @@ vi.mock("@/i18n", () => ({
         "properties.mask.feather": "Feather",
         "properties.mask.invert": "Invert",
         "properties.mask.reset": "Reset",
+        "properties.curves.master": "RGB",
+        "properties.curves.red": "R",
+        "properties.curves.green": "G",
+        "properties.curves.blue": "B",
+        "properties.curves.presetSCurve": "S-Curve",
+        "properties.curves.presetMatte": "Matte Lift",
+        "properties.curves.reset": "Reset",
+        "properties.curves.hint": "Click to add a point, drag to shape, double-click a point to remove.",
         "properties.subtabs.hsl": "HSL",
         "properties.subtabs.curves": "Curves",
         "properties.subtabs.colorWheel": "Color wheel",
@@ -153,7 +161,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(screen.getByLabelText(/properties\.removeBg\.autoTitle|Auto Removal/i)).toBeInTheDocument();
   });
 
-  it("SCN-LOCK-VID-02: VideoAdjustTab keeps Curves locked while HSL, Color wheel, and Mask are unlocked", () => {
+  it("SCN-LOCK-VID-02: VideoAdjustTab unlocks HSL, Curves, Color wheel, and Mask", () => {
     render(
       <VideoAdjustTab
         selectedClip={dummyVideoClip}
@@ -178,16 +186,16 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(hslTab).not.toBeDisabled();
     expect(colorWheelTab).not.toBeDisabled();
 
-    // Curves remains locked; Mask is unlocked
-    expect(curvesTab).toBeDisabled();
-    expect(curvesTab).toHaveAttribute("title", "Coming soon");
+    // Curves, Color wheel, HSL, and Mask are all unlocked
+    expect(curvesTab).not.toBeDisabled();
     expect(maskTab).not.toBeDisabled();
 
     // Clicking HSL successfully switches
     fireEvent.click(hslTab);
-    // Clicking locked Curves does NOT switch to curves
+    // Clicking unlocked Curves displays the interactive spline editor
     fireEvent.click(curvesTab);
     expect(screen.queryByText("Curves feature coming soon")).not.toBeInTheDocument();
+    expect(screen.getByText("S-Curve")).toBeInTheDocument();
   });
 
   it("SCN-LOCK-SPD-01: SpeedSection unlocks both Curve and Velocity effects tabs", () => {

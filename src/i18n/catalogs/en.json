@@ -1323,5 +1323,13 @@
   "properties.mask.size": "Size",
   "properties.mask.feather": "Feather",
   "properties.mask.invert": "Invert",
-  "properties.mask.reset": "Reset"
+  "properties.mask.reset": "Reset",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "G",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "S-Curve",
+  "properties.curves.presetMatte": "Matte Lift",
+  "properties.curves.reset": "Reset",
+  "properties.curves.hint": "Click to add a point, drag to shape, double-click a point to remove."
 }

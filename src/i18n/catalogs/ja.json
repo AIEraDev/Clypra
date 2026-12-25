@@ -1323,5 +1323,13 @@
   "properties.mask.size": "サイズ",
   "properties.mask.feather": "境界ぼかし",
   "properties.mask.invert": "反転",
-  "properties.mask.reset": "リセット"
+  "properties.mask.reset": "リセット",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "G",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "Sカーブ",
+  "properties.curves.presetMatte": "マット",
+  "properties.curves.reset": "リセット",
+  "properties.curves.hint": "クリックで追加、ドラッグで調整、ダブルクリックで削除。"
 }

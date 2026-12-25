@@ -211,6 +211,7 @@ const NATIVE_COLOR_GRADE_KEYS = new Set([
   "colorLookId",
   "colorLookIntensity",
   "wheels",
+  "curves",
 ]);
 const NATIVE_BODY_EFFECT_RENDERERS = new Set([
   "body_outline",
@@ -1749,6 +1750,60 @@ export function getNativeColorGrade(
         maskSize: clampedSize,
         maskFeather: clampedFeather,
       };
+    })(),
+    ...(() => {
+      const rawCurves = (values as Record<string, unknown> | undefined)?.curves as
+        | {
+            master?: Array<{ x: number; y: number }>;
+            red?: Array<{ x: number; y: number }>;
+            green?: Array<{ x: number; y: number }>;
+            blue?: Array<{ x: number; y: number }>;
+          }
+        | undefined;
+      if (!rawCurves || typeof rawCurves !== "object") return {};
+      const normalizeChannel = (
+        pts: Array<{ x: number; y: number }> | undefined,
+      ): Array<{ x: number; y: number }> => {
+        if (!Array.isArray(pts) || pts.length < 2) {
+          return [
+            { x: 0, y: 0 },
+            { x: 1, y: 1 },
+          ];
+        }
+        return pts
+          .filter(
+            (p) =>
+              p &&
+              typeof p.x === "number" &&
+              typeof p.y === "number" &&
+              Number.isFinite(p.x) &&
+              Number.isFinite(p.y),
+          )
+          .map((p) => ({
+            x: Math.max(0, Math.min(1, p.x)),
+            y: Math.max(0, Math.min(1, p.y)),
+          }))
+          .sort((a, b) => a.x - b.x);
+      };
+      const isLinear = (pts: Array<{ x: number; y: number }>) =>
+        pts.length === 2 &&
+        Math.abs(pts[0].x) < 0.001 &&
+        Math.abs(pts[0].y) < 0.001 &&
+        Math.abs(pts[1].x - 1) < 0.001 &&
+        Math.abs(pts[1].y - 1) < 0.001;
+      const master = normalizeChannel(rawCurves.master);
+      const red = normalizeChannel(rawCurves.red);
+      const green = normalizeChannel(rawCurves.green);
+      const blue = normalizeChannel(rawCurves.blue);
+      if (
+        isLinear(master) &&
+        isLinear(red) &&
+        isLinear(green) &&
+        isLinear(blue)
+      ) {
+        return {};
+      }
+      return { curves: { master, red, green, blue } };
     })(),
   };
 }

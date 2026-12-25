@@ -10,7 +10,7 @@
  *   the thumb is held at 0 so the user feels a clear "neutral" detent.
  */
 
-import React, { useCallback, useRef, useState, useEffect } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { applySliderSnap } from "@/lib/ui/sliderSnap";
 
 type GradientType = "temp" | "tint" | "saturation" | "none";
@@ -88,6 +88,7 @@ export const GradientSliderTrack: React.FC<GradientSliderTrackProps> = ({
 
   // ── Drag handling ─────────────────────────────────────────────────────────
   const trackRef = useRef<HTMLDivElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDrag = useCallback(
@@ -104,44 +105,45 @@ export const GradientSliderTrack: React.FC<GradientSliderTrackProps> = ({
     [min, range, onChange, snapAndClamp],
   );
 
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
       if (disabled) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      e.stopPropagation();
+      activePointerIdRef.current = e.pointerId;
+      trackRef.current?.setPointerCapture?.(e.pointerId);
       setIsDragging(true);
       handleDrag(e.clientX);
     },
     [disabled, handleDrag],
   );
 
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (isDragging) {
-        handleDrag(e.clientX);
-      }
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      e.preventDefault();
+      handleDrag(e.clientX);
     },
-    [isDragging, handleDrag],
+    [handleDrag],
   );
 
-  const handleMouseUp = useCallback(() => {
+  const endPointerDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    trackRef.current?.releasePointerCapture?.(e.pointerId);
+    activePointerIdRef.current = null;
     setIsDragging(false);
   }, []);
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      return () => {
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-      };
-    }
-  }, [isDragging, handleMouseMove, handleMouseUp]);
 
   return (
     <div
       ref={trackRef}
-      className={`w-full relative cursor-pointer ${disabled ? "opacity-40 pointer-events-none" : ""}`}
-      onMouseDown={handleMouseDown}
+      className={`w-full relative cursor-pointer touch-none select-none ${disabled ? "opacity-40 pointer-events-none" : ""}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endPointerDrag}
+      onPointerCancel={endPointerDrag}
+      onLostPointerCapture={endPointerDrag}
     >
       {/* Track background with gradient */}
       <div
@@ -175,12 +177,11 @@ export const GradientSliderTrack: React.FC<GradientSliderTrackProps> = ({
       <div
         role="button"
         aria-label="Slider Button Handler"
-        className="h-3 w-2 bg-white absolute top-1/2 -translate-y-1/2 rounded-t-lg rounded-b-3xl cursor-grab active:cursor-grabbing"
+        className={`h-3 w-2 bg-white absolute top-1/2 -translate-y-1/2 rounded-t-lg rounded-b-3xl pointer-events-none ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
         style={{
           left: `${fillPercent}%`,
           transform: `translateX(-50%)`,
         }}
-        onMouseDown={handleMouseDown}
       />
     </div>
   );

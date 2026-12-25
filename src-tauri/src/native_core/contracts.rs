@@ -457,6 +457,28 @@ pub struct ColorGradeSnapshot {
     /// Each entry: [hue_offset_rad, sat_offset, bri_offset, center_hue_rad]
     #[serde(default)]
     pub hsl_channels: Vec<[f32; 4]>,
+    /// Optional monotone cubic Hermite color curves (Master, Red, Green, Blue).
+    #[serde(default)]
+    pub curves: Option<ColorCurvesSnapshot>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CurvePointSnapshot {
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorCurvesSnapshot {
+    #[serde(default)]
+    pub master: Vec<CurvePointSnapshot>,
+    #[serde(default)]
+    pub red: Vec<CurvePointSnapshot>,
+    #[serde(default)]
+    pub green: Vec<CurvePointSnapshot>,
+    #[serde(default)]
+    pub blue: Vec<CurvePointSnapshot>,
 }
 
 fn default_color_grade_multiplier() -> f32 {

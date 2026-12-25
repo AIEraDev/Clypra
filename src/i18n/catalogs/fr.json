@@ -1323,5 +1323,13 @@
   "properties.mask.size": "Taille",
   "properties.mask.feather": "Contour progressif",
   "properties.mask.invert": "Inverser",
-  "properties.mask.reset": "Réinitialiser"
+  "properties.mask.reset": "Réinitialiser",
+  "properties.curves.master": "RVB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "V",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "Courbe S",
+  "properties.curves.presetMatte": "Noirs mats",
+  "properties.curves.reset": "Réinitialiser",
+  "properties.curves.hint": "Cliquez pour ajouter un point, glissez pour ajuster, double-cliquez pour supprimer."
 }

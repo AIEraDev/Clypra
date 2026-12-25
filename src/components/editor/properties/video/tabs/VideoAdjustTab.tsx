@@ -15,6 +15,7 @@ import {
 import { GradientSliderControl } from "../../primitives/GradientSliderControl";
 import { HSLSection } from "../sections/HSLSection";
 import { ColorWheelsSection } from "../sections/ColorWheelsSection";
+import { CurvesSection } from "../sections/CurvesSection";
 import { ClipMaskSection } from "../../shared/ClipMaskSection";
 
 let copiedColorLook: ColorLookSnapshot | null = null;
@@ -102,7 +103,7 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "hsl", "curves", "color-wheel", "mask"] as const).map(
             (tab) => {
-              const isLocked = tab === "curves";
+              const isLocked = false;
               const labels = {
                 basic: t("properties.subtabs.basic"),
                 hsl: t("properties.subtabs.hsl"),
@@ -395,11 +396,12 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         <HSLSection selectedClip={selectedClip} handleUpdate={handleUpdate} />
       )}
 
-      {/* Curves Sub-tab (Locked) */}
+      {/* Curves Sub-tab (unlocked — monotone spline curves evaluated in WGSL) */}
       {activeSubTab === "curves" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.curvesComingSoon")}
-        </div>
+        <CurvesSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
 
       {/* Color Wheel Sub-tab (unlocked — wired through native GPU uniforms) */}

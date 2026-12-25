@@ -1323,5 +1323,13 @@
   "properties.mask.size": "Größe",
   "properties.mask.feather": "Weiche Kante",
   "properties.mask.invert": "Invertieren",
-  "properties.mask.reset": "Zurücksetzen"
+  "properties.mask.reset": "Zurücksetzen",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "G",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "S-Kurve",
+  "properties.curves.presetMatte": "Matt-Lift",
+  "properties.curves.reset": "Zurücksetzen",
+  "properties.curves.hint": "Klicken zum Hinzufügen, ziehen zum Formen, Doppelklick zum Entfernen."
 }

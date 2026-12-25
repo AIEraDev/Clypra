@@ -1323,5 +1323,13 @@
   "properties.mask.size": "크기",
   "properties.mask.feather": "페더",
   "properties.mask.invert": "반전",
-  "properties.mask.reset": "초기화"
+  "properties.mask.reset": "초기화",
+  "properties.curves.master": "RGB",
+  "properties.curves.red": "R",
+  "properties.curves.green": "G",
+  "properties.curves.blue": "B",
+  "properties.curves.presetSCurve": "S-커브",
+  "properties.curves.presetMatte": "매트 리프트",
+  "properties.curves.reset": "초기화",
+  "properties.curves.hint": "클릭하여 추가, 드래그하여 조절, 더블클릭하여 삭제."
 }
