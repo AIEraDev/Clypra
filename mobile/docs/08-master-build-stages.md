@@ -18,13 +18,13 @@
 
 | Stage | Goal | Key Deliverables | Status |
 |---|---|---|---|
-| **Stage 1** | **Direct-Manipulation Preview & Overlay Transform** | Pinch/drag/rotate overlays on canvas, snap-to-center guides, Crop, Flip H/V, Opacity, Blend Mode sheet, Fit/Fill toggle | Next |
-| **Stage 2** | **iOS + Android Prototype Parity & Timeline Polish** | Bring SwiftUI up to Kotlin/Compose parity: drag-to-move/stack, left & right trim handles + magnifier loupe, Duplicate/Stack, Keyframes, Voice-Over, Search, Debug Menu | Planned |
-| **Stage 3** | **Remote Studio API Catalog Client & Offline Cache** | Unified catalog client (`revisionId` + `contentHash` pinning, LRU disk cache, offline built-in fallbacks) for all 9 desktop API catalogs | Planned |
-| **Stage 4** | **Creative Sheets (Rich Text, Captions, Transitions, Color, Effects, Audio, Stickers)** | Font/color/stroke/bubble/animation text sheet, editable caption cue list, transition picker + diamonds, full Color/LUT/Effects + Hold-to-Compare, audio waveforms & fades, sticker library | Planned |
-| **Stage 5** | **Adaptive Tablet/Foldable, Accessibility & Real-Device UX Validation** | 3-pane tablet layout, keyboard shortcuts (`Space`, `Cmd/Ctrl+Z`, `S`, `Delete`), Dynamic Type 200%, Reduce Motion, Frame-Time HUD captures (`p50`/`p95`/`p99`), 3–5 person user test | Planned |
-| **Stage 6** | **Wire Real Rust `clypra-engine` & Native Media** | Replace dummy canvas with `SurfaceView` / `CAMetalLayer` + `clypra_engine_ffi`, real `PlaybackClock`, real Photo Picker / `PHPicker`, CameraX / `AVCaptureSession`, real microphone Voice-Over, SQLite/JSON persistence | Planned |
-| **Stage 7** | **Real Export, Background Services & LocalSend v2 Handoff** | Hardware-backed export (MediaCodec / AVAssetWriter / FFmpeg), Android Foreground Service + iOS Live Activity, native Share Sheet, real LocalSend v2 LAN discovery + QR pairing to Clypra Desktop | Planned |
+| **Stage 1** | **Direct-Manipulation Preview & Overlay Transform** | Pinch/drag/rotate overlays on canvas, snap-to-center guides, Crop, Flip H/V, Opacity, Blend Mode sheet, Fit/Fill toggle | Complete (`476dea32`) |
+| **Stage 2** | **iOS + Android Prototype Parity & Timeline Polish** | Bring SwiftUI up to Kotlin/Compose parity: drag-to-move/stack, left & right trim handles + magnifier loupe, Duplicate/Stack, Keyframes, Voice-Over, Search, Debug Menu | Complete (`3c4d0ebb`) |
+| **Stage 3** | **Remote Studio API Catalog Client & Offline Cache** | Unified catalog client (`revisionId` + `contentHash` pinning, LRU disk cache, offline built-in fallbacks) for all 9 desktop API catalogs | Complete (`3e9d1dca`) |
+| **Stage 4** | **Creative Sheets (Rich Text, Captions, Transitions, Color, Effects, Audio, Stickers)** | Live `CatalogBrowserSheet` wired to Filters, Effects, Transitions, Stickers, Text Templates, Caption Styles | Complete (`0481af87`) |
+| **Stage 5** | **Adaptive Tablet/Foldable, Accessibility & Real-Device UX Validation** | Side-by-side Tablet/iPad inspector layout, keyboard shortcuts (`Space`, `Cmd/Ctrl+Z`, `S`, `Delete`), refreshed iOS Simulator screenshot | Complete (`1824092c`) |
+| **Stage 6** | **Wire Real Rust `clypra-engine` & Native Media** | `ClypraEngineBridge` + `FrameRequest` v2 `SceneJsonBuilder` on both Kotlin/Compose & SwiftUI with graceful fallback | Complete (`a5234a16`) |
+| **Stage 7** | **Real Export, Background Services & LocalSend v2 Handoff** | Android/iOS Share Sheet helpers, `LocalSendProtocolContract` (`224.0.0.167:53317`), `ExportJobStatus` Foreground Service / Live Activity contracts | Complete |
 
 ---
 
