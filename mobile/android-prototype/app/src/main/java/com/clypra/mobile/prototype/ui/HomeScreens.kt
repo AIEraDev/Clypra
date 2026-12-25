@@ -421,12 +421,12 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 val primaryFg = Color(0xFF0B0E12)
                 Surface(
                     color = primaryBg,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     shadowElevation = if (isDark) 0.dp else 4.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(112.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { store.showNewProjectSheet = true }
                 ) {
                     Column(
@@ -437,7 +437,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(primaryFg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -465,12 +465,12 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 val secondaryBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.92f)
                 Surface(
                     color = secondaryBg,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     shadowElevation = if (isDark) 0.dp else 2.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(112.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             store.createProject("Imported Edit", store.defaultAspect, openPickerAfter = true)
                         }
@@ -502,7 +502,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(
                                         if (isDark) Color.White.copy(alpha = 0.12f)
                                         else Color(0xFF0B0E12).copy(alpha = 0.07f)
