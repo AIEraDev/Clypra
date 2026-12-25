@@ -20,6 +20,7 @@ struct ToastMessage: Identifiable {
 @MainActor
 final class PrototypeStore: ObservableObject {
     @Published var darkTheme: Bool = true
+    let catalogRepo = CatalogRepository()
     @Published var defaultAspect: String = "9:16"
     @Published var scenario = DebugScenario()
     @Published var homeTab: HomeTab = .projects
@@ -455,6 +456,47 @@ final class PrototypeStore: ObservableObject {
             return (newTracks, clips + [clip])
         }
         activeSheet = nil
+    }
+
+    func fetchCatalog(_ kind: CatalogKind) -> CatalogFetchResult {
+        catalogRepo.fetch(kind, isOnline: scenario.isOnline)
+    }
+
+    func applyCatalogItem(_ item: CatalogItem) {
+        catalogRepo.markCached(item)
+        switch item.kind {
+        case .filter:
+            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) {
+                executeCommand("Filter \(item.title)") { tracks, clips in
+                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.filterPreset = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
+                }
+            }
+            showToast("Applied filter: \(item.title) (\(item.revisionId))")
+        case .videoEffect:
+            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) {
+                executeCommand("Effect \(item.title)") { tracks, clips in
+                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.effectKind = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
+                }
+            }
+            showToast("Applied effect: \(item.title) (\(item.revisionId))")
+        case .transition:
+            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) {
+                executeCommand("Transition \(item.title)") { tracks, clips in
+                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.transitionAfter = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
+                }
+            }
+            showToast("Transition: \(item.title)")
+        case .textEffect, .textTemplate, .captionStyle:
+            addTextOrCaption(item.title, style: item.category, isCaption: item.kind == .captionStyle)
+        case .sticker:
+            addTextOrCaption("★ \(item.title)", style: "Sticker", isCaption: false)
+        case .audio:
+            importMediaAssets([MediaAsset(id: item.id, name: item.title, kind: .audio, durationSec: item.durationSec ?? 15, aspectLabel: "Audio", colorSeedHex: item.colorSeedHex)], asOverlay: false)
+        case .stockClip:
+            importMediaAssets([MediaAsset(id: item.id, name: item.title, kind: .video, durationSec: item.durationSec ?? 6, aspectLabel: "16:9", colorSeedHex: item.colorSeedHex)], asOverlay: false)
+        case .textAnimation, .mediaAnimation:
+            showToast("Applied animation: \(item.title) (\(item.revisionId))")
+        }
     }
 
     func updateSelectedTransform(

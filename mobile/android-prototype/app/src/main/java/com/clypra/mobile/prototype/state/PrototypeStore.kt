@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.clypra.mobile.prototype.model.CatalogFetchResult
+import com.clypra.mobile.prototype.model.CatalogItem
+import com.clypra.mobile.prototype.model.CatalogKind
+import com.clypra.mobile.prototype.model.CatalogRepository
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.DebugScenario
@@ -43,6 +47,7 @@ data class ToastMessage(
  */
 class PrototypeStore {
     var darkTheme by mutableStateOf(true)
+    val catalogRepo = CatalogRepository()
     var defaultAspect by mutableStateOf("9:16")
     var defaultFps by mutableIntStateOf(30)
     var scenario by mutableStateOf(DebugScenario())
@@ -494,6 +499,52 @@ class PrototypeStore {
             )
             selectedClipId = created.id
             newTracks to (clips + created)
+        }
+    }
+
+    fun fetchCatalog(kind: CatalogKind): CatalogFetchResult = catalogRepo.fetch(kind, scenario.isOnline)
+
+    fun applyCatalogItem(item: CatalogItem) {
+        catalogRepo.markCached(item)
+        when (item.kind) {
+            CatalogKind.FILTER -> {
+                updateSelectedColorAndEffect(filterPreset = item.title)
+                showToast("Applied filter: ${item.title} (${item.revisionId})")
+            }
+            CatalogKind.VIDEO_EFFECT -> {
+                updateSelectedColorAndEffect(effectKind = item.title)
+                showToast("Applied effect: ${item.title} (${item.revisionId})")
+            }
+            CatalogKind.TRANSITION -> {
+                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO } ?: return
+                executeCommand("Transition ${item.title}", flashClipId = target.id) { tracks, clips ->
+                    tracks to clips.map {
+                        if (it.id == target.id) it.copy(
+                            transitionAfter = item.title,
+                            catalogRevisionId = item.revisionId,
+                            catalogContentHash = item.contentHash
+                        ) else it
+                    }
+                }
+                showToast("Transition: ${item.title}")
+            }
+            CatalogKind.TEXT_EFFECT, CatalogKind.TEXT_TEMPLATE, CatalogKind.CAPTION_STYLE -> {
+                addTextOrCaption(item.title, item.category, isCaption = item.kind == CatalogKind.CAPTION_STYLE)
+                showToast("Pinned ${item.title} (${item.revisionId})")
+            }
+            CatalogKind.STICKER -> {
+                addTextOrCaption("★ ${item.title}", "Sticker", isCaption = false)
+                showToast("Added sticker: ${item.title}")
+            }
+            CatalogKind.AUDIO -> {
+                importMediaAssets(listOf(MediaAsset(item.id, item.title, MediaKind.AUDIO, item.durationSec ?: 15.0, "Audio", item.colorSeedHex)), asOverlay = false)
+            }
+            CatalogKind.STOCK_CLIP -> {
+                importMediaAssets(listOf(MediaAsset(item.id, item.title, MediaKind.VIDEO, item.durationSec ?: 6.0, "16:9", item.colorSeedHex)), asOverlay = false)
+            }
+            CatalogKind.TEXT_ANIMATION, CatalogKind.MEDIA_ANIMATION -> {
+                showToast("Applied animation: ${item.title} (${item.revisionId})")
+            }
         }
     }
 

@@ -66,6 +66,9 @@ data class Clip(
     val contrast: Float = 1f,
     val saturation: Float = 1f,
     val effectKind: String = "None",
+    val transitionAfter: String? = null,
+    val catalogRevisionId: String? = null,
+    val catalogContentHash: String? = null,
     val keyframes: List<Keyframe> = emptyList(),
     val isMissing: Boolean = false
 )

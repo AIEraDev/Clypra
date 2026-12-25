@@ -60,6 +60,9 @@ struct Clip: Identifiable, Equatable {
     var contrast: Float = 1.0
     var saturation: Float = 1.0
     var effectKind: String = "None"
+    var transitionAfter: String? = nil
+    var catalogRevisionId: String? = nil
+    var catalogContentHash: String? = nil
     var keyframes: [Keyframe] = []
     var isMissing: Bool = false
 }
