@@ -20,7 +20,26 @@ This document defines the exact contract that the real **Rust `clypra-engine`** 
 
 ---
 
-## 2. Dummy-to-Real Replacement Map
+## 2. Remote Server Catalog API Contract (Clypra Studio API — VERIFIED IN CODE)
+
+Mobile must reuse the same server-fetched catalogs as Desktop, with **revision-pinned caching** (`revisionId` + `contentHash`) and **offline built-in fallbacks** so projects never break without Wi-Fi:
+
+| Catalog | Desktop Source (Verified) | Mobile Sheet & UX Behavior | Offline / Error Fallback |
+|---|---|---|---|
+| **Text Effects & Text Templates** | `src/features/text-effects/api/textEffectsApi.ts`, `src/features/text-effects/store/effectsStore.ts`, `src/features/text-templates/instantiateTemplate.ts` | `Text & Templates Sheet` fetches categories, shows preview cards, and **bakes/snapshots** the chosen template at creation time (`revisionId` + `contentHash`). | Built-in presets + cached catalog items; remote items show cloud badge / offline banner. |
+| **Caption Styles & Catalog** | `src/store/captionCatalogStore.ts`, `src/features/subtitles/captionCatalog.ts` | `Captions Sheet` fetches caption style catalog via `TextEffectsApi` + caches locally. | Built-in styles + `"Caption catalog unavailable"` banner with Retry. |
+| **Text Animations & Media Animations** | `src/features/text-animations/animationCatalog.ts`, `src/features/media-animations/mediaAnimationCatalog.ts` | `Animate` tab on selected clip/text shows In/Out/Loop presets with live preview. | Cached/built-in presets. |
+| **Stickers** | `src/features/stickers/api/stickersApi.ts` | `Stickers Sheet` with category chips, search, lazy preview thumbnails. | Show cached stickers + offline retry state. |
+| **Filters & LUTs** | `src/features/filters/api/filtersApi.ts` | `Filters Sheet` fetches preset cards & downloads LUT/grade payload on demand. | Built-in core presets (`Cinematic`, `Warm`, `Cool`, `B&W`). |
+| **Video Effects** | `src/features/video-effects/api/videoEffectsApi.ts` | `Effects Sheet` fetches effect catalog + parameter defaults. | Built-in core effects (`Blur`, `Glow`, `Grain`). |
+| **Transitions** | `src/features/transitions/api/transitionsApi.ts` | `Transition Picker` (between two adjacent clips) fetches transition presets. | Built-in `Fade` / `Dissolve`. |
+| **Audio Library (Music & SFX)** | `src/features/audio-library/api/audioLibraryApi.ts` | `Audio Sheet` streams preview snippet, downloads full track into project cache when added. | Show already-downloaded tracks + offline banner. |
+| **Stock Clips / Media** | `src/features/clips/api/clipsApi.ts` | `Media Picker → Library` tab fetches curated clips & downloads on selection. | Device Photo Picker always works offline. |
+| **Shared Media Resolution** | `src/lib/api/catalogMedia.ts`, `src/lib/api/apiUtils.ts` | Single HTTP/cache client on Android (Kotlin) & iOS (Swift) handling base URL, auth headers, disk LRU cache, and `revisionId`/`contentHash` invalidation. | Serve stale cached preview cleanly with subtle offline badge. |
+
+---
+
+## 3. Dummy-to-Real Replacement Map
 
 | Dummy Component in Prototype | Real Production Replacement |
 |---|---|
