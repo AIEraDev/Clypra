@@ -40,6 +40,7 @@ import { TextBasicTab } from "../tabs/TextBasicTab";
 import { TextBubbleTab } from "../tabs/TextBubbleTab";
 import { TextAdvancedControls } from "./TextAdvancedControls";
 import { TextTemplateOverlay } from "./TextTemplateOverlay";
+import { TextFinishingSection } from "./TextFinishingSection";
 
 // Re-export shared font utilities so existing imports from this path keep
 // working (TemplateLayerEditor, any external consumers).
@@ -338,7 +339,7 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
         <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
           <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
             {(["basic", "bubble"] as const).map((tab) => {
-              const isLocked = tab === "bubble";
+              const isLocked = false;
               return (
                 <button
                   key={tab}
@@ -421,6 +422,11 @@ export const TextStyleSection: React.FC<TextStyleSectionProps> = ({
             textClip={textClip}
             handleUpdate={handleUpdate}
             handleUpdateMultiple={handleUpdateMultiple}
+          />
+          <div className="border-t border-border-default my-2" />
+          <TextFinishingSection
+            textClip={textClip}
+            handleUpdate={handleUpdate}
           />
         </>
       )}

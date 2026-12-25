@@ -72,29 +72,162 @@ export const BUBBLE_PRESETS: BubblePreset[] = [
     renderPreview: () => null,
   },
 
-  // ── ROW 1: Torn Paper & Signature Presets (Matches CapCut Reference) ───────
+  // ── ROW 1: Torn Paper & Signature Presets (Verified Engine Renderers) ──────
   {
     id: "bubble-paper-torn",
-    name: "Torn Paper",
+    name: "Editorial Torn",
     category: "paper",
-    tags: ["paper", "torn", "grunge", "white", "strip", "caption"],
-    sampleText: "Hey Man, I don't care abiut the fuck you doing",
-    textColor: "#ef4444",
+    tags: ["paper", "torn", "editorial", "ivory", "strip", "caption"],
+    sampleText: "Editorial note",
+    textColor: "#b91c1c",
     defaultTextStyle: {
-      color: "#ef4444",
+      color: "#b91c1c",
       fontStyle: "italic",
       textDecoration: "underline",
     },
     background: {
       color: "#faf9f6",
-      padding: 16,
+      padding: 18,
       borderRadius: 4,
+      opacity: 1,
       bubblePresetId: "bubble-paper-torn",
     },
     renderPreview: () => (
-      <div className="w-11 h-7 bg-[#faf9f6] text-[#ef4444] border-t border-b border-dashed border-gray-300 flex items-center justify-center px-1 shadow-sm rounded-xs [clip-path:polygon(0%_15%,5%_5%,15%_12%,25%_4%,35%_10%,45%_5%,55%_12%,65%_4%,75%_10%,85%_5%,95%_12%,100%_0%,100%_85%,95%_95%,85%_88%,75%_96%,65%_90%,55%_95%,45%_88%,35%_96%,25%_90%,15%_95%,5%_88%,0%_100%)]">
+      <div className="w-11 h-7 bg-[#faf9f6] text-[#b91c1c] border-t border-b border-dashed border-gray-300 flex items-center justify-center px-1 shadow-sm rounded-xs [clip-path:polygon(0%_15%,5%_5%,15%_12%,25%_4%,35%_10%,45%_5%,55%_12%,65%_4%,75%_10%,85%_5%,95%_12%,100%_0%,100%_85%,95%_95%,85%_88%,75%_96%,65%_90%,55%_95%,45%_88%,35%_96%,25%_90%,15%_95%,5%_88%,0%_100%)]">
         <span className="text-[6.5px] font-sans font-bold italic underline text-center leading-tight">
-          Hey Man
+          Note
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-paper-kraft",
+    name: "Kraft Note",
+    category: "paper",
+    tags: ["paper", "kraft", "warm", "vintage", "journal"],
+    sampleText: "Field Journal",
+    textColor: "#2b1d14",
+    background: {
+      color: "#d4a373",
+      padding: 18,
+      borderRadius: 4,
+      opacity: 1,
+      bubblePresetId: "bubble-paper-kraft",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-7 bg-[#d4a373] text-[#2b1d14] flex items-center justify-center px-1 shadow-sm rounded-xs">
+        <span className="text-[6.5px] font-sans font-bold text-center leading-tight">
+          Kraft
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-speech-round",
+    name: "Crisp Speech",
+    category: "speech",
+    tags: ["speech", "talk", "clean", "white", "dialogue"],
+    sampleText: "Hello!",
+    textColor: "#0f172a",
+    background: {
+      color: "#ffffff",
+      padding: 18,
+      borderRadius: 16,
+      opacity: 1,
+      bubblePresetId: "bubble-speech-round",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-7 bg-white text-[#0f172a] border border-black/80 rounded-full flex items-center justify-center px-1 shadow-sm">
+        <span className="text-[6.5px] font-sans font-bold text-center leading-tight">
+          Hello!
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-speech-chalk-rose",
+    name: "Chalk Rose",
+    category: "cute",
+    tags: ["speech", "chalk", "rose", "hand-drawn", "warm"],
+    sampleText: "Sweet!",
+    textColor: "#fff7ed",
+    background: {
+      color: "#be123c",
+      padding: 20,
+      borderRadius: 14,
+      opacity: 0.96,
+      bubblePresetId: "bubble-speech-chalk-rose",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-7 bg-[#be123c] text-[#fff7ed] border border-dashed border-white/60 rounded-xl flex items-center justify-center px-1 shadow-sm">
+        <span className="text-[6.5px] font-sans font-bold text-center leading-tight">
+          Sweet
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-cloud-dotted",
+    name: "Thought Cloud",
+    category: "cute",
+    tags: ["cloud", "thought", "soft", "dream", "sky"],
+    sampleText: "Thinking...",
+    textColor: "#0c4a6e",
+    background: {
+      color: "#e0f2fe",
+      padding: 22,
+      borderRadius: 20,
+      opacity: 1,
+      bubblePresetId: "bubble-cloud-dotted",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-7 bg-[#e0f2fe] text-[#0c4a6e] border border-dashed border-[#0284c7]/70 rounded-full flex items-center justify-center px-1 shadow-sm">
+        <span className="text-[6.5px] font-sans font-bold text-center leading-tight">
+          Idea
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-comic-bam",
+    name: "Comic Burst",
+    category: "comic",
+    tags: ["comic", "burst", "pop", "yellow", "impact"],
+    sampleText: "BOOM!",
+    textColor: "#111827",
+    background: {
+      color: "#facc15",
+      padding: 26,
+      borderRadius: 6,
+      opacity: 1,
+      bubblePresetId: "bubble-comic-bam",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-7 bg-[#facc15] text-[#111827] border-2 border-black flex items-center justify-center px-1 shadow-sm">
+        <span className="text-[6.5px] font-sans font-black text-center leading-tight">
+          BOOM!
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "bubble-ribbon-sunny",
+    name: "Studio Ribbon",
+    category: "banner",
+    tags: ["ribbon", "banner", "label", "gold", "title"],
+    sampleText: "Featured",
+    textColor: "#111827",
+    background: {
+      color: "#f59e0b",
+      padding: 18,
+      borderRadius: 4,
+      opacity: 1,
+      bubblePresetId: "bubble-ribbon-sunny",
+    },
+    renderPreview: () => (
+      <div className="w-11 h-6 bg-[#f59e0b] text-[#111827] border border-black/80 flex items-center justify-center px-1 shadow-sm">
+        <span className="text-[6px] font-sans font-black uppercase text-center leading-tight">
+          Label
         </span>
       </div>
     ),
@@ -124,30 +257,6 @@ export const BUBBLE_PRESETS: BubblePreset[] = [
           nice day
         </span>
         <div className="h-0.5 w-full bg-blue-100 rounded-full" />
-      </div>
-    ),
-  },
-  {
-    id: "bubble-cloud-dotted",
-    name: "Dotted Cloud",
-    category: "cute",
-    sampleText: "Don't worry be happy",
-    textColor: "#111827",
-    background: {
-      color: "#ffffff",
-      padding: 14,
-      borderRadius: 20,
-      bubblePresetId: "bubble-cloud-dotted",
-    },
-    renderPreview: () => (
-      <div className="w-10 h-11 rounded-[16px] bg-white border-2 border-dashed border-gray-800 text-gray-900 p-1 flex flex-col items-center justify-center shadow-xs">
-        <span className="text-[6.5px] font-extrabold text-center leading-tight">
-          Don't
-          <br />
-          worry
-          <br />
-          happy
-        </span>
       </div>
     ),
   },
@@ -246,26 +355,6 @@ export const BUBBLE_PRESETS: BubblePreset[] = [
   },
 
   // ── ROW 2: Comic Action & Torn Paper ──────────────────────────────────────
-  {
-    id: "bubble-comic-bam",
-    name: "Comic BAM Burst",
-    category: "comic",
-    sampleText: "BAM!!!",
-    textColor: "#000000",
-    background: {
-      color: "#ffffff",
-      padding: 14,
-      borderRadius: 8,
-      bubblePresetId: "bubble-comic-bam",
-    },
-    renderPreview: () => (
-      <div className="w-11 h-9 bg-white border-2 border-black flex items-center justify-center shadow-xs [clip-path:polygon(50%_0%,65%_25%,100%_20%,80%_50%,100%_80%,65%_75%,50%_100%,35%_75%,0%_80%,20%_50%,0%_20%,35%_25%)]">
-        <span className="text-[7.5px] font-black text-black tracking-tighter">
-          BAM!!!
-        </span>
-      </div>
-    ),
-  },
   {
     id: "bubble-comic-dark-hero",
     name: "Old Superheroes",

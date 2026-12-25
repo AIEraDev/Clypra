@@ -165,15 +165,14 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(colorWheelTab).toBeInTheDocument();
     expect(maskTab).toBeInTheDocument();
 
-    // Basic & HSL are unlocked
+    // Basic, HSL, and Color wheel are unlocked
     expect(basicTab).not.toBeDisabled();
     expect(hslTab).not.toBeDisabled();
+    expect(colorWheelTab).not.toBeDisabled();
 
-    // Curves, Color wheel, Mask are locked
+    // Curves and Mask remain locked
     expect(curvesTab).toBeDisabled();
     expect(curvesTab).toHaveAttribute("title", "Coming soon");
-    expect(colorWheelTab).toBeDisabled();
-    expect(colorWheelTab).toHaveAttribute("title", "Coming soon");
     expect(maskTab).toBeDisabled();
     expect(maskTab).toHaveAttribute("title", "Coming soon");
 
@@ -233,7 +232,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(screen.getByText("Volume")).toBeInTheDocument();
   });
 
-  it("SCN-LOCK-TXT-01: TextStyleSection retains Bubble locked and prevents switching", () => {
+  it("SCN-LOCK-TXT-01: TextStyleSection unlocks Bubble tab and allows switching", () => {
     render(
       <TextStyleSection
         textClip={dummyTextClip}
@@ -257,11 +256,10 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(bubbleTab).toBeInTheDocument();
 
     expect(basicTab).not.toBeDisabled();
-    expect(bubbleTab).toBeDisabled();
-    expect(bubbleTab).toHaveAttribute("title", "Coming soon");
+    expect(bubbleTab).not.toBeDisabled();
+    expect(bubbleTab).not.toHaveAttribute("title", "Coming soon");
 
     fireEvent.click(bubbleTab);
-    // Textarea content remains visible
-    expect(screen.getByRole("textbox", { name: /Plain text content/i })).toBeInTheDocument();
+    expect(bubbleTab.className).toContain("bg-accent-primary");
   });
 });

@@ -43,14 +43,16 @@ export const BubblePresetCanvas: React.FC<BubblePresetCanvasProps> = ({
     const drawW = size - padX * 2;
     const drawH = size - padY * 2;
 
-    // Render the authentic bubble background on canvas
-    renderBubbleBackground(ctx, preset.id, padX, padY, drawW, drawH, {
-      color: preset.background?.color || "#ffffff",
-      opacity: preset.background?.opacity ?? 1,
-      borderRadius: preset.background?.borderRadius
-        ? Math.min(preset.background.borderRadius, 6)
-        : 4,
-    });
+    // Render the authentic bubble background on canvas when full Canvas2D APIs are available
+    if (typeof ctx.quadraticCurveTo === "function") {
+      renderBubbleBackground(ctx, preset.id, padX, padY, drawW, drawH, {
+        color: preset.background?.color || "#ffffff",
+        opacity: preset.background?.opacity ?? 1,
+        borderRadius: preset.background?.borderRadius
+          ? Math.min(preset.background.borderRadius, 6)
+          : 4,
+      });
+    }
 
     // Render miniature sample text onto canvas if available
     if (preset.sampleText) {
