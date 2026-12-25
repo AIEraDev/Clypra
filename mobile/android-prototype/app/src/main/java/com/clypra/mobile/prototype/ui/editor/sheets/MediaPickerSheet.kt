@@ -1,6 +1,9 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -128,11 +131,9 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
     }
 
     LaunchedEffect(Unit) {
-        if (access == GalleryAccessLevel.DENIED) {
-            permLauncher.launch(DeviceGalleryRepository.requiredPermissions())
-        } else {
-            reloadGallery()
-        }
+        // Never auto-popup the native OS selector over our custom gallery;
+        // load immediately when FULL or PARTIAL, or show our clean Allow Access card when DENIED.
+        reloadGallery()
     }
 
     val filtered = remember(galleryItems, activeTab) {
@@ -245,21 +246,34 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            "Showing selected media only",
+                            "Limited access",
                             color = palette.textPrimary,
                             fontSize = 12.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            "Manage",
+                            "Select More",
+                            color = palette.textMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                permLauncher.launch(DeviceGalleryRepository.requiredPermissions())
+                            }
+                        )
+                        Text(
+                            "Allow All",
                             color = palette.accentPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable {
-                                permLauncher.launch(DeviceGalleryRepository.requiredPermissions())
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
                             }
                         )
                     }
