@@ -460,6 +460,15 @@ pub struct ColorGradeSnapshot {
     /// Optional monotone cubic Hermite color curves (Master, Red, Green, Blue).
     #[serde(default)]
     pub curves: Option<ColorCurvesSnapshot>,
+    /// Skin retouch smoothing [0.0..=1.0].
+    #[serde(default)]
+    pub retouch_smooth: f32,
+    /// Skin retouch brightening [0.0..=1.0].
+    #[serde(default)]
+    pub retouch_brighten: f32,
+    /// Skin retouch warmth [-1.0..=1.0].
+    #[serde(default)]
+    pub retouch_warmth: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

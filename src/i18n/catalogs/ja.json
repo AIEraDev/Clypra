@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "Sカーブ",
   "properties.curves.presetMatte": "マット",
   "properties.curves.reset": "リセット",
-  "properties.curves.hint": "クリックで追加、ドラッグで調整、ダブルクリックで削除。"
+  "properties.curves.hint": "クリックで追加、ドラッグで調整、ダブルクリックで削除。",
+  "properties.retouch.title": "肌レタッチ",
+  "properties.retouch.smooth": "美肌スムース",
+  "properties.retouch.brighten": "明るさ",
+  "properties.retouch.warmth": "血色感",
+  "properties.retouch.reset": "リセット",
+  "properties.retouch.hint": "検出された肌トーンにエッジを保ったスムージングと色調補正を適用します。"
 }

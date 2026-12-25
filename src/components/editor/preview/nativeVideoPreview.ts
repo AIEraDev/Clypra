@@ -212,6 +212,7 @@ const NATIVE_COLOR_GRADE_KEYS = new Set([
   "colorLookIntensity",
   "wheels",
   "curves",
+  "retouch",
 ]);
 const NATIVE_BODY_EFFECT_RENDERERS = new Set([
   "body_outline",
@@ -1804,6 +1805,30 @@ export function getNativeColorGrade(
         return {};
       }
       return { curves: { master, red, green, blue } };
+    })(),
+    ...(() => {
+      const rawRetouch = (values as Record<string, unknown> | undefined)
+        ?.retouch as
+        | { smooth?: number; brighten?: number; warmth?: number }
+        | undefined;
+      if (!rawRetouch || typeof rawRetouch !== "object") return {};
+      const clamp01 = (v: unknown) =>
+        typeof v === "number" && Number.isFinite(v)
+          ? Math.max(0, Math.min(1, v))
+          : 0;
+      const clamp11 = (v: unknown) =>
+        typeof v === "number" && Number.isFinite(v)
+          ? Math.max(-1, Math.min(1, v))
+          : 0;
+      const smooth = clamp01(rawRetouch.smooth);
+      const brighten = clamp01(rawRetouch.brighten);
+      const warmth = clamp11(rawRetouch.warmth);
+      if (smooth === 0 && brighten === 0 && warmth === 0) return {};
+      return {
+        retouchSmooth: smooth,
+        retouchBrighten: brighten,
+        retouchWarmth: warmth,
+      };
     })(),
   };
 }

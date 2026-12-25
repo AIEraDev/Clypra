@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "Courbe S",
   "properties.curves.presetMatte": "Noirs mats",
   "properties.curves.reset": "Réinitialiser",
-  "properties.curves.hint": "Cliquez pour ajouter un point, glissez pour ajuster, double-cliquez pour supprimer."
+  "properties.curves.hint": "Cliquez pour ajouter un point, glissez pour ajuster, double-cliquez pour supprimer.",
+  "properties.retouch.title": "Retouche peau",
+  "properties.retouch.smooth": "Lisser",
+  "properties.retouch.brighten": "Éclaircir",
+  "properties.retouch.warmth": "Chaleur",
+  "properties.retouch.reset": "Réinitialiser",
+  "properties.retouch.hint": "Applique un lissage respectant les contours et un équilibre des tons aux peaux détectées."
 }

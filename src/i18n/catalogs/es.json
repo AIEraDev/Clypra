@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "Curva S",
   "properties.curves.presetMatte": "Mate suave",
   "properties.curves.reset": "Restablecer",
-  "properties.curves.hint": "Haz clic para añadir un punto, arrastra para ajustar y haz doble clic para eliminar."
+  "properties.curves.hint": "Haz clic para añadir un punto, arrastra para ajustar y haz doble clic para eliminar.",
+  "properties.retouch.title": "Retoque de piel",
+  "properties.retouch.smooth": "Suavizar",
+  "properties.retouch.brighten": "Iluminar",
+  "properties.retouch.warmth": "Calidez",
+  "properties.retouch.reset": "Restablecer",
+  "properties.retouch.hint": "Aplica suavizado que preserva los bordes y equilibrio de tono a la piel detectada."
 }

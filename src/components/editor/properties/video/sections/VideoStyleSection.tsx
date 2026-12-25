@@ -16,6 +16,7 @@ import { VideoBasicTab } from "../tabs/VideoBasicTab";
 import { VideoRemoveBgTab } from "../tabs/VideoRemoveBgTab";
 import { VideoCinematicZoomSection } from "./VideoCinematicZoomSection";
 import { ClipMaskSection } from "../../shared/ClipMaskSection";
+import { RetouchSection } from "../../shared/RetouchSection";
 
 interface VideoStyleSectionProps {
   selectedClip: Clip;
@@ -47,7 +48,7 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "motion", "removebg", "mask", "retouch"] as const).map((tab) => {
-            const isLocked = tab === "retouch";
+            const isLocked = false;
             const labels = {
               basic: t("properties.subtabs.basic"),
               motion: t("properties.subtabs.motion"),
@@ -129,9 +130,10 @@ export const VideoStyleSection: React.FC<VideoStyleSectionProps> = ({
 
       {/* Retouch tab */}
       {videoSubTab === "retouch" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.retouchComingSoon")}
-        </div>
+        <RetouchSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
     </div>
   );

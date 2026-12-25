@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "S-Kurve",
   "properties.curves.presetMatte": "Matt-Lift",
   "properties.curves.reset": "Zurücksetzen",
-  "properties.curves.hint": "Klicken zum Hinzufügen, ziehen zum Formen, Doppelklick zum Entfernen."
+  "properties.curves.hint": "Klicken zum Hinzufügen, ziehen zum Formen, Doppelklick zum Entfernen.",
+  "properties.retouch.title": "Hautretusche",
+  "properties.retouch.smooth": "Glätten",
+  "properties.retouch.brighten": "Aufhellen",
+  "properties.retouch.warmth": "Wärme",
+  "properties.retouch.reset": "Zurücksetzen",
+  "properties.retouch.hint": "Wendet kantenerhaltende Glättung und Tonwertausgleich auf erkannte Hauttöne an."
 }

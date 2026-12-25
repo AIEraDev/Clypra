@@ -40,6 +40,12 @@ vi.mock("@/i18n", () => ({
         "properties.curves.presetMatte": "Matte Lift",
         "properties.curves.reset": "Reset",
         "properties.curves.hint": "Click to add a point, drag to shape, double-click a point to remove.",
+        "properties.retouch.title": "Skin Retouch",
+        "properties.retouch.smooth": "Smooth",
+        "properties.retouch.brighten": "Brighten",
+        "properties.retouch.warmth": "Warmth",
+        "properties.retouch.reset": "Reset",
+        "properties.retouch.hint": "Applies edge-preserving smoothing and tone balance to detected skin tones.",
         "properties.subtabs.hsl": "HSL",
         "properties.subtabs.curves": "Curves",
         "properties.subtabs.colorWheel": "Color wheel",
@@ -120,7 +126,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     paddingY: 16,
   };
 
-  it("SCN-LOCK-VID-01: VideoStyleSection unlocks Remove BG and Mask while keeping Retouch locked", () => {
+  it("SCN-LOCK-VID-01: VideoStyleSection unlocks Remove BG, Mask, and Retouch", () => {
     render(
       <VideoStyleSection
         selectedClip={dummyVideoClip}
@@ -144,16 +150,19 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(maskTab).toBeInTheDocument();
     expect(retouchTab).toBeInTheDocument();
 
-    // Basic, Remove BG, and Mask are unlocked; Retouch remains locked
+    // Basic, Remove BG, Mask, and Retouch are all unlocked
     expect(basicTab).not.toBeDisabled();
     expect(removeBgTab).not.toBeDisabled();
     expect(maskTab).not.toBeDisabled();
-    expect(retouchTab).toBeDisabled();
-    expect(retouchTab).toHaveAttribute("title", "Coming soon");
+    expect(retouchTab).not.toBeDisabled();
 
     // Clicking unlocked Mask tab displays mask shape controls
     fireEvent.click(maskTab);
     expect(screen.getByText("Mask shape")).toBeInTheDocument();
+
+    // Clicking unlocked Retouch tab displays skin retouch controls
+    fireEvent.click(retouchTab);
+    expect(screen.getByText("Skin Retouch")).toBeInTheDocument();
 
     // Clicking unlocked Remove BG tab renders Auto Removal + Chroma Key controls
     fireEvent.click(removeBgTab);

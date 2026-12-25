@@ -993,6 +993,12 @@ export interface NativeColorGradeSnapshot {
     green: Array<{ x: number; y: number }>;
     blue: Array<{ x: number; y: number }>;
   };
+  /** Skin retouch smoothing [0.0..=1.0]. */
+  retouchSmooth?: number;
+  /** Skin retouch brightening [0.0..=1.0]. */
+  retouchBrighten?: number;
+  /** Skin retouch warmth [-1.0..=1.0]. */
+  retouchWarmth?: number;
 }
 
 export interface NativeRasterLayerSnapshot {

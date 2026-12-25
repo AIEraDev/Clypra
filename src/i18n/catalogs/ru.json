@@ -1335,5 +1335,11 @@
   "properties.curves.presetSCurve": "S-кривая",
   "properties.curves.presetMatte": "Матовый",
   "properties.curves.reset": "Сбросить",
-  "properties.curves.hint": "Нажмите, чтобы добавить точку, перетащите для настройки, дважды нажмите для удаления."
+  "properties.curves.hint": "Нажмите, чтобы добавить точку, перетащите для настройки, дважды нажмите для удаления.",
+  "properties.retouch.title": "Ретушь кожи",
+  "properties.retouch.smooth": "Сглаживание",
+  "properties.retouch.brighten": "Осветление",
+  "properties.retouch.warmth": "Теплота",
+  "properties.retouch.reset": "Сбросить",
+  "properties.retouch.hint": "Применяет бережное сглаживание и коррекцию оттенка к обнаруженным тонам кожи."
 }

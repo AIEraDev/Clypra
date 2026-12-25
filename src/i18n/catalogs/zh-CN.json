@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "S 曲线",
   "properties.curves.presetMatte": "褪色暗部",
   "properties.curves.reset": "重置",
-  "properties.curves.hint": "点击添加控制点，拖动调整，双击删除。"
+  "properties.curves.hint": "点击添加控制点，拖动调整，双击删除。",
+  "properties.retouch.title": "皮肤修饰",
+  "properties.retouch.smooth": "磨皮",
+  "properties.retouch.brighten": "提亮",
+  "properties.retouch.warmth": "暖色",
+  "properties.retouch.reset": "重置",
+  "properties.retouch.hint": "对检测到的肤色应用保留边缘的平滑和色调平衡。"
 }

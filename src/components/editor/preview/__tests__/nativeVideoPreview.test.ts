@@ -1923,6 +1923,31 @@ describe("buildNativeFrameRequest", () => {
     expect(grade?.curves?.master).toHaveLength(4);
     expect(grade?.curves?.master[1]).toEqual({ x: 0.25, y: 0.18 });
   });
+
+  it("packs skin retouch adjustments onto GPU colorGrade uniforms with zero blockers", () => {
+    const retouchScene = makeScene([
+      makeVideoLayer({
+        adjustments: {
+          retouch: { smooth: 0.6, brighten: 0.25, warmth: -0.3 },
+        } as any,
+      }),
+    ]);
+
+    expect(getNativePreviewBlockers(retouchScene, [])).toEqual([]);
+    const req = buildNativeFrameRequest(
+      retouchScene,
+      "proj-retouch",
+      0,
+      30,
+      1920,
+      1080,
+      [],
+    );
+    const grade = req?.project.videoLayers[0]?.colorGrade;
+    expect(grade?.retouchSmooth).toBeCloseTo(0.6, 5);
+    expect(grade?.retouchBrighten).toBeCloseTo(0.25, 5);
+    expect(grade?.retouchWarmth).toBeCloseTo(-0.3, 5);
+  });
 });
 
 

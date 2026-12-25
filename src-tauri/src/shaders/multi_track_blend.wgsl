@@ -91,9 +91,10 @@ struct ColorGradeUniforms {
     hsl_channels: array<vec4<f32>, 8>,
     // Color Curves LUT: 16 knots (x = i / 15.0), each vec4 = [R, G, B, Master].
     curves_enabled: u32,
-    _curves_pad0: u32,
-    _curves_pad1: u32,
-    _curves_pad2: u32,
+    // Skin retouch reusing the 12-byte alignment slot (zero size change).
+    retouch_smooth: f32,
+    retouch_brighten: f32,
+    retouch_warmth: f32,
     curve_lut: array<vec4<f32>, 16>,
 };
 
@@ -932,6 +933,52 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             lut_weight = lut_weight * (1.0 - skin_mask * 0.75);
         }
         rgb = mix(rgb, lut_graded, lut_weight);
+    }
+
+    // YCbCr skin-masked Retouch (edge-preserving smooth + brighten + warmth)
+    if (
+        layer.color_grade.retouch_smooth > 0.001 ||
+        layer.color_grade.retouch_brighten > 0.001 ||
+        abs(layer.color_grade.retouch_warmth) > 0.001
+    ) {
+        let cb = 0.5 - 0.168736 * rgb.r - 0.331264 * rgb.g + 0.5 * rgb.b;
+        let cr = 0.5 + 0.5 * rgb.r - 0.418688 * rgb.g - 0.081312 * rgb.b;
+        let skin_dist = length(vec2<f32>(cb - 0.415, cr - 0.605));
+        let skin_mask = 1.0 - smoothstep(0.055, 0.135, skin_dist);
+        if (skin_mask > 0.001) {
+            if (layer.color_grade.retouch_smooth > 0.001) {
+                let dims = vec2<f32>(textureDimensions(t_diffuse));
+                let radius = (1.5 + layer.color_grade.retouch_smooth * 3.5) / max(dims, vec2<f32>(1.0));
+                let base_sample = clamp(textureSampleLevel(t_diffuse, s_diffuse, in.uv, 0.0).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+                var accum = base_sample;
+                var weight_sum = 1.0;
+                let offsets = array<vec2<f32>, 8>(
+                    vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0),
+                    vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0),
+                    vec2<f32>(0.707, 0.707), vec2<f32>(-0.707, 0.707),
+                    vec2<f32>(0.707, -0.707), vec2<f32>(-0.707, -0.707)
+                );
+                for (var oi: i32 = 0; oi < 8; oi = oi + 1) {
+                    let s_uv = clamp(in.uv + offsets[oi] * radius, vec2<f32>(0.0), vec2<f32>(1.0));
+                    let s_col = clamp(textureSampleLevel(t_diffuse, s_diffuse, s_uv, 0.0).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+                    let diff = length(s_col - base_sample);
+                    // Range weight preserves eyes, lips, and edges while smoothing flat skin
+                    let w = exp(-(diff * diff) / 0.018);
+                    accum = accum + s_col * w;
+                    weight_sum = weight_sum + w;
+                }
+                let smoothed = accum / weight_sum;
+                let delta = smoothed - base_sample;
+                rgb = clamp(rgb + delta * (skin_mask * layer.color_grade.retouch_smooth * 0.85), vec3<f32>(0.0), vec3<f32>(1.0));
+            }
+            if (layer.color_grade.retouch_brighten > 0.001) {
+                rgb = clamp(rgb + vec3<f32>(0.10 * layer.color_grade.retouch_brighten * skin_mask), vec3<f32>(0.0), vec3<f32>(1.0));
+            }
+            if (abs(layer.color_grade.retouch_warmth) > 0.001) {
+                let w = 0.06 * layer.color_grade.retouch_warmth * skin_mask;
+                rgb = clamp(rgb + vec3<f32>(w, w * 0.2, -w), vec3<f32>(0.0), vec3<f32>(1.0));
+            }
+        }
     }
 
     if (layer.color_grade.vignette > 0.0) {

@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "S-커브",
   "properties.curves.presetMatte": "매트 리프트",
   "properties.curves.reset": "초기화",
-  "properties.curves.hint": "클릭하여 추가, 드래그하여 조절, 더블클릭하여 삭제."
+  "properties.curves.hint": "클릭하여 추가, 드래그하여 조절, 더블클릭하여 삭제.",
+  "properties.retouch.title": "피부 보정",
+  "properties.retouch.smooth": "매끄럽게",
+  "properties.retouch.brighten": "밝게",
+  "properties.retouch.warmth": "따뜻함",
+  "properties.retouch.reset": "초기화",
+  "properties.retouch.hint": "감지된 피부 톤에 윤곽을 보존하는 부드러움과 톤 보정을 적용합니다."
 }

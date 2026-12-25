@@ -748,7 +748,9 @@ fn color_grade_from_snapshot(snapshot: Option<&ColorGradeSnapshot>) -> ColorGrad
             arr
         },
         curves_enabled: if grade.curves.is_some() { 1 } else { 0 },
-        _curves_pad: [0; 3],
+        retouch_smooth: grade.retouch_smooth.clamp(0.0, 1.0),
+        retouch_brighten: grade.retouch_brighten.clamp(0.0, 1.0),
+        retouch_warmth: grade.retouch_warmth.clamp(-1.0, 1.0),
         curve_lut: if let Some(ref curves) = grade.curves {
             let to_points = |pts: &[crate::native_core::contracts::CurvePointSnapshot]| {
                 pts.iter()

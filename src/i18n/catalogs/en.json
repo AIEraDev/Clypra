@@ -1331,5 +1331,11 @@
   "properties.curves.presetSCurve": "S-Curve",
   "properties.curves.presetMatte": "Matte Lift",
   "properties.curves.reset": "Reset",
-  "properties.curves.hint": "Click to add a point, drag to shape, double-click a point to remove."
+  "properties.curves.hint": "Click to add a point, drag to shape, double-click a point to remove.",
+  "properties.retouch.title": "Skin Retouch",
+  "properties.retouch.smooth": "Smooth",
+  "properties.retouch.brighten": "Brighten",
+  "properties.retouch.warmth": "Warmth",
+  "properties.retouch.reset": "Reset",
+  "properties.retouch.hint": "Applies edge-preserving smoothing and tone balance to detected skin tones."
 }
