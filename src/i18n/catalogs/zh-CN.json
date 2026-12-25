@@ -1297,5 +1297,10 @@
   "properties.motionLinks.matte.alpha": "Alpha",
   "properties.motionLinks.matte.alpha-inverted": "Alpha 反相",
   "properties.motionLinks.matte.luma": "亮度",
-  "properties.motionLinks.matte.luma-inverted": "亮度反相"
+  "properties.motionLinks.matte.luma-inverted": "亮度反相",
+  "properties.speed.velFlashCut": "闪切变速",
+  "properties.speed.velHeroDrop": "英雄慢放",
+  "properties.speed.velBulletTime": "子弹时间",
+  "properties.speed.velBeatPunch": "踩点冲击",
+  "properties.speed.velWaveDrift": "波浪律动"
 }

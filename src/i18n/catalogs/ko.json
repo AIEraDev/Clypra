@@ -1297,5 +1297,10 @@
   "properties.motionLinks.matte.alpha": "알파",
   "properties.motionLinks.matte.alpha-inverted": "알파 반전",
   "properties.motionLinks.matte.luma": "루마",
-  "properties.motionLinks.matte.luma-inverted": "루마 반전"
+  "properties.motionLinks.matte.luma-inverted": "루마 반전",
+  "properties.speed.velFlashCut": "플래시 컷",
+  "properties.speed.velHeroDrop": "히어로 드롭",
+  "properties.speed.velBulletTime": "불릿 타임",
+  "properties.speed.velBeatPunch": "비트 펀치",
+  "properties.speed.velWaveDrift": "웨이브 드리프트"
 }

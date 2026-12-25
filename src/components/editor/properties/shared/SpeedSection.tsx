@@ -277,8 +277,7 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["standard", "curve", "velocity"] as const).map((tab) => {
-            const isLocked =
-              tab === "velocity" || (tab === "curve" && !speedRampingEnabled);
+            const isLocked = tab === "curve" && !speedRampingEnabled;
             const labels = {
               standard: t("properties.speed.standard"),
               curve: t("properties.speed.curve"),
@@ -611,11 +610,117 @@ export const SpeedStyleSection: React.FC<SpeedStyleSectionProps> = ({
         );
       })()}
 
-      {activeSubTab === "velocity" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.speed.velocityComingSoon")}
-        </div>
-      )}
+      {activeSubTab === "velocity" && (() => {
+        const currentDuration = Math.max(0.1, selectedClip.duration || 1);
+        const sourceDuration = Math.max(
+          0.1,
+          selectedClip.trimOut - selectedClip.trimIn ||
+            currentDuration * (selectedClip.speed || 1),
+        );
+        const velocityPresets: Array<{
+          id: string;
+          labelKey: string;
+          points: Array<{ tNorm: number; speed: number }>;
+        }> = [
+          {
+            id: "flash-cut",
+            labelKey: "properties.speed.velFlashCut",
+            points: [
+              { tNorm: 0, speed: 3.5 },
+              { tNorm: 0.25, speed: 0.5 },
+              { tNorm: 0.75, speed: 0.5 },
+              { tNorm: 1, speed: 3.5 },
+            ],
+          },
+          {
+            id: "hero-drop",
+            labelKey: "properties.speed.velHeroDrop",
+            points: [
+              { tNorm: 0, speed: 2.5 },
+              { tNorm: 0.4, speed: 0.35 },
+              { tNorm: 0.7, speed: 0.35 },
+              { tNorm: 1, speed: 2.0 },
+            ],
+          },
+          {
+            id: "bullet-time",
+            labelKey: "properties.speed.velBulletTime",
+            points: [
+              { tNorm: 0, speed: 1.5 },
+              { tNorm: 0.2, speed: 0.25 },
+              { tNorm: 0.8, speed: 0.25 },
+              { tNorm: 1, speed: 1.5 },
+            ],
+          },
+          {
+            id: "beat-punch",
+            labelKey: "properties.speed.velBeatPunch",
+            points: [
+              { tNorm: 0, speed: 1.0 },
+              { tNorm: 0.25, speed: 3.0 },
+              { tNorm: 0.5, speed: 0.5 },
+              { tNorm: 0.75, speed: 3.0 },
+              { tNorm: 1, speed: 1.0 },
+            ],
+          },
+          {
+            id: "wave-drift",
+            labelKey: "properties.speed.velWaveDrift",
+            points: [
+              { tNorm: 0, speed: 0.6 },
+              { tNorm: 0.33, speed: 1.8 },
+              { tNorm: 0.66, speed: 0.6 },
+              { tNorm: 1, speed: 1.8 },
+            ],
+          },
+        ];
+
+        const applyVelocity = (points: Array<{ tNorm: number; speed: number }>) => {
+          const { duration, avgSpeed, keyframes } = computeRampDurationAndKeyframes(
+            sourceDuration,
+            points,
+          );
+          dispatchCommand(
+            new UpdateClipCommand(
+              selectedClip.id,
+              {
+                playbackMapping: selectedClip.playbackMapping,
+                speed: selectedClip.speed,
+                duration: selectedClip.duration,
+              },
+              {
+                playbackMapping: { kind: "speed_ramp", keyframes },
+                speed: avgSpeed,
+                duration,
+              },
+            ),
+          );
+        };
+
+        return (
+          <div className="space-y-2 pt-1" data-testid="velocity-presets-panel">
+            <div className="grid grid-cols-2 gap-1.5">
+              {velocityPresets.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyVelocity(preset.points)}
+                  className="px-2 py-2 text-[11px] font-medium rounded border border-border-default bg-surface-elevated hover:border-accent-primary hover:bg-surface-hover text-text-primary transition-colors cursor-pointer"
+                >
+                  {t(preset.labelKey)}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => applyMapping({ kind: "normal", speed: 1.0 }, 1.0)}
+                className="px-2 py-2 text-[11px] font-medium rounded border border-border-default bg-surface-elevated hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+              >
+                {t("properties.speed.reset")}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -1297,5 +1297,10 @@
   "properties.motionLinks.matte.alpha": "Alfa",
   "properties.motionLinks.matte.alpha-inverted": "Alfa invertido",
   "properties.motionLinks.matte.luma": "Luma",
-  "properties.motionLinks.matte.luma-inverted": "Luma invertido"
+  "properties.motionLinks.matte.luma-inverted": "Luma invertido",
+  "properties.speed.velFlashCut": "Corte Flash",
+  "properties.speed.velHeroDrop": "Caída Heroica",
+  "properties.speed.velBulletTime": "Tiempo Bala",
+  "properties.speed.velBeatPunch": "Golpe de Ritmo",
+  "properties.speed.velWaveDrift": "Ola Suave"
 }

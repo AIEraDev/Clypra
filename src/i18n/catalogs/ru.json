@@ -1301,5 +1301,10 @@
   "properties.motionLinks.matte.alpha": "Альфа",
   "properties.motionLinks.matte.alpha-inverted": "Альфа инв.",
   "properties.motionLinks.matte.luma": "Люма",
-  "properties.motionLinks.matte.luma-inverted": "Люма инв."
+  "properties.motionLinks.matte.luma-inverted": "Люма инв.",
+  "properties.speed.velFlashCut": "Флэш-резка",
+  "properties.speed.velHeroDrop": "Геройское замедление",
+  "properties.speed.velBulletTime": "Эффект матрицы",
+  "properties.speed.velBeatPunch": "Удар в бит",
+  "properties.speed.velWaveDrift": "Волна"
 }
