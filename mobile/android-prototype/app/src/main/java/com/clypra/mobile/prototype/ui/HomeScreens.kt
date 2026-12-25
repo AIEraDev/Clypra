@@ -2,11 +2,14 @@ package com.clypra.mobile.prototype.ui
 
 import android.os.Build
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -14,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,9 +71,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +114,7 @@ import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.ClypraSpacing
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val PRIMARY_NAV_TABS = listOf(
     HomeTab.EDIT,
@@ -640,35 +648,54 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(end = 4.dp)
-                ) {
-                    items(store.projects.take(6), key = { it.id }) { proj ->
-                        RecentStripThumbnail(
-                            project = proj,
-                            durationLabel = store.formatTimecode(proj.totalDurationSec),
-                            onClick = { store.openProject(proj.id) },
-                            onMoreClick = { store.projectMenuTarget = proj }
-                        )
+                val recentListState = rememberLazyListState()
+                val recentScope = rememberCoroutineScope()
+                val canScrollRight by remember { derivedStateOf { recentListState.canScrollForward } }
+                val rightButtonBg = if (isDark) Color(0xFF1A222C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        state = recentListState,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(end = 44.dp)
+                    ) {
+                        items(store.projects.take(6), key = { it.id }) { proj ->
+                            RecentStripThumbnail(
+                                project = proj,
+                                durationLabel = store.formatTimecode(proj.totalDurationSec),
+                                onClick = { store.openProject(proj.id) },
+                                onMoreClick = { store.projectMenuTarget = proj }
+                            )
+                        }
                     }
-                    item(key = "see_all") {
-                        Surface(
-                            color = palette.surfaceRaised,
-                            shape = RoundedCornerShape(10.dp),
+
+                    // Positioned right-edge scroll button (scrolls rail forward, never navigates away)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = canScrollRight,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(150)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(width = 36.dp, height = 86.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 86.dp)
+                                .fillMaxSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { store.homeTab = HomeTab.PROJECTS }
+                                .background(rightButtonBg)
+                                .clickable {
+                                    recentScope.launch {
+                                        recentListState.animateScrollBy(460f)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = "View all projects",
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = "Scroll recent projects right",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
