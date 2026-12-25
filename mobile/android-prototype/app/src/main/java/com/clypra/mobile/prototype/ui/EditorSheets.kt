@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -428,12 +430,20 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
     var selectedCategory by remember(kind) { mutableStateOf("All") }
     val categories = remember(result.items) { listOf("All") + result.items.map { it.category }.distinct() }
     val filtered = result.items.filter { selectedCategory == "All" || it.category == selectedCategory }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
-        containerColor = palette.surfaceCard
+        sheetState = sheetState,
+        containerColor = palette.surfaceCard,
+        modifier = Modifier.fillMaxHeight(0.94f)
     ) {
-        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = ClypraSpacing.lg, vertical = ClypraSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(kind.displayName, color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(
@@ -482,7 +492,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.height(210.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)
             ) {
