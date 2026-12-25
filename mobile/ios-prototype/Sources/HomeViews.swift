@@ -181,7 +181,7 @@ struct EditStudioHomeView: View {
             .frame(height: 260)
             .ignoresSafeArea(edges: .top)
 
-            ScrollView(showsIndicators: false) {
+            let scrollBase = ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Space beneath sticky header (52pt + 12pt)
                     Spacer().frame(height: 64)
@@ -333,19 +333,21 @@ struct EditStudioHomeView: View {
                     Spacer().frame(height: 100)
                 }
                 .padding(.horizontal, 16)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear
-                            .preference(
-                                key: ScrollOffsetPreferenceKey.self,
-                                value: max(0, -geo.frame(in: .named("homeScroll")).minY)
-                            )
-                    }
-                )
             }
-            .coordinateSpace(name: "homeScroll")
-            .onPreferenceChange(ScrollOffsetPreferenceKey.self) { val in
-                scrollOffset = val
+
+            if #available(iOS 18.0, *) {
+                scrollBase
+                    .onScrollGeometryChange(for: CGFloat.self) { geo in
+                        geo.contentOffset.y + geo.contentInsets.top
+                    } action: { _, newOffset in
+                        scrollOffset = max(0, newOffset)
+                    }
+            } else {
+                scrollBase
+                    .coordinateSpace(name: "homeScroll")
+                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { val in
+                        scrollOffset = val
+                    }
             }
 
             // Sticky top header — transparent at scroll 0, solid opaque on scroll
@@ -399,8 +401,13 @@ struct EditStudioHomeView: View {
                     .fill(hairline)
                     .frame(height: 0.5)
             }
-            .background(p.bgCanvas.opacity(Double(headerProgress)).ignoresSafeArea(edges: .top))
-            .zIndex(10)
+            .frame(maxWidth: .infinity)
+            .background(
+                p.bgCanvas
+                    .opacity(Double(headerProgress))
+                    .ignoresSafeArea(edges: .top)
+            )
+            .zIndex(20)
         }
     }
 }
