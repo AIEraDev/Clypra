@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-enum HomeTab: String, CaseIterable { case projects, capture, settings }
+enum HomeTab: String, CaseIterable { case edit, templates, projects, capture, settings }
 enum EditorSheet: String, Identifiable {
     case mediaPicker, text, captions, audio, filtersEffects, transform, catalog, history, exportSettings, sendToDesktop
     var id: String { rawValue }
@@ -20,13 +20,42 @@ struct ToastMessage: Identifiable {
 @MainActor
 final class PrototypeStore: ObservableObject {
     @Published var darkTheme: Bool = true
+    @Published var themeTransitionStyle: ThemeTransitionStyle = .random
+    @Published var lastPlayedThemeTransition: ThemeTransitionStyle? = nil
+    @Published var themeTransitionTrigger: Int = 0
+    var pendingDarkTheme: Bool? = nil
+    var themeTransitionOrigin: CGPoint = .zero
+    @Published var splashReplayTrigger: Int = 0
+
     let catalogRepo = CatalogRepository()
     @Published var defaultAspect: String = "9:16"
     @Published var scenario = DebugScenario()
-    @Published var homeTab: HomeTab = .projects
+    @Published var homeTab: HomeTab = .edit
+    @Published var showSpotlightSearch: Bool = false
+    var spotlightOrigin: CGPoint = .zero
+    @Published var recentSearches: [String] = ["Glow", "Captions", "Weekend"]
     @Published var projects: [Project] = DummyFixtures.initialProjects()
     @Published var searchQuery: String = ""
     @Published var crashDraftDismissed: Bool = false
+
+    func toggleTheme(targetDark: Bool? = nil, origin: CGPoint = .zero) {
+        let next = targetDark ?? !darkTheme
+        guard next != darkTheme else { return }
+        pendingDarkTheme = next
+        themeTransitionOrigin = origin
+        themeTransitionTrigger += 1
+    }
+
+    func openSpotlight(origin: CGPoint = .zero) {
+        spotlightOrigin = origin
+        showSpotlightSearch = true
+    }
+
+    func recordSearchQuery(_ q: String) {
+        let clean = q.trimmingCharacters(in: .whitespaces)
+        guard !clean.isEmpty else { return }
+        recentSearches = ([clean] + recentSearches.filter { $0.caseInsensitiveCompare(clean) != .orderedSame }).prefix(6).map { $0 }
+    }
 
     @Published var activeProjectId: String? = nil
     @Published var playheadSec: Double = 0.0
@@ -394,7 +423,7 @@ final class PrototypeStore: ObservableObject {
 
     func duplicateProject(_ project: Project) {
         seq += 1
-        var copy = project
+        let copy = project
         let dup = Project(
             id: "proj-\(seq)", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
             width: project.width, height: project.height, fps: project.fps,

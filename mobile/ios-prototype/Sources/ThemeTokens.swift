@@ -1,4 +1,37 @@
 import SwiftUI
+#if canImport(CoreText)
+import CoreText
+#endif
+
+/// Registers desktop's exact Google Sans Flex variable font from the app bundle.
+enum ClypraFont {
+    private static var registered = false
+    static let familyName = "Google Sans Flex"
+
+    static func registerIfNeeded() {
+        guard !registered else { return }
+        registered = true
+        #if canImport(CoreText)
+        if let url = Bundle.main.url(forResource: "GoogleSansFlex", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        #endif
+    }
+
+    static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        registerIfNeeded()
+        #if canImport(UIKit)
+        if UIFont(name: familyName, size: size) != nil {
+            return Font.custom(familyName, size: size).weight(weight)
+        }
+        #endif
+        return Font.system(size: size, weight: weight)
+    }
+
+    static func mono(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        Font.system(size: size, weight: weight, design: .monospaced)
+    }
+}
 
 /// Design tokens matching mobile/docs/design-tokens.json (v1.0.0)
 /// and desktop src/store/themeRegistry.ts. No raw hex values in screens.
@@ -129,5 +162,23 @@ extension Color {
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
         self.init(red: r, green: g, blue: b)
+    }
+
+    func blended(with other: Color, fraction: CGFloat) -> Color {
+        #if canImport(UIKit)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        UIColor(self).getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        UIColor(other).getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let f = max(0, min(1, fraction))
+        return Color(
+            red: Double(r1 + (r2 - r1) * f),
+            green: Double(g1 + (g2 - g1) * f),
+            blue: Double(b1 + (b2 - b1) * f),
+            opacity: Double(a1 + (a2 - a1) * f)
+        )
+        #else
+        return self
+        #endif
     }
 }
