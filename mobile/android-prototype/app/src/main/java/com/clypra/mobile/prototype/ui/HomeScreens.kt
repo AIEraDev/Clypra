@@ -1,6 +1,10 @@
 package com.clypra.mobile.prototype.ui
 
+import android.os.Build
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -65,11 +69,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -123,9 +129,33 @@ fun HomeShell(store: PrototypeStore) {
         val isTablet = maxWidth >= 840.dp
         val isMedium = maxWidth >= 600.dp
         val hairline = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.borderDefault
+        val spotlightDepthBlur by animateDpAsState(
+            targetValue = if (store.showSpotlightSearch && !store.scenario.reduceMotion) 14.dp else 0.dp,
+            animationSpec = tween(durationMillis = 220),
+            label = "SpotlightBgBlur"
+        )
+        val spotlightDepthScale by animateFloatAsState(
+            targetValue = if (store.showSpotlightSearch && !store.scenario.reduceMotion) 0.975f else 1f,
+            animationSpec = tween(durationMillis = 240),
+            label = "SpotlightBgScale"
+        )
+
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = spotlightDepthScale
+                scaleY = spotlightDepthScale
+            }
+            .then(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && spotlightDepthBlur > 0.dp) {
+                    Modifier.blur(spotlightDepthBlur)
+                } else {
+                    Modifier
+                }
+            )
 
         if (isTablet) {
-            Row(Modifier.fillMaxSize()) {
+            Row(contentModifier) {
                 NavigationRail(
                     containerColor = palette.surfaceCard,
                     modifier = Modifier.statusBarsPadding().navigationBarsPadding()
@@ -159,7 +189,7 @@ fun HomeShell(store: PrototypeStore) {
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
+            Column(contentModifier) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     HomeTabContent(store, columns = if (isMedium) 2 else 1)
                 }
@@ -211,6 +241,7 @@ fun HomeShell(store: PrototypeStore) {
         if (store.showDebugMenu) {
             DebugScenarioModalSheet(store)
         }
+        SpotlightSearchOverlay(store)
     }
 }
 
@@ -743,13 +774,21 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 }
                 Spacer(Modifier.weight(1f))
                 val glassBg = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
-                HeaderCircleButton(
-                    iconRes = ClypraIcons.Search,
-                    contentDescription = "Search projects",
-                    bg = glassBg,
-                    tint = palette.textPrimary,
-                    onClick = { store.homeTab = HomeTab.PROJECTS }
-                )
+                var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        searchBtnCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                    }
+                ) {
+                    HeaderCircleButton(
+                        iconRes = ClypraIcons.Search,
+                        contentDescription = "Search projects, effects, commands",
+                        bg = glassBg,
+                        tint = palette.textPrimary,
+                        onClick = { store.openSpotlight(searchBtnCenter) }
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 AnimatedThemeToggleButton(
                     darkTheme = isDark,
@@ -1162,13 +1201,19 @@ private fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.weight(1f))
+            var projSearchCenter by remember { mutableStateOf(Offset.Unspecified) }
             IconButton(
-                onClick = { showSearch = !showSearch },
-                modifier = Modifier.size(40.dp)
+                onClick = { store.openSpotlight(projSearchCenter) },
+                modifier = Modifier
+                    .size(40.dp)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        projSearchCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                    }
             ) {
                 Icon(
                     painter = painterResource(ClypraIcons.Search),
-                    contentDescription = "Search projects",
+                    contentDescription = "Search projects, effects, commands",
                     tint = palette.textPrimary,
                     modifier = Modifier.size(19.dp)
                 )

@@ -67,6 +67,20 @@ class PrototypeStore {
     var scenario by mutableStateOf(DebugScenario())
 
     var homeTab by mutableStateOf(HomeTab.EDIT)
+    var showSpotlightSearch by mutableStateOf(false)
+    var spotlightOrigin by mutableStateOf(Offset.Unspecified)
+    var recentSearches by mutableStateOf(listOf("Glow", "Captions", "Weekend"))
+
+    fun openSpotlight(origin: Offset = Offset.Unspecified) {
+        spotlightOrigin = origin
+        showSpotlightSearch = true
+    }
+
+    fun recordSearchQuery(q: String) {
+        val clean = q.trim()
+        if (clean.isEmpty()) return
+        recentSearches = (listOf(clean) + recentSearches.filterNot { it.equals(clean, ignoreCase = true) }).take(6)
+    }
     var projects by mutableStateOf(DummyFixtures.initialProjects())
     var searchQuery by mutableStateOf("")
     var isHomeLoading by mutableStateOf(false)
