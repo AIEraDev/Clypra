@@ -340,7 +340,10 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
         />
       )}
       {isAudioClip && activePropertyTab === "voice-changer" && (
-        <AudioVoiceChangerTab />
+        <AudioVoiceChangerTab
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
       {isAudioClip && activePropertyTab === "speed" && (
         <SpeedStyleSection

@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "Hero Drop",
   "properties.speed.velBulletTime": "Bullet Time",
   "properties.speed.velBeatPunch": "Beat Punch",
-  "properties.speed.velWaveDrift": "Wave Drift"
+  "properties.speed.velWaveDrift": "Wave Drift",
+  "properties.voiceChanger.none": "Original",
+  "properties.voiceChanger.noneDesc": "Unprocessed natural voice",
+  "properties.voiceChanger.deep": "Deep",
+  "properties.voiceChanger.deepDesc": "Warm low-end resonance",
+  "properties.voiceChanger.chipmunk": "Bright",
+  "properties.voiceChanger.chipmunkDesc": "Airy high-frequency lift",
+  "properties.voiceChanger.radio": "Radio",
+  "properties.voiceChanger.radioDesc": "Broadcast mid-range punch",
+  "properties.voiceChanger.telephone": "Telephone",
+  "properties.voiceChanger.telephoneDesc": "Narrow band-pass lo-fi",
+  "properties.voiceChanger.warm": "Studio Warm",
+  "properties.voiceChanger.warmDesc": "Smooth podcast tone"
 }

@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "Caída Heroica",
   "properties.speed.velBulletTime": "Tiempo Bala",
   "properties.speed.velBeatPunch": "Golpe de Ritmo",
-  "properties.speed.velWaveDrift": "Ola Suave"
+  "properties.speed.velWaveDrift": "Ola Suave",
+  "properties.voiceChanger.none": "Original",
+  "properties.voiceChanger.noneDesc": "Voz natural sin procesar",
+  "properties.voiceChanger.deep": "Grave",
+  "properties.voiceChanger.deepDesc": "Resonancia baja cálida",
+  "properties.voiceChanger.chipmunk": "Brillante",
+  "properties.voiceChanger.chipmunkDesc": "Realce de agudos",
+  "properties.voiceChanger.radio": "Radio",
+  "properties.voiceChanger.radioDesc": "Presencia media de emisión",
+  "properties.voiceChanger.telephone": "Teléfono",
+  "properties.voiceChanger.telephoneDesc": "Filtro estrecho lo-fi",
+  "properties.voiceChanger.warm": "Cálido",
+  "properties.voiceChanger.warmDesc": "Tono suave de pódcast"
 }

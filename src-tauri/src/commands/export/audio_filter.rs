@@ -184,7 +184,32 @@ pub(crate) fn build_export_audio_filter_complex(
             let clamped = de_ess.clamp(0.0, 1.0);
             if clamped > 0.01 {
                 let cut_db = -(clamped * 8.0 * 10.0).round() / 10.0;
-                chain.push_str(&format!(",equalizer=f=6500:width_type=q:w=2.5:g={:.1}", cut_db));
+                chain.push_str(&format!(
+                    ",equalizer=f=6500:width_type=q:w=2.5:g={:.1}",
+                    cut_db
+                ));
+            }
+        }
+
+        // Apply Voice Changer EQ/character preset if configured
+        if let Some(preset) = clip.voice_changer.as_deref() {
+            match preset {
+                "deep" => {
+                    chain.push_str(",equalizer=f=120:width_type=q:w=0.8:g=6,equalizer=f=4000:width_type=q:w=0.9:g=-5");
+                }
+                "chipmunk" => {
+                    chain.push_str(",highpass=f=350,equalizer=f=2800:width_type=q:w=1.1:g=6");
+                }
+                "radio" => {
+                    chain.push_str(",highpass=f=250,lowpass=f=4500,equalizer=f=1600:width_type=q:w=1.2:g=4");
+                }
+                "telephone" => {
+                    chain.push_str(",highpass=f=400,lowpass=f=3200");
+                }
+                "warm" => {
+                    chain.push_str(",equalizer=f=180:width_type=q:w=0.9:g=4,equalizer=f=5000:width_type=q:w=1.0:g=-3");
+                }
+                _ => {}
             }
         }
 

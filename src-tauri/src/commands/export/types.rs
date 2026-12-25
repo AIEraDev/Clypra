@@ -112,6 +112,10 @@ pub struct ExportAudioClip {
     /// De-esser strength (0.0 to 1.0) targeting sibilance around 6.5 kHz
     pub de_esser: Option<f64>,
 
+    /// Voice changer EQ/character preset ("deep", "chipmunk", "radio", "telephone", "warm")
+    #[serde(default)]
+    pub voice_changer: Option<String>,
+
     /// Volume automation points rebased to this exported clip slice.
     pub volume_keyframes: Option<Vec<ExportAudioKeyframe>>,
 

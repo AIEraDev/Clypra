@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
 import { AudioSection } from "../../audio/sections/AudioSection";
+import { AudioVoiceChangerTab } from "../../audio/tabs/AudioVoiceChangerTab";
 
 type AudioSubTab = "basic" | "voice-changer";
 
@@ -27,7 +28,7 @@ export const AudioStyleSection: React.FC<AudioStyleSectionProps> = ({
       <div className="bg-surface-panel pt-2 sticky top-0 z-10 space-y-1.5">
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "voice-changer"] as const).map((tab) => {
-            const isLocked = tab !== "basic"; // Only Basic is unlocked for now
+            const isLocked = false;
             const labels = {
               basic: t("properties.text.basicTab"),
               "voice-changer": t("properties.tabs.voiceChanger"),
@@ -77,6 +78,14 @@ export const AudioStyleSection: React.FC<AudioStyleSectionProps> = ({
           handleUpdate={handleUpdate}
           onUnlink={onUnlink}
           onRelink={onRelink}
+        />
+      )}
+
+      {/* Voice Changer Tab Content */}
+      {activeSubTab === "voice-changer" && (
+        <AudioVoiceChangerTab
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
         />
       )}
     </div>

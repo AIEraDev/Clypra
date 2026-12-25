@@ -1306,5 +1306,17 @@
   "properties.speed.velHeroDrop": "Геройское замедление",
   "properties.speed.velBulletTime": "Эффект матрицы",
   "properties.speed.velBeatPunch": "Удар в бит",
-  "properties.speed.velWaveDrift": "Волна"
+  "properties.speed.velWaveDrift": "Волна",
+  "properties.voiceChanger.none": "Оригинал",
+  "properties.voiceChanger.noneDesc": "Естественный голос",
+  "properties.voiceChanger.deep": "Глубокий",
+  "properties.voiceChanger.deepDesc": "Тёплый низкий резонанс",
+  "properties.voiceChanger.chipmunk": "Яркий",
+  "properties.voiceChanger.chipmunkDesc": "Лёгкий подъём высоких",
+  "properties.voiceChanger.radio": "Радио",
+  "properties.voiceChanger.radioDesc": "Радийная середина",
+  "properties.voiceChanger.telephone": "Телефон",
+  "properties.voiceChanger.telephoneDesc": "Узкая полоса лоу-фай",
+  "properties.voiceChanger.warm": "Студийный",
+  "properties.voiceChanger.warmDesc": "Мягкий тон подкаста"
 }

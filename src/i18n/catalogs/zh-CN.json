@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "英雄慢放",
   "properties.speed.velBulletTime": "子弹时间",
   "properties.speed.velBeatPunch": "踩点冲击",
-  "properties.speed.velWaveDrift": "波浪律动"
+  "properties.speed.velWaveDrift": "波浪律动",
+  "properties.voiceChanger.none": "原声",
+  "properties.voiceChanger.noneDesc": "未处理的自然人声",
+  "properties.voiceChanger.deep": "低沉",
+  "properties.voiceChanger.deepDesc": "温暖的低频共鸣",
+  "properties.voiceChanger.chipmunk": "明亮",
+  "properties.voiceChanger.chipmunkDesc": "清亮的高频提升",
+  "properties.voiceChanger.radio": "广播",
+  "properties.voiceChanger.radioDesc": "电台中频质感",
+  "properties.voiceChanger.telephone": "电话",
+  "properties.voiceChanger.telephoneDesc": "窄带复古效果",
+  "properties.voiceChanger.warm": "录音室暖声",
+  "properties.voiceChanger.warmDesc": "柔和播客音色"
 }

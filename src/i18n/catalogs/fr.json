@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "Ralenti Héros",
   "properties.speed.velBulletTime": "Bullet Time",
   "properties.speed.velBeatPunch": "Impact Rythme",
-  "properties.speed.velWaveDrift": "Onde Fluide"
+  "properties.speed.velWaveDrift": "Onde Fluide",
+  "properties.voiceChanger.none": "Original",
+  "properties.voiceChanger.noneDesc": "Voix naturelle sans effet",
+  "properties.voiceChanger.deep": "Grave",
+  "properties.voiceChanger.deepDesc": "Résonance basse chaleureuse",
+  "properties.voiceChanger.chipmunk": "Clair",
+  "properties.voiceChanger.chipmunkDesc": "Rehausse des aigus",
+  "properties.voiceChanger.radio": "Radio",
+  "properties.voiceChanger.radioDesc": "Médiums broadcast",
+  "properties.voiceChanger.telephone": "Téléphone",
+  "properties.voiceChanger.telephoneDesc": "Bande étroite lo-fi",
+  "properties.voiceChanger.warm": "Studio Chaud",
+  "properties.voiceChanger.warmDesc": "Ton podcast doux"
 }

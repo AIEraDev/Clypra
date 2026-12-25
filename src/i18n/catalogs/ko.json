@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "히어로 드롭",
   "properties.speed.velBulletTime": "불릿 타임",
   "properties.speed.velBeatPunch": "비트 펀치",
-  "properties.speed.velWaveDrift": "웨이브 드리프트"
+  "properties.speed.velWaveDrift": "웨이브 드리프트",
+  "properties.voiceChanger.none": "원본",
+  "properties.voiceChanger.noneDesc": "원래의 자연스러운 목소리",
+  "properties.voiceChanger.deep": "딥",
+  "properties.voiceChanger.deepDesc": "따뜻한 저역 공명",
+  "properties.voiceChanger.chipmunk": "브라이트",
+  "properties.voiceChanger.chipmunkDesc": "선명한 고역 강조",
+  "properties.voiceChanger.radio": "라디오",
+  "properties.voiceChanger.radioDesc": "방송용 중역 펀치",
+  "properties.voiceChanger.telephone": "전화기",
+  "properties.voiceChanger.telephoneDesc": "협대역 로파이",
+  "properties.voiceChanger.warm": "스튜디오 웜",
+  "properties.voiceChanger.warmDesc": "부드러운 팟캐스트 톤"
 }

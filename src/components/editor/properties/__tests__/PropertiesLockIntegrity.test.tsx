@@ -207,7 +207,7 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(screen.getByTestId("velocity-presets-panel")).toBeInTheDocument();
   });
 
-  it("SCN-LOCK-AUD-01: AudioStyleSection retains Voice changer locked", () => {
+  it("SCN-LOCK-AUD-01: AudioStyleSection unlocks Voice changer tab", () => {
     render(
       <AudioStyleSection
         selectedClip={dummyVideoClip}
@@ -222,11 +222,10 @@ describe("Properties Panel: Locked Tabs Integrity & Invariant Suite", () => {
     expect(voiceChangerTab).toBeInTheDocument();
 
     expect(basicTab).not.toBeDisabled();
-    expect(voiceChangerTab).toBeDisabled();
-    expect(voiceChangerTab).toHaveAttribute("title", "Coming soon");
+    expect(voiceChangerTab).not.toBeDisabled();
 
     fireEvent.click(voiceChangerTab);
-    expect(screen.getByText("Volume")).toBeInTheDocument();
+    expect(screen.getByTestId("voice-changer-panel")).toBeInTheDocument();
   });
 
   it("SCN-LOCK-TXT-01: TextStyleSection unlocks Bubble tab and allows switching", () => {

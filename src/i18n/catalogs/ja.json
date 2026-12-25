@@ -1302,5 +1302,17 @@
   "properties.speed.velHeroDrop": "ヒーロードロップ",
   "properties.speed.velBulletTime": "バレットタイム",
   "properties.speed.velBeatPunch": "ビートパンチ",
-  "properties.speed.velWaveDrift": "ウェーブドリフト"
+  "properties.speed.velWaveDrift": "ウェーブドリフト",
+  "properties.voiceChanger.none": "オリジナル",
+  "properties.voiceChanger.noneDesc": "加工なしの自然な声",
+  "properties.voiceChanger.deep": "ディープ",
+  "properties.voiceChanger.deepDesc": "温かみのある低音",
+  "properties.voiceChanger.chipmunk": "ブライト",
+  "properties.voiceChanger.chipmunkDesc": "軽やかな高音強調",
+  "properties.voiceChanger.radio": "ラジオ",
+  "properties.voiceChanger.radioDesc": "放送向け中音域",
+  "properties.voiceChanger.telephone": "電話",
+  "properties.voiceChanger.telephoneDesc": "狭帯域ローファイ",
+  "properties.voiceChanger.warm": "スタジオウォーム",
+  "properties.voiceChanger.warmDesc": "滑らかなポッドキャスト調"
 }
