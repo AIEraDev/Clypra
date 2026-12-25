@@ -46,7 +46,7 @@ struct HomeShellView: View {
                     store.homeTab = nextTab
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 10)
+                .padding(.bottom, 0)
             }
 
             if store.showSpotlightSearch {

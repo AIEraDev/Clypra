@@ -213,7 +213,7 @@ fun HomeShell(store: PrototypeStore) {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .padding(start = 18.dp, end = 18.dp, bottom = 2.dp)
                     )
                 }
             }
