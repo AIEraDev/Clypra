@@ -176,13 +176,28 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
     ModalBottomSheet(
         onDismissRequest = { store.showNewProjectSheet = false },
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(palette.textMuted.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(

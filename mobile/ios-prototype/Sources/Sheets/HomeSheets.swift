@@ -28,13 +28,14 @@ struct NewProjectSheetView: View {
             IntentBentoPreset(id: "21:9", title: "Cinema", resolution: "2520×1080", accent: Color(hex: 0xA78BFA), boxW: 32, boxH: 14)
         ]
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             // Grabber
             Capsule()
                 .fill(p.textMuted.opacity(0.35))
                 .frame(width: 36, height: 4)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 2)
+                .padding(.top, 10)
+                .padding(.bottom, 0)
 
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -114,7 +115,7 @@ struct NewProjectSheetView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(380), .medium])
         .presentationDragIndicator(.hidden)
