@@ -13,7 +13,19 @@ struct CinemaFrameSpliceSplash: View {
     @State private var auroraPhase: Double = 0
 
     var body: some View {
-        if visible {
+        ZStack {
+            if visible {
+                splashContent
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(visible && exitProgress < 0.1)
+        .task(id: store.splashReplayTrigger) {
+            await playChoreography()
+        }
+    }
+
+    private var splashContent: some View {
             ZStack {
                 // Deep obsidian base + drifting dual-lobe cyan aurora
                 Color(hex: 0x070A0E).ignoresSafeArea()
@@ -88,11 +100,6 @@ struct CinemaFrameSpliceSplash: View {
             }
             .opacity(Double(max(0, 1 - exitProgress)))
             .ignoresSafeArea()
-            .allowsHitTesting(exitProgress < 0.1)
-            .task(id: store.splashReplayTrigger) {
-                await playChoreography()
-            }
-        }
     }
 
     @MainActor
@@ -106,8 +113,10 @@ struct CinemaFrameSpliceSplash: View {
         if store.scenario.reduceMotion {
             spliceProgress = 1
             try? await Task.sleep(nanoseconds: 220_000_000)
+            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.18)) { exitProgress = 1 }
             try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
             visible = false
             return
         }
@@ -120,16 +129,20 @@ struct CinemaFrameSpliceSplash: View {
         }
 
         try? await Task.sleep(nanoseconds: 340_000_000)
+        guard !Task.isCancelled else { return }
         store.haptic(0)
         withAnimation(.easeOut(duration: 0.11)) { lockPulse = 1 }
         try? await Task.sleep(nanoseconds: 110_000_000)
+        guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.28)) { lockPulse = 0 }
 
         try? await Task.sleep(nanoseconds: 220_000_000)
+        guard !Task.isCancelled else { return }
         withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.42)) {
             exitProgress = 1
         }
         try? await Task.sleep(nanoseconds: 440_000_000)
+        guard !Task.isCancelled else { return }
         visible = false
     }
 }

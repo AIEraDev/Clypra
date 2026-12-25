@@ -739,7 +739,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
-                                    onClick = { store.showToast("Clypra Mobile v0.3.0 is up to date") },
+                                    onClick = { store.showToast("Clypra Mobile v0.1.0 · Pre-release build") },
                                     onLongClick = { store.showDebugMenu = true }
                                 )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -766,7 +766,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 Text("Native Kotlin & Compose · Prototype", color = palette.textMuted, fontSize = 11.sp)
                             }
                             Text(
-                                "v0.3.0",
+                                "v0.1.0",
                                 color = palette.textMuted,
                                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontFeatureSettings = "tnum")
                             )

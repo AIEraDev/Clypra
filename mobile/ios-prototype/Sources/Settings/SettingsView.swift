@@ -371,11 +371,11 @@ struct SettingsView: View {
                                     Text("Native SwiftUI · Prototype").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
                                 }
                                 Spacer()
-                                Text("v0.3.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
+                                Text("v0.1.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 12)
                             .contentShape(Rectangle())
-                            .onTapGesture { store.showToast("Clypra Mobile v0.3.0 is up to date") }
+                            .onTapGesture { store.showToast("Clypra Mobile v0.1.0 · Pre-release build") }
                             .onLongPressGesture { store.showDebugMenu = true }
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
