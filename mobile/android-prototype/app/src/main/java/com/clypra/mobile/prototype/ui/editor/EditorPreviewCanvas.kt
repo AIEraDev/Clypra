@@ -1,23 +1,11 @@
 package com.clypra.mobile.prototype.ui.editor
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,83 +14,42 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBackIosNew
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Diamond
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.FileCopy
-import androidx.compose.material.icons.outlined.FilterVintage
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Redo
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Title
-import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
-import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.state.EditorSheet
-import com.clypra.mobile.prototype.state.ExportStage
 import com.clypra.mobile.prototype.state.PrototypeStore
-import com.clypra.mobile.prototype.theme.ClypraRadius
-import com.clypra.mobile.prototype.theme.ClypraSpacing
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
-import kotlin.math.max
-import kotlin.math.roundToInt
-
-
 import com.clypra.mobile.prototype.ui.ClypraIcons
+import kotlin.math.abs
 
 @Composable
 internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
@@ -118,15 +65,21 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val overlays = active.filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.id != baseVisual?.id }
     val texts = active.filter { it.kind == ClipKind.TEXT }
     val captions = active.filter { it.kind == ClipKind.CAPTION }
+    val frameShape = RoundedCornerShape(10.dp)
 
     Box(
         modifier = Modifier
             .fillMaxHeight(0.94f)
             .aspectRatio(aspectFloat)
-            .background(Color(0xFF10151C))
-            .border(1.dp, palette.borderDefault)
+            .shadow(elevation = 10.dp, shape = frameShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(frameShape)
+            .background(Color(0xFF0A0D12))
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), frameShape)
             .clickable {
-                if (project.clips.isNotEmpty()) {
+                if (project.clips.isEmpty()) {
+                    store.pendingImportAsOverlay = false
+                    store.activeSheet = EditorSheet.MEDIA_PICKER
+                } else {
                     if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
                         store.playheadSec = 0.0
                     }
@@ -136,43 +89,160 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         contentAlignment = Alignment.Center
     ) {
         if (project.clips.isEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(ClypraSpacing.md)) {
-                Text("Empty Timeline", color = Color.White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(ClypraSpacing.xs))
-                Text("Tap + to add videos or photos", color = palette.textMuted, fontSize = 12.sp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentPrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.LaunchPlus),
+                        contentDescription = "Add media",
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text("Start your cut", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Tap canvas to add clips", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
             }
         } else if (baseVisual != null) {
+            val baseColor = Color(baseVisual.colorSeedHex)
             val tint = when (baseVisual.filterPreset) {
-                "Cinematic" -> Color(0x331E3A5F)
-                "Warm" -> Color(0x33B45309)
-                "Cool" -> Color(0x330EA5E9)
-                "B&W" -> Color(0x881F2937)
+                "Cinematic" -> Color(0x381E3A5F)
+                "Warm" -> Color(0x38B45309)
+                "Cool" -> Color(0x380EA5E9)
+                "B&W" -> Color(0x991F2937)
                 else -> Color.Transparent
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(baseVisual.colorSeedHex))
-                    .background(tint),
-                contentAlignment = Alignment.Center
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                lerp(baseColor, Color.White, 0.14f),
+                                baseColor,
+                                lerp(baseColor, Color.Black, 0.52f)
+                            )
+                        )
+                    )
+                    .background(tint)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Subtle cinematic vignette
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.24f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.34f)
+                                )
+                            )
+                        )
+                )
+
+                // Rule-of-thirds guides when any clip is selected
+                if (store.selectedClipId != null) {
+                    Box(Modifier.fillMaxHeight().width(0.5.dp).align(Alignment.Center).background(Color.White.copy(alpha = 0.12f)))
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).align(Alignment.Center).background(Color.White.copy(alpha = 0.12f)))
+                }
+
+                // Subtle live metadata chips (top-left)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (store.isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(palette.accentPrimary))
+                                Text("LIVE", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            }
+                        }
+                    }
+                    if (baseVisual.isMissing) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.warning, modifier = Modifier.size(10.dp))
+                                Text("Missing", color = palette.warning, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Subtle center tap-to-play affordance when paused
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!store.isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.44f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(ClypraIcons.Play),
+                                contentDescription = "Play",
+                                tint = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                     Text(
                         if (baseVisual.isMissing) "MISSING MEDIA" else baseVisual.name,
-                        color = if (baseVisual.isMissing) palette.danger else Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        color = if (baseVisual.isMissing) palette.danger else Color.White.copy(alpha = 0.9f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        "${baseVisual.aspectLabel} · ${baseVisual.speed}x" +
-                            (if (baseVisual.filterPreset != "None") " · ${baseVisual.filterPreset}" else "") +
-                            (if (baseVisual.effectKind != "None") " · ${baseVisual.effectKind}" else ""),
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 11.sp
-                    )
+                }
+
+                // Bottom-right clean FX / speed pill
+                val badges = buildList {
+                    if (baseVisual.speed != 1f) add("${baseVisual.speed}x")
+                    if (baseVisual.filterPreset != "None") add(baseVisual.filterPreset)
+                    if (baseVisual.effectKind != "None") add(baseVisual.effectKind)
+                }
+                if (badges.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            badges.joinToString(" · "),
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -185,28 +255,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             var liveScale by remember(ov.id, ov.scale) { mutableFloatStateOf(ov.scale) }
             var liveRot by remember(ov.id, ov.rotationDeg) { mutableFloatStateOf(ov.rotationDeg) }
 
-            val snappedX = if (kotlin.math.abs(liveX) < 0.03f) 0f else liveX
-            val snappedY = if (kotlin.math.abs(liveY) < 0.03f) 0f else liveY
+            val snappedX = if (abs(liveX) < 0.03f) 0f else liveX
+            val snappedY = if (abs(liveY) < 0.03f) 0f else liveY
 
             if (isOvSelected && (snappedX == 0f || snappedY == 0f)) {
                 if (snappedX == 0f) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(palette.accentPrimary.copy(alpha = 0.7f))
-                    )
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(palette.accentPrimary.copy(alpha = 0.8f)))
                 }
                 if (snappedY == 0f) {
-                    Box(
-                        modifier = Modifier
-                            .height(1.dp)
-                            .fillMaxWidth()
-                            .background(palette.accentPrimary.copy(alpha = 0.7f))
-                    )
+                    Box(Modifier.height(1.dp).fillMaxWidth().background(palette.accentPrimary.copy(alpha = 0.8f)))
                 }
             }
 
+            val pipShape = RoundedCornerShape(7.dp)
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -219,10 +280,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     }
                     .fillMaxWidth(liveScale.coerceIn(0.25f, 1.0f))
                     .fillMaxHeight(liveScale.coerceIn(0.2f, 0.85f))
-                    .background(Color(ov.colorSeedHex))
+                    .clip(pipShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                lerp(Color(ov.colorSeedHex), Color.White, 0.14f),
+                                lerp(Color(ov.colorSeedHex), Color.Black, 0.35f)
+                            )
+                        )
+                    )
                     .border(
-                        width = if (isOvSelected) 2.dp else 1.dp,
-                        color = if (isOvSelected) palette.accentPrimary else palette.trackOverlayBorder
+                        width = if (isOvSelected) 1.75.dp else 0.75.dp,
+                        color = if (isOvSelected) palette.accentPrimary else Color.White.copy(alpha = 0.25f),
+                        shape = pipShape
                     )
                     .clickable { store.selectedClipId = ov.id }
                     .pointerInput(ov.id) {
@@ -233,8 +303,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                             liveScale = (liveScale * zoom).coerceIn(0.25f, 2.0f)
                             liveRot += rotation
                             store.updateSelectedTransform(
-                                offsetX = if (kotlin.math.abs(liveX) < 0.03f) 0f else liveX,
-                                offsetY = if (kotlin.math.abs(liveY) < 0.03f) 0f else liveY,
+                                offsetX = if (abs(liveX) < 0.03f) 0f else liveX,
+                                offsetY = if (abs(liveY) < 0.03f) 0f else liveY,
                                 scale = liveScale,
                                 rotationDeg = liveRot,
                                 label = "Transform Overlay"
@@ -243,20 +313,29 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     },
                 contentAlignment = Alignment.Center
             ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text("PIP", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+                }
                 Text(
-                    "PIP: ${ov.name}",
+                    ov.name,
                     color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(4.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp)
                 )
                 if (isOvSelected) {
-                    Box(Modifier.size(8.dp).align(Alignment.TopStart).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.BottomStart).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.BottomEnd).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.TopStart).clip(CircleShape).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).clip(CircleShape).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.BottomStart).clip(CircleShape).background(palette.accentPrimary))
+                    Box(Modifier.size(8.dp).align(Alignment.BottomEnd).clip(CircleShape).background(palette.accentPrimary))
                 }
             }
         }
@@ -266,11 +345,11 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 18.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(ClypraRadius.xs))
+                    .padding(top = 24.dp)
+                    .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
-                Text(t.textContent, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(t.textContent, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
 
@@ -279,24 +358,33 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp, start = 8.dp, end = 8.dp)
-                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(ClypraRadius.xs))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(bottom = 16.dp, start = 10.dp, end = 10.dp)
+                    .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
-                Text(cap.textContent, color = Color(0xFFFACC15), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text(cap.textContent, color = Color(0xFFFACC15), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
             }
         }
 
         if (store.isFullscreen) {
-            IconButton(
-                onClick = { store.isFullscreen = false },
+            Surface(
+                color = Color.Black.copy(alpha = 0.58f),
+                shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(ClypraSpacing.sm)
-                    .size(ClypraSpacing.touchMin)
-                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(ClypraRadius.sm))
+                    .padding(12.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable { store.isFullscreen = false }
             ) {
-                Icon(Icons.Outlined.FullscreenExit, contentDescription = "Exit fullscreen", tint = Color.White)
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.ExitFullscreen),
+                        contentDescription = "Exit fullscreen",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

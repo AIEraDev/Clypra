@@ -6,7 +6,7 @@ struct PreviewCanvasView: View {
 
     var body: some View {
         let p = store.palette
-        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0)
+        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0))
         let active = store.activeClipsAt(store.playheadSec)
         let base = active.first { $0.kind == .video || $0.kind == .image }
         let overlays = active.filter { ($0.kind == .video || $0.kind == .image) && $0.id != base?.id }
@@ -14,54 +14,150 @@ struct PreviewCanvasView: View {
         let captions = active.filter { $0.kind == .caption }
 
         ZStack {
-            Color(hex: base?.colorSeedHex ?? 0x10151C)
             if project.clips.isEmpty {
-                VStack(spacing: 4) {
-                    Text("Empty Timeline").font(.subheadline.bold()).foregroundColor(.white)
-                    Text("Tap + to add videos or photos").font(.caption).foregroundColor(p.textMuted)
+                Color(hex: 0x0A0D12)
+                VStack(spacing: 8) {
+                    ClypraIcon(name: .launchPlus, size: 20)
+                        .foregroundColor(p.accentPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(p.accentPrimary.opacity(0.16))
+                        .clipShape(Circle())
+                    Text("Start your cut").font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(.white)
+                    Text("Tap canvas to add clips").font(ClypraFont.sans(11)).foregroundColor(.white.opacity(0.55))
                 }
             } else if let b = base {
-                VStack(spacing: 2) {
+                let baseColor = Color(hex: b.colorSeedHex)
+                LinearGradient(
+                    colors: [baseColor.blended(with: .white, fraction: 0.14), baseColor, baseColor.blended(with: .black, fraction: 0.52)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                LinearGradient(
+                    colors: [Color.black.opacity(0.24), .clear, Color.black.opacity(0.34)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // Rule-of-thirds guides when any clip is selected
+                if store.selectedClipId != nil {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.5)
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+                }
+
+                // Top-left live / missing badges
+                VStack {
+                    HStack(spacing: 4) {
+                        if store.isPlaying {
+                            HStack(spacing: 4) {
+                                Circle().fill(p.accentPrimary).frame(width: 5, height: 5)
+                                Text("LIVE").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.6).foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.58))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        if b.isMissing {
+                            HStack(spacing: 3) {
+                                Image(systemName: "exclamationmark.triangle").font(.system(size: 9)).foregroundColor(p.warning)
+                                Text("Missing").font(ClypraFont.sans(9, weight: .semibold)).foregroundColor(p.warning)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.72))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(8)
+
+                // Center tap-to-play affordance + clip name
+                VStack(spacing: 6) {
+                    if !store.isPlaying {
+                        ClypraIcon(name: .play, size: 16)
+                            .foregroundColor(.white.opacity(0.92))
+                            .frame(width: 38, height: 38)
+                            .background(Color.black.opacity(0.44))
+                            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.75))
+                            .clipShape(Circle())
+                    }
                     Text(b.isMissing ? "MISSING MEDIA" : b.name)
-                        .font(.caption.bold())
-                        .foregroundColor(b.isMissing ? p.danger : .white)
+                        .font(ClypraFont.sans(11.5, weight: .semibold))
+                        .foregroundColor(b.isMissing ? p.danger : .white.opacity(0.9))
                         .lineLimit(1)
-                    Text("\(b.aspectLabel) · \(String(format: "%.1fx", b.speed))")
-                        .font(.caption2).foregroundColor(.white.opacity(0.8))
+                        .padding(.horizontal, 10)
+                }
+
+                // Bottom-right FX / speed pill
+                let badges = [
+                    b.speed != 1.0 ? String(format: "%.1fx", b.speed) : nil,
+                    b.filterPreset != "None" ? b.filterPreset : nil,
+                    b.effectKind != "None" ? b.effectKind : nil
+                ].compactMap { $0 }
+                if !badges.isEmpty {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Text(badges.joined(separator: " · "))
+                                .font(ClypraFont.sans(9, weight: .medium))
+                                .foregroundColor(.white.opacity(0.9))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.black.opacity(0.62))
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                    }
+                    .padding(8)
                 }
             }
 
             ForEach(overlays) { ov in
                 let isSel = store.selectedClipId == ov.id
-                Color(hex: ov.colorSeedHex)
-                    .frame(width: CGFloat(140 * ov.scale), height: CGFloat(100 * ov.scale))
-                    .opacity(Double(ov.opacity))
-                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
-                    .rotationEffect(.degrees(Double(ov.rotationDeg)))
-                    .overlay(Text("PIP").font(.caption2.bold()).foregroundColor(.white))
-                    .overlay(Rectangle().stroke(isSel ? p.accentPrimary : p.trackOverlayBorder, lineWidth: isSel ? 2 : 1))
-                    .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
-                    .onTapGesture { store.selectedClipId = ov.id }
-                    .gesture(
-                        DragGesture().onEnded { val in
-                            store.selectedClipId = ov.id
-                            let nx = ov.offsetX + Float(val.translation.width / 160.0)
-                            let ny = ov.offsetY + Float(val.translation.height / 220.0)
-                            store.updateSelectedTransform(
-                                offsetX: abs(nx) < 0.04 ? 0 : nx,
-                                offsetY: abs(ny) < 0.04 ? 0 : ny,
-                                label: "Move Overlay"
-                            )
+                let ovColor = Color(hex: ov.colorSeedHex)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    VStack {
+                        HStack {
+                            Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                            Spacer()
                         }
-                    )
+                        Spacer()
+                    }
+                    .padding(4)
+                    Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
+                }
+                .frame(width: CGFloat(140 * ov.scale), height: CGFloat(100 * ov.scale))
+                .opacity(Double(ov.opacity))
+                .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+                .rotationEffect(.degrees(Double(ov.rotationDeg)))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSel ? p.accentPrimary : Color.white.opacity(0.25), lineWidth: isSel ? 1.75 : 0.75))
+                .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
+                .onTapGesture { store.selectedClipId = ov.id }
+                .gesture(
+                    DragGesture().onEnded { val in
+                        store.selectedClipId = ov.id
+                        let nx = ov.offsetX + Float(val.translation.width / 160.0)
+                        let ny = ov.offsetY + Float(val.translation.height / 220.0)
+                        store.updateSelectedTransform(
+                            offsetX: abs(nx) < 0.04 ? 0 : nx,
+                            offsetY: abs(ny) < 0.04 ? 0 : ny,
+                            label: "Move Overlay"
+                        )
+                    }
+                )
             }
 
             if let t = texts.first {
                 VStack {
-                    Text(t.textContent).font(.caption.bold()).foregroundColor(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.black.opacity(0.6)).cornerRadius(4)
-                        .padding(.top, 12)
+                    Text(t.textContent).font(ClypraFont.sans(13, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color.black.opacity(0.58))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.top, 20)
                     Spacer()
                 }
             }
@@ -69,14 +165,47 @@ struct PreviewCanvasView: View {
             if let cap = captions.first {
                 VStack {
                     Spacer()
-                    Text(cap.textContent).font(.caption2.bold()).foregroundColor(.yellow)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.black.opacity(0.75)).cornerRadius(4)
-                        .padding(.bottom, 10)
+                    Text(cap.textContent).font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(Color(hex: 0xFACC15))
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(Color.black.opacity(0.78))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.bottom, 14)
                 }
             }
+
+            if store.isFullscreen {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button { store.isFullscreen = false } label: {
+                            ClypraIcon(name: .exitFullscreen, size: 18)
+                                .foregroundColor(.white)
+                                .frame(width: 38, height: 38)
+                                .background(Color.black.opacity(0.58))
+                                .clipShape(Circle())
+                        }
+                    }
+                }
+                .padding(12)
+            }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
         .aspectRatio(ratio, contentMode: .fit)
         .padding(8)
+        .onTapGesture {
+            if project.clips.isEmpty {
+                store.pendingImportAsOverlay = false
+                store.activeSheet = .mediaPicker
+            } else {
+                if !store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05 {
+                    store.playheadSec = 0
+                }
+                store.isPlaying.toggle()
+                store.haptic(0)
+            }
+        }
     }
 }
