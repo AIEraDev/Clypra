@@ -402,6 +402,20 @@ class PrototypeStore {
         showToast("Speed set to ${next}x")
     }
 
+    fun toggleTrackMute(trackId: String) {
+        val proj = activeProject ?: return
+        executeCommand("Toggle Track Mute") { tracks, clips ->
+            tracks.map { if (it.id == trackId) it.copy(muted = !it.muted) else it } to clips
+        }
+    }
+
+    fun toggleTrackLock(trackId: String) {
+        val proj = activeProject ?: return
+        executeCommand("Toggle Track Lock") { tracks, clips ->
+            tracks.map { if (it.id == trackId) it.copy(locked = !it.locked) else it } to clips
+        }
+    }
+
     fun toggleSelectedMute() {
         val clip = selectedClip ?: return
         val nextVol = if (clip.volume > 0f) 0f else 1f

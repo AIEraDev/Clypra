@@ -29,6 +29,7 @@ struct HomeShellView: View {
 
 struct ProjectsHubView: View {
     @ObservedObject var store: PrototypeStore
+    @State private var showSearch = false
 
     var body: some View {
         let p = store.palette
@@ -52,6 +53,13 @@ struct ProjectsHubView: View {
 
                         Spacer()
 
+                        Button { showSearch.toggle() } label: {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                        }
+                        .accessibilityLabel("Search projects")
+
                         Button { store.activeSheet = .sendToDesktop } label: {
                             Image(systemName: "laptopcomputer.and.iphone")
                                 .foregroundColor(p.textPrimary)
@@ -65,6 +73,11 @@ struct ProjectsHubView: View {
                                 .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
                         }
                         .accessibilityLabel("Toggle theme")
+                    }
+
+                    if showSearch {
+                        TextField("Search recent projects", text: $store.searchQuery)
+                            .textFieldStyle(.roundedBorder)
                     }
 
                     // Primary CTAs
@@ -115,7 +128,7 @@ struct ProjectsHubView: View {
 
                     Text("Recent Projects").font(.headline).foregroundColor(p.textPrimary)
 
-                    ForEach(store.projects) { proj in
+                    ForEach(store.projects.filter { store.searchQuery.isEmpty || $0.name.localizedCaseInsensitiveContains(store.searchQuery) }) { proj in
                         Button { store.openProject(proj.id) } label: {
                             HStack(spacing: ClypraSpacing.md) {
                                 Text(proj.aspectRatio)
@@ -139,6 +152,12 @@ struct ProjectsHubView: View {
                             .background(p.surfaceCard)
                             .overlay(RoundedRectangle(cornerRadius: ClypraRadius.md).stroke(p.borderDefault, lineWidth: 1))
                             .cornerRadius(ClypraRadius.md)
+                        }
+                        .contextMenu {
+                            Button("Open") { store.openProject(proj.id) }
+                            Button("Duplicate") { store.duplicateProject(proj) }
+                            Button("Send to Desktop") { store.activeSheet = .sendToDesktop }
+                            Button("Delete", role: .destructive) { store.deleteProject(proj) }
                         }
                     }
                 }

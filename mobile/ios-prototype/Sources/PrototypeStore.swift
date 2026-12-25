@@ -235,12 +235,198 @@ final class PrototypeStore: ObservableObject {
 
     func deleteSelectedClip() {
         guard let clip = selectedClip else { return }
-        executeCommand("Delete \(clip.name)") { tracks, clips in
+        executeCommand("Delete \(clip.name)") { tracks, clips -> ([Track], [Clip]) in
             (tracks, clips.filter { $0.id != clip.id })
         }
         selectedClipId = nil
         showToast("Clip deleted", canUndo: true)
         haptic(1)
+    }
+
+    func duplicateSelectedClip(toOverlay: Bool) {
+        guard let clip = selectedClip else { return }
+        executeCommand(toOverlay ? "Stack \(clip.name)" : "Duplicate \(clip.name)") { tracks, clips in
+            var newTracks = tracks
+            let targetTrackId: String
+            if toOverlay {
+                seq += 1
+                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(idx)", index: idx)
+                newTracks.append(created)
+                targetTrackId = created.id
+            } else {
+                targetTrackId = clip.trackId
+            }
+            let startAt = toOverlay ? clip.startTimeSec : (clips.filter { $0.trackId == clip.trackId }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0)
+            seq += 1
+            var dup = clip
+            dup = Clip(
+                id: "c-\(seq)", trackId: targetTrackId, mediaAssetId: clip.mediaAssetId, kind: clip.kind,
+                name: clip.name, startTimeSec: startAt, durationSec: clip.durationSec,
+                trimStartSec: clip.trimStartSec, mediaDurationSec: clip.mediaDurationSec,
+                speed: clip.speed, volume: clip.volume, opacity: clip.opacity,
+                scale: toOverlay ? 0.55 : clip.scale, colorSeedHex: clip.colorSeedHex, aspectLabel: clip.aspectLabel
+            )
+            selectedClipId = dup.id
+            return (newTracks, clips + [dup])
+        }
+    }
+
+    func moveClip(clipId: String, newStartSec: Double, targetTrackIndex: Int) {
+        guard let proj = activeProject, let clip = proj.clips.first(where: { $0.id == clipId }) else { return }
+        let snapped = scenario.magneticSnapEnabled ? snapTime(newStartSec, ignoreClipId: clipId, clips: proj.clips) : max(0, newStartSec)
+        executeCommand("Move \(clip.name)") { tracks, clips in
+            var newTracks = tracks
+            let targetTrack: Track
+            if let existing = newTracks.first(where: { $0.index == targetTrackIndex }) {
+                targetTrack = existing
+            } else {
+                seq += 1
+                let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(targetTrackIndex)", index: targetTrackIndex)
+                newTracks.append(created)
+                targetTrack = created
+            }
+            let updated = clips.map { c -> Clip in
+                guard c.id == clipId else { return c }
+                var copy = c
+                copy.trackId = targetTrack.id
+                copy.startTimeSec = snapped
+                if targetTrack.type == .overlay && copy.scale >= 0.99 { copy.scale = 0.55 }
+                else if targetTrack.type == .video { copy.scale = 1.0 }
+                return copy
+            }
+            return (newTracks, updated)
+        }
+        haptic(1)
+    }
+
+    func trimClip(clipId: String, newStartSec: Double, newDurationSec: Double, newTrimStartSec: Double) {
+        guard let clip = activeProject?.clips.first(where: { $0.id == clipId }) else { return }
+        executeCommand("Trim \(clip.name)") { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.id == clipId else { return c }
+                var copy = c
+                copy.startTimeSec = max(0, newStartSec)
+                copy.durationSec = max(0.3, newDurationSec)
+                copy.trimStartSec = max(0, newTrimStartSec)
+                return copy
+            }
+            return (tracks, updated)
+        }
+    }
+
+    func cycleSelectedSpeed() {
+        guard let clip = selectedClip else { return }
+        let next: Float = clip.speed == 1.0 ? 1.5 : (clip.speed == 1.5 ? 2.0 : (clip.speed == 2.0 ? 0.5 : 1.0))
+        executeCommand("Speed \(next)x") { tracks, clips in
+            (tracks, clips.map { c in var copy = c; if c.id == clip.id { copy.speed = next }; return copy })
+        }
+        showToast("Speed set to \(next)x")
+    }
+
+    func toggleSelectedMute() {
+        guard let clip = selectedClip else { return }
+        let nextVol: Float = clip.volume > 0 ? 0 : 1
+        executeCommand(nextVol == 0 ? "Mute Clip" : "Unmute Clip") { tracks, clips in
+            (tracks, clips.map { c in var copy = c; if c.id == clip.id { copy.volume = nextVol }; return copy })
+        }
+    }
+
+    func toggleTrackMute(trackId: String) {
+        executeCommand("Toggle Track Mute") { tracks, clips in
+            (tracks.map { t in var copy = t; if t.id == trackId { copy.muted.toggle() }; return copy }, clips)
+        }
+    }
+
+    func toggleTrackLock(trackId: String) {
+        executeCommand("Toggle Track Lock") { tracks, clips in
+            (tracks.map { t in var copy = t; if t.id == trackId { copy.locked.toggle() }; return copy }, clips)
+        }
+    }
+
+    func toggleKeyframeAtPlayhead() {
+        guard let clip = selectedClip else { return }
+        let offset = max(0, min(clip.durationSec, playheadSec - clip.startTimeSec))
+        let existing = clip.keyframes.first { abs($0.timeOffsetSec - offset) < 0.15 }
+        executeCommand(existing != nil ? "Remove Keyframe" : "Add Keyframe") { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.id == clip.id else { return c }
+                var copy = c
+                if let ex = existing {
+                    copy.keyframes.removeAll { $0.id == ex.id }
+                } else {
+                    seq += 1
+                    copy.keyframes.append(Keyframe(id: "kf-\(seq)", timeOffsetSec: offset, property: "scale", value: c.scale))
+                }
+                return copy
+            }
+            return (tracks, updated)
+        }
+        showToast(existing != nil ? "Keyframe removed" : "Keyframe added")
+    }
+
+    func addVoiceOverClip(durationSec: Double) {
+        let dur = max(1.0, durationSec)
+        executeCommand("Record Voice-Over") { tracks, clips in
+            var newTracks = tracks
+            let track: Track
+            if let existing = newTracks.first(where: { $0.type == .audio }) {
+                track = existing
+            } else {
+                seq += 1
+                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                let created = Track(id: "t-aud-\(seq)", type: .audio, name: "Audio", index: idx)
+                newTracks.append(created)
+                track = created
+            }
+            seq += 1
+            let clip = Clip(
+                id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .audio,
+                name: "Voice-Over \(formatTimecode(dur))", startTimeSec: playheadSec,
+                durationSec: dur, mediaDurationSec: dur, colorSeedHex: 0x194D42
+            )
+            selectedClipId = clip.id
+            return (newTracks, clips + [clip])
+        }
+    }
+
+    func duplicateProject(_ project: Project) {
+        seq += 1
+        var copy = project
+        let dup = Project(
+            id: "proj-\(seq)", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
+            width: project.width, height: project.height, fps: project.fps,
+            tracks: copy.tracks, clips: copy.clips, updatedAtLabel: "Just now", hasCrashDraft: false
+        )
+        projects.insert(dup, at: 0)
+        showToast("Duplicated \"\(project.name)\"")
+    }
+
+    func deleteProject(_ project: Project) {
+        projects.removeAll { $0.id == project.id }
+        showToast("Deleted \"\(project.name)\"")
+    }
+
+    func snapTime(_ candidateSec: Double, ignoreClipId: String, clips: [Clip]) -> Double {
+        let threshold = 10.0 / Double(max(12, pixelsPerSecond))
+        var best = max(0, candidateSec)
+        var bestDist = threshold
+        if abs(candidateSec) < bestDist { best = 0; bestDist = abs(candidateSec) }
+        if abs(candidateSec - playheadSec) < bestDist { best = playheadSec; bestDist = abs(candidateSec - playheadSec) }
+        for c in clips where c.id != ignoreClipId {
+            if abs(candidateSec - c.startTimeSec) < bestDist { best = c.startTimeSec; bestDist = abs(candidateSec - c.startTimeSec) }
+            let end = c.startTimeSec + c.durationSec
+            if abs(candidateSec - end) < bestDist { best = end; bestDist = abs(candidateSec - end) }
+        }
+        return best
+    }
+
+    func formatPreciseTimecode(_ sec: Double) -> String {
+        let totalMs = max(0, Int(sec * 1000.0))
+        let mins = totalMs / 60000
+        let secs = (totalMs % 60000) / 1000
+        let frames = ((totalMs % 1000) * 30) / 1000
+        return String(format: "%02d:%02d.%02d", mins, secs, frames)
     }
 
     func addTextOrCaption(_ text: String, style: String, isCaption: Bool) {

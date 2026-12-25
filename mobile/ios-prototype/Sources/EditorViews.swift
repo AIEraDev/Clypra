@@ -228,6 +228,8 @@ struct PreviewCanvasView: View {
 struct TimelineAreaView: View {
     @ObservedObject var store: PrototypeStore
     let project: Project
+    @State private var trimMagnifierTime: Double? = nil
+    @State private var snapGuideSec: Double? = nil
 
     var body: some View {
         let p = store.palette
@@ -244,54 +246,183 @@ struct TimelineAreaView: View {
                 .frame(height: 26)
                 .background(p.timelineRulerBg)
 
-                // Multi-track lanes
-                ScrollView([.horizontal, .vertical], showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 6) {
+                // Multi-track lanes with compact Track Headers (Mute / Lock)
+                HStack(spacing: 0) {
+                    VStack(spacing: 6) {
                         ForEach(project.tracks.sorted { $0.index < $1.index }) { track in
-                            ZStack(alignment: .leading) {
-                                Color.clear.frame(width: max(320, CGFloat(project.totalDurationSec + 4) * store.pixelsPerSecond), height: track.type == .video ? 46 : 34)
-                                ForEach(project.clips.filter { $0.trackId == track.id }) { clip in
-                                    let selected = store.selectedClipId == clip.id
-                                    let fill = trackFill(track.type, palette: p)
-                                    Rectangle()
-                                        .fill(fill)
-                                        .frame(width: max(28, CGFloat(clip.durationSec) * store.pixelsPerSecond), height: track.type == .video ? 42 : 30)
-                                        .overlay(Rectangle().stroke(selected ? Color.white : (clip.isMissing ? p.danger : fill.opacity(0.8)), lineWidth: selected ? 2 : 1))
-                                        .offset(x: CGFloat(clip.startTimeSec) * store.pixelsPerSecond)
-                                        .onTapGesture {
-                                            store.selectedClipId = selected ? nil : clip.id
-                                            store.isOverlayToolbarOpen = false
-                                            store.haptic(0)
-                                        }
+                            HStack(spacing: 2) {
+                                Button { store.toggleTrackMute(trackId: track.id) } label: {
+                                    Image(systemName: track.muted ? "speaker.slash.fill" : "speaker.wave.2")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(track.muted ? p.danger : p.textMuted)
+                                        .frame(width: 22, height: 22)
+                                }
+                                Button { store.toggleTrackLock(trackId: track.id) } label: {
+                                    Image(systemName: track.locked ? "lock.fill" : "lock.open")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(track.locked ? p.warning : p.textMuted)
+                                        .frame(width: 22, height: 22)
                                 }
                             }
+                            .frame(width: 48, height: track.type == .video ? 46 : 34)
+                            .background(p.surfaceCard)
                         }
                     }
-                    .padding(.horizontal, 160)
                     .padding(.vertical, ClypraSpacing.sm)
-                }
-                .gesture(
-                    MagnificationGesture().onChanged { val in
-                        store.pixelsPerSecond = max(24, min(260, store.pixelsPerSecond * val))
+
+                    ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                        ZStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(project.tracks.sorted { $0.index < $1.index }) { track in
+                                    ZStack(alignment: .leading) {
+                                        Color.clear.frame(width: max(320, CGFloat(project.totalDurationSec + 4) * store.pixelsPerSecond), height: track.type == .video ? 46 : 34)
+                                        ForEach(project.clips.filter { $0.trackId == track.id }) { clip in
+                                            IOSClipPillView(
+                                                clip: clip,
+                                                trackType: track.type,
+                                                trackIndex: track.index,
+                                                selected: store.selectedClipId == clip.id,
+                                                pps: store.pixelsPerSecond,
+                                                palette: p,
+                                                onTap: {
+                                                    store.selectedClipId = store.selectedClipId == clip.id ? nil : clip.id
+                                                    store.isOverlayToolbarOpen = false
+                                                    store.haptic(0)
+                                                },
+                                                onMovePreview: { sec in snapGuideSec = sec },
+                                                onMoveCommit: { ns, nt in
+                                                    snapGuideSec = nil
+                                                    store.moveClip(clipId: clip.id, newStartSec: ns, targetTrackIndex: nt)
+                                                },
+                                                onTrimLive: { t in trimMagnifierTime = t },
+                                                onTrimCommit: { ns, nd, nt in
+                                                    trimMagnifierTime = nil
+                                                    store.trimClip(clipId: clip.id, newStartSec: ns, newDurationSec: nd, newTrimStartSec: nt)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if let sg = snapGuideSec {
+                                Rectangle()
+                                    .fill(p.timelineSnapGuide)
+                                    .frame(width: 2)
+                                    .offset(x: CGFloat(sg) * store.pixelsPerSecond)
+                            }
+                        }
+                        .padding(.horizontal, 120)
+                        .padding(.vertical, ClypraSpacing.sm)
                     }
-                )
+                    .gesture(
+                        MagnificationGesture().onChanged { val in
+                            store.pixelsPerSecond = max(24, min(260, store.pixelsPerSecond * val))
+                        }
+                    )
+                }
             }
 
             Rectangle()
                 .fill(p.timelinePlayhead)
                 .frame(width: 2)
                 .padding(.top, 22)
+
+            if let tm = trimMagnifierTime {
+                Text("TRIM  \(store.formatPreciseTimecode(tm))")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(p.textPrimary)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(p.surfaceFloating)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.accentPrimary, lineWidth: 1))
+                    .cornerRadius(8)
+                    .padding(.top, 28)
+            }
         }
     }
+}
 
-    private func trackFill(_ type: TrackType, palette: ClypraPalette) -> Color {
-        switch type {
-        case .video: return palette.trackVideoFill
-        case .overlay: return palette.trackOverlayFill
-        case .audio: return palette.trackAudioFill
-        case .text: return palette.trackTextFill
-        case .caption: return palette.trackCaptionFill
+struct IOSClipPillView: View {
+    let clip: Clip
+    let trackType: TrackType
+    let trackIndex: Int
+    let selected: Bool
+    let pps: CGFloat
+    let palette: ClypraPalette
+    let onTap: () -> Void
+    let onMovePreview: (Double?) -> Void
+    let onMoveCommit: (Double, Int) -> Void
+    let onTrimLive: (Double) -> Void
+    let onTrimCommit: (Double, Double, Double) -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var dragY: CGFloat = 0
+    @State private var trimLeftDelta: Double = 0
+    @State private var trimRightDelta: Double = 0
+
+    var body: some View {
+        let fill: Color = {
+            switch trackType {
+            case .video: return palette.trackVideoFill
+            case .overlay: return palette.trackOverlayFill
+            case .audio: return palette.trackAudioFill
+            case .text: return palette.trackTextFill
+            case .caption: return palette.trackCaptionFill
+            }
+        }()
+        let h: CGFloat = trackType == .video ? 42 : 30
+        let w = max(28, CGFloat(clip.durationSec - trimLeftDelta + trimRightDelta) * pps)
+        let x = max(0, CGFloat(clip.startTimeSec + trimLeftDelta) * pps)
+
+        ZStack {
+            Rectangle()
+                .fill(fill)
+                .overlay(Rectangle().stroke(selected ? Color.white : (clip.isMissing ? palette.danger : fill.opacity(0.8)), lineWidth: selected ? 2 : 1))
+                .onTapGesture(perform: onTap)
+                .gesture(
+                    DragGesture().onChanged { val in
+                        dragX = val.translation.width
+                        dragY = val.translation.height
+                        onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
+                    }.onEnded { val in
+                        let ns = max(0, clip.startTimeSec + Double(val.translation.width / pps))
+                        let rowDelta = Int((val.translation.height / 40.0).rounded())
+                        dragX = 0; dragY = 0
+                        onMoveCommit(ns, max(0, trackIndex + rowDelta))
+                    }
+                )
+
+            if selected {
+                HStack {
+                    Rectangle().fill(Color.white).frame(width: 10)
+                        .gesture(
+                            DragGesture().onChanged { val in
+                                let d = Double(val.translation.width / pps)
+                                trimLeftDelta = max(-clip.trimStartSec, min(clip.durationSec - 0.3, d))
+                                onTrimLive(max(0, clip.startTimeSec + trimLeftDelta))
+                            }.onEnded { _ in
+                                let applied = trimLeftDelta
+                                trimLeftDelta = 0
+                                onTrimCommit(max(0, clip.startTimeSec + applied), max(0.3, clip.durationSec - applied), max(0, clip.trimStartSec + applied))
+                            }
+                        )
+                    Spacer()
+                    Rectangle().fill(Color.white).frame(width: 10)
+                        .gesture(
+                            DragGesture().onChanged { val in
+                                let d = Double(val.translation.width / pps)
+                                trimRightDelta = max(-(clip.durationSec - 0.3), d)
+                                onTrimLive(max(0.3, clip.startTimeSec + clip.durationSec + trimRightDelta))
+                            }.onEnded { _ in
+                                let d = trimRightDelta
+                                trimRightDelta = 0
+                                onTrimCommit(clip.startTimeSec, max(0.3, clip.durationSec + d), clip.trimStartSec)
+                            }
+                        )
+                }
+            }
         }
+        .frame(width: w, height: h)
+        .offset(x: x + dragX, y: dragY)
     }
 }
 
@@ -299,12 +430,17 @@ struct ContextualToolbarView: View {
     @ObservedObject var store: PrototypeStore
     var body: some View {
         let p = store.palette
-        if store.selectedClip != nil {
+        if let clip = store.selectedClip {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: ClypraSpacing.sm) {
                     toolItem("chevron.left", "Back", p.textPrimary) { store.selectedClipId = nil }
                     toolItem("scissors", "Split", p.textPrimary) { store.splitSelectedClip() }
+                    toolItem("speedometer", String(format: "%.1fx", clip.speed), p.textPrimary) { store.cycleSelectedSpeed() }
+                    toolItem(clip.volume == 0 ? "speaker.slash" : "speaker.wave.2", clip.volume == 0 ? "Unmute" : "Mute", p.textPrimary) { store.toggleSelectedMute() }
+                    toolItem("diamond", "Keyframe", p.accentPrimary) { store.toggleKeyframeAtPlayhead() }
                     toolItem("slider.horizontal.3", "Transform", p.textPrimary) { store.activeSheet = .transform }
+                    toolItem("plus.square.on.square", "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
+                    toolItem("square.on.square", "Stack", p.textPrimary) { store.duplicateSelectedClip(toOverlay: true) }
                     toolItem("trash", "Delete", p.danger) { store.deleteSelectedClip() }
                 }.padding(.horizontal, ClypraSpacing.sm)
             }
@@ -428,6 +564,7 @@ struct CaptionsSheetView: View {
 
 struct AudioSheetView: View {
     @ObservedObject var store: PrototypeStore
+    @State private var voSeconds: Double = 0
     var body: some View {
         VStack(spacing: ClypraSpacing.md) {
             Text("Audio & Voice-Over").font(.headline)
@@ -438,8 +575,35 @@ struct AudioSheetView: View {
                     Button("Add") { store.importMediaAssets([track], asOverlay: false) }.buttonStyle(.bordered)
                 }
             }
+            if !store.scenario.permissionsGranted {
+                Text("Microphone denied — enable in Settings or Debug Menu.").font(.caption).foregroundColor(store.palette.warning)
+                Button("Allow Microphone") { store.scenario.permissionsGranted = true }.buttonStyle(.borderedProminent)
+            } else {
+                Button(store.isRecordingVoiceOver ? "Stop Voice-Over (\(store.formatTimecode(voSeconds)))" : "Record Voice-Over") {
+                    if store.isRecordingVoiceOver {
+                        store.isRecordingVoiceOver = false
+                        store.addVoiceOverClip(durationSec: voSeconds)
+                        voSeconds = 0
+                        store.activeSheet = nil
+                    } else {
+                        voSeconds = 0
+                        store.isRecordingVoiceOver = true
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .buttonStyle(.borderedProminent)
+                .tint(store.isRecordingVoiceOver ? store.palette.danger : store.palette.accentPrimary)
+            }
             Spacer()
-        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+        }
+        .padding(ClypraSpacing.lg)
+        .presentationDetents([.medium])
+        .task(id: store.isRecordingVoiceOver) {
+            while store.isRecordingVoiceOver {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                voSeconds += 0.2
+            }
+        }
     }
 }
 

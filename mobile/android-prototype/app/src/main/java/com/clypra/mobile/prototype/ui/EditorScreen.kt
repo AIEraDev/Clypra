@@ -572,15 +572,42 @@ private fun MultiTrackTimeline(
                 }
             }
 
-            // Tracks Area (2D scrollable)
-            Box(
+            // Tracks Area (2D scrollable + sticky Track Headers)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(vScroll)
             ) {
+                Column(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .background(palette.surfaceCard)
+                        .padding(top = ClypraSpacing.sm, bottom = ClypraSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    project.tracks.sortedBy { it.index }.forEach { track ->
+                        val rowH = if (track.type == TrackType.VIDEO) 48.dp else 36.dp
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(rowH),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (track.muted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                                contentDescription = if (track.muted) "Unmute track" else "Mute track",
+                                tint = if (track.muted) palette.danger else palette.textMuted,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clickable { store.toggleTrackMute(track.id) }
+                                    .padding(2.dp)
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
+                        .weight(1f)
                         .horizontalScroll(hScroll)
                         .padding(start = halfWidthDp, end = halfWidthDp, top = ClypraSpacing.sm, bottom = ClypraSpacing.lg)
                         .width(contentWidthDp)
@@ -712,9 +739,10 @@ private fun TimelineClipPill(
 
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var trimDeltaLeftSec by remember { mutableDoubleStateOf(0.0) }
     var trimDeltaRightSec by remember { mutableDoubleStateOf(0.0) }
-    val widthDp = max(28.0, (clip.durationSec + trimDeltaRightSec) * pps).dp
-    val leftDp = (clip.startTimeSec * pps).dp
+    val widthDp = max(28.0, (clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec) * pps).dp
+    val leftDp = max(0.0, (clip.startTimeSec + trimDeltaLeftSec) * pps).dp
 
     Box(
         modifier = Modifier
@@ -768,9 +796,31 @@ private fun TimelineClipPill(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .width(8.dp)
+                    .width(12.dp)
                     .fillMaxHeight()
                     .background(Color.White)
+                    .pointerInput(clip.id, pps) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                val applied = trimDeltaLeftSec.coerceIn(-clip.trimStartSec, clip.durationSec - 0.3)
+                                val newStart = max(0.0, clip.startTimeSec + applied)
+                                val newDur = max(0.3, clip.durationSec - applied)
+                                val newTrim = max(0.0, clip.trimStartSec + applied)
+                                trimDeltaLeftSec = 0.0
+                                onTrimCommit(newStart, newDur, newTrim)
+                            },
+                            onDragCancel = {
+                                trimDeltaLeftSec = 0.0
+                                onTrimCommit(clip.startTimeSec, clip.durationSec, clip.trimStartSec)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                trimDeltaLeftSec = (trimDeltaLeftSec + (dragAmount.x / density) / pps)
+                                    .coerceIn(-clip.trimStartSec, clip.durationSec - 0.3)
+                                onTrimLive(max(0.0, clip.startTimeSec + trimDeltaLeftSec))
+                            }
+                        )
+                    }
             )
             Box(
                 modifier = Modifier
