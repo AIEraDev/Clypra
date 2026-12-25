@@ -55,6 +55,7 @@ struct ClypraMobilePrototypeApp: App {
                     store.autoSaveEnabled = saved.autoSaveEnabled
                     if !saved.projects.isEmpty {
                         store.projects = saved.projects
+                        store.syncSeqWithLoadedProjects(saved.projects)
                     }
                 }
                 store.engineBridge.initializeAsync()

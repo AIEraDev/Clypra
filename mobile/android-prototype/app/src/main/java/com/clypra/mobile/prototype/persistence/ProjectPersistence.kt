@@ -59,8 +59,14 @@ object ProjectPersistence {
             val root = JSONObject(file.readText())
             val projArr = root.optJSONArray("projects") ?: JSONArray()
             val projects = buildList {
+                val seenIds = mutableSetOf<String>()
                 for (i in 0 until projArr.length()) {
-                    add(decodeProject(projArr.getJSONObject(i)))
+                    val p = decodeProject(projArr.getJSONObject(i))
+                    if (seenIds.add(p.id)) {
+                        add(p)
+                    } else {
+                        add(p.copy(id = "proj-${java.util.UUID.randomUUID().toString().take(8)}"))
+                    }
                 }
             }
             PersistedAppState(

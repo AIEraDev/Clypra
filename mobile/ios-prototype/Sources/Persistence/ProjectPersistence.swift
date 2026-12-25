@@ -32,10 +32,20 @@ enum ProjectPersistence {
               var decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) else {
             return nil
         }
-        // Flag any real local file paths removed outside the app as missing
+        // Flag missing local files & deduplicate any legacy colliding IDs
+        var seenIds = Set<String>()
         decoded.projects = decoded.projects.map { proj in
             var copy = proj
-            copy.clips = proj.clips.map { clip in
+            if !seenIds.insert(copy.id).inserted {
+                let newId = "proj-\(UUID().uuidString.prefix(8).lowercased())"
+                copy = Project(
+                    id: newId, name: copy.name, aspectRatio: copy.aspectRatio,
+                    width: copy.width, height: copy.height, fps: copy.fps,
+                    tracks: copy.tracks, clips: copy.clips,
+                    updatedAtLabel: copy.updatedAtLabel, hasCrashDraft: copy.hasCrashDraft
+                )
+            }
+            copy.clips = copy.clips.map { clip in
                 var c = clip
                 if let path = clip.mediaAssetId, path.hasPrefix("/"),
                    !FileManager.default.fileExists(atPath: path) {

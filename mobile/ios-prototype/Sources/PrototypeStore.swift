@@ -128,6 +128,16 @@ final class PrototypeStore: ObservableObject {
         exportStage = .idle
     }
 
+    func syncSeqWithLoadedProjects(_ loaded: [Project]) {
+        let ids = loaded.flatMap { p in
+            [p.id] + p.tracks.map { $0.id } + p.clips.map { $0.id } + p.clips.flatMap { $0.keyframes.map { $0.id } }
+        }
+        let maxFound = ids.compactMap { id in
+            id.split(separator: "-").last.flatMap { Int($0) }
+        }.max() ?? 100
+        if maxFound >= seq { seq = maxFound + 1 }
+    }
+
     func createProject(name: String, aspectRatio: String, openPickerAfter: Bool) {
         let (w, h): (Int, Int) = {
             switch aspectRatio {
@@ -137,9 +147,9 @@ final class PrototypeStore: ObservableObject {
             default: return (1080, 1920)
             }
         }()
-        seq += 1
+        let uniqueId = "proj-\(UUID().uuidString.prefix(8).lowercased())"
         let p = Project(
-            id: "proj-\(seq)", name: name.isEmpty ? "Untitled Project" : name,
+            id: uniqueId, name: name.isEmpty ? "Untitled Project" : name,
             aspectRatio: aspectRatio, width: w, height: h, fps: defaultFps,
             tracks: [Track(id: "t-v0", type: .video, name: "Main Video", index: 0)],
             clips: [], updatedAtLabel: "Just now"

@@ -170,6 +170,16 @@ class PrototypeStore {
         exportStage = ExportStage.IDLE
     }
 
+    fun syncSeqWithLoadedProjects(loaded: List<Project>) {
+        val maxFound = loaded.flatMap { p ->
+            listOf(p.id) + p.tracks.map { it.id } + p.clips.map { it.id } +
+                p.clips.flatMap { c -> c.keyframes.map { it.id } }
+        }.mapNotNull { id ->
+            id.substringAfterLast('-').toIntOrNull()
+        }.maxOrNull() ?: 100
+        if (maxFound >= seq) seq = maxFound + 1
+    }
+
     fun createProject(name: String, aspectRatio: String, openPickerAfter: Boolean) {
         val (w, h) = when (aspectRatio) {
             "16:9" -> 1920 to 1080
@@ -177,8 +187,9 @@ class PrototypeStore {
             "21:9" -> 2520 to 1080
             else -> 1080 to 1920
         }
+        val uniqueId = "proj-${java.util.UUID.randomUUID().toString().take(8)}"
         val proj = Project(
-            id = "proj-${++seq}",
+            id = uniqueId,
             name = name.ifBlank { "Untitled Project" },
             aspectRatio = aspectRatio,
             width = w,
@@ -199,7 +210,7 @@ class PrototypeStore {
 
     fun duplicateProject(project: Project) {
         val copy = project.copy(
-            id = "proj-${++seq}",
+            id = "proj-${java.util.UUID.randomUUID().toString().take(8)}",
             name = "${project.name} (Copy)",
             updatedAtLabel = "Just now",
             hasCrashDraft = false
