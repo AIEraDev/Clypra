@@ -12,8 +12,15 @@ struct PreviewCanvasView: View {
         let overlays = active.filter { ($0.kind == .video || $0.kind == .image) && $0.id != base?.id }
         let texts = active.filter { $0.kind == .text }
         let captions = active.filter { $0.kind == .caption }
+        let hasRealMedia = active.contains { $0.mediaAssetId?.hasPrefix("/") == true }
 
         ZStack {
+            if hasRealMedia && store.engineBridge.isEngineReady {
+                MetalSurfaceRepresentable(
+                    onAttach: { layer, w, h in store.engineBridge.attach(metalLayer: layer, width: w, height: h) },
+                    onResize: { w, h in store.engineBridge.resize(width: w, height: h) }
+                )
+            }
             if project.clips.isEmpty {
                 Color(hex: 0x0A0D12)
                 VStack(spacing: 8) {
@@ -44,9 +51,18 @@ struct PreviewCanvasView: View {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
                 }
 
-                // Top-left live / missing badges
+                // Top-left live engine & playback badges
                 VStack {
                     HStack(spacing: 4) {
+                        if store.engineBridge.isEngineReady {
+                            HStack(spacing: 4) {
+                                Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
+                                Text("RUST v\(store.engineBridge.apiMajorVersion)").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.5).foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.58))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
                         if store.isPlaying {
                             HStack(spacing: 4) {
                                 Circle().fill(p.accentPrimary).frame(width: 5, height: 5)
@@ -136,7 +152,17 @@ struct PreviewCanvasView: View {
                 .rotationEffect(.degrees(Double(ov.rotationDeg)))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSel ? p.accentPrimary : Color.white.opacity(0.25), lineWidth: isSel ? 1.75 : 0.75))
                 .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
-                .onTapGesture { store.selectedClipId = ov.id }
+                .onChange(of: store.playheadSec) { _, newSec in
+            if hasRealMedia && store.engineBridge.isSurfaceReady {
+                let json = SceneJsonBuilder.buildFrameRequestJson(
+                    project: project,
+                    timeSec: newSec,
+                    generation: store.engineBridge.nextGeneration()
+                )
+                store.engineBridge.renderSceneAsync(sceneJson: json)
+            }
+        }
+        .onTapGesture { store.selectedClipId = ov.id }
                 .gesture(
                     DragGesture().onEnded { val in
                         store.selectedClipId = ov.id
@@ -195,6 +221,16 @@ struct PreviewCanvasView: View {
         .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
         .aspectRatio(ratio, contentMode: .fit)
         .padding(8)
+        .onChange(of: store.playheadSec) { _, newSec in
+            if hasRealMedia && store.engineBridge.isSurfaceReady {
+                let json = SceneJsonBuilder.buildFrameRequestJson(
+                    project: project,
+                    timeSec: newSec,
+                    generation: store.engineBridge.nextGeneration()
+                )
+                store.engineBridge.renderSceneAsync(sceneJson: json)
+            }
+        }
         .onTapGesture {
             if project.clips.isEmpty {
                 store.pendingImportAsOverlay = false

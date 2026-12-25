@@ -368,7 +368,7 @@ struct SettingsView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("Clypra Mobile").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                                    Text("Native SwiftUI · Prototype").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+                                    Text(store.engineBridge.statusMessage).font(ClypraFont.sans(11)).foregroundColor(store.engineBridge.isEngineReady ? Color(hex: 0x22C55E) : p.textMuted)
                                 }
                                 Spacer()
                                 Text("v0.1.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)

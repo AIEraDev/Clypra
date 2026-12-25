@@ -5,7 +5,14 @@ IOS_PROTO="$SCRIPT_DIR/../ios-prototype"
 SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 OUT_DIR="$SCRIPT_DIR/../target/ios-prototype"
 APP_BUNDLE="$OUT_DIR/Clypra.app"
-mkdir -p "$OUT_DIR" "$APP_BUNDLE"
+FFI_DIR="$SCRIPT_DIR/../target/aarch64-apple-ios-sim/debug"
+FFI_HEADER="$SCRIPT_DIR/../crates/clypra-engine-ffi/include/clypra_engine.h"
+mkdir -p "$OUT_DIR" "$APP_BUNDLE" "$APP_BUNDLE/Frameworks"
+
+echo "==> Copying & preparing libclypra_engine_ffi.dylib for iOS Simulator..."
+cp -f "$FFI_DIR/libclypra_engine_ffi.dylib" "$APP_BUNDLE/Frameworks/libclypra_engine_ffi.dylib"
+install_name_tool -id "@rpath/libclypra_engine_ffi.dylib" "$APP_BUNDLE/Frameworks/libclypra_engine_ffi.dylib"
+codesign --force --sign - "$APP_BUNDLE/Frameworks/libclypra_engine_ffi.dylib"
 
 echo "==> Typechecking & compiling Clypra iOS SwiftUI app for iOS Simulator (arm64)..."
 SWIFT_FILES=()
@@ -17,6 +24,10 @@ xcrun swiftc \
   -sdk "$SDK_PATH" \
   -target arm64-apple-ios17.0-simulator \
   -parse-as-library \
+  -import-objc-header "$FFI_HEADER" \
+  -L"$APP_BUNDLE/Frameworks" \
+  -lclypra_engine_ffi \
+  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -o "$OUT_DIR/ClypraMobilePrototype" \
   "${SWIFT_FILES[@]}"
 
@@ -78,5 +89,8 @@ cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+echo "==> Ad-hoc signing Clypra.app for iOS Simulator..."
+codesign --force --sign - "$APP_BUNDLE"
 
 echo "==> Built iOS Simulator app bundle: $APP_BUNDLE"

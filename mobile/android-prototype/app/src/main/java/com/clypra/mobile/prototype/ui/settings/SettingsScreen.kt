@@ -763,7 +763,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text("Clypra Mobile", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Native Kotlin & Compose · Prototype", color = palette.textMuted, fontSize = 11.sp)
+                                Text(store.engineSession.statusMessage, color = if (store.engineSession.isEngineReady) Color(0xFF22C55E) else palette.textMuted, fontSize = 11.sp)
                             }
                             Text(
                                 "v0.1.0",

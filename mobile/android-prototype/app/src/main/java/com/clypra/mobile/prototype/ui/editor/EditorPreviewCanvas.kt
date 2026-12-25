@@ -39,6 +39,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.runtime.LaunchedEffect
+import com.clypra.mobile.prototype.engine.SceneJsonBuilder
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +70,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val overlays = active.filter { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.id != baseVisual?.id }
     val texts = active.filter { it.kind == ClipKind.TEXT }
     val captions = active.filter { it.kind == ClipKind.CAPTION }
+    val hasRealMedia = active.any { it.mediaAssetId?.startsWith("/") == true }
     val frameShape = RoundedCornerShape(10.dp)
+
+    LaunchedEffect(store.playheadSec, project.clips, store.engineSession.isSurfaceReady, hasRealMedia) {
+        if (hasRealMedia && store.engineSession.isSurfaceReady) {
+            val json = SceneJsonBuilder.buildFrameRequestJson(
+                project = project,
+                timeSec = store.playheadSec,
+                generation = store.engineSession.nextGeneration()
+            )
+            store.engineSession.renderSceneAsync(json)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -155,7 +172,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     Box(Modifier.fillMaxWidth().height(0.5.dp).align(Alignment.Center).background(Color.White.copy(alpha = 0.12f)))
                 }
 
-                // Subtle live metadata chips (top-left)
+                // Top-left live engine & playback badges
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -163,6 +180,24 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (store.engineSession.isEngineReady) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+                                Text(
+                                    "RUST v${store.engineSession.apiMajorVersion}",
+                                    color = Color.White,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                    }
                     if (store.isPlaying) {
                         Box(
                             modifier = Modifier
@@ -245,6 +280,28 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     }
                 }
             }
+        }
+
+        // Real hardware-accelerated Rust wgpu SurfaceView (when active clip is real local media)
+        if (hasRealMedia && store.engineSession.isEngineReady) {
+            AndroidView(
+                factory = { ctx ->
+                    SurfaceView(ctx).apply {
+                        holder.addCallback(object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: SurfaceHolder) {
+                                store.engineSession.attachSurface(holder.surface, width.coerceAtLeast(1), height.coerceAtLeast(1))
+                            }
+                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                store.engineSession.resizeSurface(width, height)
+                            }
+                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                store.engineSession.detachSurface()
+                            }
+                        })
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         // Stacked PIP Overlays (Direct-Manipulation: drag, pinch-zoom, rotate, snap-to-center)

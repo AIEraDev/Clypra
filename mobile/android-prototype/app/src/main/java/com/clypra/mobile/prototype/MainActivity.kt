@@ -49,9 +49,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val store = remember { PrototypeStore().also { appStore = it } }
+            val store = remember {
+                PrototypeStore().also {
+                    appStore = it
+                    it.engineSession.initializeAsync()
+                }
+            }
             ClypraPrototypeApp(store)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        appStore?.engineSession?.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appStore?.engineSession?.onResume()
+    }
+
+    override fun onDestroy() {
+        appStore?.engineSession?.destroy()
+        super.onDestroy()
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {

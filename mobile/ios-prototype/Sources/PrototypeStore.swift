@@ -28,6 +28,7 @@ final class PrototypeStore: ObservableObject {
     @Published var splashReplayTrigger: Int = 0
 
     let catalogRepo = CatalogRepository()
+    let engineBridge = ClypraEngineBridge()
     @Published var defaultAspect: String = "9:16"
     @Published var defaultFps: Int = 30
     @Published var previewQuality: String = "High"

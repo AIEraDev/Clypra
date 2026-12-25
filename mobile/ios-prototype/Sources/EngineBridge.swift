@@ -1,7 +1,8 @@
 import Foundation
+import QuartzCore
+import Combine
 
-/// Canonical FrameRequest v2 serializer aligned with mobile/crates/clypra-engine-api/src/scene.rs
-/// and mobile/ios-spike/Sources/ClypraEngineBridge.swift.
+/// Canonical FrameRequest v2 serializer aligned with mobile/crates/clypra-engine-api/src/scene.rs.
 enum SceneJsonBuilder {
     static func buildFrameRequestJson(project: Project, timeSec: Double, generation: UInt64) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
@@ -36,13 +37,125 @@ enum SceneJsonBuilder {
     }
 }
 
-/// Swift bridge facade matching mobile/ios-spike/Sources/ClypraEngineBridge.swift.
-/// Reports `isNativeEngineLinked = false` in dummy-data Simulator builds until `libclypra_engine_ffi.a` is linked.
-final class ClypraEngineBridge {
-    let isNativeEngineLinked: Bool = false
+/// Real Rust engine bridge wired directly to `libclypra_engine_ffi.dylib` (wgpu + Metal + FFmpeg 9.1).
+@MainActor
+final class ClypraEngineBridge: ObservableObject {
+    let isNativeEngineLinked: Bool = true
+    private var host: ClypraEngineHost?
+    private let queue = DispatchQueue(label: "com.clypra.native-engine", qos: .userInteractive)
+    private var generation: UInt64 = 0
+    private var surfaceAttached = false
+    private var renderInFlight = false
 
-    func loadAndRender(sceneJson: String) -> String {
-        guard isNativeEngineLinked else { return "FALLBACK: dummy preview" }
-        return "OK"
+    @Published var isEngineReady: Bool = false
+    @Published var isSurfaceReady: Bool = false
+    @Published var apiMajorVersion: Int = -1
+    @Published var statusMessage: String = "Initializing Rust engine…"
+    @Published var lastError: String? = nil
+    @Published var framesSubmitted: Int = 0
+    @Published var lastBackendLabel: String = "Metal"
+    @Published var lastTelemetryJson: String = "{}"
+
+    func initializeAsync() {
+        guard host == nil else { return }
+        queue.async { [weak self] in
+            do {
+                let engine = try ClypraEngineHost()
+                let tel = (try? engine.telemetryJson()) ?? "{}"
+                let ver = Int(engine.apiMajorVersion)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.host = engine
+                    self.apiMajorVersion = ver
+                    self.isEngineReady = true
+                    self.lastError = nil
+                    self.lastTelemetryJson = tel
+                    self.statusMessage = "Rust v\(ver) Ready"
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.isEngineReady = false
+                    self.lastError = error.localizedDescription
+                    self.statusMessage = "Engine init failed"
+                }
+            }
+        }
+    }
+
+    func attach(metalLayer: CAMetalLayer, width: UInt32, height: UInt32) {
+        guard let engine = host else { return }
+        queue.async { [weak self] in
+            do {
+                try engine.attach(metalLayer: metalLayer, width: width, height: height)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.surfaceAttached = true
+                    self.isSurfaceReady = true
+                    self.lastError = nil
+                    self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.surfaceAttached = false
+                    self.isSurfaceReady = false
+                    self.lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func resize(width: UInt32, height: UInt32) {
+        guard surfaceAttached, let engine = host else { return }
+        queue.async { [weak self] in
+            do {
+                try engine.resize(width: width, height: height)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
+                }
+            } catch {
+                DispatchQueue.main.async { self?.lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func renderSceneAsync(sceneJson: String) {
+        guard surfaceAttached, let engine = host, !renderInFlight else { return }
+        renderInFlight = true
+        queue.async { [weak self] in
+            defer {
+                DispatchQueue.main.async { self?.renderInFlight = false }
+            }
+            do {
+                try engine.loadScene(json: sceneJson)
+                try engine.renderFrame()
+                let tel = (try? engine.telemetryJson()) ?? "{}"
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.framesSubmitted += 1
+                    self.lastError = nil
+                    self.lastTelemetryJson = tel
+                }
+            } catch {
+                DispatchQueue.main.async { self?.lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func nextGeneration() -> UInt64 {
+        generation += 1
+        return generation
+    }
+
+    func suspend() {
+        guard let engine = host else { return }
+        queue.async { try? engine.suspend() }
+    }
+
+    func resume() {
+        guard let engine = host else { return }
+        queue.async { try? engine.resume() }
     }
 }

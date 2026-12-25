@@ -63,6 +63,7 @@ class PrototypeStore {
         themeTransitionTrigger++
     }
     val catalogRepo = CatalogRepository()
+    val engineSession = com.clypra.mobile.prototype.engine.NativeEngineSession()
     var defaultAspect by mutableStateOf("9:16")
     var defaultFps by mutableIntStateOf(30)
     var previewQuality by mutableStateOf("High")

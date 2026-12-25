@@ -45,6 +45,9 @@ struct ClypraMobilePrototypeApp: App {
                 }
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
+            .onAppear {
+                store.engineBridge.initializeAsync()
+            }
             .task(id: store.isPlaying) {
                 while store.isPlaying {
                     try? await Task.sleep(nanoseconds: 33_000_000)
