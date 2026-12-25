@@ -1,0 +1,154 @@
+package com.clypra.mobile.prototype
+
+import android.os.Bundle
+import android.view.Choreographer
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.ClypraRadius
+import com.clypra.mobile.prototype.theme.ClypraSpacing
+import com.clypra.mobile.prototype.theme.ClypraTheme
+import com.clypra.mobile.prototype.theme.LocalClypraPalette
+import com.clypra.mobile.prototype.ui.EditorScreen
+import com.clypra.mobile.prototype.ui.HomeShell
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val store = remember { PrototypeStore() }
+            ClypraPrototypeApp(store)
+        }
+    }
+}
+
+@Composable
+private fun ClypraPrototypeApp(store: PrototypeStore) {
+    ClypraTheme(darkTheme = store.darkTheme) {
+        val palette = LocalClypraPalette.current
+
+        // Playback ticker (dummy-data 30fps, stops at end without auto-loop)
+        LaunchedEffect(store.isPlaying, store.activeProjectId) {
+            while (store.isPlaying) {
+                delay(33L)
+                val maxDur = store.activeProject?.totalDurationSec ?: 0.0
+                if (store.playheadSec + 0.033 >= maxDur) {
+                    store.playheadSec = maxDur
+                    store.isPlaying = false
+                } else {
+                    store.playheadSec += 0.033
+                }
+            }
+        }
+
+        // Auto-dismiss toast
+        LaunchedEffect(store.toast?.id) {
+            if (store.toast != null) {
+                delay(2400L)
+                store.toast = null
+            }
+        }
+
+        // Live Frame-Time HUD via Android Choreographer
+        DisposableEffect(store.scenario.showFrameHud) {
+            if (!store.scenario.showFrameHud) return@DisposableEffect onDispose {}
+            var lastNs = 0L
+            val cb = object : Choreographer.FrameCallback {
+                override fun doFrame(frameTimeNanos: Long) {
+                    if (lastNs != 0L) {
+                        val ms = (frameTimeNanos - lastNs) / 1_000_000f
+                        store.lastFrameMs = ms
+                        store.fpsEstimate = if (ms > 0.1f) (1000f / ms).toInt().coerceIn(1, 120) else 60
+                    }
+                    lastNs = frameTimeNanos
+                    Choreographer.getInstance().postFrameCallback(this)
+                }
+            }
+            Choreographer.getInstance().postFrameCallback(cb)
+            onDispose { Choreographer.getInstance().removeFrameCallback(cb) }
+        }
+
+        Box(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = store.activeProjectId != null,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "RootNavigation"
+            ) { inEditor ->
+                if (inEditor) EditorScreen(store) else HomeShell(store)
+            }
+
+            // Toast Pill with optional Undo action
+            store.toast?.let { msg ->
+                Surface(
+                    color = palette.surfaceFloating,
+                    shape = RoundedCornerShape(ClypraRadius.pill),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 86.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = ClypraSpacing.lg, vertical = ClypraSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(msg.text, color = palette.textPrimary, fontSize = 13.sp)
+                        if (msg.canUndo && store.canUndo) {
+                            Spacer(Modifier.width(ClypraSpacing.sm))
+                            TextButton(onClick = { store.undo(); store.toast = null }) {
+                                Text("Undo", color = palette.accentPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Frame-Time HUD (when toggled in Debug Menu)
+            if (store.scenario.showFrameHud) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 52.dp, end = 8.dp)
+                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "${store.fpsEstimate} FPS · ${String.format("%.1f", store.lastFrameMs)} ms",
+                        color = if (store.lastFrameMs <= 16.7f) palette.success else palette.warning,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}

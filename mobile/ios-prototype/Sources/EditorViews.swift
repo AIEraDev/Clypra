@@ -1,0 +1,534 @@
+import SwiftUI
+
+struct EditorView: View {
+    @ObservedObject var store: PrototypeStore
+
+    var body: some View {
+        let p = store.palette
+        guard let proj = store.activeProject else { return AnyView(EmptyView()) }
+        return AnyView(
+            ZStack {
+                VStack(spacing: 0) {
+                    // 1. Top Bar
+                    HStack(spacing: ClypraSpacing.sm) {
+                        Button { store.closeEditor() } label: {
+                            Image(systemName: "xmark")
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                        }
+                        .accessibilityLabel("Close project")
+
+                        Text("Saved").font(.caption2).foregroundColor(p.textMuted)
+                        Spacer()
+
+                        Button { store.activeSheet = .sendToDesktop } label: {
+                            Image(systemName: "laptopcomputer.and.iphone")
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                        }
+                        .accessibilityLabel("Send to Desktop")
+
+                        Button {
+                            store.pendingImportAsOverlay = false
+                            store.activeSheet = .mediaPicker
+                        } label: {
+                            Image(systemName: "plus")
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(p.surfaceRaised)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.borderDefault, lineWidth: 1))
+                                .cornerRadius(6)
+                        }
+                        .accessibilityLabel("Import media")
+
+                        Button { store.activeSheet = .exportSettings } label: {
+                            Text("Export")
+                                .font(.subheadline.bold())
+                                .foregroundColor(p.accentOnPrimary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .background(proj.clips.isEmpty ? p.surfaceRaised : p.accentPrimary)
+                                .cornerRadius(ClypraRadius.sm)
+                        }
+                        .disabled(proj.clips.isEmpty)
+                    }
+                    .padding(.horizontal, ClypraSpacing.sm)
+                    .frame(height: 48)
+                    .background(p.bgCanvas)
+
+                    // 2. Preview Canvas
+                    ZStack {
+                        p.bgPreview
+                        PreviewCanvasView(store: store, project: proj)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: store.isFullscreen ? .infinity : 300)
+
+                    if !store.isFullscreen {
+                        // 3. Transport Row
+                        HStack {
+                            Button { store.isFullscreen.toggle() } label: {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .foregroundColor(p.textPrimary)
+                                    .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                            }
+                            .accessibilityLabel("Fullscreen preview")
+
+                            Spacer()
+
+                            Button {
+                                if !store.isPlaying && store.playheadSec >= proj.totalDurationSec - 0.05 {
+                                    store.playheadSec = 0
+                                }
+                                store.isPlaying.toggle()
+                                store.haptic(0)
+                            } label: {
+                                Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
+                                    .foregroundColor(proj.clips.isEmpty ? p.textMuted : p.textPrimary)
+                                    .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                            }
+                            .disabled(proj.clips.isEmpty)
+                            .accessibilityLabel(store.isPlaying ? "Pause" : "Play")
+
+                            Spacer()
+
+                            HStack(spacing: 0) {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .foregroundColor(store.canUndo ? p.textPrimary : p.textMuted)
+                                    .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                                    .onTapGesture { store.undo() }
+                                    .onLongPressGesture { store.activeSheet = .history }
+
+                                Image(systemName: "arrow.uturn.forward")
+                                    .foregroundColor(store.canRedo ? p.textPrimary : p.textMuted)
+                                    .frame(width: ClypraSpacing.touchMin, height: ClypraSpacing.touchMin)
+                                    .onTapGesture { store.redo() }
+                                    .onLongPressGesture { store.activeSheet = .history }
+                            }
+                        }
+                        .padding(.horizontal, ClypraSpacing.sm)
+                        .frame(height: 44)
+                        .background(p.bgCanvas)
+
+                        // 4. Multi-Track Timeline
+                        TimelineAreaView(store: store, project: proj)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(p.timelineBg)
+
+                        Divider().background(p.borderDefault)
+
+                        // 5. Contextual Bottom Toolbar
+                        ContextualToolbarView(store: store)
+                            .frame(height: 62)
+                            .background(p.bgCanvas)
+                    }
+                }
+
+                if store.exportStage != .idle {
+                    ExportOverlayView(store: store)
+                }
+            }
+            .sheet(item: $store.activeSheet) { sheet in
+                switch sheet {
+                case .mediaPicker: MediaPickerSheetView(store: store)
+                case .text: TextSheetView(store: store)
+                case .captions: CaptionsSheetView(store: store)
+                case .audio: AudioSheetView(store: store)
+                case .filtersEffects: FiltersEffectsSheetView(store: store)
+                case .history: HistorySheetView(store: store)
+                case .exportSettings: ExportSettingsSheetView(store: store)
+                case .sendToDesktop: SendToDesktopSheetView(store: store)
+                }
+            }
+        )
+    }
+}
+
+struct PreviewCanvasView: View {
+    @ObservedObject var store: PrototypeStore
+    let project: Project
+
+    var body: some View {
+        let p = store.palette
+        let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0)
+        let active = store.activeClipsAt(store.playheadSec)
+        let base = active.first { $0.kind == .video || $0.kind == .image }
+        let overlays = active.filter { ($0.kind == .video || $0.kind == .image) && $0.id != base?.id }
+        let texts = active.filter { $0.kind == .text }
+        let captions = active.filter { $0.kind == .caption }
+
+        ZStack {
+            Color(hex: base?.colorSeedHex ?? 0x10151C)
+            if project.clips.isEmpty {
+                VStack(spacing: 4) {
+                    Text("Empty Timeline").font(.subheadline.bold()).foregroundColor(.white)
+                    Text("Tap + to add videos or photos").font(.caption).foregroundColor(p.textMuted)
+                }
+            } else if let b = base {
+                VStack(spacing: 2) {
+                    Text(b.isMissing ? "MISSING MEDIA" : b.name)
+                        .font(.caption.bold())
+                        .foregroundColor(b.isMissing ? p.danger : .white)
+                        .lineLimit(1)
+                    Text("\(b.aspectLabel) · \(String(format: "%.1fx", b.speed))")
+                        .font(.caption2).foregroundColor(.white.opacity(0.8))
+                }
+            }
+
+            ForEach(overlays) { ov in
+                Color(hex: ov.colorSeedHex)
+                    .frame(width: 96, height: 64)
+                    .overlay(Text("PIP").font(.caption2.bold()).foregroundColor(.white))
+                    .overlay(Rectangle().stroke(p.trackOverlayBorder, lineWidth: 2))
+            }
+
+            if let t = texts.first {
+                VStack {
+                    Text(t.textContent).font(.caption.bold()).foregroundColor(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.black.opacity(0.6)).cornerRadius(4)
+                        .padding(.top, 12)
+                    Spacer()
+                }
+            }
+
+            if let cap = captions.first {
+                VStack {
+                    Spacer()
+                    Text(cap.textContent).font(.caption2.bold()).foregroundColor(.yellow)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.black.opacity(0.75)).cornerRadius(4)
+                        .padding(.bottom, 10)
+                }
+            }
+        }
+        .aspectRatio(ratio, contentMode: .fit)
+        .padding(8)
+    }
+}
+
+struct TimelineAreaView: View {
+    @ObservedObject var store: PrototypeStore
+    let project: Project
+
+    var body: some View {
+        let p = store.palette
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                // Ruler
+                HStack {
+                    Text("\(store.formatTimecode(store.playheadSec)) / \(store.formatTimecode(project.totalDurationSec))")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(p.textPrimary)
+                        .padding(.horizontal, ClypraSpacing.sm)
+                    Spacer()
+                }
+                .frame(height: 26)
+                .background(p.timelineRulerBg)
+
+                // Multi-track lanes
+                ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(project.tracks.sorted { $0.index < $1.index }) { track in
+                            ZStack(alignment: .leading) {
+                                Color.clear.frame(width: max(320, CGFloat(project.totalDurationSec + 4) * store.pixelsPerSecond), height: track.type == .video ? 46 : 34)
+                                ForEach(project.clips.filter { $0.trackId == track.id }) { clip in
+                                    let selected = store.selectedClipId == clip.id
+                                    let fill = trackFill(track.type, palette: p)
+                                    Rectangle()
+                                        .fill(fill)
+                                        .frame(width: max(28, CGFloat(clip.durationSec) * store.pixelsPerSecond), height: track.type == .video ? 42 : 30)
+                                        .overlay(Rectangle().stroke(selected ? Color.white : (clip.isMissing ? p.danger : fill.opacity(0.8)), lineWidth: selected ? 2 : 1))
+                                        .offset(x: CGFloat(clip.startTimeSec) * store.pixelsPerSecond)
+                                        .onTapGesture {
+                                            store.selectedClipId = selected ? nil : clip.id
+                                            store.isOverlayToolbarOpen = false
+                                            store.haptic(0)
+                                        }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 160)
+                    .padding(.vertical, ClypraSpacing.sm)
+                }
+                .gesture(
+                    MagnificationGesture().onChanged { val in
+                        store.pixelsPerSecond = max(24, min(260, store.pixelsPerSecond * val))
+                    }
+                )
+            }
+
+            Rectangle()
+                .fill(p.timelinePlayhead)
+                .frame(width: 2)
+                .padding(.top, 22)
+        }
+    }
+
+    private func trackFill(_ type: TrackType, palette: ClypraPalette) -> Color {
+        switch type {
+        case .video: return palette.trackVideoFill
+        case .overlay: return palette.trackOverlayFill
+        case .audio: return palette.trackAudioFill
+        case .text: return palette.trackTextFill
+        case .caption: return palette.trackCaptionFill
+        }
+    }
+}
+
+struct ContextualToolbarView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        let p = store.palette
+        if store.selectedClip != nil {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: ClypraSpacing.sm) {
+                    toolItem("chevron.left", "Back", p.textPrimary) { store.selectedClipId = nil }
+                    toolItem("scissors", "Split", p.textPrimary) { store.splitSelectedClip() }
+                    toolItem("trash", "Delete", p.danger) { store.deleteSelectedClip() }
+                }.padding(.horizontal, ClypraSpacing.sm)
+            }
+        } else if store.isOverlayToolbarOpen {
+            HStack {
+                Button { store.isOverlayToolbarOpen = false } label: {
+                    Image(systemName: "chevron.left").foregroundColor(p.textPrimary)
+                        .frame(width: 38, height: 44).background(p.surfaceRaised).cornerRadius(ClypraRadius.sm)
+                }
+                Spacer()
+                toolItem("plus.square", "Add overlay", p.textPrimary) {
+                    store.pendingImportAsOverlay = true
+                    store.activeSheet = .mediaPicker
+                }
+                Spacer()
+            }.padding(.horizontal, ClypraSpacing.md)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: ClypraSpacing.sm) {
+                    toolItem("scissors", "Edit", p.textPrimary) { store.selectedClipId = store.activeProject?.clips.first?.id }
+                    toolItem("music.note", "Audio", p.textPrimary) { store.activeSheet = .audio }
+                    toolItem("textformat", "Text", p.textPrimary) { store.activeSheet = .text }
+                    toolItem("captions.bubble", "Captions", p.textPrimary) { store.activeSheet = .captions }
+                    toolItem("square.on.square", "Overlay", p.textPrimary) { store.isOverlayToolbarOpen = true }
+                    toolItem("camera.filters", "Filters", p.textPrimary) { store.activeSheet = .filtersEffects }
+                }.padding(.horizontal, ClypraSpacing.sm)
+            }
+        }
+    }
+
+    private func toolItem(_ icon: String, _ label: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 18))
+                Text(label).font(.caption2.bold())
+            }
+            .foregroundColor(color)
+            .frame(minWidth: 56, minHeight: 48)
+        }
+    }
+}
+
+struct MediaPickerSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    @State private var selectedIds: [String] = []
+
+    var body: some View {
+        let p = store.palette
+        VStack(alignment: .leading, spacing: ClypraSpacing.md) {
+            Text(store.pendingImportAsOverlay ? "Add Overlay Media" : "Import Media").font(.headline).foregroundColor(p.textPrimary)
+            if !store.scenario.permissionsGranted {
+                VStack(spacing: ClypraSpacing.sm) {
+                    Text("Photo Library Access Denied").font(.subheadline.bold()).foregroundColor(p.warning)
+                    Button("Allow Access") { store.scenario.permissionsGranted = true }.buttonStyle(.borderedProminent)
+                }.frame(maxWidth: .infinity).padding()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(DummyFixtures.mediaLibrary) { asset in
+                            let sel = selectedIds.contains(asset.id)
+                            ZStack(alignment: .bottomLeading) {
+                                Color(hex: asset.colorSeedHex).frame(height: 76).cornerRadius(8)
+                                Text(asset.name).font(.caption2).foregroundColor(.white).lineLimit(2).padding(6)
+                            }
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(sel ? p.accentPrimary : Color.clear, lineWidth: 2))
+                            .onTapGesture {
+                                if sel { selectedIds.removeAll { $0 == asset.id } } else { selectedIds.append(asset.id) }
+                            }
+                        }
+                    }
+                }
+                Button("Add \(selectedIds.count) Item(s)") {
+                    let chosen = DummyFixtures.mediaLibrary.filter { selectedIds.contains($0.id) }
+                    store.importMediaAssets(chosen, asOverlay: store.pendingImportAsOverlay)
+                }
+                .disabled(selectedIds.isEmpty)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .buttonStyle(.borderedProminent).tint(p.accentPrimary)
+            }
+        }
+        .padding(ClypraSpacing.lg)
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct TextSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    @State private var text = ""
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Add Text").font(.headline)
+            TextField("Enter title text", text: $text).textFieldStyle(.roundedBorder)
+            Button("Add to Timeline") { store.addTextOrCaption(text, style: "Bold Title", isCaption: false) }
+                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.borderedProminent)
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct CaptionsSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    @State private var text = ""
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Captions").font(.headline)
+            if !store.scenario.isOnline {
+                Text("Offline — Auto Captions unavailable. Use manual captions below.").font(.caption).foregroundColor(store.palette.warning)
+            } else {
+                Button("Generate Auto Captions") { store.addTextOrCaption("Auto-transcribed subtitle", style: "Caption Box", isCaption: true) }
+                    .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.borderedProminent)
+            }
+            TextField("Manual caption…", text: $text).textFieldStyle(.roundedBorder)
+            Button("Add Manual Caption") { store.addTextOrCaption(text, style: "Caption Box", isCaption: true) }
+                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.bordered)
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct AudioSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Audio & Voice-Over").font(.headline)
+            ForEach(DummyFixtures.mediaLibrary.filter { $0.kind == .audio }) { track in
+                HStack {
+                    Text(track.name).font(.subheadline)
+                    Spacer()
+                    Button("Add") { store.importMediaAssets([track], asOverlay: false) }.buttonStyle(.bordered)
+                }
+            }
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct FiltersEffectsSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Filters & Effects").font(.headline)
+            Text("Tap any preset to preview non-destructively.").font(.caption).foregroundColor(store.palette.textMuted)
+            Button("Done") { store.activeSheet = nil }.buttonStyle(.borderedProminent)
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct HistorySheetView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        List(store.history) { cmd in
+            HStack {
+                Text(cmd.label)
+                Spacer()
+                Text(cmd.timestampLabel).font(.caption).foregroundColor(store.palette.textMuted)
+            }
+        }.presentationDetents([.medium])
+    }
+}
+
+struct ExportSettingsSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Export Settings").font(.headline)
+            if store.scenario.lowBattery {
+                Text("Low battery (11%) — 1080p recommended.").font(.caption).foregroundColor(store.palette.warning)
+            }
+            Text("Estimated size: ~\(store.exportConfig.estimatedSizeMb) MB").font(.caption).foregroundColor(store.palette.textMuted)
+            Button("Start Export") {
+                store.activeSheet = nil
+                store.exportProgress = 0
+                store.exportStage = .running
+            }
+            .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.borderedProminent)
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}
+
+struct ExportOverlayView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        let p = store.palette
+        ZStack {
+            p.bgCanvas.opacity(0.96).ignoresSafeArea()
+            VStack(spacing: ClypraSpacing.md) {
+                switch store.exportStage {
+                case .running:
+                    ProgressView(value: store.exportProgress).frame(width: 200)
+                    Text("\(Int(store.exportProgress * 100))%").font(.title2.bold()).foregroundColor(p.textPrimary)
+                    Text("Live Activity active — safe to switch apps.").font(.caption).foregroundColor(p.textMuted)
+                    Button("Cancel") { store.exportStage = .idle }.buttonStyle(.bordered)
+                case .complete:
+                    Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundColor(p.success)
+                    Text("Export Complete").font(.title2.bold()).foregroundColor(p.textPrimary)
+                    Button("Done") { store.exportStage = .idle }.buttonStyle(.borderedProminent)
+                case .failed:
+                    Image(systemName: "exclamationmark.circle.fill").font(.largeTitle).foregroundColor(p.danger)
+                    Text("Export Failed").font(.title2.bold()).foregroundColor(p.textPrimary)
+                    Text(store.exportFailureReason).font(.caption).foregroundColor(p.textMuted)
+                    Button("Retry at 1080p") {
+                        store.scenario.exportShouldFail = false
+                        store.exportProgress = 0
+                        store.exportStage = .running
+                    }.buttonStyle(.borderedProminent)
+                case .idle:
+                    EmptyView()
+                }
+            }
+        }
+        .task(id: store.exportStage) {
+            if store.exportStage == .running {
+                while store.exportProgress < 1.0 && store.exportStage == .running {
+                    try? await Task.sleep(nanoseconds: 90_000_000)
+                    store.exportProgress = min(1.0, store.exportProgress + 0.05)
+                    if store.scenario.exportShouldFail && store.exportProgress >= 0.5 {
+                        store.exportFailureReason = "Simulated encoder/storage error at 50%."
+                        store.exportStage = .failed
+                        return
+                    }
+                }
+                if store.exportStage == .running { store.exportStage = .complete }
+            }
+        }
+    }
+}
+
+struct SendToDesktopSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    var body: some View {
+        VStack(spacing: ClypraSpacing.md) {
+            Text("Send to Clypra Desktop (LocalSend v2)").font(.headline)
+            if !store.scenario.isOnline {
+                Text("Offline — connect phone and desktop to the same Wi-Fi.").font(.caption).foregroundColor(store.palette.warning)
+            } else {
+                Text("Clypra Desktop — MacBook Pro (192.168.1.42:53317)").font(.subheadline)
+                Button("Send Project") { store.showToast("Sent project to Clypra Desktop"); store.activeSheet = nil }
+                    .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.borderedProminent)
+            }
+            Spacer()
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+    }
+}

@@ -1,0 +1,563 @@
+package com.clypra.mobile.prototype.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.clypra.mobile.prototype.model.Clip
+import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.DebugScenario
+import com.clypra.mobile.prototype.model.DummyFixtures
+import com.clypra.mobile.prototype.model.EditCommand
+import com.clypra.mobile.prototype.model.ExportConfig
+import com.clypra.mobile.prototype.model.Keyframe
+import com.clypra.mobile.prototype.model.MediaAsset
+import com.clypra.mobile.prototype.model.MediaKind
+import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.Track
+import com.clypra.mobile.prototype.model.TrackType
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+enum class HomeTab { PROJECTS, CAPTURE, SETTINGS }
+enum class EditorSheet {
+    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
+}
+enum class ExportStage { IDLE, RUNNING, COMPLETE, FAILED }
+enum class TransferStage { IDLE, SCANNING, WAITING_APPROVAL, TRANSFERRING, COMPLETE, OFFLINE, DECLINED }
+
+data class ToastMessage(
+    val id: Long,
+    val text: String,
+    val canUndo: Boolean = false
+)
+
+/**
+ * Single state owner for the clickable dummy-data prototype.
+ * All timeline edits route through executeCommand() so Undo/Redo and the Visual History sheet
+ * match desktop's src/core/history/CommandJournal.ts contract.
+ */
+class PrototypeStore {
+    var darkTheme by mutableStateOf(true)
+    var defaultAspect by mutableStateOf("9:16")
+    var defaultFps by mutableIntStateOf(30)
+    var scenario by mutableStateOf(DebugScenario())
+
+    var homeTab by mutableStateOf(HomeTab.PROJECTS)
+    var projects by mutableStateOf(DummyFixtures.initialProjects())
+    var searchQuery by mutableStateOf("")
+    var isHomeLoading by mutableStateOf(false)
+    var crashDraftDismissed by mutableStateOf(false)
+
+    // Active Editor session
+    var activeProjectId by mutableStateOf<String?>(null)
+    var playheadSec by mutableDoubleStateOf(0.0)
+    var isPlaying by mutableStateOf(false)
+    var isFullscreen by mutableStateOf(false)
+    var selectedClipId by mutableStateOf<String?>(null)
+    var isOverlayToolbarOpen by mutableStateOf(false)
+    var pendingImportAsOverlay by mutableStateOf(false)
+    var pixelsPerSecond by mutableFloatStateOf(72f)
+    var activeSheet by mutableStateOf(EditorSheet.NONE)
+    var showDebugMenu by mutableStateOf(false)
+    var showNewProjectSheet by mutableStateOf(false)
+    var projectMenuTarget by mutableStateOf<Project?>(null)
+    var deleteProjectConfirmTarget by mutableStateOf<Project?>(null)
+
+    // Undo/Redo command journal
+    var history by mutableStateOf<List<EditCommand>>(emptyList())
+    var historyCursor by mutableIntStateOf(-1)
+    var lastFlashClipId by mutableStateOf<String?>(null)
+
+    // Export flow
+    var exportConfig by mutableStateOf(ExportConfig())
+    var exportStage by mutableStateOf(ExportStage.IDLE)
+    var exportProgress by mutableFloatStateOf(0f)
+    var exportFailureReason by mutableStateOf("")
+
+    // Send to Desktop (LocalSend v2 mock)
+    var transferStage by mutableStateOf(TransferStage.IDLE)
+    var transferProgress by mutableFloatStateOf(0f)
+    var transferDeviceName by mutableStateOf("Clypra Desktop — MacBook Pro")
+
+    // Capture & Voice-Over mocks
+    var isRecordingVideo by mutableStateOf(false)
+    var captureSeconds by mutableIntStateOf(0)
+    var capturedClipCount by mutableIntStateOf(0)
+    var isRecordingVoiceOver by mutableStateOf(false)
+    var voiceOverSeconds by mutableDoubleStateOf(0.0)
+
+    // Toast + Telemetry HUD
+    var toast by mutableStateOf<ToastMessage?>(null)
+    var fpsEstimate by mutableIntStateOf(60)
+    var lastFrameMs by mutableFloatStateOf(8.2f)
+
+    private var seq = 100
+
+    val activeProject: Project?
+        get() = projects.find { it.id == activeProjectId }
+
+    val selectedClip: Clip?
+        get() = activeProject?.clips?.find { it.id == selectedClipId }
+
+    val canUndo: Boolean get() = historyCursor >= 0
+    val canRedo: Boolean get() = historyCursor < history.size - 1
+
+    fun showToast(text: String, canUndo: Boolean = false) {
+        toast = ToastMessage(System.currentTimeMillis(), text, canUndo)
+    }
+
+    fun openProject(projectId: String) {
+        activeProjectId = projectId
+        playheadSec = 0.0
+        isPlaying = false
+        isFullscreen = false
+        selectedClipId = null
+        isOverlayToolbarOpen = false
+        activeSheet = EditorSheet.NONE
+        exportStage = ExportStage.IDLE
+        history = emptyList()
+        historyCursor = -1
+    }
+
+    fun closeEditor() {
+        isPlaying = false
+        activeProjectId = null
+        activeSheet = EditorSheet.NONE
+        exportStage = ExportStage.IDLE
+    }
+
+    fun createProject(name: String, aspectRatio: String, openPickerAfter: Boolean) {
+        val (w, h) = when (aspectRatio) {
+            "16:9" -> 1920 to 1080
+            "1:1" -> 1080 to 1080
+            "21:9" -> 2520 to 1080
+            else -> 1080 to 1920
+        }
+        val proj = Project(
+            id = "proj-${++seq}",
+            name = name.ifBlank { "Untitled Project" },
+            aspectRatio = aspectRatio,
+            width = w,
+            height = h,
+            fps = defaultFps,
+            tracks = listOf(Track("t-v0", TrackType.VIDEO, "Main Video", 0)),
+            clips = emptyList(),
+            updatedAtLabel = "Just now"
+        )
+        projects = listOf(proj) + projects
+        showNewProjectSheet = false
+        openProject(proj.id)
+        if (openPickerAfter) {
+            pendingImportAsOverlay = false
+            activeSheet = EditorSheet.MEDIA_PICKER
+        }
+    }
+
+    fun duplicateProject(project: Project) {
+        val copy = project.copy(
+            id = "proj-${++seq}",
+            name = "${project.name} (Copy)",
+            updatedAtLabel = "Just now",
+            hasCrashDraft = false
+        )
+        projects = listOf(copy) + projects
+        showToast("Duplicated \"${project.name}\"")
+    }
+
+    fun deleteProject(project: Project) {
+        projects = projects.filterNot { it.id == project.id }
+        deleteProjectConfirmTarget = null
+        showToast("Deleted \"${project.name}\"")
+    }
+
+    fun executeCommand(
+        label: String,
+        flashClipId: String? = null,
+        mutate: (List<Track>, List<Clip>) -> Pair<List<Track>, List<Clip>>
+    ) {
+        val proj = activeProject ?: return
+        val beforeTracks = proj.tracks
+        val beforeClips = proj.clips
+        val (afterTracks, afterClips) = mutate(beforeTracks, beforeClips)
+        val cmd = EditCommand(
+            id = "cmd-${++seq}",
+            label = label,
+            timestampLabel = formatTimecode(playheadSec),
+            beforeTracks = beforeTracks,
+            beforeClips = beforeClips,
+            afterTracks = afterTracks,
+            afterClips = afterClips
+        )
+        val truncated = if (historyCursor >= 0) history.take(historyCursor + 1) else emptyList()
+        history = truncated + cmd
+        historyCursor = history.lastIndex
+        lastFlashClipId = flashClipId
+        updateActiveProject(afterTracks, afterClips)
+    }
+
+    fun undo() {
+        if (!canUndo) return
+        val cmd = history[historyCursor]
+        historyCursor--
+        updateActiveProject(cmd.beforeTracks, cmd.beforeClips)
+        showToast("Undid ${cmd.label}")
+    }
+
+    fun redo() {
+        if (!canRedo) return
+        historyCursor++
+        val cmd = history[historyCursor]
+        updateActiveProject(cmd.afterTracks, cmd.afterClips)
+        showToast("Redid ${cmd.label}")
+    }
+
+    fun jumpToHistory(index: Int) {
+        if (index !in history.indices) return
+        historyCursor = index
+        val cmd = history[index]
+        updateActiveProject(cmd.afterTracks, cmd.afterClips)
+        activeSheet = EditorSheet.NONE
+        showToast("Restored \"${cmd.label}\"")
+    }
+
+    private fun updateActiveProject(tracks: List<Track>, clips: List<Clip>) {
+        val id = activeProjectId ?: return
+        projects = projects.map { p ->
+            if (p.id == id) p.copy(tracks = tracks, clips = clips, updatedAtLabel = "Just now") else p
+        }
+        val maxEnd = clips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+        if (playheadSec > maxEnd) playheadSec = maxEnd
+        if (selectedClipId != null && clips.none { it.id == selectedClipId }) {
+            selectedClipId = null
+        }
+    }
+
+    fun importMediaAssets(assets: List<MediaAsset>, asOverlay: Boolean) {
+        val valid = assets.filterNot { it.isCorrupt }
+        val corruptCount = assets.size - valid.size
+        if (valid.isEmpty()) {
+            showToast("Unsupported or corrupted media file")
+            return
+        }
+        executeCommand(if (asOverlay) "Add ${valid.size} Overlay(s)" else "Import ${valid.size} Clip(s)") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val newClips = clips.toMutableList()
+            for (asset in valid) {
+                val trackType = when {
+                    asset.kind == MediaKind.AUDIO -> TrackType.AUDIO
+                    asOverlay -> TrackType.OVERLAY
+                    else -> TrackType.VIDEO
+                }
+                val targetTrack = if (asOverlay && asset.kind != MediaKind.AUDIO) {
+                    val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                    val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $idx", idx)
+                    newTracks.add(created)
+                    created
+                } else {
+                    newTracks.firstOrNull { it.type == trackType } ?: run {
+                        val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                        val created = Track("t-${trackType.name.lowercase()}-${++seq}", trackType, trackType.name.lowercase().replaceFirstChar { it.uppercase() }, idx)
+                        newTracks.add(created)
+                        created
+                    }
+                }
+                val startSec = if (asOverlay) playheadSec else {
+                    newClips.filter { it.trackId == targetTrack.id }.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+                }
+                val clipKind = when (asset.kind) {
+                    MediaKind.VIDEO -> ClipKind.VIDEO
+                    MediaKind.IMAGE -> ClipKind.IMAGE
+                    MediaKind.AUDIO -> ClipKind.AUDIO
+                }
+                val createdClip = Clip(
+                    id = "c-${++seq}",
+                    trackId = targetTrack.id,
+                    mediaAssetId = asset.id,
+                    kind = clipKind,
+                    name = asset.name,
+                    startTimeSec = startSec,
+                    durationSec = asset.durationSec,
+                    mediaDurationSec = asset.durationSec,
+                    scale = if (asOverlay) 0.55f else 1.0f,
+                    colorSeedHex = asset.colorSeedHex,
+                    aspectLabel = asset.aspectLabel
+                )
+                newClips.add(createdClip)
+                selectedClipId = createdClip.id
+            }
+            newTracks to newClips
+        }
+        activeSheet = EditorSheet.NONE
+        isOverlayToolbarOpen = false
+        if (corruptCount > 0) {
+            showToast("Imported ${valid.size} clip(s); skipped $corruptCount corrupt file")
+        }
+    }
+
+    fun splitSelectedClip() {
+        val clip = selectedClip ?: return
+        val splitOffset = playheadSec - clip.startTimeSec
+        if (splitOffset <= 0.15 || splitOffset >= clip.durationSec - 0.15) {
+            showToast("Move playhead inside clip to split")
+            return
+        }
+        executeCommand("Split ${clip.name}", flashClipId = clip.id) { tracks, clips ->
+            val left = clip.copy(durationSec = splitOffset)
+            val right = clip.copy(
+                id = "c-${++seq}",
+                startTimeSec = clip.startTimeSec + splitOffset,
+                durationSec = clip.durationSec - splitOffset,
+                trimStartSec = clip.trimStartSec + splitOffset
+            )
+            val updated = clips.flatMap { if (it.id == clip.id) listOf(left, right) else listOf(it) }
+            selectedClipId = right.id
+            tracks to updated
+        }
+    }
+
+    fun deleteSelectedClip() {
+        val clip = selectedClip ?: return
+        executeCommand("Delete ${clip.name}") { tracks, clips ->
+            tracks to clips.filterNot { it.id == clip.id }
+        }
+        selectedClipId = null
+        showToast("Clip deleted", canUndo = true)
+    }
+
+    fun duplicateSelectedClip(toOverlay: Boolean) {
+        val clip = selectedClip ?: return
+        executeCommand(if (toOverlay) "Stack ${clip.name}" else "Duplicate ${clip.name}") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val targetTrackId = if (toOverlay) {
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $idx", idx)
+                newTracks.add(created)
+                created.id
+            } else clip.trackId
+            val startAt = if (toOverlay) clip.startTimeSec else {
+                clips.filter { it.trackId == clip.trackId }.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+            }
+            val dup = clip.copy(
+                id = "c-${++seq}",
+                trackId = targetTrackId,
+                startTimeSec = startAt,
+                scale = if (toOverlay) 0.55f else clip.scale
+            )
+            selectedClipId = dup.id
+            newTracks to (clips + dup)
+        }
+    }
+
+    fun moveClip(clipId: String, newStartSec: Double, targetTrackIndex: Int) {
+        val proj = activeProject ?: return
+        val clip = proj.clips.find { it.id == clipId } ?: return
+        val snapped = if (scenario.magneticSnapEnabled) snapTime(newStartSec, clipId, proj.clips) else max(0.0, newStartSec)
+        executeCommand("Move ${clip.name}", flashClipId = clipId) { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val targetTrack = newTracks.firstOrNull { it.index == targetTrackIndex } ?: run {
+                val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $targetTrackIndex", targetTrackIndex)
+                newTracks.add(created)
+                created
+            }
+            val updated = clips.map {
+                if (it.id == clipId) it.copy(
+                    trackId = targetTrack.id,
+                    startTimeSec = snapped,
+                    scale = if (targetTrack.type == TrackType.OVERLAY && it.scale >= 0.99f) 0.55f else if (targetTrack.type == TrackType.VIDEO) 1.0f else it.scale
+                ) else it
+            }
+            newTracks to updated
+        }
+    }
+
+    fun trimClip(clipId: String, newStartSec: Double, newDurationSec: Double, newTrimStartSec: Double) {
+        val clip = activeProject?.clips?.find { it.id == clipId } ?: return
+        executeCommand("Trim ${clip.name}", flashClipId = clipId) { tracks, clips ->
+            tracks to clips.map {
+                if (it.id == clipId) it.copy(
+                    startTimeSec = max(0.0, newStartSec),
+                    durationSec = max(0.2, newDurationSec),
+                    trimStartSec = max(0.0, newTrimStartSec)
+                ) else it
+            }
+        }
+    }
+
+    fun cycleSelectedSpeed() {
+        val clip = selectedClip ?: return
+        val next = when (clip.speed) {
+            1.0f -> 1.5f
+            1.5f -> 2.0f
+            2.0f -> 0.5f
+            else -> 1.0f
+        }
+        executeCommand("Speed ${next}x", flashClipId = clip.id) { tracks, clips ->
+            tracks to clips.map { if (it.id == clip.id) it.copy(speed = next) else it }
+        }
+        showToast("Speed set to ${next}x")
+    }
+
+    fun toggleSelectedMute() {
+        val clip = selectedClip ?: return
+        val nextVol = if (clip.volume > 0f) 0f else 1f
+        executeCommand(if (nextVol == 0f) "Mute Clip" else "Unmute Clip", flashClipId = clip.id) { tracks, clips ->
+            tracks to clips.map { if (it.id == clip.id) it.copy(volume = nextVol) else it }
+        }
+    }
+
+    fun toggleKeyframeAtPlayhead() {
+        val clip = selectedClip ?: return
+        val offset = (playheadSec - clip.startTimeSec).coerceIn(0.0, clip.durationSec)
+        val existing = clip.keyframes.find { abs(it.timeOffsetSec - offset) < 0.15 }
+        executeCommand(if (existing != null) "Remove Keyframe" else "Add Keyframe", flashClipId = clip.id) { tracks, clips ->
+            val updated = clips.map { c ->
+                if (c.id == clip.id) {
+                    val kfs = if (existing != null) c.keyframes.filterNot { it.id == existing.id }
+                    else c.keyframes + Keyframe("kf-${++seq}", offset, "scale", c.scale)
+                    c.copy(keyframes = kfs)
+                } else c
+            }
+            tracks to updated
+        }
+        showToast(if (existing != null) "Keyframe removed" else "Keyframe added at ${formatTimecode(playheadSec)}")
+    }
+
+    fun addTextOrCaption(content: String, style: String, isCaption: Boolean) {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return
+        val trackType = if (isCaption) TrackType.CAPTION else TrackType.TEXT
+        val clipKind = if (isCaption) ClipKind.CAPTION else ClipKind.TEXT
+        executeCommand(if (isCaption) "Add Caption" else "Add Text") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val track = newTracks.firstOrNull { it.type == trackType } ?: run {
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                val created = Track("t-${trackType.name.lowercase()}-${++seq}", trackType, if (isCaption) "Captions" else "Text", idx)
+                newTracks.add(created)
+                created
+            }
+            val created = Clip(
+                id = "c-${++seq}",
+                trackId = track.id,
+                mediaAssetId = null,
+                kind = clipKind,
+                name = trimmed,
+                startTimeSec = playheadSec,
+                durationSec = 3.5,
+                textContent = trimmed,
+                textStyle = style,
+                colorSeedHex = if (isCaption) 0xFF4B2E4D else 0xFF5C3D1E
+            )
+            selectedClipId = created.id
+            newTracks to (clips + created)
+        }
+        activeSheet = EditorSheet.NONE
+    }
+
+    fun addVoiceOverClip(durationSec: Double) {
+        val dur = max(1.0, durationSec)
+        executeCommand("Record Voice-Over") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val track = newTracks.firstOrNull { it.type == TrackType.AUDIO } ?: run {
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                val created = Track("t-aud-${++seq}", TrackType.AUDIO, "Audio", idx)
+                newTracks.add(created)
+                created
+            }
+            val created = Clip(
+                id = "c-${++seq}",
+                trackId = track.id,
+                mediaAssetId = null,
+                kind = ClipKind.AUDIO,
+                name = "Voice-Over ${formatTimecode(dur)}",
+                startTimeSec = playheadSec,
+                durationSec = dur,
+                colorSeedHex = 0xFF194D42
+            )
+            selectedClipId = created.id
+            newTracks to (clips + created)
+        }
+    }
+
+    fun updateSelectedColorAndEffect(
+        filterPreset: String? = null,
+        exposure: Float? = null,
+        contrast: Float? = null,
+        saturation: Float? = null,
+        effectKind: String? = null
+    ) {
+        val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE } ?: return
+        executeCommand("Adjust Color/Effects", flashClipId = target.id) { tracks, clips ->
+            tracks to clips.map { c ->
+                if (c.id == target.id) c.copy(
+                    filterPreset = filterPreset ?: c.filterPreset,
+                    exposure = exposure ?: c.exposure,
+                    contrast = contrast ?: c.contrast,
+                    saturation = saturation ?: c.saturation,
+                    effectKind = effectKind ?: c.effectKind
+                ) else c
+            }
+        }
+    }
+
+    fun snapTime(candidateSec: Double, ignoreClipId: String, clips: List<Clip>): Double {
+        val threshold = 10.0 / max(12f, pixelsPerSecond)
+        var best = max(0.0, candidateSec)
+        var bestDist = threshold
+        if (abs(candidateSec) < bestDist) {
+            best = 0.0; bestDist = abs(candidateSec)
+        }
+        if (abs(candidateSec - playheadSec) < bestDist) {
+            best = playheadSec; bestDist = abs(candidateSec - playheadSec)
+        }
+        for (c in clips) {
+            if (c.id == ignoreClipId) continue
+            if (abs(candidateSec - c.startTimeSec) < bestDist) {
+                best = c.startTimeSec; bestDist = abs(candidateSec - c.startTimeSec)
+            }
+            val end = c.startTimeSec + c.durationSec
+            if (abs(candidateSec - end) < bestDist) {
+                best = end; bestDist = abs(candidateSec - end)
+            }
+        }
+        return best
+    }
+
+    fun loadDebugFixture(kind: String) {
+        val p = when (kind) {
+            "empty" -> DummyFixtures.emptyProject()
+            "short" -> DummyFixtures.shortProject()
+            else -> DummyFixtures.longMultitrackProject()
+        }
+        projects = listOf(p) + projects.filterNot { it.id == p.id }
+        openProject(p.id)
+        showDebugMenu = false
+        showToast("Loaded fixture: ${p.name}")
+    }
+
+    fun activeClipsAt(timeSec: Double): List<Clip> {
+        val proj = activeProject ?: return emptyList()
+        val trackOrder = proj.tracks.associate { it.id to it.index }
+        return proj.clips.filter { c ->
+            timeSec >= c.startTimeSec && (timeSec < c.startTimeSec + c.durationSec ||
+                (proj.totalDurationSec > 0 && abs(timeSec - proj.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - proj.totalDurationSec) < 0.05))
+        }.sortedBy { trackOrder[it.trackId] ?: 0 }
+    }
+
+    fun formatTimecode(sec: Double): String {
+        val s = max(0, sec.toInt())
+        return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+    }
+
+    fun formatPreciseTimecode(sec: Double): String {
+        val totalMs = max(0L, (sec * 1000.0).toLong())
+        val mins = (totalMs / 60000L).toInt()
+        val secs = ((totalMs % 60000L) / 1000L).toInt()
+        val frames = (((totalMs % 1000L) * 30L) / 1000L).toInt()
+        return String.format(Locale.US, "%02d:%02d.%02d", mins, secs, frames)
+    }
+}
