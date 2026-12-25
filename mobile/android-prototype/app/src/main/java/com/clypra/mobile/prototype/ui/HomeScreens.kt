@@ -265,7 +265,7 @@ private fun ClypraBottomNavBar(
     val isDark = palette.isDark
     val haptic = LocalHapticFeedback.current
     val activeIdx = PRIMARY_NAV_TABS.indexOf(activeTab).coerceAtLeast(0)
-    val islandBg = if (isDark) Color(0xFF161E27).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
+    val islandBg = if (isDark) Color(0xFF161E27) else Color.White
     val rimColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF111827).copy(alpha = 0.08f)
     val pillBg = palette.accentPrimary.copy(alpha = if (isDark) 0.17f else 0.14f)
 
@@ -273,7 +273,7 @@ private fun ClypraBottomNavBar(
         color = islandBg,
         shape = CircleShape,
         border = BorderStroke(0.5.dp, rimColor),
-        shadowElevation = if (isDark) 14.dp else 10.dp,
+        shadowElevation = 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
