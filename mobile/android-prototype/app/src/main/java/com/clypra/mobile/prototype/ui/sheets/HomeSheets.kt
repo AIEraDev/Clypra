@@ -62,6 +62,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -173,8 +174,10 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
         IntentBentoPreset("21:9", "Cinema", "2520×1080", Color(0xFFA78BFA), 32, 14)
     )
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { store.showNewProjectSheet = false },
+        sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -197,7 +200,8 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 10.dp),
+                .height(370.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -342,7 +346,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.weight(1f))
         }
     }
 }

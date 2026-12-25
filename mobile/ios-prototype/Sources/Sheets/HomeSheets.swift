@@ -117,7 +117,7 @@ struct NewProjectSheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(380), .medium])
+        .presentationDetents([.height(392)])
         .presentationDragIndicator(.hidden)
     }
 }
