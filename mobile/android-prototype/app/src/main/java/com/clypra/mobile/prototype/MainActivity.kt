@@ -41,13 +41,44 @@ import com.clypra.mobile.prototype.ui.HomeShell
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private var appStore: PrototypeStore? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val store = remember { PrototypeStore() }
+            val store = remember { PrototypeStore().also { appStore = it } }
             ClypraPrototypeApp(store)
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val store = appStore ?: return super.onKeyDown(keyCode, event)
+        if (store.activeProjectId != null) {
+            val isCtrlOrMeta = event?.isCtrlPressed == true || event?.isMetaPressed == true
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_SPACE -> {
+                    store.isPlaying = !store.isPlaying
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_S -> {
+                    store.splitSelectedClip()
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_FORWARD_DEL,
+                android.view.KeyEvent.KEYCODE_DEL -> {
+                    store.deleteSelectedClip()
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_Z -> {
+                    if (isCtrlOrMeta) {
+                        if (event?.isShiftPressed == true) store.redo() else store.undo()
+                        return true
+                    }
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 }
 

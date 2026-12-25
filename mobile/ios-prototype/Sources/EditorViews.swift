@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EditorView: View {
     @ObservedObject var store: PrototypeStore
+    @Environment(\.horizontalSizeClass) private var hSizeClass
 
     var body: some View {
         let p = store.palette
@@ -56,12 +57,35 @@ struct EditorView: View {
                     .frame(height: 48)
                     .background(p.bgCanvas)
 
-                    // 2. Preview Canvas
-                    ZStack {
-                        p.bgPreview
-                        PreviewCanvasView(store: store, project: proj)
+                    // 2. Preview Canvas (adaptive split inspector on iPad / regular width)
+                    if !store.isFullscreen && hSizeClass == .regular {
+                        HStack(spacing: 0) {
+                            ZStack {
+                                p.bgPreview
+                                PreviewCanvasView(store: store, project: proj)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: 340)
+                            VStack(alignment: .leading, spacing: ClypraSpacing.sm) {
+                                let sel = store.selectedClip
+                                Text(sel?.name ?? proj.name).font(.headline).foregroundColor(p.textPrimary).lineLimit(1)
+                                Text(sel != nil ? "Kind: \(sel!.kind.rawValue) · Speed: \(String(format: "%.1fx", sel!.speed))" : "\(proj.aspectRatio) · \(proj.tracks.count) tracks · \(proj.clips.count) clips")
+                                    .font(.caption).foregroundColor(p.textMuted)
+                                if let rev = sel?.catalogRevisionId {
+                                    Text("Pinned: \(rev)").font(.caption2).foregroundColor(p.accentPrimary)
+                                }
+                                Spacer()
+                            }
+                            .padding(ClypraSpacing.lg)
+                            .frame(width: 260, height: 340)
+                            .background(p.surfaceCard)
+                        }
+                    } else {
+                        ZStack {
+                            p.bgPreview
+                            PreviewCanvasView(store: store, project: proj)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: store.isFullscreen ? .infinity : 300)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: store.isFullscreen ? .infinity : 300)
 
                     if !store.isFullscreen {
                         // 3. Transport Row

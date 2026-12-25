@@ -117,20 +117,69 @@ fun EditorScreen(store: PrototypeStore) {
             .navigationBarsPadding()
     ) {
         val isWide = maxWidth >= 600.dp
+        val isTablet = maxWidth >= 840.dp
 
         Column(Modifier.fillMaxSize()) {
             // 1. Top Bar
             EditorTopBar(store, project)
 
-            // 2. Preview Canvas (fills more when fullscreen)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(if (store.isFullscreen) 1f else if (isWide) 0.48f else 0.42f)
-                    .background(palette.bgPreview),
-                contentAlignment = Alignment.Center
-            ) {
-                DummyPreviewCanvas(store, project)
+            // 2. Preview Canvas (splits side-by-side with Inspector summary on Tablet/Foldable)
+            if (!store.isFullscreen && isTablet) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.50f)
+                        .background(palette.bgPreview)
+                ) {
+                    Box(
+                        modifier = Modifier.weight(0.66f).fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DummyPreviewCanvas(store, project)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.34f)
+                            .fillMaxHeight()
+                            .background(palette.surfaceCard)
+                            .padding(ClypraSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)
+                    ) {
+                        val sel = store.selectedClip
+                        Text(
+                            if (sel != null) sel.name else project.name,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (sel != null) "Kind: ${sel.kind} · Speed: ${sel.speed}x · Opacity: ${(sel.opacity * 100).toInt()}%"
+                            else "${project.aspectRatio} · ${project.tracks.size} tracks · ${project.clips.size} clips",
+                            color = palette.textMuted,
+                            fontSize = 12.sp
+                        )
+                        if (sel?.catalogRevisionId != null) {
+                            Text(
+                                "Pinned: ${sel.catalogRevisionId} (${sel.catalogContentHash ?: "local"})",
+                                color = palette.accentPrimary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Spacer(Modifier.height(ClypraSpacing.sm))
+                        Text("Shortcuts: Space Play · S Split · Del Remove · Ctrl+Z Undo", color = palette.textMuted, fontSize = 11.sp)
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(if (store.isFullscreen) 1f else if (isWide) 0.48f else 0.42f)
+                        .background(palette.bgPreview),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DummyPreviewCanvas(store, project)
+                }
             }
 
             if (!store.isFullscreen) {
