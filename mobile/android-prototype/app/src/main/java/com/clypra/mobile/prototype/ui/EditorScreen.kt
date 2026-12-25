@@ -1,5 +1,6 @@
 package com.clypra.mobile.prototype.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,6 +106,18 @@ fun EditorScreen(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val project = store.activeProject ?: return
     val haptics = LocalHapticFeedback.current
+    var showExitConfirm by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = true) {
+        when {
+            store.activeSheet != EditorSheet.NONE -> store.activeSheet = EditorSheet.NONE
+            store.exportStage != ExportStage.IDLE -> if (store.exportStage != ExportStage.RUNNING) store.exportStage = ExportStage.IDLE
+            store.isFullscreen -> store.isFullscreen = false
+            store.isOverlayToolbarOpen -> store.isOverlayToolbarOpen = false
+            store.selectedClipId != null -> store.selectedClipId = null
+            else -> showExitConfirm = true
+        }
+    }
 
     fun triggerHaptic(type: HapticFeedbackType = HapticFeedbackType.TextHandleMove) {
         if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(type)
@@ -225,6 +238,31 @@ fun EditorScreen(store: PrototypeStore) {
 
         if (store.exportStage != ExportStage.IDLE) {
             ExportProgressAndResultOverlay(store)
+        }
+
+        if (showExitConfirm) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showExitConfirm = false },
+                title = { Text("Leave editor?") },
+                text = { Text("Your project is autosaved. Return to Projects?") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showExitConfirm = false
+                            store.closeEditor()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentPrimary,
+                            contentColor = palette.accentOnPrimary
+                        )
+                    ) { Text("Go Home") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showExitConfirm = false }) {
+                        Text("Stay")
+                    }
+                }
+            )
         }
     }
 }
