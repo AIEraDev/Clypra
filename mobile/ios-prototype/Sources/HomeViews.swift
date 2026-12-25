@@ -153,7 +153,7 @@ struct EditStudioHomeView: View {
         let heroTop = isDark ? Color(hex: 0x0E4A62) : Color(hex: 0xBCE9F7)
         let heroMid = isDark ? Color(hex: 0x0D2B38) : Color(hex: 0xE0F4FA)
         let glowCol = isDark ? Color(hex: 0x5AB8D4).opacity(0.30) : Color(hex: 0x2A9EC0).opacity(0.24)
-        let headerProgress = min(1, max(0, scrollOffset / 44.0))
+        let headerProgress = min(1, max(0, scrollOffset / 24.0))
         let hairline = (isDark ? Color.white : Color.black).opacity(Double(0.08 * headerProgress))
 
         ZStack(alignment: .top) {
@@ -183,15 +183,7 @@ struct EditStudioHomeView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: ScrollOffsetPreferenceKey.self,
-                            value: max(0, -geo.frame(in: .named("homeScroll")).minY)
-                        )
-                    }
-                    .frame(height: 0)
-
-                    // Space beneath sticky header (52pt + 14pt)
+                    // Space beneath sticky header (52pt + 12pt)
                     Spacer().frame(height: 64)
 
                     // Equal-size borderless 12pt Bento Hero Cards (8pt gap)
@@ -341,6 +333,15 @@ struct EditStudioHomeView: View {
                     Spacer().frame(height: 100)
                 }
                 .padding(.horizontal, 16)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .preference(
+                                key: ScrollOffsetPreferenceKey.self,
+                                value: max(0, -geo.frame(in: .named("homeScroll")).minY)
+                            )
+                    }
+                )
             }
             .coordinateSpace(name: "homeScroll")
             .onPreferenceChange(ScrollOffsetPreferenceKey.self) { val in
@@ -357,7 +358,9 @@ struct EditStudioHomeView: View {
 
                     Spacer()
 
-                    let glassBg = isDark ? Color.white.opacity(0.11) : Color.white.opacity(0.72)
+                    let glassBg = isDark
+                        ? Color.white.opacity(0.11)
+                        : Color.white.opacity(0.72).blended(with: Color.black.opacity(0.06), fraction: headerProgress)
                     Button {
                         store.openSpotlight(origin: searchBtnCenter)
                     } label: {
@@ -397,6 +400,7 @@ struct EditStudioHomeView: View {
                     .frame(height: 0.5)
             }
             .background(p.bgCanvas.opacity(Double(headerProgress)).ignoresSafeArea(edges: .top))
+            .zIndex(10)
         }
     }
 }
