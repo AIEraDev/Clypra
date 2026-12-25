@@ -400,7 +400,7 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 )
         )
 
-        val headerScrollProgress = (scrollState.value / 120f).coerceIn(0f, 1f)
+        val headerScrollProgress = (scrollState.value / 80f).coerceIn(0f, 1f)
         val headerHairline = (if (isDark) Color.White else Color.Black).copy(alpha = 0.08f * headerScrollProgress)
 
         Column(
@@ -738,12 +738,12 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
             }
         }
 
-        // Sticky top header — transparent over hero at scroll 0, frosted canvas backdrop on scroll
+        // Sticky top header — transparent over hero at scroll 0, solid opaque canvas backdrop on scroll
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(palette.bgCanvas.copy(alpha = 0.94f * headerScrollProgress))
+                .background(palette.bgCanvas.copy(alpha = headerScrollProgress))
                 .statusBarsPadding()
         ) {
             Row(
