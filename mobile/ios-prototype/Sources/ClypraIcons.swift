@@ -33,6 +33,15 @@ enum ClypraIconName: String {
     case ratioWidescreen
     case ratioSquare
     case ratioUltrawide
+    case pause
+    case volume
+    case volumeMute
+    case fullscreen
+    case exitFullscreen
+    case toolbarUndo
+    case toolbarRedo
+    case toolbarSplit
+    case export
 }
 
 struct ClypraIcon: View {
@@ -334,6 +343,79 @@ private struct ClypraIconShape: Shape {
             p.addRoundedRect(in: CGRect(x: 5*s, y: 5*s, width: 14*s, height: 14*s), cornerSize: CGSize(width: 2*s, height: 2*s))
         case .ratioUltrawide:
             p.addRoundedRect(in: CGRect(x: 3*s, y: 8*s, width: 18*s, height: 8*s), cornerSize: CGSize(width: 2*s, height: 2*s))
+        case .pause:
+            p.addRect(CGRect(x: 6*s, y: 4*s, width: 4*s, height: 16*s))
+            p.addRect(CGRect(x: 14*s, y: 4*s, width: 4*s, height: 16*s))
+        case .volume:
+            p.move(to: CGPoint(x: 11*s, y: 5*s)); p.addLine(to: CGPoint(x: 6*s, y: 9*s))
+            p.addLine(to: CGPoint(x: 2*s, y: 9*s)); p.addLine(to: CGPoint(x: 2*s, y: 15*s))
+            p.addLine(to: CGPoint(x: 6*s, y: 15*s)); p.addLine(to: CGPoint(x: 11*s, y: 19*s)); p.closeSubpath()
+            p.move(to: CGPoint(x: 15.54*s, y: 8.46*s))
+            svgArc(path: &p, x0: 15.54, y0: 8.46, rx: 5, ry: 5, largeArc: false, sweep: true, x1: 15.54, y1: 15.53, s: s)
+            p.move(to: CGPoint(x: 19.07*s, y: 4.93*s))
+            svgArc(path: &p, x0: 19.07, y0: 4.93, rx: 10, ry: 10, largeArc: false, sweep: true, x1: 19.07, y1: 19.07, s: s)
+        case .volumeMute:
+            p.move(to: CGPoint(x: 11*s, y: 5*s)); p.addLine(to: CGPoint(x: 6*s, y: 9*s))
+            p.addLine(to: CGPoint(x: 2*s, y: 9*s)); p.addLine(to: CGPoint(x: 2*s, y: 15*s))
+            p.addLine(to: CGPoint(x: 6*s, y: 15*s)); p.addLine(to: CGPoint(x: 11*s, y: 19*s)); p.closeSubpath()
+            p.move(to: CGPoint(x: 23*s, y: 9*s)); p.addLine(to: CGPoint(x: 17*s, y: 15*s))
+            p.move(to: CGPoint(x: 17*s, y: 9*s)); p.addLine(to: CGPoint(x: 23*s, y: 15*s))
+        case .fullscreen:
+            p.move(to: CGPoint(x: 8*s, y: 3*s)); p.addLine(to: CGPoint(x: 5*s, y: 3*s))
+            svgArc(path: &p, x0: 5, y0: 3, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 3, y1: 5, s: s)
+            p.addLine(to: CGPoint(x: 3*s, y: 8*s))
+            p.move(to: CGPoint(x: 21*s, y: 8*s)); p.addLine(to: CGPoint(x: 21*s, y: 5*s))
+            svgArc(path: &p, x0: 21, y0: 5, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 19, y1: 3, s: s)
+            p.addLine(to: CGPoint(x: 16*s, y: 3*s))
+            p.move(to: CGPoint(x: 16*s, y: 21*s)); p.addLine(to: CGPoint(x: 19*s, y: 21*s))
+            svgArc(path: &p, x0: 19, y0: 21, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 21, y1: 19, s: s)
+            p.addLine(to: CGPoint(x: 21*s, y: 16*s))
+            p.move(to: CGPoint(x: 3*s, y: 16*s)); p.addLine(to: CGPoint(x: 3*s, y: 19*s))
+            svgArc(path: &p, x0: 3, y0: 19, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 5, y1: 21, s: s)
+            p.addLine(to: CGPoint(x: 8*s, y: 21*s))
+        case .exitFullscreen:
+            p.move(to: CGPoint(x: 8*s, y: 3*s)); p.addLine(to: CGPoint(x: 8*s, y: 6*s))
+            svgArc(path: &p, x0: 8, y0: 6, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 6, y1: 8, s: s)
+            p.addLine(to: CGPoint(x: 3*s, y: 8*s))
+            p.move(to: CGPoint(x: 21*s, y: 8*s)); p.addLine(to: CGPoint(x: 18*s, y: 8*s))
+            svgArc(path: &p, x0: 18, y0: 8, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 16, y1: 6, s: s)
+            p.addLine(to: CGPoint(x: 16*s, y: 3*s))
+            p.move(to: CGPoint(x: 16*s, y: 21*s)); p.addLine(to: CGPoint(x: 16*s, y: 18*s))
+            svgArc(path: &p, x0: 16, y0: 18, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 18, y1: 16, s: s)
+            p.addLine(to: CGPoint(x: 21*s, y: 16*s))
+            p.move(to: CGPoint(x: 3*s, y: 16*s)); p.addLine(to: CGPoint(x: 6*s, y: 16*s))
+            svgArc(path: &p, x0: 6, y0: 16, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 8, y1: 18, s: s)
+            p.addLine(to: CGPoint(x: 8*s, y: 21*s))
+        case .toolbarUndo:
+            p.move(to: CGPoint(x: 8*s, y: 5*s)); p.addLine(to: CGPoint(x: 4*s, y: 9*s)); p.addLine(to: CGPoint(x: 8*s, y: 13*s))
+            p.move(to: CGPoint(x: 4*s, y: 9*s)); p.addLine(to: CGPoint(x: 13*s, y: 9*s))
+            svgArc(path: &p, x0: 13, y0: 9, rx: 5, ry: 5, largeArc: false, sweep: true, x1: 13, y1: 19, s: s)
+            p.addLine(to: CGPoint(x: 9*s, y: 19*s))
+        case .toolbarRedo:
+            p.move(to: CGPoint(x: 16*s, y: 5*s)); p.addLine(to: CGPoint(x: 20*s, y: 9*s)); p.addLine(to: CGPoint(x: 16*s, y: 13*s))
+            p.move(to: CGPoint(x: 20*s, y: 9*s)); p.addLine(to: CGPoint(x: 11*s, y: 9*s))
+            svgArc(path: &p, x0: 11, y0: 9, rx: 5, ry: 5, largeArc: false, sweep: false, x1: 11, y1: 19, s: s)
+            p.addLine(to: CGPoint(x: 15*s, y: 19*s))
+        case .toolbarSplit:
+            p.move(to: CGPoint(x: 8*s, y: 7*s)); p.addLine(to: CGPoint(x: 5*s, y: 7*s))
+            svgArc(path: &p, x0: 5, y0: 7, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 3, y1: 9, s: s)
+            p.addLine(to: CGPoint(x: 3*s, y: 15*s))
+            svgArc(path: &p, x0: 3, y0: 15, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 5, y1: 17, s: s)
+            p.addLine(to: CGPoint(x: 8*s, y: 17*s))
+            p.move(to: CGPoint(x: 16*s, y: 7*s)); p.addLine(to: CGPoint(x: 19*s, y: 7*s))
+            svgArc(path: &p, x0: 19, y0: 7, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 21, y1: 9, s: s)
+            p.addLine(to: CGPoint(x: 21*s, y: 15*s))
+            svgArc(path: &p, x0: 21, y0: 15, rx: 2, ry: 2, largeArc: false, sweep: true, x1: 19, y1: 17, s: s)
+            p.addLine(to: CGPoint(x: 16*s, y: 17*s))
+            p.move(to: CGPoint(x: 12*s, y: 3*s)); p.addLine(to: CGPoint(x: 12*s, y: 21*s))
+        case .export:
+            p.move(to: CGPoint(x: 4*s, y: 15*s)); p.addLine(to: CGPoint(x: 4*s, y: 18*s))
+            svgArc(path: &p, x0: 4, y0: 18, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 6, y1: 20, s: s)
+            p.addLine(to: CGPoint(x: 18*s, y: 20*s))
+            svgArc(path: &p, x0: 18, y0: 20, rx: 2, ry: 2, largeArc: false, sweep: false, x1: 20, y1: 18, s: s)
+            p.addLine(to: CGPoint(x: 20*s, y: 15*s))
+            p.move(to: CGPoint(x: 12*s, y: 15*s)); p.addLine(to: CGPoint(x: 12*s, y: 4*s))
+            p.move(to: CGPoint(x: 8.5*s, y: 7.5*s)); p.addLine(to: CGPoint(x: 12*s, y: 4*s)); p.addLine(to: CGPoint(x: 15.5*s, y: 7.5*s))
         }
         return p
     }

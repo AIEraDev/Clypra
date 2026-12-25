@@ -1,0 +1,193 @@
+import SwiftUI
+
+struct EditorView: View {
+    @ObservedObject var store: PrototypeStore
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+
+    var body: some View {
+        let p = store.palette
+        let glassBg = p.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
+        guard let proj = store.activeProject else { return AnyView(EmptyView()) }
+        return AnyView(
+            ZStack {
+                VStack(spacing: 0) {
+                    // 1. Flagship Studio Top Bar (official ClypraIcons)
+                    HStack(spacing: 8) {
+                        Button { store.closeEditor() } label: {
+                            ClypraIcon(name: .close, size: 16)
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(glassBg)
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Close project")
+
+                        HStack(spacing: 5) {
+                            Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
+                            Text("\(proj.aspectRatio) · \(store.defaultFps) fps · Saved")
+                                .font(ClypraFont.sans(10.5, weight: .medium))
+                                .foregroundColor(p.textMuted)
+                        }
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(p.surfaceRaised)
+                        .clipShape(Capsule())
+
+                        Spacer()
+
+                        Button { store.activeSheet = .sendToDesktop } label: {
+                            ClypraIcon(name: .launchPhoneTransfer, size: 17)
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(glassBg)
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Send to Desktop")
+
+                        Button {
+                            store.pendingImportAsOverlay = false
+                            store.activeSheet = .mediaPicker
+                        } label: {
+                            ClypraIcon(name: .launchPlus, size: 17)
+                                .foregroundColor(p.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(p.surfaceRaised)
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                        .accessibilityLabel("Import media")
+
+                        Button { store.activeSheet = .exportSettings } label: {
+                            HStack(spacing: 5) {
+                                ClypraIcon(name: .export, size: 14)
+                                Text("Export").font(ClypraFont.sans(12.5, weight: .bold))
+                            }
+                            .foregroundColor(p.accentOnPrimary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .background(proj.clips.isEmpty ? p.surfaceRaised : p.accentPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                        .disabled(proj.clips.isEmpty)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 50)
+                    .background(p.bgCanvas)
+
+                    // 2. Preview Canvas (adaptive split inspector on iPad / regular width)
+                    if !store.isFullscreen && hSizeClass == .regular {
+                        HStack(spacing: 0) {
+                            ZStack {
+                                p.bgPreview
+                                PreviewCanvasView(store: store, project: proj)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: 340)
+                            VStack(alignment: .leading, spacing: ClypraSpacing.sm) {
+                                let sel = store.selectedClip
+                                Text(sel?.name ?? proj.name).font(ClypraFont.sans(15, weight: .bold)).foregroundColor(p.textPrimary).lineLimit(1)
+                                Text(sel != nil ? "Kind: \(sel!.kind.rawValue) · Speed: \(String(format: "%.1fx", sel!.speed))" : "\(proj.aspectRatio) · \(proj.tracks.count) tracks · \(proj.clips.count) clips")
+                                    .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                                if let rev = sel?.catalogRevisionId {
+                                    Text("Pinned: \(rev)").font(ClypraFont.sans(11, weight: .medium)).foregroundColor(p.accentPrimary)
+                                }
+                                Spacer()
+                            }
+                            .padding(ClypraSpacing.lg)
+                            .frame(width: 260, height: 340)
+                            .background(p.surfaceCard)
+                        }
+                    } else {
+                        ZStack {
+                            p.bgPreview
+                            PreviewCanvasView(store: store, project: proj)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: store.isFullscreen ? .infinity : 300)
+                    }
+
+                    if !store.isFullscreen {
+                        // 3. Elevated Transport Row (official ClypraIcons + tabular timecode)
+                        HStack(spacing: 6) {
+                            Button { store.isFullscreen.toggle() } label: {
+                                ClypraIcon(name: store.isFullscreen ? .exitFullscreen : .fullscreen, size: 18)
+                                    .foregroundColor(p.textPrimary)
+                                    .frame(width: 36, height: 36)
+                            }
+                            .accessibilityLabel("Fullscreen preview")
+
+                            Text("\(store.formatTimecode(store.playheadSec)) / \(store.formatTimecode(proj.totalDurationSec))")
+                                .font(ClypraFont.mono(11))
+                                .foregroundColor(p.textMuted)
+
+                            Spacer()
+
+                            Button {
+                                if !store.isPlaying && store.playheadSec >= proj.totalDurationSec - 0.05 {
+                                    store.playheadSec = 0
+                                }
+                                store.isPlaying.toggle()
+                                store.haptic(0)
+                            } label: {
+                                ClypraIcon(name: store.isPlaying ? .pause : .play, size: 17)
+                                    .foregroundColor(proj.clips.isEmpty ? p.textMuted : p.textPrimary)
+                                    .frame(width: 36, height: 36)
+                                    .background(proj.clips.isEmpty ? p.surfaceRaised.opacity(0.5) : p.surfaceRaised)
+                                    .clipShape(Circle())
+                            }
+                            .disabled(proj.clips.isEmpty)
+                            .accessibilityLabel(store.isPlaying ? "Pause" : "Play")
+
+                            Spacer()
+
+                            HStack(spacing: 2) {
+                                ClypraIcon(name: .toolbarUndo, size: 18)
+                                    .foregroundColor(store.canUndo ? p.textPrimary : p.textMuted.opacity(0.55))
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { store.undo() }
+                                    .onLongPressGesture { store.activeSheet = .history }
+
+                                ClypraIcon(name: .toolbarRedo, size: 18)
+                                    .foregroundColor(store.canRedo ? p.textPrimary : p.textMuted.opacity(0.55))
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { store.redo() }
+                                    .onLongPressGesture { store.activeSheet = .history }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 46)
+                        .background(p.bgCanvas)
+
+                        // 4. Multi-Track Timeline
+                        TimelineAreaView(store: store, project: proj)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(p.timelineBg)
+
+                        Rectangle().fill(p.isDark ? Color.white.opacity(0.06) : p.borderDefault).frame(height: 0.5)
+
+                        // 5. Contextual Bottom Toolbar
+                        ContextualToolbarView(store: store)
+                            .frame(height: 64)
+                            .background(p.bgCanvas)
+                    }
+                }
+
+                if store.exportStage != .idle {
+                    ExportOverlayView(store: store)
+                }
+            }
+            .sheet(item: $store.activeSheet) { sheet in
+                switch sheet {
+                case .mediaPicker: MediaPickerSheetView(store: store)
+                case .text: TextSheetView(store: store)
+                case .captions: CaptionsSheetView(store: store)
+                case .audio: AudioSheetView(store: store)
+                case .filtersEffects: FiltersEffectsSheetView(store: store)
+                case .transform: TransformBlendSheetView(store: store)
+                case .catalog: CatalogBrowserSheetView(store: store)
+                case .history: HistorySheetView(store: store)
+                case .exportSettings: ExportSettingsSheetView(store: store)
+                case .sendToDesktop: SendToDesktopSheetView(store: store)
+                }
+            }
+        )
+    }
+}

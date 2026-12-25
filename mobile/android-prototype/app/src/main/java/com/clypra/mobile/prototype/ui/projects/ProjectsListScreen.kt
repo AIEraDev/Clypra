@@ -129,7 +129,7 @@ import com.clypra.mobile.prototype.logic.formatProjectSummaryLine
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import com.clypra.mobile.prototype.ui.ThemeTransitionStyle
 import com.clypra.mobile.prototype.ui.AnimatedThemeToggleButton
-import com.clypra.mobile.prototype.ui.SendToDesktopModalSheet
+import com.clypra.mobile.prototype.ui.editor.sheets.SendToDesktopModalSheet
 import com.clypra.mobile.prototype.ui.SpotlightSearchOverlay
 import com.clypra.mobile.prototype.ui.components.tabIconRes
 import com.clypra.mobile.prototype.ui.components.tabLabel
