@@ -175,6 +175,8 @@ fun ThemeTransitionHost(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = durationMs, easing = TransitionEasing)
             )
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (_: Exception) {
             // Safe fallback if graphics layer capture fails on any device GPU
             store.darkTheme = targetDark
@@ -380,36 +382,38 @@ fun ThemeTransitionHost(
                         }
 
                         ThemeTransitionStyle.HORIZON_SWEEP -> {
-                            drawImage(image = activeBitmap, dstSize = dst)
-                            val feather = 110.dp.toPx()
-                            if (activeToDark) {
-                                // Twilight descends top -> bottom
-                                val edgeY = (h + feather) * p
-                                val solidStop = ((edgeY - feather) / h).coerceIn(0f, 1f)
-                                val fadeStop = (edgeY / h).coerceIn(solidStop + 0.001f, 1f)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Black,
-                                        solidStop to Color.Black,
-                                        fadeStop to Color.Transparent,
-                                        1f to Color.Transparent
-                                    ),
-                                    blendMode = BlendMode.DstOut
-                                )
-                            } else {
-                                // Dawn rises bottom -> top
-                                val edgeY = h - (h + feather) * p
-                                val fadeStop = (edgeY / h).coerceIn(0f, 0.999f)
-                                val solidStop = ((edgeY + feather) / h).coerceIn(fadeStop + 0.001f, 1f)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        fadeStop to Color.Transparent,
-                                        solidStop to Color.Black,
-                                        1f to Color.Black
-                                    ),
-                                    blendMode = BlendMode.DstOut
-                                )
+                            if (h > 0f && p < 0.999f) {
+                                drawImage(image = activeBitmap, dstSize = dst)
+                                val feather = 110.dp.toPx()
+                                if (activeToDark) {
+                                    // Twilight descends top -> bottom
+                                    val edgeY = (h + feather) * p
+                                    val solidStop = ((edgeY - feather) / h).coerceIn(0f, 0.995f)
+                                    val fadeStop = (edgeY / h).coerceIn(solidStop + 0.001f, 0.999f)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Black,
+                                            solidStop to Color.Black,
+                                            fadeStop to Color.Transparent,
+                                            1f to Color.Transparent
+                                        ),
+                                        blendMode = BlendMode.DstOut
+                                    )
+                                } else {
+                                    // Dawn rises bottom -> top
+                                    val edgeY = h - (h + feather) * p
+                                    val fadeStop = (edgeY / h).coerceIn(0f, 0.995f)
+                                    val solidStop = ((edgeY + feather) / h).coerceIn(fadeStop + 0.001f, 0.999f)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            fadeStop to Color.Transparent,
+                                            solidStop to Color.Black,
+                                            1f to Color.Black
+                                        ),
+                                        blendMode = BlendMode.DstOut
+                                    )
+                                }
                             }
                         }
 
