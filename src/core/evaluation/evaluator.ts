@@ -25,6 +25,10 @@ import type {
   TextClip,
   TransitionTimelineItem,
 } from "@/types";
+import {
+  resolveWorldTransform,
+  type LocalTransform,
+} from "@/features/motion-graphics/parenting";
 import type {
   EvaluatedScene,
   EvaluatedVisualLayer,
@@ -1099,6 +1103,41 @@ export function evaluateTimelineScene(
           zIndex: idx,
         });
       }
+    }
+  }
+
+  // Phase 4 D2: Hierarchical transform parenting post-pass (zero cost when unused).
+  const parentById = new Map<string, string | null | undefined>();
+  for (let cIdx = 0; cIdx < clips.length; cIdx++) {
+    const clip = clips[cIdx];
+    if (clip.parentClipId) {
+      parentById.set(clip.id, clip.parentClipId);
+    }
+  }
+  if (parentById.size > 0) {
+    const localById = new Map<string, LocalTransform>();
+    for (let lIdx = 0; lIdx < visualLayers.length; lIdx++) {
+      const layer = visualLayers[lIdx];
+      localById.set(layer.clipId, {
+        x: layer.x,
+        y: layer.y,
+        width: layer.width,
+        height: layer.height,
+        rotation: layer.rotation,
+        opacity: layer.opacity,
+      });
+    }
+    for (let lIdx = 0; lIdx < visualLayers.length; lIdx++) {
+      const layer = visualLayers[lIdx];
+      if (!parentById.has(layer.clipId)) continue;
+      const world = resolveWorldTransform(layer.clipId, localById, parentById);
+      visualLayers[lIdx] = {
+        ...layer,
+        x: world.x,
+        y: world.y,
+        rotation: world.rotation,
+        opacity: world.opacity,
+      };
     }
   }
 

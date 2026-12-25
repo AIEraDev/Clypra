@@ -600,6 +600,8 @@ export interface Clip {
   compoundPreview?: string;
   /** Phase 4 D1: Optional vector shape specification (strictly optional). */
   shapeSpec?: import("./motionGraphics").ShapeSpec;
+  /** Phase 4 D2: Optional parent clip ID for hierarchical transform inheritance. */
+  parentClipId?: string | null;
 }
 
 export * from "./motion";
