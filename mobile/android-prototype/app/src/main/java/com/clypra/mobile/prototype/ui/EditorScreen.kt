@@ -166,6 +166,7 @@ fun EditorScreen(store: PrototypeStore) {
             EditorSheet.AUDIO -> AudioVoiceOverSheet(store)
             EditorSheet.FILTERS_EFFECTS -> FiltersEffectsSheet(store)
             EditorSheet.TRANSFORM -> TransformBlendSheet(store)
+            EditorSheet.CATALOG -> CatalogBrowserModalSheet(store)
             EditorSheet.HISTORY -> HistoryModalSheet(store)
             EditorSheet.EXPORT_SETTINGS -> ExportSettingsModalSheet(store)
             EditorSheet.SEND_TO_DESKTOP -> SendToDesktopModalSheet(store)
@@ -940,10 +941,21 @@ private fun EditorBottomToolbar(store: PrototypeStore, triggerHaptic: (HapticFee
                     ToolButton(Icons.Outlined.Title, "Text", palette.textPrimary) { store.activeSheet = EditorSheet.TEXT }
                     ToolButton(Icons.Outlined.ClosedCaption, "Captions", palette.textPrimary) { store.activeSheet = EditorSheet.CAPTIONS }
                     ToolButton(Icons.Outlined.Layers, "Overlay", palette.textPrimary) { store.isOverlayToolbarOpen = true }
-                    ToolButton(Icons.Outlined.FilterVintage, "Filters", palette.textPrimary) { store.activeSheet = EditorSheet.FILTERS_EFFECTS }
-                    ToolButton(Icons.Outlined.AutoAwesome, "Effects", palette.textPrimary) { store.activeSheet = EditorSheet.FILTERS_EFFECTS }
+                    ToolButton(Icons.Outlined.FilterVintage, "Filters", palette.textPrimary) {
+                        store.activeCatalogKind = com.clypra.mobile.prototype.model.CatalogKind.FILTER
+                        store.activeSheet = EditorSheet.CATALOG
+                    }
+                    ToolButton(Icons.Outlined.AutoAwesome, "Effects", palette.textPrimary) {
+                        store.activeCatalogKind = com.clypra.mobile.prototype.model.CatalogKind.VIDEO_EFFECT
+                        store.activeSheet = EditorSheet.CATALOG
+                    }
+                    ToolButton(Icons.Outlined.ContentCut, "Transitions", palette.textPrimary) {
+                        store.activeCatalogKind = com.clypra.mobile.prototype.model.CatalogKind.TRANSITION
+                        store.activeSheet = EditorSheet.CATALOG
+                    }
                     ToolButton(Icons.Outlined.EmojiEmotions, "Stickers", palette.textPrimary) {
-                        store.addTextOrCaption("★ Sticker", "Bold Title", isCaption = false)
+                        store.activeCatalogKind = com.clypra.mobile.prototype.model.CatalogKind.STICKER
+                        store.activeSheet = EditorSheet.CATALOG
                     }
                 }
             }

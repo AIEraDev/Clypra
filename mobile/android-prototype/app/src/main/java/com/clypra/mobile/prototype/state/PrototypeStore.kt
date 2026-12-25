@@ -29,7 +29,7 @@ import kotlin.math.min
 
 enum class HomeTab { PROJECTS, CAPTURE, SETTINGS }
 enum class EditorSheet {
-    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, TRANSFORM, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
+    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, TRANSFORM, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
 }
 enum class ExportStage { IDLE, RUNNING, COMPLETE, FAILED }
 enum class TransferStage { IDLE, SCANNING, WAITING_APPROVAL, TRANSFERRING, COMPLETE, OFFLINE, DECLINED }
@@ -68,6 +68,7 @@ class PrototypeStore {
     var pendingImportAsOverlay by mutableStateOf(false)
     var pixelsPerSecond by mutableFloatStateOf(72f)
     var activeSheet by mutableStateOf(EditorSheet.NONE)
+    var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
     var showDebugMenu by mutableStateOf(false)
     var showNewProjectSheet by mutableStateOf(false)
     var projectMenuTarget by mutableStateOf<Project?>(null)

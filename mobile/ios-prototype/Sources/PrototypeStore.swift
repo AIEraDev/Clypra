@@ -5,7 +5,7 @@ import UIKit
 
 enum HomeTab: String, CaseIterable { case projects, capture, settings }
 enum EditorSheet: String, Identifiable {
-    case mediaPicker, text, captions, audio, filtersEffects, transform, history, exportSettings, sendToDesktop
+    case mediaPicker, text, captions, audio, filtersEffects, transform, catalog, history, exportSettings, sendToDesktop
     var id: String { rawValue }
 }
 enum ExportStage { case idle, running, complete, failed }
@@ -37,6 +37,7 @@ final class PrototypeStore: ObservableObject {
     @Published var pendingImportAsOverlay: Bool = false
     @Published var pixelsPerSecond: CGFloat = 72
     @Published var activeSheet: EditorSheet? = nil
+    @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
 

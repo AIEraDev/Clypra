@@ -421,6 +421,111 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun CatalogBrowserModalSheet(store: PrototypeStore) {
+    val palette = LocalClypraPalette.current
+    val kind = store.activeCatalogKind
+    val result = remember(kind, store.scenario.isOnline) { store.fetchCatalog(kind) }
+    var selectedCategory by remember(kind) { mutableStateOf("All") }
+    val categories = remember(result.items) { listOf("All") + result.items.map { it.category }.distinct() }
+    val filtered = result.items.filter { selectedCategory == "All" || it.category == selectedCategory }
+
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard
+    ) {
+        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(kind.displayName, color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(
+                    if (result.isFromOfflineCache) "Offline Cache" else "Live Catalog",
+                    color = if (result.isFromOfflineCache) palette.warning else palette.success,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Switch between all remote catalogs quickly
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)
+            ) {
+                listOf(
+                    com.clypra.mobile.prototype.model.CatalogKind.FILTER to "Filters",
+                    com.clypra.mobile.prototype.model.CatalogKind.VIDEO_EFFECT to "FX",
+                    com.clypra.mobile.prototype.model.CatalogKind.TRANSITION to "Trans",
+                    com.clypra.mobile.prototype.model.CatalogKind.STICKER to "Stick",
+                    com.clypra.mobile.prototype.model.CatalogKind.TEXT_TEMPLATE to "Tmpl"
+                ).forEach { (k, lbl) ->
+                    StyleChip(lbl, kind == k, Modifier.weight(1f)) { store.activeCatalogKind = k }
+                }
+            }
+
+            if (result.isFromOfflineCache && result.message != null) {
+                Surface(
+                    color = palette.surfaceRaised,
+                    shape = RoundedCornerShape(ClypraRadius.sm),
+                    border = BorderStroke(1.dp, palette.warning)
+                ) {
+                    Row(Modifier.padding(ClypraSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = palette.warning, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(ClypraSpacing.xs))
+                        Text(result.message, color = palette.textPrimary, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+                categories.forEach { cat ->
+                    StyleChip(cat, selectedCategory == cat, Modifier.weight(1f)) { selectedCategory = cat }
+                }
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.height(210.dp),
+                horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    val cached = store.catalogRepo.isCached(item.id)
+                    Surface(
+                        color = Color(item.colorSeedHex),
+                        shape = RoundedCornerShape(ClypraRadius.sm),
+                        modifier = Modifier
+                            .height(74.dp)
+                            .clip(RoundedCornerShape(ClypraRadius.sm))
+                            .clickable {
+                                store.applyCatalogItem(item)
+                                store.activeSheet = EditorSheet.NONE
+                            }
+                    ) {
+                        Box(Modifier.padding(ClypraSpacing.sm)) {
+                            Text(
+                                item.title,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.BottomStart)
+                            )
+                            Text(
+                                if (item.isBuiltIn) "Built-in" else if (cached) "Cached · ${item.revisionId}" else "Cloud · ${item.revisionId}",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 10.sp,
+                                modifier = Modifier.align(Alignment.TopStart)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(ClypraSpacing.md))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun TransformBlendSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val target = store.selectedClip ?: return
