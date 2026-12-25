@@ -30,6 +30,7 @@ import {
   onClymatteBakeCompletion,
   invalidateClymatteFrames,
 } from "@/features/body-effects";
+import { findSubjectMatteBenchmarkResults } from "@/features/body-effects/bake/subjectMatteBenchmark";
 import { invalidateProgramBodyMaskPipelines } from "@/components/editor/preview/programBodyMaskPipeline";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/ui/icons";
@@ -60,19 +61,6 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   const [matteEngineStatus, setMatteEngineStatus] = useState<"resolving" | "ready" | "failed">(
     "resolving",
   );
-
-  useEffect(() => {
-    let current = true;
-    setMatteEngineStatus("resolving");
-    void resolveSubjectMatteEngine(subjectMatteEngine).then((engine) => {
-      if (!current) return;
-      setResolvedMatteEngine(engine);
-      setMatteEngineStatus("ready");
-    }).catch(() => {
-      if (current) setMatteEngineStatus("failed");
-    });
-    return () => { current = false; };
-  }, [subjectMatteEngine]);
 
   const matteSourceCandidates = timelineClips.filter(
     (clip) => clip.id !== textClip.id && (clip.kind === "video" || clip.kind === "image"),
@@ -105,6 +93,34 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   const selectedMatteAsset = effectiveMatteSource
     ? mediaAssets.find((asset) => asset.id === effectiveMatteSource.mediaId)
     : undefined;
+  const matteBenchmarkSourceFingerprint = useMemo(() => {
+    if (!effectiveMatteSource || !selectedMatteAsset) return undefined;
+    return [
+      selectedMatteAsset.id,
+      selectedMatteAsset.size ?? 0,
+      selectedMatteAsset.duration ?? 0,
+      selectedMatteAsset.width ?? 0,
+      selectedMatteAsset.height ?? 0,
+      effectiveMatteSource.trimIn ?? 0,
+      effectiveMatteSource.trimOut ?? 0,
+      effectiveMatteSource.duration,
+    ].join("|");
+  }, [effectiveMatteSource, selectedMatteAsset]);
+  useEffect(() => {
+    let current = true;
+    setMatteEngineStatus("resolving");
+    void resolveSubjectMatteEngine(subjectMatteEngine, {
+      quality: subjectMatteQuality,
+      sourceFingerprint: matteBenchmarkSourceFingerprint,
+    }).then((engine) => {
+      if (!current) return;
+      setResolvedMatteEngine(engine);
+      setMatteEngineStatus("ready");
+    }).catch(() => {
+      if (current) setMatteEngineStatus("failed");
+    });
+    return () => { current = false; };
+  }, [matteBenchmarkSourceFingerprint, subjectMatteEngine, subjectMatteQuality]);
   const expectedMatteArtifact = useMemo(
     () => effectiveMatteSource
       ? createPersistedMatteArtifact(

@@ -1,0 +1,162 @@
+{
+  "id": "project-release8-text-performance",
+  "name": "Release 8 Text Performance Acceptance",
+  "created_at": 1700000000000,
+  "modified_at": 1700000000000,
+  "aspect_ratio": "16:9",
+  "canvas_width": 1920,
+  "canvas_height": 1080,
+  "frame_rate": 30,
+  "duration": 30,
+  "timeline_schema_version": 1,
+  "audio_model_version": 1,
+  "caption_model_version": 2,
+  "caption_tracks": [],
+  "transcripts": {},
+  "transitions": [],
+  "gaps": [],
+  "markers": [],
+  "main_video_track_id": "track-v1",
+  "media_assets": [
+    {
+      "id": "asset-text-performance-bg",
+      "name": "image_corner_markers_1080p.png",
+      "path": "tests/fixtures/perf/image_corner_markers_1080p.png",
+      "type": "image",
+      "duration": 30,
+      "width": 1920,
+      "height": 1080
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track-text-performance",
+      "type": "text",
+      "name": "Release 8 Animated Text",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 50
+    },
+    {
+      "id": "track-text-performance-bg",
+      "type": "video",
+      "name": "Performance Background",
+      "muted": false,
+      "locked": false,
+      "visible": true,
+      "height": 80
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip-text-performance-bg",
+      "kind": "image",
+      "trackId": "track-text-performance-bg",
+      "mediaId": "asset-text-performance-bg",
+      "name": "Performance Background",
+      "startTime": 0,
+      "duration": 30,
+      "trimIn": 0,
+      "trimOut": 30
+    },
+    {
+      "id": "clip-text-performance-top",
+      "kind": "text",
+      "trackId": "track-text-performance",
+      "mediaId": "",
+      "name": "Release 8 Animated Text 1",
+      "startTime": 0,
+      "duration": 30,
+      "trimIn": 0,
+      "trimOut": 30,
+      "x": 260,
+      "y": 120,
+      "width": 1400,
+      "height": 120,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "Release 8 / TOP",
+      "fontSize": 52,
+      "fontFamily": "Inter",
+      "color": "#FFFFFF",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "fade",
+        "duration": 0.8,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-text-performance-middle",
+      "kind": "text",
+      "trackId": "track-text-performance",
+      "mediaId": "",
+      "name": "Release 8 Animated Text 2",
+      "startTime": 0,
+      "duration": 30,
+      "trimIn": 0,
+      "trimOut": 30,
+      "x": 260,
+      "y": 460,
+      "width": 1400,
+      "height": 120,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "THREE ANIMATED LAYERS",
+      "fontSize": 72,
+      "fontFamily": "Inter",
+      "color": "#D8A35D",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-up",
+        "duration": 0.8,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    },
+    {
+      "id": "clip-text-performance-bottom",
+      "kind": "text",
+      "trackId": "track-text-performance",
+      "mediaId": "",
+      "name": "Release 8 Animated Text 3",
+      "startTime": 0,
+      "duration": 30,
+      "trimIn": 0,
+      "trimOut": 30,
+      "x": 260,
+      "y": 820,
+      "width": 1400,
+      "height": 120,
+      "opacity": 1,
+      "rotation": 0,
+      "text": "30 FPS TEXT ACCEPTANCE",
+      "fontSize": 52,
+      "fontFamily": "Inter",
+      "color": "#38BDF8",
+      "textAlign": "center",
+      "entranceAnimation": {
+        "type": "slide-left",
+        "duration": 0.8,
+        "easing": "ease-out"
+      },
+      "exitAnimation": {
+        "type": "fade",
+        "duration": 0.6,
+        "easing": "ease-in"
+      }
+    }
+  ],
+  "text_effects": [],
+  "text_templates": []
+}

@@ -206,6 +206,8 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
         let app_handle_present = app.clone();
         let app_handle_reg = app.clone();
         let app_handle_unreg = app.clone();
+        let app_handle_subject_matte = app.clone();
+        let app_handle_subject_matte_performance = app.clone();
         #[cfg(feature = "perf-driver")]
         let app_handle_perf_driver = app.clone();
         #[cfg(feature = "perf-driver")]
@@ -338,6 +340,36 @@ pub fn start_debug_ipc_server(app: tauri::AppHandle) {
                             match crate::commands::native_preview::unregister_native_raster_asset(app, payload.asset_id).await {
                                 Ok(()) => (axum::http::StatusCode::OK, ()).into_response(),
                                 Err(err) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, err).into_response(),
+                            }
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/run_subject_matte_benchmark",
+                axum::routing::post({
+                    let app = app_handle_subject_matte;
+                    move |axum::Json(request): axum::Json<crate::commands::native_clymatte::ClymatteAccuracyBenchmarkRequest>| {
+                        let app = app.clone();
+                        async move {
+                            match crate::commands::native_clymatte::clymatte_run_accuracy_benchmark(app, request).await {
+                                Ok(report) => (axum::http::StatusCode::OK, axum::Json(report)).into_response(),
+                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
+                            }
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/debug/run_subject_matte_performance",
+                axum::routing::post({
+                    let app = app_handle_subject_matte_performance;
+                    move |axum::Json(request): axum::Json<crate::commands::native_clymatte::ClymatteBenchmarkRequest>| {
+                        let app = app.clone();
+                        async move {
+                            match crate::commands::native_clymatte::clymatte_benchmark_engine(app, request).await {
+                                Ok(result) => (axum::http::StatusCode::OK, axum::Json(result)).into_response(),
+                                Err(error) => (axum::http::StatusCode::BAD_REQUEST, error).into_response(),
                             }
                         }
                     }

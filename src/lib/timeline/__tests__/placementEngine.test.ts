@@ -2,9 +2,12 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { TimelinePlacementEngine } from "../placementEngine";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
+import { useHistoryStore } from "@/store/historyStore";
+import { planSoundHitsForTimeline } from "@/lib/audio/soundHits";
 
 describe("TimelinePlacementEngine", () => {
   beforeEach(() => {
+    useHistoryStore.getState().clear();
     useTimelineStore.setState({
       tracks: [
         { id: "track-video-1", type: "video", name: "Video 1", locked: false, muted: false, visible: true, height: 48 },
@@ -259,5 +262,34 @@ describe("TimelinePlacementEngine", () => {
     const audioClip = clips.find((c) => c.kind === "audio");
     expect(audioClip).toBeDefined();
     expect(audioClip!.duration).toBe(15.0);
+  });
+
+  it("adds planned sound hits to one audio track as one undoable transaction", () => {
+    const plannedHits = planSoundHitsForTimeline([
+      { id: "text-1", kind: "text", startTime: 1, duration: 2 },
+      { id: "text-2", kind: "text", startTime: 2, duration: 2 },
+    ], { includeVideoCuts: false, minSpacingSeconds: 0 });
+
+    const result = TimelinePlacementEngine.addSoundHitsToTimeline({
+      plannedHits,
+      source: {
+        id: "library-whoosh",
+        name: "Whoosh",
+        path: "/cache/whoosh.wav",
+        duration: 1,
+      },
+    });
+
+    expect(result.success).toBe(true);
+    const state = useTimelineStore.getState();
+    const hits = state.clips.filter((clip) => clip.kind === "audio");
+    expect(hits).toHaveLength(2);
+    expect(new Set(hits.map((clip) => clip.trackId))).toEqual(
+      new Set([result.trackId]),
+    );
+    expect(useHistoryStore.getState().state.canUndo).toBe(true);
+
+    useHistoryStore.getState().undo();
+    expect(useTimelineStore.getState().clips).toHaveLength(0);
   });
 });

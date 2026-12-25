@@ -45,6 +45,11 @@ import { getFrameStartTime } from "@/lib/utils/frameTime";
 import { resolveSticker } from "@/features/stickers/providers/stickerProviders";
 import { addClipToTimeline } from "@/features/clips/actions/addClipToTimeline";
 import type { StickerRef } from "@/features/stickers/types";
+import {
+  materializeSoundHitClips,
+  type PlannedSoundHit,
+  type SoundHitAudioSource,
+} from "@/lib/audio/soundHits";
 
 export interface TimelinePlacementOptions {
   item: any;
@@ -60,6 +65,12 @@ export interface TimelinePlacementResult {
   clipId?: string;
   trackId?: string;
   error?: string;
+}
+
+export interface SoundHitPlacementOptions {
+  plannedHits: readonly PlannedSoundHit[];
+  source: SoundHitAudioSource;
+  targetTrackId?: string;
 }
 
 function isExternalOrDirectPath(path: string): boolean {
@@ -125,6 +136,67 @@ function findAdjacentClipsAtPlayhead(playheadTime: number): [string, string] | n
 
 export class TimelinePlacementEngine {
   private static _placementLock: Promise<void> = Promise.resolve();
+
+  /**
+   * Insert planned sound hits as ordinary audio clips in one undoable action.
+   * The caller is responsible for selecting/downloading the library source and
+   * for planning anchors; this method owns track allocation and history.
+   */
+  static addSoundHitsToTimeline(
+    options: SoundHitPlacementOptions,
+  ): TimelinePlacementResult {
+    const { plannedHits, source } = options;
+    if (plannedHits.length === 0) {
+      return { success: false, error: "No sound hits to add" };
+    }
+    if (!source.path || source.duration <= 0 || !Number.isFinite(source.duration)) {
+      return { success: false, error: "Sound hit audio source is unavailable" };
+    }
+
+    const coordinator = getPreviewInteractionCoordinator();
+    const token = coordinator.begin("property-edit", { pauseOnBegin: true });
+    try {
+      const timeline = useTimelineStore.getState();
+      let trackId = options.targetTrackId;
+      const requestedTrack = trackId
+        ? timeline.tracks.find((track) => track.id === trackId)
+        : undefined;
+      if (!requestedTrack || requestedTrack.type !== "audio" || requestedTrack.locked) {
+        trackId = timeline.tracks.find(
+          (track) => track.type === "audio" && !track.locked,
+        )?.id;
+      }
+      if (!trackId) {
+        trackId = timeline.insertTrackAt(
+          "audio",
+          getInsertIndexForNewTrack(timeline.tracks, "audio"),
+        );
+      }
+      if (!trackId) return { success: false, error: "Failed to allocate audio track" };
+
+      const clips = materializeSoundHitClips(plannedHits, source, trackId);
+      if (clips.length === 0) {
+        return { success: false, error: "Sound hit audio source is unavailable" };
+      }
+
+      const history = useHistoryStore.getState();
+      history.beginTransaction("Add Sound Hits");
+      try {
+        for (const clip of clips) history.execute(new AddClipCommand(clip));
+        history.commitTransaction();
+      } catch (error) {
+        history.rollbackTransaction();
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Failed to add sound hits",
+        };
+      }
+
+      return { success: true, clipId: clips[0].id, trackId };
+    } finally {
+      coordinator.commit(token, false);
+    }
+  }
 
   /**
    * Authoritative entry point for adding any item to the timeline.

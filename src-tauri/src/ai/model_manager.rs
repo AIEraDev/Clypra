@@ -37,12 +37,18 @@ pub enum MediaPipeModel {
 pub enum SubjectMatteModel {
     /// MODNet photographic portrait matting exported to ONNX.
     ModnetPhotographic,
+    /// BiRefNet ONNX segmentation model, evaluation-only until export parity is verified.
+    BirefnetOnnxFp16,
+    /// U²-Net ONNX salient-object model, evaluation-only until subject-cutout quality is verified.
+    U2netOnnx,
 }
 
 impl SubjectMatteModel {
     pub fn id(self) -> &'static str {
         match self {
             Self::ModnetPhotographic => "modnet-photographic",
+            Self::BirefnetOnnxFp16 => "birefnet-onnx-fp16",
+            Self::U2netOnnx => "u2net-onnx",
         }
     }
 
@@ -53,6 +59,12 @@ impl SubjectMatteModel {
             Self::ModnetPhotographic => {
                 "https://github.com/clibdev/MODNet/releases/latest/download/modnet-photographic.onnx"
             }
+            Self::BirefnetOnnxFp16 => {
+                "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx"
+            }
+            Self::U2netOnnx => {
+                "https://huggingface.co/BritishWerewolf/U-2-Net/resolve/c08042b462485d8597c89d3ce831d00be8582c5c/onnx/model.onnx"
+            }
         }
     }
 
@@ -61,12 +73,18 @@ impl SubjectMatteModel {
             Self::ModnetPhotographic => {
                 "d381d71c0e85f0edc28df99a6dd59544b0c33cc2bf234b1fc22aa417fec127be"
             }
+            Self::BirefnetOnnxFp16 => {
+                "3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09"
+            }
+            Self::U2netOnnx => "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
         }
     }
 
     pub fn license(self) -> &'static str {
         match self {
             Self::ModnetPhotographic => "Apache-2.0",
+            Self::BirefnetOnnxFp16 => "MIT",
+            Self::U2netOnnx => "Apache-2.0",
         }
     }
 }
@@ -401,6 +419,26 @@ mod tests {
         assert_eq!(model.license(), "Apache-2.0");
         assert_eq!(model.expected_sha256().len(), 64);
         assert!(model.url().contains("clibdev/MODNet"));
+    }
+
+    #[test]
+    fn birefnet_descriptor_is_pinned_and_evaluation_only_artifact() {
+        let model = SubjectMatteModel::BirefnetOnnxFp16;
+        assert_eq!(model.id(), "birefnet-onnx-fp16");
+        assert_eq!(model.license(), "MIT");
+        assert_eq!(model.expected_sha256().len(), 64);
+        assert!(model.url().contains("onnx-community/BiRefNet-ONNX"));
+        assert!(model.url().contains("model_fp16.onnx"));
+    }
+
+    #[test]
+    fn u2net_descriptor_is_pinned_and_evaluation_only_artifact() {
+        let model = SubjectMatteModel::U2netOnnx;
+        assert_eq!(model.id(), "u2net-onnx");
+        assert_eq!(model.license(), "Apache-2.0");
+        assert_eq!(model.expected_sha256().len(), 64);
+        assert!(model.url().contains("BritishWerewolf/U-2-Net"));
+        assert!(model.url().contains("model.onnx"));
     }
 
     #[test]

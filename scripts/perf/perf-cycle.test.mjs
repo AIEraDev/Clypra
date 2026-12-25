@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   resolveScenarioSpec,
+  requiresLookaheadForScenario,
   materializeProject,
   runPreflight,
 } from "./perf-cycle.mjs";
@@ -27,6 +28,13 @@ test("resolveScenarioSpec resolves valid scenarios across all three tiers", () =
   const s4 = resolveScenarioSpec("playback-composite-25fps");
   assert.equal(s4.tier, "tier3");
   assert.equal(s4.projectFile, "project-composite-25fps.json");
+
+  const s5 = resolveScenarioSpec("project-release8-text-performance");
+  assert.equal(s5.tier, "tier1");
+  assert.equal(s5.projectFile, "project-release8-text-performance.json");
+  assert.equal(s5.mediaFile, "image_corner_markers_1080p.png");
+  assert.equal(requiresLookaheadForScenario(s5.name), false);
+  assert.equal(requiresLookaheadForScenario("playback-steady-30fps"), true);
 
   assert.throws(() => resolveScenarioSpec("non-existent-scenario"), /Unknown scenario name/);
 });

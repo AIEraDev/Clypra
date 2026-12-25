@@ -40,6 +40,7 @@
         "project-text",
         "project-text-effect",
         "project-text-template",
+        "project-release8-text-performance",
         "playback-composite-25fps"
       ]
     },
@@ -79,6 +80,7 @@
       "project-text",
       "project-text-effect",
       "project-text-template",
+      "project-release8-text-performance",
       "cold-seek",
       "scrub-sweep"
     ],

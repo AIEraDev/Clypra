@@ -60,6 +60,21 @@ export function sleep(ms) {
 }
 
 /**
+ * Lookahead telemetry is required for video-backed playback scenarios, but
+ * isolated text/image/audio fixtures intentionally have no video decode stream.
+ */
+export function requiresLookaheadForScenario(scenarioName) {
+  return ![
+    "project-text",
+    "project-text-effect",
+    "project-text-template",
+    "project-release8-text-performance",
+    "project-image",
+    "project-audio",
+  ].includes(scenarioName);
+}
+
+/**
  * Resolve scenario definition from scenario catalog.
  */
 export function resolveScenarioSpec(scenarioName, mediaDir = "tests/fixtures/perf", projectsDir = "scripts/perf/fixtures") {
@@ -136,6 +151,14 @@ export function resolveScenarioSpec(scenarioName, mediaDir = "tests/fixtures/per
       projectFile: "project-text-template.json",
       mediaFile: "image_corner_markers_1080p.png",
       description: "Rich text template lower third",
+    },
+    "project-release8-text-performance": {
+      name: "project-release8-text-performance",
+      tier: "tier1",
+      preset: "playback-steady-30s",
+      projectFile: "project-release8-text-performance.json",
+      mediaFile: "image_corner_markers_1080p.png",
+      description: "Release 8 acceptance: three animated text layers at 1080p/30fps",
     },
     "project-stacked-2": {
       name: "project-stacked-2",
@@ -396,7 +419,7 @@ export async function runSingleScenarioIteration(spec, binaryPath, isolatedDataD
   const records = normalizeDevLogRecords(rawContent, sessionId);
 
   const lintResult = lintRecords(records);
-  const requireLookahead = !["project-text", "project-text-effect", "project-text-template", "project-image", "project-audio"].includes(spec.name ?? spec.scenario);
+  const requireLookahead = requiresLookaheadForScenario(spec.name ?? spec.scenario);
   const evalResult = await evaluateSession(sessionPath, { requireLookahead });
 
   const pass = exitCode === 0 && evalResult.allPassed && lintResult.trusted;

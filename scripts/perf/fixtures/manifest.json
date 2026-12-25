@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T19:19:39.563Z",
+  "generatedAt": "2026-12-24T16:47:39.586Z",
   "media": {
     "audio_beeps_48k_35s.m4a": {
       "filename": "audio_beeps_48k_35s.m4a",
@@ -20,7 +20,7 @@
     },
     "failed-session.ndjson": {
       "filename": "failed-session.ndjson",
-      "sha256": "13bbf018bf9654b145fea941c90fc03a4c53854d9d51b72e3a081e5e6dadce26"
+      "sha256": "d797b765361ac3da970e019822604d2c5a0591e606360f00edd37a4653df7036"
     },
     "image_corner_markers_1080p.png": {
       "filename": "image_corner_markers_1080p.png",
@@ -28,7 +28,7 @@
     },
     "last-session.ndjson": {
       "filename": "last-session.ndjson",
-      "sha256": "e7388375f4ce47c1268e0fc727e0151a9068a4605673f335095d7c4a7ad27706"
+      "sha256": "d797b765361ac3da970e019822604d2c5a0591e606360f00edd37a4653df7036"
     },
     "sync_test.mp4": {
       "filename": "sync_test.mp4",
@@ -78,6 +78,16 @@
       "frameRate": 25,
       "duration": 30,
       "sha256": "c3d5f0773a3f6a425ad8835e5b681942e0f32e5de8ad6d6be5f759d624f884c4",
+      "requiredMedia": [
+        "image_corner_markers_1080p.png"
+      ]
+    },
+    "project-release8-text-performance.json": {
+      "filename": "project-release8-text-performance.json",
+      "projectId": "project-release8-text-performance",
+      "frameRate": 30,
+      "duration": 30,
+      "sha256": "b7ef3f45dcdfbb5db7985f457ebdf121425dd443c5550b2bf5a10ce641143181",
       "requiredMedia": [
         "image_corner_markers_1080p.png"
       ]

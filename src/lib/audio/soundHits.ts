@@ -7,6 +7,7 @@
  */
 
 import type { Clip } from "@/types";
+import { createAudioClip } from "@/lib/timeline/timelineClip";
 
 export type SoundHitKind = "whoosh" | "hit" | "riser";
 
@@ -31,6 +32,46 @@ export interface PlannedSoundHit {
   duration: number;
   volume: number;
   duckedUnderSpeech: boolean;
+}
+
+export interface SoundHitAudioSource {
+  id: string;
+  name: string;
+  path: string;
+  duration: number;
+}
+
+/**
+ * Materialize a validated plan as ordinary timeline audio clips.
+ *
+ * This deliberately does not add clips or mutate stores. Callers can submit
+ * the returned clips through AddClipCommand (or a history transaction), so
+ * sound hits remain undoable and use the same preview/export audio pipeline as
+ * every other audio clip.
+ */
+export function materializeSoundHitClips(
+  plannedHits: readonly PlannedSoundHit[],
+  source: SoundHitAudioSource,
+  trackId: string,
+): Clip[] {
+  if (!source.path || source.duration <= 0 || !Number.isFinite(source.duration)) {
+    return [];
+  }
+
+  return plannedHits.map((hit) => {
+    const duration = Math.max(0.01, Math.min(hit.duration, source.duration));
+    return createAudioClip({
+      id: hit.id,
+      name: `${source.name} · ${hit.anchorType}`,
+      trackId,
+      mediaId: source.id,
+      audioPath: source.path,
+      startTime: hit.startTime,
+      duration,
+      volume: hit.volume,
+      origin: "standalone",
+    });
+  });
 }
 
 export const SOUND_HIT_PRESETS: Record<SoundHitKind, SoundHitPreset> = {

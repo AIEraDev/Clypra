@@ -504,6 +504,66 @@ export function buildTierProjects(mediaDirRelative = "tests/fixtures/perf") {
     ],
   };
 
+  const pTextPerformance = {
+    ...baseProject("project-release8-text-performance", "Release 8 Text Performance Acceptance", 30, 30),
+    media_assets: [
+      mkAsset("asset-text-performance-bg", "image_corner_markers_1080p.png", "image_corner_markers_1080p.png", "image", 1920, 1080, 30),
+    ],
+    tracks: [
+      { id: "track-text-performance", type: "text", name: "Release 8 Animated Text", muted: false, locked: false, visible: true, height: 50 },
+      { id: "track-text-performance-bg", type: "video", name: "Performance Background", muted: false, locked: false, visible: true, height: 80 },
+    ],
+    clips: [
+      {
+        id: "clip-text-performance-bg",
+        kind: "image",
+        trackId: "track-text-performance-bg",
+        mediaId: "asset-text-performance-bg",
+        name: "Performance Background",
+        startTime: 0,
+        duration: 30,
+        trimIn: 0,
+        trimOut: 30,
+      },
+      ...[
+        ["top", "Release 8 / TOP", 120, "#FFFFFF"],
+        ["middle", "THREE ANIMATED LAYERS", 460, "#D8A35D"],
+        ["bottom", "30 FPS TEXT ACCEPTANCE", 820, "#38BDF8"],
+      ].map(([id, text, y, color], index) => ({
+        id: `clip-text-performance-${id}`,
+        kind: "text",
+        trackId: "track-text-performance",
+        mediaId: "",
+        name: `Release 8 Animated Text ${index + 1}`,
+        startTime: 0,
+        duration: 30,
+        trimIn: 0,
+        trimOut: 30,
+        x: 260,
+        y,
+        width: 1400,
+        height: 120,
+        opacity: 1.0,
+        rotation: 0,
+        text,
+        fontSize: index === 1 ? 72 : 52,
+        fontFamily: "Inter",
+        color,
+        textAlign: "center",
+        entranceAnimation: {
+          type: index === 0 ? "fade" : index === 1 ? "slide-up" : "slide-left",
+          duration: 0.8,
+          easing: "ease-out",
+        },
+        exitAnimation: {
+          type: "fade",
+          duration: 0.6,
+          easing: "ease-in",
+        },
+      })),
+    ],
+  };
+
   // Tier 2: Stacked Video Ramp (2, 4, 6, 8 Layers)
   const buildStackedRamp = (layerCount) => {
     const p = baseProject(`project-stacked-${layerCount}`, `Stacked Video Ramp ${layerCount}-Layers`, 25, 35);
@@ -601,6 +661,7 @@ export function buildTierProjects(mediaDirRelative = "tests/fixtures/perf") {
     "project-text.json": pText,
     "project-text-effect.json": pTextEffect,
     "project-text-template.json": pTextTemplate,
+    "project-release8-text-performance.json": pTextPerformance,
     "project-stacked-2.json": pStacked2,
     "project-stacked-4.json": pStacked4,
     "project-stacked-6.json": pStacked6,

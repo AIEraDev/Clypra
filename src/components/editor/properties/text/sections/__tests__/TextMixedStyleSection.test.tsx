@@ -53,7 +53,7 @@ describe("Phase 1 / A3 — TextMixedStyleSection & run merging", () => {
   });
 
   it("shows localized empty hint when text is blank", () => {
-    render(
+    const { rerender } = render(
       <TextMixedStyleSection
         textClip={makeTextClip({ text: "" })}
         handleUpdate={vi.fn()}
@@ -93,5 +93,38 @@ describe("Phase 1 / A3 — TextMixedStyleSection & run merging", () => {
       screen.getByRole("button", { name: "properties.mixedStyle.clear" }),
     );
     expect(handleUpdate).toHaveBeenCalledWith("textRuns", undefined);
+  });
+
+  it("applies the shared highlight-box finishing preset to a selected word", () => {
+    const handleUpdateMultiple = vi.fn();
+    const { rerender } = render(
+      <TextMixedStyleSection
+        textClip={makeTextClip()}
+        handleUpdate={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "THIS" }));
+    const selectedPatch = handleUpdateMultiple.mock.calls[0][0];
+    rerender(
+      <TextMixedStyleSection
+        textClip={makeTextClip({ textRuns: selectedPatch.textRuns })}
+        handleUpdate={vi.fn()}
+        handleUpdateMultiple={handleUpdateMultiple}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Highlight Box" }));
+
+    const calls = handleUpdateMultiple.mock.calls;
+    const patch = calls[calls.length - 1]?.[0];
+    expect(patch.textRuns[0]).toMatchObject({
+      start: 5,
+      end: 9,
+      style: {
+        highlightColor: "#FACC15",
+        highlightRadius: 6,
+      },
+    });
   });
 });

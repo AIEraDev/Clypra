@@ -161,4 +161,15 @@ export const MIXED_STYLE_EMPHASIS_PRESETS: readonly MixedStyleEmphasisPreset[] =
       color: "#38BDF8",
     },
   },
+  {
+    id: "highlight-box",
+    name: "Highlight Box",
+    description: "A focused word with a warm rounded highlight behind it",
+    emphasisStyle: {
+      color: "#111827",
+      fontWeight: 800,
+      highlightColor: "#FACC15",
+      highlightRadius: 6,
+    },
+  },
 ];

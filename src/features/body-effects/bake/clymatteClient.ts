@@ -4,6 +4,14 @@ import { isTauriRuntime } from "@/lib/platform/tauri";
 import type { Clip, ClipEffect } from "@/types";
 import type { SubjectMatteEngine } from "@/store/settingsTypes";
 import { getPersistedMatteArtifact } from "./matteArtifact";
+import { selectSubjectMatteEngine } from "./subjectMatteModels";
+import type { SubjectMatteBenchmarkRecord } from "./subjectMatteBenchmark";
+import { findSubjectMatteBenchmarkResults } from "./subjectMatteBenchmark";
+import type { SubjectMatteAccuracyRecommendation } from "./subjectMatteModels";
+import {
+  BODY_MATTE_MODEL_SIGNATURE,
+  MODNET_MATTE_MODEL_SIGNATURE,
+} from "./matteArtifact";
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 
 export interface ClymatteStatus {
@@ -320,8 +328,121 @@ export interface ClymatteProgressPayload {
   artifactPath?: string;
 }
 
+export interface ClymatteBenchmarkRequest {
+  sourceFingerprint: string;
+  modelFingerprint: string;
+  videoPath: string;
+  clipId: string;
+  engine: "mediapipe" | "modnet";
+  startSecs?: number;
+  endSecs?: number;
+  sampleCount?: number;
+  width?: number;
+  height?: number;
+}
+
+export async function benchmarkClymatteEngine(
+  request: ClymatteBenchmarkRequest,
+): Promise<SubjectMatteBenchmarkRecord> {
+  if (!isTauriRuntime()) {
+    throw new Error("Subject matte benchmarking requires Tauri runtime");
+  }
+  return invoke<SubjectMatteBenchmarkRecord>("clymatte_benchmark_engine", {
+    request,
+  });
+}
+
+export interface ClymatteAccuracyBenchmarkRequest {
+  manifestPath: string;
+  reportPath?: string;
+  evidenceDir?: string;
+}
+
+export interface ClymatteAccuracyFrameResult {
+  clipId: string;
+  split: "development" | "holdout";
+  referenceTier: "provisional" | "human-preference" | "keyed" | "hand-made";
+  categories: string[];
+  model: "mediapipe" | "modnet" | "birefnet" | "u2net";
+  timestampUs: number;
+  softIou: number | null;
+  thresholdedIou: number | null;
+  boundaryFScore: number | null;
+  edgeBandAlphaError: number | null;
+  falseForegroundFraction: number | null;
+  falseBackgroundFraction: number | null;
+  latencyMs: number | null;
+  sanityFlags: string[];
+}
+
+export interface ClymatteAccuracyModelSummary {
+  model: "mediapipe" | "modnet" | "birefnet" | "u2net";
+  frameCount: number;
+  clipCount: number;
+  medianSoftIou: number | null;
+  worst10PercentSoftIou: number | null;
+  medianThresholdedIou: number | null;
+  medianBoundaryFScore: number | null;
+  medianEdgeBandAlphaError: number | null;
+  medianFalseForegroundFraction: number | null;
+  medianFalseBackgroundFraction: number | null;
+  meanTemporalFlickerScore: number | null;
+  medianLatencyMs: number | null;
+}
+
+export interface ClymatteAccuracyBenchmarkReport {
+  schemaVersion: 1;
+  manifestId: string;
+  appCommit: string;
+  measuredAt: number;
+  frameResults: ClymatteAccuracyFrameResult[];
+  modelSummaries: ClymatteAccuracyModelSummary[];
+  contactSheetPaths: string[];
+  textBehindRenderPaths: string[];
+  pipelineVersion: string;
+  seed: number;
+  stageTimingsMs: Record<string, number>;
+  cacheHits: number;
+  cacheMisses: number;
+  minimumClips: number;
+  inconclusive: boolean;
+}
+
+export async function runClymatteAccuracyBenchmark(
+  request: ClymatteAccuracyBenchmarkRequest,
+): Promise<ClymatteAccuracyBenchmarkReport> {
+  if (!isTauriRuntime()) {
+    throw new Error("Subject matte accuracy benchmarking requires Tauri runtime");
+  }
+  return invoke<ClymatteAccuracyBenchmarkReport>("clymatte_run_accuracy_benchmark", {
+    request,
+  });
+}
+
 const MODNET_MODEL_ID = "modnet-photographic";
+const MEDIAPIPE_MODEL_ID = "selfie-segmenter";
 let verifiedSubjectMatteModelPromise: Promise<boolean> | null = null;
+let verifiedMediaPipeModelPromise: Promise<boolean> | null = null;
+
+export async function verifyMediaPipeSubjectModel(
+  forceRefresh = false,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  if (!forceRefresh && verifiedMediaPipeModelPromise) {
+    return verifiedMediaPipeModelPromise;
+  }
+  verifiedMediaPipeModelPromise = invoke<boolean>("verify_mediapipe_model", {
+    modelName: MEDIAPIPE_MODEL_ID,
+  }).catch((error) => {
+    verifiedMediaPipeModelPromise = null;
+    throw error;
+  });
+  return verifiedMediaPipeModelPromise;
+}
+
+export function invalidateMediaPipeModelVerification(): void {
+  verifiedMediaPipeModelPromise = null;
+}
 
 export async function verifySubjectMatteModel(
   modelName: string = MODNET_MODEL_ID,
@@ -361,10 +482,30 @@ export type ResolvedSubjectMatteEngine = "mediapipe" | "modnet";
 
 export async function resolveSubjectMatteEngine(
   preference: SubjectMatteEngine,
+  options: {
+    quality?: import("@/store/settingsTypes").SubjectMatteQuality;
+    sourceFingerprint?: string;
+    accuracyRecommendation?: SubjectMatteAccuracyRecommendation;
+  } = {},
 ): Promise<ResolvedSubjectMatteEngine> {
-  if (preference === "mediapipe") return "mediapipe";
-  if (preference === "modnet") return "modnet";
-  return (await verifySubjectMatteModel()) ? "modnet" : "mediapipe";
+  const modnetAvailable = await verifySubjectMatteModel();
+  const benchmarks = options.sourceFingerprint
+    ? findSubjectMatteBenchmarkResults(options.sourceFingerprint, undefined, {
+        mediapipe: BODY_MATTE_MODEL_SIGNATURE,
+        modnet: MODNET_MATTE_MODEL_SIGNATURE,
+      })
+    : [];
+  return selectSubjectMatteEngine(preference, {
+    mediapipe: true,
+    modnet: modnetAvailable,
+    rvm: false,
+    sam2: false,
+  }, {
+    quality: options.quality,
+    benchmarks,
+    accuracyRecommendation: options.accuracyRecommendation,
+    mode: "export",
+  });
 }
 
 export async function checkClymatteStatus(

@@ -67,12 +67,12 @@ export const TextFinishingSection: React.FC<TextFinishingSectionProps> = ({
       {isExpanded && (
         <div className="space-y-2">
           <div className="space-y-1">
-            <span className="text-[11px] text-text-secondary block">Reveal Wipe</span>
+            <span className="text-[11px] text-text-secondary block">{t("properties.text.finishing.revealWipe")}</span>
             <div className="grid grid-cols-3 gap-1">
               {([
-                { id: "left-to-right", label: "Left → Right" },
-                { id: "right-to-left", label: "Right → Left" },
-                { id: "bottom-up", label: "Bottom → Up" },
+                { id: "left-to-right", label: t("properties.text.finishing.leftToRight") },
+                { id: "right-to-left", label: t("properties.text.finishing.rightToLeft") },
+                { id: "bottom-up", label: t("properties.text.finishing.bottomUp") },
               ] as const).map((direction) => {
                 const active = finishing?.revealWipe?.direction === direction.id;
                 return (
@@ -94,14 +94,14 @@ export const TextFinishingSection: React.FC<TextFinishingSectionProps> = ({
               onClick={() => updateFinishing({ animatedTracking: finishing?.animatedTracking ? undefined : { from: 10, to: 0, duration: 0.7 } })}
               className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${finishing?.animatedTracking ? "bg-cyan-500/20 border-cyan-400 text-cyan-200 font-semibold" : "bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary"}`}
             >
-              Animate Tracking
+              {t("properties.text.finishing.animateTracking")}
             </button>
             <button
               type="button"
               onClick={() => updateFinishing({ underlineDrawOn: finishing?.underlineDrawOn?.enabled ? undefined : { enabled: true, duration: 0.6 } })}
               className={`px-2 py-1 text-[11px] rounded border transition-colors cursor-pointer ${finishing?.underlineDrawOn?.enabled ? "bg-cyan-500/20 border-cyan-400 text-cyan-200 font-semibold" : "bg-surface-elevated border-border-default text-text-secondary hover:text-text-primary"}`}
             >
-              Draw Underline
+              {t("properties.text.finishing.drawUnderline")}
             </button>
           </div>
         </div>

@@ -106,37 +106,62 @@ fn rgba_to_nchw(rgba: &[u8], width: u32, height: u32) -> Result<Array4<f32>, Str
 }
 
 fn mask_values_to_r8(values: &[f32], width: u32, height: u32) -> Result<Vec<u8>, String> {
-    let pixels = usize::try_from(width)
+    let target_width = usize::try_from(width)
         .ok()
-        .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+        .ok_or_else(|| "Mask width overflow".to_string())?;
+    let target_height = usize::try_from(height)
+        .ok()
+        .ok_or_else(|| "Mask height overflow".to_string())?;
+    let target_pixels = target_width
+        .checked_mul(target_height)
         .ok_or_else(|| "Mask dimensions overflow".to_string())?;
-    if values.len() < pixels || !values.len().is_multiple_of(pixels) {
+
+    // Some converted MediaPipe exports return a fixed 256×256 tensor even
+    // when the requested matte dimensions are different. Accept both that
+    // native model shape and already-resized output, then resample below.
+    let native_pixels = MODEL_INPUT_SIZE * MODEL_INPUT_SIZE;
+    let (source_width, source_height, channels) = if values.len() >= target_pixels
+        && values.len().is_multiple_of(target_pixels)
+        && values.len() / target_pixels <= 2
+    {
+        (target_width, target_height, values.len() / target_pixels)
+    } else if values.len() >= native_pixels && values.len().is_multiple_of(native_pixels) {
+        (
+            MODEL_INPUT_SIZE,
+            MODEL_INPUT_SIZE,
+            values.len() / native_pixels,
+        )
+    } else {
         return Err(format!(
             "Segmentation output has {} values for {} pixels",
             values.len(),
-            pixels
+            target_pixels
         ));
-    }
-
-    let channels = values.len() / pixels;
+    };
     if channels > 2 {
         return Err(format!(
             "Unsupported segmentation output channels: {channels}"
         ));
     }
-    let channel_offset = if channels == 2 { pixels } else { 0 };
-    let mut output = Vec::with_capacity(pixels);
-    for index in 0..pixels {
-        let raw = values[channel_offset + index];
-        if !raw.is_finite() {
-            return Err("Segmentation output contains a non-finite value".to_string());
+    let source_pixels = source_width * source_height;
+    let channel_offset = if channels == 2 { source_pixels } else { 0 };
+    let mut output = Vec::with_capacity(target_pixels);
+    for y in 0..target_height {
+        let source_y = y * source_height / target_height.max(1);
+        for x in 0..target_width {
+            let source_x = x * source_width / target_width.max(1);
+            let source_index = source_y * source_width + source_x;
+            let raw = values[channel_offset + source_index];
+            if !raw.is_finite() {
+                return Err("Segmentation output contains a non-finite value".to_string());
+            }
+            let probability = if (0.0..=1.0).contains(&raw) {
+                raw
+            } else {
+                1.0 / (1.0 + (-raw).exp())
+            };
+            output.push((probability.clamp(0.0, 1.0) * 255.0).round() as u8);
         }
-        let probability = if (0.0..=1.0).contains(&raw) {
-            raw
-        } else {
-            1.0 / (1.0 + (-raw).exp())
-        };
-        output.push((probability.clamp(0.0, 1.0) * 255.0).round() as u8);
     }
     Ok(output)
 }
@@ -159,6 +184,14 @@ mod tests {
         let probability = mask_values_to_r8(&[0.0, 0.5, 1.0, 2.0], 2, 2).unwrap();
         assert_eq!(probability, vec![0, 128, 255, 225]);
         assert!(mask_values_to_r8(&[0.0, f32::NAN], 2, 1).is_err());
+    }
+
+    #[test]
+    fn resamples_fixed_mediapipe_output_to_requested_matte_dimensions() {
+        let values = vec![0.5f32; MODEL_INPUT_SIZE * MODEL_INPUT_SIZE];
+        let output = mask_values_to_r8(&values, 512, 288).unwrap();
+        assert_eq!(output.len(), 512 * 288);
+        assert!(output.iter().all(|value| *value == 128));
     }
 
     #[tokio::test]
