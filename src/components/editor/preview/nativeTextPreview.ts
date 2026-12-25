@@ -20,6 +20,7 @@ import {
 } from "@/lib/utils/fixedSizing";
 import { rasterizeTextLayer } from "@/core/render/textRasterizer";
 import { renderDrawingLayerToCanvas } from "@/core/drawing/drawingGeometry";
+import { renderShapeLayerToCanvas } from "@/features/motion-graphics/shapeLayer";
 import { getFontLoader } from "@/core/fonts/FontLoader";
 import { requestPreviewRepaint } from "@/core/preview/previewRepaintCoordinator";
 import { type TextRenderTracePhase } from "@/core/render/nativeRasterBridge";
@@ -550,6 +551,21 @@ export async function paintCanvasLayersToCanvas(
         ctx.fillRect(0, 0, projectWidth, projectHeight);
         ctx.restore();
       }
+
+    if (layer.layerType === "drawing" && layer.shapeSpec) {
+      renderShapeLayerToCanvas(
+        ctx,
+        layer.shapeSpec,
+        layer.x,
+        layer.y,
+        layer.width,
+        layer.height,
+        layer.rotation,
+        layer.opacity,
+      );
+      diagnostics.submittedLayerIds.push(layer.layerId);
+      continue;
+    }
 
     if (layer.layerType === "drawing") {
       renderDrawingLayerToCanvas(

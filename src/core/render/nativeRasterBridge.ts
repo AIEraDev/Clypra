@@ -18,6 +18,10 @@ import {
   hashDrawingStrokes,
   renderDrawingStrokesToCanvas,
 } from "@/core/drawing/drawingGeometry";
+import {
+  hashShapeSpec,
+  renderShapeToCanvas,
+} from "@/features/motion-graphics/shapeLayer";
 import { drawCanvasBackground } from "@/core/render/canvasBackground";
 import { SmartOverlayRenderer } from "@/features/smart-overlays/renderer/SmartOverlayRenderer";
 import type { SmartOverlayClip } from "@/types/smartOverlay";
@@ -893,7 +897,7 @@ export class NativeRasterBridge {
       (layer): layer is EvaluatedDrawingLayer =>
         layer.layerType === "drawing" &&
         layer.opacity > 0 &&
-        layer.strokes.length > 0,
+        (layer.strokes.length > 0 || Boolean(layer.shapeSpec)),
     );
     if (drawingLayers.length === 0) return [];
 
@@ -908,7 +912,9 @@ export class NativeRasterBridge {
       const displayH = Math.max(1, layer.height || scene.metadata?.canvasHeight || 1080);
       const rasterW = Math.max(1, Math.round(displayW * scale));
       const rasterH = Math.max(1, Math.round(displayH * scale));
-      const hash = hashDrawingStrokes(layer.strokes);
+      const hash = layer.shapeSpec
+        ? `shape-${hashShapeSpec(layer.shapeSpec)}`
+        : hashDrawingStrokes(layer.strokes);
       const assetId = `native-drawing:${layer.layerId}:${rasterW}x${rasterH}:${hash}`;
       const existing = this.assetsById.get(assetId);
       if (existing) {
@@ -934,7 +940,11 @@ export class NativeRasterBridge {
       const ctx = canvas.getContext("2d");
       if (!ctx) continue;
       ctx.clearRect(0, 0, rasterW, rasterH);
-      renderDrawingStrokesToCanvas(ctx, layer.strokes, rasterW, rasterH, 1);
+      if (layer.shapeSpec) {
+        renderShapeToCanvas(ctx, layer.shapeSpec, rasterW, rasterH, 1);
+      } else {
+        renderDrawingStrokesToCanvas(ctx, layer.strokes, rasterW, rasterH, 1);
+      }
 
       const rgba = ctx.getImageData(0, 0, rasterW, rasterH).data;
       const asset: UploadableNativeRaster = {

@@ -285,7 +285,9 @@ function hasNativeDrawingRasterAsset(
   layer: EvaluatedDrawingLayer,
   rasterLayers: NativeRasterLayerSnapshot[],
 ): boolean {
-  if (layer.opacity <= 0 || layer.strokes.length === 0) return true;
+  if (layer.opacity <= 0 || (layer.strokes.length === 0 && !layer.shapeSpec)) {
+    return true;
+  }
   return rasterLayers.some(
     (asset) =>
       !asset.isMask &&

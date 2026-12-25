@@ -356,6 +356,9 @@ export interface EvaluatedDrawingLayer extends BaseVisualLayer {
 
   /** Vector strokes stored normalized to the frame [0..1] */
   readonly strokes: readonly import("@/types/drawing").DrawingStroke[];
+
+  /** Phase 4 D1: optional vector shape; rasterized instead of strokes when set. */
+  readonly shapeSpec?: import("@/types/motionGraphics").ShapeSpec;
 }
 
 /**

@@ -99,8 +99,144 @@ export function buildShapeSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${geometry}</svg>`;
 }
 
+/** Stable content hash of everything that affects rasterized shape pixels. */
+export function hashShapeSpec(spec: ShapeSpec): string {
+  const key = JSON.stringify([
+    spec.primitive,
+    sanitizeShapeColor(spec.fill, DEFAULT_SHAPE_SPEC.fill),
+    sanitizeShapeColor(spec.stroke, "none"),
+    Math.max(0, Math.min(128, Number(spec.strokeWidth) || 0)),
+    Number(spec.cornerRadius) || 0,
+    Math.max(3, Math.min(12, Math.round(spec.sides ?? 6))),
+    sanitizeSvgPathData(spec.pathData),
+  ]);
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.arcTo(x + w, y, x + w, y + radius, radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.arcTo(x + w, y + h, x + w - radius, y + h, radius);
+  ctx.lineTo(x + radius, y + h);
+  ctx.arcTo(x, y + h, x, y + h - radius, radius);
+  ctx.lineTo(x, y + radius);
+  ctx.arcTo(x, y, x + radius, y, radius);
+  ctx.closePath();
+}
+
+/**
+ * Draws a `ShapeSpec` into a `width` x `height` box at the canvas origin using
+ * synchronous Canvas 2D primitives. This single function backs BOTH the native
+ * raster bridge upload and the browser canvas fallback, so geometry is
+ * identical across preview, fallback, and export.
+ */
+export function renderShapeToCanvas(
+  ctx: CanvasRenderingContext2D,
+  spec: ShapeSpec,
+  width: number,
+  height: number,
+  opacity = 1,
+): void {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  if (opacity <= 0) return;
+  const strokeWidth = Math.max(0, Math.min(128, Number(spec.strokeWidth) || 0));
+  const fill = sanitizeShapeColor(spec.fill, DEFAULT_SHAPE_SPEC.fill);
+  const stroke = strokeWidth > 0 ? sanitizeShapeColor(spec.stroke, "none") : "none";
+  const pad = strokeWidth / 2;
+  const innerW = Math.max(1, w - strokeWidth);
+  const innerH = Math.max(1, h - strokeWidth);
+
+  ctx.save();
+  ctx.globalAlpha *= Math.max(0, Math.min(1, opacity));
+  ctx.beginPath();
+  let path2d: Path2D | null = null;
+
+  switch (spec.primitive) {
+    case "rect":
+      traceRoundedRect(ctx, pad, pad, innerW, innerH, Number(spec.cornerRadius) || 0);
+      break;
+    case "ellipse":
+      ctx.ellipse(w / 2, h / 2, innerW / 2, innerH / 2, 0, 0, Math.PI * 2);
+      break;
+    case "polygon": {
+      const sides = Math.max(3, Math.min(12, Math.round(spec.sides ?? 6)));
+      for (let i = 0; i < sides; i++) {
+        const angle = (Math.PI * 2 * i) / sides - Math.PI / 2;
+        const px = w / 2 + (innerW / 2) * Math.cos(angle);
+        const py = h / 2 + (innerH / 2) * Math.sin(angle);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      break;
+    }
+    case "path": {
+      const d = sanitizeSvgPathData(spec.pathData);
+      if (!d || typeof Path2D === "undefined") {
+        ctx.restore();
+        return;
+      }
+      path2d = new Path2D(d);
+      break;
+    }
+  }
+
+  if (fill !== "none" && fill !== "transparent") {
+    ctx.fillStyle = fill;
+    if (path2d) ctx.fill(path2d);
+    else ctx.fill();
+  }
+  if (stroke !== "none" && stroke !== "transparent" && strokeWidth > 0) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = strokeWidth;
+    ctx.lineJoin = "round";
+    if (path2d) ctx.stroke(path2d);
+    else ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Paint a shape layer with clip transform (position, rotation about center, opacity). */
+export function renderShapeLayerToCanvas(
+  ctx: CanvasRenderingContext2D,
+  spec: ShapeSpec,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotationDeg = 0,
+  opacity = 1,
+): void {
+  if (width <= 0 || height <= 0 || opacity <= 0) return;
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  if (rotationDeg) ctx.rotate((rotationDeg * Math.PI) / 180);
+  ctx.translate(-width / 2, -height / 2);
+  renderShapeToCanvas(ctx, spec, width, height, opacity);
+  ctx.restore();
+}
+
 /**
  * Construct a valid timeline `Clip` carrying a `ShapeSpec`.
+ * Shapes travel the existing vector `"drawing"` layer pipeline (no new layer
+ * type), so every native/fallback/export special-case for drawings applies.
  */
 export function buildShapeClip(options: {
   id: string;
@@ -120,9 +256,10 @@ export function buildShapeClip(options: {
   };
   return {
     id: options.id,
-    kind: "sticker",
+    kind: "drawing",
     trackId: options.trackId,
     mediaId: `shape:${options.id}`,
+    drawingStrokes: [],
     name: `Shape (${spec.primitive})`,
     startTime: Math.max(0, options.startTime),
     duration: Math.max(0.1, options.duration ?? 5),

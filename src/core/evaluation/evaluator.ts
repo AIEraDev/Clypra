@@ -838,6 +838,7 @@ export function evaluateTimelineScene(
         blendMode: "normal",
         inTransition: false,
         strokes: clip.drawingStrokes ?? [],
+        ...(clip.shapeSpec ? { shapeSpec: clip.shapeSpec } : {}),
       };
       visualLayers.push(drawingLayer);
       continue;

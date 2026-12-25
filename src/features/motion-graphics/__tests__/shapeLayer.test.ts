@@ -3,6 +3,8 @@ import {
   buildPolygonPoints,
   buildShapeClip,
   buildShapeSvg,
+  hashShapeSpec,
+  renderShapeToCanvas,
   sanitizeShapeColor,
   sanitizeSvgPathData,
 } from "../shapeLayer";
@@ -43,7 +45,7 @@ describe("D1 Shapes (shapeLayer)", () => {
     expect(buildPolygonPoints(50, 50, 40, 40, 99).split(" ")).toHaveLength(12);
   });
 
-  it("builds a valid Shape Clip carrying shapeSpec", () => {
+  it("builds a valid Shape Clip carrying shapeSpec on the drawing layer pipeline", () => {
     const clip = buildShapeClip({
       id: "shape-1",
       trackId: "track-overlay",
@@ -52,11 +54,64 @@ describe("D1 Shapes (shapeLayer)", () => {
       shapeSpec: { primitive: "ellipse", fill: "#ff5500" },
     });
     expect(clip.id).toBe("shape-1");
+    expect(clip.kind).toBe("drawing");
+    expect(clip.drawingStrokes).toEqual([]);
     expect(clip.mediaId).toBe("shape:shape-1");
     expect(clip.shapeSpec).toMatchObject({
       version: 1,
       primitive: "ellipse",
       fill: "#ff5500",
     });
+  });
+
+  it("hashShapeSpec changes only when pixel-affecting fields change", () => {
+    const a = hashShapeSpec({ ...DEFAULT_SHAPE_SPEC });
+    const same = hashShapeSpec({ ...DEFAULT_SHAPE_SPEC });
+    const diffFill = hashShapeSpec({ ...DEFAULT_SHAPE_SPEC, fill: "#00ff00" });
+    const unsafeFill = hashShapeSpec({ ...DEFAULT_SHAPE_SPEC, fill: "javascript:x" });
+    const fallbackFill = hashShapeSpec({ ...DEFAULT_SHAPE_SPEC, fill: DEFAULT_SHAPE_SPEC.fill });
+    expect(a).toBe(same);
+    expect(a).not.toBe(diffFill);
+    // Unsafe colors sanitize to the same pixels as the default fill.
+    expect(unsafeFill).toBe(fallbackFill);
+  });
+
+  it("renderShapeToCanvas issues deterministic fill/stroke calls per primitive", () => {
+    const calls: string[] = [];
+    const ctx = {
+      save: () => calls.push("save"),
+      restore: () => calls.push("restore"),
+      beginPath: () => calls.push("beginPath"),
+      moveTo: () => calls.push("moveTo"),
+      lineTo: () => calls.push("lineTo"),
+      arcTo: () => calls.push("arcTo"),
+      closePath: () => calls.push("closePath"),
+      ellipse: () => calls.push("ellipse"),
+      fill: () => calls.push("fill"),
+      stroke: () => calls.push("stroke"),
+      globalAlpha: 1,
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 0,
+      lineJoin: "",
+    } as unknown as CanvasRenderingContext2D;
+
+    renderShapeToCanvas(ctx, { ...DEFAULT_SHAPE_SPEC, primitive: "rect", strokeWidth: 4 }, 100, 80);
+    expect(calls).toContain("arcTo");
+    expect(calls).toContain("fill");
+    expect(calls).toContain("stroke");
+
+    calls.length = 0;
+    renderShapeToCanvas(ctx, { ...DEFAULT_SHAPE_SPEC, primitive: "ellipse" }, 100, 80);
+    expect(calls).toContain("ellipse");
+    expect(calls).not.toContain("stroke"); // strokeWidth 0 => no stroke
+
+    calls.length = 0;
+    renderShapeToCanvas(ctx, { ...DEFAULT_SHAPE_SPEC, primitive: "polygon", sides: 5 }, 100, 80);
+    expect(calls.filter((c) => c === "lineTo")).toHaveLength(4);
+
+    calls.length = 0;
+    renderShapeToCanvas(ctx, { ...DEFAULT_SHAPE_SPEC }, 100, 80, 0);
+    expect(calls).toHaveLength(0); // opacity 0 draws nothing
   });
 });
