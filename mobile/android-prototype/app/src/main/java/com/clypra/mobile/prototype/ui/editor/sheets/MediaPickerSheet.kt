@@ -45,7 +45,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +138,18 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
         // Never auto-popup the native OS selector over our custom gallery;
         // load immediately when FULL or PARTIAL, or show our clean Allow Access card when DENIED.
         reloadGallery()
+    }
+
+    // Automatically re-query MediaStore when returning from App Settings (e.g. after switching to "Allow all")
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { reloadGallery() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val filtered = remember(galleryItems, activeTab) {
@@ -250,9 +266,9 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            "Limited access",
+                            "Limited access · grant Allow all in Settings to load all device media",
                             color = palette.textPrimary,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Text(

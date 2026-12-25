@@ -8,6 +8,7 @@ private enum GalleryFilterTab: String, CaseIterable {
 
 struct MediaPickerSheetView: View {
     @ObservedObject var store: PrototypeStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var access: GalleryAccessLevel = DeviceGalleryRepository.shared.currentAccess()
     @State private var items: [DeviceGalleryItem] = []
     @State private var selected: [DeviceGalleryItem] = []
@@ -225,6 +226,9 @@ struct MediaPickerSheetView: View {
                 access = await DeviceGalleryRepository.shared.requestAccess()
             }
             reload()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { reload() }
         }
         .onChange(of: photoItems) { _, newItems in
             guard !newItems.isEmpty else { return }
