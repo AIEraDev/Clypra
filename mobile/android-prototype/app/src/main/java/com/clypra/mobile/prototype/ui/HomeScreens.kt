@@ -701,88 +701,84 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(22.dp))
 
-            // Open, breathable 3×3 Creative Tool Grid — NO card boxes, official desktop icons!
-            val toolRows = listOf(
+            // Studio Bento Tiles (Option B) — 2×4 borderless grid + full-width To Desktop tile
+            Text(
+                text = "Tools",
+                color = palette.textPrimary,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.15).sp
+            )
+            Spacer(Modifier.height(10.dp))
+
+            val bentoRows = listOf(
                 listOf(
-                    ToolGridItem(ClypraIcons.LaunchTemplates, "Templates") {
+                    ToolBentoItem(ClypraIcons.LaunchTemplates, "Templates", "Ready openers", palette.accentPrimary) {
                         store.homeTab = HomeTab.TEMPLATES
                     },
-                    ToolGridItem(ClypraIcons.CaptionsTab, "Captions") {
+                    ToolBentoItem(ClypraIcons.CaptionsTab, "Captions", "Auto subtitle", Color(0xFFC06CC6)) {
                         openOrCreateForTool(EditorSheet.CAPTIONS, null)
-                    },
-                    ToolGridItem(ClypraIcons.LaunchCameraBooth, "Camera") {
-                        store.homeTab = HomeTab.CAPTURE
                     }
                 ),
                 listOf(
-                    ToolGridItem(ClypraIcons.EffectsTab, "Effects") {
-                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.VIDEO_EFFECT)
+                    ToolBentoItem(ClypraIcons.LaunchCameraBooth, "Camera", "In-app shoot", Color(0xFFE26061)) {
+                        store.homeTab = HomeTab.CAPTURE
                     },
-                    ToolGridItem(ClypraIcons.FiltersTab, "Filters") {
+                    ToolBentoItem(ClypraIcons.EffectsTab, "Effects", "Glow & lens", Color(0xFF8B5CF6)) {
+                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.VIDEO_EFFECT)
+                    }
+                ),
+                listOf(
+                    ToolBentoItem(ClypraIcons.FiltersTab, "Filters", "Color LUTs", Color(0xFFD98A36)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.FILTER)
                     },
-                    ToolGridItem(ClypraIcons.StickersTab, "Stickers") {
+                    ToolBentoItem(ClypraIcons.StickersTab, "Stickers", "Badges & icons", Color(0xFF4FB39A)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.STICKER)
                     }
                 ),
                 listOf(
-                    ToolGridItem(ClypraIcons.AudioTab, "Audio") {
+                    ToolBentoItem(ClypraIcons.AudioTab, "Audio", "Music & SFX", Color(0xFF2EA88C)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.AUDIO)
                     },
-                    ToolGridItem(ClypraIcons.TextTab, "Text styles") {
+                    ToolBentoItem(ClypraIcons.TextTab, "Text styles", "Titles & FX", Color(0xFF3B82F6)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.TEXT_EFFECT)
-                    },
-                    ToolGridItem(ClypraIcons.LaunchPhoneTransfer, "To Desktop") {
-                        store.activeSheet = EditorSheet.SEND_TO_DESKTOP
                     }
                 )
             )
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                toolRows.forEach { row ->
+                bentoRows.forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         row.forEach { item ->
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = true, color = palette.accentPrimary.copy(alpha = 0.25f)),
-                                        onClick = item.onClick
-                                    )
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    painter = painterResource(item.iconRes),
-                                    contentDescription = item.label,
-                                    tint = palette.textPrimary.copy(alpha = 0.90f),
-                                    modifier = Modifier.size(25.dp)
-                                )
-                                Spacer(Modifier.height(9.dp))
-                                Text(
-                                    text = item.label,
-                                    color = palette.textPrimary.copy(alpha = 0.86f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ToolBentoCard(
+                                item = item,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
+                // Full-width featured transfer tile (prevents orphan grid slot)
+                ToolBentoCard(
+                    item = ToolBentoItem(
+                        iconRes = ClypraIcons.LaunchPhoneTransfer,
+                        label = "To Desktop",
+                        subtitle = "Send project via LocalSend v2",
+                        accent = palette.accentPrimary
+                    ) {
+                        store.activeSheet = EditorSheet.SEND_TO_DESKTOP
+                    },
+                    trailingChevron = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -850,11 +846,86 @@ private fun EditStudioHomeScreen(store: PrototypeStore) {
     }
 }
 
-private data class ToolGridItem(
+private data class ToolBentoItem(
     @DrawableRes val iconRes: Int,
     val label: String,
+    val subtitle: String,
+    val accent: Color,
     val onClick: () -> Unit
 )
+
+@Composable
+private fun ToolBentoCard(
+    item: ToolBentoItem,
+    modifier: Modifier = Modifier,
+    trailingChevron: Boolean = false
+) {
+    val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
+    val cardBg = if (isDark) palette.surfaceCard else Color.White
+    val iconChipBg = item.accent.copy(alpha = if (isDark) 0.15f else 0.12f)
+
+    Surface(
+        color = cardBg,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = item.accent.copy(alpha = 0.22f)),
+                onClick = item.onClick
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconChipBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(item.iconRes),
+                    contentDescription = null,
+                    tint = item.accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = item.label,
+                    color = palette.textPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.subtitle,
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingChevron) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun HeaderCircleButton(
