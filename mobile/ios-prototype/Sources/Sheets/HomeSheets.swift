@@ -100,15 +100,12 @@ struct NewProjectSheetView: View {
             Button {
                 store.createProject(name: "", aspectRatio: store.defaultAspect, openPickerAfter: false)
             } label: {
-                HStack(spacing: 7) {
-                    ClypraIcon(name: .launchPlus, size: 16)
-                    Text("Blank Canvas · \(store.defaultAspect) · \(store.defaultFps) fps")
-                        .font(ClypraFont.sans(13, weight: .semibold))
-                }
-                .foregroundColor(p.textPrimary)
-                .frame(maxWidth: .infinity).frame(height: 48)
-                .background(tileBg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                Text("Create")
+                    .font(ClypraFont.sans(14, weight: .bold))
+                    .foregroundColor(p.accentOnPrimary)
+                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .background(p.accentPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
 

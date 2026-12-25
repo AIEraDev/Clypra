@@ -315,7 +315,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
 
             // Secondary calm blank-canvas action
             Surface(
-                color = tileBg,
+                color = palette.accentPrimary,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,23 +325,15 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                         store.createProject("", store.defaultAspect, openPickerAfter = false)
                     }
             ) {
-                Row(
+                Box(
                     modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(ClypraIcons.LaunchPlus),
-                        contentDescription = null,
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
                     Text(
-                        "Blank Canvas · ${store.defaultAspect} · ${store.defaultFps} fps",
-                        color = palette.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        "Create",
+                        color = palette.accentOnPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
