@@ -17,6 +17,24 @@ export interface SubjectMatteResolution {
     | "source-unavailable";
 }
 
+export type SubjectMattePreviewSource =
+  | "baked-clymatte"
+  | "awaiting-baked-matte"
+  | "live-segmentation-fallback";
+
+/**
+ * Keep the text-behind-subject preview contract explicit at the render
+ * boundary. Only non-text body effects may use the live worker fallback.
+ */
+export function resolveSubjectMattePreviewSource(options: {
+  requiresBakedMatte: boolean;
+  hasBakedArtifact: boolean;
+}): SubjectMattePreviewSource {
+  if (options.hasBakedArtifact) return "baked-clymatte";
+  if (options.requiresBakedMatte) return "awaiting-baked-matte";
+  return "live-segmentation-fallback";
+}
+
 export interface SubjectMatteSourceCandidate {
   clipId: string;
   layerId: string;

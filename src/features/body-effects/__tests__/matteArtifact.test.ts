@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, MediaAsset } from "@/types";
 import {
+  BODY_MATTE_MODEL_SIGNATURE,
   createPersistedMatteArtifact,
   getPersistedMatteArtifact,
+  matteModelIdentityForEngine,
+  matteModelSignatureForEngine,
 } from "../bake/matteArtifact";
 
 const clip: Clip = {
@@ -43,6 +46,8 @@ describe("persisted body matte artifacts", () => {
     expect(first.height).toBe(288);
     expect(first.startUs).toBe(2_000_000);
     expect(first.endUs).toBe(12_000_000);
+    expect(first.modelSignature).toBe(BODY_MATTE_MODEL_SIGNATURE);
+    expect(first.modelIdentity?.modelId).toBe("mediapipe-selfie-segmentation");
   });
 
   it("changes baked dimensions and identity when matte quality changes", () => {
@@ -64,5 +69,29 @@ describe("persisted body matte artifacts", () => {
         params: { matteArtifact: { version: 1, clipHash: "../escape" } },
       } as never),
     ).toBeNull();
+  });
+
+  it("changes the canonical identity signature when quality changes", () => {
+    expect(matteModelSignatureForEngine("mediapipe", "fast")).not.toBe(
+      matteModelSignatureForEngine("mediapipe", "high"),
+    );
+    expect(matteModelIdentityForEngine("modnet", "balanced").checkpointSha256).toHaveLength(64);
+  });
+
+  it("loads pre-identity artifacts as legacy without forcing a rebuild", () => {
+    const legacy = getPersistedMatteArtifact({
+      effectId: "body_cutout",
+      renderer: "body_cutout",
+      params: {
+        matteArtifact: {
+          ...createPersistedMatteArtifact(clip, asset),
+          modelSignature: "mediapipe-selfie-segmentation-v1",
+          modelIdentity: undefined,
+          status: "ready",
+        },
+      },
+    } as never);
+
+    expect(legacy?.status).toBe("legacy");
   });
 });

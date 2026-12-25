@@ -3,12 +3,26 @@ import type {
   ClipEffect,
   MediaAsset,
   PersistedSubjectMatteArtifact,
+  SubjectMatteModelIdentity,
 } from "@/types";
 import type { SubjectMatteEngine, SubjectMatteQuality } from "@/store/settingsTypes";
 
 export const BODY_MATTE_ARTIFACT_VERSION = 1;
-export const BODY_MATTE_MODEL_SIGNATURE = "mediapipe-selfie-segmentation-v1";
-export const MODNET_MATTE_MODEL_SIGNATURE = "modnet-photographic-v1";
+export const SUBJECT_MATTE_IDENTITY_SCHEMA_VERSION = 1 as const;
+export const BODY_MATTE_MODEL_SIGNATURE =
+  "8c07d7c436ecf95f040bb88aaa07ee0b7a2d9f06353031d73e2c6b1ffe582d36";
+export const MODNET_MATTE_MODEL_SIGNATURE =
+  "024c2e9eeb7bdeaf66217c51921ea431cff58d911a2e5c32bb1cc3df7441e962";
+
+const MODEL_CHECKPOINTS = {
+  mediapipe: "7f4519a63cdcdadeabc085682985e9dd9c55abd15f730d27d68c776414d3e668",
+  modnet: "d381d71c0e85f0edc28df99a6dd59544b0c33cc2bf234b1fc22aa417fec127be",
+} as const;
+
+const MODEL_PREPROCESSING = {
+  mediapipe: "rgb-0-1-nearest-v1-256",
+  modnet: "rgb-minus1-1-nearest-v1-512",
+} as const;
 
 export function matteMaxDimensionForQuality(
   quality: SubjectMatteQuality = "balanced",
@@ -26,10 +40,37 @@ export function matteMaxDimensionForQuality(
 
 export function matteModelSignatureForEngine(
   engine: SubjectMatteEngine,
+  quality: SubjectMatteQuality = "balanced",
 ): string {
-  return engine === "modnet"
-    ? MODNET_MATTE_MODEL_SIGNATURE
-    : BODY_MATTE_MODEL_SIGNATURE;
+  const signatures: Record<"mediapipe" | "modnet", Record<SubjectMatteQuality, string>> = {
+    mediapipe: {
+      fast: "f24508c02fe7701fe5208d04bf59ca44bc0dd47eaaf2b5020d3537a1ed9f9474",
+      balanced: BODY_MATTE_MODEL_SIGNATURE,
+      high: "2ae0af2d87f81ef52fcc286369075da6cfe1ad2b141bf87fd4612d7f48e526e1",
+    },
+    modnet: {
+      fast: "9f642ed43178753b8fd63fd8d56c6aed55d4a4e3e5322ecf1734fdc4e7f252cb",
+      balanced: MODNET_MATTE_MODEL_SIGNATURE,
+      high: "9582574596078c7277a399c74d4baf3446d0adce82063c51c5e248dd2d77f38d",
+    },
+  };
+  return signatures[engine === "modnet" ? "modnet" : "mediapipe"][quality];
+}
+
+export function matteModelIdentityForEngine(
+  engine: SubjectMatteEngine,
+  quality: SubjectMatteQuality = "balanced",
+): SubjectMatteModelIdentity {
+  const model = engine === "modnet" ? "modnet" : "mediapipe";
+  return {
+    schemaVersion: SUBJECT_MATTE_IDENTITY_SCHEMA_VERSION,
+    modelId: model === "modnet" ? "modnet-photographic" : "mediapipe-selfie-segmentation",
+    checkpointSha256: MODEL_CHECKPOINTS[model],
+    runtime: "onnxruntime-cpu",
+    preprocessing: MODEL_PREPROCESSING[model],
+    postProcessVersion: "native-r8-v2-temporal-v3",
+    qualityProfile: quality,
+  };
 }
 
 export type PersistedMatteArtifact = PersistedSubjectMatteArtifact & {
@@ -90,6 +131,7 @@ export function createPersistedMatteArtifact(
     version: BODY_MATTE_ARTIFACT_VERSION,
     clipHash: stableDigest(sourceSignature),
     modelSignature,
+    modelIdentity: modelIdentityForSignature(modelSignature, quality),
     startUs,
     endUs,
     fpsNum: 30,
@@ -97,6 +139,19 @@ export function createPersistedMatteArtifact(
     ...dimensions,
     status: "missing",
   };
+}
+
+function modelIdentityForSignature(
+  signature: string,
+  quality: SubjectMatteQuality,
+): SubjectMatteModelIdentity | undefined {
+  const engine = [
+    "mediapipe",
+    "modnet",
+  ].find((candidate) => matteModelSignatureForEngine(candidate as SubjectMatteEngine, quality) === signature);
+  return engine
+    ? matteModelIdentityForEngine(engine as SubjectMatteEngine, quality)
+    : undefined;
 }
 
 export function getPersistedMatteArtifact(
@@ -115,5 +170,9 @@ export function getPersistedMatteArtifact(
   ) {
     return null;
   }
-  return artifact as PersistedMatteArtifact;
+  const persisted = artifact as PersistedMatteArtifact;
+  if (!persisted.modelIdentity || !/^[a-f0-9]{64}$/.test(persisted.modelSignature)) {
+    return { ...persisted, status: "legacy" };
+  }
+  return persisted;
 }

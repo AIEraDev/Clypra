@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "尚未產生遮罩",
   "properties.text.behindSubject.status.stale": "需要重新產生遮罩",
   "properties.text.behindSubject.status.failed": "遮罩產生失敗",
+  "properties.text.behindSubject.status.no-person": "找不到人物",
   "properties.text.behindSubject.status.unavailable": "瀏覽器模式無法使用遮罩",
   "properties.text.behindSubject.bake": "產生遮罩",
   "properties.text.behindSubject.rebuild": "重新產生",

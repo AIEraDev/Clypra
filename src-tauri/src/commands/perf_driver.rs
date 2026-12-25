@@ -23,6 +23,7 @@ struct PlaybackWindow {
     /// Timeline frame index to milliseconds after the window opened, keeping
     /// only the first presentation of each frame.
     presented: std::collections::BTreeMap<u64, f64>,
+    bake_active_presentations: u64,
 }
 
 static PLAYBACK_WINDOW: std::sync::Mutex<Option<PlaybackWindow>> = std::sync::Mutex::new(None);
@@ -42,6 +43,10 @@ pub(crate) fn record_window_presentation(frame_index: u64, project_fps: u32) {
         if let Some(window) = window.as_mut() {
             let at_ms = window.opened_at.elapsed().as_secs_f64() * 1000.0;
             window.presented.entry(frame_index).or_insert(at_ms);
+            if crate::commands::native_clymatte::active_bake_count() > 0 {
+                window.bake_active_presentations =
+                    window.bake_active_presentations.saturating_add(1);
+            }
         }
     }
 }
@@ -56,6 +61,7 @@ fn summarize_window(
     end_secs: f64,
     window_ms: f64,
     presented: &std::collections::BTreeMap<u64, f64>,
+    bake_active_presentations: u64,
 ) -> Option<serde_json::Value> {
     if fps == 0 || end_secs <= start_secs {
         return None;
@@ -81,6 +87,9 @@ fn summarize_window(
     gaps.sort_by(f64::total_cmp);
     let longest = gaps.last().copied().unwrap_or(window_ms);
     let p99_rank = ((gaps.len() as f64 * 0.99).ceil() as usize).clamp(1, gaps.len());
+    let audio_duration_secs = end_secs - start_secs;
+    let video_duration_secs = (end - first) as f64 / f64::from(fps);
+    let audio_video_delta_ms = (video_duration_secs - audio_duration_secs) * 1_000.0;
 
     Some(serde_json::json!({
         "phaseId": phase_id,
@@ -93,6 +102,19 @@ fn summarize_window(
         "missedFrames": missed,
         "longestGapMs": longest,
         "p99GapMs": gaps.get(p99_rank - 1).copied().unwrap_or(longest),
+        "bakeActivePresentations": bake_active_presentations,
+        "bakeActiveCoverage": if shown > 0 {
+            bake_active_presentations as f64 / shown as f64
+        } else {
+            0.0
+        },
+        "audioSync": {
+            "status": if audio_video_delta_ms.abs() <= 100.0 { "ok" } else { "drift" },
+            "audioDurationMs": audio_duration_secs * 1_000.0,
+            "videoDurationMs": video_duration_secs * 1_000.0,
+            "deltaMs": audio_video_delta_ms,
+            "toleranceMs": 100.0,
+        },
     }))
 }
 
@@ -113,6 +135,7 @@ fn open_playback_window(app: &AppHandle, phase_id: &str) {
             start_secs,
             opened_at: Instant::now(),
             presented: Default::default(),
+            bake_active_presentations: 0,
         });
         WINDOW_OPEN.store(true, std::sync::atomic::Ordering::Release);
     }
@@ -135,6 +158,7 @@ fn close_playback_window(end_secs: Option<f64>) {
         end_secs,
         window.opened_at.elapsed().as_secs_f64() * 1000.0,
         &window.presented,
+        window.bake_active_presentations,
     ) {
         write_perf_record("perf.playback-window", summary);
     }
@@ -217,6 +241,8 @@ pub struct PerfScenarioAction {
     pub end_frame: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_matte_bake: Option<crate::commands::native_clymatte::ClymatteBakeRequest>,
 }
 
 #[cfg(any(feature = "perf-driver", test))]
@@ -362,6 +388,16 @@ fn canonical_value(value: &serde_json::Value) -> serde_json::Value {
         serde_json::Value::Array(items) => {
             serde_json::Value::Array(items.iter().map(canonical_value).collect())
         }
+        serde_json::Value::Number(number) => {
+            if let Some(float) = number.as_f64() {
+                if float.is_finite() && float.fract() == 0.0 {
+                    if let Ok(integer) = i64::try_from(float as i128) {
+                        return serde_json::Value::Number(integer.into());
+                    }
+                }
+            }
+            value.clone()
+        }
         _ => value.clone(),
     }
 }
@@ -401,6 +437,14 @@ fn validate_action(action: &PerfScenarioAction) -> Result<(), String> {
             }
             if action.steps.unwrap_or(0) < 2 {
                 return Err("scrubSweep steps must be at least 2".to_string());
+            }
+        }
+        "subjectMatteBake" => {
+            if action.subject_matte_bake.is_none() {
+                return Err("subjectMatteBake requires subjectMatteBake payload".to_string());
+            }
+            if action.duration_ms.unwrap_or(1) == 0 {
+                return Err("subjectMatteBake durationMs must be positive".to_string());
             }
         }
         other => return Err(format!("unsupported scenario action: {other}")),
@@ -558,6 +602,19 @@ pub async fn run_perf_scenario(
             }
             let action_result: Result<(), String> = async {
                 match action.kind.as_str() {
+                    "subjectMatteBake" => {
+                        let bake = action
+                            .subject_matte_bake
+                            .clone()
+                            .expect("validated subjectMatteBake payload");
+                        crate::commands::native_clymatte::clymatte_bake_clip(app.clone(), bake)
+                            .await?;
+                        tokio::time::sleep(Duration::from_millis(
+                            action.duration_ms.unwrap_or(100),
+                        ))
+                        .await;
+                        Ok(())
+                    }
                     "play" => {
                         let _ = app.emit(
                             "clypra://perf-driver-transport",
@@ -757,6 +814,7 @@ mod tests {
                     start_frame: None,
                     end_frame: None,
                     steps: None,
+                    subject_matte_bake: None,
                 },
                 PerfScenarioAction {
                     kind: "coldSeek".to_string(),
@@ -766,6 +824,7 @@ mod tests {
                     start_frame: None,
                     end_frame: None,
                     steps: None,
+                    subject_matte_bake: None,
                 },
             ],
             close_after_run: false,
@@ -802,6 +861,22 @@ mod tests {
             start_frame: Some(1),
             end_frame: Some(1),
             steps: Some(1),
+            subject_matte_bake: None,
+        };
+        assert!(validate_action(&action).is_err());
+    }
+
+    #[test]
+    fn subject_matte_bake_action_requires_a_request() {
+        let action = PerfScenarioAction {
+            kind: "subjectMatteBake".to_string(),
+            phase_id: Some("bake".to_string()),
+            duration_ms: Some(100),
+            frame_index: None,
+            start_frame: None,
+            end_frame: None,
+            steps: None,
+            subject_matte_bake: None,
         };
         assert!(validate_action(&action).is_err());
     }
@@ -831,7 +906,7 @@ mod playback_window_tests {
             .map(|frame| (frame, (frame - 29) as f64 * 33.0))
             .collect();
         let summary =
-            summarize_window("steady_playback", 30, 1.0, 40.0 / 30.0, 363.0, &presented).unwrap();
+            summarize_window("steady_playback", 30, 1.0, 40.0 / 30.0, 363.0, &presented, 0).unwrap();
         assert_eq!(summary["expectedFrames"], 10);
         assert_eq!(summary["presentedFrames"], 9);
         assert_eq!(summary["droppedFrames"], 1);
@@ -841,13 +916,24 @@ mod playback_window_tests {
     #[test]
     fn a_total_stall_reports_the_whole_window_as_one_gap() {
         let summary =
-            summarize_window("steady_playback", 30, 0.0, 1.0, 1000.0, &BTreeMap::new()).unwrap();
+            summarize_window("steady_playback", 30, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0).unwrap();
         assert_eq!(summary["presentedFrames"], 0);
         assert_eq!(summary["longestGapMs"], 1000.0);
     }
 
     #[test]
     fn unknown_frame_rate_produces_no_summary() {
-        assert!(summarize_window("p", 0, 0.0, 1.0, 1000.0, &BTreeMap::new()).is_none());
+        assert!(summarize_window("p", 0, 0.0, 1.0, 1000.0, &BTreeMap::new(), 0).is_none());
+    }
+
+    #[test]
+    fn reports_bake_active_presentation_coverage() {
+        let presented: BTreeMap<u64, f64> = (0..10).map(|frame| (frame, frame as f64)).collect();
+        let summary = super::summarize_window("steady_playback", 30, 0.0, 10.0 / 30.0, 333.0, &presented, 7)
+            .expect("summary");
+        assert_eq!(summary["bakeActivePresentations"], 7);
+        assert_eq!(summary["bakeActiveCoverage"], 0.7);
+        assert_eq!(summary["audioSync"]["status"], "ok");
+        assert_eq!(summary["audioSync"]["deltaMs"], 0.0);
     }
 }

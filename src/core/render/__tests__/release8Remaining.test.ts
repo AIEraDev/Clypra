@@ -7,6 +7,7 @@ import { TextFrameCache, TEXT_PERF_BUDGET } from "../textPerfBudget";
 import {
   resolveTextSubjectLayering,
   isBehindSubjectEffectivelyActive,
+  resolveSubjectMattePreviewSource,
   setTextBehindSubjectEnabled,
 } from "../subjectMatteLayering";
 import { buildWordTimedRuns, WORD_TIMING_PRESETS } from "../wordTimedText";
@@ -104,11 +105,29 @@ describe("Release 8j: Text performance budget & frame cache", () => {
 });
 
 describe("Release 8e: Text behind the subject (feature-flagged)", () => {
+  it("never substitutes live segmentation while text-behind is waiting for a bake", () => {
+    expect(resolveSubjectMattePreviewSource({ requiresBakedMatte: true, hasBakedArtifact: false })).toBe(
+      "awaiting-baked-matte",
+    );
+    expect(resolveSubjectMattePreviewSource({ requiresBakedMatte: true, hasBakedArtifact: true })).toBe(
+      "baked-clymatte",
+    );
+    expect(resolveSubjectMattePreviewSource({ requiresBakedMatte: false, hasBakedArtifact: false })).toBe(
+      "live-segmentation-fallback",
+    );
+  });
+
   it("only reports the timeline state as active when the baked matte is ready", () => {
     expect(
       isBehindSubjectEffectivelyActive({
         behindSubject: true,
         matteArtifact: { status: "missing" },
+      }),
+    ).toBe(false);
+    expect(
+      isBehindSubjectEffectivelyActive({
+        behindSubject: true,
+        matteArtifact: { status: "no-person" },
       }),
     ).toBe(false);
     expect(

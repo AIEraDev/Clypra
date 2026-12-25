@@ -9,4 +9,5 @@ pub mod mediapipe_tracker;
 pub mod model_manager;
 pub mod modnet_segmenter;
 pub mod selfie_segmenter;
+pub mod subject_matte_postprocess;
 pub mod u2net_segmenter;

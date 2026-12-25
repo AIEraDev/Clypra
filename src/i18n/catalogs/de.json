@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "Matte nicht gebacken",
   "properties.text.behindSubject.status.stale": "Matte muss neu erstellt werden",
   "properties.text.behindSubject.status.failed": "Matte-Erstellung fehlgeschlagen",
+  "properties.text.behindSubject.status.no-person": "Keine Person gefunden",
   "properties.text.behindSubject.status.unavailable": "Matte im Browsermodus nicht verfügbar",
   "properties.text.behindSubject.bake": "Matte backen",
   "properties.text.behindSubject.rebuild": "Neu erstellen",

@@ -1186,6 +1186,7 @@
   "properties.text.behindSubject.status.missing": "Маска не создана",
   "properties.text.behindSubject.status.stale": "Маску нужно пересоздать",
   "properties.text.behindSubject.status.failed": "Ошибка создания маски",
+  "properties.text.behindSubject.status.no-person": "Человек не найден",
   "properties.text.behindSubject.status.unavailable": "Маска недоступна в браузерном режиме",
   "properties.text.behindSubject.bake": "Создать маску",
   "properties.text.behindSubject.rebuild": "Пересоздать",

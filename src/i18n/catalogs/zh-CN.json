@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "尚未生成蒙版",
   "properties.text.behindSubject.status.stale": "需要重新生成蒙版",
   "properties.text.behindSubject.status.failed": "蒙版生成失败",
+  "properties.text.behindSubject.status.no-person": "未找到人物",
   "properties.text.behindSubject.status.unavailable": "浏览器模式下无法使用蒙版",
   "properties.text.behindSubject.bake": "生成蒙版",
   "properties.text.behindSubject.rebuild": "重新生成",

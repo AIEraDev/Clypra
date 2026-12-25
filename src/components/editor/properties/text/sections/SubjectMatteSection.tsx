@@ -109,7 +109,10 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   useEffect(() => {
     let current = true;
     setMatteEngineStatus("resolving");
-    void resolveSubjectMatteEngine(subjectMatteEngine, {
+    // Auto remains the approved fast draft path until Gate 1 T6 introduces
+    // quality-tier routing. Explicit MODNet selection remains available.
+    const draftEngine = subjectMatteEngine === "auto" ? "mediapipe" : subjectMatteEngine;
+    void resolveSubjectMatteEngine(draftEngine, {
       quality: subjectMatteQuality,
       sourceFingerprint: matteBenchmarkSourceFingerprint,
     }).then((engine) => {
@@ -126,7 +129,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
       ? createPersistedMatteArtifact(
           effectiveMatteSource,
           selectedMatteAsset,
-          matteModelSignatureForEngine(resolvedMatteEngine),
+          matteModelSignatureForEngine(resolvedMatteEngine, subjectMatteQuality),
           subjectMatteQuality,
         )
       : undefined,
@@ -135,16 +138,23 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
   const bakeState = useClymatteStore((state) =>
     effectiveMatteSource ? state.bakingClips[effectiveMatteSource.id] : undefined,
   );
-  const [matteStatus, setMatteStatus] = useState<"checking" | "ready" | "missing" | "stale" | "failed" | "unavailable">("missing");
+  const [matteStatus, setMatteStatus] = useState<"checking" | "ready" | "missing" | "stale" | "failed" | "no-person" | "unavailable">("missing");
 
   useEffect(() => useClymatteStore.getState().initProgressListener(), []);
 
   useEffect(() => onClymatteBakeCompletion((completion) => {
     if (completion.clipId !== effectiveMatteSource?.id || completion.clipHash !== expectedMatteArtifact?.clipHash) return;
+    const currentTarget = useTimelineStore.getState().clips.find((clip) => clip.id === textClip.id);
+    if (
+      completion.targetTextClipId !== textClip.id ||
+      !currentTarget?.behindSubject ||
+      currentTarget.subjectMatteSourceClipId !== completion.clipId ||
+      currentTarget.subjectMatteArtifact?.clipHash !== completion.clipHash
+    ) return;
     // Project-level commit already ran in useClymatteStore.setBakeComplete;
     // update local status badge if this panel is still viewing the same clip.
-    setMatteStatus("ready");
-  }), [effectiveMatteSource?.id, expectedMatteArtifact?.clipHash]);
+    setMatteStatus(completion.artifact?.status === "no-person" ? "no-person" : "ready");
+  }), [effectiveMatteSource?.id, expectedMatteArtifact?.clipHash, textClip.id]);
 
   useEffect(() => {
     let current = true;
@@ -153,12 +163,24 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
       return () => { current = false; };
     }
     const persisted = textClip.subjectMatteArtifact;
+    if (persisted?.status === "legacy") {
+      setMatteStatus("stale");
+      return () => { current = false; };
+    }
+    if (persisted?.status === "no-person") {
+      setMatteStatus("no-person");
+      return () => { current = false; };
+    }
     if (persisted && persisted.clipHash !== expectedMatteArtifact.clipHash) {
       setMatteStatus("stale");
       return () => { current = false; };
     }
     setMatteStatus("checking");
-    void checkClymatteStatus(effectiveMatteSource.id, persisted?.clipHash ?? expectedMatteArtifact.clipHash)
+    void checkClymatteStatus(
+      effectiveMatteSource.id,
+      persisted?.clipHash ?? expectedMatteArtifact.clipHash,
+      expectedMatteArtifact.modelSignature,
+    )
       .then((status) => {
         if (!current) return;
         setMatteStatus(status.exists ? "ready" : persisted?.status === "failed" ? "failed" : "missing");
@@ -199,6 +221,7 @@ export const SubjectMatteSection: React.FC<SubjectMatteSectionProps> = ({
       engine: resolvedMatteEngine,
       clipHash: artifact.clipHash,
       modelSignature: artifact.modelSignature,
+      modelIdentity: artifact.modelIdentity,
       startSecs: artifact.startUs / 1_000_000,
       endSecs: artifact.endUs / 1_000_000,
       fps: artifact.fpsNum / artifact.fpsDen,

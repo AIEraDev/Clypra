@@ -14,11 +14,13 @@ const modelHash = {
   mediapipe: "7f4519a63cdcdadeabc085682985e9dd9c55abd15f730d27d68c776414d3e668",
   modnet: "d381d71c0e85f0edc28df99a6dd59544b0c33cc2bf234b1fc22aa417fec127be",
 };
+const holdoutCount = Math.max(1, Math.floor(clipPaths.length * 0.25));
+const holdoutStart = clipPaths.length - holdoutCount;
 const clips = clipPaths.map((filePath, index) => {
   const absolutePath = path.resolve(filePath);
   return {
     id: `provisional-${index + 1}`,
-    split: index === clipPaths.length - 1 ? "holdout" : "development",
+    split: index >= holdoutStart ? "holdout" : "development",
     referenceTier: "provisional",
     sourceSha256: sha256(absolutePath),
     source: { path: absolutePath, owner: "private-local", license: "private-local-use" },

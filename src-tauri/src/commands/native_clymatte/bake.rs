@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::ai::birefnet_segmenter::BirefnetSegmenter;
@@ -19,21 +19,117 @@ use crate::ai::model_manager::{
 };
 use crate::ai::modnet_segmenter::ModnetSegmenter;
 use crate::ai::selfie_segmenter::SelfieSegmenter;
+use crate::ai::subject_matte_postprocess::{
+    TemporalMattePostProcessor, SUBJECT_MATTE_POST_PROCESS_VERSION,
+};
 use crate::ai::u2net_segmenter::U2netSegmenter;
 use crate::clymatte::{ClymatteReader, ClymatteWriter, MattePrefetcher, CODEC_LZ4};
 use crate::filmstrip_engine::decoder::get_preview_decoder_for_stream;
 use crate::wgpu_compositor::NativePreviewSession;
 
-use super::paths::{parse_hash_32, resolve_matte_path};
+use super::paths::{model_identity_signature, parse_hash_32, resolve_matte_path};
 use super::types::{
-    ClymatteAccuracyBenchmarkReport, ClymatteAccuracyBenchmarkRequest, ClymatteAccuracyFrameResult,
-    ClymatteAccuracyModelSummary, ClymatteBakeRequest, ClymatteBenchmarkRequest,
-    ClymatteBenchmarkResult, ClymatteProgressPayload, ClymatteStatus, ClymatteWriteRequest,
+    ClymatteAccuracyBenchmarkReport, ClymatteAccuracyBenchmarkRequest, ClymatteAccuracyDecodedFrame,
+    ClymatteAccuracyContiguousFlickerResult, ClymatteAccuracyFrameResult, ClymatteAccuracyModelPairClipResult,
+    ClymatteAccuracyModelPairFrameResult, ClymatteAccuracyModelSummary, ClymatteBakeRequest,
+    ClymatteBenchmarkRequest, ClymatteBenchmarkResult, ClymatteModelIdentity,
+    ClymatteCoverageStats, ClymatteProgressPayload, ClymatteStatus, ClymatteWriteRequest,
 };
 
 /// Shared registry of active background baking tasks keyed by clip ID.
 static ACTIVE_BAKE_TASKS: Lazy<DashMap<String, (String, CancellationToken)>> =
     Lazy::new(DashMap::new);
+
+/// Subject-matte inference is background work and must not be allowed to
+/// occupy the Tokio blocking pool concurrently with itself. Playback owns the
+/// interactive decoder/render path; one bounded inference permit keeps bake
+/// throughput predictable and gives the cooperative playback check below a
+/// real scheduling boundary.
+const SUBJECT_MATTE_BAKE_INFERENCE_PERMITS: usize = 1;
+static SUBJECT_MATTE_BAKE_INFERENCE: Lazy<Arc<Semaphore>> =
+    Lazy::new(|| Arc::new(Semaphore::new(SUBJECT_MATTE_BAKE_INFERENCE_PERMITS)));
+
+pub(crate) fn active_bake_count() -> usize {
+    ACTIVE_BAKE_TASKS.len()
+}
+
+fn native_playback_is_active(app: &AppHandle) -> bool {
+    if crate::commands::native_playback::runtime::audio_clock_playing_time(app).is_ok() {
+        return true;
+    }
+
+    crate::commands::native_playback::runtime::runtime(app)
+        .ok()
+        .and_then(|state| state.lock().ok().and_then(|mut runtime| runtime.state().ok()))
+        .map(|state| {
+            matches!(
+                state.clock_status,
+                crate::native_core::PlaybackClockStatus::Audio
+                    | crate::native_core::PlaybackClockStatus::MonotonicFallback
+            )
+        })
+        .unwrap_or(false)
+}
+
+async fn acquire_bake_inference_permit(
+    app: &AppHandle,
+    cancel_token: &CancellationToken,
+    playback_wait_count: &mut u64,
+    playback_wait_ms: &mut u64,
+) -> Result<OwnedSemaphorePermit, String> {
+    loop {
+        if cancel_token.is_cancelled() {
+            return Err("Subject matte bake cancelled".to_string());
+        }
+
+        if native_playback_is_active(app) {
+            *playback_wait_count = playback_wait_count.saturating_add(1);
+            let started = Instant::now();
+            tokio::select! {
+                _ = cancel_token.cancelled() => return Err("Subject matte bake cancelled".to_string()),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(16)) => {}
+            }
+            *playback_wait_ms = playback_wait_ms
+                .saturating_add(started.elapsed().as_millis() as u64);
+            continue;
+        }
+
+        let permit = tokio::select! {
+            _ = cancel_token.cancelled() => return Err("Subject matte bake cancelled".to_string()),
+            permit = SUBJECT_MATTE_BAKE_INFERENCE.clone().acquire_owned() => {
+                permit.map_err(|_| "Subject matte inference scheduler closed".to_string())?
+            }
+        };
+
+        // Playback may have started while the permit was queued. Do not begin
+        // another inference in that race; release and re-enter the wait path.
+        if native_playback_is_active(app) {
+            drop(permit);
+            *playback_wait_count = playback_wait_count.saturating_add(1);
+            let started = Instant::now();
+            tokio::select! {
+                _ = cancel_token.cancelled() => return Err("Subject matte bake cancelled".to_string()),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(16)) => {}
+            }
+            *playback_wait_ms = playback_wait_ms
+                .saturating_add(started.elapsed().as_millis() as u64);
+            continue;
+        }
+
+        return Ok(permit);
+    }
+}
+
+struct DecoderStreamReleaseGuard {
+    path: String,
+    stream_id: String,
+}
+
+impl Drop for DecoderStreamReleaseGuard {
+    fn drop(&mut self) {
+        crate::filmstrip_engine::decoder::release_decoder_stream(&self.path, &self.stream_id);
+    }
+}
 
 struct TempMatteGuard {
     path: PathBuf,
@@ -108,6 +204,44 @@ fn mask_difference_score(previous: &[u8], current: &[u8]) -> f64 {
         .sum::<f64>()
         / previous.len() as f64;
     (1.0 - difference / 255.0).clamp(0.0, 1.0)
+}
+
+fn text_edge_flicker(previous: &[u8], current: &[u8], width: u32, height: u32) -> f64 {
+    let width = width as usize;
+    let height = height as usize;
+    if previous.len() != width.saturating_mul(height)
+        || current.len() != previous.len()
+        || width < 3
+        || height < 3
+    {
+        return 0.0;
+    }
+    // This matches the sample text-behind evidence region: centered text with
+    // a generous vertical band. It measures matte changes at the rendered
+    // text boundary, not a new accuracy metric.
+    let min_x = width / 20;
+    let max_x = width.saturating_sub(width / 20);
+    let min_y = height * 2 / 5;
+    let max_y = height * 2 / 3;
+    let mut total = 0.0;
+    let mut samples = 0usize;
+    for y in min_y.max(1)..max_y.min(height.saturating_sub(1)) {
+        for x in min_x.max(1)..max_x.min(width.saturating_sub(1)) {
+            let index = y * width + x;
+            let boundary = |mask: &[u8]| {
+                let value = mask[index] >= 128;
+                value != (mask[index - 1] >= 128)
+                    || value != (mask[index + 1] >= 128)
+                    || value != (mask[index - width] >= 128)
+                    || value != (mask[index + width] >= 128)
+            };
+            if boundary(previous) || boundary(current) {
+                total += (previous[index] as f64 - current[index] as f64).abs() / 255.0;
+                samples += 1;
+            }
+        }
+    }
+    if samples == 0 { 0.0 } else { total / samples as f64 }
 }
 
 /// This is a model-output proxy, not ground-truth segmentation accuracy. It
@@ -190,7 +324,11 @@ struct AccuracyClip {
     source: AccuracySource,
     width: u32,
     height: u32,
+    duration_us: u64,
+    fps: f64,
     categories: Vec<String>,
+    #[serde(default)]
+    reference_status: Option<String>,
     frames: Vec<AccuracyReferenceFrame>,
 }
 
@@ -206,6 +344,17 @@ struct AccuracySource {
 struct AccuracyReferenceFrame {
     timestamp_us: u64,
     reference: Option<AccuracyReference>,
+    decoded_frame: Option<AccuracyDecodedFrameMetadata>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccuracyDecodedFrameMetadata {
+    frame_index: u64,
+    path: String,
+    sha256: String,
+    width: u32,
+    height: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -270,7 +419,7 @@ fn validate_accuracy_manifest(manifest: &AccuracyManifest) -> Result<(), String>
         {
             return Err(format!("Clip '{}' has an invalid reference tier", clip.id));
         }
-        if clip.width < 16 || clip.height < 16 || clip.source_sha256.len() != 64 {
+        if clip.width < 16 || clip.height < 16 || !clip.fps.is_finite() || clip.fps <= 0.0 || clip.source_sha256.len() != 64 {
             return Err(format!(
                 "Clip '{}' has invalid dimensions or source hash",
                 clip.id
@@ -286,6 +435,18 @@ fn validate_accuracy_manifest(manifest: &AccuracyManifest) -> Result<(), String>
             return Err(format!("Clip '{}' has no reference frames", clip.id));
         }
         for frame in &clip.frames {
+            if let Some(decoded_frame) = &frame.decoded_frame {
+                if decoded_frame.width != manifest.run_config.evaluation_width
+                    || decoded_frame.height != manifest.run_config.evaluation_height
+                    || decoded_frame.path.trim().is_empty()
+                    || decoded_frame.sha256.len() != 64
+                {
+                    return Err(format!(
+                        "Clip '{}' has an invalid saved decoded frame",
+                        clip.id
+                    ));
+                }
+            }
             if let Some(reference) = &frame.reference {
                 if reference.width != clip.width || reference.height != clip.height {
                     return Err(format!(
@@ -323,11 +484,33 @@ fn alpha_from_png(path: &std::path::Path, width: u32, height: u32) -> Result<Vec
             height
         ));
     }
-    Ok(image.to_rgba8().pixels().map(|pixel| pixel[3]).collect())
+    match image.color() {
+        image::ColorType::L8 | image::ColorType::L16 => Ok(image.to_luma8().into_raw()),
+        image::ColorType::La8
+        | image::ColorType::La16
+        | image::ColorType::Rgba8
+        | image::ColorType::Rgba16
+        | image::ColorType::Rgba32F => Ok(image.to_rgba8().pixels().map(|pixel| pixel[3]).collect()),
+        _ => Err(format!(
+            "Reference matte '{}' must be grayscale or contain an alpha channel; found {:?}",
+            path.display(),
+            image.color()
+        )),
+    }
 }
 
 fn alpha_foreground(value: u8) -> bool {
     value >= 128
+}
+
+fn validate_non_constant_reference(reference: &[u8], clip_id: &str, timestamp_us: u64) -> Result<(), String> {
+    if reference.is_empty() || reference.iter().all(|value| *value == reference[0]) {
+        return Err(format!(
+            "Clip '{}' reference at {}us is constant; measurement is invalid",
+            clip_id, timestamp_us
+        ));
+    }
+    Ok(())
 }
 
 fn alpha_boundary(mask: &[u8], width: usize, height: usize, index: usize) -> bool {
@@ -852,7 +1035,96 @@ fn benchmark_model_path(app: &AppHandle, engine: &str) -> Result<PathBuf, String
     Ok(path)
 }
 
-const SUBJECT_MATTE_PIPELINE_VERSION: &str = "1";
+const SUBJECT_MATTE_PIPELINE_VERSION: &str = "2";
+
+fn benchmark_model_identity(model: &AccuracyModel) -> ClymatteModelIdentity {
+    let (model_id, preprocessing) = match model.id.as_str() {
+        "mediapipe" => ("mediapipe-selfie-segmentation", "rgb-0-1-nearest-v1-256"),
+        "modnet" => ("modnet-photographic", "rgb-minus1-1-nearest-v1-512"),
+        _ => (model.id.as_str(), "native-segmenter-input-v1"),
+    };
+    ClymatteModelIdentity {
+        schema_version: 1,
+        model_id: model_id.to_string(),
+        checkpoint_sha256: model.checkpoint_sha256.clone(),
+        runtime: "onnxruntime-cpu".to_string(),
+        preprocessing: preprocessing.to_string(),
+        post_process_version: SUBJECT_MATTE_POST_PROCESS_VERSION.to_string(),
+        quality_profile: "balanced".to_string(),
+    }
+}
+
+fn production_round_trip_masks(
+    path: &std::path::Path,
+    timestamps: &[u64],
+    masks: &[Vec<u8>],
+    width: u32,
+    height: u32,
+    fps: f64,
+    model_signature: [u8; 32],
+    source_clip_hash: [u8; 32],
+) -> Result<(Vec<Vec<u8>>, bool), String> {
+    if timestamps.len() != masks.len() || timestamps.is_empty() {
+        return Err("Production matte round-trip requires matching non-empty frames".to_string());
+    }
+    let expected_len = (width * height) as usize;
+    if masks.iter().any(|mask| mask.len() != expected_len) {
+        return Err("Production matte round-trip received an invalid mask size".to_string());
+    }
+    let fps_num = (fps * 1000.0).round().max(1.0) as u32;
+    let fps_den = 1000u32;
+    let read_existing = || -> Result<Option<Vec<Vec<u8>>>, String> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let reader = ClymatteReader::open(path)
+            .map_err(|error| format!("Failed to open production matte artifact: {error}"))?;
+        if reader.header.width as u32 != width
+            || reader.header.height as u32 != height
+            || reader.header.model_signature != model_signature
+            || reader.index.len() != timestamps.len()
+        {
+            return Ok(None);
+        }
+        let mut decoded = Vec::with_capacity(timestamps.len());
+        for timestamp in timestamps {
+            let entry = reader
+                .find_entry(*timestamp, 0)
+                .ok_or_else(|| "Production matte artifact is missing a requested frame".to_string())?;
+            decoded.push(
+                reader
+                    .decode_entry(entry)
+                    .map_err(|error| format!("Failed to decode production matte frame: {error}"))?,
+            );
+        }
+        Ok(Some(decoded))
+    };
+    if let Some(decoded) = read_existing()? {
+        return Ok((decoded, true));
+    }
+    let mut writer = ClymatteWriter::create(
+        path,
+        width as u16,
+        height as u16,
+        fps_num,
+        fps_den,
+        model_signature,
+        source_clip_hash,
+        CODEC_LZ4,
+    )
+    .map_err(|error| format!("Failed to create production matte artifact: {error}"))?;
+    for (timestamp, mask) in timestamps.iter().zip(masks) {
+        writer
+            .append_frame(*timestamp, mask)
+            .map_err(|error| format!("Failed to write production matte frame: {error}"))?;
+    }
+    writer
+        .finish()
+        .map_err(|error| format!("Failed to finalize production matte artifact: {error}"))?;
+    let decoded = read_existing()?
+        .ok_or_else(|| "Production matte artifact was not readable after writing".to_string())?;
+    Ok((decoded, false))
+}
 
 fn subject_matte_benchmark_cache_root(
     app: &AppHandle,
@@ -939,6 +1211,50 @@ fn normalize_benchmark_rgba(
     .into_raw())
 }
 
+fn read_saved_benchmark_frame(
+    path: &std::path::Path,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let image = image::open(path).map_err(|error| {
+        format!("Failed to decode saved benchmark frame '{}': {error}", path.display())
+    })?;
+    if image.width() != width || image.height() != height {
+        return Err(format!(
+            "Saved benchmark frame '{}' dimensions are {}x{}, expected {}x{}",
+            path.display(),
+            image.width(),
+            image.height(),
+            width,
+            height
+        ));
+    }
+    Ok(image.to_rgba8().into_raw())
+}
+
+fn write_saved_benchmark_frame(
+    path: &std::path::Path,
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    let image = image::RgbaImage::from_raw(width, height, rgba.to_vec())
+        .ok_or_else(|| "Decoded benchmark frame buffer does not match its dimensions".to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            format!("Failed to create saved benchmark frame directory '{}': {error}", parent.display())
+        })?;
+    }
+    let temporary_path = path.with_extension("png.tmp");
+    image.save_with_format(&temporary_path, image::ImageFormat::Png).map_err(|error| {
+        format!("Failed to write saved benchmark frame '{}': {error}", temporary_path.display())
+    })?;
+    std::fs::rename(&temporary_path, path).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary_path);
+        format!("Failed to commit saved benchmark frame '{}': {error}", path.display())
+    })
+}
+
 /// Measure the same native decode and segmentation path used by baking without
 /// writing or registering a matte artifact.
 #[tauri::command]
@@ -960,8 +1276,11 @@ pub async fn clymatte_benchmark_engine(
         return Err("Benchmark time range is invalid".to_string());
     }
     let sample_count = request.sample_count.unwrap_or(12).clamp(2, 120);
-    let width = request.width.unwrap_or(512).clamp(16, 1024) as u32;
-    let height = request.height.unwrap_or(288).clamp(16, 1024) as u32;
+    // Performance qualification includes a 1440p profile. Keep the request
+    // dimensions intact up to the supported native benchmark ceiling so the
+    // launcher cannot silently measure a lower-resolution workload.
+    let width = request.width.unwrap_or(512).clamp(16, 4096) as u32;
+    let height = request.height.unwrap_or(288).clamp(16, 4096) as u32;
     let model_path = benchmark_model_path(&app, &request.engine)?;
     let model_path = model_path
         .to_str()
@@ -981,6 +1300,7 @@ pub async fn clymatte_benchmark_engine(
 
     let mut latencies = Vec::with_capacity(sample_count as usize);
     let mut previous_mask: Option<Vec<u8>> = None;
+    let mut post_processor = TemporalMattePostProcessor::new();
     let mut temporal_scores = Vec::with_capacity(sample_count.saturating_sub(1) as usize);
     let mut edge_scores = Vec::with_capacity(sample_count as usize);
     for index in 0..sample_count {
@@ -991,12 +1311,13 @@ pub async fn clymatte_benchmark_engine(
             guard.decode_frame(timestamp_secs, width, height)?
         };
         let started = Instant::now();
-        let mask = tokio::time::timeout(
+        let raw_mask = tokio::time::timeout(
             std::time::Duration::from_secs(10),
             segmenter.segment_rgba(decoded, width, height),
         )
         .await
         .map_err(|_| "Timed out during subject matte benchmark inference".to_string())??;
+        let mask = post_processor.process(&raw_mask)?;
         latencies.push(started.elapsed().as_secs_f64() * 1000.0);
         edge_scores.push(mask_edge_consistency_score(&mask, width, height));
         if let Some(previous) = previous_mask.as_deref() {
@@ -1088,6 +1409,28 @@ pub async fn clymatte_run_accuracy_benchmark(
     }
     let mut contact_sheet_paths = Vec::new();
     let mut text_behind_render_paths = Vec::new();
+    let decoded_frames_dir = evidence_dir
+        .clone()
+        .unwrap_or_else(|| benchmark_cache_root.join("decoded-frames"))
+        .join("decoded-frames");
+    let mut decoded_frame_records = Vec::new();
+    let mut model_pairwise_clip_results = Vec::new();
+    let mut contiguous_flicker = Vec::new();
+    let mut production_contiguous_flicker = Vec::new();
+    let mut production_accumulators: HashMap<String, AccuracyAccumulator> = manifest
+        .models
+        .iter()
+        .map(|model| (model.id.clone(), AccuracyAccumulator::new()))
+        .collect();
+    let production_enabled = request.production_round_trip.unwrap_or(false);
+    let production_artifact_root = benchmark_cache_root.join("production-artifacts");
+    if production_enabled {
+        std::fs::create_dir_all(&production_artifact_root)
+            .map_err(|error| format!("Failed to create production artifact cache: {error}"))?;
+    }
+    let mut production_artifact_frame_count = 0usize;
+    let mut production_artifact_cache_hits = 0usize;
+    let mut production_artifact_cache_misses = 0usize;
     let mut accumulators: HashMap<String, AccuracyAccumulator> = manifest
         .models
         .iter()
@@ -1097,6 +1440,7 @@ pub async fn clymatte_run_accuracy_benchmark(
     let mut decode_duration_ms = 0u64;
     let mut candidate_duration_ms = 0u64;
     let mut evidence_duration_ms = 0u64;
+    let mut flicker_duration_ms = 0u64;
 
     for clip in &manifest.clips {
         let source_path = resolve_manifest_resource(&manifest_path, &clip.source.path);
@@ -1118,29 +1462,72 @@ pub async fn clymatte_run_accuracy_benchmark(
         .map_err(|_| format!("Timed out acquiring decoder for clip '{}'", clip.id))??;
 
         let mut decoded_frames = Vec::with_capacity(clip.frames.len());
+        let mut decoded_frame_metadata = Vec::with_capacity(clip.frames.len());
         let mut reference_frames = Vec::with_capacity(clip.frames.len());
         let decode_started = Instant::now();
         for frame in &clip.frames {
-            let cache_key = subject_matte_benchmark_cache_key(
-                "decode",
-                &clip.source_sha256,
-                frame.timestamp_us,
-                None,
-                "rgba8",
-                "native-decoder",
-                evaluation_width,
-                evaluation_height,
-            );
-            let cache_path = benchmark_cache_root.join(format!("{cache_key}.bin"));
-            let decoded = if cache_path.exists() {
-                let cached = std::fs::read(&cache_path).map_err(|error| {
-                    format!("Failed to read decoded benchmark frame '{}': {error}", cache_path.display())
-                })?;
-                if cached.len() == (evaluation_width * evaluation_height * 4) as usize {
-                    cache_hits += 1;
-                    cached
+            let frame_index = ((frame.timestamp_us as f64 / 1_000_000.0) * clip.fps).round() as u64;
+            let (decoded, decoded_metadata) = if let Some(saved) = &frame.decoded_frame {
+                let saved_path = resolve_manifest_resource(&manifest_path, &saved.path);
+                let saved_path = crate::commands::security::sanitize_and_validate_path(
+                    &saved_path.to_string_lossy(),
+                )?;
+                let saved_hash = sha256_file(&saved_path)?;
+                if saved_hash != saved.sha256 {
+                    return Err(format!(
+                        "Clip '{}' saved decoded frame hash does not match the manifest",
+                        clip.id
+                    ));
+                }
+                let decoded = read_saved_benchmark_frame(
+                    &saved_path,
+                    evaluation_width,
+                    evaluation_height,
+                )?;
+                (
+                    decoded,
+                    ClymatteAccuracyDecodedFrame {
+                        clip_id: clip.id.clone(),
+                        timestamp_us: frame.timestamp_us,
+                        frame_index: saved.frame_index,
+                        path: saved_path.to_string_lossy().into_owned(),
+                        sha256: saved_hash,
+                        width: evaluation_width,
+                        height: evaluation_height,
+                    },
+                )
+            } else {
+                let cache_key = subject_matte_benchmark_cache_key(
+                    "decode",
+                    &clip.source_sha256,
+                    frame.timestamp_us,
+                    None,
+                    "rgba8",
+                    "native-decoder",
+                    evaluation_width,
+                    evaluation_height,
+                );
+                let cache_path = benchmark_cache_root.join(format!("{cache_key}.bin"));
+                let decoded = if cache_path.exists() {
+                    let cached = std::fs::read(&cache_path).map_err(|error| {
+                        format!("Failed to read decoded benchmark frame '{}': {error}", cache_path.display())
+                    })?;
+                    if cached.len() == (evaluation_width * evaluation_height * 4) as usize {
+                        cache_hits += 1;
+                        cached
+                    } else {
+                        let _ = std::fs::remove_file(&cache_path);
+                        cache_misses += 1;
+                        let timestamp_secs = frame.timestamp_us as f64 / 1_000_000.0;
+                        let (decoded, decoded_width, decoded_height) = {
+                            let mut guard = decoder.lock().await;
+                            guard.decode_frame_scaled(timestamp_secs, evaluation_width, evaluation_height)?
+                        };
+                        let decoded = normalize_benchmark_rgba(decoded, decoded_width, decoded_height, evaluation_width, evaluation_height)?;
+                        let _ = read_or_write_subject_matte_cache(&cache_path, || Ok(decoded.clone()))?;
+                        decoded
+                    }
                 } else {
-                    let _ = std::fs::remove_file(&cache_path);
                     cache_misses += 1;
                     let timestamp_secs = frame.timestamp_us as f64 / 1_000_000.0;
                     let (decoded, decoded_width, decoded_height) = {
@@ -1150,17 +1537,32 @@ pub async fn clymatte_run_accuracy_benchmark(
                     let decoded = normalize_benchmark_rgba(decoded, decoded_width, decoded_height, evaluation_width, evaluation_height)?;
                     let _ = read_or_write_subject_matte_cache(&cache_path, || Ok(decoded.clone()))?;
                     decoded
-                }
-            } else {
-                cache_misses += 1;
-                let timestamp_secs = frame.timestamp_us as f64 / 1_000_000.0;
-                let (decoded, decoded_width, decoded_height) = {
-                    let mut guard = decoder.lock().await;
-                    guard.decode_frame_scaled(timestamp_secs, evaluation_width, evaluation_height)?
                 };
-                let decoded = normalize_benchmark_rgba(decoded, decoded_width, decoded_height, evaluation_width, evaluation_height)?;
-                let _ = read_or_write_subject_matte_cache(&cache_path, || Ok(decoded.clone()))?;
-                decoded
+                let decoded_path = decoded_frames_dir.join(format!(
+                    "{}-{}-{}.png",
+                    clip.id, frame_index, frame.timestamp_us
+                ));
+                if !decoded_path.exists() {
+                    write_saved_benchmark_frame(
+                        &decoded_path,
+                        &decoded,
+                        evaluation_width,
+                        evaluation_height,
+                    )?;
+                }
+                let decoded_hash = sha256_file(&decoded_path)?;
+                (
+                    decoded,
+                    ClymatteAccuracyDecodedFrame {
+                        clip_id: clip.id.clone(),
+                        timestamp_us: frame.timestamp_us,
+                        frame_index,
+                        path: decoded_path.to_string_lossy().into_owned(),
+                        sha256: decoded_hash,
+                        width: evaluation_width,
+                        height: evaluation_height,
+                    },
+                )
             };
             if decoded.len() != (evaluation_width * evaluation_height * 4) as usize {
                 return Err(format!("Decoded benchmark frame has an invalid RGBA buffer for clip '{}'", clip.id));
@@ -1189,12 +1591,65 @@ pub async fn clymatte_run_accuracy_benchmark(
             } else {
                 vec![0u8; (evaluation_width * evaluation_height) as usize]
             };
+            if matches!(clip.reference_tier.as_str(), "keyed" | "hand-made")
+                && clip.reference_status.as_deref() != Some("reference-limited")
+            {
+                validate_non_constant_reference(&reference, &clip.id, frame.timestamp_us)?;
+            }
             decoded_frames.push(decoded);
+            decoded_frame_records.push(decoded_metadata.clone());
+            decoded_frame_metadata.push(decoded_metadata);
             reference_frames.push((frame.timestamp_us, reference));
         }
         decode_duration_ms += decode_started.elapsed().as_millis() as u64;
 
+        let contiguous_frames = if matches!(clip.reference_tier.as_str(), "keyed" | "hand-made") {
+            let started = Instant::now();
+            let output_dir = evidence_dir
+                .clone()
+                .unwrap_or_else(|| benchmark_cache_root.clone())
+                .join("contiguous-flicker");
+            std::fs::create_dir_all(&output_dir)
+                .map_err(|error| format!("Failed to create contiguous flicker directory: {error}"))?;
+            let start_frame = clip
+                .frames
+                .first()
+                .map(|frame| ((frame.timestamp_us as f64 / 1_000_000.0) * clip.fps).round() as u64)
+                .unwrap_or(0);
+            let mut frames = Vec::with_capacity(48);
+            for offset in 0..48u64 {
+                let frame_index = start_frame + offset;
+                let timestamp_us = ((frame_index as f64 / clip.fps) * 1_000_000.0).round() as u64;
+                if timestamp_us >= clip.duration_us { break; }
+                let decoded = {
+                    let mut guard = decoder.lock().await;
+                    guard.decode_frame_scaled(
+                        timestamp_us as f64 / 1_000_000.0,
+                        evaluation_width,
+                        evaluation_height,
+                    )?
+                };
+                let decoded = normalize_benchmark_rgba(
+                    decoded.0,
+                    decoded.1,
+                    decoded.2,
+                    evaluation_width,
+                    evaluation_height,
+                )?;
+                let path = output_dir.join(format!("{}-{}.png", clip.id, frame_index));
+                if !path.exists() {
+                    write_saved_benchmark_frame(&path, &decoded, evaluation_width, evaluation_height)?;
+                }
+                frames.push((timestamp_us, decoded, path.to_string_lossy().into_owned()));
+            }
+            flicker_duration_ms += started.elapsed().as_millis() as u64;
+            frames
+        } else {
+            Vec::new()
+        };
+
         let candidate_started = Instant::now();
+        let mut model_candidate_frames: HashMap<String, Vec<Vec<u8>>> = HashMap::new();
         for model in &manifest.models {
             let model_path = benchmark_model_path(&app, &model.id)?;
             let actual_model_hash = sha256_file(&model_path)?;
@@ -1214,6 +1669,7 @@ pub async fn clymatte_run_accuracy_benchmark(
                 "u2net" => U2netSegmenter::new(model_path).map(NativeSegmenter::U2net),
                 _ => return Err(format!("Unsupported model '{}'", model.id)),
             }?;
+            let mut post_processor = TemporalMattePostProcessor::new();
             let accumulator = accumulators
                 .get_mut(&model.id)
                 .ok_or_else(|| format!("Missing accumulator for model '{}'", model.id))?;
@@ -1240,11 +1696,14 @@ pub async fn clymatte_run_accuracy_benchmark(
                 let timestamp_us = reference_frames[frame_index].0;
                 let cache_key = subject_matte_benchmark_cache_key(
                     "candidate",
-                    &clip.source_sha256,
+                    &format!(
+                        "{}:{}",
+                        clip.source_sha256, decoded_frame_metadata[frame_index].sha256
+                    ),
                     timestamp_us,
                     Some(&model.checkpoint_sha256),
                     &model.id,
-                    "native-segmenter",
+                    SUBJECT_MATTE_POST_PROCESS_VERSION,
                     evaluation_width,
                     evaluation_height,
                 );
@@ -1255,27 +1714,30 @@ pub async fn clymatte_run_accuracy_benchmark(
                     })?;
                     if cached.len() == (evaluation_width * evaluation_height) as usize {
                         cache_hits += 1;
+                        post_processor.accept_cached(&cached)?;
                         cached
                     } else {
                         let _ = std::fs::remove_file(&cache_path);
                         cache_misses += 1;
-                        let candidate = tokio::time::timeout(
+                        let raw_candidate = tokio::time::timeout(
                             std::time::Duration::from_secs(10),
                             segmenter.segment_rgba(decoded.clone(), evaluation_width, evaluation_height),
                         )
                         .await
                         .map_err(|_| format!("Timed out running model '{}'", model.id))??;
+                        let candidate = post_processor.process(&raw_candidate)?;
                         let _ = read_or_write_subject_matte_cache(&cache_path, || Ok(candidate.clone()))?;
                         candidate
                     }
                 } else {
                     cache_misses += 1;
-                    let candidate = tokio::time::timeout(
+                    let raw_candidate = tokio::time::timeout(
                         std::time::Duration::from_secs(10),
                         segmenter.segment_rgba(decoded.clone(), evaluation_width, evaluation_height),
                     )
                     .await
                     .map_err(|_| format!("Timed out running model '{}'", model.id))??;
+                    let candidate = post_processor.process(&raw_candidate)?;
                     let _ = read_or_write_subject_matte_cache(&cache_path, || Ok(candidate.clone()))?;
                     candidate
                 };
@@ -1294,7 +1756,8 @@ pub async fn clymatte_run_accuracy_benchmark(
                 );
                 previous_area_ratio = Some(area_ratio);
                 let (timestamp_us, reference) = &reference_frames[frame_index];
-                let authoritative = matches!(clip.reference_tier.as_str(), "keyed" | "hand-made");
+                let authoritative = matches!(clip.reference_tier.as_str(), "keyed" | "hand-made")
+                    && clip.reference_status.as_deref() != Some("reference-limited");
                 let metrics = authoritative.then(|| {
                     let (false_foreground_fraction, false_background_fraction) =
                         accuracy_false_area(reference, &candidate);
@@ -1326,6 +1789,9 @@ pub async fn clymatte_run_accuracy_benchmark(
                     categories: clip.categories.clone(),
                     model: model.id.clone(),
                     timestamp_us: *timestamp_us,
+                    decoded_frame_index: decoded_frame_metadata[frame_index].frame_index,
+                    decoded_frame_path: decoded_frame_metadata[frame_index].path.clone(),
+                    decoded_frame_sha256: decoded_frame_metadata[frame_index].sha256.clone(),
                     soft_iou: metrics.as_ref().map(|value| value.0),
                     thresholded_iou: metrics.as_ref().map(|value| value.1),
                     boundary_f_score: metrics.as_ref().map(|value| value.2),
@@ -1344,6 +1810,85 @@ pub async fn clymatte_run_accuracy_benchmark(
                 if let Some(value) = result.false_background_fraction { accumulator.false_background_fraction.push(value); }
                 candidate_frames.push(candidate);
                 frame_results.push(result);
+            }
+            if !contiguous_frames.is_empty() {
+                let mut previous = None;
+                let mut post_processor = TemporalMattePostProcessor::new();
+                let mut flicker_values = Vec::with_capacity(contiguous_frames.len().saturating_sub(1));
+                let mut text_edge_values = Vec::with_capacity(contiguous_frames.len().saturating_sub(1));
+                let mut contiguous_candidate_frames = Vec::with_capacity(contiguous_frames.len());
+                for (_, decoded, _) in &contiguous_frames {
+                    let raw_candidate = tokio::time::timeout(
+                        std::time::Duration::from_secs(10),
+                        segmenter.segment_rgba(decoded.clone(), evaluation_width, evaluation_height),
+                    )
+                    .await
+                    .map_err(|_| format!("Timed out running contiguous flicker model '{}'", model.id))??;
+                    let candidate = post_processor.process(&raw_candidate)?;
+                    if let Some(previous_mask) = previous.as_deref() {
+                        flicker_values.push(1.0 - mask_difference_score(previous_mask, &candidate));
+                        text_edge_values.push(text_edge_flicker(previous_mask, &candidate, evaluation_width, evaluation_height));
+                    }
+                    contiguous_candidate_frames.push(candidate.clone());
+                    previous = Some(candidate);
+                }
+                contiguous_flicker.push(ClymatteAccuracyContiguousFlickerResult {
+                    clip_id: clip.id.clone(),
+                    split: clip.split.clone(),
+                    reference_tier: clip.reference_tier.clone(),
+                    model: model.id.clone(),
+                    frame_count: contiguous_frames.len(),
+                    saved_frame_paths: contiguous_frames.iter().map(|(_, _, path)| path.clone()).collect(),
+                    median_flicker: median(&mut flicker_values),
+                    median_text_edge_flicker: median(&mut text_edge_values),
+                });
+                if production_enabled {
+                    let identity = benchmark_model_identity(model);
+                    let signature = model_identity_signature(&identity)?;
+                    let artifact_key = subject_matte_benchmark_cache_key(
+                        "production-contiguous",
+                        &clip.source_sha256,
+                        contiguous_frames.first().map(|frame| frame.0).unwrap_or(0),
+                        Some(&model.checkpoint_sha256),
+                        &model.id,
+                        SUBJECT_MATTE_POST_PROCESS_VERSION,
+                        evaluation_width,
+                        evaluation_height,
+                    );
+                    let artifact_path = production_artifact_root.join(format!("{artifact_key}.clymatte"));
+                    let timestamps = contiguous_frames.iter().map(|frame| frame.0).collect::<Vec<_>>();
+                    let masks = contiguous_candidate_frames;
+                    let (decoded_masks, cache_hit) = production_round_trip_masks(
+                        &artifact_path,
+                        &timestamps,
+                        &masks,
+                        evaluation_width,
+                        evaluation_height,
+                        clip.fps,
+                        signature,
+                        parse_hash_32(Some(&clip.source_sha256)),
+                    )?;
+                    production_artifact_frame_count += decoded_masks.len();
+                    if cache_hit { production_artifact_cache_hits += 1; } else { production_artifact_cache_misses += 1; }
+                    let mut production_flicker = Vec::with_capacity(decoded_masks.len().saturating_sub(1));
+                    let mut production_text_edge_flicker = Vec::with_capacity(decoded_masks.len().saturating_sub(1));
+                    for pair in decoded_masks.windows(2) {
+                        production_flicker.push(1.0 - mask_difference_score(&pair[0], &pair[1]));
+                        production_text_edge_flicker.push(text_edge_flicker(
+                            &pair[0], &pair[1], evaluation_width, evaluation_height,
+                        ));
+                    }
+                    production_contiguous_flicker.push(ClymatteAccuracyContiguousFlickerResult {
+                        clip_id: clip.id.clone(),
+                        split: clip.split.clone(),
+                        reference_tier: clip.reference_tier.clone(),
+                        model: model.id.clone(),
+                        frame_count: decoded_masks.len(),
+                        saved_frame_paths: contiguous_frames.iter().map(|(_, _, path)| path.clone()).collect(),
+                        median_flicker: median(&mut production_flicker),
+                        median_text_edge_flicker: median(&mut production_text_edge_flicker),
+                    });
+                }
             }
             if let Some(evidence_dir) = evidence_dir.as_ref() {
                 let evidence_started = Instant::now();
@@ -1396,7 +1941,9 @@ pub async fn clymatte_run_accuracy_benchmark(
                 }
                 evidence_duration_ms += evidence_started.elapsed().as_millis() as u64;
             }
-            if matches!(clip.reference_tier.as_str(), "keyed" | "hand-made") {
+            if matches!(clip.reference_tier.as_str(), "keyed" | "hand-made")
+                && clip.reference_status.as_deref() != Some("reference-limited")
+            {
                 for index in 1..candidate_frames.len() {
                     accumulator.temporal_flicker.push(accuracy_temporal_flicker(
                         &reference_frames[index - 1].1,
@@ -1405,6 +1952,96 @@ pub async fn clymatte_run_accuracy_benchmark(
                         &candidate_frames[index],
                     ));
                 }
+            }
+            model_candidate_frames.insert(model.id.clone(), candidate_frames);
+
+            if production_enabled {
+                let identity = benchmark_model_identity(model);
+                let signature = model_identity_signature(&identity)?;
+                let artifact_key = subject_matte_benchmark_cache_key(
+                    "production-pinned",
+                    &clip.source_sha256,
+                    clip.frames.first().map(|frame| frame.timestamp_us).unwrap_or(0),
+                    Some(&model.checkpoint_sha256),
+                    &model.id,
+                    SUBJECT_MATTE_POST_PROCESS_VERSION,
+                    evaluation_width,
+                    evaluation_height,
+                );
+                let artifact_path = production_artifact_root.join(format!("{artifact_key}.clymatte"));
+                let timestamps = reference_frames.iter().map(|frame| frame.0).collect::<Vec<_>>();
+                let (decoded_masks, cache_hit) = production_round_trip_masks(
+                    &artifact_path,
+                    &timestamps,
+                    model_candidate_frames.get(&model.id).expect("candidate frames inserted"),
+                    evaluation_width,
+                    evaluation_height,
+                    clip.fps,
+                    signature,
+                    parse_hash_32(Some(&clip.source_sha256)),
+                )?;
+                production_artifact_frame_count += decoded_masks.len();
+                if cache_hit { production_artifact_cache_hits += 1; } else { production_artifact_cache_misses += 1; }
+                if let Some(accumulator) = production_accumulators.get_mut(&model.id) {
+                    accumulator.clip_ids.insert(clip.id.clone());
+                    for (index, candidate) in decoded_masks.iter().enumerate() {
+                        if clip.reference_status.as_deref() == Some("reference-limited")
+                            || !matches!(clip.reference_tier.as_str(), "keyed" | "hand-made")
+                        {
+                            continue;
+                        }
+                        let reference = &reference_frames[index].1;
+                        let (false_foreground, false_background) = accuracy_false_area(reference, candidate);
+                        accumulator.frame_count += 1;
+                        accumulator.soft_iou.push(accuracy_soft_iou(reference, candidate));
+                        accumulator.thresholded_iou.push(accuracy_thresholded_iou(reference, candidate));
+                        accumulator.boundary_f_score.push(accuracy_boundary_f_score(
+                            reference, candidate, evaluation_width as usize, evaluation_height as usize,
+                            manifest.decision_rule.boundary_tolerance_px,
+                        ));
+                        accumulator.edge_band_alpha_error.push(accuracy_edge_band_error(
+                            reference, candidate, evaluation_width as usize, evaluation_height as usize,
+                            edge_band_width,
+                        ));
+                        accumulator.false_foreground_fraction.push(false_foreground);
+                        accumulator.false_background_fraction.push(false_background);
+                    }
+                    for (index, pair) in decoded_masks.windows(2).enumerate() {
+                        accumulator.temporal_flicker.push(accuracy_temporal_flicker(
+                            &reference_frames[index].1,
+                            &reference_frames[index + 1].1,
+                            &pair[0],
+                            &pair[1],
+                        ));
+                    }
+                }
+            }
+        }
+        for left_index in 0..manifest.models.len() {
+            for right_index in (left_index + 1)..manifest.models.len() {
+                let left_model = &manifest.models[left_index];
+                let right_model = &manifest.models[right_index];
+                let Some(left_frames) = model_candidate_frames.get(&left_model.id) else { continue };
+                let Some(right_frames) = model_candidate_frames.get(&right_model.id) else { continue };
+                let frame_ious = left_frames
+                    .iter()
+                    .zip(right_frames)
+                    .enumerate()
+                    .map(|(index, (left, right))| ClymatteAccuracyModelPairFrameResult {
+                        timestamp_us: clip.frames[index].timestamp_us,
+                        iou: accuracy_soft_iou(left, right),
+                    })
+                    .collect::<Vec<_>>();
+                let mut values = frame_ious.iter().map(|frame| frame.iou).collect::<Vec<_>>();
+                model_pairwise_clip_results.push(ClymatteAccuracyModelPairClipResult {
+                    clip_id: clip.id.clone(),
+                    split: clip.split.clone(),
+                    reference_tier: clip.reference_tier.clone(),
+                    model_a: left_model.id.clone(),
+                    model_b: right_model.id.clone(),
+                    median_iou: median(&mut values),
+                    frame_ious,
+                });
             }
         }
         candidate_duration_ms += candidate_started.elapsed().as_millis() as u64;
@@ -1418,9 +2055,18 @@ pub async fn clymatte_run_accuracy_benchmark(
         .into_iter()
         .map(|(model, accumulator)| accumulator.summary(model))
         .collect::<Vec<_>>();
+    let production_model_summaries = if production_enabled {
+        production_accumulators
+            .into_iter()
+            .map(|(model, accumulator)| accumulator.summary(model))
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     stage_timings_ms.insert("decode".to_string(), decode_duration_ms);
     stage_timings_ms.insert("candidates".to_string(), candidate_duration_ms);
     stage_timings_ms.insert("triage".to_string(), evidence_duration_ms);
+    stage_timings_ms.insert("contiguousFlicker".to_string(), flicker_duration_ms);
     stage_timings_ms.insert("total".to_string(), pipeline_started.elapsed().as_millis() as u64);
     let report = ClymatteAccuracyBenchmarkReport {
         schema_version: 1,
@@ -1429,6 +2075,14 @@ pub async fn clymatte_run_accuracy_benchmark(
         measured_at,
         frame_results,
         model_summaries,
+        production_model_summaries,
+        decoded_frames: decoded_frame_records,
+        model_pairwise_clip_results,
+        contiguous_flicker,
+        production_contiguous_flicker,
+        production_artifact_frame_count,
+        production_artifact_cache_hits,
+        production_artifact_cache_misses,
         contact_sheet_paths,
         text_behind_render_paths,
         pipeline_version: SUBJECT_MATTE_PIPELINE_VERSION.to_string(),
@@ -1481,6 +2135,7 @@ fn emit_bake_progress(
             stage: stage.into(),
             clip_hash: None,
             artifact_path: None,
+            coverage: None,
         },
     );
 }
@@ -1511,6 +2166,7 @@ fn emit_bake_complete(
     clip_hash: Option<String>,
     artifact_path: String,
     elapsed_ms: u64,
+    coverage: ClymatteCoverageStats,
 ) {
     let _ = app.emit(
         "clymatte-progress",
@@ -1522,6 +2178,7 @@ fn emit_bake_complete(
             stage: "complete".to_string(),
             clip_hash,
             artifact_path: Some(artifact_path),
+            coverage: Some(coverage),
         },
     );
 }
@@ -1535,7 +2192,17 @@ pub async fn clymatte_write_frames(
 ) -> Result<ClymatteStatus, String> {
     let started_at = Instant::now();
     let path = resolve_matte_path(&app, &request.clip_id, Some(&request.clip_hash))?;
-    let model_sig = parse_hash_32(request.model_signature.as_deref());
+    let model_sig = if let Some(identity) = request.model_identity.as_ref() {
+        let signature = model_identity_signature(identity)?;
+        if let Some(provided) = request.model_signature.as_deref() {
+            if parse_hash_32(Some(provided)) != signature {
+                return Err("Model signature does not match model identity".to_string());
+            }
+        }
+        signature
+    } else {
+        parse_hash_32(request.model_signature.as_deref())
+    };
     let clip_hash_bytes = parse_hash_32(Some(&request.clip_hash));
 
     let mut writer = ClymatteWriter::create(
@@ -1672,7 +2339,40 @@ pub async fn clymatte_bake_clip(
             return;
         }
 
-        let model_sig = parse_hash_32(request.model_signature.as_deref());
+        let model_sig = match request.model_identity.as_ref() {
+            Some(identity) => match model_identity_signature(identity) {
+                Ok(signature) => {
+                    if let Some(provided) = request.model_signature.as_deref() {
+                        if parse_hash_32(Some(provided)) != signature {
+                            emit_bake_failure(
+                                &app_handle,
+                                &request.job_id,
+                                &request.clip_id,
+                                started_at,
+                                "model-identity",
+                                "Model signature does not match model identity",
+                            );
+                            remove_active_bake(&request.clip_id, &request.job_id);
+                            return;
+                        }
+                    }
+                    signature
+                }
+                Err(error) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.job_id,
+                        &request.clip_id,
+                        started_at,
+                        "model-identity",
+                        &error,
+                    );
+                    remove_active_bake(&request.clip_id, &request.job_id);
+                    return;
+                }
+            },
+            None => parse_hash_32(request.model_signature.as_deref()),
+        };
         let clip_hash_bytes = parse_hash_32(request.clip_hash.as_deref());
 
         let app_data_dir = match app_handle.path().app_data_dir() {
@@ -1819,6 +2519,7 @@ pub async fn clymatte_bake_clip(
                 return;
             }
         };
+        let mut post_processor = TemporalMattePostProcessor::new();
 
         let mut writer = match ClymatteWriter::create(
             &temp_path,
@@ -1845,10 +2546,31 @@ pub async fn clymatte_bake_clip(
             }
         };
 
+        let mut coverage_non_empty_frames = 0_u32;
+        let mut coverage_empty_frames = 0_u32;
+        let mut coverage_sum = 0.0_f64;
+        let mut coverage_min = 1.0_f64;
+        let mut coverage_max = 0.0_f64;
+        let decoder_stream_id = format!("subject-matte-bake:{}:{}", request.clip_id, request.job_id);
+        let _decoder_stream_release = DecoderStreamReleaseGuard {
+            path: request.video_path.clone(),
+            stream_id: decoder_stream_id.clone(),
+        };
+        let mut playback_wait_count = 0_u64;
+        let mut playback_wait_ms = 0_u64;
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "clymatte:bake-scheduling-start",
+            inference_permits = SUBJECT_MATTE_BAKE_INFERENCE_PERMITS as u64,
+            decoder_stream_isolated = true,
+            playback_active = native_playback_is_active(&app_handle),
+        );
+
         // Try to obtain a decoder lease for reading the clip frames
         let decoder_lease = match tokio::time::timeout(
             std::time::Duration::from_secs(30),
-            get_preview_decoder_for_stream(&request.video_path, &request.clip_id),
+            get_preview_decoder_for_stream(&request.video_path, &decoder_stream_id),
         )
         .await
         {
@@ -1900,6 +2622,47 @@ pub async fn clymatte_bake_clip(
             let current_time_secs = start_secs + (frame_idx as f64) * frame_step_secs;
             let timestamp_us = (current_time_secs * 1_000_000.0).round() as u64;
 
+            // Hold the single bake permit across decode and inference. Waiting
+            // only before inference still lets a bake decoder compete with the
+            // interactive preview while playback is active.
+            let inference_permit = match acquire_bake_inference_permit(
+                &app_handle,
+                &cancel_token,
+                &mut playback_wait_count,
+                &mut playback_wait_ms,
+            )
+            .await
+            {
+                Ok(permit) => permit,
+                Err(_error) if cancel_token.is_cancelled() => {
+                    emit_bake_progress(
+                        &app_handle,
+                        &request.job_id,
+                        &request.clip_id,
+                        0.0,
+                        started_at.elapsed().as_millis() as u64,
+                        "cancelled",
+                    );
+                    drop(writer);
+                    let _ = std::fs::remove_file(&temp_path);
+                    remove_active_bake(&request.clip_id, &request.job_id);
+                    return;
+                }
+                Err(error) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.job_id,
+                        &request.clip_id,
+                        started_at,
+                        "scheduler",
+                        &format!("frame {frame_idx}: {error}"),
+                    );
+                    drop(writer);
+                    remove_active_bake(&request.clip_id, &request.job_id);
+                    return;
+                }
+            };
+
             let decoded_rgba = match &decoder_lease {
                 Ok(decoder) => {
                     let mut guard = decoder.lock().await;
@@ -1935,7 +2698,7 @@ pub async fn clymatte_bake_clip(
                 }
             };
 
-            let r8_mask = match tokio::time::timeout(
+            let raw_r8_mask = match tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 segmenter.segment_rgba(decoded_rgba, width as u32, height as u32),
             )
@@ -1969,6 +2732,35 @@ pub async fn clymatte_bake_clip(
                     return;
                 }
             };
+            drop(inference_permit);
+            let r8_mask = match post_processor.process(&raw_r8_mask) {
+                Ok(mask) => mask,
+                Err(error) => {
+                    emit_bake_failure(
+                        &app_handle,
+                        &request.job_id,
+                        &request.clip_id,
+                        started_at,
+                        "post-process",
+                        &format!("frame {frame_idx}: {error}"),
+                    );
+                    drop(writer);
+                    remove_active_bake(&request.clip_id, &request.job_id);
+                    return;
+                }
+            };
+
+            let foreground_pixels = r8_mask.iter().filter(|alpha| **alpha >= 16).count();
+            let pixel_count = (width as usize).saturating_mul(height as usize).max(1);
+            let foreground_ratio = foreground_pixels as f64 / pixel_count as f64;
+            if foreground_pixels > 0 {
+                coverage_non_empty_frames = coverage_non_empty_frames.saturating_add(1);
+            } else {
+                coverage_empty_frames = coverage_empty_frames.saturating_add(1);
+            }
+            coverage_sum += foreground_ratio;
+            coverage_min = coverage_min.min(foreground_ratio);
+            coverage_max = coverage_max.max(foreground_ratio);
 
             if let Err(e) = writer.append_frame(timestamp_us, &r8_mask) {
                 emit_bake_failure(
@@ -2045,6 +2837,16 @@ pub async fn clymatte_bake_clip(
         }
         temp_guard.commit();
 
+        let coverage = ClymatteCoverageStats {
+            frame_count: total_frames as u32,
+            non_empty_frame_count: coverage_non_empty_frames,
+            empty_frame_count: coverage_empty_frames,
+            min_foreground_ratio: coverage_min,
+            max_foreground_ratio: coverage_max,
+            mean_foreground_ratio: coverage_sum / (total_frames.max(1) as f64),
+            no_person_found: coverage_non_empty_frames == 0,
+        };
+
         // Auto-register newly baked file
         if let Ok(reader) = ClymatteReader::open(&path) {
             let prefetcher = Arc::new(MattePrefetcher::new(Arc::new(reader)));
@@ -2063,6 +2865,7 @@ pub async fn clymatte_bake_clip(
             request.clip_hash.clone(),
             path.to_string_lossy().into_owned(),
             elapsed_ms,
+            coverage.clone(),
         );
 
         log::info!(
@@ -2078,6 +2881,16 @@ pub async fn clymatte_bake_clip(
             engine_modnet = engine == "modnet",
             frame_count = total_frames as u64,
             duration_ms = started_at.elapsed().as_millis() as u64,
+            no_person_found = coverage.no_person_found,
+        );
+        crate::dlog!(
+            crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+            crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+            "clymatte:bake-scheduling-complete",
+            playback_wait_count = playback_wait_count,
+            playback_wait_ms = playback_wait_ms,
+            inference_permits = SUBJECT_MATTE_BAKE_INFERENCE_PERMITS as u64,
+            decoder_stream_isolated = true,
         );
 
         remove_active_bake(&request.clip_id, &request.job_id);
@@ -2103,8 +2916,74 @@ mod benchmark_tests {
         accuracy_boundary_f_score, accuracy_false_area, accuracy_soft_iou,
         accuracy_temporal_flicker, accuracy_thresholded_iou, benchmark_percentile,
         mask_difference_score, mask_edge_consistency_score,
-        subject_matte_sanity_flags,
+        subject_matte_sanity_flags, alpha_from_png, production_round_trip_masks,
+        validate_non_constant_reference,
     };
+
+    #[test]
+    fn grayscale_reference_png_is_read_as_alpha_luma() {
+        let path = std::env::temp_dir().join(format!("clypra-reference-{}.png", uuid::Uuid::new_v4()));
+        image::GrayImage::from_raw(2, 2, vec![0, 64, 128, 255])
+            .unwrap()
+            .save(&path)
+            .unwrap();
+        let result = alpha_from_png(&path, 2, 2).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(result, vec![0, 64, 128, 255]);
+    }
+
+    #[test]
+    fn rgba_reference_png_preserves_alpha_channel() {
+        let path = std::env::temp_dir().join(format!("clypra-reference-{}.png", uuid::Uuid::new_v4()));
+        image::RgbaImage::from_raw(2, 2, vec![255, 0, 0, 0, 0, 255, 0, 64, 0, 0, 255, 128, 255, 255, 255, 255])
+            .unwrap()
+            .save(&path)
+            .unwrap();
+        let result = alpha_from_png(&path, 2, 2).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(result, vec![0, 64, 128, 255]);
+    }
+
+    #[test]
+    fn constant_authoritative_reference_is_rejected() {
+        assert!(validate_non_constant_reference(&[0, 0, 0, 0], "clip", 1000).is_err());
+        assert!(validate_non_constant_reference(&[255, 255, 255, 255], "clip", 1000).is_err());
+        assert!(validate_non_constant_reference(&[0, 255, 0, 255], "clip", 1000).is_ok());
+    }
+
+    #[test]
+    fn production_round_trip_decodes_the_same_masks_and_hits_cache() {
+        let path = std::env::temp_dir().join(format!("clypra-production-{}.clymatte", uuid::Uuid::new_v4()));
+        let timestamps = vec![0, 33_333];
+        let masks = vec![vec![0, 255, 128, 64], vec![255, 0, 64, 32]];
+        let (first, first_cached) = production_round_trip_masks(
+            &path,
+            &timestamps,
+            &masks,
+            2,
+            2,
+            30.0,
+            [0x11; 32],
+            [0x22; 32],
+        )
+        .unwrap();
+        let (second, second_cached) = production_round_trip_masks(
+            &path,
+            &timestamps,
+            &masks,
+            2,
+            2,
+            30.0,
+            [0x11; 32],
+            [0x22; 32],
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(path);
+        assert!(!first_cached);
+        assert!(second_cached);
+        assert_eq!(first, masks);
+        assert_eq!(second, masks);
+    }
 
     #[test]
     fn computes_nearest_upper_p95_without_mutating_the_contract() {

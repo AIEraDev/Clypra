@@ -40,6 +40,33 @@ export function scenarioHash(scenario) {
   return createHash("sha256").update(canonical).digest("hex");
 }
 
+export function resolveScenarioMediaPaths(scenario, mediaPath) {
+  if (!mediaPath) {
+    return scenario;
+  }
+  const resolvedMediaPath = path.resolve(mediaPath);
+
+  return {
+    ...scenario,
+    actions: scenario.actions.map((action) => {
+      if (action.kind !== "subjectMatteBake" || !action.subjectMatteBake) {
+        return action;
+      }
+      const videoPath = action.subjectMatteBake.videoPath;
+      if (path.isAbsolute(videoPath)) {
+        return action;
+      }
+      return {
+        ...action,
+        subjectMatteBake: {
+          ...action.subjectMatteBake,
+          videoPath: resolvedMediaPath,
+        },
+      };
+    }),
+  };
+}
+
 async function hashFile(path) {
   const bytes = await readFile(path);
   return createHash("sha256").update(bytes).digest("hex");
@@ -234,7 +261,7 @@ export function validateScenario(scenario) {
     throw new Error("closeAfterRun must be boolean");
   }
   for (const action of scenario.actions) {
-    if (!["play", "pause", "coldSeek", "clipBoundary", "scrubSweep"].includes(action?.kind)) {
+    if (!["play", "pause", "coldSeek", "clipBoundary", "scrubSweep", "subjectMatteBake"].includes(action?.kind)) {
       throw new Error(`unsupported scenario action: ${String(action?.kind)}`);
     }
     if (["play", "pause", "scrubSweep"].includes(action.kind) &&
@@ -248,6 +275,13 @@ export function validateScenario(scenario) {
       (!Number.isInteger(action.startFrame) || !Number.isInteger(action.endFrame) ||
         action.startFrame === action.endFrame || !Number.isInteger(action.steps) || action.steps < 2)) {
       throw new Error("scrubSweep requires distinct integer bounds and steps >= 2");
+    }
+    if (action.kind === "subjectMatteBake" &&
+      (!action.subjectMatteBake || typeof action.subjectMatteBake !== "object" ||
+        typeof action.subjectMatteBake.jobId !== "string" ||
+        typeof action.subjectMatteBake.clipId !== "string" ||
+        typeof action.subjectMatteBake.videoPath !== "string")) {
+      throw new Error("subjectMatteBake requires a bake request payload");
     }
     if (action.phaseId !== undefined &&
       (typeof action.phaseId !== "string" || action.phaseId.trim() === "")) {
@@ -568,7 +602,7 @@ export async function main(argv = process.argv.slice(2)) {
       ? buildScenarioPreset(presetName)
       : buildDefaultScenario();
   if (argv.includes("--close-after-run")) input.closeAfterRun = true;
-  const scenario = withHash(validateScenario(input));
+  const scenario = withHash(validateScenario(resolveScenarioMediaPaths(input, mediaPath)));
   if ((endpoint || command) && (!mediaPath || !projectPath)) {
     throw new Error("acceptance runs require both --media and --project");
   }

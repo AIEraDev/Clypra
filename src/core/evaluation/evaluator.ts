@@ -1085,6 +1085,9 @@ export function evaluateTimelineScene(
                 feather,
                 matteSourceClipId: (behindClip as any).subjectMatteSourceClipId || media.clipId,
                 matteArtifact: (behindClip as any).subjectMatteArtifact,
+                // Text-behind-subject is artifact-only; pending bakes must stay
+                // in front instead of silently switching to live segmentation.
+                requiresBakedMatte: true,
               },
               intensity: 1.0,
               localTime: media.sourceTime,

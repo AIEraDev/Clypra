@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { completeSubjectMatteBenchmarkRun } from "./subject-matte-pipeline.mjs";
+import { pathToFileURL } from "node:url";
 
 const root = path.resolve(new URL("../..", import.meta.url).pathname);
 
@@ -32,17 +33,64 @@ async function runNative(request) {
   return JSON.parse(body);
 }
 
-function comparableReport(report) {
+export function comparableReport(report) {
   return JSON.stringify({
     manifestId: report.manifestId,
     appCommit: report.appCommit,
     frameResults: report.frameResults,
-    modelSummaries: report.modelSummaries,
+    modelSummaries: [...(report.modelSummaries ?? [])].sort((left, right) => String(left.model).localeCompare(String(right.model))),
+    productionModelSummaries: [...(report.productionModelSummaries ?? [])].sort((left, right) => String(left.model).localeCompare(String(right.model))),
+    decodedFrames: report.decodedFrames,
+    modelPairwiseClipResults: report.modelPairwiseClipResults,
+    contiguousFlicker: [...(report.contiguousFlicker ?? [])]
+      .map((item) => ({
+        ...item,
+        savedFramePaths: (item.savedFramePaths ?? []).map((framePath) => path.basename(framePath)),
+      }))
+      .sort((left, right) => `${left.clipId}:${left.model}`.localeCompare(`${right.clipId}:${right.model}`)),
+    productionContiguousFlicker: [...(report.productionContiguousFlicker ?? [])]
+      .map((item) => ({
+        ...item,
+        savedFramePaths: (item.savedFramePaths ?? []).map((framePath) => path.basename(framePath)),
+      }))
+      .sort((left, right) => `${left.clipId}:${left.model}`.localeCompare(`${right.clipId}:${right.model}`)),
     contactSheetCount: report.contactSheetPaths?.length ?? 0,
     textBehindRenderCount: report.textBehindRenderPaths?.length ?? 0,
     pipelineVersion: report.pipelineVersion,
     seed: report.seed,
   });
+}
+
+export function persistDecodedFramesInManifest(manifestPath, report) {
+  const absoluteManifestPath = path.resolve(manifestPath);
+  const manifest = JSON.parse(fs.readFileSync(absoluteManifestPath, "utf8"));
+  const records = new Map(
+    (report.decodedFrames ?? []).map((frame) => [`${frame.clipId}:${frame.timestampUs}`, frame]),
+  );
+  let changed = false;
+  for (const clip of manifest.clips ?? []) {
+    for (const frame of clip.frames ?? []) {
+      const decoded = records.get(`${clip.id}:${frame.timestampUs}`);
+      if (!decoded) throw new Error(`Native benchmark did not return a saved frame for ${clip.id}@${frame.timestampUs}`);
+      const next = {
+        frameIndex: decoded.frameIndex,
+        path: decoded.path,
+        sha256: decoded.sha256,
+        width: decoded.width,
+        height: decoded.height,
+      };
+      if (JSON.stringify(frame.decodedFrame) !== JSON.stringify(next)) {
+        frame.decodedFrame = next;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    const temporaryPath = `${absoluteManifestPath}.${process.pid}.tmp`;
+    fs.writeFileSync(temporaryPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    fs.renameSync(temporaryPath, absoluteManifestPath);
+  }
+  return { changed, manifest };
 }
 
 async function main() {
@@ -67,9 +115,18 @@ async function main() {
     detached: false,
   });
   try {
-    await waitForNativeApp(120_000);
-    const request = { manifestPath, reportPath, evidenceDir: evidenceDirectory };
-    const firstReport = await runNative(request);
+    await waitForNativeApp(300_000);
+    const request = {
+      manifestPath,
+      reportPath,
+      evidenceDir: evidenceDirectory,
+      productionRoundTrip: true,
+    };
+    const bootstrapReport = await runNative(request);
+    const persisted = persistDecodedFramesInManifest(manifestPath, bootstrapReport);
+    const firstReport = persisted.changed
+      ? await runNative(request)
+      : bootstrapReport;
     const firstCompletion = completeSubjectMatteBenchmarkRun({ manifestPath, reportPath, analysisPath, markdownPath, historyPath });
     const secondReport = await runNative({ ...request, reportPath: secondReportPath, evidenceDir: secondEvidenceDirectory });
     const cacheEquivalent = comparableReport(firstReport) === comparableReport(secondReport);
@@ -77,6 +134,7 @@ async function main() {
       cacheEquivalent,
       first: { cacheHits: firstReport.cacheHits, cacheMisses: firstReport.cacheMisses },
       second: { cacheHits: secondReport.cacheHits, cacheMisses: secondReport.cacheMisses },
+      manifestUpdatedWithDecodedFrames: persisted.changed,
       note: "Operational timing and cache counters are intentionally excluded from identity comparison.",
     }, null, 2)}\n`);
     if (!cacheEquivalent) throw new Error("Second benchmark pass did not reproduce identical measured output");
@@ -96,7 +154,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

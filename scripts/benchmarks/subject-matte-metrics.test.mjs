@@ -25,6 +25,26 @@ test("all-background candidate has zero overlap against a foreground reference",
   assert.equal(thresholdedIoU(reference, candidate, 2, 2), 0);
 });
 
+test("inverted masks have near-zero overlap", () => {
+  const reference = mask([0, 0, 255, 255]);
+  const inverted = mask([255, 255, 0, 0]);
+  assert.equal(softAlphaIoU(reference, inverted, 2, 2), 0);
+  assert.equal(thresholdedIoU(reference, inverted, 2, 2), 0);
+});
+
+test("a twenty-pixel shift materially lowers overlap", () => {
+  const width = 64;
+  const height = 32;
+  const reference = new Uint8Array(width * height);
+  const shifted = new Uint8Array(width * height);
+  for (let y = 8; y < 24; y += 1) {
+    for (let x = 8; x < 24; x += 1) reference[y * width + x] = 255;
+    for (let x = 28; x < 44; x += 1) shifted[y * width + x] = 255;
+  }
+  assert.ok(softAlphaIoU(reference, shifted, width, height) < 0.01);
+  assert.ok(thresholdedIoU(reference, shifted, width, height) < 0.01);
+});
+
 test("a one-pixel shift is rejected at zero tolerance and accepted at one-pixel tolerance", () => {
   const reference = mask([
     0, 0, 0, 0, 0,

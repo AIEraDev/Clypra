@@ -5,7 +5,7 @@ use tokio::sync::Mutex;
 use crate::clymatte::{ClymatteReader, MattePrefetcher};
 use crate::wgpu_compositor::NativePreviewSession;
 
-use super::paths::{resolve_matte_path, validate_custom_matte_path};
+use super::paths::{model_signature_matches, resolve_matte_path, validate_custom_matte_path};
 use super::types::ClymatteStatus;
 
 /// Check whether a valid, non-corrupted `.clymatte` file exists on disk for the clip.
@@ -14,6 +14,7 @@ pub async fn clymatte_check_status(
     app: AppHandle,
     clip_id: String,
     clip_hash: Option<String>,
+    model_signature: Option<String>,
 ) -> Result<ClymatteStatus, String> {
     let path = resolve_matte_path(&app, &clip_id, clip_hash.as_deref())?;
     if !path.exists() {
@@ -32,6 +33,22 @@ pub async fn clymatte_check_status(
     match ClymatteReader::open(&path) {
         Ok(reader) => {
             let file_size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            if !model_signature_matches(&reader.header.model_signature, model_signature.as_deref()) {
+                log::info!(
+                    "[Clymatte] Ignoring stale artifact for clip '{}': model identity mismatch",
+                    clip_id
+                );
+                return Ok(ClymatteStatus {
+                    exists: false,
+                    path: Some(path.to_string_lossy().into_owned()),
+                    frame_count: 0,
+                    width: 0,
+                    height: 0,
+                    fps_num: 0,
+                    fps_den: 0,
+                    file_size_bytes,
+                });
+            }
             Ok(ClymatteStatus {
                 exists: true,
                 path: Some(path.to_string_lossy().into_owned()),
@@ -70,6 +87,7 @@ pub async fn clymatte_register_active_matte(
     clip_id: String,
     file_path: Option<String>,
     clip_hash: Option<String>,
+    model_signature: Option<String>,
 ) -> Result<ClymatteStatus, String> {
     let path = if let Some(custom_path) = file_path {
         validate_custom_matte_path(&app, &custom_path)?
@@ -84,6 +102,9 @@ pub async fn clymatte_register_active_matte(
     let reader = Arc::new(
         ClymatteReader::open(&path).map_err(|e| format!("Failed to open .clymatte file: {e}"))?,
     );
+    if !model_signature_matches(&reader.header.model_signature, model_signature.as_deref()) {
+        return Err("Matte artifact model identity is stale; rebuild required".to_string());
+    }
     let status = ClymatteStatus {
         exists: true,
         path: Some(path.to_string_lossy().into_owned()),

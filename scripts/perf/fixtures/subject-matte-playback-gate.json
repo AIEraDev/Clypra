@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "subject-matte-bake-playback-gate-v1",
+  "actions": [
+    {
+      "kind": "subjectMatteBake",
+      "phaseId": "subject_matte_bake",
+      "durationMs": 500,
+      "subjectMatteBake": {
+        "jobId": "perf-subject-matte-playback-gate",
+        "clipId": "perf-subject-matte-playback-gate",
+        "videoPath": "tests/fixtures/perf/clip_1080p30_gop1s.mp4",
+        "engine": "mediapipe",
+        "startSecs": 0,
+        "endSecs": 10,
+        "fps": 30,
+        "width": 512,
+        "height": 288
+      }
+    },
+    {
+      "kind": "play",
+      "phaseId": "steady_playback",
+      "durationMs": 8000
+    },
+    {
+      "kind": "pause",
+      "phaseId": "pause",
+      "durationMs": 100
+    }
+  ],
+  "closeAfterRun": true
+}

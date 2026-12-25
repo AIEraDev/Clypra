@@ -4,7 +4,7 @@ import path from "node:path";
 import { analyzeSubjectMatteReport } from "./analyze-subject-matte-report.mjs";
 import { loadSubjectMatteManifest } from "./validate-subject-matte-manifest.mjs";
 
-export const SUBJECT_MATTE_PIPELINE_VERSION = "1";
+export const SUBJECT_MATTE_PIPELINE_VERSION = "2";
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -104,6 +104,20 @@ export function evaluateMinimumClips({ report, minimumClips = 5 }) {
 }
 
 export function renderSubjectMatteMarkdownReport({ report, analysis, cacheStats, stageTimings, historyComparison, minimumClips }) {
+  const perClipLines = (analysis?.clipModelMetrics ?? []).flatMap((clip) => [
+    `- ${clip.clipId} (${clip.split}, ${clip.referenceTier}${clip.referenceStatus ? `, ${clip.referenceStatus}` : ""})`,
+    ...Object.entries(clip.models).map(([model, metrics]) =>
+      `  - ${model}: median IoU ${metrics.medianSoftIou ?? "N/A"}; false foreground ${metrics.medianFalseForegroundFraction ?? "N/A"}; false background ${metrics.medianFalseBackgroundFraction ?? "N/A"}`),
+  ]);
+  const pairwiseLines = (analysis?.modelPairwiseIoU ?? []).map((pair) =>
+    `- ${pair.clipId} (${pair.modelA} vs ${pair.modelB}): median model-vs-model IoU ${pair.medianIou ?? "N/A"}`);
+  const reviewLines = Object.entries(analysis?.clipReviewReasons ?? {}).map(([clipId, review]) =>
+    `- ${clipId}: ${review.reason} — ${review.note}`);
+  const status = analysis?.recommendation?.status === "provisional-leader"
+    ? "provisional leader"
+    : minimumClips.inconclusive || report.inconclusive || analysis?.recommendation?.status === "inconclusive"
+      ? "provisional, inconclusive"
+      : "complete";
   const lines = [
     `# Subject matte benchmark: ${report.manifestId}`,
     "",
@@ -111,7 +125,7 @@ export function renderSubjectMatteMarkdownReport({ report, analysis, cacheStats,
     `- App commit: ${report.appCommit}`,
     `- Seed: ${report.seed ?? "N/A"}`,
     `- Reference tiers: keyed/hand-made metrics only; provisional and human-preference never select Auto.`,
-    `- Status: ${minimumClips.inconclusive || report.inconclusive || analysis?.recommendation?.status === "inconclusive" ? "provisional, inconclusive" : "complete"}`,
+    `- Status: ${status}`,
     "",
     "## Stage timing (ms)",
     ...Object.entries(stageTimings ?? {}).map(([stage, duration]) => `- ${stage}: ${duration}`),
@@ -125,10 +139,46 @@ export function renderSubjectMatteMarkdownReport({ report, analysis, cacheStats,
     `- Regressions: ${historyComparison?.regressions?.length ?? 0}`,
     `- Version changes: ${historyComparison?.versionChanges?.length ?? 0}`,
     "",
+    "## D2 saved decoded frames",
+    `- Saved decoded frames: ${report.decodedFrames?.length ?? 0}`,
+    `- Frame identity is pinned by decoded frame index and SHA-256 in the manifest: ${report.decodedFrames?.every((frame) => frame.path && frame.sha256) ? "yes" : "no"}`,
+    "",
+    "## Per-clip reference metrics",
+    ...(perClipLines.length > 0 ? perClipLines : ["- N/A"]),
+    "",
+    "## Model-vs-model IoU",
+    ...(pairwiseLines.length > 0 ? pairwiseLines : ["- N/A"]),
+    "",
+    "## Contiguous 48-frame flicker",
+    ...(analysis?.contiguousFlicker ?? []).map((item) =>
+      `- ${item.clipId} / ${item.model}: ${item.frameCount} saved frames; matte flicker ${item.medianFlicker ?? "N/A"}; text-edge flicker ${item.medianTextEdgeFlicker ?? "N/A"}`),
+    ...(analysis?.contiguousFlicker?.length ? [] : ["- N/A"]),
+    "",
+    "## Production .clymatte round-trip",
+    `- Status: ${analysis?.productionArtifact?.enabled ? "decoded and scored" : "not run"}; frames ${analysis?.productionArtifact?.frameCount ?? 0}; artifact cache hits ${analysis?.productionArtifact?.cacheHits ?? 0}; misses ${analysis?.productionArtifact?.cacheMisses ?? 0}.`,
+    ...(analysis?.productionModelSummaries ?? []).map((summary) =>
+      `- ${summary.model}: median IoU ${summary.medianSoftIou ?? "N/A"}; worst 10% IoU ${summary.worst10PercentSoftIou ?? "N/A"}; 48-frame flicker/text-edge values are listed below.`),
+    ...(analysis?.productionContiguousFlicker ?? []).map((item) =>
+      `- ${item.clipId} / ${item.model}: ${item.frameCount} decoded artifact frames; matte flicker ${item.medianFlicker ?? "N/A"}; text-edge flicker ${item.medianTextEdgeFlicker ?? "N/A"}`),
+    ...(analysis?.productionModelSummaries?.length || analysis?.productionContiguousFlicker?.length ? [] : ["- N/A"]),
+    "",
+    "## Composite test",
+    `- Status: ${analysis?.compositeTest?.status ?? "not-run"}; generated ${analysis?.compositeTest?.renderCount ?? 0}/${analysis?.compositeTest?.expectedCount ?? 0} text-behind renders.`,
+    "",
+    "## Montage review",
+    ...(reviewLines.length > 0 ? reviewLines : ["- No manual review reasons recorded"]),
+    "",
+    "## Measurement flags",
+    `- Absolute metrics excluded for reference-limited clips: ${(analysis?.clipModelMetrics ?? []).filter((clip) => clip.referenceStatus === "reference-limited").length}.`,
+    `- Best-model median below 0.5: ${analysis?.lowBestModelMedianClips?.length ?? 0} clip(s) flagged; clips were not excluded.`,
+    "",
     "## Recommendation",
-    minimumClips.inconclusive
-      ? "No preferred model is reported because the manifest minimum clip count was not met."
-      : `Status: ${analysis?.recommendation?.status ?? "inconclusive"}`,
+    analysis?.recommendation?.status === "provisional-leader"
+      ? `Provisional leader: ${analysis.recommendation.model}; Auto-eligible: no.`
+      : minimumClips.inconclusive
+        ? "No preferred model is reported because the manifest minimum clip count was not met."
+        : `Status: ${analysis?.recommendation?.status ?? "inconclusive"}; model: ${analysis?.recommendation?.model ?? "N/A"}`,
+    "- All-clip paired differences are retained in analysis.json; a provisional leader is not Auto-eligible.",
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -146,7 +196,8 @@ export function completeSubjectMatteBenchmarkRun({ manifestPath, reportPath, ana
     appCommit: report.appCommit,
     modelFingerprints: analysis.modelFingerprints,
     modelSummaries: report.modelSummaries,
-    recommendation: minimumClips.inconclusive ? null : analysis.recommendation,
+    productionModelSummaries: report.productionModelSummaries ?? [],
+    recommendation: analysis.recommendation,
     measuredAt: report.measuredAt,
   };
   const historyComparison = compareSubjectMatteHistory({

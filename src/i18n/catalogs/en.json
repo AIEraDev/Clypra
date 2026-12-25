@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "Matte not baked",
   "properties.text.behindSubject.status.stale": "Matte needs rebuild",
   "properties.text.behindSubject.status.failed": "Matte bake failed",
+  "properties.text.behindSubject.status.no-person": "No person found",
   "properties.text.behindSubject.status.unavailable": "Matte unavailable in browser mode",
   "properties.text.behindSubject.bake": "Bake matte",
   "properties.text.behindSubject.rebuild": "Rebuild",

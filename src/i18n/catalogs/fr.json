@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "Matte non généré",
   "properties.text.behindSubject.status.stale": "Matte à reconstruire",
   "properties.text.behindSubject.status.failed": "Échec de génération du matte",
+  "properties.text.behindSubject.status.no-person": "Aucune personne détectée",
   "properties.text.behindSubject.status.unavailable": "Matte indisponible en mode navigateur",
   "properties.text.behindSubject.bake": "Générer le matte",
   "properties.text.behindSubject.rebuild": "Reconstruire",

@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "マット未生成",
   "properties.text.behindSubject.status.stale": "マットの再生成が必要",
   "properties.text.behindSubject.status.failed": "マット生成に失敗",
+  "properties.text.behindSubject.status.no-person": "人物が見つかりません",
   "properties.text.behindSubject.status.unavailable": "ブラウザモードではマットを利用できません",
   "properties.text.behindSubject.bake": "マットを生成",
   "properties.text.behindSubject.rebuild": "再生成",

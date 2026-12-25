@@ -86,6 +86,16 @@ function commitBakeToTargetTextClip(completion: ClymatteBakeCompletion): void {
     return;
   }
 
+  if (!targetClip.behindSubject) {
+    dlog.info("preview", "clymatte:bake-applied-to-text", {
+      jobId,
+      sourceClipId: clipId,
+      targetTextClipId,
+      outcome: "skipped-behind-subject-disabled",
+    });
+    return;
+  }
+
   if (
     targetClip.subjectMatteSourceClipId &&
     targetClip.subjectMatteSourceClipId !== clipId
@@ -101,9 +111,26 @@ function commitBakeToTargetTextClip(completion: ClymatteBakeCompletion): void {
     return;
   }
 
+  const currentArtifact = targetClip.subjectMatteArtifact;
+  if (
+    currentArtifact &&
+    (currentArtifact.clipHash !== artifact.clipHash ||
+      currentArtifact.modelSignature !== artifact.modelSignature)
+  ) {
+    dlog.info("preview", "clymatte:bake-applied-to-text", {
+      jobId,
+      sourceClipId: clipId,
+      targetTextClipId,
+      clipHash: artifact.clipHash,
+      currentClipHash: currentArtifact.clipHash,
+      outcome: "skipped-artifact-changed",
+    });
+    return;
+  }
+
   const readyArtifact: PersistedSubjectMatteArtifact = {
     ...artifact,
-    status: "ready",
+    status: artifact.coverage?.noPersonFound ? "no-person" : "ready",
   };
   timelineState.updateClip(targetTextClipId, {
     subjectMatteSourceClipId: clipId,
@@ -117,6 +144,36 @@ function commitBakeToTargetTextClip(completion: ClymatteBakeCompletion): void {
     outcome: "applied",
   });
   requestPreviewRepaint("subject-matte-ready", "scene");
+}
+
+function commitBakeFailureToTargetTextClip(
+  entry: ClymatteBakeEntry,
+  payload: ClymatteProgressPayload,
+): void {
+  if (!entry.targetTextClipId || !entry.artifact) return;
+  const targetClip = useTimelineStore.getState().clips.find(
+    (clip) => clip.id === entry.targetTextClipId && clip.kind === "text",
+  );
+  if (
+    !targetClip ||
+    !targetClip.behindSubject ||
+    (targetClip.subjectMatteSourceClipId && targetClip.subjectMatteSourceClipId !== payload.clipId) ||
+    (targetClip.subjectMatteArtifact &&
+      (targetClip.subjectMatteArtifact.clipHash !== entry.artifact.clipHash ||
+        targetClip.subjectMatteArtifact.modelSignature !== entry.artifact.modelSignature))
+  ) {
+    dlog.info("preview", "clymatte:bake-failed-to-text", {
+      jobId: payload.jobId,
+      sourceClipId: payload.clipId,
+      targetTextClipId: entry.targetTextClipId,
+      outcome: "skipped-stale-failure",
+    });
+    return;
+  }
+  useTimelineStore.getState().updateClip(entry.targetTextClipId, {
+    subjectMatteArtifact: { ...entry.artifact, status: "failed" },
+  });
+  requestPreviewRepaint("subject-matte-failed", "scene");
 }
 
 export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
@@ -202,7 +259,13 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
         clipHash: payload.clipHash ?? completedEntry?.clipHash,
         artifactPath: payload.artifactPath,
         targetTextClipId: completedEntry?.targetTextClipId,
-        artifact: completedEntry?.artifact,
+        artifact: completedEntry?.artifact
+          ? {
+              ...completedEntry.artifact,
+              ...(payload.coverage ? { coverage: payload.coverage } : {}),
+              status: payload.coverage?.noPersonFound ? "no-person" : "ready",
+            }
+          : undefined,
       };
       commitBakeToTargetTextClip(completion);
       completionListeners.forEach((listener) => listener(completion));
@@ -211,14 +274,19 @@ export const useClymatteStore = create<ClymatteBakeState>((set, get) => ({
   },
   setBakeError: (payload) => {
     let accepted = false;
+    let failedEntry: ClymatteBakeEntry | undefined;
     set((state) => {
       const current = state.bakingClips[payload.clipId];
       if (!current || current.jobId !== payload.jobId) return state;
       accepted = true;
+      failedEntry = current;
       const nextBaking = { ...state.bakingClips };
       delete nextBaking[payload.clipId];
       return { bakingClips: nextBaking };
     });
+    if (accepted && failedEntry) {
+      commitBakeFailureToTargetTextClip(failedEntry, payload);
+    }
     return accepted;
   },
   cancelBake: (clipId, jobId) =>

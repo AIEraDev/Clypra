@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "매트가 생성되지 않음",
   "properties.text.behindSubject.status.stale": "매트를 다시 생성해야 함",
   "properties.text.behindSubject.status.failed": "매트 생성 실패",
+  "properties.text.behindSubject.status.no-person": "사람을 찾을 수 없음",
   "properties.text.behindSubject.status.unavailable": "브라우저 모드에서 매트를 사용할 수 없음",
   "properties.text.behindSubject.bake": "매트 생성",
   "properties.text.behindSubject.rebuild": "다시 생성",

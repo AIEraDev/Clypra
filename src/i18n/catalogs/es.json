@@ -1182,6 +1182,7 @@
   "properties.text.behindSubject.status.missing": "Máscara no procesada",
   "properties.text.behindSubject.status.stale": "La máscara necesita reconstruirse",
   "properties.text.behindSubject.status.failed": "Error al procesar la máscara",
+  "properties.text.behindSubject.status.no-person": "No se encontró ninguna persona",
   "properties.text.behindSubject.status.unavailable": "Máscara no disponible en modo navegador",
   "properties.text.behindSubject.bake": "Procesar máscara",
   "properties.text.behindSubject.rebuild": "Reconstruir",

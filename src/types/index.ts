@@ -375,17 +375,41 @@ export type ClipRole =
   | "audio";
 
 /** Persisted identity and geometry for a baked subject matte. */
+export interface SubjectMatteModelIdentity {
+  schemaVersion: 1;
+  modelId: string;
+  checkpointSha256: string;
+  runtime: string;
+  preprocessing: string;
+  postProcessVersion: string;
+  qualityProfile: string;
+}
+
+/** Coverage recorded by the native bake for the frames in a matte artifact. */
+export interface SubjectMatteCoverageStats {
+  frameCount: number;
+  nonEmptyFrameCount: number;
+  emptyFrameCount: number;
+  minForegroundRatio: number;
+  maxForegroundRatio: number;
+  meanForegroundRatio: number;
+  noPersonFound: boolean;
+}
+
 export interface PersistedSubjectMatteArtifact {
   version: number;
   clipHash: string;
   modelSignature: string;
+  /** Readable identity used to explain and validate modelSignature. */
+  modelIdentity?: SubjectMatteModelIdentity;
   startUs: number;
   endUs: number;
   fpsNum: number;
   fpsDen: number;
   width: number;
   height: number;
-  status: "ready" | "missing" | "stale" | "failed";
+  status: "ready" | "missing" | "stale" | "failed" | "legacy" | "no-person";
+  coverage?: SubjectMatteCoverageStats;
 }
 export type {
   SmartOverlayClip,
