@@ -1,0 +1,139 @@
+{
+  "$schema": "https://clypra.app/schemas/mobile-design-tokens.v1.json",
+  "version": "1.0.0",
+  "sourceOfTruth": "Aligned with desktop src/store/themeRegistry.ts and mobile Theme.java",
+  "color": {
+    "dark": {
+      "bg.canvas": "#0b0e12",
+      "bg.preview": "#07080b",
+      "surface.card": "#12171d",
+      "surface.raised": "#1a2028",
+      "surface.floating": "#1c2530",
+      "surface.scrim": "rgba(7, 8, 11, 0.72)",
+      "border.default": "#27313b",
+      "border.soft": "#35414e",
+      "text.primary": "#edf2f4",
+      "text.muted": "#8b9ca4",
+      "accent.primary": "#5ab8d4",
+      "accent.onPrimary": "#0b0e12",
+      "accent.soft": "#86cde0",
+      "semantic.success": "#4fb39a",
+      "semantic.warning": "#f0b429",
+      "semantic.danger": "#e26061",
+      "semantic.onDanger": "#ffffff",
+      "timeline.bg": "#0e141a",
+      "timeline.rulerBg": "#121a22",
+      "timeline.playhead": "#edf2f4",
+      "timeline.snapGuide": "#10b981",
+      "track.video.fill": "#28477f",
+      "track.video.border": "#3b65b0",
+      "track.overlay.fill": "#3b2d6e",
+      "track.overlay.border": "#8b5cf6",
+      "track.audio.fill": "#194d42",
+      "track.audio.border": "#2ea88c",
+      "track.text.fill": "#5c3d1e",
+      "track.text.border": "#d98a36",
+      "track.caption.fill": "#4b2e4d",
+      "track.caption.border": "#c06cc6"
+    },
+    "light": {
+      "bg.canvas": "#f4f6f8",
+      "bg.preview": "#0b0e12",
+      "surface.card": "#ffffff",
+      "surface.raised": "#e8ecf0",
+      "surface.floating": "#ffffff",
+      "surface.scrim": "rgba(11, 14, 18, 0.48)",
+      "border.default": "#d0d8e0",
+      "border.soft": "#b0bcc8",
+      "text.primary": "#111827",
+      "text.muted": "#53636d",
+      "accent.primary": "#2a7d99",
+      "accent.onPrimary": "#ffffff",
+      "accent.soft": "#3f9fbc",
+      "semantic.success": "#1f8a70",
+      "semantic.warning": "#b7791f",
+      "semantic.danger": "#dc2626",
+      "semantic.onDanger": "#ffffff",
+      "timeline.bg": "#e9eef3",
+      "timeline.rulerBg": "#dfe6ed",
+      "timeline.playhead": "#111827",
+      "timeline.snapGuide": "#059669",
+      "track.video.fill": "#28477f",
+      "track.video.border": "#1d3563",
+      "track.overlay.fill": "#4c3691",
+      "track.overlay.border": "#6d4fd1",
+      "track.audio.fill": "#195e4f",
+      "track.audio.border": "#11453a",
+      "track.text.fill": "#7c4f1d",
+      "track.text.border": "#593812",
+      "track.caption.fill": "#633566",
+      "track.caption.border": "#47244a"
+    }
+  },
+  "typography": {
+    "fontFamily.ui": "System Sans (Roboto on Android, SF Pro on iOS)",
+    "fontFamily.mono": "System Monospace (Roboto Mono / SF Mono, tabular numerals)",
+    "scale": {
+      "display": { "sizeSp": 24, "lineHeightSp": 30, "weight": 700 },
+      "title": { "sizeSp": 18, "lineHeightSp": 24, "weight": 700 },
+      "section": { "sizeSp": 15, "lineHeightSp": 20, "weight": 600 },
+      "body": { "sizeSp": 14, "lineHeightSp": 20, "weight": 400 },
+      "label": { "sizeSp": 12, "lineHeightSp": 16, "weight": 600 },
+      "caption": { "sizeSp": 11, "lineHeightSp": 14, "weight": 500 },
+      "timecode": { "sizeSp": 11, "lineHeightSp": 14, "weight": 600, "mono": true }
+    }
+  },
+  "spacing": {
+    "xxs": 2,
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32,
+    "touchTargetMinDp": 48,
+    "touchTargetMinPt": 44
+  },
+  "radius": {
+    "clip": 0,
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "sheet": 20,
+    "pill": 999
+  },
+  "elevation": {
+    "flat": 0,
+    "card": 2,
+    "floating": 6,
+    "dragLift": 10,
+    "sheet": 12
+  },
+  "iconography": {
+    "strokeWidthDp": 1.75,
+    "sizes": { "sm": 18, "md": 22, "lg": 26 },
+    "source": "Desktop Lucide / Clypra SVG paths"
+  },
+  "motion": {
+    "durationMs": {
+      "instant": 0,
+      "micro": 100,
+      "fast": 160,
+      "standard": 240,
+      "sheet": 280,
+      "hero": 320
+    },
+    "easing": {
+      "standard": "cubic-bezier(0.2, 0.0, 0.0, 1.0)",
+      "decelerate": "cubic-bezier(0.0, 0.0, 0.2, 1.0)",
+      "accelerate": "cubic-bezier(0.3, 0.0, 1.0, 1.0)"
+    },
+    "spring": {
+      "sheet": { "stiffness": 380, "dampingRatio": 0.85 },
+      "clipLift": { "stiffness": 500, "dampingRatio": 0.78 },
+      "snap": { "stiffness": 600, "dampingRatio": 0.90 }
+    },
+    "reducedMotionFallback": "Cross-fade 120ms or instant state swap; zero translation/scale springs"
+  }
+}
