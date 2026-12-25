@@ -604,6 +604,8 @@ export interface Clip {
   parentClipId?: string | null;
   /** Phase 4 D3: Optional cubic Bezier spatial motion path. */
   motionPath?: import("./motionGraphics").MotionPathSpec;
+  /** Phase 4 D4: Optional track matte mask sourced from another clip. */
+  trackMatte?: import("./motionGraphics").TrackMatteSpec;
 }
 
 export * from "./motion";

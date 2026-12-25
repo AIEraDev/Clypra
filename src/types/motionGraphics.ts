@@ -58,3 +58,17 @@ export interface MotionPathSpec {
   orientToPath?: boolean;
 }
 
+export type TrackMatteMode =
+  | "alpha"
+  | "alpha-inverted"
+  | "luma"
+  | "luma-inverted";
+
+export interface TrackMatteSpec {
+  version: 1;
+  /** Clip ID whose alpha or luminance acts as the matte mask. */
+  sourceClipId: string;
+  mode: TrackMatteMode;
+}
+
+
