@@ -149,75 +149,185 @@ import com.clypra.mobile.prototype.ui.projects.ProjectsListScreen
 import com.clypra.mobile.prototype.ui.settings.SettingsScreen
 import com.clypra.mobile.prototype.ui.templates.TemplatesHubScreen
 
+private data class IntentBentoPreset(
+    val ratio: String,
+    val title: String,
+    val resolution: String,
+    val accent: Color,
+    val boxW: Int,
+    val boxH: Int
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewProjectModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
-    var name by remember { mutableStateOf("") }
-    var aspect by remember { mutableStateOf(store.defaultAspect) }
-    val presets = listOf(
-        Triple("9:16", "Reels", ClypraIcons.RatioVertical),
-        Triple("16:9", "YouTube", ClypraIcons.RatioWidescreen),
-        Triple("1:1", "Square", ClypraIcons.RatioSquare),
-        Triple("21:9", "Cinema", ClypraIcons.RatioUltrawide)
+    val isDark = palette.isDark
+    val tileBg = if (isDark) palette.surfaceRaised else Color(0xFFF3F6FA)
+    val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
+
+    val intents = listOf(
+        IntentBentoPreset("9:16", "Reel / Short", "1080×1920", palette.accentPrimary, 16, 26),
+        IntentBentoPreset("16:9", "YouTube", "1920×1080", Color(0xFF34D399), 28, 16),
+        IntentBentoPreset("1:1", "Square", "1080×1080", Color(0xFFF59E0B), 21, 21),
+        IntentBentoPreset("21:9", "Cinema", "2520×1080", Color(0xFFA78BFA), 32, 14)
     )
 
     ModalBottomSheet(
         onDismissRequest = { store.showNewProjectSheet = false },
-        containerColor = palette.surfaceCard
+        containerColor = if (isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("New Project", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = { Text("Project name (optional)", fontSize = 13.5.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.forEach { (ratio, label, iconRes) ->
-                    val sel = aspect == ratio
-                    Surface(
-                        color = if (sel) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(if (sel) 1.dp else 0.5.dp, if (sel) palette.accentPrimary else palette.borderDefault),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { aspect = ratio }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Start creating",
+                        color = palette.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp
+                    )
+                    Text(
+                        "${store.defaultFps} fps · pick a format to import media",
+                        color = palette.textMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(glassBg)
+                        .clickable { store.showNewProjectSheet = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.Close),
+                        contentDescription = "Close",
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // 2x2 Intent Bento Grid (1-tap create + open real media picker)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                intents.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(iconRes),
-                                contentDescription = ratio,
-                                tint = if (sel) palette.accentPrimary else palette.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(ratio, color = if (sel) palette.accentPrimary else palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(label, color = palette.textMuted, fontSize = 10.sp)
+                        pair.forEach { preset ->
+                            val isDefault = store.defaultAspect == preset.ratio
+                            Surface(
+                                color = tileBg,
+                                shape = RoundedCornerShape(14.dp),
+                                border = if (isDefault) BorderStroke(1.25.dp, preset.accent.copy(alpha = 0.7f)) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(106.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        store.createProject("", preset.ratio, openPickerAfter = true)
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = preset.boxW.dp, height = preset.boxH.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(preset.accent.copy(alpha = 0.18f))
+                                                .border(1.75.dp, preset.accent, RoundedCornerShape(4.dp))
+                                        )
+                                        Text(
+                                            preset.ratio,
+                                            color = if (isDefault) preset.accent else palette.textMuted,
+                                            style = TextStyle(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            preset.title,
+                                            color = palette.textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            preset.resolution,
+                                            color = palette.textMuted,
+                                            style = TextStyle(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 10.5.sp,
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { store.createProject(name, aspect, openPickerAfter = false) },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Blank Canvas", fontSize = 13.5.sp, fontWeight = FontWeight.Medium) }
-                Button(
-                    onClick = { store.createProject(name, aspect, openPickerAfter = true) },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
-                ) { Text("Pick Media", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+
+            // Secondary calm blank-canvas action
+            Surface(
+                color = tileBg,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        store.createProject("", store.defaultAspect, openPickerAfter = false)
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.LaunchPlus),
+                        contentDescription = null,
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "Blank Canvas · ${store.defaultAspect} · ${store.defaultFps} fps",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-            Spacer(Modifier.height(16.dp))
+
+            Spacer(Modifier.height(10.dp))
         }
     }
 }

@@ -129,11 +129,18 @@ final class PrototypeStore: ObservableObject {
     }
 
     func createProject(name: String, aspectRatio: String, openPickerAfter: Bool) {
-        let (w, h) = aspectRatio == "16:9" ? (1920, 1080) : (aspectRatio == "1:1" ? (1080, 1080) : (1080, 1920))
+        let (w, h): (Int, Int) = {
+            switch aspectRatio {
+            case "16:9": return (1920, 1080)
+            case "1:1": return (1080, 1080)
+            case "21:9": return (2520, 1080)
+            default: return (1080, 1920)
+            }
+        }()
         seq += 1
         let p = Project(
             id: "proj-\(seq)", name: name.isEmpty ? "Untitled Project" : name,
-            aspectRatio: aspectRatio, width: w, height: h,
+            aspectRatio: aspectRatio, width: w, height: h, fps: defaultFps,
             tracks: [Track(id: "t-v0", type: .video, name: "Main Video", index: 0)],
             clips: [], updatedAtLabel: "Just now"
         )

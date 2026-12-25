@@ -3,49 +3,121 @@ import SwiftUI
 import UIKit
 #endif
 
+private struct IntentBentoPreset: Identifiable {
+    let id: String
+    let title: String
+    let resolution: String
+    let accent: Color
+    let boxW: CGFloat
+    let boxH: CGFloat
+}
+
 struct NewProjectSheetView: View {
     @ObservedObject var store: PrototypeStore
-    @State private var name = ""
-    @State private var aspect = "9:16"
-    let presets: [(String, String, ClypraIconName)] = [
-        ("9:16", "Reels", .ratioVertical),
-        ("16:9", "YouTube", .ratioWidescreen),
-        ("1:1", "Square", .ratioSquare),
-        ("21:9", "Cinema", .ratioUltrawide)
-    ]
 
     var body: some View {
         let p = store.palette
-        VStack(alignment: .leading, spacing: 12) {
-            Text("New Project").font(ClypraFont.sans(18, weight: .bold)).foregroundColor(p.textPrimary)
-            TextField("Project name (optional)", text: $name).textFieldStyle(.roundedBorder)
-            HStack(spacing: 8) {
-                ForEach(presets, id: \.0) { ratio, label, icon in
-                    let sel = aspect == ratio
-                    Button { aspect = ratio } label: {
-                        VStack(spacing: 4) {
-                            ClypraIcon(name: icon, size: 18).foregroundColor(sel ? p.accentPrimary : p.textMuted)
-                            Text(ratio).font(ClypraFont.sans(12, weight: .bold)).foregroundColor(sel ? p.accentPrimary : p.textPrimary)
-                            Text(label).font(ClypraFont.sans(10)).foregroundColor(p.textMuted)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(sel ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? p.accentPrimary : p.borderDefault, lineWidth: sel ? 1 : 0.5))
-                    }
+        let isDark = p.isDark
+        let tileBg = isDark ? p.surfaceRaised : Color(hex: 0xF3F6FA)
+        let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
+
+        let intents: [IntentBentoPreset] = [
+            IntentBentoPreset(id: "9:16", title: "Reel / Short", resolution: "1080×1920", accent: p.accentPrimary, boxW: 16, boxH: 26),
+            IntentBentoPreset(id: "16:9", title: "YouTube", resolution: "1920×1080", accent: Color(hex: 0x34D399), boxW: 28, boxH: 16),
+            IntentBentoPreset(id: "1:1", title: "Square", resolution: "1080×1080", accent: Color(hex: 0xF59E0B), boxW: 21, boxH: 21),
+            IntentBentoPreset(id: "21:9", title: "Cinema", resolution: "2520×1080", accent: Color(hex: 0xA78BFA), boxW: 32, boxH: 14)
+        ]
+
+        VStack(alignment: .leading, spacing: 14) {
+            // Grabber
+            Capsule()
+                .fill(p.textMuted.opacity(0.35))
+                .frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 2)
+
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start creating")
+                        .font(ClypraFont.sans(20, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundColor(p.textPrimary)
+                    Text("\(store.defaultFps) fps · pick a format to import media")
+                        .font(ClypraFont.sans(12))
+                        .foregroundColor(p.textMuted)
+                }
+                Spacer()
+                Button { store.showNewProjectSheet = false } label: {
+                    ClypraIcon(name: .close, size: 16)
+                        .foregroundColor(p.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(glassBg)
+                        .clipShape(Circle())
                 }
             }
-            HStack(spacing: 10) {
-                Button("Blank Canvas") { store.createProject(name: name, aspectRatio: aspect, openPickerAfter: false) }
-                    .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.bordered)
-                Button("Pick Media") { store.createProject(name: name, aspectRatio: aspect, openPickerAfter: true) }
-                    .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.borderedProminent).tint(p.accentPrimary)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(intents) { preset in
+                    let isDefault = store.defaultAspect == preset.id
+                    Button {
+                        store.createProject(name: "", aspectRatio: preset.id, openPickerAfter: true)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            HStack(alignment: .center) {
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(preset.accent.opacity(0.18))
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(preset.accent, lineWidth: 1.75))
+                                    .frame(width: preset.boxW, height: preset.boxH)
+                                Spacer()
+                                Text(preset.id)
+                                    .font(ClypraFont.mono(11))
+                                    .foregroundColor(isDefault ? preset.accent : p.textMuted)
+                            }
+                            Spacer()
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(preset.title)
+                                    .font(ClypraFont.sans(14, weight: .bold))
+                                    .foregroundColor(p.textPrimary)
+                                Text(preset.resolution)
+                                    .font(ClypraFont.mono(10.5))
+                                    .foregroundColor(p.textMuted)
+                            }
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity).frame(height: 106)
+                        .background(tileBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(isDefault ? preset.accent.opacity(0.7) : Color.clear, lineWidth: 1.25)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Spacer()
+
+            Button {
+                store.createProject(name: "", aspectRatio: store.defaultAspect, openPickerAfter: false)
+            } label: {
+                HStack(spacing: 7) {
+                    ClypraIcon(name: .launchPlus, size: 16)
+                    Text("Blank Canvas · \(store.defaultAspect) · \(store.defaultFps) fps")
+                        .font(ClypraFont.sans(13, weight: .semibold))
+                }
+                .foregroundColor(p.textPrimary)
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .background(tileBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
         }
-        .padding(18)
-        .background(p.surfaceCard)
-        .presentationDetents([.medium])
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(isDark ? p.surfaceCard : Color.white)
+        .presentationDetents([.height(380), .medium])
+        .presentationDragIndicator(.hidden)
     }
 }
 
