@@ -14,6 +14,7 @@ import {
 } from "@/features/polish/shotMatching";
 import { GradientSliderControl } from "../../primitives/GradientSliderControl";
 import { HSLSection } from "../sections/HSLSection";
+import { ColorWheelsSection } from "../sections/ColorWheelsSection";
 
 let copiedColorLook: ColorLookSnapshot | null = null;
 const copiedLookListeners = new Set<() => void>();
@@ -100,7 +101,7 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         <div className="bg-surface-elevated p-0.5 rounded-md flex gap-1 border border-border-default">
           {(["basic", "hsl", "curves", "color-wheel", "mask"] as const).map(
             (tab) => {
-              const isLocked = tab !== "basic" && tab !== "hsl";
+              const isLocked = tab === "curves" || tab === "mask";
               const labels = {
                 basic: t("properties.subtabs.basic"),
                 hsl: t("properties.subtabs.hsl"),
@@ -400,11 +401,12 @@ export const VideoAdjustTab: React.FC<VideoAdjustTabProps> = ({
         </div>
       )}
 
-      {/* Color Wheel Sub-tab (Locked) */}
+      {/* Color Wheel Sub-tab (unlocked — wired through native GPU uniforms) */}
       {activeSubTab === "color-wheel" && (
-        <div className="p-4 text-center text-text-muted text-sm">
-          {t("properties.adjust.colorWheelComingSoon")}
-        </div>
+        <ColorWheelsSection
+          selectedClip={selectedClip}
+          handleUpdate={handleUpdate}
+        />
       )}
 
       {/* Mask Sub-tab (Locked) */}

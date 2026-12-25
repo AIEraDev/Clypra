@@ -1815,6 +1815,29 @@ describe("buildNativeFrameRequest", () => {
     expect(grade?.hslChannels?.[1][2]).toBeCloseTo(0.1, 5);
     expect(grade?.hslChannels?.[1][3]).toBeCloseTo((210 * Math.PI) / 180, 5);
   });
+
+  it("allows Color Wheel adjustments (wheels) and maps lift/gamma/gain onto GPU uniforms", () => {
+    const scene = makeScene([
+      makeVideoLayer({
+        adjustments: {
+          wheels: {
+            lift: { r: 0.1, g: 0, b: -0.1, y: 0.4 },
+            gamma: { r: 0, g: 0, b: 0, y: 0.2 },
+            gain: { r: -0.1, g: 0, b: 0.1, y: 0.6 },
+          },
+        } as any,
+      }),
+    ]);
+
+    expect(getNativePreviewBlockers(scene, [])).toEqual([]);
+    const req = buildNativeFrameRequest(scene, "proj-wheels", 0, 30, 1920, 1080, []);
+    const grade = req?.project.videoLayers[0]?.colorGrade;
+    expect(grade?.lift).toBeCloseTo(0.1, 4);
+    expect(grade?.shadows).toBeCloseTo(0.2, 4);
+    expect(grade?.exposure).toBeCloseTo(0.1, 4);
+    expect(grade?.highlights).toBeCloseTo(0.3, 4);
+    expect(grade?.whites).toBeCloseTo(0.15, 4);
+  });
 });
 
 

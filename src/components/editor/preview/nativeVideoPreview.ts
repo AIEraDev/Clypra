@@ -210,6 +210,7 @@ const NATIVE_COLOR_GRADE_KEYS = new Set([
   "hslChannels",
   "colorLookId",
   "colorLookIntensity",
+  "wheels",
 ]);
 const NATIVE_BODY_EFFECT_RENDERERS = new Set([
   "body_outline",
@@ -1557,14 +1558,25 @@ export function getNativeColorGrade(
     return null;
   }
 
+  const wheelMap = (values as Record<string, any> | undefined)?.wheels as
+    | {
+        lift?: { r?: number; g?: number; b?: number; y?: number };
+        gamma?: { r?: number; g?: number; b?: number; y?: number };
+        gain?: { r?: number; g?: number; b?: number; y?: number };
+      }
+    | undefined;
+  const wheelLiftY = typeof wheelMap?.lift?.y === "number" ? wheelMap.lift.y : 0;
+  const wheelGammaY = typeof wheelMap?.gamma?.y === "number" ? wheelMap.gamma.y : 0;
+  const wheelGainY = typeof wheelMap?.gain?.y === "number" ? wheelMap.gain.y : 0;
+
   return {
-    exposure,
+    exposure: exposure + wheelGammaY * 0.5,
     contrast,
     saturation,
     temperature,
     tint,
     brightness,
-    lift,
+    lift: lift + wheelLiftY * 0.25,
     sepia,
     grayscale,
     hueRotate: (hue * Math.PI) / 180,
@@ -1572,9 +1584,9 @@ export function getNativeColorGrade(
     invert,
     grainIntensity,
     grainSize,
-    highlights,
-    shadows,
-    whites,
+    highlights: highlights + wheelGainY * 0.5,
+    shadows: shadows + wheelLiftY * 0.5,
+    whites: whites + wheelGainY * 0.25,
     blacks,
     fade,
     ...(hasLut
