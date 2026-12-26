@@ -13,28 +13,31 @@ struct EditorView: View {
             ZStack {
                 VStack(spacing: 0) {
                     // 1. Flagship Studio Top Bar (official ClypraIcons)
-                    HStack(spacing: 8) {
+                    HStack(spacing: 5) {
                         Button { store.closeEditor() } label: {
-                            ClypraIcon(name: .close, size: 16)
+                            ClypraIcon(name: .close, size: 15)
                                 .foregroundColor(p.textPrimary)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 32, height: 32)
                                 .background(glassBg)
                                 .clipShape(Circle())
                         }
                         .accessibilityLabel("Close project")
 
                         Button { store.cycleProjectAspectRatio() } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 4) {
                                 Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
-                                Text("\(proj.aspectRatio) · \(store.defaultFps) fps · Saved")
-                                    .font(ClypraFont.sans(10.5, weight: .medium))
+                                Text("\(proj.aspectRatio) · \(store.defaultFps)fps")
+                                    .font(ClypraFont.sans(10, weight: .medium))
                                     .foregroundColor(p.textMuted)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(p.surfaceRaised)
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(proj.aspectRatio), \(store.defaultFps) frames per second, saved")
 
                         Button {
                             let next = !store.proxyEditingEnabled
@@ -51,18 +54,20 @@ struct EditorView: View {
                             Text(lbl)
                                 .font(ClypraFont.sans(9.5, weight: .bold))
                                 .foregroundColor(store.proxyEditingEnabled ? p.accentPrimary : p.textMuted)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 7).padding(.vertical, 4)
                                 .background(store.proxyEditingEnabled ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
 
-                        Spacer()
+                        Spacer(minLength: 2)
 
                         Button { store.activeSheet = .sendToDesktop } label: {
-                            ClypraIcon(name: .launchPhoneTransfer, size: 17)
+                            ClypraIcon(name: .launchPhoneTransfer, size: 16)
                                 .foregroundColor(p.textPrimary)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 32, height: 32)
                                 .background(glassBg)
                                 .clipShape(Circle())
                         }
@@ -72,28 +77,31 @@ struct EditorView: View {
                             store.pendingImportAsOverlay = false
                             store.activeSheet = .mediaPicker
                         } label: {
-                            ClypraIcon(name: .launchPlus, size: 17)
+                            ClypraIcon(name: .launchPlus, size: 16)
                                 .foregroundColor(p.textPrimary)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 32, height: 32)
                                 .background(p.surfaceRaised)
                                 .clipShape(RoundedRectangle(cornerRadius: 9))
                         }
                         .accessibilityLabel("Import media")
 
                         Button { store.activeSheet = .exportSettings } label: {
-                            HStack(spacing: 5) {
-                                ClypraIcon(name: .export, size: 14)
-                                Text("Export").font(ClypraFont.sans(12.5, weight: .bold))
+                            HStack(spacing: 4) {
+                                ClypraIcon(name: .export, size: 13)
+                                Text("Export")
+                                    .font(ClypraFont.sans(12, weight: .bold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                             .foregroundColor(p.accentOnPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
                             .background(proj.clips.isEmpty ? p.surfaceRaised : p.accentPrimary)
                             .clipShape(RoundedRectangle(cornerRadius: 9))
                         }
                         .disabled(proj.clips.isEmpty)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
                     .frame(height: 50)
                     .background(p.bgCanvas)
 
