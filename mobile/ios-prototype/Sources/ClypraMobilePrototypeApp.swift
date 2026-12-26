@@ -94,7 +94,11 @@ struct ClypraMobilePrototypeApp: App {
                 let startPlayhead = store.playheadSec
                 var lastTick = startWall
                 if let project = store.activeProject {
-                    AudioPlaybackEngine.shared.start(project: project, at: startPlayhead)
+                    AudioPlaybackEngine.shared.start(
+                        project: project,
+                        at: startPlayhead,
+                        currentPlayhead: { store.playheadSec }
+                    )
                 }
                 ClypraEngineHost.devLog(category: "playback", msg: "play_start", fieldsJson: String(format: "{\"t\":%.3f}", startPlayhead))
                 while store.isPlaying && !Task.isCancelled {

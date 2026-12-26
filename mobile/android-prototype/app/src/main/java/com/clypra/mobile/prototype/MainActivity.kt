@@ -182,7 +182,11 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             val startPlayhead = store.playheadSec
             var lastNs = startNs
             store.activeProject?.let { proj ->
-                com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(proj, startPlayhead)
+                com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
+                    proj,
+                    startPlayhead,
+                    currentPlayhead = { store.playheadSec }
+                )
             }
             engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", startPlayhead))
             try {

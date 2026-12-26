@@ -29,7 +29,11 @@ object AudioPlaybackEngine {
     @Volatile private var track: AudioTrack? = null
     @Volatile private var baseTimelineSec: Double = 0.0
 
-    fun start(project: Project, atTimelineSec: Double) {
+    fun start(
+        project: Project,
+        atTimelineSec: Double,
+        currentPlayhead: () -> Double = { atTimelineSec }
+    ) {
         stop()
         val sid = sessionSeq.incrementAndGet()
         val mutedTracks = project.tracks.filter { it.muted }.map { it.id }.toSet()
@@ -86,18 +90,24 @@ object AudioPlaybackEngine {
                 return@execute
             }
 
+            val liveNow = currentPlayhead()
+            val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (remainingDur - 0.05).coerceAtLeast(0.0))
+            val skipFrames = (elapsedSec * SAMPLE_RATE).toInt()
+            val startFloatOffset = (skipFrames * CHANNELS).coerceIn(0, pcm.size)
+            val anchorTimelineSec = atTimelineSec + skipFrames.toDouble() / SAMPLE_RATE.toDouble()
+
             track = audioTrack
-            baseTimelineSec = atTimelineSec
+            baseTimelineSec = anchorTimelineSec
             active.set(true)
             audioTrack.play()
             engine.devLog(
                 "audio",
                 "info",
                 "audio_clock_started",
-                String.format(Locale.US, "{\"t\":%.3f,\"frames\":%d,\"sr\":%d}", atTimelineSec, pcm.size / CHANNELS, SAMPLE_RATE)
+                String.format(Locale.US, "{\"t\":%.3f,\"frames\":%d,\"sr\":%d}", anchorTimelineSec, (pcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE)
             )
 
-            var offset = 0
+            var offset = startFloatOffset
             val chunk = 4096
             while (sessionSeq.get() == sid && offset < pcm.size) {
                 val count = (pcm.size - offset).coerceAtMost(chunk)
