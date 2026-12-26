@@ -96,6 +96,162 @@ object RemoteCatalogClient {
         else -> null
     }
 
+    val textEffectCategories: List<Pair<String, String>> = listOf(
+        "cinematic" to "Cinematic", "neon" to "Neon", "outline" to "Outline",
+        "retro" to "Retro", "glitch" to "Glitch", "gradient" to "Gradient",
+        "minimal" to "Minimal", "3d" to "3D", "metallic" to "Metallic",
+        "grunge" to "Grunge", "handwritten" to "Script", "essentials" to "Essentials"
+    )
+
+    val textTemplateCategories: List<Pair<String, String>> = listOf(
+        "lower-third" to "Lower Third", "title-card" to "Title Card", "cta" to "CTA",
+        "callout" to "Callout", "social" to "Social", "quotes" to "Quotes",
+        "news" to "News", "minimal" to "Minimal", "countdown" to "Countdown",
+        "credits" to "Credits", "sports" to "Sports", "gaming" to "Gaming",
+        "kinetic-type" to "Kinetic"
+    )
+
+    /** Blocking fetch for `/text-effects/{category}` or `/text-templates/{category}` — call on Dispatchers.IO. */
+    fun fetchTextCatalogBlocking(isTemplate: Boolean, category: String): List<CatalogItem>? {
+        val route = if (isTemplate) "text-templates" else "text-effects"
+        val startMs = System.nanoTime()
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$BASE_URL/$route/$category").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(body)
+            val kind = if (isTemplate) CatalogKind.TEXT_TEMPLATE else CatalogKind.TEXT_EFFECT
+            val items = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                    val name = obj.optString("name").ifEmpty { obj.optString("label", id) }
+                    val cat = obj.optString("category", category)
+                    val thumb = obj.optString("thumbnail").ifEmpty { null }
+                    val rev = obj.optString("revisionId", "live-v1").take(12)
+                    val hash = obj.optString("contentHash", "api:$id")
+                    val tags = mutableListOf<String>()
+                    obj.optJSONArray("tags")?.let { tArr ->
+                        for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                    }
+                    add(
+                        CatalogItem(
+                            id = id,
+                            kind = kind,
+                            category = cat.replace("-", " ").split(" ")
+                                .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.US) } },
+                            title = name,
+                            revisionId = rev,
+                            contentHash = hash,
+                            colorSeedHex = colorForTextCategory(cat),
+                            isBuiltIn = false,
+                            isFromApi = true,
+                            thumbnailUrl = thumb,
+                            renderer = obj.optString("fontFamily").ifEmpty { null },
+                            tags = tags
+                        )
+                    )
+                }
+            }
+            if (items.isNotEmpty()) {
+                saveTextCache(isTemplate, category, items)
+                val ms = (System.nanoTime() - startMs) / 1_000_000.0
+                ClypraEngine().devLog(
+                    "catalog",
+                    "info",
+                    "text_api_fetched",
+                    String.format(Locale.US, """{"route":"%s","cat":"%s","count":%d,"ms":%.1f}""", route, category, items.size, ms)
+                )
+            }
+            items
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun loadTextCache(isTemplate: Boolean, category: String): List<CatalogItem> {
+        val file = textCacheFile(isTemplate, category) ?: return emptyList()
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(file.readText())
+            val kind = if (isTemplate) CatalogKind.TEXT_TEMPLATE else CatalogKind.TEXT_EFFECT
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        CatalogItem(
+                            id = obj.getString("id"),
+                            kind = kind,
+                            category = obj.optString("category", category),
+                            title = obj.getString("title"),
+                            revisionId = obj.optString("revisionId", "cached"),
+                            contentHash = obj.optString("contentHash", ""),
+                            colorSeedHex = obj.optLong("colorSeedHex", 0xFF334155),
+                            isBuiltIn = false,
+                            isFromApi = true,
+                            thumbnailUrl = obj.optString("thumbnailUrl").ifEmpty { null },
+                            renderer = obj.optString("renderer").ifEmpty { null }
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveTextCache(isTemplate: Boolean, category: String, items: List<CatalogItem>) {
+        val file = textCacheFile(isTemplate, category) ?: return
+        runCatching {
+            val arr = JSONArray()
+            items.forEach { item ->
+                arr.put(JSONObject().apply {
+                    put("id", item.id)
+                    put("category", item.category)
+                    put("title", item.title)
+                    put("revisionId", item.revisionId)
+                    put("contentHash", item.contentHash)
+                    put("colorSeedHex", item.colorSeedHex)
+                    item.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                    item.renderer?.let { put("renderer", it) }
+                })
+            }
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(arr.toString())
+            if (!tmp.renameTo(file)) {
+                file.writeText(arr.toString())
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun textCacheFile(isTemplate: Boolean, category: String): File? {
+        val dir = cacheDir ?: return null
+        val prefix = if (isTemplate) "text_templates" else "text_effects"
+        return File(dir, "${prefix}_$category.json")
+    }
+
+    private fun colorForTextCategory(cat: String): Long = when (cat.lowercase(Locale.US)) {
+        "neon" -> 0xFF0E7490
+        "glitch" -> 0xFF6D28D9
+        "retro" -> 0xFFB45309
+        "gradient" -> 0xFFBE185D
+        "cinematic", "title-card" -> 0xFF1E3A5F
+        "lower-third", "news" -> 0xFF254E70
+        "cta", "social" -> 0xFF9F1239
+        "metallic" -> 0xFF78350F
+        else -> 0xFF334155
+    }
+
     fun supportsLiveApi(kind: CatalogKind): Boolean = endpoint(kind) != null
 
     /** Blocking HTTP fetch — call from Dispatchers.IO. */

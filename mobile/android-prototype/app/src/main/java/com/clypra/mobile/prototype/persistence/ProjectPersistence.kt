@@ -184,6 +184,13 @@ object ProjectPersistence {
         put("aspectLabel", c.aspectLabel)
         put("textContent", c.textContent)
         put("textStyle", c.textStyle)
+        put("textColorHex", c.textColorHex)
+        put("textBgEnabled", c.textBgEnabled)
+        put("textFontSize", c.textFontSize.toDouble())
+        put("textAlign", c.textAlign)
+        put("textEffectStyle", c.textEffectStyle)
+        put("textSubtitle", c.textSubtitle)
+        put("textTemplateId", c.textTemplateId ?: JSONObject.NULL)
         put("filterPreset", c.filterPreset)
         put("filterIntensity", c.filterIntensity.toDouble())
         put("exposure", c.exposure.toDouble())
@@ -235,6 +242,13 @@ object ProjectPersistence {
             aspectLabel = o.optString("aspectLabel", "9:16"),
             textContent = o.optString("textContent", ""),
             textStyle = o.optString("textStyle", "Plain"),
+            textColorHex = o.optLong("textColorHex", 0xFFFFFFFF),
+            textBgEnabled = o.optBoolean("textBgEnabled", false),
+            textFontSize = o.optDouble("textFontSize", 22.0).toFloat(),
+            textAlign = o.optString("textAlign", "center"),
+            textEffectStyle = o.optString("textEffectStyle", "none"),
+            textSubtitle = o.optString("textSubtitle", ""),
+            textTemplateId = if (o.isNull("textTemplateId")) null else o.optString("textTemplateId").ifBlank { null },
             filterPreset = o.optString("filterPreset", "None"),
             filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             exposure = o.optDouble("exposure", 0.0).toFloat(),

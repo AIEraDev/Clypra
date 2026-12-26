@@ -619,6 +619,79 @@ class PrototypeStore {
         showToast(if (existing != null) "Keyframe removed" else "Keyframe added at ${formatTimecode(playheadSec)}")
     }
 
+    fun upsertStyledTextClip(
+        editingClipId: String? = null,
+        text: String,
+        subtitle: String = "",
+        styleLabel: String = "Plain",
+        colorHex: Long = 0xFFFFFFFF,
+        bgEnabled: Boolean = false,
+        fontSize: Float = 22f,
+        align: String = "center",
+        effectStyle: String = "none",
+        templateId: String? = null,
+        revisionId: String? = null,
+        contentHash: String? = null
+    ) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        if (editingClipId != null && activeProject?.clips?.any { it.id == editingClipId } == true) {
+            executeCommand("Edit Text", flashClipId = editingClipId) { tracks, clips ->
+                tracks to clips.map { c ->
+                    if (c.id == editingClipId) c.copy(
+                        name = trimmed,
+                        textContent = trimmed,
+                        textSubtitle = subtitle,
+                        textStyle = styleLabel,
+                        textColorHex = colorHex,
+                        textBgEnabled = bgEnabled,
+                        textFontSize = fontSize,
+                        textAlign = align,
+                        textEffectStyle = effectStyle,
+                        textTemplateId = templateId,
+                        catalogRevisionId = revisionId ?: c.catalogRevisionId,
+                        catalogContentHash = contentHash ?: c.catalogContentHash
+                    ) else c
+                }
+            }
+            activeSheet = EditorSheet.NONE
+            showToast("Updated text")
+            return
+        }
+        executeCommand(if (templateId != null) "Add Text Template" else "Add Text") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val track = newTracks.firstOrNull { it.type == TrackType.TEXT } ?: run {
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                Track("t-text-${++seq}", TrackType.TEXT, "Text", idx).also { newTracks.add(it) }
+            }
+            val created = Clip(
+                id = "c-${++seq}",
+                trackId = track.id,
+                mediaAssetId = null,
+                kind = ClipKind.TEXT,
+                name = trimmed,
+                startTimeSec = playheadSec,
+                durationSec = 3.5,
+                textContent = trimmed,
+                textStyle = styleLabel,
+                textColorHex = colorHex,
+                textBgEnabled = bgEnabled,
+                textFontSize = fontSize,
+                textAlign = align,
+                textEffectStyle = effectStyle,
+                textSubtitle = subtitle,
+                textTemplateId = templateId,
+                catalogRevisionId = revisionId,
+                catalogContentHash = contentHash,
+                colorSeedHex = if (templateId != null) 0xFF254E70 else 0xFF5C3D1E
+            )
+            selectedClipId = created.id
+            newTracks to (clips + created)
+        }
+        activeSheet = EditorSheet.NONE
+        showToast(if (templateId != null) "Added template" else "Added text")
+    }
+
     fun addTextOrCaption(content: String, style: String, isCaption: Boolean) {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return

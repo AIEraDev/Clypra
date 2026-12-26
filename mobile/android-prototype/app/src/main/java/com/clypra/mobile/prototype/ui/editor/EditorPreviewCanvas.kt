@@ -3,6 +3,7 @@ package com.clypra.mobile.prototype.ui.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,8 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,10 +52,14 @@ import android.view.SurfaceView
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withTimeoutOrNull
 import com.clypra.mobile.prototype.engine.SceneJsonBuilder
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.state.EditorSheet
@@ -484,16 +493,187 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             }
         }
 
-        // Text Overlays
+        // Styled, draggable & re-editable text / lower-third template overlays
         texts.forEach { t ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(t.textContent, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            val isTextSel = store.selectedClipId == t.id
+            var liveX by remember(t.id, t.offsetX) { mutableFloatStateOf(t.offsetX) }
+            var liveY by remember(t.id, t.offsetY) { mutableFloatStateOf(t.offsetY) }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val alignEnum = when (t.textAlign) {
+                "left" -> TextAlign.Start
+                "right" -> TextAlign.End
+                else -> TextAlign.Center
+            }
+            val horizAlign = when (t.textAlign) {
+                "left" -> Alignment.Start
+                "right" -> Alignment.End
+                else -> Alignment.CenterHorizontally
+            }
+            val styleId = t.textEffectStyle.lowercase()
+            val fgColor = when (styleId) {
+                "gold" -> Color(0xFFFCD34D)
+                else -> Color(t.textColorHex)
+            }
+            val fontSp = (t.textFontSize * 0.72f).coerceIn(11f, 30f).sp
+            val trackingSp = if (styleId == "cinema") 2.2.sp else 0.sp
+            val textShadow = when (styleId) {
+                "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
+                "gold" -> Shadow(color = Color(0xFFF59E0B).copy(alpha = 0.75f), offset = Offset(0f, 3f), blurRadius = 8f)
+                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(3f, 3f), blurRadius = 0f)
+                "outline" -> Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 2f)
+                else -> Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 4f)
+            }
+            val isTemplateCard = !t.textTemplateId.isNullOrBlank()
+            val baseModifier = Modifier
+                .align(Alignment.Center)
+                .offset {
+                    IntOffset(
+                        with(density) { (liveX * 160f).dp.toPx() }.roundToInt(),
+                        with(density) { (liveY * 220f).dp.toPx() }.roundToInt()
+                    )
+                }
+                .graphicsLayer {
+                    alpha = t.opacity
+                    rotationZ = t.rotationDeg
+                }
+                .then(
+                    if (isTextSel) Modifier.border(1.5.dp, palette.accentPrimary, RoundedCornerShape(8.dp))
+                    else Modifier
+                )
+                .pointerInput(t.id) {
+                    detectTapGestures {
+                        if (store.selectedClipId == t.id) {
+                            store.activeSheet = EditorSheet.TEXT
+                        } else {
+                            store.selectedClipId = t.id
+                        }
+                    }
+                }
+                .pointerInput(t.id) {
+                    detectDragGestures(
+                        onDragStart = { store.selectedClipId = t.id },
+                        onDragEnd = {
+                            store.updateSelectedTransform(
+                                offsetX = if (abs(liveX) < 0.04f) 0f else liveX,
+                                offsetY = if (abs(liveY) < 0.04f) 0f else liveY,
+                                label = "Move Text"
+                            )
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val dxDp = with(density) { dragAmount.x.toDp().value }
+                        val dyDp = with(density) { dragAmount.y.toDp().value }
+                        liveX = (liveX + dxDp / 160f).coerceIn(-0.6f, 0.6f)
+                        liveY = (liveY + dyDp / 220f).coerceIn(-0.6f, 0.6f)
+                    }
+                }
+
+            if (isTemplateCard) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = baseModifier
+                        .widthIn(max = 260.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .height(if (t.textSubtitle.isNotBlank()) 32.dp else 18.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = horizAlign) {
+                        Text(
+                            t.textContent.ifBlank { "Title" },
+                            color = fgColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = fontSp,
+                            letterSpacing = trackingSp,
+                            textAlign = alignEnum,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(shadow = textShadow)
+                        )
+                        if (t.textSubtitle.isNotBlank()) {
+                            Text(
+                                t.textSubtitle,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 10.5.sp,
+                                textAlign = alignEnum,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = baseModifier
+                        .widthIn(max = 260.dp)
+                        .then(
+                            if (t.textBgEnabled) Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                            else Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                ) {
+                    Column(horizontalAlignment = horizAlign) {
+                        if (styleId == "glitch") {
+                            Box {
+                                Text(
+                                    t.textContent.ifBlank { "Text" },
+                                    color = Color(0xFF22D3EE).copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    textAlign = alignEnum,
+                                    modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
+                                )
+                                Text(
+                                    t.textContent.ifBlank { "Text" },
+                                    color = Color(0xFFF43F5E).copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    textAlign = alignEnum,
+                                    modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
+                                )
+                                Text(
+                                    t.textContent.ifBlank { "Text" },
+                                    color = fgColor,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    textAlign = alignEnum
+                                )
+                            }
+                        } else {
+                            Text(
+                                t.textContent.ifBlank { "Text" },
+                                color = fgColor,
+                                fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
+                                fontSize = fontSp,
+                                letterSpacing = trackingSp,
+                                textAlign = alignEnum,
+                                style = TextStyle(shadow = textShadow)
+                            )
+                        }
+                        if (t.textSubtitle.isNotBlank()) {
+                            Text(
+                                t.textSubtitle,
+                                color = Color.White.copy(alpha = 0.82f),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 10.5.sp,
+                                textAlign = alignEnum,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
 

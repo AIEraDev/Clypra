@@ -68,6 +68,13 @@ struct Clip: Identifiable, Equatable, Codable {
     var aspectLabel: String = "9:16"
     var textContent: String = ""
     var textStyle: String = "Plain"
+    var textColorHex: UInt32? = nil
+    var textBgEnabled: Bool? = nil
+    var textFontSize: Float? = nil
+    var textAlign: String? = nil
+    var textEffectStyle: String? = nil
+    var textSubtitle: String? = nil
+    var textTemplateId: String? = nil
     var filterPreset: String = "None"
     var filterIntensity: Float? = nil
     var exposure: Float = 0.0

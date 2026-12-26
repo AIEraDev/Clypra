@@ -4,6 +4,7 @@ struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
     let project: Project
     @State private var lastRenderKey: String = ""
+    @State private var textDragOffsets: [String: CGSize] = [:]
 
     var body: some View {
         let p = store.palette
@@ -178,15 +179,41 @@ struct PreviewCanvasView: View {
                 )
             }
 
-            if let t = texts.first {
-                VStack {
-                    Text(t.textContent).font(ClypraFont.sans(13, weight: .bold)).foregroundColor(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.black.opacity(0.58))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .padding(.top, 20)
-                    Spacer()
-                }
+            ForEach(texts) { t in
+                let isSel = store.selectedClipId == t.id
+                let drag = textDragOffsets[t.id] ?? .zero
+                styledTextOverlay(t, isSelected: isSel, accent: p.accentPrimary)
+                    .opacity(Double(t.opacity))
+                    .rotationEffect(.degrees(Double(t.rotationDeg)))
+                    .offset(
+                        x: CGFloat(t.offsetX * 160) + drag.width,
+                        y: CGFloat(t.offsetY * 220) + drag.height
+                    )
+                    .onTapGesture {
+                        if store.selectedClipId == t.id {
+                            store.activeSheet = .text
+                        } else {
+                            store.selectedClipId = t.id
+                            store.haptic(0)
+                        }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 3)
+                            .onChanged { val in
+                                store.selectedClipId = t.id
+                                textDragOffsets[t.id] = val.translation
+                            }
+                            .onEnded { val in
+                                textDragOffsets[t.id] = nil
+                                let nx = t.offsetX + Float(val.translation.width / 160.0)
+                                let ny = t.offsetY + Float(val.translation.height / 220.0)
+                                store.updateSelectedTransform(
+                                    offsetX: abs(nx) < 0.04 ? 0 : nx,
+                                    offsetY: abs(ny) < 0.04 ? 0 : ny,
+                                    label: "Move Text"
+                                )
+                            }
+                    )
             }
 
             if let cap = captions.first {
@@ -297,6 +324,98 @@ struct PreviewCanvasView: View {
                 store.isComparingOriginal = pressing
             }
         }, perform: {})
+    }
+
+    @ViewBuilder
+    private func styledTextOverlay(_ t: Clip, isSelected: Bool, accent: Color) -> some View {
+        let styleId = (t.textEffectStyle ?? "none").lowercased()
+        let fgColor = styleId == "gold" ? Color(hex: 0xFCD34D) : Color(hex: t.textColorHex ?? 0xFFFFFF)
+        let fontSz = CGFloat(max(11, min(30, (t.textFontSize ?? 22) * 0.72)))
+        let tracking: CGFloat = styleId == "cinema" ? 2.2 : 0
+        let hAlign: HorizontalAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
+        let mAlign: TextAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
+        let headline = t.textContent.isEmpty ? "Title" : t.textContent
+        let subtitle = t.textSubtitle ?? ""
+        let isTemplateCard = !(t.textTemplateId ?? "").isEmpty
+
+        let content = VStack(alignment: hAlign, spacing: 2) {
+            if styleId == "glitch" {
+                ZStack {
+                    Text(headline)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(Color(hex: 0x22D3EE).opacity(0.85))
+                        .offset(x: -2, y: -0.5)
+                    Text(headline)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(Color(hex: 0xF43F5E).opacity(0.85))
+                        .offset(x: 2, y: 0.5)
+                    Text(headline)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(fgColor)
+                }
+                .multilineTextAlignment(mAlign)
+            } else {
+                Text(headline)
+                    .font(ClypraFont.sans(fontSz, weight: styleId == "outline" ? .heavy : .bold))
+                    .tracking(tracking)
+                    .foregroundColor(fgColor)
+                    .multilineTextAlignment(mAlign)
+                    .shadow(
+                        color: styleId == "neon"
+                            ? Color(hex: 0x7CC4E8).opacity(0.95)
+                            : (styleId == "gold"
+                                ? Color(hex: 0xF59E0B).opacity(0.75)
+                                : (styleId == "retro"
+                                    ? Color(hex: 0xE11D48)
+                                    : (styleId == "outline" ? .black : Color.black.opacity(0.55)))),
+                        radius: styleId == "neon" ? 10 : (styleId == "retro" ? 0 : (styleId == "gold" ? 5 : 2)),
+                        x: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : 0),
+                        y: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : (styleId == "neon" ? 0 : 2))
+                    )
+                    .shadow(
+                        color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,
+                        radius: styleId == "neon" ? 16 : 0
+                    )
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(ClypraFont.sans(10.5, weight: .medium))
+                    .foregroundColor(.white.opacity(0.8))
+                    .multilineTextAlignment(mAlign)
+                    .lineLimit(1)
+            }
+        }
+
+        Group {
+            if isTemplateCard {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : accent)
+                        .frame(width: 3.5, height: subtitle.isEmpty ? 18 : 32)
+                    content
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.72))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+            } else if t.textBgEnabled == true {
+                content
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.62))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            } else {
+                content
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+            }
+        }
+        .frame(maxWidth: 260)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+        )
     }
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {

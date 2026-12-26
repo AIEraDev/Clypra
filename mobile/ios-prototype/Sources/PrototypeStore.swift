@@ -628,6 +628,78 @@ final class PrototypeStore: ObservableObject {
         return String(format: "%02d:%02d.%02d", mins, secs, frames)
     }
 
+    func upsertStyledTextClip(
+        editingClipId: String? = nil,
+        text: String,
+        subtitle: String = "",
+        styleLabel: String = "Plain",
+        colorHex: UInt32 = 0xFFFFFF,
+        bgEnabled: Bool = false,
+        fontSize: Float = 22,
+        align: String = "center",
+        effectStyle: String = "none",
+        templateId: String? = nil,
+        revisionId: String? = nil,
+        contentHash: String? = nil
+    ) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let cid = editingClipId, activeProject?.clips.contains(where: { $0.id == cid }) == true {
+            executeCommand("Edit Text") { tracks, clips in
+                let updated = clips.map { c -> Clip in
+                    guard c.id == cid else { return c }
+                    var copy = c
+                    copy.name = trimmed
+                    copy.textContent = trimmed
+                    copy.textSubtitle = subtitle
+                    copy.textStyle = styleLabel
+                    copy.textColorHex = colorHex
+                    copy.textBgEnabled = bgEnabled
+                    copy.textFontSize = fontSize
+                    copy.textAlign = align
+                    copy.textEffectStyle = effectStyle
+                    copy.textTemplateId = templateId
+                    if let r = revisionId { copy.catalogRevisionId = r }
+                    if let h = contentHash { copy.catalogContentHash = h }
+                    return copy
+                }
+                return (tracks, updated)
+            }
+            activeSheet = nil
+            haptic(1)
+            showToast("Updated text")
+            return
+        }
+        executeCommand(templateId != nil ? "Add Text Template" : "Add Text") { tracks, clips in
+            var newTracks = tracks
+            let track: Track
+            if let existing = newTracks.first(where: { $0.type == .text }) {
+                track = existing
+            } else {
+                seq += 1
+                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                let created = Track(id: "t-tx-\(seq)", type: .text, name: "Text", index: idx)
+                newTracks.append(created)
+                track = created
+            }
+            seq += 1
+            let clip = Clip(
+                id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .text,
+                name: trimmed, startTimeSec: playheadSec, durationSec: 3.5, mediaDurationSec: 3.5,
+                colorSeedHex: templateId != nil ? 0x254E70 : 0x5C3D1E,
+                textContent: trimmed, textStyle: styleLabel,
+                textColorHex: colorHex, textBgEnabled: bgEnabled, textFontSize: fontSize,
+                textAlign: align, textEffectStyle: effectStyle, textSubtitle: subtitle,
+                textTemplateId: templateId, catalogRevisionId: revisionId, catalogContentHash: contentHash
+            )
+            selectedClipId = clip.id
+            return (newTracks, clips + [clip])
+        }
+        activeSheet = nil
+        haptic(1)
+        showToast(templateId != nil ? "Added template" : "Added text")
+    }
+
     func addTextOrCaption(_ text: String, style: String, isCaption: Bool) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }

@@ -128,6 +128,103 @@ enum RemoteCatalogClient {
         return items
     }
 
+    static let textEffectCategories: [(id: String, label: String)] = [
+        ("cinematic", "Cinematic"), ("neon", "Neon"), ("outline", "Outline"),
+        ("retro", "Retro"), ("glitch", "Glitch"), ("gradient", "Gradient"),
+        ("minimal", "Minimal"), ("3d", "3D"), ("metallic", "Metallic"),
+        ("grunge", "Grunge"), ("handwritten", "Script"), ("essentials", "Essentials")
+    ]
+
+    static let textTemplateCategories: [(id: String, label: String)] = [
+        ("lower-third", "Lower Third"), ("title-card", "Title Card"), ("cta", "CTA"),
+        ("callout", "Callout"), ("social", "Social"), ("quotes", "Quotes"),
+        ("news", "News"), ("minimal", "Minimal"), ("countdown", "Countdown"),
+        ("credits", "Credits"), ("sports", "Sports"), ("gaming", "Gaming"),
+        ("kinetic-type", "Kinetic")
+    ]
+
+    /// Fetches real live Studio Text Effects (`/text-effects/{category}`) or Text Templates (`/text-templates/{category}`)
+    /// with atomic disk caching for instant offline fallback.
+    static func fetchTextCatalog(isTemplate: Bool, category: String) async -> [CatalogItem]? {
+        let route = isTemplate ? "text-templates" : "text-effects"
+        guard let url = URL(string: "\(baseUrl)/\(route)/\(category)") else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+        req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        let start = Date()
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return nil
+            }
+            let kind: CatalogKind = isTemplate ? .textTemplate : .textEffect
+            let items: [CatalogItem] = arr.compactMap { obj in
+                guard let id = obj["id"] as? String else { return nil }
+                let name = (obj["name"] as? String) ?? (obj["label"] as? String) ?? id
+                let cat = (obj["category"] as? String) ?? category
+                let thumb = obj["thumbnail"] as? String
+                let rev = (obj["revisionId"] as? String) ?? "live-v1"
+                let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
+                let tags = (obj["tags"] as? [String]) ?? []
+                let hex = colorForTextCategory(cat)
+                return CatalogItem(
+                    id: id, kind: kind, category: cat.replacingOccurrences(of: "-", with: " ").capitalized,
+                    title: name, revisionId: String(rev.prefix(12)), contentHash: hash,
+                    colorSeedHex: hex, isBuiltIn: false, isFromApi: true,
+                    thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String, tags: tags
+                )
+            }
+            if !items.isEmpty {
+                saveTextCache(isTemplate: isTemplate, category: category, items: items)
+                let ms = Date().timeIntervalSince(start) * 1000.0
+                ClypraEngineHost.devLog(
+                    category: "catalog",
+                    msg: "text_api_fetched",
+                    fieldsJson: String(format: "{\"route\":\"%@\",\"cat\":\"%@\",\"count\":%d,\"ms\":%.1f}", route, category, items.count, ms)
+                )
+            }
+            return items
+        } catch {
+            return nil
+        }
+    }
+
+    static func loadTextCache(isTemplate: Bool, category: String) -> [CatalogItem] {
+        guard let url = textCacheFile(isTemplate: isTemplate, category: category),
+              let data = try? Data(contentsOf: url),
+              let items = try? JSONDecoder().decode([CatalogItem].self, from: data) else {
+            return []
+        }
+        return items
+    }
+
+    private static func saveTextCache(isTemplate: Bool, category: String, items: [CatalogItem]) {
+        guard let url = textCacheFile(isTemplate: isTemplate, category: category),
+              let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private static func textCacheFile(isTemplate: Bool, category: String) -> URL? {
+        let prefix = isTemplate ? "text_templates" : "text_effects"
+        return cacheDir?.appendingPathComponent("\(prefix)_\(category).json")
+    }
+
+    private static func colorForTextCategory(_ cat: String) -> UInt32 {
+        switch cat.lowercased() {
+        case "neon": return 0x0E7490
+        case "glitch": return 0x6D28D9
+        case "retro": return 0xB45309
+        case "gradient": return 0xBE185D
+        case "cinematic", "title-card": return 0x1E3A5F
+        case "lower-third", "news": return 0x254E70
+        case "cta", "social": return 0x9F1239
+        case "metallic": return 0x78350F
+        default: return 0x334155
+        }
+    }
+
     static func supportsLiveApi(kind: CatalogKind) -> Bool {
         endpoint(for: kind) != nil
     }
