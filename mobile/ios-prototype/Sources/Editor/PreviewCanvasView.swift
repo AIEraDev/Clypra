@@ -5,6 +5,7 @@ struct PreviewCanvasView: View {
     let project: Project
     @State private var lastRenderKey: String = ""
     @State private var textDragOffsets: [String: CGSize] = [:]
+    @State private var canvasSize: CGSize = CGSize(width: 240, height: 320)
 
     var body: some View {
         let p = store.palette
@@ -286,6 +287,15 @@ struct PreviewCanvasView: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
         .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { if geo.size.width > 10 { canvasSize = geo.size } }
+                    .onChange(of: geo.size) { _, next in
+                        if next.width > 10 { canvasSize = next }
+                    }
+            }
+        )
         .aspectRatio(ratio, contentMode: .fit)
         .padding(8)
         .onAppear { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
@@ -334,103 +344,122 @@ struct PreviewCanvasView: View {
             if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
             return Color(hex: t.textColorHex ?? 0xFFFFFF)
         }()
-        let fontSz = CGFloat(max(11, min(30, (t.textFontSize ?? 22) * 0.72)))
-        let tracking: CGFloat = styleId == "cinema" ? 2.4 : 0
+        // Flagship NLE proportional typography: scale relative to real canvas width
+        // and constrain inside 86% safe margin so 9:16, 16:9, and fullscreen match.
+        let cW = max(120, canvasSize.width)
+        let safeW = cW * 0.86
+        let sizeNorm = CGFloat(max(0, min(1, ((t.textFontSize ?? 22) - 14) / 26.0)))
+        let fontSz = max(9.0, min(32.0, cW * (0.052 + sizeNorm * 0.036)))
+        let strokeW = max(1.0, fontSz * 0.095)
+        let tracking: CGFloat = styleId == "cinema" ? fontSz * 0.14 : 0
         let hAlign: HorizontalAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let mAlign: TextAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let rawHeadline = t.textContent.isEmpty ? "Title" : t.textContent
         let headline = styleId == "cinema" ? rawHeadline.uppercased() : rawHeadline
         let subtitle = t.textSubtitle ?? ""
         let isTemplateCard = !(t.textTemplateId ?? "").isEmpty
+        let padH = max(6, fontSz * 0.52)
+        let padV = max(3, fontSz * 0.26)
+        let pillRadius = max(4, fontSz * 0.34)
 
-        let content = VStack(alignment: hAlign, spacing: 2) {
+        let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
             if styleId == "glitch" {
                 ZStack {
                     Text(headline)
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
                         .foregroundColor(Color(hex: 0x22D3EE).opacity(0.85))
-                        .offset(x: -2, y: -0.5)
+                        .offset(x: -1.5, y: -0.4)
                     Text(headline)
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
                         .foregroundColor(Color(hex: 0xF43F5E).opacity(0.85))
-                        .offset(x: 2, y: 0.5)
+                        .offset(x: 1.5, y: 0.4)
                     Text(headline)
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
                         .foregroundColor(fgColor)
                 }
                 .multilineTextAlignment(mAlign)
+                .lineLimit(4)
+                .minimumScaleFactor(0.72)
             } else if styleId == "outline" {
-                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: 2.0, tracking: tracking)
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: strokeW, tracking: tracking)
                     .multilineTextAlignment(mAlign)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.72)
             } else if styleId == "outline-light" {
-                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: 2.0, tracking: tracking)
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: strokeW, tracking: tracking)
                     .multilineTextAlignment(mAlign)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.72)
             } else if styleId == "gold" {
-                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: 1.6, tracking: tracking)
-                    .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 5, y: 2)
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: max(0.8, strokeW * 0.8), tracking: tracking)
+                    .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 4, y: 1.5)
                     .multilineTextAlignment(mAlign)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.72)
             } else {
+                let sColor: Color = {
+                    switch styleId {
+                    case "neon": return Color(hex: 0x7CC4E8).opacity(0.95)
+                    case "retro": return Color(hex: 0xE11D48)
+                    case "shadow-hard": return .black
+                    case "shadow-soft": return Color.white.opacity(0.72)
+                    case "pill-yellow", "pill-dark": return .clear
+                    default: return Color.black.opacity(0.45)
+                    }
+                }()
+                let sRadius: CGFloat = styleId == "neon" ? 8 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 6 : 2))
+                let sX: CGFloat = (styleId == "retro" || styleId == "shadow-hard") ? max(1.5, fontSz * 0.1) : 0
+                let sY: CGFloat = (styleId == "retro" || styleId == "shadow-hard") ? max(1.5, fontSz * 0.1) : ((styleId == "neon" || styleId == "shadow-soft") ? 0 : 1.5)
+                let glowColor: Color = styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear
+                let glowRadius: CGFloat = styleId == "neon" ? 12 : 0
                 Text(headline)
                     .font(ClypraFont.sans(fontSz, weight: .bold))
                     .tracking(tracking)
                     .foregroundColor(fgColor)
                     .multilineTextAlignment(mAlign)
-                    .shadow(
-                        color: styleId == "neon"
-                            ? Color(hex: 0x7CC4E8).opacity(0.95)
-                            : (styleId == "retro"
-                                ? Color(hex: 0xE11D48)
-                                : (styleId == "shadow-hard"
-                                    ? .black
-                                    : (styleId == "shadow-soft"
-                                        ? Color.white.opacity(0.72)
-                                        : ((styleId == "pill-yellow" || styleId == "pill-dark") ? .clear : Color.black.opacity(0.45))))),
-                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 8 : 2)),
-                        x: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : 0,
-                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : ((styleId == "neon" || styleId == "shadow-soft") ? 0 : 2)
-                    )
-                    .shadow(
-                        color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,
-                        radius: styleId == "neon" ? 16 : 0
-                    )
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.72)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
+                    .shadow(color: glowColor, radius: glowRadius)
             }
             if !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(ClypraFont.sans(10.5, weight: .medium))
+                    .font(ClypraFont.sans(max(7.5, fontSz * 0.6), weight: .medium))
                     .foregroundColor(.white.opacity(0.8))
                     .multilineTextAlignment(mAlign)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
         }
 
         Group {
             if isTemplateCard {
-                HStack(spacing: 8) {
+                HStack(spacing: max(5, fontSz * 0.42)) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : accent)
-                        .frame(width: 3.5, height: subtitle.isEmpty ? 18 : 32)
+                        .frame(width: 3, height: subtitle.isEmpty ? max(14, fontSz * 1.1) : max(24, fontSz * 1.9))
                     content
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.horizontal, padH)
+                .padding(.vertical, padV)
                 .background(Color.black.opacity(0.72))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+                .clipShape(RoundedRectangle(cornerRadius: pillRadius))
+                .overlay(RoundedRectangle(cornerRadius: pillRadius).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
             } else if t.textBgEnabled == true || styleId == "pill-dark" || styleId == "pill-yellow" {
                 content
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, padH)
+                    .padding(.vertical, padV)
                     .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15) : Color.black.opacity(0.74))
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: pillRadius))
             } else {
                 content
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
             }
         }
-        .frame(maxWidth: 260)
+        .frame(maxWidth: safeW)
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: pillRadius + 1)
                 .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
         )
     }

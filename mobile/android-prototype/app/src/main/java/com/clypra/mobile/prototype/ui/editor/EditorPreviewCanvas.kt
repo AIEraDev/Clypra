@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -108,10 +109,16 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         }
     }
 
+    val canvasWidthDp = remember { mutableFloatStateOf(240f) }
+    val rootDensity = androidx.compose.ui.platform.LocalDensity.current
     Box(
         modifier = Modifier
             .fillMaxHeight(0.94f)
             .aspectRatio(aspectFloat)
+            .onSizeChanged { size ->
+                val w = with(rootDensity) { size.width.toDp().value }
+                if (w > 10f) canvasWidthDp.floatValue = w
+            }
             .shadow(elevation = 10.dp, shape = frameShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(frameShape)
             .background(Color(0xFF0A0D12))
@@ -516,15 +523,25 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 "pill-yellow" -> Color(0xFF0B0E12)
                 else -> Color(t.textColorHex)
             }
-            val fontSp = (t.textFontSize * 0.72f).coerceIn(11f, 30f).sp
-            val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
+            // Flagship NLE proportional typography: scale relative to actual canvas width
+            // inside an 86% safe margin so 9:16, 16:9, and fullscreen match identically.
+            val cW = canvasWidthDp.floatValue.coerceAtLeast(120f)
+            val safeWDp = (cW * 0.86f).dp
+            val sizeNorm = ((t.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
+            val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceIn(9f, 32f)
+            val fontSp = fontSizeVal.sp
+            val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(1.0f)
+            val trackingSp = if (styleId == "cinema") (fontSizeVal * 0.14f).sp else 0.sp
+            val padHDp = (fontSizeVal * 0.52f).coerceAtLeast(6f).dp
+            val padVDp = (fontSizeVal * 0.26f).coerceAtLeast(3f).dp
+            val pillRadiusDp = (fontSizeVal * 0.34f).coerceAtLeast(4f).dp
             val textShadow = when (styleId) {
-                "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
-                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(2.5f, 2.5f), blurRadius = 0f)
-                "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.5f, 2.5f), blurRadius = 0f)
-                "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 10f)
+                "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 12f)
+                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
+                "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
+                "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 8f)
                 "pill-yellow", "pill-dark" -> null
-                else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 4f)
+                else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 1.5f), blurRadius = 3f)
             }
             val isTemplateCard = !t.textTemplateId.isNullOrBlank()
             val baseModifier = Modifier
@@ -575,11 +592,11 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = baseModifier
-                        .widthIn(max = 260.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .widthIn(max = safeWDp)
+                        .clip(RoundedCornerShape(pillRadiusDp))
                         .background(Color.Black.copy(alpha = 0.72f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(pillRadiusDp))
+                        .padding(horizontal = padHDp, vertical = padVDp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -617,13 +634,13 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             } else {
                 Box(
                     modifier = baseModifier
-                        .widthIn(max = 260.dp)
+                        .widthIn(max = safeWDp)
                         .then(
                             if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(pillRadiusDp))
                                 .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                            else Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                .padding(horizontal = padHDp, vertical = padVDp)
+                            else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                 ) {
                     Column(horizontalAlignment = horizAlign) {
@@ -658,30 +675,33 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                                 text = t.textContent.ifBlank { "Text" },
                                 fill = fgColor,
                                 strokeColor = Color.Black,
-                                strokeDp = 2.0f,
+                                strokeDp = strokeVal,
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum
+                                textAlign = alignEnum,
+                                maxLines = 4
                             )
                         } else if (styleId == "outline-light") {
                             MultiPassStrokedText(
                                 text = t.textContent.ifBlank { "Text" },
                                 fill = fgColor,
                                 strokeColor = Color.White,
-                                strokeDp = 2.0f,
+                                strokeDp = strokeVal,
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum
+                                textAlign = alignEnum,
+                                maxLines = 4
                             )
                         } else if (styleId == "gold") {
                             MultiPassStrokedText(
                                 text = t.textContent.ifBlank { "Text" },
                                 fill = Color(0xFFFCD34D),
                                 strokeColor = Color(0xFFB45309),
-                                strokeDp = 1.6f,
+                                strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f),
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum
+                                textAlign = alignEnum,
+                                maxLines = 4
                             )
                         } else {
                             Text(
@@ -691,6 +711,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                                 fontSize = fontSp,
                                 letterSpacing = trackingSp,
                                 textAlign = alignEnum,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(shadow = textShadow)
                             )
                         }

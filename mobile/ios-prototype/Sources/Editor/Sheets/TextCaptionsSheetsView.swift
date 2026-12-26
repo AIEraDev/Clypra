@@ -448,7 +448,7 @@ struct TextSheetView: View {
             if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
             return Color(hex: colorHex)
         }()
-        let fontSz = CGFloat(max(12, min(32, fontSize * 0.8)))
+        let fontSz = CGFloat(max(12, min(26, fontSize * 0.62)))
         let tracking: CGFloat = styleId == "cinema" ? 2.6 : 0
         let hAlign: HorizontalAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let mAlign: TextAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
@@ -483,26 +483,26 @@ struct TextSheetView: View {
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
                         .foregroundColor(fgColor)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .lineLimit(3)
+                .minimumScaleFactor(0.68)
                 .multilineTextAlignment(mAlign)
             } else if styleId == "outline" {
-                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: 2.0, tracking: tracking)
-                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: 1.8, tracking: tracking)
+                    .lineLimit(3).minimumScaleFactor(0.68).multilineTextAlignment(mAlign)
             } else if styleId == "outline-light" {
-                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: 2.0, tracking: tracking)
-                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: 1.8, tracking: tracking)
+                    .lineLimit(3).minimumScaleFactor(0.68).multilineTextAlignment(mAlign)
             } else if styleId == "gold" {
-                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: 1.6, tracking: tracking)
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: 1.5, tracking: tracking)
                     .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 6, y: 2)
-                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
+                    .lineLimit(3).minimumScaleFactor(0.68).multilineTextAlignment(mAlign)
             } else {
                 Text(displayText)
                     .font(ClypraFont.sans(fontSz, weight: .bold))
                     .tracking(tracking)
                     .foregroundColor(fgColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.68)
                     .multilineTextAlignment(mAlign)
                     .shadow(
                         color: styleId == "neon"

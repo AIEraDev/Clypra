@@ -736,7 +736,7 @@ private fun LiveTextPreviewStage(
     val isPlaceholder = text.isBlank()
     val displayText = if (isPlaceholder) "Your Title" else text
     val fgColor = if (styleId == "gold") Color(0xFFFCD34D) else Color(colorHex)
-    val fontSp = (fontSize * 0.8f).coerceIn(12f, 32f).sp
+    val fontSp = (fontSize * 0.62f).coerceIn(12f, 26f).sp
     val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
     val textAlign = when (align) {
         "left" -> TextAlign.Start
@@ -895,30 +895,33 @@ private fun LiveTextPreviewStage(
                                 text = displayText,
                                 fill = fgColor,
                                 strokeColor = Color.Black,
-                                strokeDp = 2.0f,
+                                strokeDp = 1.8f,
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = textAlign
+                                textAlign = textAlign,
+                                maxLines = 3
                             )
                         } else if (styleId == "outline-light") {
                             MultiPassStrokedText(
                                 text = displayText,
                                 fill = fgColor,
                                 strokeColor = Color.White,
-                                strokeDp = 2.0f,
+                                strokeDp = 1.8f,
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = textAlign
+                                textAlign = textAlign,
+                                maxLines = 3
                             )
                         } else if (styleId == "gold") {
                             MultiPassStrokedText(
                                 text = displayText,
                                 fill = Color(0xFFFCD34D),
                                 strokeColor = Color(0xFFB45309),
-                                strokeDp = 1.6f,
+                                strokeDp = 1.5f,
                                 fontSizeSp = fontSp.value,
                                 letterSpacingSp = trackingSp.value,
-                                textAlign = textAlign
+                                textAlign = textAlign,
+                                maxLines = 3
                             )
                         } else {
                             val resolvedFg = if (styleId == "pill-yellow") Color(0xFF0B0E12) else fgColor
@@ -936,7 +939,7 @@ private fun LiveTextPreviewStage(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = fontSp,
                                 letterSpacing = trackingSp,
-                                maxLines = 1,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = textAlign,
                                 style = TextStyle(shadow = resolvedShadow)
@@ -1029,7 +1032,8 @@ internal fun MultiPassStrokedText(
     fontSizeSp: Float = 14f,
     letterSpacingSp: Float = 0f,
     textAlign: TextAlign = TextAlign.Center,
-    fontWeight: FontWeight = FontWeight.ExtraBold
+    fontWeight: FontWeight = FontWeight.ExtraBold,
+    maxLines: Int = 1
 ) {
     val diag = strokeDp * 0.71f
     val offsets = listOf(
@@ -1046,7 +1050,7 @@ internal fun MultiPassStrokedText(
                 fontWeight = fontWeight,
                 fontSize = fontSizeSp.sp,
                 letterSpacing = letterSpacingSp.sp,
-                maxLines = 1,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = textAlign,
                 modifier = Modifier.offset(x = ox.dp, y = oy.dp)
@@ -1058,7 +1062,7 @@ internal fun MultiPassStrokedText(
             fontWeight = fontWeight,
             fontSize = fontSizeSp.sp,
             letterSpacing = letterSpacingSp.sp,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign
         )
