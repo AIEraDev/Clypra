@@ -42,9 +42,14 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     }
 
     private func shaKey(rawJson: String, text: String) -> String {
-        let data = Data("v2-fontface||\(text)||\(rawJson)".utf8)
+        let data = Data("v3-bundled||\(text)||\(rawJson)".utf8)
         let digest = SHA256.hash(data: data)
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Pre-warms the offscreen WKWebView + all 21 local bundled fonts when the Editor opens.
+    func prewarm() {
+        ensureWebView()
     }
 
     func cached(rawJson: String, text: String) -> UIImage? {

@@ -192,6 +192,9 @@ struct EditorView: View {
                 case .sendToDesktop: SendToDesktopSheetView(store: store)
                 }
             }
+            .onAppear {
+                StudioTextEffectRenderer.shared.prewarm()
+            }
         )
     }
 }

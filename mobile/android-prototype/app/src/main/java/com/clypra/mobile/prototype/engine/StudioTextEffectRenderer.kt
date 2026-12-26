@@ -49,8 +49,15 @@ object StudioTextEffectRenderer {
 
     private fun shaKey(rawJson: String, text: String): String {
         val md = MessageDigest.getInstance("SHA-256")
-        val bytes = md.digest("v2-fontface||$text||$rawJson".toByteArray(Charsets.UTF_8))
+        val bytes = md.digest("v3-bundled||$text||$rawJson".toByteArray(Charsets.UTF_8))
         return bytes.take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    /** Pre-warms the offscreen WebView + all 21 local bundled fonts when the Editor opens. */
+    fun prewarm(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        mainHandler.post { ensureWebView(ctx) }
     }
 
     fun getCached(context: Context, rawJson: String, text: String): Bitmap? {

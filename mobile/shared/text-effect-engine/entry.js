@@ -6,12 +6,41 @@ import {
 
 const loadedFonts = new Set();
 
+// Exact port of desktop src/core/fonts/bundledFontAssets.ts — 0ms local offline fonts
+const BUNDLED_FAMILIES = new Set([
+  "inter", "inter variable", "montserrat", "montserrat variable",
+  "geist", "geist variable", "space grotesk", "space grotesk variable",
+  "roboto", "roboto variable", "outfit", "outfit variable",
+  "roboto condensed", "roboto condensed variable", "open sans", "open sans variable",
+  "raleway", "raleway variable", "oswald", "oswald variable",
+  "playfair display", "playfair display variable", "nunito", "nunito variable",
+  "dancing script", "dancing script variable", "lato", "anton",
+  "bebas neue", "poppins", "permanent marker", "bangers",
+  "press start 2p", "pacifico",
+]);
+
 async function ensureGoogleFont(family, weight) {
   if (!family) return false;
   const clean = String(family).replace(/['"]/g, "").trim();
   if (!clean) return false;
   const key = `${clean}:${weight || 400}`;
   if (loadedFonts.has(key)) return true;
+
+  const w = Number(weight) || 700;
+  // Fast path: 0ms local bundled @font-face (declared in fonts.css)
+  if (BUNDLED_FAMILIES.has(clean.toLowerCase())) {
+    if (document.fonts) {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load(`${w} 96px "${clean}"`).catch(() => null),
+          document.fonts.load(`400 96px "${clean}"`).catch(() => null),
+        ]),
+        new Promise((r) => setTimeout(r, 800)),
+      ]);
+    }
+    loadedFonts.add(key);
+    return true;
+  }
 
   const systemFonts = new Set([
     "Arial", "Helvetica", "Times New Roman", "Georgia", "Verdana",
@@ -22,7 +51,6 @@ async function ensureGoogleFont(family, weight) {
     return true;
   }
 
-  const w = Number(weight) || 700;
   const weights = Array.from(new Set([400, 500, 600, 700, 800, 900, w])).sort((a, b) => a - b).join(";");
   const urls = [
     `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean)}:wght@${weights}&display=swap`,
