@@ -22,6 +22,7 @@ import com.clypra.mobile.prototype.model.MediaKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
+import com.clypra.mobile.prototype.ui.editor.TimelineRules
 import androidx.compose.ui.geometry.Offset
 import com.clypra.mobile.prototype.ui.ThemeTransitionStyle
 import java.util.Locale
@@ -98,6 +99,8 @@ class PrototypeStore {
     var isFullscreen by mutableStateOf(false)
     var selectedClipId by mutableStateOf<String?>(null)
     var isOverlayToolbarOpen by mutableStateOf(false)
+    var rippleEditEnabled by mutableStateOf(false)
+    var showClipActions by mutableStateOf(false)
     var pendingImportAsOverlay by mutableStateOf(false)
     var pixelsPerSecond by mutableFloatStateOf(72f)
     var activeSheet by mutableStateOf(EditorSheet.NONE)
@@ -478,19 +481,26 @@ class PrototypeStore {
     }
 
     fun splitSelectedClip() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
+        val minDur = TimelineRules.minClipDuration(proj.fps)
         val splitOffset = playheadSec - clip.startTimeSec
-        if (splitOffset <= 0.15 || splitOffset >= clip.durationSec - 0.15) {
+        if (splitOffset < minDur || splitOffset > clip.durationSec - minDur) {
             showToast("Move playhead inside clip to split")
             return
         }
+        val sourceOffset = splitOffset * max(0.1, clip.speed.toDouble())
         executeCommand("Split ${clip.name}", flashClipId = clip.id) { tracks, clips ->
             val left = clip.copy(durationSec = splitOffset)
             val right = clip.copy(
                 id = "c-${++seq}",
                 startTimeSec = clip.startTimeSec + splitOffset,
                 durationSec = clip.durationSec - splitOffset,
-                trimStartSec = clip.trimStartSec + splitOffset
+                trimStartSec = clip.trimStartSec + sourceOffset
             )
             val updated = clips.flatMap { if (it.id == clip.id) listOf(left, right) else listOf(it) }
             selectedClipId = right.id
@@ -498,18 +508,103 @@ class PrototypeStore {
         }
     }
 
+    fun splitAllAtPlayhead() {
+        val proj = activeProject ?: return
+        val minDur = TimelineRules.minClipDuration(proj.fps)
+        val targetIds = proj.clips.filter { c ->
+            !TimelineRules.isTrackLocked(c.trackId, proj.tracks) &&
+                (playheadSec - c.startTimeSec) >= minDur &&
+                (playheadSec - c.startTimeSec) <= c.durationSec - minDur
+        }.mapTo(HashSet()) { it.id }
+        if (targetIds.isEmpty()) {
+            showToast("Nothing unlocked under playhead to split")
+            return
+        }
+        executeCommand("Split All at Playhead") { tracks, clips ->
+            val updated = clips.flatMap { c ->
+                if (c.id !in targetIds) listOf(c)
+                else {
+                    val off = playheadSec - c.startTimeSec
+                    val srcOff = off * max(0.1, c.speed.toDouble())
+                    listOf(
+                        c.copy(durationSec = off),
+                        c.copy(
+                            id = "c-${++seq}",
+                            startTimeSec = c.startTimeSec + off,
+                            durationSec = c.durationSec - off,
+                            trimStartSec = c.trimStartSec + srcOff
+                        )
+                    )
+                }
+            }
+            tracks to updated
+        }
+        showToast("Split ${targetIds.size} clip(s)")
+    }
+
     fun deleteSelectedClip() {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
-        executeCommand("Delete ${clip.name}") { tracks, clips ->
-            tracks to clips.filterNot { it.id == clip.id }
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
+        val doRipple = rippleEditEnabled
+        val primaryId = TimelineRules.primaryVideoTrackId(proj.tracks)
+        executeCommand(if (doRipple) "Ripple Delete ${clip.name}" else "Delete ${clip.name}") { tracks, clips ->
+            var nextClips = clips.filterNot { it.id == clip.id }
+            if (doRipple) {
+                nextClips = nextClips.map { c ->
+                    if (c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.EPSILON) {
+                        c.copy(startTimeSec = max(0.0, c.startTimeSec - clip.durationSec))
+                    } else c
+                }
+                if (clip.trackId == primaryId) {
+                    nextClips = TimelineRules.applyMainTrackFollow(tracks, nextClips, clip.trackId, clip.startTimeSec, clip.durationSec)
+                }
+            }
+            val nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks, nextClips)
+            nextTracks to nextClips
         }
         selectedClipId = null
-        showToast("Clip deleted", canUndo = true)
+        showToast(if (doRipple) "Ripple deleted" else "Clip deleted", canUndo = true)
+    }
+
+    fun rippleDeleteSelectedClip() {
+        val proj = activeProject ?: return
+        val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
+        val primaryId = TimelineRules.primaryVideoTrackId(proj.tracks)
+        executeCommand("Ripple Delete ${clip.name}") { tracks, clips ->
+            var nextClips = clips.filterNot { it.id == clip.id }.map { c ->
+                if (c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.EPSILON) {
+                    c.copy(startTimeSec = max(0.0, c.startTimeSec - clip.durationSec))
+                } else c
+            }
+            if (clip.trackId == primaryId) {
+                nextClips = TimelineRules.applyMainTrackFollow(tracks, nextClips, clip.trackId, clip.startTimeSec, clip.durationSec)
+            }
+            val nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks, nextClips)
+            nextTracks to nextClips
+        }
+        selectedClipId = null
+        showToast("Ripple deleted", canUndo = true)
     }
 
     fun duplicateSelectedClip(toOverlay: Boolean) {
+        val proj = activeProject ?: return
         val clip = selectedClip ?: return
+        if (!toOverlay && TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
         executeCommand(if (toOverlay) "Stack ${clip.name}" else "Duplicate ${clip.name}") { tracks, clips ->
+            if (toOverlay && !TimelineRules.isTrackCompatible(clip.kind, TrackType.OVERLAY)) {
+                return@executeCommand tracks to clips
+            }
             val newTracks = tracks.toMutableList()
             val targetTrackId = if (toOverlay) {
                 val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
@@ -534,36 +629,234 @@ class PrototypeStore {
     fun moveClip(clipId: String, newStartSec: Double, targetTrackIndex: Int) {
         val proj = activeProject ?: return
         val clip = proj.clips.find { it.id == clipId } ?: return
-        val snapped = if (scenario.magneticSnapEnabled) snapTime(newStartSec, clipId, proj.clips) else max(0.0, newStartSec)
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
+        val requested = proj.tracks.firstOrNull { it.index == targetTrackIndex }
+        val snapped = if (scenario.magneticSnapEnabled) {
+            TimelineRules.evaluateDragSnap(
+                candidateStartSec = newStartSec,
+                clipDurationSec = clip.durationSec,
+                ignoreClipId = clipId,
+                clips = proj.clips,
+                tracks = proj.tracks,
+                playheadSec = playheadSec,
+                sequenceEndSec = proj.totalDurationSec,
+                pixelsPerSecond = pixelsPerSecond,
+                snapEnabled = true
+            ).startTimeSec
+        } else max(0.0, newStartSec)
+
         executeCommand("Move ${clip.name}", flashClipId = clipId) { tracks, clips ->
             val newTracks = tracks.toMutableList()
-            val targetTrack = newTracks.firstOrNull { it.index == targetTrackIndex } ?: run {
-                val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $targetTrackIndex", targetTrackIndex)
-                newTracks.add(created)
-                created
+            val targetTrack = when {
+                requested != null && !requested.locked && TimelineRules.isTrackCompatible(clip.kind, requested.type) -> requested
+                requested == null && TimelineRules.isTrackCompatible(clip.kind, TrackType.OVERLAY) -> {
+                    val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $targetTrackIndex", targetTrackIndex)
+                    newTracks.add(created)
+                    created
+                }
+                else -> newTracks.firstOrNull { it.id == clip.trackId && !it.locked } ?: return@executeCommand tracks to clips
             }
+            val safeStart = TimelineRules.resolveNonOverlappingStart(snapped, clip.durationSec, targetTrack.id, clipId, clips)
             val updated = clips.map {
                 if (it.id == clipId) it.copy(
                     trackId = targetTrack.id,
-                    startTimeSec = snapped,
-                    scale = if (targetTrack.type == TrackType.OVERLAY && it.scale >= 0.99f) 0.55f else if (targetTrack.type == TrackType.VIDEO) 1.0f else it.scale
+                    startTimeSec = safeStart,
+                    scale = if (targetTrack.type == TrackType.OVERLAY && it.scale >= 0.99f) 0.55f
+                    else if (targetTrack.type == TrackType.VIDEO && it.trackId != targetTrack.id) 1.0f
+                    else it.scale
                 ) else it
             }
-            newTracks to updated
+            val pruned = TimelineRules.pruneEmptySecondaryTracks(newTracks, updated)
+            pruned to updated
         }
     }
 
     fun trimClip(clipId: String, newStartSec: Double, newDurationSec: Double, newTrimStartSec: Double) {
-        val clip = activeProject?.clips?.find { it.id == clipId } ?: return
+        val proj = activeProject ?: return
+        val clip = proj.clips.find { it.id == clipId } ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) {
+            showToast("Track is locked")
+            return
+        }
+        val clamped = TimelineRules.clampTrim(clip, newStartSec, newDurationSec, newTrimStartSec, proj.fps)
         executeCommand("Trim ${clip.name}", flashClipId = clipId) { tracks, clips ->
             tracks to clips.map {
                 if (it.id == clipId) it.copy(
-                    startTimeSec = max(0.0, newStartSec),
-                    durationSec = max(0.2, newDurationSec),
-                    trimStartSec = max(0.0, newTrimStartSec)
+                    startTimeSec = clamped.startSec,
+                    durationSec = clamped.durationSec,
+                    trimStartSec = clamped.trimStartSec
                 ) else it
             }
         }
+    }
+
+    /** Mirrors desktop `clip.trimStartToPlayhead` (Q key alternative for touch). */
+    fun trimStartToPlayhead() {
+        val proj = activeProject ?: return
+        val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
+        val minDur = TimelineRules.minClipDuration(proj.fps)
+        val delta = playheadSec - clip.startTimeSec
+        if (delta <= 0.02 || delta > clip.durationSec - minDur) {
+            showToast("Move playhead inside clip")
+            return
+        }
+        val sourceDelta = delta * max(0.1, clip.speed.toDouble())
+        val doRipple = rippleEditEnabled
+        val primaryId = TimelineRules.primaryVideoTrackId(proj.tracks)
+        executeCommand("Trim Start to Playhead", flashClipId = clip.id) { tracks, clips ->
+            var next = clips.map { c ->
+                when {
+                    c.id == clip.id -> c.copy(
+                        startTimeSec = if (doRipple) clip.startTimeSec else clip.startTimeSec + delta,
+                        durationSec = clip.durationSec - delta,
+                        trimStartSec = clip.trimStartSec + sourceDelta
+                    )
+                    doRipple && c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.EPSILON ->
+                        c.copy(startTimeSec = max(0.0, c.startTimeSec - delta))
+                    else -> c
+                }
+            }
+            if (doRipple && clip.trackId == primaryId) {
+                next = TimelineRules.applyMainTrackFollow(tracks, next, clip.trackId, clip.startTimeSec, delta)
+            }
+            tracks to next
+        }
+        if (doRipple) playheadSec = clip.startTimeSec
+    }
+
+    /** Mirrors desktop `clip.trimEndToPlayhead` (W key alternative for touch). */
+    fun trimEndToPlayhead() {
+        val proj = activeProject ?: return
+        val clip = selectedClip ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
+        val minDur = TimelineRules.minClipDuration(proj.fps)
+        val newDur = playheadSec - clip.startTimeSec
+        if (newDur < minDur || newDur >= clip.durationSec - 0.02) {
+            showToast("Move playhead inside clip")
+            return
+        }
+        val removed = clip.durationSec - newDur
+        val doRipple = rippleEditEnabled
+        val primaryId = TimelineRules.primaryVideoTrackId(proj.tracks)
+        executeCommand("Trim End to Playhead", flashClipId = clip.id) { tracks, clips ->
+            var next = clips.map { c ->
+                when {
+                    c.id == clip.id -> c.copy(durationSec = newDur)
+                    doRipple && c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.EPSILON ->
+                        c.copy(startTimeSec = max(0.0, c.startTimeSec - removed))
+                    else -> c
+                }
+            }
+            if (doRipple && clip.trackId == primaryId) {
+                next = TimelineRules.applyMainTrackFollow(tracks, next, clip.trackId, playheadSec, removed)
+            }
+            tracks to next
+        }
+    }
+
+    /** Mirrors desktop `gapEngine.ts` closeGap — shifts later clips left & follows main track. */
+    fun closeGap(trackId: String, startSec: Double, durationSec: Double) {
+        val proj = activeProject ?: return
+        if (TimelineRules.isTrackLocked(trackId, proj.tracks)) { showToast("Track is locked"); return }
+        val primaryId = TimelineRules.primaryVideoTrackId(proj.tracks)
+        val doFollow = rippleEditEnabled && trackId == primaryId
+        executeCommand("Close Gap") { tracks, clips ->
+            var next = clips.map { c ->
+                if (c.trackId == trackId && c.startTimeSec >= startSec + durationSec - TimelineRules.EPSILON) {
+                    c.copy(startTimeSec = max(0.0, c.startTimeSec - durationSec))
+                } else c
+            }
+            if (doFollow) {
+                next = TimelineRules.applyMainTrackFollow(tracks, next, trackId, startSec, durationSec)
+            }
+            tracks to next
+        }
+        showToast("Gap closed", canUndo = true)
+    }
+
+    fun closeAllGaps(trackId: String? = null) {
+        val proj = activeProject ?: return
+        val targets = (trackId?.let { id -> proj.tracks.filter { it.id == id } } ?: proj.tracks).filter { !it.locked }
+        if (targets.isEmpty()) { showToast("Track is locked"); return }
+        executeCommand("Close All Gaps") { tracks, clips ->
+            var next = clips
+            for (t in targets) {
+                var cursor = 0.0
+                val sorted = next.filter { it.trackId == t.id }.sortedBy { it.startTimeSec }
+                val map = HashMap<String, Double>()
+                for (c in sorted) {
+                    if (abs(c.startTimeSec - cursor) > TimelineRules.EPSILON) {
+                        map[c.id] = cursor
+                    }
+                    cursor += c.durationSec
+                }
+                if (map.isNotEmpty()) {
+                    next = next.map { c -> map[c.id]?.let { c.copy(startTimeSec = it) } ?: c }
+                }
+            }
+            tracks to next
+        }
+        showToast("All gaps closed", canUndo = true)
+    }
+
+    fun joinClipWithNext(clipId: String) {
+        val proj = activeProject ?: return
+        val clip = proj.clips.find { it.id == clipId } ?: return
+        val next = TimelineRules.findJoinableNextClip(clip, proj.clips) ?: run {
+            showToast("No adjacent matching clip to join")
+            return
+        }
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
+        executeCommand("Join ${clip.name}", flashClipId = clip.id) { tracks, clips ->
+            val merged = clip.copy(durationSec = clip.durationSec + next.durationSec)
+            val updated = clips.mapNotNull { c ->
+                when (c.id) {
+                    clip.id -> merged
+                    next.id -> null
+                    else -> c
+                }
+            }
+            selectedClipId = merged.id
+            tracks to updated
+        }
+        showToast("Clips joined", canUndo = true)
+    }
+
+    fun renameClip(clipId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val proj = activeProject ?: return
+        val clip = proj.clips.find { it.id == clipId } ?: return
+        if (TimelineRules.isTrackLocked(clip.trackId, proj.tracks)) { showToast("Track is locked"); return }
+        executeCommand("Rename Clip") { tracks, clips ->
+            tracks to clips.map { if (it.id == clipId) it.copy(name = trimmed) else it }
+        }
+    }
+
+    fun deleteAllClipsOnTrack(trackId: String) {
+        val proj = activeProject ?: return
+        if (TimelineRules.isTrackLocked(trackId, proj.tracks)) { showToast("Track is locked"); return }
+        executeCommand("Clear Track") { tracks, clips ->
+            val nextClips = clips.filterNot { it.trackId == trackId }
+            val nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks, nextClips)
+            nextTracks to nextClips
+        }
+        selectedClipId = null
+        showToast("Track cleared", canUndo = true)
+    }
+
+    fun toggleRippleEdit() {
+        rippleEditEnabled = !rippleEditEnabled
+        showToast(if (rippleEditEnabled) "Ripple edit ON" else "Ripple edit OFF")
+    }
+
+    fun toggleMagneticSnap() {
+        scenario = scenario.copy(magneticSnapEnabled = !scenario.magneticSnapEnabled)
+        showToast(if (scenario.magneticSnapEnabled) "Magnetic snap ON" else "Magnetic snap OFF")
     }
 
     fun cycleSelectedSpeed() {
@@ -588,9 +881,14 @@ class PrototypeStore {
     }
 
     fun toggleTrackLock(trackId: String) {
-        val proj = activeProject ?: return
         executeCommand("Toggle Track Lock") { tracks, clips ->
             tracks.map { if (it.id == trackId) it.copy(locked = !it.locked) else it } to clips
+        }
+    }
+
+    fun toggleTrackVisibility(trackId: String) {
+        executeCommand("Toggle Track Visibility") { tracks, clips ->
+            tracks.map { if (it.id == trackId) it.copy(hidden = !it.hidden) else it } to clips
         }
     }
 
@@ -950,26 +1248,19 @@ class PrototypeStore {
     }
 
     fun snapTime(candidateSec: Double, ignoreClipId: String, clips: List<Clip>): Double {
-        val threshold = 10.0 / max(12f, pixelsPerSecond)
-        var best = max(0.0, candidateSec)
-        var bestDist = threshold
-        if (abs(candidateSec) < bestDist) {
-            best = 0.0; bestDist = abs(candidateSec)
-        }
-        if (abs(candidateSec - playheadSec) < bestDist) {
-            best = playheadSec; bestDist = abs(candidateSec - playheadSec)
-        }
-        for (c in clips) {
-            if (c.id == ignoreClipId) continue
-            if (abs(candidateSec - c.startTimeSec) < bestDist) {
-                best = c.startTimeSec; bestDist = abs(candidateSec - c.startTimeSec)
-            }
-            val end = c.startTimeSec + c.durationSec
-            if (abs(candidateSec - end) < bestDist) {
-                best = end; bestDist = abs(candidateSec - end)
-            }
-        }
-        return best
+        val proj = activeProject ?: return max(0.0, candidateSec)
+        val dur = clips.firstOrNull { it.id == ignoreClipId }?.durationSec ?: 0.0
+        return TimelineRules.evaluateDragSnap(
+            candidateStartSec = candidateSec,
+            clipDurationSec = dur,
+            ignoreClipId = ignoreClipId,
+            clips = clips,
+            tracks = proj.tracks,
+            playheadSec = playheadSec,
+            sequenceEndSec = proj.totalDurationSec,
+            pixelsPerSecond = pixelsPerSecond,
+            snapEnabled = scenario.magneticSnapEnabled
+        ).startTimeSec
     }
 
     fun loadDebugFixture(kind: String) {
@@ -987,7 +1278,9 @@ class PrototypeStore {
     fun activeClipsAt(timeSec: Double): List<Clip> {
         val proj = activeProject ?: return emptyList()
         val trackOrder = proj.tracks.associate { it.id to it.index }
+        val hiddenIds = proj.tracks.filter { it.hidden }.mapTo(HashSet()) { it.id }
         return proj.clips.filter { c ->
+            c.trackId !in hiddenIds &&
             timeSec >= c.startTimeSec && (timeSec < c.startTimeSec + c.durationSec ||
                 (proj.totalDurationSec > 0 && abs(timeSec - proj.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - proj.totalDurationSec) < 0.05))
         }.sortedBy { trackOrder[it.trackId] ?: 0 }

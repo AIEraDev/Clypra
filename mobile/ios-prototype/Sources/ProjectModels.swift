@@ -41,6 +41,10 @@ struct Track: Identifiable, Equatable, Codable {
     var index: Int
     var muted: Bool = false
     var locked: Bool = false
+    /// Optional so legacy saved projects decode cleanly without losing data.
+    var hidden: Bool? = nil
+
+    var isHidden: Bool { hidden ?? false }
 }
 
 struct Clip: Identifiable, Equatable, Codable {
@@ -89,6 +93,63 @@ struct Clip: Identifiable, Equatable, Codable {
 
     var effectiveFilterIntensity: Float {
         max(0.0, min(1.0, filterIntensity ?? 1.0))
+    }
+
+    /// Lossless copy helper preserving ALL clip properties across split, duplicate, and follow edits.
+    func copying(
+        id: String? = nil,
+        trackId: String? = nil,
+        name: String? = nil,
+        startTimeSec: Double? = nil,
+        durationSec: Double? = nil,
+        trimStartSec: Double? = nil,
+        scale: Float? = nil,
+        keyframes: [Keyframe]? = nil
+    ) -> Clip {
+        return Clip(
+            id: id ?? self.id,
+            trackId: trackId ?? self.trackId,
+            mediaAssetId: self.mediaAssetId,
+            kind: self.kind,
+            name: name ?? self.name,
+            startTimeSec: startTimeSec ?? self.startTimeSec,
+            durationSec: durationSec ?? self.durationSec,
+            trimStartSec: trimStartSec ?? self.trimStartSec,
+            mediaDurationSec: self.mediaDurationSec,
+            speed: self.speed,
+            volume: self.volume,
+            opacity: self.opacity,
+            scale: scale ?? self.scale,
+            offsetX: self.offsetX,
+            offsetY: self.offsetY,
+            rotationDeg: self.rotationDeg,
+            flipX: self.flipX,
+            flipY: self.flipY,
+            blendMode: self.blendMode,
+            fitMode: self.fitMode,
+            colorSeedHex: self.colorSeedHex,
+            aspectLabel: self.aspectLabel,
+            textContent: self.textContent,
+            textStyle: self.textStyle,
+            textColorHex: self.textColorHex,
+            textBgEnabled: self.textBgEnabled,
+            textFontSize: self.textFontSize,
+            textAlign: self.textAlign,
+            textEffectStyle: self.textEffectStyle,
+            textSubtitle: self.textSubtitle,
+            textTemplateId: self.textTemplateId,
+            filterPreset: self.filterPreset,
+            filterIntensity: self.filterIntensity,
+            exposure: self.exposure,
+            contrast: self.contrast,
+            saturation: self.saturation,
+            effectKind: self.effectKind,
+            transitionAfter: self.transitionAfter,
+            catalogRevisionId: self.catalogRevisionId,
+            catalogContentHash: self.catalogContentHash,
+            keyframes: keyframes ?? self.keyframes,
+            isMissing: self.isMissing
+        )
     }
 }
 

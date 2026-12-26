@@ -18,13 +18,20 @@ struct ContextualToolbarView: View {
                     }
                     .padding(.trailing, 4)
                     clypraTool(.toolbarSplit, "Split", p.textPrimary) { store.splitSelectedClip() }
+                    sfTool("arrow.left.to.line", "Trim L", p.textPrimary) { store.trimStartToPlayhead() }
+                    sfTool("arrow.right.to.line", "Trim R", p.textPrimary) { store.trimEndToPlayhead() }
                     sfTool("speedometer", String(format: "%.1fx", clip.speed), p.textPrimary) { store.cycleSelectedSpeed() }
                     clypraTool(clip.volume == 0 ? .volumeMute : .volume, clip.volume == 0 ? "Unmute" : "Mute", p.textPrimary) { store.toggleSelectedMute() }
                     sfTool("diamond", "Keyframe", p.accentPrimary) { store.toggleKeyframeAtPlayhead() }
                     clypraTool(.edit, "Transform", p.textPrimary) { store.activeSheet = .transform }
                     clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
                     clypraTool(.layers, "Stack", p.textPrimary) { store.duplicateSelectedClip(toOverlay: true) }
+                    if let proj = store.activeProject, TimelineRules.findJoinableNextClip(for: clip, clips: proj.clips) != nil {
+                        sfTool("link", "Join", p.accentPrimary) { store.joinClipWithNext(clipId: clip.id) }
+                    }
+                    sfTool("delete.left", "Ripple Del", p.danger) { store.rippleDeleteSelectedClip() }
                     clypraTool(.trash, "Delete", p.danger) { store.deleteSelectedClip() }
+                    sfTool("ellipsis.circle", "More", p.textPrimary) { store.showClipActions = true }
                 }
                 .padding(.horizontal, 6)
             }
@@ -59,6 +66,10 @@ struct ContextualToolbarView: View {
                     clypraTool(.transitionsTab, "Transitions", p.textPrimary) { store.activeCatalogKind = .transition; store.activeSheet = .catalog }
                     clypraTool(.stickersTab, "Stickers", p.textPrimary) { store.activeCatalogKind = .sticker; store.activeSheet = .catalog }
                     clypraTool(.launchTemplates, "Templates", p.textPrimary) { store.activeCatalogKind = .textTemplate; store.activeSheet = .catalog }
+                    sfTool(store.scenario.magneticSnapEnabled ? "magnet.fill" : "magnet", "Snap", store.scenario.magneticSnapEnabled ? p.accentPrimary : p.textMuted) { store.toggleMagneticSnap() }
+                    sfTool("arrow.left.and.right.square", "Ripple", store.rippleEditEnabled ? p.accentPrimary : p.textMuted) { store.toggleRippleEdit() }
+                    sfTool("square.split.2x1", "Split All", p.textPrimary) { store.splitAllAtPlayhead() }
+                    sfTool("arrow.right.to.line.compact", "Close Gaps", p.textPrimary) { store.closeAllGaps() }
                 }
                 .padding(.horizontal, 6)
             }

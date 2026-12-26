@@ -39,11 +39,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FirstPage
+import androidx.compose.material.icons.rounded.HorizontalRule
+import androidx.compose.material.icons.automirrored.rounded.LastPage
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.clypra.mobile.prototype.model.Track
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -163,8 +187,10 @@ internal fun MultiTrackTimeline(
     var trimMagnifierVisible by remember { mutableStateOf(false) }
     var trimMagnifierTime by remember { mutableDoubleStateOf(0.0) }
     var snapGuideSec by remember { mutableStateOf<Double?>(null) }
+    var snapAnchorSec by remember { mutableStateOf<Double?>(null) }
     var lastSnapSec by remember { mutableStateOf<Double?>(null) }
     var isClipDragging by remember { mutableStateOf(false) }
+    var actionTrack by remember { mutableStateOf<Track?>(null) }
     val latestPps by rememberUpdatedState(store.pixelsPerSecond)
     val latestTotalDur by rememberUpdatedState(project.totalDurationSec)
     val latestDensity by rememberUpdatedState(density.density)
@@ -215,7 +241,11 @@ internal fun MultiTrackTimeline(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(spec.rowHeight)
-                                .border(0.5.dp, Color.Transparent),
+                                .background(if (track.locked) palette.warning.copy(alpha = 0.08f) else Color.Transparent)
+                                .clickable {
+                                    actionTrack = track
+                                    triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -226,16 +256,31 @@ internal fun MultiTrackTimeline(
                                 Icon(
                                     painter = painterResource(spec.iconRes),
                                     contentDescription = spec.badge,
-                                    tint = palette.textMuted.copy(alpha = 0.72f),
+                                    tint = if (track.locked) palette.warning else palette.textMuted.copy(alpha = 0.72f),
                                     modifier = Modifier.size(10.dp)
                                 )
                                 Text(
                                     spec.badge,
-                                    color = palette.textMuted.copy(alpha = 0.8f),
+                                    color = if (track.hidden) palette.textMuted.copy(alpha = 0.45f) else palette.textMuted.copy(alpha = 0.8f),
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.4.sp
                                 )
+                                if (track.locked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Locked",
+                                        tint = palette.warning,
+                                        modifier = Modifier.size(8.dp)
+                                    )
+                                } else if (track.hidden) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VisibilityOff,
+                                        contentDescription = "Hidden",
+                                        tint = palette.textMuted.copy(alpha = 0.6f),
+                                        modifier = Modifier.size(8.dp)
+                                    )
+                                }
                             }
                             if (spec.isAudio || track.type == TrackType.VIDEO) {
                                 Spacer(Modifier.height(1.dp))
@@ -405,7 +450,45 @@ internal fun MultiTrackTimeline(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(spec.rowHeight)
+                                            .graphicsLayer {
+                                                alpha = when {
+                                                    track.hidden -> 0.35f
+                                                    track.locked -> 0.62f
+                                                    else -> 1f
+                                                }
+                                            }
                                     ) {
+                                        // Explicit Gap Pills (`Close Gap`, desktop gapEngine.ts parity)
+                                        if (!track.locked) {
+                                            TimelineRules.detectGaps(track.id, project.clips).forEach { gap ->
+                                                val gapWDp = (gap.durationSec * pps).toFloat()
+                                                if (gapWDp >= 40f && gap.endTimeSec >= cullMinSec && gap.startTimeSec <= cullMaxSec) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .offset(x = halfW + ((gap.startTimeSec - store.playheadSec) * pps).toFloat().dp + 2.dp)
+                                                            .width((gapWDp - 4f).coerceAtLeast(28f).dp)
+                                                            .height((spec.clipHeight.value - 8f).coerceAtLeast(20f).dp)
+                                                            .align(Alignment.CenterStart)
+                                                            .clip(RoundedCornerShape(5.dp))
+                                                            .background(palette.surfaceRaised.copy(alpha = 0.45f))
+                                                            .border(0.75.dp, palette.borderDefault.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                                                            .clickable {
+                                                                store.closeGap(gap.trackId, gap.startTimeSec, gap.durationSec)
+                                                                triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                                            },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            if (gapWDp >= 74f) "Close Gap" else "×",
+                                                            color = palette.textMuted.copy(alpha = 0.85f),
+                                                            fontSize = 8.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                         trackClips.forEach { clip ->
                                             val clipEnd = clip.startTimeSec + clip.durationSec
                                             if (clipEnd < cullMinSec && store.selectedClipId != clip.id) return@forEach
@@ -416,6 +499,8 @@ internal fun MultiTrackTimeline(
                                                 trackIndex = track.index,
                                                 clipHeight = spec.clipHeight,
                                                 selected = store.selectedClipId == clip.id,
+                                                isLocked = track.locked,
+                                                fps = project.fps,
                                                 isPlaying = store.isPlaying,
                                                 pps = pps,
                                                 halfW = halfW,
@@ -438,17 +523,29 @@ internal fun MultiTrackTimeline(
                                                     }
                                                 },
                                                 onMovePreview = { rawSec ->
-                                                    val snapped = store.snapTime(rawSec, clip.id, project.clips)
-                                                    val didSnap = abs(snapped - rawSec) > 0.002
-                                                    snapGuideSec = if (didSnap) snapped else null
-                                                    if (didSnap && lastSnapSec != snapped) {
+                                                    val res = TimelineRules.evaluateDragSnap(
+                                                        candidateStartSec = rawSec,
+                                                        clipDurationSec = clip.durationSec,
+                                                        ignoreClipId = clip.id,
+                                                        clips = project.clips,
+                                                        tracks = project.tracks,
+                                                        playheadSec = store.playheadSec,
+                                                        sequenceEndSec = project.totalDurationSec,
+                                                        pixelsPerSecond = pps,
+                                                        snapEnabled = store.scenario.magneticSnapEnabled,
+                                                        currentAnchorSec = snapAnchorSec
+                                                    )
+                                                    snapAnchorSec = res.anchorSec
+                                                    snapGuideSec = res.guideTimeSec
+                                                    if (res.snapped && lastSnapSec != res.guideTimeSec) {
                                                         triggerHaptic(HapticFeedbackType.TextHandleMove)
                                                     }
-                                                    lastSnapSec = if (didSnap) snapped else null
-                                                    snapped
+                                                    lastSnapSec = res.guideTimeSec
+                                                    res.startTimeSec
                                                 },
                                                 onMoveCommit = { newStart, newTrackIdx ->
                                                     snapGuideSec = null
+                                                    snapAnchorSec = null
                                                     lastSnapSec = null
                                                     store.moveClip(clip.id, newStart, newTrackIdx)
                                                     triggerHaptic(HapticFeedbackType.LongPress)
@@ -461,7 +558,8 @@ internal fun MultiTrackTimeline(
                                                     trimMagnifierVisible = false
                                                     store.trimClip(clip.id, ns, nd, nt)
                                                     triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                                }
+                                                },
+                                                onLockedFeedback = { store.showToast("Track is locked") }
                                             )
                                         }
 
@@ -601,6 +699,189 @@ internal fun MultiTrackTimeline(
             }
         }
     }
+
+    actionTrack?.let { tr ->
+        TrackActionSheet(
+            store = store,
+            track = tr,
+            onDismiss = { actionTrack = null }
+        )
+    }
+
+    if (store.showClipActions) {
+        val sel = store.selectedClip
+        if (sel != null) {
+            ClipActionSheet(
+                store = store,
+                clip = sel,
+                onDismiss = { store.showClipActions = false }
+            )
+        } else {
+            store.showClipActions = false
+        }
+    }
+}
+
+/** Mobile touch alternative to desktop `ClipContextMenu.tsx` (24dp radius). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClipActionSheet(
+    store: PrototypeStore,
+    clip: Clip,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var renameDraft by remember(clip.id) { mutableStateOf(clip.name) }
+    val canJoin = store.activeProject?.let { TimelineRules.findJoinableNextClip(clip, it.clips) != null } == true
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 6.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Clip Actions", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(palette.surfaceRaised)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.textMuted, modifier = Modifier.size(14.dp))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = { store.renameClip(clip.id, renameDraft); onDismiss() },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
+            }
+            TrackActionRow(Icons.Rounded.ContentCut, "Split at Playhead", palette.textPrimary) { store.selectedClipId = clip.id; store.splitSelectedClip(); onDismiss() }
+            TrackActionRow(Icons.AutoMirrored.Rounded.CallSplit, "Split All at Playhead", palette.textPrimary) { store.splitAllAtPlayhead(); onDismiss() }
+            TrackActionRow(Icons.Rounded.FirstPage, "Trim Start to Playhead", palette.textPrimary) { store.selectedClipId = clip.id; store.trimStartToPlayhead(); onDismiss() }
+            TrackActionRow(Icons.AutoMirrored.Rounded.LastPage, "Trim End to Playhead", palette.textPrimary) { store.selectedClipId = clip.id; store.trimEndToPlayhead(); onDismiss() }
+            if (canJoin) {
+                TrackActionRow(Icons.Rounded.Link, "Join Adjacent Clip", palette.accentPrimary) { store.joinClipWithNext(clip.id); onDismiss() }
+            }
+            TrackActionRow(Icons.Rounded.ContentCopy, "Duplicate Clip", palette.textPrimary) { store.selectedClipId = clip.id; store.duplicateSelectedClip(false); onDismiss() }
+            TrackActionRow(Icons.Rounded.HorizontalRule, "Close All Gaps", palette.textPrimary) { store.closeAllGaps(); onDismiss() }
+            TrackActionRow(Icons.Rounded.DeleteSweep, "Ripple Delete", palette.danger) { store.selectedClipId = clip.id; store.rippleDeleteSelectedClip(); onDismiss() }
+            TrackActionRow(Icons.Rounded.DeleteOutline, "Delete Clip", palette.danger) { store.selectedClipId = clip.id; store.deleteSelectedClip(); onDismiss() }
+        }
+    }
+}
+
+/** Mobile touch alternative to desktop `TrackContextMenu.tsx` (24dp radius). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrackActionSheet(
+    store: PrototypeStore,
+    track: Track,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(track.name, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(palette.surfaceRaised)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.textMuted, modifier = Modifier.size(14.dp))
+                }
+            }
+            TrackActionRow(
+                icon = if (track.locked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                label = if (track.locked) "Unlock Track" else "Lock Track",
+                tint = palette.textPrimary
+            ) { store.toggleTrackLock(track.id); onDismiss() }
+            TrackActionRow(
+                icon = if (track.muted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                label = if (track.muted) "Unmute Track" else "Mute Track",
+                tint = palette.textPrimary
+            ) { store.toggleTrackMute(track.id); onDismiss() }
+            TrackActionRow(
+                icon = if (track.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                label = if (track.hidden) "Show Track" else "Hide Track",
+                tint = palette.textPrimary
+            ) { store.toggleTrackVisibility(track.id); onDismiss() }
+            TrackActionRow(
+                icon = Icons.Rounded.HorizontalRule,
+                label = "Close Track Gaps",
+                tint = palette.textPrimary
+            ) { store.closeAllGaps(track.id); onDismiss() }
+            TrackActionRow(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "Clear All Clips on Track",
+                tint = palette.danger
+            ) { store.deleteAllClipsOnTrack(track.id); onDismiss() }
+        }
+    }
+}
+
+@Composable
+private fun TrackActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(palette.surfaceRaised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -610,6 +891,8 @@ private fun TimelineClipPill(
     trackIndex: Int,
     clipHeight: androidx.compose.ui.unit.Dp,
     selected: Boolean,
+    isLocked: Boolean,
+    fps: Int,
     isPlaying: Boolean,
     pps: Float,
     halfW: androidx.compose.ui.unit.Dp,
@@ -623,7 +906,8 @@ private fun TimelineClipPill(
     onMovePreview: (Double) -> Double,
     onMoveCommit: (Double, Int) -> Unit,
     onTrimLive: (Double) -> Unit,
-    onTrimCommit: (Double, Double, Double) -> Unit
+    onTrimCommit: (Double, Double, Double) -> Unit,
+    onLockedFeedback: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
     val fill = when (trackType) {
@@ -725,6 +1009,10 @@ private fun TimelineClipPill(
                     }
 
                     // Hold threshold reached! Claim pointer exclusively and move clip freely.
+                    if (isLocked) {
+                        onLockedFeedback()
+                        return@awaitEachGesture
+                    }
                     isHeldDragging = true
                     latestOnDragActive(true)
                     try {
@@ -890,7 +1178,9 @@ private fun TimelineClipPill(
         }
 
         // Ergonomic rounded pill trim handles ONLY on edges actually inside the viewport
-        if (selected && showLeftEdge) {
+        val speed = max(0.1, clip.speed.toDouble())
+        val minDur = TimelineRules.minClipDuration(fps)
+        if (selected && !isLocked && showLeftEdge) {
             TrimHandlePill(
                 alignment = Alignment.CenterStart,
                 modifier = Modifier
@@ -898,10 +1188,11 @@ private fun TimelineClipPill(
                     .pointerInput(clip.id, pps) {
                         detectDragGestures(
                             onDragEnd = {
-                                val applied = trimDeltaLeftSec.coerceIn(-clip.trimStartSec, clip.durationSec - 0.3)
+                                val maxExtendLeft = clip.trimStartSec / speed
+                                val applied = trimDeltaLeftSec.coerceIn(-maxExtendLeft, clip.durationSec - minDur)
                                 val newStart = max(0.0, clip.startTimeSec + applied)
-                                val newDur = max(0.3, clip.durationSec - applied)
-                                val newTrim = max(0.0, clip.trimStartSec + applied)
+                                val newDur = max(minDur, clip.durationSec - applied)
+                                val newTrim = max(0.0, clip.trimStartSec + applied * speed)
                                 trimDeltaLeftSec = 0.0
                                 onTrimCommit(newStart, newDur, newTrim)
                             },
@@ -911,15 +1202,16 @@ private fun TimelineClipPill(
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
+                                val maxExtendLeft = clip.trimStartSec / speed
                                 trimDeltaLeftSec = (trimDeltaLeftSec + (dragAmount.x / density) / pps)
-                                    .coerceIn(-clip.trimStartSec, clip.durationSec - 0.3)
+                                    .coerceIn(-maxExtendLeft, clip.durationSec - minDur)
                                 onTrimLive(max(0.0, clip.startTimeSec + trimDeltaLeftSec))
                             }
                         )
                     }
             )
         }
-        if (selected && showRightEdge) {
+        if (selected && !isLocked && showRightEdge) {
             TrimHandlePill(
                 alignment = Alignment.CenterEnd,
                 modifier = Modifier
@@ -927,7 +1219,7 @@ private fun TimelineClipPill(
                     .pointerInput(clip.id, pps) {
                         detectDragGestures(
                             onDragEnd = {
-                                val finalDur = max(0.3, clip.durationSec + trimDeltaRightSec)
+                                val finalDur = max(minDur, clip.durationSec + trimDeltaRightSec)
                                 trimDeltaRightSec = 0.0
                                 onTrimCommit(clip.startTimeSec, finalDur, clip.trimStartSec)
                             },
@@ -937,8 +1229,15 @@ private fun TimelineClipPill(
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                trimDeltaRightSec += (dragAmount.x / density) / pps
-                                onTrimLive(max(0.3, clip.startTimeSec + clip.durationSec + trimDeltaRightSec))
+                                val clamped = TimelineRules.clampTrim(
+                                    clip = clip,
+                                    newStartSec = clip.startTimeSec,
+                                    newDurationSec = clip.durationSec + trimDeltaRightSec + (dragAmount.x / density) / pps,
+                                    newTrimStartSec = clip.trimStartSec,
+                                    fps = fps
+                                )
+                                trimDeltaRightSec = clamped.durationSec - clip.durationSec
+                                onTrimLive(max(minDur, clip.startTimeSec + clamped.durationSec))
                             }
                         )
                     }

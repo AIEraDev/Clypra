@@ -74,9 +74,13 @@ struct TimelineAreaView: View {
     let project: Project
     @State private var trimMagnifierTime: Double? = nil
     @State private var snapGuideSec: Double? = nil
+    @State private var snapAnchorSec: Double? = nil
     @State private var lastSnapSec: Double? = nil
     @State private var scrubBaseSec: Double? = nil
     @State private var isClipDragging: Bool = false
+    @State private var actionTrack: Track? = nil
+    @State private var actionClip: Clip? = nil
+    @State private var renameDraft: String = ""
 
     var body: some View {
         let p = store.palette
@@ -109,11 +113,20 @@ struct TimelineAreaView: View {
                                     VStack(spacing: 1) {
                                         HStack(spacing: 2) {
                                             ClypraIcon(name: spec.icon, size: 10)
-                                                .foregroundColor(p.textMuted.opacity(0.72))
+                                                .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
                                             Text(spec.badge)
                                                 .font(ClypraFont.sans(8.5, weight: .bold))
                                                 .tracking(0.4)
-                                                .foregroundColor(p.textMuted.opacity(0.8))
+                                                .foregroundColor(track.isHidden ? p.textMuted.opacity(0.45) : p.textMuted.opacity(0.8))
+                                            if track.locked {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.system(size: 7.5))
+                                                    .foregroundColor(p.warning)
+                                            } else if track.isHidden {
+                                                Image(systemName: "eye.slash.fill")
+                                                    .font(.system(size: 7.5))
+                                                    .foregroundColor(p.textMuted.opacity(0.6))
+                                            }
                                         }
                                         if spec.isAudio || track.type == .video {
                                             Button { store.toggleTrackMute(trackId: track.id) } label: {
@@ -124,7 +137,12 @@ struct TimelineAreaView: View {
                                         }
                                     }
                                     .frame(width: headerW, height: spec.rowHeight)
-                                    .background(p.surfaceCard)
+                                    .background(track.locked ? p.warning.opacity(0.08) : p.surfaceCard)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        actionTrack = track
+                                        store.haptic(0)
+                                    }
                                 }
                             }
                             .padding(.vertical, 8)
@@ -199,6 +217,31 @@ struct TimelineAreaView: View {
                                             let halfSec = Double(halfW / max(1, pps))
                                             let visStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
                                             let visEndSec = store.playheadSec + halfSec + (store.isPlaying ? 6.0 : 2.5)
+                                            // First-class Gap Pills (desktop gapEngine.ts parity)
+                                            if !track.locked {
+                                                ForEach(TimelineRules.detectGaps(on: track.id, clips: project.clips)) { gap in
+                                                    let gapW = CGFloat(gap.durationSec) * pps
+                                                    if gapW >= 40 && gap.endTimeSec >= visStartSec && gap.startTimeSec <= visEndSec {
+                                                        Button {
+                                                            store.closeGap(trackId: gap.trackId, startSec: gap.startTimeSec, durationSec: gap.durationSec)
+                                                        } label: {
+                                                            Text(gapW >= 74 ? "Close Gap" : "×")
+                                                                .font(ClypraFont.sans(8.5, weight: .semibold))
+                                                                .foregroundColor(p.textMuted.opacity(0.85))
+                                                                .frame(width: max(28, gapW - 4), height: max(20, spec.clipHeight - 8))
+                                                                .background(p.surfaceRaised.opacity(0.45))
+                                                                .overlay(
+                                                                    RoundedRectangle(cornerRadius: 5)
+                                                                        .strokeBorder(style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+                                                                        .foregroundColor(p.borderDefault.opacity(0.7))
+                                                                )
+                                                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                        .offset(x: CGFloat(gap.startTimeSec) * pps + 2)
+                                                    }
+                                                }
+                                            }
                                             ForEach(trackClips) { clip in
                                                 IOSClipPillView(
                                                     clip: clip,
@@ -206,6 +249,8 @@ struct TimelineAreaView: View {
                                                     trackIndex: track.index,
                                                     clipHeight: spec.clipHeight,
                                                     selected: store.selectedClipId == clip.id,
+                                                    isLocked: track.locked,
+                                                    fps: project.fps,
                                                     isPlaying: store.isPlaying,
                                                     pps: pps,
                                                     viewportStartSec: visStartSec,
@@ -225,17 +270,29 @@ struct TimelineAreaView: View {
                                                         }
                                                     },
                                                     onMovePreview: { rawSec in
-                                                        let snapped = store.snapTime(rawSec, ignoreClipId: clip.id, clips: project.clips)
-                                                        let didSnap = abs(snapped - rawSec) > 0.002
-                                                        snapGuideSec = didSnap ? snapped : nil
-                                                        if didSnap && lastSnapSec != snapped {
+                                                        let res = TimelineRules.evaluateDragSnap(
+                                                            candidateStartSec: rawSec,
+                                                            clipDurationSec: clip.durationSec,
+                                                            ignoreClipId: clip.id,
+                                                            clips: project.clips,
+                                                            tracks: project.tracks,
+                                                            playheadSec: store.playheadSec,
+                                                            sequenceEndSec: project.totalDurationSec,
+                                                            pixelsPerSecond: Double(pps),
+                                                            snapEnabled: store.scenario.magneticSnapEnabled,
+                                                            currentAnchorSec: snapAnchorSec
+                                                        )
+                                                        snapAnchorSec = res.anchorSec
+                                                        snapGuideSec = res.guideTimeSec
+                                                        if res.snapped && lastSnapSec != res.guideTimeSec {
                                                             store.haptic(0)
                                                         }
-                                                        lastSnapSec = didSnap ? snapped : nil
-                                                        return snapped
+                                                        lastSnapSec = res.guideTimeSec
+                                                        return res.startTimeSec
                                                     },
                                                     onMoveCommit: { ns, nt in
                                                         snapGuideSec = nil
+                                                        snapAnchorSec = nil
                                                         lastSnapSec = nil
                                                         store.moveClip(clipId: clip.id, newStartSec: ns, targetTrackIndex: nt)
                                                     },
@@ -243,7 +300,8 @@ struct TimelineAreaView: View {
                                                     onTrimCommit: { ns, nd, nt in
                                                         trimMagnifierTime = nil
                                                         store.trimClip(clipId: clip.id, newStartSec: ns, newDurationSec: nd, newTrimStartSec: nt)
-                                                    }
+                                                    },
+                                                    onLockedFeedback: { store.showToast("Track is locked") }
                                                 )
                                             }
 
@@ -291,6 +349,7 @@ struct TimelineAreaView: View {
                                                 .offset(x: CGFloat(endSec) * pps + 8)
                                             }
                                         }
+                                        .opacity(track.isHidden ? 0.35 : (track.locked ? 0.62 : 1.0))
                                     }
                                 }
                                 if let sg = snapGuideSec {
@@ -361,7 +420,170 @@ struct TimelineAreaView: View {
                     .zIndex(4)
                 }
             }
+            .sheet(item: $actionTrack) { track in
+                TrackActionSheetView(store: store, track: track)
+                    .presentationDetents([.height(340)])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(ClypraRadius.sheet)
+            }
+            .sheet(item: $actionClip) { clip in
+                ClipActionSheetView(store: store, clip: clip, renameDraft: $renameDraft)
+                    .presentationDetents([.height(480)])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(ClypraRadius.sheet)
+            }
+            .onChange(of: store.showClipActions) { _, open in
+                if open, let sel = store.selectedClip {
+                    renameDraft = sel.name
+                    actionClip = sel
+                    store.showClipActions = false
+                }
+            }
         }
+    }
+}
+
+/// Mobile touch alternative to desktop `TrackContextMenu.tsx` (24pt radius).
+private struct TrackActionSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    let track: Track
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let p = store.palette
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(track.name)
+                    .font(ClypraFont.sans(16, weight: .bold))
+                    .foregroundColor(p.textPrimary)
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(p.textMuted)
+                        .frame(width: 28, height: 28)
+                        .background(p.surfaceRaised)
+                        .clipShape(Circle())
+                }
+            }
+            .padding(.bottom, 4)
+
+            actionRow(track.locked ? "lock.open" : "lock.fill", track.locked ? "Unlock Track" : "Lock Track", p.textPrimary) {
+                store.toggleTrackLock(trackId: track.id); dismiss()
+            }
+            actionRow(track.muted ? "speaker.wave.2" : "speaker.slash", track.muted ? "Unmute Track" : "Mute Track", p.textPrimary) {
+                store.toggleTrackMute(trackId: track.id); dismiss()
+            }
+            actionRow(track.isHidden ? "eye" : "eye.slash", track.isHidden ? "Show Track" : "Hide Track", p.textPrimary) {
+                store.toggleTrackVisibility(trackId: track.id); dismiss()
+            }
+            actionRow("arrow.right.to.line.compact", "Close Track Gaps", p.textPrimary) {
+                store.closeAllGaps(trackId: track.id); dismiss()
+            }
+            actionRow("trash", "Clear All Clips on Track", p.danger) {
+                store.deleteAllClipsOnTrack(trackId: track.id); dismiss()
+            }
+            Spacer()
+        }
+        .padding(18)
+        .background(p.surfaceCard)
+    }
+
+    private func actionRow(_ icon: String, _ label: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 22)
+                Text(label).font(ClypraFont.sans(14, weight: .semibold))
+                Spacer()
+            }
+            .foregroundColor(color)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(store.palette.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Mobile touch alternative to desktop `ClipContextMenu.tsx` (24pt radius).
+private struct ClipActionSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    let clip: Clip
+    @Binding var renameDraft: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let p = store.palette
+        let canJoin = store.activeProject.map { TimelineRules.findJoinableNextClip(for: clip, clips: $0.clips) != nil } ?? false
+        ScrollView {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("Clip Actions")
+                        .font(ClypraFont.sans(16, weight: .bold))
+                        .foregroundColor(p.textPrimary)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(p.textMuted)
+                            .frame(width: 28, height: 28)
+                            .background(p.surfaceRaised)
+                            .clipShape(Circle())
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Rename clip", text: $renameDraft)
+                        .font(ClypraFont.sans(13.5))
+                        .foregroundColor(p.textPrimary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(p.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    Button("Save") {
+                        store.renameClip(clipId: clip.id, newName: renameDraft)
+                        dismiss()
+                    }
+                    .font(ClypraFont.sans(13, weight: .bold))
+                    .foregroundColor(p.accentOnPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                    .background(p.accentPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+
+                row("scissors", "Split at Playhead", p.textPrimary) { store.selectedClipId = clip.id; store.splitSelectedClip(); dismiss() }
+                row("square.split.2x1", "Split All at Playhead", p.textPrimary) { store.splitAllAtPlayhead(); dismiss() }
+                row("arrow.left.to.line", "Trim Start to Playhead", p.textPrimary) { store.selectedClipId = clip.id; store.trimStartToPlayhead(); dismiss() }
+                row("arrow.right.to.line", "Trim End to Playhead", p.textPrimary) { store.selectedClipId = clip.id; store.trimEndToPlayhead(); dismiss() }
+                if canJoin {
+                    row("link", "Join Adjacent Clip", p.accentPrimary) { store.joinClipWithNext(clipId: clip.id); dismiss() }
+                }
+                row("plus.square.on.square", "Duplicate Clip", p.textPrimary) { store.selectedClipId = clip.id; store.duplicateSelectedClip(toOverlay: false); dismiss() }
+                row("arrow.right.to.line.compact", "Close All Gaps", p.textPrimary) { store.closeAllGaps(); dismiss() }
+                row("delete.left", "Ripple Delete", p.danger) { store.selectedClipId = clip.id; store.rippleDeleteSelectedClip(); dismiss() }
+                row("trash", "Delete Clip", p.danger) { store.selectedClipId = clip.id; store.deleteSelectedClip(); dismiss() }
+            }
+            .padding(18)
+        }
+        .background(p.surfaceCard)
+    }
+
+    private func row(_ icon: String, _ label: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 13.5, weight: .semibold)).frame(width: 22)
+                Text(label).font(ClypraFont.sans(13.5, weight: .semibold))
+                Spacer()
+            }
+            .foregroundColor(color)
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .background(store.palette.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -371,6 +593,8 @@ struct IOSClipPillView: View {
     let trackIndex: Int
     let clipHeight: CGFloat
     let selected: Bool
+    let isLocked: Bool
+    let fps: Int
     let isPlaying: Bool
     let pps: CGFloat
     let viewportStartSec: Double
@@ -382,6 +606,7 @@ struct IOSClipPillView: View {
     let onMoveCommit: (Double, Int) -> Void
     let onTrimLive: (Double) -> Void
     let onTrimCommit: (Double, Double, Double) -> Void
+    let onLockedFeedback: () -> Void
 
     @State private var dragX: CGFloat = 0
     @State private var dragY: CGFloat = 0
@@ -509,7 +734,9 @@ struct IOSClipPillView: View {
             }
 
             // Ergonomic rounded pill trim handles with wide 30pt invisible thumb hit targets
-            if selected {
+            if selected && !isLocked {
+                let speed = Double(max(0.1, clip.speed))
+                let minDur = TimelineRules.minClipDuration(fps: fps)
                 HStack {
                     ZStack(alignment: .leading) {
                         Color.clear
@@ -528,12 +755,17 @@ struct IOSClipPillView: View {
                     .gesture(
                         DragGesture().onChanged { val in
                             let d = Double(val.translation.width / pps)
-                            trimLeftDelta = max(-clip.trimStartSec, min(clip.durationSec - 0.3, d))
+                            let maxExtendLeft = clip.trimStartSec / speed
+                            trimLeftDelta = max(-maxExtendLeft, min(clip.durationSec - minDur, d))
                             onTrimLive(max(0, clip.startTimeSec + trimLeftDelta))
                         }.onEnded { _ in
                             let applied = trimLeftDelta
                             trimLeftDelta = 0
-                            onTrimCommit(max(0, clip.startTimeSec + applied), max(0.3, clip.durationSec - applied), max(0, clip.trimStartSec + applied))
+                            onTrimCommit(
+                                max(0, clip.startTimeSec + applied),
+                                max(minDur, clip.durationSec - applied),
+                                max(0, clip.trimStartSec + applied * speed)
+                            )
                         }
                     )
                     Spacer()
@@ -554,12 +786,19 @@ struct IOSClipPillView: View {
                     .gesture(
                         DragGesture().onChanged { val in
                             let d = Double(val.translation.width / pps)
-                            trimRightDelta = max(-(clip.durationSec - 0.3), d)
-                            onTrimLive(max(0.3, clip.startTimeSec + clip.durationSec + trimRightDelta))
+                            let clamped = TimelineRules.clampTrim(
+                                clip: clip,
+                                newStartSec: clip.startTimeSec,
+                                newDurationSec: clip.durationSec + d,
+                                newTrimStartSec: clip.trimStartSec,
+                                fps: fps
+                            )
+                            trimRightDelta = clamped.duration - clip.durationSec
+                            onTrimLive(max(minDur, clip.startTimeSec + clamped.duration))
                         }.onEnded { _ in
                             let d = trimRightDelta
                             trimRightDelta = 0
-                            onTrimCommit(clip.startTimeSec, max(0.3, clip.durationSec + d), clip.trimStartSec)
+                            onTrimCommit(clip.startTimeSec, max(minDur, clip.durationSec + d), clip.trimStartSec)
                         }
                     )
                 }
@@ -578,6 +817,10 @@ struct IOSClipPillView: View {
                 .onChanged { value in
                     switch value {
                     case .second(true, let drag):
+                        if isLocked {
+                            onLockedFeedback()
+                            return
+                        }
                         if !isHeldDragging {
                             isHeldDragging = true
                             onDragActiveChange(true)
@@ -592,6 +835,7 @@ struct IOSClipPillView: View {
                     }
                 }
                 .onEnded { value in
+                    guard !isLocked else { return }
                     isHeldDragging = false
                     onDragActiveChange(false)
                     if case .second(true, let drag?) = value {

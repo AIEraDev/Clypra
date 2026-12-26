@@ -46,7 +46,8 @@ data class Track(
     val name: String,
     val index: Int,
     val muted: Boolean = false,
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    val hidden: Boolean = false
 )
 
 data class Clip(

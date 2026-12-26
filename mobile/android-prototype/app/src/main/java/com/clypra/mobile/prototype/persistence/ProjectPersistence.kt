@@ -148,6 +148,7 @@ object ProjectPersistence {
         put("index", t.index)
         put("muted", t.muted)
         put("locked", t.locked)
+        put("hidden", t.hidden)
     }
 
     private fun decodeTrack(o: JSONObject) = Track(
@@ -156,7 +157,8 @@ object ProjectPersistence {
         name = o.optString("name", "Track"),
         index = o.optInt("index", 0),
         muted = o.optBoolean("muted", false),
-        locked = o.optBoolean("locked", false)
+        locked = o.optBoolean("locked", false),
+        hidden = o.optBoolean("hidden", false)
     )
 
     private fun encodeClip(c: Clip) = JSONObject().apply {

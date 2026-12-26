@@ -69,6 +69,8 @@ final class PrototypeStore: ObservableObject {
     @Published var selectedClipId: String? = nil
     @Published var isOverlayToolbarOpen: Bool = false
     @Published var pendingImportAsOverlay: Bool = false
+    @Published var rippleEditEnabled: Bool = false
+    @Published var showClipActions: Bool = false
     @Published var pixelsPerSecond: CGFloat = 72
     @Published var activeSheet: EditorSheet? = nil
     @Published var activeCatalogKind: CatalogKind = .sticker
@@ -392,24 +394,28 @@ final class PrototypeStore: ObservableObject {
     }
 
     func splitSelectedClip() {
-        guard let clip = selectedClip else { return }
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
+        let minDur = TimelineRules.minClipDuration(fps: proj.fps)
         let offset = playheadSec - clip.startTimeSec
-        guard offset > 0.15 && offset < clip.durationSec - 0.15 else {
+        guard offset >= minDur && offset <= clip.durationSec - minDur else {
             showToast("Move playhead inside clip to split")
             return
         }
+        let sourceOffset = offset * Double(max(0.1, clip.speed))
         executeCommand("Split \(clip.name)") { tracks, clips in
-            var left = clip; left.durationSec = offset
+            let left = clip.copying(durationSec: offset)
             seq += 1
-            var right = clip
-            let rightCopy = Clip(
-                id: "c-\(seq)", trackId: clip.trackId, mediaAssetId: clip.mediaAssetId, kind: clip.kind,
-                name: clip.name, startTimeSec: clip.startTimeSec + offset, durationSec: clip.durationSec - offset,
-                trimStartSec: clip.trimStartSec + offset, mediaDurationSec: clip.mediaDurationSec,
-                speed: clip.speed, volume: clip.volume, opacity: clip.opacity, scale: clip.scale,
-                colorSeedHex: clip.colorSeedHex, aspectLabel: clip.aspectLabel
+            let right = clip.copying(
+                id: "c-\(seq)",
+                startTimeSec: clip.startTimeSec + offset,
+                durationSec: clip.durationSec - offset,
+                trimStartSec: clip.trimStartSec + sourceOffset
             )
-            right = rightCopy
             let updated = clips.flatMap { $0.id == clip.id ? [left, right] : [$0] }
             selectedClipId = right.id
             return (tracks, updated)
@@ -417,22 +423,118 @@ final class PrototypeStore: ObservableObject {
         haptic(1)
     }
 
+    func splitAllAtPlayhead() {
+        guard let proj = activeProject else { return }
+        let minDur = TimelineRules.minClipDuration(fps: proj.fps)
+        let targets = proj.clips.filter { c in
+            !TimelineRules.isTrackLocked(c.trackId, tracks: proj.tracks) &&
+            (playheadSec - c.startTimeSec) >= minDur &&
+            (playheadSec - c.startTimeSec) <= c.durationSec - minDur
+        }
+        guard !targets.isEmpty else {
+            showToast("Nothing unlocked under playhead to split")
+            return
+        }
+        let ids = Set(targets.map { $0.id })
+        executeCommand("Split All at Playhead") { tracks, clips in
+            let updated = clips.flatMap { c -> [Clip] in
+                guard ids.contains(c.id) else { return [c] }
+                let offset = playheadSec - c.startTimeSec
+                let sourceOffset = offset * Double(max(0.1, c.speed))
+                let left = c.copying(durationSec: offset)
+                seq += 1
+                let right = c.copying(
+                    id: "c-\(seq)",
+                    startTimeSec: c.startTimeSec + offset,
+                    durationSec: c.durationSec - offset,
+                    trimStartSec: c.trimStartSec + sourceOffset
+                )
+                return [left, right]
+            }
+            return (tracks, updated)
+        }
+        haptic(1)
+        showToast("Split \(targets.count) clip(s)")
+    }
+
     func deleteSelectedClip() {
-        guard let clip = selectedClip else { return }
-        executeCommand("Delete \(clip.name)") { tracks, clips -> ([Track], [Clip]) in
-            (tracks, clips.filter { $0.id != clip.id })
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
+        let doRipple = rippleEditEnabled
+        let primaryId = TimelineRules.primaryVideoTrackId(tracks: proj.tracks)
+        executeCommand(doRipple ? "Ripple Delete \(clip.name)" : "Delete \(clip.name)") { tracks, clips in
+            var nextClips = clips.filter { $0.id != clip.id }
+            if doRipple {
+                nextClips = nextClips.map { c in
+                    guard c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.epsilon else { return c }
+                    return c.copying(startTimeSec: max(0, c.startTimeSec - clip.durationSec))
+                }
+                if clip.trackId == primaryId {
+                    nextClips = TimelineRules.applyMainTrackFollow(
+                        tracks: tracks,
+                        clips: nextClips,
+                        mainTrackId: clip.trackId,
+                        removedStart: clip.startTimeSec,
+                        removedDuration: clip.durationSec
+                    )
+                }
+            }
+            let nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks: tracks, clips: nextClips)
+            return (nextTracks, nextClips)
         }
         selectedClipId = nil
-        showToast("Clip deleted", canUndo: true)
+        showToast(doRipple ? "Ripple deleted" : "Clip deleted", canUndo: true)
+        haptic(1)
+    }
+
+    func rippleDeleteSelectedClip() {
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
+        let primaryId = TimelineRules.primaryVideoTrackId(tracks: proj.tracks)
+        executeCommand("Ripple Delete \(clip.name)") { tracks, clips in
+            var nextClips = clips.filter { $0.id != clip.id }.map { c in
+                guard c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.epsilon else { return c }
+                return c.copying(startTimeSec: max(0, c.startTimeSec - clip.durationSec))
+            }
+            if clip.trackId == primaryId {
+                nextClips = TimelineRules.applyMainTrackFollow(
+                    tracks: tracks,
+                    clips: nextClips,
+                    mainTrackId: clip.trackId,
+                    removedStart: clip.startTimeSec,
+                    removedDuration: clip.durationSec
+                )
+            }
+            let nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks: tracks, clips: nextClips)
+            return (nextTracks, nextClips)
+        }
+        selectedClipId = nil
+        showToast("Ripple deleted", canUndo: true)
         haptic(1)
     }
 
     func duplicateSelectedClip(toOverlay: Bool) {
-        guard let clip = selectedClip else { return }
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) && !toOverlay {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
         executeCommand(toOverlay ? "Stack \(clip.name)" : "Duplicate \(clip.name)") { tracks, clips in
             var newTracks = tracks
             let targetTrackId: String
             if toOverlay {
+                if !TimelineRules.isTrackCompatible(clipKind: clip.kind, trackType: .overlay) {
+                    return (tracks, clips)
+                }
                 seq += 1
                 let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
                 let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(idx)", index: idx)
@@ -441,62 +543,277 @@ final class PrototypeStore: ObservableObject {
             } else {
                 targetTrackId = clip.trackId
             }
-            let startAt = toOverlay ? clip.startTimeSec : (clips.filter { $0.trackId == clip.trackId }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0)
+            let startAt = toOverlay
+                ? clip.startTimeSec
+                : (clips.filter { $0.trackId == clip.trackId }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0)
             seq += 1
-            var dup = clip
-            dup = Clip(
-                id: "c-\(seq)", trackId: targetTrackId, mediaAssetId: clip.mediaAssetId, kind: clip.kind,
-                name: clip.name, startTimeSec: startAt, durationSec: clip.durationSec,
-                trimStartSec: clip.trimStartSec, mediaDurationSec: clip.mediaDurationSec,
-                speed: clip.speed, volume: clip.volume, opacity: clip.opacity,
-                scale: toOverlay ? 0.55 : clip.scale, colorSeedHex: clip.colorSeedHex, aspectLabel: clip.aspectLabel
+            let dup = clip.copying(
+                id: "c-\(seq)",
+                trackId: targetTrackId,
+                startTimeSec: startAt,
+                scale: toOverlay ? 0.55 : clip.scale
             )
             selectedClipId = dup.id
             return (newTracks, clips + [dup])
         }
+        haptic(0)
     }
 
     func moveClip(clipId: String, newStartSec: Double, targetTrackIndex: Int) {
         guard let proj = activeProject, let clip = proj.clips.first(where: { $0.id == clipId }) else { return }
-        let snapped = scenario.magneticSnapEnabled ? snapTime(newStartSec, ignoreClipId: clipId, clips: proj.clips) : max(0, newStartSec)
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
+        let requestedTrack = proj.tracks.first(where: { $0.index == targetTrackIndex })
+        let snapped = scenario.magneticSnapEnabled
+            ? TimelineRules.evaluateDragSnap(
+                candidateStartSec: newStartSec,
+                clipDurationSec: clip.durationSec,
+                ignoreClipId: clipId,
+                clips: proj.clips,
+                tracks: proj.tracks,
+                playheadSec: playheadSec,
+                sequenceEndSec: proj.totalDurationSec,
+                pixelsPerSecond: Double(pixelsPerSecond),
+                snapEnabled: true
+            ).startTimeSec
+            : max(0, newStartSec)
+
         executeCommand("Move \(clip.name)") { tracks, clips in
             var newTracks = tracks
             let targetTrack: Track
-            if let existing = newTracks.first(where: { $0.index == targetTrackIndex }) {
+            if let existing = requestedTrack, !existing.locked, TimelineRules.isTrackCompatible(clipKind: clip.kind, trackType: existing.type) {
                 targetTrack = existing
-            } else {
+            } else if requestedTrack == nil && TimelineRules.isTrackCompatible(clipKind: clip.kind, trackType: .overlay) {
                 seq += 1
                 let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(targetTrackIndex)", index: targetTrackIndex)
                 newTracks.append(created)
                 targetTrack = created
+            } else if let fallback = newTracks.first(where: { $0.id == clip.trackId && !$0.locked }) {
+                // Incompatible or locked drop lane: keep clip safely on its source track
+                targetTrack = fallback
+            } else {
+                return (tracks, clips)
             }
+
+            let safeStart = TimelineRules.resolveNonOverlappingStart(
+                candidateStart: snapped,
+                duration: clip.durationSec,
+                trackId: targetTrack.id,
+                ignoreClipId: clipId,
+                clips: clips
+            )
             let updated = clips.map { c -> Clip in
                 guard c.id == clipId else { return c }
-                var copy = c
-                copy.trackId = targetTrack.id
-                copy.startTimeSec = snapped
-                if targetTrack.type == .overlay && copy.scale >= 0.99 { copy.scale = 0.55 }
-                else if targetTrack.type == .video { copy.scale = 1.0 }
-                return copy
+                let newScale: Float
+                if targetTrack.type == .overlay && c.scale >= 0.99 { newScale = 0.55 }
+                else if targetTrack.type == .video && c.trackId != targetTrack.id { newScale = 1.0 }
+                else { newScale = c.scale }
+                return c.copying(trackId: targetTrack.id, startTimeSec: safeStart, scale: newScale)
             }
-            return (newTracks, updated)
+            let pruned = TimelineRules.pruneEmptySecondaryTracks(tracks: newTracks, clips: updated)
+            return (pruned, updated)
         }
         haptic(1)
     }
 
     func trimClip(clipId: String, newStartSec: Double, newDurationSec: Double, newTrimStartSec: Double) {
-        guard let clip = activeProject?.clips.first(where: { $0.id == clipId }) else { return }
+        guard let proj = activeProject, let clip = proj.clips.first(where: { $0.id == clipId }) else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) {
+            showToast("Track is locked")
+            haptic(0)
+            return
+        }
+        let clamped = TimelineRules.clampTrim(
+            clip: clip,
+            newStartSec: newStartSec,
+            newDurationSec: newDurationSec,
+            newTrimStartSec: newTrimStartSec,
+            fps: proj.fps
+        )
         executeCommand("Trim \(clip.name)") { tracks, clips in
             let updated = clips.map { c -> Clip in
                 guard c.id == clipId else { return c }
-                var copy = c
-                copy.startTimeSec = max(0, newStartSec)
-                copy.durationSec = max(0.3, newDurationSec)
-                copy.trimStartSec = max(0, newTrimStartSec)
-                return copy
+                return c.copying(
+                    startTimeSec: clamped.start,
+                    durationSec: clamped.duration,
+                    trimStartSec: clamped.trimStart
+                )
             }
             return (tracks, updated)
         }
+    }
+
+    /// Mirrors desktop `clip.trimStartToPlayhead` (Q key alternative for touch).
+    func trimStartToPlayhead() {
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        let minDur = TimelineRules.minClipDuration(fps: proj.fps)
+        let delta = playheadSec - clip.startTimeSec
+        guard delta > 0.02 && delta <= clip.durationSec - minDur else {
+            showToast("Move playhead inside clip")
+            return
+        }
+        let sourceDelta = delta * Double(max(0.1, clip.speed))
+        let doRipple = rippleEditEnabled
+        let primaryId = TimelineRules.primaryVideoTrackId(tracks: proj.tracks)
+        executeCommand("Trim Start to Playhead") { tracks, clips in
+            var next = clips.map { c -> Clip in
+                if c.id == clip.id {
+                    return c.copying(
+                        startTimeSec: doRipple ? clip.startTimeSec : clip.startTimeSec + delta,
+                        durationSec: clip.durationSec - delta,
+                        trimStartSec: clip.trimStartSec + sourceDelta
+                    )
+                }
+                if doRipple && c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.epsilon {
+                    return c.copying(startTimeSec: max(0, c.startTimeSec - delta))
+                }
+                return c
+            }
+            if doRipple && clip.trackId == primaryId {
+                next = TimelineRules.applyMainTrackFollow(tracks: tracks, clips: next, mainTrackId: clip.trackId, removedStart: clip.startTimeSec, removedDuration: delta)
+            }
+            return (tracks, next)
+        }
+        if doRipple { playheadSec = clip.startTimeSec }
+        haptic(1)
+    }
+
+    /// Mirrors desktop `clip.trimEndToPlayhead` (W key alternative for touch).
+    func trimEndToPlayhead() {
+        guard let proj = activeProject, let clip = selectedClip else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        let minDur = TimelineRules.minClipDuration(fps: proj.fps)
+        let newDur = playheadSec - clip.startTimeSec
+        guard newDur >= minDur && newDur < clip.durationSec - 0.02 else {
+            showToast("Move playhead inside clip")
+            return
+        }
+        let removed = clip.durationSec - newDur
+        let doRipple = rippleEditEnabled
+        let primaryId = TimelineRules.primaryVideoTrackId(tracks: proj.tracks)
+        executeCommand("Trim End to Playhead") { tracks, clips in
+            var next = clips.map { c -> Clip in
+                if c.id == clip.id {
+                    return c.copying(durationSec: newDur)
+                }
+                if doRipple && c.trackId == clip.trackId && c.startTimeSec >= clip.startTimeSec + clip.durationSec - TimelineRules.epsilon {
+                    return c.copying(startTimeSec: max(0, c.startTimeSec - removed))
+                }
+                return c
+            }
+            if doRipple && clip.trackId == primaryId {
+                next = TimelineRules.applyMainTrackFollow(tracks: tracks, clips: next, mainTrackId: clip.trackId, removedStart: playheadSec, removedDuration: removed)
+            }
+            return (tracks, next)
+        }
+        haptic(1)
+    }
+
+    /// Mirrors desktop `gapEngine.ts` closeGap — shifts later clips left & follows main track.
+    func closeGap(trackId: String, startSec: Double, durationSec: Double) {
+        guard let proj = activeProject else { return }
+        if TimelineRules.isTrackLocked(trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        let primaryId = TimelineRules.primaryVideoTrackId(tracks: proj.tracks)
+        let doFollow = rippleEditEnabled && trackId == primaryId
+        executeCommand("Close Gap") { tracks, clips in
+            var next = clips.map { c -> Clip in
+                guard c.trackId == trackId && c.startTimeSec >= startSec + durationSec - TimelineRules.epsilon else { return c }
+                return c.copying(startTimeSec: max(0, c.startTimeSec - durationSec))
+            }
+            if doFollow {
+                next = TimelineRules.applyMainTrackFollow(tracks: tracks, clips: next, mainTrackId: trackId, removedStart: startSec, removedDuration: durationSec)
+            }
+            return (tracks, next)
+        }
+        showToast("Gap closed", canUndo: true)
+        haptic(0)
+    }
+
+    func closeAllGaps(trackId: String? = nil) {
+        guard let proj = activeProject else { return }
+        let targetTracks = trackId.map { id in proj.tracks.filter { $0.id == id } } ?? proj.tracks
+        let unlocked = targetTracks.filter { !$0.locked }
+        guard !unlocked.isEmpty else { showToast("Track is locked"); return }
+        executeCommand("Close All Gaps") { tracks, clips in
+            var next = clips
+            for t in unlocked {
+                var cursor = 0.0
+                let sorted = next.filter { $0.trackId == t.id }.sorted { $0.startTimeSec < $1.startTimeSec }
+                var map: [String: Double] = [:]
+                for c in sorted {
+                    if abs(c.startTimeSec - cursor) > TimelineRules.epsilon {
+                        map[c.id] = cursor
+                    }
+                    cursor += c.durationSec
+                }
+                if !map.isEmpty {
+                    next = next.map { c in map[c.id].map { c.copying(startTimeSec: $0) } ?? c }
+                }
+            }
+            return (tracks, next)
+        }
+        showToast("All gaps closed", canUndo: true)
+        haptic(0)
+    }
+
+    func joinClipWithNext(clipId: String) {
+        guard let proj = activeProject,
+              let clip = proj.clips.first(where: { $0.id == clipId }),
+              let next = TimelineRules.findJoinableNextClip(for: clip, clips: proj.clips) else {
+            showToast("No adjacent matching clip to join")
+            return
+        }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        executeCommand("Join \(clip.name)") { tracks, clips in
+            let merged = clip.copying(durationSec: clip.durationSec + next.durationSec)
+            let updated = clips.compactMap { c -> Clip? in
+                if c.id == clip.id { return merged }
+                if c.id == next.id { return nil }
+                return c
+            }
+            selectedClipId = merged.id
+            return (tracks, updated)
+        }
+        showToast("Clips joined", canUndo: true)
+        haptic(1)
+    }
+
+    func renameClip(clipId: String, newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let proj = activeProject, let clip = proj.clips.first(where: { $0.id == clipId }) else { return }
+        if TimelineRules.isTrackLocked(clip.trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        executeCommand("Rename Clip") { tracks, clips in
+            (tracks, clips.map { $0.id == clipId ? $0.copying(name: trimmed) : $0 })
+        }
+    }
+
+    func deleteAllClipsOnTrack(trackId: String) {
+        guard let proj = activeProject else { return }
+        if TimelineRules.isTrackLocked(trackId, tracks: proj.tracks) { showToast("Track is locked"); return }
+        executeCommand("Clear Track") { tracks, clips in
+            let nextClips = clips.filter { $0.trackId != trackId }
+            let nextTracks = TimelineRules.pruneEmptySecondaryTracks(tracks: tracks, clips: nextClips)
+            return (nextTracks, nextClips)
+        }
+        selectedClipId = nil
+        showToast("Track cleared", canUndo: true)
+        haptic(1)
+    }
+
+    func toggleRippleEdit() {
+        rippleEditEnabled.toggle()
+        showToast(rippleEditEnabled ? "Ripple edit ON" : "Ripple edit OFF")
+        haptic(0)
+    }
+
+    func toggleMagneticSnap() {
+        scenario.magneticSnapEnabled.toggle()
+        showToast(scenario.magneticSnapEnabled ? "Magnetic snap ON" : "Magnetic snap OFF")
+        haptic(0)
     }
 
     func cycleSelectedSpeed() {
@@ -526,6 +843,14 @@ final class PrototypeStore: ObservableObject {
         executeCommand("Toggle Track Lock") { tracks, clips in
             (tracks.map { t in var copy = t; if t.id == trackId { copy.locked.toggle() }; return copy }, clips)
         }
+        haptic(0)
+    }
+
+    func toggleTrackVisibility(trackId: String) {
+        executeCommand("Toggle Track Visibility") { tracks, clips in
+            (tracks.map { t in var copy = t; if t.id == trackId { copy.hidden = !t.isHidden }; return copy }, clips)
+        }
+        haptic(0)
     }
 
     func toggleKeyframeAtPlayhead() {
@@ -607,17 +932,19 @@ final class PrototypeStore: ObservableObject {
     }
 
     func snapTime(_ candidateSec: Double, ignoreClipId: String, clips: [Clip]) -> Double {
-        let threshold = 10.0 / Double(max(12, pixelsPerSecond))
-        var best = max(0, candidateSec)
-        var bestDist = threshold
-        if abs(candidateSec) < bestDist { best = 0; bestDist = abs(candidateSec) }
-        if abs(candidateSec - playheadSec) < bestDist { best = playheadSec; bestDist = abs(candidateSec - playheadSec) }
-        for c in clips where c.id != ignoreClipId {
-            if abs(candidateSec - c.startTimeSec) < bestDist { best = c.startTimeSec; bestDist = abs(candidateSec - c.startTimeSec) }
-            let end = c.startTimeSec + c.durationSec
-            if abs(candidateSec - end) < bestDist { best = end; bestDist = abs(candidateSec - end) }
-        }
-        return best
+        guard let proj = activeProject else { return max(0, candidateSec) }
+        let dur = clips.first(where: { $0.id == ignoreClipId })?.durationSec ?? 0
+        return TimelineRules.evaluateDragSnap(
+            candidateStartSec: candidateSec,
+            clipDurationSec: dur,
+            ignoreClipId: ignoreClipId,
+            clips: clips,
+            tracks: proj.tracks,
+            playheadSec: playheadSec,
+            sequenceEndSec: proj.totalDurationSec,
+            pixelsPerSecond: Double(pixelsPerSecond),
+            snapEnabled: scenario.magneticSnapEnabled
+        ).startTimeSec
     }
 
     func formatPreciseTimecode(_ sec: Double) -> String {
@@ -932,7 +1259,9 @@ final class PrototypeStore: ObservableObject {
     func activeClipsAt(_ t: Double) -> [Clip] {
         guard let proj = activeProject else { return [] }
         let order = Dictionary(uniqueKeysWithValues: proj.tracks.map { ($0.id, $0.index) })
+        let hiddenIds = Set(proj.tracks.filter { $0.isHidden }.map { $0.id })
         return proj.clips.filter { c in
+            !hiddenIds.contains(c.trackId) &&
             t >= c.startTimeSec && (t < c.startTimeSec + c.durationSec || (proj.totalDurationSec > 0 && abs(t - proj.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - proj.totalDurationSec) < 0.05))
         }.sorted { (order[$0.trackId] ?? 0) < (order[$1.trackId] ?? 0) }
     }

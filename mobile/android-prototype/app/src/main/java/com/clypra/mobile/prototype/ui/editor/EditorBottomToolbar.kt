@@ -21,8 +21,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.outlined.Diamond
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FirstPage
+import androidx.compose.material.icons.automirrored.rounded.LastPage
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -126,6 +136,12 @@ internal fun EditorBottomToolbar(
                     ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
                         store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                     }
+                    VectorToolButton(Icons.Rounded.FirstPage, "Trim L", palette.textPrimary) {
+                        store.trimStartToPlayhead(); triggerHaptic(HapticFeedbackType.TextHandleMove)
+                    }
+                    VectorToolButton(Icons.AutoMirrored.Rounded.LastPage, "Trim R", palette.textPrimary) {
+                        store.trimEndToPlayhead(); triggerHaptic(HapticFeedbackType.TextHandleMove)
+                    }
                     VectorToolButton(Icons.Outlined.Speed, "${clip?.speed ?: 1f}x", palette.textPrimary) {
                         store.cycleSelectedSpeed()
                     }
@@ -146,8 +162,22 @@ internal fun EditorBottomToolbar(
                     ClypraToolButton(ClypraIcons.Layers, "Stack", palette.textPrimary) {
                         store.duplicateSelectedClip(true)
                     }
+                    val joinClip = clip?.takeIf { c ->
+                        store.activeProject?.let { TimelineRules.findJoinableNextClip(c, it.clips) != null } == true
+                    }
+                    if (joinClip != null) {
+                        VectorToolButton(Icons.Rounded.Link, "Join", palette.accentPrimary) {
+                            store.joinClipWithNext(joinClip.id); triggerHaptic(HapticFeedbackType.LongPress)
+                        }
+                    }
+                    VectorToolButton(Icons.Rounded.DeleteSweep, "Ripple Del", palette.danger) {
+                        store.rippleDeleteSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
+                    }
                     ClypraToolButton(ClypraIcons.Trash, "Delete", palette.danger) {
                         store.deleteSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
+                    }
+                    VectorToolButton(Icons.Rounded.MoreHoriz, "More", palette.textPrimary) {
+                        store.showClipActions = true
                     }
                 }
             }
@@ -195,6 +225,22 @@ internal fun EditorBottomToolbar(
                     ClypraToolButton(ClypraIcons.LaunchTemplates, "Templates", palette.textPrimary) {
                         store.activeCatalogKind = CatalogKind.TEXT_TEMPLATE
                         store.activeSheet = EditorSheet.CATALOG
+                    }
+                    VectorToolButton(
+                        Icons.Rounded.FilterCenterFocus,
+                        "Snap",
+                        if (store.scenario.magneticSnapEnabled) palette.accentPrimary else palette.textMuted
+                    ) { store.toggleMagneticSnap() }
+                    VectorToolButton(
+                        Icons.Rounded.ViewColumn,
+                        "Ripple",
+                        if (store.rippleEditEnabled) palette.accentPrimary else palette.textMuted
+                    ) { store.toggleRippleEdit() }
+                    VectorToolButton(Icons.AutoMirrored.Rounded.CallSplit, "Split All", palette.textPrimary) {
+                        store.splitAllAtPlayhead(); triggerHaptic(HapticFeedbackType.LongPress)
+                    }
+                    VectorToolButton(Icons.Rounded.CloseFullscreen, "Close Gaps", palette.textPrimary) {
+                        store.closeAllGaps(); triggerHaptic(HapticFeedbackType.TextHandleMove)
                     }
                 }
             }

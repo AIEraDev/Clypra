@@ -1,0 +1,349 @@
+package com.clypra.mobile.prototype.ui.editor
+
+import com.clypra.mobile.prototype.model.Clip
+import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.Track
+import com.clypra.mobile.prototype.model.TrackType
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+/**
+ * Explicit unpopulated interval on a track — mirrors desktop `src/lib/timeline/gapEngine.ts`.
+ */
+data class TimelineGap(
+    val id: String,
+    val trackId: String,
+    val startTimeSec: Double,
+    val durationSec: Double
+) {
+    val endTimeSec: Double get() = startTimeSec + durationSec
+}
+
+enum class SnapEdge { NONE, HEAD, TAIL }
+
+/**
+ * Result of dual-edge magnetic snapping with screen-calibrated escape hysteresis.
+ * Mirrors desktop `src/lib/timeline/playheadSnapEngine.ts` + `src/lib/snap/snapConstants.ts`.
+ */
+data class SnapEvalResult(
+    val startTimeSec: Double,
+    val snapped: Boolean,
+    val guideTimeSec: Double?,
+    val edge: SnapEdge,
+    val anchorSec: Double?
+)
+
+data class TrimClampResult(
+    val startSec: Double,
+    val durationSec: Double,
+    val trimStartSec: Double
+)
+
+/**
+ * Single source of truth for Clypra mobile timeline/track/clip rules & invariants.
+ * Ported directly from desktop:
+ * - `docs/engineering/nle-architecture-and-semantics.md`
+ * - `src/lib/timeline/trackTypeConfig.ts`
+ * - `src/lib/timeline/placementPolicy.ts`
+ * - `src/lib/timeline/gapEngine.ts`
+ * - `src/lib/timeline/followMainTrack.ts`
+ * - `src/lib/timeline/playheadSnapEngine.ts`
+ */
+object TimelineRules {
+    /** Touch-calibrated magnetic hysteresis (desktop uses 6px in / 14px escape for mouse). */
+    const val SNAP_IN_DP: Double = 8.0
+    const val SNAP_ESCAPE_DP: Double = 18.0
+    const val MAX_STILL_DURATION_SEC: Double = 3600.0
+    const val EPSILON: Double = 0.001
+
+    /** Frame-aligned touch-safe minimum clip duration (never zero or negative). */
+    fun minClipDuration(fps: Int): Double = max(1.0 / max(1, fps).toDouble(), 0.15)
+
+    /** Strict clip-kind to track-type compatibility (`trackTypeConfig.ts`). */
+    fun isTrackCompatible(clipKind: ClipKind, trackType: TrackType): Boolean = when (clipKind) {
+        ClipKind.VIDEO, ClipKind.IMAGE -> trackType == TrackType.VIDEO || trackType == TrackType.OVERLAY
+        ClipKind.AUDIO -> trackType == TrackType.AUDIO
+        ClipKind.TEXT -> trackType == TrackType.TEXT
+        ClipKind.CAPTION -> trackType == TrackType.CAPTION
+    }
+
+    fun defaultTrackType(clipKind: ClipKind): TrackType = when (clipKind) {
+        ClipKind.VIDEO, ClipKind.IMAGE -> TrackType.VIDEO
+        ClipKind.AUDIO -> TrackType.AUDIO
+        ClipKind.TEXT -> TrackType.TEXT
+        ClipKind.CAPTION -> TrackType.CAPTION
+    }
+
+    fun isTrackLocked(trackId: String, tracks: List<Track>): Boolean =
+        tracks.firstOrNull { it.id == trackId }?.locked ?: false
+
+    fun isTrackHidden(trackId: String, tracks: List<Track>): Boolean =
+        tracks.firstOrNull { it.id == trackId }?.hidden ?: false
+
+    /** Primary video track (A-roll, lowest index VIDEO track) is never auto-pruned. */
+    fun primaryVideoTrackId(tracks: List<Track>): String? =
+        tracks.filter { it.type == TrackType.VIDEO }.minByOrNull { it.index }?.id
+
+    /** Auto-prunes empty non-primary tracks (`trackTypeConfig.ts`: `autoPrune: true`). */
+    fun pruneEmptySecondaryTracks(tracks: List<Track>, clips: List<Clip>): List<Track> {
+        val primaryId = primaryVideoTrackId(tracks)
+        val occupied = clips.mapTo(HashSet()) { it.trackId }
+        return tracks.filter { it.id == primaryId || it.id in occupied }
+    }
+
+    /**
+     * Speed-aware, media-bound-safe trim clamping (`nle-architecture-and-semantics.md`).
+     * Preserves: `0 <= start`, `duration >= minDur`, `0 <= trimIn`, `trimIn + duration * speed <= maxSource`.
+     */
+    fun clampTrim(
+        clip: Clip,
+        newStartSec: Double,
+        newDurationSec: Double,
+        newTrimStartSec: Double,
+        fps: Int
+    ): TrimClampResult {
+        val minDur = minClipDuration(fps)
+        val speed = max(0.1, clip.speed.toDouble())
+        val isFiniteSource = clip.kind == ClipKind.VIDEO || clip.kind == ClipKind.AUDIO
+        val currentSourceEnd = clip.trimStartSec + clip.durationSec * speed
+        val maxSource = if (isFiniteSource) max(clip.mediaDurationSec, currentSourceEnd) else MAX_STILL_DURATION_SEC
+
+        val safeStart = max(0.0, if (newStartSec.isFinite()) newStartSec else clip.startTimeSec)
+        var safeTrim = max(0.0, if (newTrimStartSec.isFinite()) newTrimStartSec else clip.trimStartSec)
+        var safeDur = max(minDur, if (newDurationSec.isFinite()) newDurationSec else clip.durationSec)
+
+        if (isFiniteSource) {
+            val maxTrimStart = max(0.0, maxSource - minDur * speed)
+            safeTrim = min(safeTrim, maxTrimStart)
+            val maxDurFromTrim = max(minDur, (maxSource - safeTrim) / speed)
+            safeDur = min(safeDur, maxDurFromTrim)
+        } else {
+            safeDur = min(safeDur, MAX_STILL_DURATION_SEC)
+        }
+
+        return TrimClampResult(safeStart, safeDur, safeTrim)
+    }
+
+    /** Returns whether `[start, start + duration)` collides with any clip on `trackId`. */
+    fun hasOverlap(
+        start: Double,
+        duration: Double,
+        trackId: String,
+        ignoreClipId: String? = null,
+        clips: List<Clip>
+    ): Boolean {
+        val end = start + max(0.0, duration)
+        return clips.any { c ->
+            c.trackId == trackId && c.id != ignoreClipId &&
+                c.startTimeSec < end - EPSILON && (c.startTimeSec + c.durationSec) > start + EPSILON
+        }
+    }
+
+    /**
+     * Resolves a non-overlapping start position on `trackId` by snapping cleanly to the nearest
+     * free edge (before blocker if room exists, otherwise right after blocker).
+     */
+    fun resolveNonOverlappingStart(
+        candidateStart: Double,
+        duration: Double,
+        trackId: String,
+        ignoreClipId: String,
+        clips: List<Clip>
+    ): Double {
+        val safeStart = max(0.0, candidateStart)
+        val others = clips.filter { it.trackId == trackId && it.id != ignoreClipId }.sortedBy { it.startTimeSec }
+        if (others.isEmpty()) return safeStart
+
+        val end = safeStart + duration
+        val hit = others.firstOrNull { c ->
+            c.startTimeSec < end - EPSILON && (c.startTimeSec + c.durationSec) > safeStart + EPSILON
+        } ?: return safeStart
+
+        val beforePos = hit.startTimeSec - duration
+        val afterPos = hit.startTimeSec + hit.durationSec
+        if (beforePos >= 0.0 && !hasOverlap(beforePos, duration, trackId, ignoreClipId, others)) {
+            if (abs(safeStart - beforePos) <= abs(afterPos - safeStart)) {
+                return beforePos
+            }
+        }
+        var cursor = afterPos
+        for (c in others) {
+            if (c.startTimeSec + c.durationSec > cursor + EPSILON) {
+                if (c.startTimeSec < cursor + duration - EPSILON) {
+                    cursor = c.startTimeSec + c.durationSec
+                } else {
+                    break
+                }
+            }
+        }
+        return cursor
+    }
+
+    /** Finds an unlocked compatible track that has no overlap during `[start, start + duration)`. */
+    fun findUnoccupiedCompatibleTrack(
+        clipKind: ClipKind,
+        start: Double,
+        duration: Double,
+        tracks: List<Track>,
+        clips: List<Clip>,
+        preferTrackId: String? = null
+    ): Track? = tracks
+        .filter { !it.locked && isTrackCompatible(clipKind, it.type) }
+        .sortedWith(compareBy<Track> { if (it.id == preferTrackId) 0 else 1 }.thenBy { it.index })
+        .firstOrNull { t -> !hasOverlap(start, duration, t.id, null, clips) }
+
+    /** Detects explicit empty gaps between clips on `trackId` (`gapEngine.ts`). */
+    fun detectGaps(trackId: String, clips: List<Clip>): List<TimelineGap> {
+        val sorted = clips.filter { it.trackId == trackId }.sortedBy { it.startTimeSec }
+        if (sorted.isEmpty()) return emptyList()
+
+        val gaps = mutableListOf<TimelineGap>()
+        if (sorted.first().startTimeSec > 0.08) {
+            gaps.add(TimelineGap("gap-$trackId-0", trackId, 0.0, sorted.first().startTimeSec))
+        }
+        for (i in 0 until sorted.size - 1) {
+            val curEnd = sorted[i].startTimeSec + sorted[i].durationSec
+            val nextStart = sorted[i + 1].startTimeSec
+            if (nextStart > curEnd + 0.08) {
+                gaps.add(
+                    TimelineGap(
+                        "gap-$trackId-${(curEnd * 1000.0).roundToLong()}",
+                        trackId,
+                        curEnd,
+                        nextStart - curEnd
+                    )
+                )
+            }
+        }
+        return gaps
+    }
+
+    /**
+     * Shifts clips on other unlocked tracks to follow removals on the main video track
+     * (`followMainTrack.ts`). Clips maintain order and never overlap neighbors.
+     */
+    fun applyMainTrackFollow(
+        tracks: List<Track>,
+        clips: List<Clip>,
+        mainTrackId: String,
+        removedStart: Double,
+        removedDuration: Double
+    ): List<Clip> {
+        if (removedDuration <= EPSILON) return clips
+        val updates = HashMap<String, Double>()
+
+        for (track in tracks) {
+            if (track.id == mainTrackId || track.locked) continue
+            val trackClips = clips.filter { it.trackId == track.id }.sortedBy { it.startTimeSec }
+            var floor = 0.0
+            for (c in trackClips) {
+                val shift = max(0.0, min(c.startTimeSec - removedStart, removedDuration))
+                val nextStart = if (shift > EPSILON) max(floor, c.startTimeSec - shift) else max(floor, c.startTimeSec)
+                if (abs(nextStart - c.startTimeSec) > EPSILON) {
+                    updates[c.id] = nextStart
+                }
+                floor = max(floor, nextStart + c.durationSec)
+            }
+        }
+
+        if (updates.isEmpty()) return clips
+        return clips.map { c -> updates[c.id]?.let { c.copy(startTimeSec = it) } ?: c }
+    }
+
+    /**
+     * Collects sorted snap targets (sequence start/end, playhead, clip head & tail)
+     * while skipping locked tracks (`playheadSnapEngine.ts`).
+     */
+    fun collectSnapTargets(
+        clips: List<Clip>,
+        tracks: List<Track>,
+        playheadSec: Double,
+        sequenceEndSec: Double,
+        ignoreClipId: String? = null
+    ): List<Double> {
+        val lockedIds = tracks.filter { it.locked }.mapTo(HashSet()) { it.id }
+        val raw = mutableListOf(0.0, playheadSec)
+        if (sequenceEndSec > 0.05) raw.add(sequenceEndSec)
+        for (c in clips) {
+            if (c.id == ignoreClipId || c.trackId in lockedIds) continue
+            raw.add(c.startTimeSec)
+            raw.add(c.startTimeSec + c.durationSec)
+        }
+        return raw.sorted()
+    }
+
+    /** Dual-edge (head & tail) magnetic snapping with asymmetric snap-in / escape hysteresis. */
+    fun evaluateDragSnap(
+        candidateStartSec: Double,
+        clipDurationSec: Double,
+        ignoreClipId: String,
+        clips: List<Clip>,
+        tracks: List<Track>,
+        playheadSec: Double,
+        sequenceEndSec: Double,
+        pixelsPerSecond: Float,
+        snapEnabled: Boolean,
+        currentAnchorSec: Double? = null
+    ): SnapEvalResult {
+        val clampedStart = max(0.0, candidateStartSec)
+        if (!snapEnabled) {
+            return SnapEvalResult(clampedStart, snapped = false, guideTimeSec = null, edge = SnapEdge.NONE, anchorSec = null)
+        }
+        val safePps = max(12.0, pixelsPerSecond.toDouble())
+        val snapInSec = SNAP_IN_DP / safePps
+        val escapeSec = SNAP_ESCAPE_DP / safePps
+        val targets = collectSnapTargets(clips, tracks, playheadSec, sequenceEndSec, ignoreClipId)
+
+        if (currentAnchorSec != null) {
+            if (abs(clampedStart - currentAnchorSec) <= escapeSec) {
+                return SnapEvalResult(max(0.0, currentAnchorSec), true, currentAnchorSec, SnapEdge.HEAD, currentAnchorSec)
+            }
+            if (abs((clampedStart + clipDurationSec) - currentAnchorSec) <= escapeSec && currentAnchorSec - clipDurationSec >= -EPSILON) {
+                return SnapEvalResult(max(0.0, currentAnchorSec - clipDurationSec), true, currentAnchorSec, SnapEdge.TAIL, currentAnchorSec)
+            }
+        }
+
+        var bestStart = clampedStart
+        var bestDist = snapInSec
+        var bestGuide: Double? = null
+        var bestEdge = SnapEdge.NONE
+
+        for (t in targets) {
+            val headDist = abs(clampedStart - t)
+            if (headDist < bestDist) {
+                bestDist = headDist
+                bestStart = max(0.0, t)
+                bestGuide = t
+                bestEdge = SnapEdge.HEAD
+            }
+            val tailTargetStart = t - clipDurationSec
+            if (tailTargetStart >= -EPSILON) {
+                val tailDist = abs((clampedStart + clipDurationSec) - t)
+                if (tailDist < bestDist) {
+                    bestDist = tailDist
+                    bestStart = max(0.0, tailTargetStart)
+                    bestGuide = t
+                    bestEdge = SnapEdge.TAIL
+                }
+            }
+        }
+
+        return SnapEvalResult(bestStart, bestGuide != null, bestGuide, bestEdge, bestGuide)
+    }
+
+    /** Finds immediately following abutting clip on same track with matching source & speed (`clip.join`). */
+    fun findJoinableNextClip(clip: Clip, clips: List<Clip>): Clip? {
+        val assetId = clip.mediaAssetId ?: return null
+        if (assetId.isBlank()) return null
+        val seam = clip.startTimeSec + clip.durationSec
+        return clips.firstOrNull { next ->
+            next.trackId == clip.trackId &&
+                next.id != clip.id &&
+                next.mediaAssetId == assetId &&
+                abs(next.startTimeSec - seam) < 0.08 &&
+                abs(next.speed - clip.speed) < 0.01f
+        }
+    }
+}
