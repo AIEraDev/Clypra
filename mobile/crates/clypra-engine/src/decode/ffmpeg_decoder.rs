@@ -281,13 +281,26 @@ impl PortableVideoDecoder {
             hw_or_sw_frame
         };
 
-        let w = cpu_frame.width().max(1);
-        let h = cpu_frame.height().max(1);
+        let enc_w = cpu_frame.width().max(1);
+        let enc_h = cpu_frame.height().max(1);
+        // Scale down oversized CPU-decoded preview frames BEFORE rotate_rgba
+        // (max 960px long edge: sharper than mobile preview boxes, ~4x faster).
+        let max_preview_edge = 960u32;
+        let long_edge = enc_w.max(enc_h);
+        let (w, h) = if long_edge > max_preview_edge {
+            let s = max_preview_edge as f64 / long_edge as f64;
+            (
+                ((enc_w as f64 * s).round() as u32).max(2) & !1,
+                ((enc_h as f64 * s).round() as u32).max(2) & !1,
+            )
+        } else {
+            (enc_w, enc_h)
+        };
         let scaler = self.scaler.get_or_insert_with(|| {
             ffmpeg::software::scaling::Context::get(
                 cpu_frame.format(),
-                w,
-                h,
+                enc_w,
+                enc_h,
                 ffmpeg::format::Pixel::RGBA,
                 w,
                 h,
@@ -383,6 +396,8 @@ pub fn decode_thumbnail_rgba(
             continue;
         }
         while decoder.decoder.receive_frame(&mut decoded).is_ok() {
+            // Keyframe-fast thumbnail: take the first decoded frame right after seek
+            // instead of decoding up to 60 P/B-frames just for a 54×96 timeline tile.
             let pts_micros = decoded
                 .pts()
                 .map(|p| {
@@ -391,11 +406,9 @@ pub fn decode_thumbnail_rgba(
                     ((p as i128 * num * 1_000_000) / den) as i64
                 })
                 .unwrap_or(target_micros);
-            if pts_micros >= target_micros.saturating_sub(100_000) || target_micros <= 0 {
-                decoder.last_pts_micros = pts_micros;
-                found = true;
-                break;
-            }
+            decoder.last_pts_micros = pts_micros;
+            found = true;
+            break;
         }
         if found {
             break;

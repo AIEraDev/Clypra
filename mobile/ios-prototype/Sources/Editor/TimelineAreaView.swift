@@ -9,7 +9,7 @@ private final class RustFilmstripCache {
     init() { cache.countLimit = 180 }
 
     func load(path: String, timeSec: Double, completion: @escaping (UIImage) -> Void) {
-        let bucket = Int((timeSec * 2.0).rounded())
+        let bucket = Int(timeSec.rounded())
         let key = "\(path)#\(bucket)" as NSString
         if let hit = cache.object(forKey: key) {
             completion(hit)
@@ -21,7 +21,7 @@ private final class RustFilmstripCache {
                 DispatchQueue.main.async { completion(hit) }
                 return
             }
-            guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket) * 0.5, maxHeight: 96),
+            guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket), maxHeight: 96),
                   let provider = CGDataProvider(data: raw.data as CFData),
                   let cg = CGImage(
                     width: raw.width,
@@ -151,6 +151,7 @@ struct TimelineAreaView: View {
                                                         trackType: track.type,
                                                         trackIndex: track.index,
                                                         selected: store.selectedClipId == clip.id,
+                                                        isPlaying: store.isPlaying,
                                                         pps: store.pixelsPerSecond,
                                                         palette: p,
                                                         onTap: {
@@ -266,6 +267,7 @@ struct IOSClipPillView: View {
     let trackType: TrackType
     let trackIndex: Int
     let selected: Bool
+    let isPlaying: Bool
     let pps: CGFloat
     let palette: ClypraPalette
     let onTap: () -> Void
@@ -310,7 +312,7 @@ struct IOSClipPillView: View {
                 LazyHStack(spacing: 0) {
                     ForEach(0..<count, id: \.self) { i in
                         let sampleSec = clip.trimStartSec + (clip.durationSec * (Double(i) + 0.5) / Double(count))
-                        FilmstripTileView(path: realPath, timeSec: sampleSec)
+                        FilmstripTileView(path: realPath, timeSec: sampleSec, isPlaying: isPlaying)
                             .frame(width: tileW, height: h)
                             .clipped()
                             .overlay(alignment: .trailing) {
@@ -434,6 +436,7 @@ struct IOSClipPillView: View {
 private struct FilmstripTileView: View {
     let path: String?
     let timeSec: Double
+    let isPlaying: Bool
     @State private var image: UIImage? = nil
 
     var body: some View {
@@ -445,8 +448,8 @@ private struct FilmstripTileView: View {
                     .scaledToFill()
             }
         }
-        .task(id: "\(path ?? "")#\((timeSec * 2.0).rounded())") {
-            guard let path else { return }
+        .task(id: "\(path ?? "")#\(Int(timeSec.rounded()))#\(isPlaying)") {
+            guard let path, !isPlaying else { return }
             RustFilmstripCache.shared.load(path: path, timeSec: timeSec) { img in
                 self.image = img
             }

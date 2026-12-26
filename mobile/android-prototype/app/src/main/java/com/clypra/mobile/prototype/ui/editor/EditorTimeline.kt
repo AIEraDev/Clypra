@@ -85,7 +85,7 @@ private object RustFilmstripCache {
     }
 
     fun getOrLoad(path: String, timeSec: Double, onLoaded: (Bitmap) -> Unit) {
-        val bucket = (timeSec * 2.0).roundToInt()
+        val bucket = timeSec.roundToInt()
         val key = "$path#$bucket"
         cache.get(key)?.let {
             onLoaded(it)
@@ -96,7 +96,7 @@ private object RustFilmstripCache {
                 onLoaded(it)
                 return@execute
             }
-            val result = engine.extractThumbnailRgba(path, bucket * 0.5, 96) ?: return@execute
+            val result = engine.extractThumbnailRgba(path, bucket.toDouble(), 96) ?: return@execute
             val (w, h, rgba) = result
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             bmp.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
@@ -270,6 +270,7 @@ internal fun MultiTrackTimeline(
                                         trackType = track.type,
                                         trackIndex = track.index,
                                         selected = store.selectedClipId == clip.id,
+                                        isPlaying = store.isPlaying,
                                         pps = store.pixelsPerSecond,
                                         onTap = {
                                             store.selectedClipId = if (store.selectedClipId == clip.id) null else clip.id
@@ -402,6 +403,7 @@ private fun TimelineClipPill(
     trackType: TrackType,
     trackIndex: Int,
     selected: Boolean,
+    isPlaying: Boolean,
     pps: Float,
     onTap: () -> Unit,
     onMoveCommit: (Double, Int) -> Unit,
@@ -486,8 +488,8 @@ private fun TimelineClipPill(
                     items(frameCount) { idx ->
                         val sampleSec = clip.trimStartSec + (clip.durationSec * (idx + 0.5) / frameCount)
                         var thumb by remember(realPath, (sampleSec * 2.0).roundToInt()) { mutableStateOf<Bitmap?>(null) }
-                        if (realPath != null) {
-                            LaunchedEffect(realPath, (sampleSec * 2.0).roundToInt()) {
+                        if (realPath != null && !isPlaying) {
+                            LaunchedEffect(realPath, sampleSec.roundToInt(), isPlaying) {
                                 RustFilmstripCache.getOrLoad(realPath, sampleSec) { bmp ->
                                     thumb = bmp
                                 }

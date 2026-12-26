@@ -32,6 +32,7 @@ struct EngineState {
     scheduler: LookaheadScheduler,
     active_render_path: Option<RenderPathKind>,
     gpu: Option<Arc<GpuContext>>,
+    composer: Option<(MultiTrackCompositor, u32, u32, wgpu::TextureFormat)>,
 }
 
 struct EngineInner {
@@ -92,6 +93,7 @@ impl Engine {
                     scheduler,
                     active_render_path: None,
                     gpu: None,
+                    composer: None,
                 }),
                 services,
                 default_executor,
@@ -673,20 +675,40 @@ impl Engine {
         };
 
         let mut state = self.inner.state.lock();
-        let presenter = state.presenter.as_mut().ok_or_else(|| {
+        let (w, h, fmt) = {
+            let presenter = state.presenter.as_ref().ok_or_else(|| {
+                EngineError::new(
+                    EngineErrorCode::SurfaceLost,
+                    "Render surface was detached before present",
+                )
+            })?;
+            let (pw, ph) = presenter.size();
+            (pw, ph, presenter.format())
+        };
+        let needs_rebuild = !matches!(
+            &state.composer,
+            Some((_, cw, ch, cfmt)) if *cw == w && *ch == h && *cfmt == fmt
+        );
+        if needs_rebuild {
+            state.composer = Some((
+                MultiTrackCompositor::new_with_target_format(&gpu.device, &gpu.queue, w, h, fmt),
+                w,
+                h,
+                fmt,
+            ));
+        }
+        let EngineState {
+            ref mut presenter,
+            ref composer,
+            ..
+        } = *state;
+        let presenter = presenter.as_mut().ok_or_else(|| {
             EngineError::new(
                 EngineErrorCode::SurfaceLost,
                 "Render surface was detached before present",
             )
         })?;
-        let (w, h) = presenter.size();
-        let composer = MultiTrackCompositor::new_with_target_format(
-            &gpu.device,
-            &gpu.queue,
-            w,
-            h,
-            presenter.format(),
-        );
+        let composer = &composer.as_ref().unwrap().0;
         #[cfg(feature = "ffmpeg")]
         let composite_layers: Vec<CompositeLayer<'_>> = decoded_layers
             .iter()
@@ -1121,6 +1143,7 @@ impl Engine {
             state.presenter = None;
             state.surface = None;
             state.surface_handle = None;
+            state.composer = None;
             (prev, state.lifecycle)
         };
         self.emit_lifecycle(transition);
@@ -1268,5 +1291,54 @@ mod transform_tests {
 
         assert!(x_dx.abs() < 0.01 && (x_dy - 960.0).abs() < 0.01, "x=({x_dx},{x_dy})");
         assert!((y_dx - 540.0).abs() < 0.01 && y_dy.abs() < 0.01, "y=({y_dx},{y_dy})");
+    }
+
+    #[test]
+    fn end_to_end_canvas_conform_matrix_across_all_mobile_aspects() {
+        let canvases = [
+            ("9:16", 1080.0f32, 1920.0f32),
+            ("16:9", 1920.0f32, 1080.0f32),
+            ("1:1", 1080.0f32, 1080.0f32),
+            ("21:9", 2520.0f32, 1080.0f32),
+        ];
+        let sources = [
+            ("portrait", 1080.0f32, 1920.0f32),
+            ("landscape", 1920.0f32, 1080.0f32),
+            ("square", 1080.0f32, 1080.0f32),
+            ("cinema", 2520.0f32, 1080.0f32),
+        ];
+
+        for (c_name, cw, ch) in canvases {
+            for (s_name, sw, sh) in sources {
+                let (fx, fy, fw, fh) =
+                    crate::decode::compute_aspect_fit_rect(sw, sh, 0.0, 0.0, cw, ch);
+                // 1. Fitted box stays strictly inside canvas bounds
+                assert!(fx >= -0.01 && fy >= -0.01, "{s_name}->{c_name} origin ({fx},{fy})");
+                assert!(fx + fw <= cw + 0.01 && fy + fh <= ch + 0.01, "{s_name}->{c_name} end");
+                // 2. Exact aspect ratio preservation (zero stretch)
+                let src_ar = sw / sh;
+                let fit_ar = fw / fh;
+                assert!((src_ar - fit_ar).abs() < 0.002, "{s_name}->{c_name} ar {src_ar} != {fit_ar}");
+                // 3. Touches at least one canvas edge (maximally refitted)
+                let touches_w = (fw - cw).abs() < 0.1;
+                let touches_h = (fh - ch).abs() < 0.1;
+                assert!(touches_w || touches_h, "{s_name}->{c_name} not maximally fitted");
+                // 4. Matrix centers exactly at NDC (0,0)
+                let t = project_layer_transform_values(fx, fy, fw, fh, 0.0, cw, ch);
+                assert!(t.translate_x.abs() < 0.001 && t.translate_y.abs() < 0.001);
+            }
+        }
+    }
+
+    #[test]
+    fn user_rotation_45_deg_preserves_screen_angle_on_non_square_canvases() {
+        for (cw, ch) in [(1920.0f32, 1080.0f32), (1080.0f32, 1920.0f32), (2520.0f32, 1080.0f32)] {
+            let mat = project_layer_transform_values(400.0, 300.0, 400.0, 120.0, -45.0, cw, ch)
+                .to_matrix();
+            let dx = mat[0][0] * cw;
+            let dy = -mat[0][1] * ch;
+            let angle = dy.atan2(dx).to_degrees();
+            assert!((angle - (-45.0)).abs() < 0.01, "{cw}x{ch}: expected -45°, got {angle}°");
+        }
     }
 }
