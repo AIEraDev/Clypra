@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -59,8 +58,10 @@ import com.clypra.mobile.prototype.model.Clip
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Live magnetic snap & safe-zone state emitted during an active canvas gesture.
@@ -70,7 +71,8 @@ internal data class CanvasSnapGuides(
     val isDragging: Boolean = false,
     val snappedX: Boolean = false,
     val snappedY: Boolean = false,
-    val angleDegrees: Float? = null
+    val angleDegrees: Float? = null,
+    val hudLabel: String? = null
 )
 
 private val SNAP_ANGLES = floatArrayOf(0f, 45f, -45f, 90f, -90f, 180f, -180f)
@@ -84,15 +86,18 @@ private fun snapOffset(rawX: Float, rawY: Float): Triple<Float, Float, Pair<Bool
     return Triple(if (sx) 0f else cx, if (sy) 0f else cy, sx to sy)
 }
 
-private fun snapAngle(deg: Float): Pair<Float, Int?> {
+private fun snapAngle(deg: Float, currentlySnapped: Boolean = false): Pair<Float, Int?> {
     var w = deg % 360f
     if (w > 180f) w -= 360f
     if (w < -180f) w += 360f
+    val threshold = if (currentlySnapped) 7.5f else 5.5f
     for (target in SNAP_ANGLES) {
-        if (abs(w - target) < 5f) return target to target.toInt()
+        if (abs(w - target) < threshold) return target to target.toInt()
     }
     return w to null
 }
+
+private enum class CornerLockMode { UNDECIDED, RESIZE_ONLY, ROTATE_ONLY }
 
 /**
  * Overlay drawn on the preview canvas only while an element is actively being
@@ -134,7 +139,8 @@ internal fun CanvasSnapGuideOverlay(
                 )
             }
         }
-        guides.angleDegrees?.let { deg ->
+        val pillText = guides.hudLabel ?: guides.angleDegrees?.let { "${it.roundToInt()}°" }
+        pillText?.let { label ->
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -142,10 +148,10 @@ internal fun CanvasSnapGuideOverlay(
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
                 Text(
-                    "${deg.roundToInt()}°",
+                    label,
                     color = Color(0xFF08121A),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.5.sp,
@@ -322,63 +328,104 @@ internal fun BoxScope.CanvasTransformGizmo(
                 VertexBadge(icon = Icons.Rounded.ContentCopy, contentDesc = "Duplicate") { onDuplicate() }
             }
 
-            // BR: Combined Resize + Rotate handle (CapCut pattern)
+            // BR: Intent-locked Resize OR Rotate handle in UNROTATED canvas space
+            // (eliminates the rotated-local feedback spin & simultaneous resize/rotate jitter!)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(0.dp)
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
             ) {
-                var startX = 0f
-                var startY = 0f
-                var startScale = 1f
-                var startRot = 0f
-                var curX = 0f
-                var curY = 0f
                 Box(
                     modifier = Modifier
                         .size(38.dp)
                         .pointerInput(clip.id) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    startX = boxHalfW.coerceAtLeast(24f)
-                                    startY = boxHalfH.coerceAtLeast(24f)
-                                    curX = startX
-                                    curY = startY
-                                    startScale = liveScale
-                                    startRot = liveRot
-                                },
-                                onDragEnd = {
-                                    onGuidesChanged(CanvasSnapGuides())
-                                    lastSnapAngle = null
-                                    onCommitTransform(liveX, liveY, liveScale, liveRot)
-                                },
-                                onDragCancel = {
-                                    onGuidesChanged(CanvasSnapGuides())
-                                    lastSnapAngle = null
-                                }
-                            ) { change, drag ->
-                                change.consume()
-                                val dx = with(density) { drag.x.toDp().value }
-                                val dy = with(density) { drag.y.toDp().value }
-                                curX += dx
-                                curY += dy
-                                val startDist = hypot(startX, startY).coerceAtLeast(18f)
-                                val curDist = hypot(curX, curY).coerceAtLeast(12f)
-                                liveScale = (startScale * (curDist / startDist)).coerceIn(0.35f, 2.8f)
-
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = true)
+                                val baseX = boxHalfW.coerceAtLeast(24f)
+                                val baseY = boxHalfH.coerceAtLeast(24f)
+                                val startScale = liveScale
+                                val startRot = liveRot
+                                val sRad = startRot * (PI.toFloat() / 180f)
+                                val sCos = cos(sRad)
+                                val sSin = sin(sRad)
+                                // Initial center -> BR vector in UNROTATED canvas space
+                                val startX = (baseX * sCos - baseY * sSin) * startScale
+                                val startY = (baseX * sSin + baseY * sCos) * startScale
+                                val startDist = hypot(startX, startY).coerceAtLeast(20f)
+                                val ux = startX / startDist
+                                val uy = startY / startDist
+                                val tx = -uy
+                                val ty = ux
                                 val startAng = atan2(startY, startX) * (180f / PI.toFloat())
-                                val curAng = atan2(curY, curX) * (180f / PI.toFloat())
-                                var delta = curAng - startAng
-                                if (delta > 180f) delta -= 360f
-                                if (delta < -180f) delta += 360f
-                                val (sa, snapDeg) = snapAngle(startRot + delta)
-                                liveRot = sa
-                                if (snapDeg != null && snapDeg != lastSnapAngle) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                var accX = 0f
+                                var accY = 0f
+                                var mode = CornerLockMode.UNDECIDED
+                                var changed = false
+
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val c = event.changes.firstOrNull() ?: continue
+                                        if (c.positionChanged()) {
+                                            val dxLocal = with(density) { (c.position.x - c.previousPosition.x).toDp().value }
+                                            val dyLocal = with(density) { (c.position.y - c.previousPosition.y).toDp().value }
+                                            // Transform local delta back to UNROTATED canvas space using CURRENT scale & rotation!
+                                            val curRad = liveRot * (PI.toFloat() / 180f)
+                                            val cR = cos(curRad)
+                                            val sR = sin(curRad)
+                                            val dxCanvas = (dxLocal * cR - dyLocal * sR) * liveScale
+                                            val dyCanvas = (dxLocal * sR + dyLocal * cR) * liveScale
+                                            accX += dxCanvas
+                                            accY += dyCanvas
+                                            changed = true
+
+                                            val moveDist = hypot(accX, accY)
+                                            if (mode == CornerLockMode.UNDECIDED && moveDist >= 8f) {
+                                                val radComp = abs(accX * ux + accY * uy)
+                                                val tanComp = abs(accX * tx + accY * ty)
+                                                mode = if (tanComp > radComp * 1.15f) CornerLockMode.ROTATE_ONLY else CornerLockMode.RESIZE_ONLY
+                                            }
+
+                                            val curX = startX + accX
+                                            val curY = startY + accY
+                                            when (mode) {
+                                                CornerLockMode.RESIZE_ONLY -> {
+                                                    val curDist = hypot(curX, curY).coerceAtLeast(14f)
+                                                    liveScale = (startScale * (curDist / startDist)).coerceIn(0.35f, 2.8f)
+                                                    liveRot = startRot
+                                                    val pct = (liveScale * 100f).roundToInt()
+                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true, hudLabel = "$pct%"))
+                                                }
+                                                CornerLockMode.ROTATE_ONLY -> {
+                                                    liveScale = startScale
+                                                    val curAng = atan2(curY, curX) * (180f / PI.toFloat())
+                                                    var delta = curAng - startAng
+                                                    if (delta > 180f) delta -= 360f
+                                                    if (delta < -180f) delta += 360f
+                                                    val (sa, snapDeg) = snapAngle(startRot + delta, currentlySnapped = lastSnapAngle != null)
+                                                    liveRot = sa
+                                                    if (snapDeg != null && snapDeg != lastSnapAngle) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    lastSnapAngle = snapDeg
+                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true, angleDegrees = sa, hudLabel = "${sa.roundToInt()}°"))
+                                                }
+                                                CornerLockMode.UNDECIDED -> {
+                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true))
+                                                }
+                                            }
+                                            c.consume()
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    onGuidesChanged(CanvasSnapGuides())
+                                    lastSnapAngle = null
+                                    if (changed) {
+                                        onCommitTransform(liveX, liveY, liveScale, liveRot)
+                                    }
                                 }
-                                lastSnapAngle = snapDeg
-                                onGuidesChanged(CanvasSnapGuides(isDragging = true, snappedX = false, snappedY = false, angleDegrees = sa))
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -394,7 +441,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.OpenInFull,
-                            contentDescription = "Resize and rotate",
+                            contentDescription = "Resize or rotate",
                             tint = Color(0xFF0B0E12),
                             modifier = Modifier.size(12.dp)
                         )

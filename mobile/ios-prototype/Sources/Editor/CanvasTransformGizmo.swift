@@ -7,6 +7,7 @@ struct CanvasSnapGuides: Equatable {
     var snappedX: Bool = false
     var snappedY: Bool = false
     var angleDegrees: Float? = nil
+    var hudLabel: String? = nil
 }
 
 /// Overlay drawn on the preview canvas only while an element is actively being
@@ -48,13 +49,13 @@ struct CanvasSnapGuideOverlay: View {
                             .position(x: w / 2, y: h / 2)
                     }
 
-                    // Floating live angle badge shown ONLY while actively rotating
-                    if let deg = guides.angleDegrees {
-                        Text("\(Int(deg.rounded()))°")
+                    // Floating live HUD badge shown ONLY while actively resizing/rotating
+                    if let text = guides.hudLabel ?? guides.angleDegrees.map({ "\(Int($0.rounded()))°" }) {
+                        Text(text)
                             .font(ClypraFont.mono(10.5))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: 0x08121A))
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 3)
                             .background(Color.white)
                             .clipShape(Capsule())
@@ -89,6 +90,8 @@ struct CanvasTransformGizmo<Content: View>: View {
     let onSnapHaptic: () -> Void
     @ViewBuilder let content: () -> Content
 
+    private enum HandleLockMode { case undecided, resizeOnly, rotateOnly }
+
     @State private var boxSize: CGSize = CGSize(width: 140, height: 48)
     @State private var dragDelta: CGSize = .zero
     @State private var pinchScale: CGFloat = 1.0
@@ -96,6 +99,7 @@ struct CanvasTransformGizmo<Content: View>: View {
     @State private var handleScale: CGFloat = 1.0
     @State private var handleRotDeg: Double = 0.0
     @State private var handleStartVec: CGSize? = nil
+    @State private var handleLock: HandleLockMode = .undecided
     @State private var lastSnapX: Bool = false
     @State private var lastSnapY: Bool = false
     @State private var lastSnapAngle: Int? = nil
@@ -114,32 +118,63 @@ struct CanvasTransformGizmo<Content: View>: View {
         return (sx ? 0 : clampedX, sy ? 0 : clampedY, sx, sy)
     }
 
-    private func computeSnappedAngle(_ deg: Float) -> (angle: Float, snapped: Int?) {
+    private func computeSnappedAngle(_ deg: Float, currentlySnapped: Bool = false) -> (angle: Float, snapped: Int?) {
         var wrapped = deg.truncatingRemainder(dividingBy: 360)
         if wrapped > 180 { wrapped -= 360 }
         if wrapped < -180 { wrapped += 360 }
+        let threshold: Float = currentlySnapped ? 7.5 : 5.5
         for target in snapAngles {
-            if abs(wrapped - target) < 5.0 {
+            if abs(wrapped - target) < threshold {
                 return (target, Int(target))
             }
         }
         return (wrapped, nil)
     }
 
-    /// Computes uniform scale & rotation delta relative to box center from the BR handle drag.
-    private func polarDelta(translation: CGSize) -> (scaleRatio: CGFloat, rotDeg: Double) {
-        let start = handleStartVec ?? CGSize(width: max(24, boxSize.width / 2), height: max(24, boxSize.height / 2))
-        let curW = start.width + translation.width
-        let curH = start.height + translation.height
-        let startDist = max(18, hypot(start.width, start.height))
-        let curDist = max(12, hypot(curW, curH))
-        let ratio = curDist / startDist
+    /// Computes intent-locked scale & rotation in UNROTATED canvas space from the BR handle
+    /// so resizing never wobbles rotation and rotating never pumps scale.
+    private func resolveCornerHandle(translationGlobal: CGSize, startScale: CGFloat, startRot: Float) -> (scaleRatio: CGFloat, rotDeg: Double, mode: HandleLockMode) {
+        let start = handleStartVec ?? {
+            let bx = max(24, boxSize.width / 2)
+            let by = max(24, boxSize.height / 2)
+            let r = CGFloat(startRot) * .pi / 180.0
+            let c = cos(r), s = sin(r)
+            return CGSize(width: (bx * c - by * s) * startScale, height: (bx * s + by * c) * startScale)
+        }()
+        let startDist = max(20, hypot(start.width, start.height))
+        let ux = start.width / startDist
+        let uy = start.height / startDist
+        let tx = -uy
+        let ty = ux
+
+        let moveDist = hypot(translationGlobal.width, translationGlobal.height)
+        var nextMode = handleLock
+        if nextMode == .undecided && moveDist >= 8 {
+            let radComp = abs(translationGlobal.width * ux + translationGlobal.height * uy)
+            let tanComp = abs(translationGlobal.width * tx + translationGlobal.height * ty)
+            // Strict intent lock: radial diagonal -> resizeOnly; tangential arc -> rotateOnly
+            nextMode = (tanComp > radComp * 1.15) ? .rotateOnly : .resizeOnly
+        }
+
+        let curW = start.width + translationGlobal.width
+        let curH = start.height + translationGlobal.height
+        let curDist = max(14, hypot(curW, curH))
+        let rawRatio = curDist / startDist
+
         let startAng = atan2(start.height, start.width)
         let curAng = atan2(curH, curW)
-        var deltaDeg = Double((curAng - startAng) * 180 / .pi)
-        if deltaDeg > 180 { deltaDeg -= 360 }
-        if deltaDeg < -180 { deltaDeg += 360 }
-        return (ratio, deltaDeg)
+        var rawDeg = Double((curAng - startAng) * 180 / .pi)
+        if rawDeg > 180 { rawDeg -= 360 }
+        if rawDeg < -180 { rawDeg += 360 }
+
+        switch nextMode {
+        case .resizeOnly:
+            return (rawRatio, 0, .resizeOnly)
+        case .rotateOnly:
+            return (1.0, rawDeg, .rotateOnly)
+        case .undecided:
+            return (1.0, 0, .undecided)
+        }
     }
 
     var body: some View {
@@ -206,24 +241,44 @@ struct CanvasTransformGizmo<Content: View>: View {
                     .contentShape(Circle())
                     .frame(width: 0, height: 0)
                     .gesture(
-                        DragGesture(minimumDistance: 1)
+                        DragGesture(minimumDistance: 2, coordinateSpace: .global)
                             .onChanged { val in
                                 if handleStartVec == nil {
-                                    handleStartVec = CGSize(width: max(24, boxSize.width / 2), height: max(24, boxSize.height / 2))
+                                    let bx = max(24, boxSize.width / 2)
+                                    let by = max(24, boxSize.height / 2)
+                                    let r = CGFloat(clip.rotationDeg) * .pi / 180.0
+                                    let c = cos(r), s = sin(r)
+                                    let sc = CGFloat(max(0.2, clip.scale))
+                                    handleStartVec = CGSize(width: (bx * c - by * s) * sc, height: (bx * s + by * c) * sc)
+                                    handleLock = .undecided
                                 }
-                                let p = polarDelta(translation: val.translation)
-                                handleScale = max(0.35 / CGFloat(max(0.2, clip.scale)), min(2.8 / CGFloat(max(0.2, clip.scale)), p.scaleRatio))
-                                handleRotDeg = p.rotDeg
-                                let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + p.rotDeg))
-                                if s.snapped != nil && s.snapped != lastSnapAngle { onSnapHaptic() }
-                                lastSnapAngle = s.snapped
-                                onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: s.angle))
+                                let res = resolveCornerHandle(
+                                    translationGlobal: val.translation,
+                                    startScale: CGFloat(max(0.2, clip.scale)),
+                                    startRot: clip.rotationDeg
+                                )
+                                handleLock = res.mode
+                                handleScale = max(0.35 / CGFloat(max(0.2, clip.scale)), min(2.8 / CGFloat(max(0.2, clip.scale)), res.scaleRatio))
+                                handleRotDeg = res.rotDeg
+                                let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + res.rotDeg), currentlySnapped: lastSnapAngle != nil)
+                                if res.mode == .rotateOnly && s.snapped != nil && s.snapped != lastSnapAngle { onSnapHaptic() }
+                                lastSnapAngle = (res.mode == .rotateOnly) ? s.snapped : nil
+                                let pct = Int((max(0.35, min(2.8, clip.scale * Float(res.scaleRatio))) * 100).rounded())
+                                let hud: String? = res.mode == .resizeOnly ? "\(pct)%" : (res.mode == .rotateOnly ? "\(Int(s.angle.rounded()))°" : nil)
+                                onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: res.mode == .rotateOnly ? s.angle : nil, hudLabel: hud))
                             }
                             .onEnded { val in
-                                let p = polarDelta(translation: val.translation)
-                                let finalScale = max(0.35, min(2.8, clip.scale * Float(p.scaleRatio)))
-                                let finalAng = computeSnappedAngle(Float(Double(clip.rotationDeg) + p.rotDeg)).angle
+                                let res = resolveCornerHandle(
+                                    translationGlobal: val.translation,
+                                    startScale: CGFloat(max(0.2, clip.scale)),
+                                    startRot: clip.rotationDeg
+                                )
+                                let finalScale = max(0.35, min(2.8, clip.scale * Float(res.scaleRatio)))
+                                let finalAng = res.mode == .rotateOnly
+                                    ? computeSnappedAngle(Float(Double(clip.rotationDeg) + res.rotDeg), currentlySnapped: lastSnapAngle != nil).angle
+                                    : clip.rotationDeg
                                 handleStartVec = nil
+                                handleLock = .undecided
                                 handleScale = 1.0
                                 handleRotDeg = 0
                                 lastSnapAngle = nil
