@@ -77,10 +77,12 @@ internal data class CanvasSnapGuides(
 
 private val SNAP_ANGLES = floatArrayOf(0f, 45f, -45f, 90f, -90f, 180f, -180f)
 private const val SNAP_CENTER_THRESHOLD = 0.020f
+/** Matches desktop `calculator.ts` (`handleMove`): allow full off-canvas positioning with a ±4× guardrail. */
+internal const val MAX_CANVAS_OFFSET = 4.0f
 
 private fun snapOffset(rawX: Float, rawY: Float): Triple<Float, Float, Pair<Boolean, Boolean>> {
-    val cx = rawX.coerceIn(-0.48f, 0.48f)
-    val cy = rawY.coerceIn(-0.48f, 0.48f)
+    val cx = if (rawX.isFinite()) rawX.coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET) else 0f
+    val cy = if (rawY.isFinite()) rawY.coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET) else 0f
     val sx = abs(cx) < SNAP_CENTER_THRESHOLD
     val sy = abs(cy) < SNAP_CENTER_THRESHOLD
     return Triple(if (sx) 0f else cx, if (sy) 0f else cy, sx to sy)
@@ -280,8 +282,8 @@ internal fun BoxScope.CanvasTransformGizmo(
                                     val sR = sin(rad)
                                     val panXDp = (panXLocal * cR - panYLocal * sR) * liveScale
                                     val panYDp = (panXLocal * sR + panYLocal * cR) * liveScale
-                                    rawX = (rawX + panXDp / cW).coerceIn(-0.48f, 0.48f)
-                                    rawY = (rawY + panYDp / cH).coerceIn(-0.48f, 0.48f)
+                                    rawX = (rawX + panXDp / cW).coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET)
+                                    rawY = (rawY + panYDp / cH).coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET)
                                     val (sx, sy, flags) = snapOffset(rawX, rawY)
                                     liveX = sx
                                     liveY = sy

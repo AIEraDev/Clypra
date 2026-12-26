@@ -797,8 +797,8 @@ final class PrototypeStore: ObservableObject {
             let updated = clips.map { c -> Clip in
                 guard c.id == target.id else { return c }
                 var copy = c
-                if let v = offsetX { copy.offsetX = max(-0.6, min(0.6, v)) }
-                if let v = offsetY { copy.offsetY = max(-0.6, min(0.6, v)) }
+                if let v = offsetX { copy.offsetX = v.isFinite ? max(-4.0, min(4.0, v)) : copy.offsetX }
+                if let v = offsetY { copy.offsetY = v.isFinite ? max(-4.0, min(4.0, v)) : copy.offsetY }
                 if let v = scale { copy.scale = max(0.25, min(2.5, v)) }
                 if let v = rotationDeg { copy.rotationDeg = v }
                 if let v = opacity { copy.opacity = max(0.0, min(1.0, v)) }
@@ -895,8 +895,8 @@ final class PrototypeStore: ObservableObject {
             next.updatedAtLabel = "Just now"
             next.clips = p.clips.map { c in
                 var mc = c
-                mc.offsetX = max(-1, min(1, c.offsetX * scaleX))
-                mc.offsetY = max(-1, min(1, c.offsetY * scaleY))
+                mc.offsetX = max(-4.0, min(4.0, c.offsetX * scaleX))
+                mc.offsetY = max(-4.0, min(4.0, c.offsetY * scaleY))
                 return mc
             }
             return next

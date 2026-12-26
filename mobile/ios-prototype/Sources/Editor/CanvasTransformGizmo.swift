@@ -113,14 +113,17 @@ struct CanvasTransformGizmo<Content: View>: View {
     }
 
     private let snapCenterThreshold: Float = 0.020
+    /// Matches desktop `calculator.ts` (`handleMove`): allow full off-canvas positioning
+    /// (slide-in/out, edge alignment, tickers) with a ±4× canvas-size runaway guardrail.
+    private let maxOffset: Float = 4.0
     private let snapAngles: [Float] = [0, 45, -45, 90, -90, 180, -180]
 
     private var cW: CGFloat { max(120, canvasSize.width) }
     private var cH: CGFloat { max(160, canvasSize.height) }
 
     private func computeSnappedOffset(rawX: Float, rawY: Float) -> (x: Float, y: Float, sx: Bool, sy: Bool) {
-        let clampedX = max(-0.48, min(0.48, rawX))
-        let clampedY = max(-0.48, min(0.48, rawY))
+        let clampedX = rawX.isFinite ? max(-maxOffset, min(maxOffset, rawX)) : 0
+        let clampedY = rawY.isFinite ? max(-maxOffset, min(maxOffset, rawY)) : 0
         let sx = abs(clampedX) < snapCenterThreshold
         let sy = abs(clampedY) < snapCenterThreshold
         return (sx ? 0 : clampedX, sy ? 0 : clampedY, sx, sy)

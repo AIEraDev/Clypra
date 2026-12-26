@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -113,55 +114,63 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val canvasHeightDp = remember { mutableFloatStateOf(320f) }
     var snapGuides by remember { mutableStateOf(CanvasSnapGuides()) }
     val rootDensity = androidx.compose.ui.platform.LocalDensity.current
+    // Outer full-stage container hosts interactive gizmos unclipped beyond the canvas frame
+    // (mirrors desktop NativeInteractionOverlay margin layer so off-edge elements stay visible & grabbable).
     Box(
         modifier = Modifier
-            .fillMaxHeight(0.94f)
-            .aspectRatio(aspectFloat)
-            .onSizeChanged { size ->
-                val w = with(rootDensity) { size.width.toDp().value }
-                val h = with(rootDensity) { size.height.toDp().value }
-                if (w > 10f) canvasWidthDp.floatValue = w
-                if (h > 10f) canvasHeightDp.floatValue = h
-            }
-            .shadow(elevation = 10.dp, shape = frameShape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(frameShape)
-            .background(Color(0xFF0A0D12))
-            .border(0.75.dp, Color.White.copy(alpha = 0.08f), frameShape)
-            .pointerInput(project.clips.isEmpty(), project.totalDurationSec, store.isPlaying) {
-                detectTapGestures(
-                    onTap = {
-                        if (project.clips.isEmpty()) {
-                            store.pendingImportAsOverlay = false
-                            store.activeSheet = EditorSheet.MEDIA_PICKER
-                        } else {
-                            if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
-                                store.playheadSec = 0.0
-                            }
-                            store.isPlaying = !store.isPlaying
-                        }
-                    },
-                    onPress = {
-                        val held = try {
-                            withTimeoutOrNull(140L) {
-                                tryAwaitRelease()
-                                false
-                            } ?: true
-                        } catch (_: Throwable) {
-                            false
-                        }
-                        if (held && project.clips.isNotEmpty()) {
-                            store.isComparingOriginal = true
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                store.isComparingOriginal = false
-                            }
-                        }
-                    }
-                )
-            },
+            .fillMaxSize()
+            .clipToBounds(),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight(0.94f)
+                .aspectRatio(aspectFloat)
+                .onSizeChanged { size ->
+                    val w = with(rootDensity) { size.width.toDp().value }
+                    val h = with(rootDensity) { size.height.toDp().value }
+                    if (w > 10f) canvasWidthDp.floatValue = w
+                    if (h > 10f) canvasHeightDp.floatValue = h
+                }
+                .shadow(elevation = 10.dp, shape = frameShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(frameShape)
+                .background(Color(0xFF0A0D12))
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), frameShape)
+                .pointerInput(project.clips.isEmpty(), project.totalDurationSec, store.isPlaying) {
+                    detectTapGestures(
+                        onTap = {
+                            if (project.clips.isEmpty()) {
+                                store.pendingImportAsOverlay = false
+                                store.activeSheet = EditorSheet.MEDIA_PICKER
+                            } else {
+                                if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
+                                    store.playheadSec = 0.0
+                                }
+                                store.isPlaying = !store.isPlaying
+                            }
+                        },
+                        onPress = {
+                            val held = try {
+                                withTimeoutOrNull(140L) {
+                                    tryAwaitRelease()
+                                    false
+                                } ?: true
+                            } catch (_: Throwable) {
+                                false
+                            }
+                            if (held && project.clips.isNotEmpty()) {
+                                store.isComparingOriginal = true
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    store.isComparingOriginal = false
+                                }
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
         if (project.clips.isEmpty()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,7 +424,43 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         // Live magnetic snap & safe-zone guide overlay (visible only during active drag/rotate/resize)
         CanvasSnapGuideOverlay(guides = snapGuides, accent = palette.accentPrimary)
 
-        // Stacked PIP Overlays via shared CanvasTransformGizmo
+        // Captions (clipped inside the canvas frame)
+        captions.firstOrNull()?.let { cap ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp, start = 10.dp, end = 10.dp)
+                    .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(cap.textContent, color = Color(0xFFFACC15), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+            }
+        }
+
+        if (store.isFullscreen) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.58f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable { store.isFullscreen = false }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(ClypraIcons.ExitFullscreen),
+                        contentDescription = "Exit fullscreen",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        }
+
+        // Stacked PIP Overlays via shared CanvasTransformGizmo (live in full preview stage so off-edge drags stay grabbable)
         overlays.forEach { ov ->
             val isOvSelected = store.selectedClipId == ov.id
             val pipShape = RoundedCornerShape(7.dp)
@@ -627,41 +672,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Captions
-        captions.firstOrNull()?.let { cap ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp, start = 10.dp, end = 10.dp)
-                    .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Text(cap.textContent, color = Color(0xFFFACC15), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
-            }
-        }
-
-        if (store.isFullscreen) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.58f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable { store.isFullscreen = false }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(ClypraIcons.ExitFullscreen),
-                        contentDescription = "Exit fullscreen",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }

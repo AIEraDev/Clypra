@@ -827,8 +827,8 @@ class PrototypeStore {
         executeCommand(label, flashClipId = target.id) { tracks, clips ->
             tracks to clips.map { c ->
                 if (c.id == target.id) c.copy(
-                    offsetX = (offsetX ?: c.offsetX).coerceIn(-0.6f, 0.6f),
-                    offsetY = (offsetY ?: c.offsetY).coerceIn(-0.6f, 0.6f),
+                    offsetX = (offsetX ?: c.offsetX).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetX },
+                    offsetY = (offsetY ?: c.offsetY).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetY },
                     scale = (scale ?: c.scale).coerceIn(0.25f, 2.5f),
                     rotationDeg = rotationDeg ?: c.rotationDeg,
                     opacity = (opacity ?: c.opacity).coerceIn(0.0f, 1.0f),
@@ -855,8 +855,8 @@ class PrototypeStore {
         // while scaling normalized offsets cleanly across the canvas switch.
         val refittedClips = current.clips.map { c ->
             c.copy(
-                offsetX = (c.offsetX * (current.width.toFloat() / newW.toFloat())).coerceIn(-1f, 1f),
-                offsetY = (c.offsetY * (current.height.toFloat() / newH.toFloat())).coerceIn(-1f, 1f)
+                offsetX = (c.offsetX * (current.width.toFloat() / newW.toFloat())).coerceIn(-4.0f, 4.0f),
+                offsetY = (c.offsetY * (current.height.toFloat() / newH.toFloat())).coerceIn(-4.0f, 4.0f)
             )
         }
         projects = projects.map { p ->

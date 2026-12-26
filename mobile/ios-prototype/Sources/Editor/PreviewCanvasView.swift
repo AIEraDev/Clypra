@@ -17,12 +17,15 @@ struct PreviewCanvasView: View {
         let captions = active.filter { $0.kind == .caption }
         let hasRealMedia = active.contains { $0.mediaAssetId?.hasPrefix("/") == true }
 
+        // Outer full-stage container hosts interactive gizmos unclipped beyond the canvas frame
+        // (mirrors desktop NativeInteractionOverlay margin layer so off-edge elements stay visible & grabbable).
         ZStack {
-            // Always fill the full aspect frame (prevents ZStack shrinking tightly around text-only projects!)
-            Color(hex: hasRealMedia && store.engineBridge.isEngineReady ? 0x000000 : 0x0A0D12)
-                .opacity(hasRealMedia && store.engineBridge.isEngineReady ? 0.0 : 1.0)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
+            ZStack {
+                // Always fill the full aspect frame (prevents ZStack shrinking tightly around text-only projects!)
+                Color(hex: hasRealMedia && store.engineBridge.isEngineReady ? 0x000000 : 0x0A0D12)
+                    .opacity(hasRealMedia && store.engineBridge.isEngineReady ? 0.0 : 1.0)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
 
             if hasRealMedia && store.engineBridge.isEngineReady {
                 MetalSurfaceRepresentable(
@@ -149,69 +152,6 @@ struct PreviewCanvasView: View {
 
             CanvasSnapGuideOverlay(guides: snapGuides, accent: p.accentPrimary)
 
-            ForEach(overlays) { ov in
-                let isSel = store.selectedClipId == ov.id
-                let ovColor = Color(hex: ov.colorSeedHex)
-                CanvasTransformGizmo(
-                    clip: ov,
-                    isSelected: isSel,
-                    canvasSize: canvasSize,
-                    accent: p.accentPrimary,
-                    onSelect: { store.selectedClipId = ov.id; store.haptic(0) },
-                    onEdit: nil,
-                    onDelete: { store.selectedClipId = ov.id; store.deleteSelectedClip() },
-                    onDuplicate: { store.selectedClipId = ov.id; store.duplicateSelectedClip(toOverlay: true) },
-                    onCommitTransform: { nx, ny, ns, nr in
-                        store.selectedClipId = ov.id
-                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Overlay")
-                    },
-                    onGuidesChanged: { snapGuides = $0 },
-                    onSnapHaptic: { store.haptic(0) }
-                ) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        VStack {
-                            HStack {
-                                Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
-                                    .padding(.horizontal, 4).padding(.vertical, 1)
-                                    .background(Color.black.opacity(0.55))
-                                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                                Spacer()
-                            }
-                            Spacer()
-                        }
-                        .padding(4)
-                        Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
-                    }
-                    .frame(width: min(canvasSize.width * 0.65, 130), height: min(canvasSize.height * 0.35, 92))
-                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 0.75))
-                }
-            }
-
-            ForEach(texts) { t in
-                let isSel = store.selectedClipId == t.id
-                CanvasTransformGizmo(
-                    clip: t,
-                    isSelected: isSel,
-                    canvasSize: canvasSize,
-                    accent: p.accentPrimary,
-                    onSelect: { store.selectedClipId = t.id; store.haptic(0) },
-                    onEdit: { store.activeSheet = .text },
-                    onDelete: { store.selectedClipId = t.id; store.deleteSelectedClip() },
-                    onDuplicate: { store.selectedClipId = t.id; store.duplicateSelectedClip(toOverlay: false) },
-                    onCommitTransform: { nx, ny, ns, nr in
-                        store.selectedClipId = t.id
-                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Text")
-                    },
-                    onGuidesChanged: { snapGuides = $0 },
-                    onSnapHaptic: { store.haptic(0) }
-                ) {
-                    styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
-                }
-            }
-
             if let cap = captions.first {
                 VStack {
                     Spacer()
@@ -291,6 +231,89 @@ struct PreviewCanvasView: View {
         )
         .aspectRatio(ratio, contentMode: .fit)
         .padding(8)
+        .onTapGesture {
+            if project.clips.isEmpty {
+                store.pendingImportAsOverlay = false
+                store.activeSheet = .mediaPicker
+            } else {
+                if !store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05 {
+                    store.playheadSec = 0
+                }
+                store.isPlaying.toggle()
+                store.haptic(0)
+            }
+        }
+        .onLongPressGesture(minimumDuration: 0.14, maximumDistance: 40, pressing: { pressing in
+            if store.isComparingOriginal != pressing {
+                store.isComparingOriginal = pressing
+            }
+        }, perform: {})
+
+            ForEach(overlays) { ov in
+                let isSel = store.selectedClipId == ov.id
+                let ovColor = Color(hex: ov.colorSeedHex)
+                CanvasTransformGizmo(
+                    clip: ov,
+                    isSelected: isSel,
+                    canvasSize: canvasSize,
+                    accent: p.accentPrimary,
+                    onSelect: { store.selectedClipId = ov.id; store.haptic(0) },
+                    onEdit: nil,
+                    onDelete: { store.selectedClipId = ov.id; store.deleteSelectedClip() },
+                    onDuplicate: { store.selectedClipId = ov.id; store.duplicateSelectedClip(toOverlay: true) },
+                    onCommitTransform: { nx, ny, ns, nr in
+                        store.selectedClipId = ov.id
+                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Overlay")
+                    },
+                    onGuidesChanged: { snapGuides = $0 },
+                    onSnapHaptic: { store.haptic(0) }
+                ) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        VStack {
+                            HStack {
+                                Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(Color.black.opacity(0.55))
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                Spacer()
+                            }
+                            Spacer()
+                        }
+                        .padding(4)
+                        Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
+                    }
+                    .frame(width: min(canvasSize.width * 0.65, 130), height: min(canvasSize.height * 0.35, 92))
+                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 0.75))
+                }
+            }
+
+            ForEach(texts) { t in
+                let isSel = store.selectedClipId == t.id
+                CanvasTransformGizmo(
+                    clip: t,
+                    isSelected: isSel,
+                    canvasSize: canvasSize,
+                    accent: p.accentPrimary,
+                    onSelect: { store.selectedClipId = t.id; store.haptic(0) },
+                    onEdit: { store.activeSheet = .text },
+                    onDelete: { store.selectedClipId = t.id; store.deleteSelectedClip() },
+                    onDuplicate: { store.selectedClipId = t.id; store.duplicateSelectedClip(toOverlay: false) },
+                    onCommitTransform: { nx, ny, ns, nr in
+                        store.selectedClipId = t.id
+                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Text")
+                    },
+                    onGuidesChanged: { snapGuides = $0 },
+                    onSnapHaptic: { store.haptic(0) }
+                ) {
+                    styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
         .onAppear { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
         .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
             if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
@@ -310,23 +333,6 @@ struct PreviewCanvasView: View {
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
-        .onTapGesture {
-            if project.clips.isEmpty {
-                store.pendingImportAsOverlay = false
-                store.activeSheet = .mediaPicker
-            } else {
-                if !store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05 {
-                    store.playheadSec = 0
-                }
-                store.isPlaying.toggle()
-                store.haptic(0)
-            }
-        }
-        .onLongPressGesture(minimumDuration: 0.14, maximumDistance: 40, pressing: { pressing in
-            if store.isComparingOriginal != pressing {
-                store.isComparingOriginal = pressing
-            }
-        }, perform: {})
     }
 
     @ViewBuilder
