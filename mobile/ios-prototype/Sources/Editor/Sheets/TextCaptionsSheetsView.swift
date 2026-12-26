@@ -8,7 +8,12 @@ private enum TextStudioTab: String, CaseIterable {
 
 struct TextSheetView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var library = TextLibraryStore.shared
     @State private var tab: TextStudioTab = .text
+    @State private var scope: String = "all"
+    @State private var searchQuery: String = ""
+    @State private var selectedFont: String = "Bangers"
+    @State private var cacheSizeLabel: String = ""
     @State private var text: String = ""
     @State private var subtitle: String = ""
     @State private var colorHex: UInt32 = 0xFFFFFF
@@ -153,13 +158,13 @@ struct TextSheetView: View {
                     if let fx = selectedEffectItem, selectedTemplateItem == nil {
                         Task {
                             isHydratingSpec = true
-                            var spec = selectedEffectSpec
-                            if spec == nil {
-                                spec = await RemoteCatalogClient.fetchTextEffectSpec(category: fxCategory, id: fx.id, revisionId: fx.revisionId)
-                            }
-                            isHydratingSpec = false
+                            let spec = await ensureSpec(fx: fx, cat: fxCategory)
+                            let finalRaw = spec?.rawJson.map { TextLibraryStore.overrideFontInRawJson($0, fontFamily: selectedFont) }
+                            var finalSpec = spec
+                            finalSpec?.rawJson = finalRaw
+                            library.recordRecent(item: fx, isTemplate: false, category: fxCategory, rawJson: finalRaw)
                             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let fallback = (spec?.sampleText.isEmpty == false ? spec!.sampleText : fx.title)
+                            let fallback = (finalSpec?.sampleText.isEmpty == false ? finalSpec!.sampleText : fx.title)
                             let rawText = typed.isEmpty ? fallback : typed
                             let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
                             await MainActor.run {
@@ -168,13 +173,13 @@ struct TextSheetView: View {
                                     text: finalText,
                                     subtitle: "",
                                     styleLabel: fx.title,
-                                    colorHex: spec?.gradientStartHex ?? spec?.fillHex ?? colorHex,
-                                    bgEnabled: spec?.panelEnabled ?? false,
+                                    colorHex: finalSpec?.gradientStartHex ?? finalSpec?.fillHex ?? colorHex,
+                                    bgEnabled: finalSpec?.panelEnabled ?? false,
                                     fontSize: fontSize,
                                     align: align,
-                                    effectStyle: spec != nil ? "api-spec" : effectStyle,
+                                    effectStyle: finalSpec != nil ? "api-spec" : effectStyle,
                                     templateId: nil,
-                                    textEffectSpecJson: spec?.toJsonString(),
+                                    textEffectSpecJson: finalSpec?.toJsonString(),
                                     revisionId: fx.revisionId,
                                     contentHash: fx.contentHash
                                 )
@@ -221,6 +226,7 @@ struct TextSheetView: View {
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
+            cacheSizeLabel = library.renderCacheSizeFormatted()
             if !didSeedFromSelection {
                 didSeedFromSelection = true
                 if let c = editingClip {
@@ -231,6 +237,9 @@ struct TextSheetView: View {
                     fontSize = c.textFontSize ?? 22
                     align = c.textAlign ?? "center"
                     effectStyle = c.textEffectStyle ?? "none"
+                    if let spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson) {
+                        selectedEffectSpec = spec
+                    }
                 }
             }
         }
@@ -366,6 +375,27 @@ struct TextSheetView: View {
                 .padding(2)
                 .background(p.surfaceRaised)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // 21 Bundled Local Fonts (exact desktop BUNDLED_FONT_ASSETS, 0ms offline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(BundledTextFonts.families, id: \.self) { fam in
+                        let active = selectedFont == fam
+                        Button {
+                            selectedFont = fam
+                            store.haptic(0)
+                        } label: {
+                            Text(fam)
+                                .font(ClypraFont.sans(10.5, weight: active ? .bold : .medium))
+                                .foregroundColor(active ? p.accentOnPrimary : p.textPrimary)
+                                .padding(.horizontal, 10).frame(height: 26)
+                                .background(active ? p.accentPrimary : p.surfaceRaised)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             // Desktop-parity Preset Style 6×2 Visual "Aa" Gallery
@@ -587,9 +617,16 @@ struct TextSheetView: View {
             .padding(.top, 9)
             .padding(.bottom, 4)
 
-            // Dedicated centered stage area
+            // Dedicated centered stage area — live @clypra-studio/engine PNG when effect rawJson is loaded!
             ZStack {
-                if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
+                if let rawBase = selectedEffectSpec?.rawJson, tab == .effects || (selectedEffectItem != nil && tab != .templates) {
+                    let liveRaw = TextLibraryStore.overrideFontInRawJson(rawBase, fontFamily: selectedFont)
+                    let liveTxt = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? (selectedEffectSpec?.sampleText.isEmpty == false ? selectedEffectSpec!.sampleText : "CLYPRA")
+                        : text
+                    StageEngineEffectPreview(rawJson: liveRaw, text: isUpper ? liveTxt.uppercased() : liveTxt)
+                        .padding(.horizontal, 12)
+                } else if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
                     AsyncImage(url: url) { phase in
                         if case .success(let img) = phase {
                             img.resizable()
@@ -647,28 +684,110 @@ struct TextSheetView: View {
         .animation(.easeOut(duration: 0.14), value: tab)
     }
 
-    private func effectsTab(p: ClypraPalette, isDark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 5) {
-                    Circle().fill(store.scenario.isOnline ? p.success : p.warning).frame(width: 6, height: 6)
-                    Text(store.scenario.isOnline ? "Live Studio Effects" : "Offline Cache")
-                        .font(ClypraFont.sans(11, weight: .semibold))
-                        .foregroundColor(store.scenario.isOnline ? p.success : p.warning)
+    private func ensureSpec(fx: CatalogItem, cat: String) async -> TextEffectRenderSpec? {
+        if let hit = selectedEffectSpec, selectedEffectItem?.id == fx.id {
+            return hit
+        }
+        if let savedRaw = library.rawJson(for: fx.id) {
+            return TextEffectRenderSpec(rawJson: savedRaw)
+        }
+        let fetched = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: fx.id, revisionId: fx.revisionId)
+        isHydratingSpec = false
+        return fetched
+    }
+
+    private func filteredCatalog(source: [CatalogItem], isTemplate: Bool) -> [CatalogItem] {
+        let base: [CatalogItem]
+        switch scope {
+        case "saved":
+            base = library.saved.filter { $0.isTemplate == isTemplate }.map { $0.item }
+        case "recent":
+            base = library.recent.filter { $0.isTemplate == isTemplate }.map { $0.item }
+        case "offline":
+            let savedOffline = library.saved.filter { $0.isTemplate == isTemplate && library.isOffline($0.id) }.map { $0.item }
+            let liveOffline = source.filter { library.isOffline($0.id) }
+            var seen = Set<String>()
+            base = (savedOffline + liveOffline).filter { seen.insert($0.id).inserted }
+        default:
+            base = source
+        }
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return base }
+        return base.filter { item in
+            item.title.lowercased().contains(q)
+                || item.category.lowercased().contains(q)
+                || (item.renderer?.lowercased().contains(q) ?? false)
+                || item.tags.contains(where: { $0.lowercased().contains(q) })
+        }
+    }
+
+    private func libraryScopeAndSearchBar(p: ClypraPalette, isTemplate: Bool) -> some View {
+        let savedCount = library.saved.filter { $0.isTemplate == isTemplate }.count
+        return VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach([
+                    ("all", "All"),
+                    ("saved", "★ Saved (\(savedCount))"),
+                    ("recent", "Recent"),
+                    ("offline", "↓ Offline")
+                ], id: \.0) { id, label in
+                    let on = scope == id
+                    Button { scope = id; store.haptic(0) } label: {
+                        Text(label)
+                            .font(ClypraFont.sans(10.5, weight: on ? .bold : .medium))
+                            .foregroundColor(on ? p.accentOnPrimary : p.textMuted)
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(on ? p.accentPrimary : p.surfaceRaised)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
                 Spacer()
-                if isLoadingApi { ProgressView().scaleEffect(0.7) }
+                Button {
+                    library.clearRenderCache()
+                    cacheSizeLabel = library.renderCacheSizeFormatted()
+                    store.showToast("Cleared PNG cache")
+                } label: {
+                    Text(cacheSizeLabel.isEmpty ? "0 KB" : cacheSizeLabel)
+                        .font(ClypraFont.mono(9.5))
+                        .foregroundColor(p.textMuted)
+                        .padding(.horizontal, 7).frame(height: 22)
+                        .background(p.surfaceRaised)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundColor(p.textMuted)
+                TextField(isTemplate ? "Search templates, tags…" : "Search effects, tags, fonts…", text: $searchQuery)
+                    .font(ClypraFont.sans(12)).foregroundColor(p.textPrimary)
+                if !searchQuery.isEmpty {
+                    Button { searchQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundColor(p.textMuted)
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(p.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func effectsTab(p: ClypraPalette, isDark: Bool) -> some View {
+        let visibleItems = filteredCatalog(source: fxItems, isTemplate: false)
+        return VStack(alignment: .leading, spacing: 7) {
+            libraryScopeAndSearchBar(p: p, isTemplate: false)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(RemoteCatalogClient.textEffectCategories, id: \.id) { cat in
                         let active = fxCategory == cat.id
-                        Button { fxCategory = cat.id } label: {
+                        Button { scope = "all"; fxCategory = cat.id } label: {
                             Text(cat.label)
-                                .font(ClypraFont.sans(11.5, weight: active ? .semibold : .medium))
+                                .font(ClypraFont.sans(11, weight: active ? .semibold : .medium))
                                 .foregroundColor(active ? p.accentPrimary : p.textMuted)
-                                .padding(.horizontal, 11).frame(height: 28)
+                                .padding(.horizontal, 10).frame(height: 26)
                                 .background(active ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
                                 .clipShape(Capsule())
                         }
@@ -678,21 +797,38 @@ struct TextSheetView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                if isLoadingApi && fxItems.isEmpty {
+                if isLoadingApi && fxItems.isEmpty && scope == "all" {
                     TextCardGridSkeleton(p: p)
-                } else if fxItems.isEmpty {
-                    Text("No effects in this category yet.")
+                } else if visibleItems.isEmpty {
+                    Text(scope == "saved" ? "Tap ★ on any effect to save it offline." : "No matching effects in \(scope).")
                         .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                         .frame(maxWidth: .infinity).padding(.vertical, 28)
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        ForEach(fxItems) { item in
+                        ForEach(visibleItems) { item in
                             let on = selectedEffectItem?.id == item.id
                             DesktopCatalogCard(
                                 item: item,
                                 selected: on,
                                 isTemplate: false,
+                                isSaved: library.isSaved(item.id),
+                                isOffline: library.isOffline(item.id),
                                 palette: p,
+                                onToggleSave: {
+                                    let cat = fxCategory
+                                    Task {
+                                        var raw = library.rawJson(for: item.id)
+                                            ?? (selectedEffectItem?.id == item.id ? selectedEffectSpec?.rawJson : nil)
+                                        if raw == nil {
+                                            let fetched = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: item.id, revisionId: item.revisionId)
+                                            raw = fetched?.rawJson
+                                        }
+                                        await MainActor.run {
+                                            library.toggleSaved(item: item, isTemplate: false, category: cat, rawJson: raw, customFont: selectedFont, customColor: colorHex)
+                                            store.haptic(0)
+                                        }
+                                    }
+                                },
                                 onSelect: {
                                     selectedEffectItem = item
                                     selectedEffectSpec = nil
@@ -700,16 +836,24 @@ struct TextSheetView: View {
                                     effectStyle = mapCategoryToLocalEffect(fxCategory)
                                     store.haptic(0)
                                     let cat = fxCategory
+                                    if let cachedRaw = library.rawJson(for: item.id) {
+                                        let sp = TextEffectRenderSpec(rawJson: cachedRaw)
+                                        selectedEffectSpec = sp
+                                        library.recordRecent(item: item, isTemplate: false, category: cat, rawJson: cachedRaw)
+                                        return
+                                    }
                                     Task {
                                         if let spec = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: item.id, revisionId: item.revisionId) {
                                             await MainActor.run {
                                                 if selectedEffectItem?.id == item.id {
                                                     selectedEffectSpec = spec
                                                     colorHex = spec.gradientStartHex ?? spec.fillHex
-                                                    if text.trimmingCharacters(in: .whitespaces).isEmpty && !spec.sampleText.isEmpty {
+                                                    // Non-destructive swap: only fill sampleText if text field is empty & not editing
+                                                    if editingClip == nil && text.trimmingCharacters(in: .whitespaces).isEmpty && !spec.sampleText.isEmpty {
                                                         text = spec.sampleText
                                                     }
                                                 }
+                                                library.recordRecent(item: item, isTemplate: false, category: cat, rawJson: spec.rawJson)
                                             }
                                         }
                                     }
@@ -717,12 +861,13 @@ struct TextSheetView: View {
                                 onQuickAdd: {
                                     let cat = fxCategory
                                     Task {
-                                        var spec: TextEffectRenderSpec? = (selectedEffectItem?.id == item.id ? selectedEffectSpec : nil)
-                                        if spec == nil {
-                                            spec = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: item.id, revisionId: item.revisionId)
-                                        }
+                                        let spec = await ensureSpec(fx: item, cat: cat)
+                                        let finalRaw = spec?.rawJson.map { TextLibraryStore.overrideFontInRawJson($0, fontFamily: selectedFont) }
+                                        var finalSpec = spec
+                                        finalSpec?.rawJson = finalRaw
+                                        library.recordRecent(item: item, isTemplate: false, category: cat, rawJson: finalRaw)
                                         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        let fallback = (spec?.sampleText.isEmpty == false ? spec!.sampleText : item.title)
+                                        let fallback = (finalSpec?.sampleText.isEmpty == false ? finalSpec!.sampleText : item.title)
                                         let finalText = typed.isEmpty ? fallback : typed
                                         await MainActor.run {
                                             store.upsertStyledTextClip(
@@ -730,13 +875,13 @@ struct TextSheetView: View {
                                                 text: finalText,
                                                 subtitle: "",
                                                 styleLabel: item.title,
-                                                colorHex: spec?.gradientStartHex ?? spec?.fillHex ?? colorHex,
-                                                bgEnabled: spec?.panelEnabled ?? false,
+                                                colorHex: finalSpec?.gradientStartHex ?? finalSpec?.fillHex ?? colorHex,
+                                                bgEnabled: finalSpec?.panelEnabled ?? false,
                                                 fontSize: fontSize,
                                                 align: align,
-                                                effectStyle: spec != nil ? "api-spec" : mapCategoryToLocalEffect(cat),
+                                                effectStyle: finalSpec != nil ? "api-spec" : mapCategoryToLocalEffect(cat),
                                                 templateId: nil,
-                                                textEffectSpecJson: spec?.toJsonString(),
+                                                textEffectSpecJson: finalSpec?.toJsonString(),
                                                 revisionId: item.revisionId,
                                                 contentHash: item.contentHash
                                             )
@@ -748,32 +893,24 @@ struct TextSheetView: View {
                     }
                 }
             }
-            .frame(height: 224)
+            .frame(height: 186)
         }
     }
 
     private func templatesTab(p: ClypraPalette, isDark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 5) {
-                    Circle().fill(store.scenario.isOnline ? p.success : p.warning).frame(width: 6, height: 6)
-                    Text(store.scenario.isOnline ? "Live Studio Templates" : "Offline Cache")
-                        .font(ClypraFont.sans(11, weight: .semibold))
-                        .foregroundColor(store.scenario.isOnline ? p.success : p.warning)
-                }
-                Spacer()
-                if isLoadingApi { ProgressView().scaleEffect(0.7) }
-            }
+        let visibleItems = filteredCatalog(source: tplItems, isTemplate: true)
+        return VStack(alignment: .leading, spacing: 7) {
+            libraryScopeAndSearchBar(p: p, isTemplate: true)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(RemoteCatalogClient.textTemplateCategories, id: \.id) { cat in
                         let active = tplCategory == cat.id
-                        Button { tplCategory = cat.id } label: {
+                        Button { scope = "all"; tplCategory = cat.id } label: {
                             Text(cat.label)
-                                .font(ClypraFont.sans(11.5, weight: active ? .semibold : .medium))
+                                .font(ClypraFont.sans(11, weight: active ? .semibold : .medium))
                                 .foregroundColor(active ? p.accentPrimary : p.textMuted)
-                                .padding(.horizontal, 11).frame(height: 28)
+                                .padding(.horizontal, 10).frame(height: 26)
                                 .background(active ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
                                 .clipShape(Capsule())
                         }
@@ -783,30 +920,39 @@ struct TextSheetView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                if isLoadingApi && tplItems.isEmpty {
+                if isLoadingApi && tplItems.isEmpty && scope == "all" {
                     TextCardGridSkeleton(p: p)
-                } else if tplItems.isEmpty {
-                    Text("No templates in this category yet.")
+                } else if visibleItems.isEmpty {
+                    Text(scope == "saved" ? "Tap ★ on any template to save it offline." : "No matching templates in \(scope).")
                         .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                         .frame(maxWidth: .infinity).padding(.vertical, 28)
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        ForEach(tplItems) { item in
+                        ForEach(visibleItems) { item in
                             let on = selectedTemplateItem?.id == item.id
                             DesktopCatalogCard(
                                 item: item,
                                 selected: on,
                                 isTemplate: true,
+                                isSaved: library.isSaved(item.id),
+                                isOffline: library.isOffline(item.id),
                                 palette: p,
+                                onToggleSave: {
+                                    library.toggleSaved(item: item, isTemplate: true, category: tplCategory, rawJson: nil, customFont: selectedFont, customColor: colorHex)
+                                    store.haptic(0)
+                                },
                                 onSelect: {
                                     selectedTemplateItem = item
                                     selectedEffectItem = nil
+                                    selectedEffectSpec = nil
                                     effectStyle = "none"
-                                    if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
+                                    library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: nil)
+                                    if editingClip == nil && text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
                                     if subtitle.isEmpty { subtitle = item.category }
                                     store.haptic(0)
                                 },
                                 onQuickAdd: {
+                                    library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: nil)
                                     let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text
                                     store.upsertStyledTextClip(
                                         editingClipId: editingClip?.id,
@@ -828,7 +974,7 @@ struct TextSheetView: View {
                     }
                 }
             }
-            .frame(height: 224)
+            .frame(height: 186)
         }
     }
 
@@ -946,11 +1092,44 @@ private struct TextCardGridSkeleton: View {
 /// Exact desktop parity card mirroring `EffectCard.tsx` and `TemplateCard.tsx`:
 /// square `rounded-xl` surface, centered PNG with drop shadow, and footer row
 /// inside the card with truncated label + 18pt circular `+` quick-add action.
+/// Live `@clypra-studio/engine` raster preview inside Text Studio stage (uses 21 local 0ms fonts).
+private struct StageEngineEffectPreview: View {
+    let rawJson: String
+    let text: String
+    @State private var image: UIImage? = nil
+
+    var body: some View {
+        let display = image ?? StudioTextEffectRenderer.shared.cached(rawJson: rawJson, text: text)
+        Group {
+            if let img = display {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 96)
+            } else {
+                ProgressView().scaleEffect(0.75)
+            }
+        }
+        .task(id: "\(text)||\(rawJson.hashValue)") {
+            if let hit = StudioTextEffectRenderer.shared.cached(rawJson: rawJson, text: text) {
+                self.image = hit
+                return
+            }
+            StudioTextEffectRenderer.shared.render(rawJson: rawJson, text: text) { rendered in
+                self.image = rendered
+            }
+        }
+    }
+}
+
 private struct DesktopCatalogCard: View {
     let item: CatalogItem
     let selected: Bool
     let isTemplate: Bool
+    var isSaved: Bool = false
+    var isOffline: Bool = false
     let palette: ClypraPalette
+    var onToggleSave: (() -> Void)? = nil
     let onSelect: () -> Void
     let onQuickAdd: () -> Void
 
@@ -987,6 +1166,31 @@ private struct DesktopCatalogCard: View {
                             .font(ClypraFont.sans(15, weight: .bold))
                             .foregroundColor(palette.textMuted)
                     }
+                }
+
+                // Top-left ★ bookmark toggle + Top-right ↓ offline indicator
+                VStack {
+                    HStack {
+                        if let onToggleSave = onToggleSave {
+                            Button(action: onToggleSave) {
+                                Image(systemName: isSaved ? "star.fill" : "star")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundColor(isSaved ? Color(hex: 0xFCD34D) : palette.textMuted.opacity(0.75))
+                                    .frame(width: 18, height: 18)
+                                    .background(Color.black.opacity(0.42))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Spacer()
+                        if isOffline {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(palette.success)
+                                .background(Circle().fill(Color.black.opacity(0.55)))
+                        }
+                    }
+                    Spacer()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

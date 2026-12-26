@@ -43,8 +43,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowCircleDown
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.ui.platform.LocalContext
+import com.clypra.mobile.prototype.engine.StudioTextEffectRenderer
+import com.clypra.mobile.prototype.state.BundledTextFonts
+import com.clypra.mobile.prototype.state.TextLibraryStore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -167,6 +176,12 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     var effectStyle by remember { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
     var isUpper by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { TextLibraryStore.ensureLoaded(ctx) }
+    var libScope by remember { mutableStateOf("all") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFont by remember { mutableStateOf("Bangers") }
+    var cacheSizeLabel by remember { mutableStateOf(TextLibraryStore.renderCacheSizeFormatted(ctx)) }
     var selectedEffectItem by remember { mutableStateOf<CatalogItem?>(null) }
     var selectedEffectSpec by remember { mutableStateOf<TextEffectRenderSpec?>(null) }
     var selectedTemplateItem by remember { mutableStateOf<CatalogItem?>(null) }
@@ -300,6 +315,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
             }
 
             // Always-visible Live Preview Stage across Text | Effects | Templates
+            val liveRawForStage = selectedEffectSpec?.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
+                ?.takeIf { tab == TextStudioTab.EFFECTS || (selectedEffectItem != null && tab != TextStudioTab.TEMPLATES) }
             LiveTextPreviewStage(
                 text = if (isUpper || effectStyle == "cinema") text.uppercase(Locale.getDefault()) else text,
                 subtitle = subtitle,
@@ -319,6 +336,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     TextStudioTab.TEMPLATES -> selectedTemplateItem
                     TextStudioTab.TEXT -> null
                 },
+                liveRawJson = liveRawForStage,
+                liveSampleText = selectedEffectSpec?.sampleText?.takeIf { it.isNotBlank() } ?: "CLYPRA",
                 badgeLabel = (if (tab == TextStudioTab.TEMPLATES) selectedTemplateItem?.title else null)
                     ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
                     ?: selectedTemplateItem?.title
@@ -462,6 +481,31 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         }
                     }
 
+                    // 21 Bundled Local Fonts (exact desktop BUNDLED_FONT_ASSETS, 0ms offline)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BundledTextFonts.families.forEach { fam ->
+                            val on = selectedFont == fam
+                            Surface(
+                                color = if (on) palette.accentPrimary else palette.surfaceRaised,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.height(26.dp).clip(RoundedCornerShape(999.dp)).clickable { selectedFont = fam }
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        fam,
+                                        color = if (on) palette.accentOnPrimary else palette.textPrimary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Desktop-parity Preset Style 6x2 Visual "Aa" Gallery
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 2.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -535,66 +579,106 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 }
 
                 TextStudioTab.EFFECTS -> {
-                    TextApiStatusRow(store.scenario.isOnline, "Live Studio Effects", isLoadingApi)
+                    val visibleFx = filterTextCatalog(fxItems, isTemplate = false, libScope = libScope, query = searchQuery)
+                    LibraryScopeAndSearchBar(
+                        libScope = libScope,
+                        onScopeChange = { libScope = it },
+                        searchQuery = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        isTemplate = false,
+                        savedCount = TextLibraryStore.saved.count { !it.isTemplate },
+                        cacheSizeLabel = cacheSizeLabel,
+                        onClearCache = {
+                            TextLibraryStore.clearRenderCache(ctx)
+                            cacheSizeLabel = TextLibraryStore.renderCacheSizeFormatted(ctx)
+                            store.showToast("Cleared PNG cache")
+                        }
+                    )
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         RemoteCatalogClient.textEffectCategories.forEach { (id, lbl) ->
                             val active = fxCategory == id
                             Surface(
                                 color = if (active) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).clickable { fxCategory = id }
+                                modifier = Modifier.height(26.dp).clip(RoundedCornerShape(999.dp)).clickable { libScope = "all"; fxCategory = id }
                             ) {
-                                Box(Modifier.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                                    Text(lbl, color = if (active) palette.accentPrimary else palette.textMuted, fontSize = 11.5.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                                Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(lbl, color = if (active) palette.accentPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                                 }
                             }
                         }
                     }
-                    if (isLoadingApi && fxItems.isEmpty()) {
+                    if (isLoadingApi && fxItems.isEmpty() && libScope == "all") {
                         TextCardGridSkeleton()
-                    } else if (fxItems.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.Center) {
-                            Text("No effects in this category yet.", color = palette.textMuted, fontSize = 12.sp)
+                    } else if (visibleFx.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            Text(if (libScope == "saved") "Tap ★ on any effect to save it offline." else "No matching effects in $libScope.", color = palette.textMuted, fontSize = 12.sp)
                         }
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
-                            modifier = Modifier.fillMaxWidth().height(216.dp),
+                            modifier = Modifier.fillMaxWidth().height(180.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(fxItems, key = { it.id }) { item ->
+                            items(visibleFx, key = { it.id }) { item ->
                                 val on = selectedEffectItem?.id == item.id
                                 DesktopCatalogCard(
                                     item = item,
                                     selected = on,
                                     isTemplate = false,
+                                    isSaved = TextLibraryStore.isSaved(item.id),
+                                    isOffline = TextLibraryStore.isOffline(item.id),
+                                    onToggleSave = {
+                                        val cat = fxCategory
+                                        scope.launch {
+                                            val raw = TextLibraryStore.rawJsonFor(item.id)
+                                                ?: (if (selectedEffectItem?.id == item.id) selectedEffectSpec?.rawJson else null)
+                                                ?: withContext(Dispatchers.IO) { RemoteCatalogClient.fetchTextEffectSpecBlocking(cat, item.id, item.revisionId)?.rawJson }
+                                            TextLibraryStore.toggleSaved(ctx, item, isTemplate = false, category = cat, rawJson = raw, customFont = selectedFont, customColor = colorHex)
+                                        }
+                                    },
                                     onSelect = {
                                         selectedEffectItem = item
                                         selectedEffectSpec = null
                                         selectedTemplateItem = null
                                         effectStyle = mapCategoryToLocalEffect(fxCategory)
                                         val cat = fxCategory
+                                        val cachedRaw = TextLibraryStore.rawJsonFor(item.id)
+                                        if (cachedRaw != null) {
+                                            selectedEffectSpec = TextEffectRenderSpec(rawJson = cachedRaw)
+                                            TextLibraryStore.recordRecent(ctx, item, isTemplate = false, category = cat, rawJson = cachedRaw)
+                                            return@DesktopCatalogCard
+                                        }
                                         scope.launch {
                                             val spec = withContext(Dispatchers.IO) {
                                                 RemoteCatalogClient.fetchTextEffectSpecBlocking(cat, item.id, item.revisionId)
                                             }
-                                            if (spec != null && selectedEffectItem?.id == item.id) {
-                                                selectedEffectSpec = spec
-                                                colorHex = spec.gradientStartHex ?: spec.fillHex
-                                                if (text.isBlank() && spec.sampleText.isNotBlank()) {
-                                                    text = spec.sampleText
+                                            if (spec != null) {
+                                                if (selectedEffectItem?.id == item.id) {
+                                                    selectedEffectSpec = spec
+                                                    colorHex = spec.gradientStartHex ?: spec.fillHex
+                                                    // Non-destructive swap: only fill sampleText when adding a fresh clip
+                                                    if (editingClip == null && text.isBlank() && spec.sampleText.isNotBlank()) {
+                                                        text = spec.sampleText
+                                                    }
                                                 }
+                                                TextLibraryStore.recordRecent(ctx, item, isTemplate = false, category = cat, rawJson = spec.rawJson)
                                             }
                                         }
                                     },
                                     onQuickAdd = {
                                         val cat = fxCategory
                                         scope.launch {
-                                            val spec = (if (selectedEffectItem?.id == item.id) selectedEffectSpec else null)
+                                            val savedRaw = TextLibraryStore.rawJsonFor(item.id)
+                                            val baseSpec = (if (selectedEffectItem?.id == item.id) selectedEffectSpec else null)
+                                                ?: savedRaw?.let { TextEffectRenderSpec(rawJson = it) }
                                                 ?: withContext(Dispatchers.IO) {
                                                     RemoteCatalogClient.fetchTextEffectSpecBlocking(cat, item.id, item.revisionId)
                                                 }
+                                            val finalRaw = baseSpec?.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
+                                            val spec = baseSpec?.copy(rawJson = finalRaw)
+                                            TextLibraryStore.recordRecent(ctx, item, isTemplate = false, category = cat, rawJson = finalRaw)
                                             val typed = text.trim()
                                             val fallback = spec?.sampleText?.takeIf { it.isNotBlank() } ?: item.title
                                             val finalText = typed.ifEmpty { fallback }
@@ -622,45 +706,66 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 }
 
                 TextStudioTab.TEMPLATES -> {
-                    TextApiStatusRow(store.scenario.isOnline, "Live Studio Templates", isLoadingApi)
+                    val visibleTpl = filterTextCatalog(tplItems, isTemplate = true, libScope = libScope, query = searchQuery)
+                    LibraryScopeAndSearchBar(
+                        libScope = libScope,
+                        onScopeChange = { libScope = it },
+                        searchQuery = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        isTemplate = true,
+                        savedCount = TextLibraryStore.saved.count { it.isTemplate },
+                        cacheSizeLabel = cacheSizeLabel,
+                        onClearCache = {
+                            TextLibraryStore.clearRenderCache(ctx)
+                            cacheSizeLabel = TextLibraryStore.renderCacheSizeFormatted(ctx)
+                            store.showToast("Cleared PNG cache")
+                        }
+                    )
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         RemoteCatalogClient.textTemplateCategories.forEach { (id, lbl) ->
                             val active = tplCategory == id
                             Surface(
                                 color = if (active) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).clickable { tplCategory = id }
+                                modifier = Modifier.height(26.dp).clip(RoundedCornerShape(999.dp)).clickable { libScope = "all"; tplCategory = id }
                             ) {
-                                Box(Modifier.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                                    Text(lbl, color = if (active) palette.accentPrimary else palette.textMuted, fontSize = 11.5.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                                Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(lbl, color = if (active) palette.accentPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                                 }
                             }
                         }
                     }
-                    if (isLoadingApi && tplItems.isEmpty()) {
+                    if (isLoadingApi && tplItems.isEmpty() && libScope == "all") {
                         TextCardGridSkeleton()
-                    } else if (tplItems.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.Center) {
-                            Text("No templates in this category yet.", color = palette.textMuted, fontSize = 12.sp)
+                    } else if (visibleTpl.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            Text(if (libScope == "saved") "Tap ★ on any template to save it offline." else "No matching templates in $libScope.", color = palette.textMuted, fontSize = 12.sp)
                         }
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
-                            modifier = Modifier.fillMaxWidth().height(216.dp),
+                            modifier = Modifier.fillMaxWidth().height(180.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(tplItems, key = { it.id }) { item ->
+                            items(visibleTpl, key = { it.id }) { item ->
                                 val on = selectedTemplateItem?.id == item.id
                                 DesktopCatalogCard(
                                     item = item,
                                     selected = on,
                                     isTemplate = true,
+                                    isSaved = TextLibraryStore.isSaved(item.id),
+                                    isOffline = TextLibraryStore.isOffline(item.id),
+                                    onToggleSave = {
+                                        TextLibraryStore.toggleSaved(ctx, item, isTemplate = true, category = tplCategory, rawJson = null, customFont = selectedFont, customColor = colorHex)
+                                    },
                                     onSelect = {
                                         selectedTemplateItem = item
                                         selectedEffectItem = null
+                                        selectedEffectSpec = null
                                         effectStyle = "none"
-                                        if (text.isBlank()) text = item.title
+                                        TextLibraryStore.recordRecent(ctx, item, isTemplate = true, category = tplCategory, rawJson = null)
+                                        if (editingClip == null && text.isBlank()) text = item.title
                                         if (subtitle.isBlank()) subtitle = item.category
                                     },
                                     onQuickAdd = {
@@ -717,10 +822,13 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         if (fx != null && selectedTemplateItem == null) {
                             scope.launch {
                                 isHydratingSpec = true
-                                val spec = selectedEffectSpec ?: withContext(Dispatchers.IO) {
+                                val baseSpec = selectedEffectSpec ?: TextLibraryStore.rawJsonFor(fx.id)?.let { TextEffectRenderSpec(rawJson = it) } ?: withContext(Dispatchers.IO) {
                                     RemoteCatalogClient.fetchTextEffectSpecBlocking(fxCategory, fx.id, fx.revisionId)
                                 }
                                 isHydratingSpec = false
+                                val finalRaw = baseSpec?.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
+                                val spec = baseSpec?.copy(rawJson = finalRaw)
+                                TextLibraryStore.recordRecent(ctx, fx, isTemplate = false, category = fxCategory, rawJson = finalRaw)
                                 val typed = text.trim()
                                 val fallback = spec?.sampleText?.takeIf { it.isNotBlank() } ?: fx.title
                                 val rawText = typed.ifEmpty { fallback }
@@ -789,6 +897,8 @@ private fun LiveTextPreviewStage(
     isTemplate: Boolean,
     stageLabel: String,
     remoteItem: CatalogItem?,
+    liveRawJson: String? = null,
+    liveSampleText: String = "CLYPRA",
     badgeLabel: String
 ) {
     val palette = LocalClypraPalette.current
@@ -887,7 +997,7 @@ private fun LiveTextPreviewStage(
             }
         }
 
-        // Dedicated centered stage area
+        // Dedicated centered stage area — live @clypra-studio/engine PNG when rawJson loaded!
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -895,7 +1005,33 @@ private fun LiveTextPreviewStage(
                 .padding(bottom = 8.dp)
         ) {
             val remoteUrl = remoteItem?.thumbnailUrl
-            if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
+            if (!liveRawJson.isNullOrBlank()) {
+                val ctx = LocalContext.current
+                val liveTxt = text.trim().ifEmpty { liveSampleText }
+                var fxBmp by remember(liveRawJson, liveTxt) {
+                    mutableStateOf(StudioTextEffectRenderer.getCached(ctx, liveRawJson, liveTxt))
+                }
+                LaunchedEffect(liveRawJson, liveTxt) {
+                    if (fxBmp == null) {
+                        StudioTextEffectRenderer.render(ctx, liveRawJson, liveTxt) { rendered ->
+                            if (rendered != null) fxBmp = rendered
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    val bmp = fxBmp
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = liveTxt,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(96.dp)
+                        )
+                    } else {
+                        CircularProgressIndicator(strokeWidth = 2.dp, color = palette.accentPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1237,11 +1373,125 @@ private fun TextCardGridSkeleton() {
  * square `rounded-xl` surface, centered PNG with drop shadow, and footer row
  * inside the card with truncated label + 18dp circular `+` quick-add action.
  */
+private fun filterTextCatalog(
+    source: List<CatalogItem>,
+    isTemplate: Boolean,
+    libScope: String,
+    query: String
+): List<CatalogItem> {
+    val base = when (libScope) {
+        "saved" -> TextLibraryStore.saved.filter { it.isTemplate == isTemplate }.map { it.item }
+        "recent" -> TextLibraryStore.recent.filter { it.isTemplate == isTemplate }.map { it.item }
+        "offline" -> {
+            val savedOff = TextLibraryStore.saved.filter { it.isTemplate == isTemplate && TextLibraryStore.isOffline(it.id) }.map { it.item }
+            val liveOff = source.filter { TextLibraryStore.isOffline(it.id) }
+            (savedOff + liveOff).distinctBy { it.id }
+        }
+        else -> source
+    }
+    val q = query.trim().lowercase(Locale.US)
+    if (q.isEmpty()) return base
+    return base.filter { item ->
+        item.title.lowercase(Locale.US).contains(q) ||
+            item.category.lowercase(Locale.US).contains(q) ||
+            (item.renderer?.lowercase(Locale.US)?.contains(q) == true) ||
+            item.tags.any { it.lowercase(Locale.US).contains(q) }
+    }
+}
+
+@Composable
+private fun LibraryScopeAndSearchBar(
+    libScope: String,
+    onScopeChange: (String) -> Unit,
+    searchQuery: String,
+    onQueryChange: (String) -> Unit,
+    isTemplate: Boolean,
+    savedCount: Int,
+    cacheSizeLabel: String,
+    onClearCache: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                "all" to "All",
+                "saved" to "★ Saved ($savedCount)",
+                "recent" to "Recent",
+                "offline" to "↓ Offline"
+            ).forEach { (id, lbl) ->
+                val on = libScope == id
+                Surface(
+                    color = if (on) palette.accentPrimary else palette.surfaceRaised,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.height(24.dp).clip(RoundedCornerShape(999.dp)).clickable { onScopeChange(id) }
+                ) {
+                    Box(Modifier.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                        Text(lbl, color = if (on) palette.accentOnPrimary else palette.textMuted, fontSize = 10.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(
+                color = palette.surfaceRaised,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.height(22.dp).clip(RoundedCornerShape(999.dp)).clickable(onClick = onClearCache)
+            ) {
+                Box(Modifier.padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                    Text(cacheSizeLabel.ifEmpty { "0 KB" }, color = palette.textMuted, fontSize = 9.sp)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.surfaceRaised)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(13.dp))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (searchQuery.isEmpty()) {
+                    Text(
+                        if (isTemplate) "Search templates, tags…" else "Search effects, tags, fonts…",
+                        color = palette.textMuted.copy(alpha = 0.7f),
+                        fontSize = 11.5.sp
+                    )
+                }
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 11.5.sp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (searchQuery.isNotEmpty()) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Clear search",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(14.dp).clickable { onQueryChange("") }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun DesktopCatalogCard(
     item: CatalogItem,
     selected: Boolean,
     isTemplate: Boolean,
+    isSaved: Boolean = false,
+    isOffline: Boolean = false,
+    onToggleSave: (() -> Unit)? = null,
     onSelect: () -> Unit,
     onQuickAdd: () -> Unit
 ) {
@@ -1294,6 +1544,32 @@ private fun DesktopCatalogCard(
                     Text("Aa", color = palette.textMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 else -> ShimmerBox(modifier = Modifier.fillMaxSize(), cornerRadiusDp = 8)
+            }
+            if (onToggleSave != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable(onClick = onToggleSave),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (isSaved) "Saved" else "Save offline",
+                        tint = if (isSaved) Color(0xFFFCD34D) else palette.textMuted.copy(alpha = 0.8f),
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+            if (isOffline) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowCircleDown,
+                    contentDescription = "Offline cached",
+                    tint = palette.success,
+                    modifier = Modifier.align(Alignment.TopEnd).size(12.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                )
             }
         }
         Row(
