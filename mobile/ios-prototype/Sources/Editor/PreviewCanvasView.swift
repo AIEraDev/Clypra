@@ -6,6 +6,7 @@ struct PreviewCanvasView: View {
     @State private var lastRenderKey: String = ""
     @State private var snapGuides: CanvasSnapGuides = CanvasSnapGuides()
     @State private var canvasSize: CGSize = CGSize(width: 240, height: 320)
+    @State private var liveTransforms: [String: LiveElementTransform] = [:]
 
     var body: some View {
         let p = store.palette
@@ -202,6 +203,36 @@ struct PreviewCanvasView: View {
                 .allowsHitTesting(false)
             }
 
+            // Clipped painted overlay & text layer (matches desktop Program Monitor — zero off-canvas pixel bleed!)
+            ForEach(overlays) { ov in
+                let lt = liveTransforms[ov.id]
+                let ox = lt?.offsetX ?? ov.offsetX
+                let oy = lt?.offsetY ?? ov.offsetY
+                let sc = CGFloat(lt?.scale ?? ov.scale)
+                let rot = Double(lt?.rotationDeg ?? ov.rotationDeg)
+                let ovColor = Color(hex: ov.colorSeedHex)
+                pipOverlayContent(ov: ov, ovColor: ovColor)
+                    .scaleEffect(sc)
+                    .rotationEffect(.degrees(rot))
+                    .opacity(Double(ov.opacity))
+                    .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                    .allowsHitTesting(false)
+            }
+
+            ForEach(texts) { t in
+                let lt = liveTransforms[t.id]
+                let ox = lt?.offsetX ?? t.offsetX
+                let oy = lt?.offsetY ?? t.offsetY
+                let sc = CGFloat(lt?.scale ?? t.scale)
+                let rot = Double(lt?.rotationDeg ?? t.rotationDeg)
+                styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
+                    .scaleEffect(sc)
+                    .rotationEffect(.degrees(rot))
+                    .opacity(Double(t.opacity))
+                    .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                    .allowsHitTesting(false)
+            }
+
             if store.isFullscreen {
                 VStack {
                     Spacer()
@@ -219,6 +250,7 @@ struct PreviewCanvasView: View {
                 .padding(12)
             }
         }
+        .clipped()
         .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
         .background(
             GeometryReader { geo in
@@ -266,27 +298,13 @@ struct PreviewCanvasView: View {
                         store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Overlay")
                     },
                     onGuidesChanged: { snapGuides = $0 },
-                    onSnapHaptic: { store.haptic(0) }
-                ) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        VStack {
-                            HStack {
-                                Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
-                                    .padding(.horizontal, 4).padding(.vertical, 1)
-                                    .background(Color.black.opacity(0.55))
-                                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                                Spacer()
-                            }
-                            Spacer()
-                        }
-                        .padding(4)
-                        Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
+                    onSnapHaptic: { store.haptic(0) },
+                    isChromeOnly: true,
+                    onLiveTransform: { lt in
+                        if let lt { liveTransforms[ov.id] = lt } else { liveTransforms.removeValue(forKey: ov.id) }
                     }
-                    .frame(width: min(canvasSize.width * 0.65, 130), height: min(canvasSize.height * 0.35, 92))
-                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 0.75))
+                ) {
+                    pipOverlayContent(ov: ov, ovColor: ovColor)
                 }
             }
 
@@ -306,7 +324,11 @@ struct PreviewCanvasView: View {
                         store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Text")
                     },
                     onGuidesChanged: { snapGuides = $0 },
-                    onSnapHaptic: { store.haptic(0) }
+                    onSnapHaptic: { store.haptic(0) },
+                    isChromeOnly: true,
+                    onLiveTransform: { lt in
+                        if let lt { liveTransforms[t.id] = lt } else { liveTransforms.removeValue(forKey: t.id) }
+                    }
                 ) {
                     styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
                 }
@@ -333,6 +355,29 @@ struct PreviewCanvasView: View {
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
+    }
+
+    @ViewBuilder
+    private func pipOverlayContent(ov: Clip, ovColor: Color) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 7)
+                .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack {
+                HStack {
+                    Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                    Spacer()
+                }
+                Spacer()
+            }
+            .padding(4)
+            Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
+        }
+        .frame(width: min(canvasSize.width * 0.65, 130), height: min(canvasSize.height * 0.35, 92))
+        .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 0.75))
     }
 
     @ViewBuilder

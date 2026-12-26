@@ -67,6 +67,13 @@ import kotlin.math.sin
  * Live magnetic snap & safe-zone state emitted during an active canvas gesture.
  * Ported from desktop `nativeEditorOverlay.ts` (`resolveSnapGuidePositions`).
  */
+internal data class LiveElementTransform(
+    val offsetX: Float,
+    val offsetY: Float,
+    val scale: Float,
+    val rotationDeg: Float
+)
+
 internal data class CanvasSnapGuides(
     val isDragging: Boolean = false,
     val snappedX: Boolean = false,
@@ -257,6 +264,8 @@ internal fun BoxScope.CanvasTransformGizmo(
     onDuplicate: () -> Unit,
     onCommitTransform: (offsetX: Float, offsetY: Float, scale: Float, rotationDeg: Float) -> Unit,
     onGuidesChanged: (CanvasSnapGuides) -> Unit,
+    isChromeOnly: Boolean = false,
+    onLiveTransform: ((LiveElementTransform?) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -292,6 +301,15 @@ internal fun BoxScope.CanvasTransformGizmo(
     val currentOnEdit by rememberUpdatedState(onEdit)
     val currentOnCommit by rememberUpdatedState(onCommitTransform)
     val currentOnGuides by rememberUpdatedState(onGuidesChanged)
+    val currentOnLive by rememberUpdatedState(onLiveTransform)
+
+    LaunchedEffect(clip.id, liveX, liveY, liveScale, liveRot, isInteracting) {
+        if (isInteracting) {
+            currentOnLive?.invoke(LiveElementTransform(liveX, liveY, liveScale, liveRot))
+        } else {
+            currentOnLive?.invoke(null)
+        }
+    }
 
     fun emitGuidesIfChanged(next: CanvasSnapGuides) {
         if (next != lastEmittedGuides) {
@@ -307,7 +325,7 @@ internal fun BoxScope.CanvasTransformGizmo(
             .graphicsLayer {
                 translationX = with(density) { (liveX * cW).dp.toPx() }
                 translationY = with(density) { (liveY * cH).dp.toPx() }
-                alpha = clip.opacity
+                alpha = if (isChromeOnly) 1f else clip.opacity
                 rotationZ = liveRot
                 scaleX = liveScale
                 scaleY = liveScale
@@ -420,7 +438,10 @@ internal fun BoxScope.CanvasTransformGizmo(
             }
     ) {
         val invScale = 1f / liveScale.coerceAtLeast(0.35f)
-        Box(modifier = if (isSelected) Modifier.padding((5f * invScale).dp) else Modifier) {
+        Box(
+            modifier = (if (isSelected) Modifier.padding((5f * invScale).dp) else Modifier)
+                .graphicsLayer { alpha = if (isChromeOnly) 0f else 1f }
+        ) {
             content()
         }
 

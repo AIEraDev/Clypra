@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.state.EditorSheet
+import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
@@ -120,6 +121,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val canvasWidthDp = remember { mutableFloatStateOf(240f) }
     val canvasHeightDp = remember { mutableFloatStateOf(320f) }
     var snapGuides by remember { mutableStateOf(CanvasSnapGuides()) }
+    val liveTransforms = remember { androidx.compose.runtime.mutableStateMapOf<String, LiveElementTransform>() }
     val rootDensity = androidx.compose.ui.platform.LocalDensity.current
     // Outer full-stage container hosts interactive gizmos unclipped beyond the canvas frame
     // (mirrors desktop NativeInteractionOverlay margin layer so off-edge elements stay visible & grabbable).
@@ -444,6 +446,56 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             }
         }
 
+        // Clipped painted overlays & texts inside the canvas frame (matches desktop Program Monitor — zero off-canvas pixel bleed!)
+        overlays.forEach { ov ->
+            val lt = liveTransforms[ov.id]
+            val ox = lt?.offsetX ?: ov.offsetX
+            val oy = lt?.offsetY ?: ov.offsetY
+            val sc = lt?.scale ?: ov.scale
+            val rot = lt?.rotationDeg ?: ov.rotationDeg
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        translationX = with(rootDensity) { (ox * canvasWidthDp.floatValue).dp.toPx() }
+                        translationY = with(rootDensity) { (oy * canvasHeightDp.floatValue).dp.toPx() }
+                        alpha = ov.opacity
+                        rotationZ = rot
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                PipOverlayVisual(ov = ov, canvasWidthDp = canvasWidthDp.floatValue, canvasHeightDp = canvasHeightDp.floatValue)
+            }
+        }
+
+        texts.forEach { t ->
+            val lt = liveTransforms[t.id]
+            val ox = lt?.offsetX ?: t.offsetX
+            val oy = lt?.offsetY ?: t.offsetY
+            val sc = lt?.scale ?: t.scale
+            val rot = lt?.rotationDeg ?: t.rotationDeg
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        translationX = with(rootDensity) { (ox * canvasWidthDp.floatValue).dp.toPx() }
+                        translationY = with(rootDensity) { (oy * canvasHeightDp.floatValue).dp.toPx() }
+                        alpha = t.opacity
+                        rotationZ = rot
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                StyledTextVisual(
+                    t = t,
+                    canvasWidthDp = canvasWidthDp.floatValue,
+                    canvasHeightDp = canvasHeightDp.floatValue,
+                    accentColor = palette.accentPrimary
+                )
+            }
+        }
+
         if (store.isFullscreen) {
             Surface(
                 color = Color.Black.copy(alpha = 0.58f),
@@ -467,10 +519,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         }
         }
 
-        // Stacked PIP Overlays via shared CanvasTransformGizmo (live in full preview stage so off-edge drags stay grabbable)
+        // Outer unclipped chrome-only gizmos: handles remain visible/grabbable off-edge while painted pixels stay clipped inside!
         overlays.forEach { ov ->
             val isOvSelected = store.selectedClipId == ov.id
-            val pipShape = RoundedCornerShape(7.dp)
             CanvasTransformGizmo(
                 clip = ov,
                 isSelected = isOvSelected,
@@ -484,91 +535,18 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     store.selectedClipId = ov.id
                     store.updateSelectedTransform(offsetX = nx, offsetY = ny, scale = ns, rotationDeg = nr, label = "Transform Overlay")
                 },
-                onGuidesChanged = { snapGuides = it }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(
-                            width = (canvasWidthDp.floatValue * 0.56f).coerceAtMost(130f).dp,
-                            height = (canvasHeightDp.floatValue * 0.30f).coerceAtMost(92f).dp
-                        )
-                        .graphicsLayer {
-                            scaleX = if (ov.flipX) -1f else 1f
-                            scaleY = if (ov.flipY) -1f else 1f
-                        }
-                        .clip(pipShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    lerp(Color(ov.colorSeedHex), Color.White, 0.14f),
-                                    lerp(Color(ov.colorSeedHex), Color.Black, 0.35f)
-                                )
-                            )
-                        )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), pipShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Text("PIP", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        ov.name,
-                        color = Color.White,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
+                onGuidesChanged = { snapGuides = it },
+                isChromeOnly = true,
+                onLiveTransform = { lt ->
+                    if (lt != null) liveTransforms[ov.id] = lt else liveTransforms.remove(ov.id)
                 }
+            ) {
+                PipOverlayVisual(ov = ov, canvasWidthDp = canvasWidthDp.floatValue, canvasHeightDp = canvasHeightDp.floatValue)
             }
         }
 
-        // Styled Text & Lower-Third Templates via shared CanvasTransformGizmo
         texts.forEach { t ->
             val isTextSel = store.selectedClipId == t.id
-            val alignEnum = when (t.textAlign) {
-                "left" -> TextAlign.Start
-                "right" -> TextAlign.End
-                else -> TextAlign.Center
-            }
-            val horizAlign = when (t.textAlign) {
-                "left" -> Alignment.Start
-                "right" -> Alignment.End
-                else -> Alignment.CenterHorizontally
-            }
-            val styleId = t.textEffectStyle.lowercase()
-            val fgColor = when (styleId) {
-                "gold" -> Color(0xFFFCD34D)
-                "pill-yellow" -> Color(0xFF0B0E12)
-                else -> Color(t.textColorHex)
-            }
-            val cW = canvasWidthDp.floatValue.coerceAtLeast(120f)
-            val safeWDp = (cW * 0.86f).dp
-            val sizeNorm = ((t.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
-            val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceIn(9f, 32f)
-            val fontSp = fontSizeVal.sp
-            val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(1.0f)
-            val trackingSp = if (styleId == "cinema") (fontSizeVal * 0.14f).sp else 0.sp
-            val padHDp = (fontSizeVal * 0.52f).coerceAtLeast(6f).dp
-            val padVDp = (fontSizeVal * 0.26f).coerceAtLeast(3f).dp
-            val pillRadiusDp = (fontSizeVal * 0.34f).coerceAtLeast(4f).dp
-            val textShadow = when (styleId) {
-                "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 12f)
-                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
-                "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
-                "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 8f)
-                "pill-yellow", "pill-dark" -> null
-                else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-            }
-            val isTemplateCard = !t.textTemplateId.isNullOrBlank()
-
             CanvasTransformGizmo(
                 clip = t,
                 isSelected = isTextSel,
@@ -583,141 +561,237 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     store.selectedClipId = t.id
                     store.updateSelectedTransform(offsetX = nx, offsetY = ny, scale = ns, rotationDeg = nr, label = "Transform Text")
                 },
-                onGuidesChanged = { snapGuides = it }
+                onGuidesChanged = { snapGuides = it },
+                isChromeOnly = true,
+                onLiveTransform = { lt ->
+                    if (lt != null) liveTransforms[t.id] = lt else liveTransforms.remove(t.id)
+                }
             ) {
-                if (isTemplateCard) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .widthIn(max = safeWDp)
-                            .clip(RoundedCornerShape(pillRadiusDp))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(pillRadiusDp))
-                            .padding(horizontal = padHDp, vertical = padVDp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(if (t.textSubtitle.isNotBlank()) (fontSizeVal * 1.9f).coerceAtLeast(24f).dp else (fontSizeVal * 1.1f).coerceAtLeast(14f).dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
+                StyledTextVisual(
+                    t = t,
+                    canvasWidthDp = canvasWidthDp.floatValue,
+                    canvasHeightDp = canvasHeightDp.floatValue,
+                    accentColor = palette.accentPrimary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PipOverlayVisual(ov: Clip, canvasWidthDp: Float, canvasHeightDp: Float) {
+    val pipShape = RoundedCornerShape(7.dp)
+    Box(
+        modifier = Modifier
+            .size(
+                width = (canvasWidthDp * 0.56f).coerceAtMost(130f).dp,
+                height = (canvasHeightDp * 0.30f).coerceAtMost(92f).dp
+            )
+            .graphicsLayer {
+                scaleX = if (ov.flipX) -1f else 1f
+                scaleY = if (ov.flipY) -1f else 1f
+            }
+            .clip(pipShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(Color(ov.colorSeedHex), Color.White, 0.14f),
+                        lerp(Color(ov.colorSeedHex), Color.Black, 0.35f)
+                    )
+                )
+            )
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), pipShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text("PIP", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            ov.name,
+            color = Color.White,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun StyledTextVisual(t: Clip, canvasWidthDp: Float, canvasHeightDp: Float, accentColor: Color) {
+    val alignEnum = when (t.textAlign) {
+        "left" -> TextAlign.Start
+        "right" -> TextAlign.End
+        else -> TextAlign.Center
+    }
+    val horizAlign = when (t.textAlign) {
+        "left" -> Alignment.Start
+        "right" -> Alignment.End
+        else -> Alignment.CenterHorizontally
+    }
+    val styleId = t.textEffectStyle.lowercase()
+    val fgColor = when (styleId) {
+        "gold" -> Color(0xFFFCD34D)
+        "pill-yellow" -> Color(0xFF0B0E12)
+        else -> Color(t.textColorHex)
+    }
+    val cW = canvasWidthDp.coerceAtLeast(120f)
+    val safeWDp = (cW * 0.86f).dp
+    val sizeNorm = ((t.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
+    val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceIn(9f, 32f)
+    val fontSp = fontSizeVal.sp
+    val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(1.0f)
+    val trackingSp = if (styleId == "cinema") (fontSizeVal * 0.14f).sp else 0.sp
+    val padHDp = (fontSizeVal * 0.52f).coerceAtLeast(6f).dp
+    val padVDp = (fontSizeVal * 0.26f).coerceAtLeast(3f).dp
+    val pillRadiusDp = (fontSizeVal * 0.34f).coerceAtLeast(4f).dp
+    val textShadow = when (styleId) {
+        "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 12f)
+        "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
+        "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
+        "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 8f)
+        "pill-yellow", "pill-dark" -> null
+        else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+    }
+    val isTemplateCard = !t.textTemplateId.isNullOrBlank()
+
+    if (isTemplateCard) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .widthIn(max = safeWDp)
+                .clip(RoundedCornerShape(pillRadiusDp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(pillRadiusDp))
+                .padding(horizontal = padHDp, vertical = padVDp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (t.textSubtitle.isNotBlank()) (fontSizeVal * 1.9f).coerceAtLeast(24f).dp else (fontSizeVal * 1.1f).coerceAtLeast(14f).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (styleId == "gold") Color(0xFFFBBF24) else accentColor)
+            )
+            Spacer(Modifier.width((fontSizeVal * 0.42f).coerceAtLeast(5f).dp))
+            Column(horizontalAlignment = horizAlign) {
+                Text(
+                    t.textContent.ifBlank { "Title" },
+                    color = fgColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSp,
+                    letterSpacing = trackingSp,
+                    textAlign = alignEnum,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = textShadow)
+                )
+                if (t.textSubtitle.isNotBlank()) {
+                    Text(
+                        t.textSubtitle,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                        textAlign = alignEnum,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .widthIn(max = safeWDp)
+                .then(
+                    if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
+                        .clip(RoundedCornerShape(pillRadiusDp))
+                        .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
+                        .padding(horizontal = padHDp, vertical = padVDp)
+                    else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+        ) {
+            Column(horizontalAlignment = horizAlign) {
+                val apiSpec = if (styleId == "api-spec") {
+                    TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson)
+                } else null
+                if (apiSpec != null && !apiSpec.rawJson.isNullOrBlank()) {
+                    val ctx = LocalContext.current
+                    val txt = t.textContent.ifBlank { "Text" }
+                    var fxBmp by remember(apiSpec.rawJson, txt) {
+                        mutableStateOf(StudioTextEffectRenderer.getCached(ctx, apiSpec.rawJson, txt))
+                    }
+                    LaunchedEffect(apiSpec.rawJson, txt) {
+                        if (fxBmp == null) {
+                            StudioTextEffectRenderer.render(ctx, apiSpec.rawJson, txt) { rendered ->
+                                if (rendered != null) fxBmp = rendered
+                            }
+                        }
+                    }
+                    val img = fxBmp
+                    if (img != null) {
+                        val maxW = cW * 0.86f
+                        val maxH = (canvasHeightDp * 0.46f).coerceAtLeast(60f)
+                        val aspect = (img.width.toFloat() / img.height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
+                        val wDp = minOf(maxW, maxH * aspect)
+                        val hDp = wDp / aspect
+                        Image(
+                            bitmap = img.asImageBitmap(),
+                            contentDescription = txt,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
                         )
-                        Spacer(Modifier.width((fontSizeVal * 0.42f).coerceAtLeast(5f).dp))
-                        Column(horizontalAlignment = horizAlign) {
-                            Text(
-                                t.textContent.ifBlank { "Title" },
-                                color = fgColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = fontSp,
-                                letterSpacing = trackingSp,
-                                textAlign = alignEnum,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(shadow = textShadow)
-                            )
-                            if (t.textSubtitle.isNotBlank()) {
-                                Text(
-                                    t.textSubtitle,
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
-                                    textAlign = alignEnum,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                    } else {
+                        Text(
+                            txt,
+                            color = Color(apiSpec.gradientStartHex ?: apiSpec.fillHex).copy(alpha = 0.85f),
+                            fontWeight = FontWeight.Black,
+                            fontSize = fontSp,
+                            textAlign = alignEnum,
+                            modifier = Modifier.padding(6.dp)
+                        )
                     }
+                } else if (styleId == "glitch") {
+                    Box {
+                        Text(t.textContent.ifBlank { "Text" }, color = Color(0xFF22D3EE).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = (-1.5).dp, y = (-0.4).dp))
+                        Text(t.textContent.ifBlank { "Text" }, color = Color(0xFFF43F5E).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = 1.5.dp, y = 0.4.dp))
+                        Text(t.textContent.ifBlank { "Text" }, color = fgColor, fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum)
+                    }
+                } else if (styleId == "outline") {
+                    MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.Black, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                } else if (styleId == "outline-light") {
+                    MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.White, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                } else if (styleId == "gold") {
+                    MultiPassStrokedText(t.textContent.ifBlank { "Text" }, Color(0xFFFCD34D), Color(0xFFB45309), strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f), fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = safeWDp)
-                            .then(
-                                if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
-                                    .clip(RoundedCornerShape(pillRadiusDp))
-                                    .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
-                                    .padding(horizontal = padHDp, vertical = padVDp)
-                                else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                    ) {
-                        Column(horizontalAlignment = horizAlign) {
-                            val apiSpec = if (styleId == "api-spec") {
-                                TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson)
-                            } else null
-                            if (apiSpec != null && !apiSpec.rawJson.isNullOrBlank()) {
-                                val ctx = LocalContext.current
-                                val txt = t.textContent.ifBlank { "Text" }
-                                var fxBmp by remember(apiSpec.rawJson, txt) {
-                                    mutableStateOf(StudioTextEffectRenderer.getCached(ctx, apiSpec.rawJson, txt))
-                                }
-                                LaunchedEffect(apiSpec.rawJson, txt) {
-                                    if (fxBmp == null) {
-                                        StudioTextEffectRenderer.render(ctx, apiSpec.rawJson, txt) { rendered ->
-                                            if (rendered != null) fxBmp = rendered
-                                        }
-                                    }
-                                }
-                                val img = fxBmp
-                                if (img != null) {
-                                    val maxW = cW * 0.86f
-                                    val maxH = (canvasHeightDp.floatValue * 0.46f).coerceAtLeast(60f)
-                                    val aspect = (img.width.toFloat() / img.height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
-                                    val wDp = minOf(maxW, maxH * aspect)
-                                    val hDp = wDp / aspect
-                                    Image(
-                                        bitmap = img.asImageBitmap(),
-                                        contentDescription = txt,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        txt,
-                                        color = Color(apiSpec.gradientStartHex ?: apiSpec.fillHex).copy(alpha = 0.85f),
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = fontSp,
-                                        textAlign = alignEnum,
-                                        modifier = Modifier.padding(6.dp)
-                                    )
-                                }
-                            } else if (styleId == "glitch") {
-                                Box {
-                                    Text(t.textContent.ifBlank { "Text" }, color = Color(0xFF22D3EE).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = (-1.5).dp, y = (-0.4).dp))
-                                    Text(t.textContent.ifBlank { "Text" }, color = Color(0xFFF43F5E).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = 1.5.dp, y = 0.4.dp))
-                                    Text(t.textContent.ifBlank { "Text" }, color = fgColor, fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum)
-                                }
-                            } else if (styleId == "outline") {
-                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.Black, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
-                            } else if (styleId == "outline-light") {
-                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.White, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
-                            } else if (styleId == "gold") {
-                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, Color(0xFFFCD34D), Color(0xFFB45309), strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f), fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
-                            } else {
-                                Text(
-                                    if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
-                                    color = fgColor,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = fontSp,
-                                    letterSpacing = trackingSp,
-                                    textAlign = alignEnum,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(shadow = textShadow)
-                                )
-                            }
-                            if (t.textSubtitle.isNotBlank()) {
-                                Text(
-                                    t.textSubtitle,
-                                    color = Color.White.copy(alpha = 0.82f),
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
-                                    textAlign = alignEnum,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
+                        color = fgColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = fontSp,
+                        letterSpacing = trackingSp,
+                        textAlign = alignEnum,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(shadow = textShadow)
+                    )
+                }
+                if (t.textSubtitle.isNotBlank()) {
+                    Text(
+                        t.textSubtitle,
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                        textAlign = alignEnum,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

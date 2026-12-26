@@ -2,6 +2,13 @@ import SwiftUI
 
 /// Live magnetic snap & safe-zone state emitted during an active canvas gesture.
 /// Ported from desktop `nativeEditorOverlay.ts` (`resolveSnapGuidePositions`).
+struct LiveElementTransform: Equatable {
+    var offsetX: Float
+    var offsetY: Float
+    var scale: Float
+    var rotationDeg: Float
+}
+
 struct CanvasSnapGuides: Equatable {
     var isDragging: Bool = false
     var snappedX: Bool = false
@@ -113,6 +120,8 @@ struct CanvasTransformGizmo<Content: View>: View {
     let onCommitTransform: (_ offsetX: Float, _ offsetY: Float, _ scale: Float, _ rotationDeg: Float) -> Void
     let onGuidesChanged: (CanvasSnapGuides) -> Void
     let onSnapHaptic: () -> Void
+    var isChromeOnly: Bool = false
+    var onLiveTransform: ((LiveElementTransform?) -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     private enum HandleLockMode { case undecided, resizeOnly, rotateOnly }
@@ -266,6 +275,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                     }
                 )
                 .scaleEffect(liveScale)
+                .opacity(isChromeOnly ? 0 : 1)
         }
         .frame(width: boxW, height: boxH)
         .overlay(
@@ -338,6 +348,12 @@ struct CanvasTransformGizmo<Content: View>: View {
                                 lastSnapAngle = (res.mode == .rotateOnly) ? s.snapped : nil
                                 let pct = Int((max(0.35, min(2.8, clip.scale * Float(res.scaleRatio))) * 100).rounded())
                                 let hud: String? = res.mode == .resizeOnly ? "\(pct)%" : (res.mode == .rotateOnly ? "\(Int(s.angle.rounded()))°" : nil)
+                                onLiveTransform?(LiveElementTransform(
+                                    offsetX: clip.offsetX,
+                                    offsetY: clip.offsetY,
+                                    scale: max(0.35, min(2.8, clip.scale * Float(res.scaleRatio))),
+                                    rotationDeg: res.mode == .rotateOnly ? s.angle : clip.rotationDeg
+                                ))
                                 emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: res.mode == .rotateOnly ? s.angle : nil, hudLabel: hud))
                             }
                             .onEnded { val in
@@ -355,6 +371,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                                 handleScale = 1.0
                                 handleRotDeg = 0
                                 lastSnapAngle = nil
+                                onLiveTransform?(nil)
                                 emitGuidesIfChanged(CanvasSnapGuides())
                                 onCommitTransform(clip.offsetX, clip.offsetY, finalScale, finalAng)
                             }
@@ -362,7 +379,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                 }
             }
             .rotationEffect(.degrees(Double(snapAng.angle)))
-            .opacity(Double(clip.opacity))
+            .opacity(isChromeOnly ? 1.0 : Double(clip.opacity))
             .offset(
                 x: CGFloat((dragDelta == .zero ? clip.offsetX : snapPos.x) * Float(cW)),
                 y: CGFloat((dragDelta == .zero ? clip.offsetY : snapPos.y) * Float(cH))
@@ -390,6 +407,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                         }
                         lastSnapGuideX = s.guideX
                         lastSnapGuideY = s.guideY
+                        onLiveTransform?(LiveElementTransform(offsetX: s.x, offsetY: s.y, scale: clip.scale, rotationDeg: clip.rotationDeg))
                         emitGuidesIfChanged(CanvasSnapGuides(
                             isDragging: true,
                             snappedX: s.guideX != nil,
@@ -409,6 +427,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                         dragDelta = .zero
                         lastSnapGuideX = nil
                         lastSnapGuideY = nil
+                        onLiveTransform?(nil)
                         emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(s.x, s.y, clip.scale, clip.rotationDeg)
                     }
@@ -418,11 +437,13 @@ struct CanvasTransformGizmo<Content: View>: View {
                     .onChanged { val in
                         if !isSelected { onSelect() }
                         pinchScale = val
+                        onLiveTransform?(LiveElementTransform(offsetX: clip.offsetX, offsetY: clip.offsetY, scale: max(0.35, min(2.8, clip.scale * Float(val))), rotationDeg: clip.rotationDeg))
                         emitGuidesIfChanged(CanvasSnapGuides(isDragging: true))
                     }
                     .onEnded { val in
                         let finalScale = max(0.35, min(2.8, clip.scale * Float(val)))
                         pinchScale = 1.0
+                        onLiveTransform?(nil)
                         emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(clip.offsetX, clip.offsetY, finalScale, clip.rotationDeg)
                     }
@@ -435,12 +456,14 @@ struct CanvasTransformGizmo<Content: View>: View {
                         let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + angle.degrees))
                         if s.snapped != nil && s.snapped != lastSnapAngle { onSnapHaptic() }
                         lastSnapAngle = s.snapped
+                        onLiveTransform?(LiveElementTransform(offsetX: clip.offsetX, offsetY: clip.offsetY, scale: clip.scale, rotationDeg: s.angle))
                         emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: s.angle))
                     }
                     .onEnded { angle in
                         let finalAng = computeSnappedAngle(Float(Double(clip.rotationDeg) + angle.degrees)).angle
                         twistDeg = 0
                         lastSnapAngle = nil
+                        onLiveTransform?(nil)
                         emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(clip.offsetX, clip.offsetY, clip.scale, finalAng)
                     }
