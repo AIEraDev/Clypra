@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,6 +92,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private object RustFilmstripCache {
@@ -182,10 +182,7 @@ internal fun MultiTrackTimeline(
         val headerW = TimelineMetrics.HeaderWidth
         val laneW = (maxWidth - headerW).coerceAtLeast(1.dp)
         val halfW = laneW / 2
-        val totalDur = max(4.0, project.totalDurationSec + 2.0)
         val pps = store.pixelsPerSecond
-        val contentW = max(320f, (totalDur.toFloat() * pps) + 72f).dp
-        val xOffsetDp = (-store.playheadSec.toFloat() * pps).dp
         val rulerScale = remember(pps, project.fps) { TimelineMath.rulerScale(pps, project.fps) }
         val pxPerFrameDp = pps / max(1, project.fps).toFloat()
 
@@ -377,9 +374,16 @@ internal fun MultiTrackTimeline(
 
                     HorizontalDivider(thickness = 0.5.dp, color = hairline)
 
-                    // Scrollable track lanes locked to the EXACT same `halfW + xOffsetDp` offset as ruler.
-                    // `wrapContentWidth(Alignment.Start, unbounded = true)` prevents Compose from clamping
-                    // long clips (> ~4s) to the viewport width (`laneW`).
+                    // Viewport-sized track lanes: NEVER allocate a box wider than `laneW`!
+                    // Prevents Compose `Constraints` overflow (`> 262,143 px`) on long/many clips
+                    // (e.g. 1h+ timelines or 420 pps deep zoom) and guarantees constant O(visible) layout.
+                    val halfSec = (halfW.value / max(1f, pps)).toDouble()
+                    val viewportStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
+                    val viewportEndSec = store.playheadSec + halfSec + (if (store.isPlaying) 6.0 else 2.5)
+                    val renderPadSec = (48f / max(1f, pps)).toDouble()
+                    val cullMinSec = store.playheadSec - halfSec - renderPadSec
+                    val cullMaxSec = store.playheadSec + halfSec + renderPadSec
+
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -388,9 +392,7 @@ internal fun MultiTrackTimeline(
                     ) {
                         Box(
                             modifier = Modifier
-                                .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                                .offset(x = halfW + xOffsetDp)
-                                .width(contentW)
+                                .fillMaxWidth()
                                 .padding(vertical = 8.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)) {
@@ -401,13 +403,13 @@ internal fun MultiTrackTimeline(
                                         .sortedBy { it.startTimeSec }
                                     Box(
                                         modifier = Modifier
-                                            .width(contentW)
+                                            .fillMaxWidth()
                                             .height(spec.rowHeight)
                                     ) {
-                                        val halfSec = (halfW.value / max(1f, pps)).toDouble()
-                                        val viewportStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
-                                        val viewportEndSec = store.playheadSec + halfSec + (if (store.isPlaying) 6.0 else 2.5)
                                         trackClips.forEach { clip ->
+                                            val clipEnd = clip.startTimeSec + clip.durationSec
+                                            if (clipEnd < cullMinSec && store.selectedClipId != clip.id) return@forEach
+                                            if (clip.startTimeSec > cullMaxSec && store.selectedClipId != clip.id) return@forEach
                                             TimelineClipPill(
                                                 clip = clip,
                                                 trackType = track.type,
@@ -416,6 +418,10 @@ internal fun MultiTrackTimeline(
                                                 selected = store.selectedClipId == clip.id,
                                                 isPlaying = store.isPlaying,
                                                 pps = pps,
+                                                halfW = halfW,
+                                                playheadSec = store.playheadSec,
+                                                cullMinSec = cullMinSec,
+                                                cullMaxSec = cullMaxSec,
                                                 viewportStartSec = viewportStartSec,
                                                 viewportEndSec = viewportEndSec,
                                                 onTap = {
@@ -459,14 +465,15 @@ internal fun MultiTrackTimeline(
                                             )
                                         }
 
-                                        // Transition cut badges between adjacent video clips
+                                        // Transition cut badges between adjacent video clips (only if visible)
                                         if (track.type == TrackType.VIDEO && trackClips.size > 1) {
                                             for (i in 0 until trackClips.size - 1) {
                                                 val a = trackClips[i]
                                                 val b = trackClips[i + 1]
                                                 val gap = b.startTimeSec - (a.startTimeSec + a.durationSec)
-                                                if (gap in -0.1..0.35) {
-                                                    val cutX = ((a.startTimeSec + a.durationSec) * pps).dp
+                                                val cutSec = a.startTimeSec + a.durationSec
+                                                if (gap in -0.1..0.35 && cutSec in cullMinSec..cullMaxSec) {
+                                                    val cutX = halfW + ((cutSec - store.playheadSec) * pps).toFloat().dp
                                                     val hasTrans = !a.transitionAfter.isNullOrEmpty()
                                                     Box(
                                                         modifier = Modifier
@@ -494,45 +501,48 @@ internal fun MultiTrackTimeline(
                                             }
                                         }
 
-                                        // Trailing '+' Add Clip tile on primary video track
+                                        // Trailing '+' Add Clip tile on primary video track (only if visible)
                                         if (track.type == TrackType.VIDEO) {
                                             val endSec = trackClips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
-                                            Box(
-                                                modifier = Modifier
-                                                    .offset(x = (endSec * pps).dp + 8.dp)
-                                                    .size(34.dp, 38.dp)
-                                                    .align(Alignment.CenterStart)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(palette.surfaceRaised)
-                                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                                                    .clickable {
-                                                        store.pendingImportAsOverlay = false
-                                                        store.activeSheet = EditorSheet.MEDIA_PICKER
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(ClypraIcons.LaunchPlus),
-                                                    contentDescription = "Add clip",
-                                                    tint = palette.textPrimary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                            if (endSec in (cullMinSec - 1.0)..(cullMaxSec + 1.0)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(x = halfW + ((endSec - store.playheadSec) * pps).toFloat().dp + 8.dp)
+                                                        .size(34.dp, 38.dp)
+                                                        .align(Alignment.CenterStart)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(palette.surfaceRaised)
+                                                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                                        .clickable {
+                                                            store.pendingImportAsOverlay = false
+                                                            store.activeSheet = EditorSheet.MEDIA_PICKER
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(ClypraIcons.LaunchPlus),
+                                                        contentDescription = "Add clip",
+                                                        tint = palette.textPrimary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            // Magnetic Snap Guide spanning all tracks
+                            // Magnetic Snap Guide spanning all tracks (in viewport space)
                             snapGuideSec?.let { sec ->
-                                Box(
-                                    modifier = Modifier
-                                        .offset(x = (sec * pps).dp)
-                                        .width(2.dp)
-                                        .fillMaxHeight()
-                                        .height(220.dp)
-                                        .background(palette.timelineSnapGuide)
-                                )
+                                if (sec in cullMinSec..cullMaxSec) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = halfW + ((sec - store.playheadSec) * pps).toFloat().dp)
+                                            .width(2.dp)
+                                            .height(220.dp)
+                                            .background(palette.timelineSnapGuide)
+                                    )
+                                }
                             }
                         }
                     }
@@ -602,6 +612,10 @@ private fun TimelineClipPill(
     selected: Boolean,
     isPlaying: Boolean,
     pps: Float,
+    halfW: androidx.compose.ui.unit.Dp,
+    playheadSec: Double,
+    cullMinSec: Double,
+    cullMaxSec: Double,
     viewportStartSec: Double,
     viewportEndSec: Double,
     onTap: () -> Unit,
@@ -639,9 +653,22 @@ private fun TimelineClipPill(
     val latestOnMoveCommit by rememberUpdatedState(onMoveCommit)
     val latestClipStart by rememberUpdatedState(clip.startTimeSec)
     val latestPps by rememberUpdatedState(pps)
-    val widthDp = max(30.0, (clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec) * pps).dp
-    val leftDp = max(0.0, (clip.startTimeSec + trimDeltaLeftSec) * pps).dp
-    val pillShape = RoundedCornerShape(TimelineMetrics.ClipCornerRadius)
+    val effStartSec = max(0.0, clip.startTimeSec + trimDeltaLeftSec)
+    val effDurSec = max(0.3, clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec)
+    val effEndSec = effStartSec + effDurSec
+    // Clamp rendered box strictly to viewport window so Compose `Constraints` NEVER overflows!
+    val visStartSec = max(effStartSec, cullMinSec)
+    val visEndSec = min(effEndSec, cullMaxSec)
+    val showLeftEdge = effStartSec >= cullMinSec
+    val showRightEdge = effEndSec <= cullMaxSec
+    val widthDp = max(30.0, (visEndSec - visStartSec) * pps).dp
+    val leftDp = halfW + ((visStartSec - playheadSec) * pps).toFloat().dp
+    val pillShape = RoundedCornerShape(
+        topStart = if (showLeftEdge) TimelineMetrics.ClipCornerRadius else 0.dp,
+        bottomStart = if (showLeftEdge) TimelineMetrics.ClipCornerRadius else 0.dp,
+        topEnd = if (showRightEdge) TimelineMetrics.ClipCornerRadius else 0.dp,
+        bottomEnd = if (showRightEdge) TimelineMetrics.ClipCornerRadius else 0.dp
+    )
 
     Box(
         modifier = Modifier
@@ -730,51 +757,48 @@ private fun TimelineClipPill(
                 }
             }
     ) {
-        // True viewport-culled filmstrip tiles (never stalls inside offset containers!)
+        // True viewport-culled filmstrip tiles in clamped clip-window coordinates
         when (trackType) {
             TrackType.VIDEO, TrackType.OVERLAY -> {
                 val tileW = 46f
-                val totalW = widthDp.value
-                val frameCount = ceil(totalW / tileW).toInt().coerceAtLeast(1)
+                val fullWidthDp = max(30.0, effDurSec * pps)
+                val frameCount = ceil(fullWidthDp / tileW).toInt().coerceAtLeast(1)
                 val realPath = clip.mediaAssetId?.takeIf { it.startsWith("/") && clip.kind == ClipKind.VIDEO }
-                val effectiveStartSec = clip.startTimeSec + trimDeltaLeftSec
-                val effectiveDurSec = max(0.3, clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec)
-                val visStartIdx = floor(((viewportStartSec - effectiveStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
-                val visEndIdx = ceil(((viewportEndSec - effectiveStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
+                val tileStartIdx = floor(((visStartSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
+                val tileEndIdx = ceil(((visEndSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
 
                 Box(Modifier.fillMaxSize()) {
-                    if (effectiveStartSec + effectiveDurSec >= viewportStartSec && effectiveStartSec <= viewportEndSec) {
-                        for (idx in visStartIdx..visEndIdx) {
-                            val tileX = (idx * tileW).dp
-                            val sampleSec = clip.trimStartSec + (effectiveDurSec * (idx + 0.5) / frameCount)
-                            val bucket = sampleSec.roundToInt()
-                            var thumb by remember(realPath, bucket) {
-                                mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
-                            }
-                            if (realPath != null && thumb == null) {
-                                LaunchedEffect(realPath, bucket) {
-                                    RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
-                                        thumb = bmp
-                                    }
+                    for (idx in tileStartIdx..tileEndIdx) {
+                        val tileSec = effStartSec + (idx * tileW) / max(1f, pps)
+                        val tileX = ((tileSec - visStartSec) * pps).toFloat().dp
+                        val sampleSec = clip.trimStartSec + (effDurSec * (idx + 0.5) / frameCount)
+                        val bucket = sampleSec.roundToInt()
+                        var thumb by remember(realPath, bucket) {
+                            mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
+                        }
+                        if (realPath != null && thumb == null) {
+                            LaunchedEffect(realPath, bucket) {
+                                RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
+                                    thumb = bmp
                                 }
                             }
-                            Box(
-                                Modifier
-                                    .offset(x = tileX)
-                                    .width(tileW.dp)
-                                    .fillMaxHeight()
-                            ) {
-                                thumb?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                if (idx > 0) {
-                                    Box(Modifier.width(0.75.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
-                                }
+                        }
+                        Box(
+                            Modifier
+                                .offset(x = tileX)
+                                .width(tileW.dp)
+                                .fillMaxHeight()
+                        ) {
+                            thumb?.let { bmp ->
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            if (idx > 0) {
+                                Box(Modifier.width(0.75.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
                             }
                         }
                     }
@@ -865,8 +889,8 @@ private fun TimelineClipPill(
             )
         }
 
-        // Ergonomic rounded pill trim handles with wide 30dp invisible thumb hit target
-        if (selected) {
+        // Ergonomic rounded pill trim handles ONLY on edges actually inside the viewport
+        if (selected && showLeftEdge) {
             TrimHandlePill(
                 alignment = Alignment.CenterStart,
                 modifier = Modifier
@@ -894,6 +918,8 @@ private fun TimelineClipPill(
                         )
                     }
             )
+        }
+        if (selected && showRightEdge) {
             TrimHandlePill(
                 alignment = Alignment.CenterEnd,
                 modifier = Modifier

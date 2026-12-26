@@ -283,7 +283,7 @@ private fun BinAssetCard(
         if (!asset.id.startsWith("/")) return@LaunchedEffect
         thumb = withContext(Dispatchers.IO) {
             when (asset.kind) {
-                MediaKind.IMAGE -> runCatching { BitmapFactory.decodeFile(asset.id) }.getOrNull()
+                MediaKind.IMAGE -> runCatching { decodeSampledBitmap(asset.id, 320) }.getOrNull()
                 MediaKind.VIDEO -> {
                     val res = ClypraEngine().extractThumbnailRgba(asset.id, 0.2, 120) ?: return@withContext null
                     val (w, h, rgba) = res
@@ -399,4 +399,14 @@ private fun BinAssetCard(
             }
         }
     }
+}
+
+internal fun decodeSampledBitmap(path: String, maxDim: Int): Bitmap? {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, opts)
+    var sample = 1
+    while (opts.outWidth / sample > maxDim * 2 || opts.outHeight / sample > maxDim * 2) {
+        sample *= 2
+    }
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
 }

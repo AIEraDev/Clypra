@@ -105,7 +105,7 @@ fun SourceRangeModalSheet(
         if (!asset.id.startsWith("/")) return@LaunchedEffect
         val engine = ClypraEngine()
         if (isImage) {
-            previewBitmap = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(asset.id) }.getOrNull() }
+            previewBitmap = withContext(Dispatchers.IO) { runCatching { decodeSampledBitmap(asset.id, 960) }.getOrNull() }
         } else if (isVideo) {
             previewBitmap = withContext(Dispatchers.IO) { decodeVideoBmp(engine, asset.id, 0.0, 360) }
             withContext(Dispatchers.IO) {
