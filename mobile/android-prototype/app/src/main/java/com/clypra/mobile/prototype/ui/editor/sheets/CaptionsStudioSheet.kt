@@ -89,6 +89,9 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
         )
     }
     var styleScope by remember { mutableStateOf("all") }
+    var selectedTag by remember { mutableStateOf("all") }
+    var searchQuery by remember { mutableStateOf("") }
+    var cueWordsPerCue by remember { mutableStateOf(5) }
     var selectedBuiltIn by remember { mutableStateOf<BuiltInCaptionStyle?>(SubtitleTools.builtInStyles.first()) }
     var selectedApiItem by remember { mutableStateOf<CatalogItem?>(null) }
     var selectedApiRawJson by remember { mutableStateOf<String?>(null) }
@@ -250,16 +253,63 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
             ) {
                 when (tab) {
                     CaptionStudioTab.STYLES -> {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf("all" to "All", "builtin" to "Built-in", "studio" to "Studio (${apiItems.size})").forEach { (id, lbl) ->
+                        val q = searchQuery.trim().lowercase(Locale.US)
+                        val apiIds = remember(apiItems) { apiItems.map { it.id }.toSet() }
+                        val totalMergedCount = remember(apiItems) {
+                            SubtitleTools.builtInStyles.count { it.id !in apiIds } + apiItems.size
+                        }
+                        val dynamicTags = remember(apiItems) {
+                            SubtitleTools.deriveFilterTags(SubtitleTools.builtInStyles, apiItems, limit = 12)
+                        }
+
+                        // Search bar (scales cleanly to 100+ API + built-in styles)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(9.dp))
+                                .background(palette.surfaceRaised).padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(ClypraIcons.Search),
+                                contentDescription = null,
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isEmpty()) {
+                                    Text("Search $totalMergedCount caption styles…", color = palette.textMuted.copy(alpha = 0.65f), fontSize = 12.sp)
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 12.sp),
+                                    cursorBrush = SolidColor(palette.accentPrimary),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Text(
+                                    "✕", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { searchQuery = "" }.padding(4.dp)
+                                )
+                            }
+                        }
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf(
+                                "all" to "All ($totalMergedCount)",
+                                "builtin" to "Built-in (${SubtitleTools.builtInStyles.size})",
+                                "studio" to "Studio (${apiItems.size})"
+                            ).forEach { (id, lbl) ->
                                 val on = styleScope == id
                                 Surface(
                                     color = if (on) palette.accentPrimary else palette.surfaceRaised,
                                     shape = CircleShape,
                                     modifier = Modifier.height(26.dp).clip(CircleShape).clickable { styleScope = id }
                                 ) {
-                                    Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                                        Text(lbl, color = if (on) palette.accentOnPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                                    Box(Modifier.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                        Text(lbl, color = if (on) palette.accentOnPrimary else palette.textMuted, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                                     }
                                 }
                             }
@@ -284,11 +334,49 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                             }
                         }
 
-                        val visibleBuiltIn = SubtitleTools.builtInStyles.filter { styleScope == "all" || styleScope == "builtin" }
-                        val visibleApi = apiItems.filter { styleScope == "all" || styleScope == "studio" }
+                        // Dynamic tag chips auto-derived from Built-in + Live API catalog
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            (listOf("all") + dynamicTags).forEach { tag ->
+                                val on = selectedTag == tag
+                                val lbl = if (tag == "all") "All tags" else tag.replaceFirstChar { it.uppercase(Locale.US) }
+                                Surface(
+                                    color = if (on) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised.copy(alpha = 0.7f),
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(23.dp).clip(CircleShape)
+                                        .border(if (on) 1.dp else 0.dp, if (on) palette.accentPrimary.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
+                                        .clickable { selectedTag = tag }
+                                ) {
+                                    Box(Modifier.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                        Text(lbl, color = if (on) palette.accentPrimary else palette.textMuted, fontSize = 10.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+
+                        val visibleBuiltIn = SubtitleTools.builtInStyles.filter { style ->
+                            style.id !in apiIds &&
+                                (styleScope == "all" || styleScope == "builtin") &&
+                                (selectedTag == "all" || selectedTag in style.tags) &&
+                                (q.isEmpty() ||
+                                    style.name.lowercase(Locale.US).contains(q) ||
+                                    style.description.lowercase(Locale.US).contains(q) ||
+                                    style.fontFamily.lowercase(Locale.US).contains(q) ||
+                                    style.tags.any { it.contains(q) })
+                        }
+                        val visibleApi = apiItems.filter { item ->
+                            (styleScope == "all" || styleScope == "studio") &&
+                                (selectedTag == "all" || selectedTag in item.tags) &&
+                                (q.isEmpty() ||
+                                    item.title.lowercase(Locale.US).contains(q) ||
+                                    (item.renderer?.lowercase(Locale.US)?.contains(q) == true) ||
+                                    item.tags.any { it.contains(q) })
+                        }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
-                            modifier = Modifier.fillMaxWidth().height(126.dp),
+                            modifier = Modifier.fillMaxWidth().height(132.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -351,6 +439,8 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                                                         val obj = JSONObject(raw)
                                                         obj.optString("fontFamily").takeIf { it.isNotBlank() }?.let { selectedFont = it.replace(" Variable", "") }
                                                         obj.optString("fillColor").takeIf { it.isNotBlank() }?.let { inactiveHex = it }
+                                                        obj.optString("captionActiveColor").ifBlank { obj.optString("activeColor") }
+                                                            .takeIf { it.isNotBlank() }?.let { activeHex = it }
                                                         bgEnabled = obj.optBoolean("panelEnabled", false)
                                                     }
                                                 }
@@ -453,13 +543,25 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                             }
                         }
 
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("PASTE SCRIPT OR SRT/VTT", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
+                            listOf(3 to "3w", 5 to "5w", 8 to "8w").forEach { (w, lbl) ->
+                                val on = cueWordsPerCue == w
+                                Surface(
+                                    color = if (on) palette.accentPrimary else palette.surfaceRaised,
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(20.dp).clip(CircleShape).clickable { cueWordsPerCue = w }
+                                ) {
+                                    Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                        Text(lbl, color = if (on) palette.accentOnPrimary else palette.textMuted, fontSize = 9.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                                    }
+                                }
+                            }
                             if (captionClips.isNotEmpty()) {
                                 Text(
-                                    if (replaceExisting) "Replace existing ✓" else "Append to track",
+                                    if (replaceExisting) "Replace ✓" else "Append",
                                     color = if (replaceExisting) palette.warning else palette.textMuted,
-                                    fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clickable { replaceExisting = !replaceExisting }
                                 )
                             }
@@ -610,7 +712,11 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                     onClick = {
                         when {
                             tab == CaptionStudioTab.IMPORT && scriptInput.isNotBlank() -> {
-                                val cues = SubtitleTools.splitScriptIntoCues(scriptInput, store.playheadSec)
+                                val maxChars = if (cueWordsPerCue <= 3) 22 else if (cueWordsPerCue <= 5) 34 else 52
+                                val cues = SubtitleTools.splitScriptIntoCues(
+                                    scriptInput, store.playheadSec,
+                                    wordsPerCue = cueWordsPerCue, maxCharsPerCue = maxChars
+                                )
                                 if (cues.isNotEmpty()) {
                                     store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting)
                                     scriptInput = ""

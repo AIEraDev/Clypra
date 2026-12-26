@@ -473,7 +473,15 @@ object RemoteCatalogClient {
 
     private val captionSpecCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Blocking fetch for live Studio caption styles (`/api/v1/captions`). Call on Dispatchers.IO. */
+    private fun captionSpecFile(id: String, revisionId: String): File? {
+        val base = cacheDir ?: return null
+        val dir = File(base, "caption_specs").apply { mkdirs() }
+        val safe = "${id}_${revisionId}".replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return File(dir, "$safe.json")
+    }
+
+    /** Blocking fetch for live Studio caption styles (`/api/v1/captions`) with schema validation
+     *  and offline disk caching. Scales automatically as new styles are published. */
     fun fetchCaptionStylesBlocking(): List<CatalogItem>? {
         var conn: HttpURLConnection? = null
         return try {
@@ -492,21 +500,29 @@ object RemoteCatalogClient {
             val items = buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
-                    val name = obj.optString("name", id)
+                    val id = obj.optString("id").trim().takeIf { it.isNotEmpty() } ?: continue
+                    if (obj.has("published") && !obj.optBoolean("published", true)) continue
+                    val name = obj.optString("name", id).trim().takeIf { it.isNotEmpty() } ?: continue
                     val thumb = obj.optString("thumbnail").ifEmpty { null }
-                    val rev = obj.optString("revisionId", "live-v1")
+                    val rev = obj.optString("revisionId")
+                        .ifBlank { obj.optString("latestRevision") }
+                        .ifBlank { obj.optJSONObject("revision")?.optString("id").orEmpty() }
+                        .ifBlank { "live-v1" }
                     val hash = obj.optString("contentHash", "api:$id")
                     val tags = mutableListOf<String>()
                     obj.optJSONArray("tags")?.let { tArr ->
-                        for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                        for (j in 0 until tArr.length()) {
+                            val t = tArr.optString(j).trim().lowercase(Locale.US)
+                            if (t.isNotEmpty()) tags.add(t)
+                        }
                     }
+                    val font = obj.optString("fontFamily").replace(" Variable", "").ifEmpty { null }
                     add(
                         CatalogItem(
                             id = id, kind = CatalogKind.CAPTION_STYLE, category = "Studio",
                             title = name, revisionId = rev, contentHash = hash,
                             colorSeedHex = 0xFF1E293B, isBuiltIn = false, isFromApi = true,
-                            thumbnailUrl = thumb, renderer = obj.optString("fontFamily").ifEmpty { null }, tags = tags
+                            thumbnailUrl = thumb, renderer = font, tags = tags
                         )
                     )
                 }
@@ -520,14 +536,21 @@ object RemoteCatalogClient {
         }
     }
 
-    /** Blocking fetch for full caption style revision JSON (`/api/v1/captions/{id}/revisions/{rev}`). */
+    /** Blocking fetch for full caption style revision JSON with memory + atomic disk cache (`caption_specs/`). */
     fun fetchCaptionStyleSpecBlocking(id: String, revisionId: String?): String? {
-        val key = "$id:${revisionId ?: "latest"}"
+        val rev = revisionId?.takeIf { it.isNotBlank() } ?: "latest"
+        val key = "$id:$rev"
         captionSpecCache[key]?.let { return it }
-        if (revisionId.isNullOrBlank() || revisionId == "live-v1") return null
+        captionSpecFile(id, rev)?.takeIf { it.exists() && it.length() > 2L }?.let { f ->
+            runCatching { f.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { cached ->
+                captionSpecCache[key] = cached
+                return cached
+            }
+        }
+        if (rev == "live-v1" || rev == "latest") return null
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL("$BASE_URL/captions/$id/revisions/$revisionId").openConnection() as HttpURLConnection).apply {
+            conn = (URL("$BASE_URL/captions/$id/revisions/$rev").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -536,8 +559,15 @@ object RemoteCatalogClient {
                 setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
             }
             if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }.also {
-                captionSpecCache[key] = it
+            conn.inputStream.bufferedReader().use { it.readText() }.takeIf { it.isNotBlank() }?.also { raw ->
+                captionSpecCache[key] = raw
+                captionSpecFile(id, rev)?.let { f ->
+                    runCatching {
+                        val tmp = File(f.parentFile, "${f.name}.tmp")
+                        tmp.writeText(raw)
+                        tmp.renameTo(f)
+                    }
+                }
             }
         } catch (_: Throwable) {
             null

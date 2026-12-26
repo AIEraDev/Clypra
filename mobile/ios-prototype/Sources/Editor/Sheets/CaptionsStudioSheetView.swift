@@ -20,7 +20,9 @@ struct CaptionsStudioSheetView: View {
 
     @State private var tab: CaptionStudioTab = .styles
     @State private var styleScope: String = "all" // "all" | "builtin" | "studio"
+    @State private var selectedTag: String = "all"
     @State private var searchQuery: String = ""
+    @State private var cueWordsPerCue: Int = 5
 
     @State private var selectedBuiltIn: BuiltInCaptionStyle? = SubtitleTools.builtInStyles.first
     @State private var selectedApiItem: CatalogItem? = nil
@@ -292,7 +294,13 @@ struct CaptionsStudioSheetView: View {
         if tab == .importTab {
             let script = scriptInput.trimmingCharacters(in: .whitespacesAndNewlines)
             if !script.isEmpty {
-                let cues = SubtitleTools.splitScriptIntoCues(script, startSec: store.playheadSec)
+                let maxChars = cueWordsPerCue <= 3 ? 22 : (cueWordsPerCue <= 5 ? 34 : 52)
+                let cues = SubtitleTools.splitScriptIntoCues(
+                    script,
+                    startSec: store.playheadSec,
+                    wordsPerCue: cueWordsPerCue,
+                    maxCharsPerCue: maxChars
+                )
                 if !cues.isEmpty {
                     store.importCaptionCues(cues, styleLabel: resolvedStyleLabel, styleJson: resolvedStyleJson, revisionId: selectedApiItem?.revisionId, contentHash: selectedApiItem?.contentHash, replaceExisting: replaceExisting)
                     scriptInput = ""
@@ -348,25 +356,65 @@ struct CaptionsStudioSheetView: View {
     // MARK: - Tab 1: Styles
     private func stylesTab(p: ClypraPalette) -> some View {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let filteredBuiltIn = SubtitleTools.builtInStyles.filter {
+        // ID-deduplicated merge: API presets override matching built-in IDs cleanly.
+        let apiIds = Set(apiItems.map { $0.id })
+        let mergedBuiltInCount = SubtitleTools.builtInStyles.filter { !apiIds.contains($0.id) }.count
+        let totalMergedCount = mergedBuiltInCount + apiItems.count
+        let dynamicTags = SubtitleTools.deriveFilterTags(builtIns: SubtitleTools.builtInStyles, apiItems: apiItems, limit: 12)
+
+        let filteredBuiltIn = SubtitleTools.builtInStyles.filter { style in
+            !apiIds.contains(style.id) &&
             (styleScope == "all" || styleScope == "builtin") &&
-            (q.isEmpty || $0.name.lowercased().contains(q) || $0.description.lowercased().contains(q))
+            (selectedTag == "all" || style.tags.contains(selectedTag)) &&
+            (q.isEmpty ||
+                style.name.lowercased().contains(q) ||
+                style.description.lowercased().contains(q) ||
+                style.fontFamily.lowercased().contains(q) ||
+                style.tags.contains { $0.contains(q) })
         }
-        let filteredApi = apiItems.filter {
+        let filteredApi = apiItems.filter { item in
             (styleScope == "all" || styleScope == "studio") &&
-            (q.isEmpty || $0.title.lowercased().contains(q) || $0.tags.contains { $0.lowercased().contains(q) })
+            (selectedTag == "all" || item.tags.contains(selectedTag)) &&
+            (q.isEmpty ||
+                item.title.lowercased().contains(q) ||
+                (item.renderer?.lowercased().contains(q) ?? false) ||
+                item.tags.contains { $0.contains(q) })
         }
 
-        return VStack(alignment: .leading, spacing: 10) {
-            // Scope + Search
-            HStack(spacing: 6) {
-                ForEach([("all", "All"), ("builtin", "Built-in"), ("studio", "Studio (\(apiItems.count))")], id: \.0) { id, label in
+        return VStack(alignment: .leading, spacing: 8) {
+            // Search bar (scales seamlessly to 100+ API + built-in styles)
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(p.textMuted)
+                TextField("Search \(totalMergedCount) caption styles…", text: $searchQuery)
+                    .font(ClypraFont.sans(12))
+                    .foregroundColor(p.textPrimary)
+                    .autocorrectionDisabled()
+                if !searchQuery.isEmpty {
+                    Button { searchQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(p.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(p.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+
+            // Source Scope + AA / Box quick toggles
+            HStack(spacing: 5) {
+                ForEach([("all", "All (\(totalMergedCount))"), ("builtin", "Built-in (\(SubtitleTools.builtInStyles.count))"), ("studio", "Studio (\(apiItems.count))")], id: \.0) { id, label in
                     let on = styleScope == id
                     Button { styleScope = id; store.haptic(0) } label: {
                         Text(label)
-                            .font(ClypraFont.sans(11, weight: on ? .bold : .medium))
+                            .font(ClypraFont.sans(10.5, weight: on ? .bold : .medium))
                             .foregroundColor(on ? p.accentOnPrimary : p.textMuted)
-                            .padding(.horizontal, 10).frame(height: 26)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9).frame(height: 26)
                             .background(on ? p.accentPrimary : p.surfaceRaised)
                             .clipShape(Capsule())
                     }
@@ -391,6 +439,26 @@ struct CaptionsStudioSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
+            }
+
+            // Dynamic Tag/Category filter chips auto-derived from Built-in + Live API catalog
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(["all"] + dynamicTags, id: \.self) { tag in
+                        let on = selectedTag == tag
+                        let label = tag == "all" ? "All tags" : tag.capitalized
+                        Button { selectedTag = tag; store.haptic(0) } label: {
+                            Text(label)
+                                .font(ClypraFont.sans(10, weight: on ? .bold : .medium))
+                                .foregroundColor(on ? p.accentPrimary : p.textMuted)
+                                .padding(.horizontal, 9).frame(height: 23)
+                                .background(on ? p.accentPrimary.opacity(0.16) : p.surfaceRaised.opacity(0.7))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().strokeBorder(on ? p.accentPrimary.opacity(0.5) : .clear, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             // Style cards grid (Built-in + live Studio)
@@ -447,6 +515,7 @@ struct CaptionsStudioSheetView: View {
                                        let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                                         if let f = obj["fontFamily"] as? String { selectedFont = f.replacingOccurrences(of: " Variable", with: "") }
                                         if let fill = obj["fillColor"] as? String { inactiveHex = fill }
+                                        if let act = (obj["captionActiveColor"] as? String) ?? (obj["activeColor"] as? String) { activeHex = act }
                                         bgEnabled = (obj["panelEnabled"] as? Bool) ?? false
                                     }
                                 }
@@ -590,10 +659,24 @@ struct CaptionsStudioSheetView: View {
                     Text("PASTE SCRIPT OR SRT/VTT")
                         .font(ClypraFont.sans(9.5, weight: .bold)).tracking(0.6).foregroundColor(p.textMuted)
                     Spacer()
+                    HStack(spacing: 3) {
+                        ForEach([(3, "3w"), (5, "5w"), (8, "8w")], id: \.0) { w, lbl in
+                            let on = cueWordsPerCue == w
+                            Button { cueWordsPerCue = w; store.haptic(0) } label: {
+                                Text(lbl)
+                                    .font(ClypraFont.sans(9.5, weight: on ? .bold : .medium))
+                                    .foregroundColor(on ? p.accentOnPrimary : p.textMuted)
+                                    .padding(.horizontal, 6).frame(height: 20)
+                                    .background(on ? p.accentPrimary : p.surfaceRaised)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                     if !captionClips.isEmpty {
                         Button { replaceExisting.toggle() } label: {
-                            Text(replaceExisting ? "Replace existing ✓" : "Append to track")
-                                .font(ClypraFont.sans(10.5, weight: .semibold))
+                            Text(replaceExisting ? "Replace ✓" : "Append")
+                                .font(ClypraFont.sans(10, weight: .semibold))
                                 .foregroundColor(replaceExisting ? p.warning : p.textMuted)
                         }
                         .buttonStyle(.plain)

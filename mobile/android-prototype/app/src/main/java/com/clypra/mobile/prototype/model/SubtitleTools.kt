@@ -17,7 +17,8 @@ data class SubtitleCue(
     val durationSec: Double get() = max(0.4, endSec - startSec)
 }
 
-/** Canonical built-in caption style preset matching `@clypra-studio/engine/captions`. */
+/** Canonical built-in caption style preset matching `@clypra-studio/engine/captions`
+ *  AND desktop `src/features/subtitles/captionPresets.ts`. */
 data class BuiltInCaptionStyle(
     val id: String,
     val name: String,
@@ -36,7 +37,8 @@ data class BuiltInCaptionStyle(
     val glowEnabled: Boolean,
     val previewColorHex: Long,
     val activePreviewHex: Long,
-    val hasPill: Boolean
+    val hasPill: Boolean,
+    val tags: List<String> = emptyList()
 ) {
     fun toPresetJson(
         fontFamilyOverride: String? = null,
@@ -88,49 +90,132 @@ data class BuiltInCaptionStyle(
 /** Exact mobile port of desktop `src/features/subtitles/parser.ts` + word timing + script segmentation. */
 object SubtitleTools {
     val builtInStyles: List<BuiltInCaptionStyle> = listOf(
+        // --- 6 @clypra-studio/engine/captions presets ---
         BuiltInCaptionStyle(
             id = "karaoke-pop", name = "Karaoke Pop", description = "Active word pops with warm yellow highlight.",
             fontFamily = "Outfit", fontWeight = 800, inactiveHex = "#FFFFFF", activeHex = "#FACC15",
             activeAnim = "pop", strokeEnabled = true, strokeHex = "#000000", strokeWidth = 4.0,
             bgEnabled = false, bgColor = "rgba(0,0,0,0.68)", uppercase = true, glowEnabled = false,
-            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFFFACC15L, hasPill = false
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFFFACC15L, hasPill = false,
+            tags = listOf("karaoke", "creator", "reels", "bold")
         ),
         BuiltInCaptionStyle(
             id = "bold-punch", name = "Bold Punch", description = "Creator reels style with thick outline and lime pop.",
             fontFamily = "Montserrat", fontWeight = 900, inactiveHex = "#FFFFFF", activeHex = "#A3E635",
             activeAnim = "bounce", strokeEnabled = true, strokeHex = "#000000", strokeWidth = 5.0,
             bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = true, glowEnabled = false,
-            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFFA3E635L, hasPill = false
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFFA3E635L, hasPill = false,
+            tags = listOf("bold", "creator", "kinetic", "shorts")
         ),
         BuiltInCaptionStyle(
             id = "classic-subtitle", name = "Classic Subtitle", description = "Clean broadcast white with subtle dark stroke.",
             fontFamily = "Inter", fontWeight = 700, inactiveHex = "#F8FAFC", activeHex = "#7CC4E8",
             activeAnim = "none", strokeEnabled = true, strokeHex = "#000000", strokeWidth = 3.0,
             bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = false, glowEnabled = false,
-            previewColorHex = 0xFFF8FAFCL, activePreviewHex = 0xFF7CC4E8L, hasPill = false
+            previewColorHex = 0xFFF8FAFCL, activePreviewHex = 0xFF7CC4E8L, hasPill = false,
+            tags = listOf("clean", "broadcast", "subtitle")
         ),
         BuiltInCaptionStyle(
             id = "clean-minimal", name = "Dark Pill", description = "White text in a sleek translucent dark box.",
             fontFamily = "Inter", fontWeight = 600, inactiveHex = "#FFFFFF", activeHex = "#7CC4E8",
             activeAnim = "none", strokeEnabled = false, strokeHex = "#000000", strokeWidth = 0.0,
             bgEnabled = true, bgColor = "rgba(10,14,20,0.78)", uppercase = false, glowEnabled = false,
-            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFF7CC4E8L, hasPill = true
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFF7CC4E8L, hasPill = true,
+            tags = listOf("minimal", "clean", "box")
         ),
         BuiltInCaptionStyle(
             id = "cinematic-gold", name = "Cinematic Gold", description = "Warm gold active highlight for storytelling.",
             fontFamily = "Outfit", fontWeight = 700, inactiveHex = "#FEF3C7", activeHex = "#FBBF24",
             activeAnim = "glow", strokeEnabled = true, strokeHex = "#1C1917", strokeWidth = 3.0,
             bgEnabled = false, bgColor = "rgba(0,0,0,0.65)", uppercase = true, glowEnabled = false,
-            previewColorHex = 0xFFFEF3C7L, activePreviewHex = 0xFFFBBF24L, hasPill = false
+            previewColorHex = 0xFFFEF3C7L, activePreviewHex = 0xFFFBBF24L, hasPill = false,
+            tags = listOf("cinematic", "warm", "vlog")
         ),
         BuiltInCaptionStyle(
             id = "neon-glow", name = "Neon Glow", description = "Electric cyan glow ideal for gaming and music.",
             fontFamily = "Montserrat", fontWeight = 800, inactiveHex = "#ECFEFF", activeHex = "#22D3EE",
             activeAnim = "glow", strokeEnabled = true, strokeHex = "#083344", strokeWidth = 3.0,
             bgEnabled = false, bgColor = "rgba(0,0,0,0.68)", uppercase = true, glowEnabled = true,
-            previewColorHex = 0xFFECFEFFL, activePreviewHex = 0xFF22D3EEL, hasPill = false
+            previewColorHex = 0xFFECFEFFL, activePreviewHex = 0xFF22D3EEL, hasPill = false,
+            tags = listOf("neon", "gaming", "night", "cool")
+        ),
+        // --- 6 desktop CAPTION_STYLE_PRESETS (100% parity with src/features/subtitles/captionPresets.ts) ---
+        BuiltInCaptionStyle(
+            id = "classic-yellow", name = "Classic Yellow", description = "High-contrast yellow text with bold black outline.",
+            fontFamily = "Outfit", fontWeight = 800, inactiveHex = "#FFE600", activeHex = "#FFFFFF",
+            activeAnim = "pop", strokeEnabled = true, strokeHex = "#000000", strokeWidth = 4.0,
+            bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = true, glowEnabled = false,
+            previewColorHex = 0xFFFFE600L, activePreviewHex = 0xFFFFFFFFL, hasPill = false,
+            tags = listOf("creator", "bold", "reels", "warm")
+        ),
+        BuiltInCaptionStyle(
+            id = "outline-white", name = "Outline White", description = "Broadcast-standard white text with a clean dark outline.",
+            fontFamily = "Inter", fontWeight = 600, inactiveHex = "#FFFFFF", activeHex = "#FACC15",
+            activeAnim = "none", strokeEnabled = true, strokeHex = "#1A1A1A", strokeWidth = 3.0,
+            bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = false, glowEnabled = false,
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFFFACC15L, hasPill = false,
+            tags = listOf("clean", "broadcast", "minimal")
+        ),
+        BuiltInCaptionStyle(
+            id = "neon-pop", name = "Neon Pop", description = "Electric cyan with a vivid blue glow for high-energy content.",
+            fontFamily = "Outfit", fontWeight = 800, inactiveHex = "#00FFFF", activeHex = "#FFFFFF",
+            activeAnim = "glow", strokeEnabled = true, strokeHex = "#0044EE", strokeWidth = 3.0,
+            bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = true, glowEnabled = true,
+            previewColorHex = 0xFF00FFFFL, activePreviewHex = 0xFFFFFFFFL, hasPill = false,
+            tags = listOf("neon", "kinetic", "gaming", "cool")
+        ),
+        BuiltInCaptionStyle(
+            id = "minimal-clean", name = "Minimal Clean", description = "Understated white text with a soft shadow.",
+            fontFamily = "Inter", fontWeight = 500, inactiveHex = "#FFFFFF", activeHex = "#7CC4E8",
+            activeAnim = "none", strokeEnabled = true, strokeHex = "rgba(0,0,0,0.35)", strokeWidth = 1.5,
+            bgEnabled = false, bgColor = "rgba(0,0,0,0.65)", uppercase = false, glowEnabled = false,
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFF7CC4E8L, hasPill = false,
+            tags = listOf("minimal", "clean", "editorial")
+        ),
+        BuiltInCaptionStyle(
+            id = "fire-orange", name = "Fire Orange", description = "Bold warm orange with a dark outline for action content.",
+            fontFamily = "Outfit", fontWeight = 900, inactiveHex = "#FF6B1A", activeHex = "#FFE600",
+            activeAnim = "pop", strokeEnabled = true, strokeHex = "#1A0800", strokeWidth = 4.0,
+            bgEnabled = false, bgColor = "rgba(0,0,0,0.72)", uppercase = true, glowEnabled = false,
+            previewColorHex = 0xFFFF6B1AL, activePreviewHex = 0xFFFFE600L, hasPill = false,
+            tags = listOf("bold", "warm", "creator", "shorts")
+        ),
+        BuiltInCaptionStyle(
+            id = "frosted-glass", name = "Frosted Glass", description = "Modern translucent glass pill for lifestyle and brand content.",
+            fontFamily = "Inter", fontWeight = 600, inactiveHex = "#FFFFFF", activeHex = "#7CC4E8",
+            activeAnim = "none", strokeEnabled = true, strokeHex = "rgba(255,255,255,0.3)", strokeWidth = 1.0,
+            bgEnabled = true, bgColor = "rgba(255,255,255,0.16)", uppercase = false, glowEnabled = false,
+            previewColorHex = 0xFFFFFFFFL, activePreviewHex = 0xFF7CC4E8L, hasPill = true,
+            tags = listOf("minimal", "modern", "box", "vlog")
         )
     )
+
+    fun builtInStyle(id: String): BuiltInCaptionStyle? {
+        val normalized = if (id == "dark-pill") "clean-minimal" else id
+        return builtInStyles.firstOrNull { it.id == normalized }
+    }
+
+    /** Scalable frequency-sorted category/tag list derived from both built-in and live API styles. */
+    fun deriveFilterTags(builtIns: List<BuiltInCaptionStyle>, apiItems: List<CatalogItem>, limit: Int = 10): List<String> {
+        val skip = setOf("caption", "captions", "subtitle", "subtitles")
+        val counts = mutableMapOf<String, Int>()
+        for (b in builtIns) {
+            for (t in b.tags) {
+                val k = t.trim().lowercase(Locale.US)
+                if (k.isNotEmpty() && k !in skip) counts[k] = (counts[k] ?: 0) + 1
+            }
+        }
+        for (item in apiItems) {
+            for (t in item.tags) {
+                val k = t.trim().lowercase(Locale.US)
+                if (k.isNotEmpty() && k !in skip) counts[k] = (counts[k] ?: 0) + 1
+            }
+        }
+        return counts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(limit)
+            .map { it.key }
+    }
 
     fun parseTime(raw: String): Double {
         val parts = raw.trim().replace(",", ".").split(":").map { it.toDoubleOrNull() ?: 0.0 }
@@ -198,12 +283,14 @@ object SubtitleTools {
         return sb.toString().trimEnd()
     }
 
-    /** Converts plain script text into cleanly paced creator cues (~5 words per cue). */
+    /** Converts plain script text into cleanly paced creator cues, honoring sentence/clause
+     *  punctuation boundaries and avoiding trailing 1-word orphans. */
     fun splitScriptIntoCues(
         script: String,
         startSec: Double,
         wordsPerCue: Int = 5,
-        wordsPerSecond: Double = 2.6
+        wordsPerSecond: Double = 2.6,
+        maxCharsPerCue: Int = 34
     ): List<SubtitleCue> {
         val trimmed = script.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -213,18 +300,43 @@ object SubtitleTools {
         }
         val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
-        val chunk = wordsPerCue.coerceIn(2, 10)
+        val chunkLimit = wordsPerCue.coerceIn(2, 10)
+        val groups = mutableListOf<MutableList<String>>()
+        var cur = mutableListOf<String>()
+        var curChars = 0
+
+        for (w in words) {
+            val projected = if (cur.isEmpty()) w.length else (curChars + 1 + w.length)
+            val prev = cur.lastOrNull()
+            val hitPunct = cur.size >= 2 && prev != null && (
+                prev.endsWith(".") || prev.endsWith("?") || prev.endsWith("!") || prev.endsWith(",")
+            )
+            if (cur.isNotEmpty() && (cur.size >= chunkLimit || projected > maxCharsPerCue || hitPunct)) {
+                groups.add(cur)
+                cur = mutableListOf(w)
+                curChars = w.length
+            } else {
+                cur.add(w)
+                curChars = projected
+            }
+        }
+        if (cur.isNotEmpty()) {
+            val last = groups.lastOrNull()
+            if (cur.size == 1 && last != null && last.size < chunkLimit + 1 &&
+                (last.joinToString(" ").length + 1 + cur[0].length) <= maxCharsPerCue + 8
+            ) {
+                last.add(cur[0])
+            } else {
+                groups.add(cur)
+            }
+        }
+
         val out = mutableListOf<SubtitleCue>()
         var cursor = max(0.0, startSec)
-        var i = 0
-        var seq = 1
-        while (i < words.size) {
-            val endIdx = min(words.size, i + chunk)
-            val slice = words.subList(i, endIdx)
+        groups.forEachIndexed { idx, slice ->
             val dur = max(1.1, slice.size / max(1.2, wordsPerSecond))
-            out.add(SubtitleCue("script-${seq++}", cursor, cursor + dur, slice.joinToString(" ")))
+            out.add(SubtitleCue("script-${idx + 1}", cursor, cursor + dur, slice.joinToString(" ")))
             cursor += dur
-            i = endIdx
         }
         return out
     }

@@ -10,7 +10,8 @@ struct SubtitleCue: Identifiable, Equatable {
     var durationSec: Double { max(0.4, endSec - startSec) }
 }
 
-/// Canonical built-in caption style preset matching `@clypra-studio/engine/captions`.
+/// Canonical built-in caption style preset matching `@clypra-studio/engine/captions`
+/// AND desktop `src/features/subtitles/captionPresets.ts`.
 struct BuiltInCaptionStyle: Identifiable, Equatable {
     let id: String
     let name: String
@@ -30,6 +31,7 @@ struct BuiltInCaptionStyle: Identifiable, Equatable {
     let previewColorHex: UInt32
     let activePreviewHex: UInt32
     let hasPill: Bool
+    var tags: [String] = []
 
     func toPresetJson(
         fontFamilyOverride: String? = nil,
@@ -82,49 +84,133 @@ struct BuiltInCaptionStyle: Identifiable, Equatable {
 /// Exact mobile port of desktop `src/features/subtitles/parser.ts` + word timing + script segmentation.
 enum SubtitleTools {
     static let builtInStyles: [BuiltInCaptionStyle] = [
+        // --- 6 @clypra-studio/engine/captions presets ---
         BuiltInCaptionStyle(
             id: "karaoke-pop", name: "Karaoke Pop", description: "Active word pops with warm yellow highlight.",
             fontFamily: "Outfit", fontWeight: 800, inactiveHex: "#FFFFFF", activeHex: "#FACC15",
             activeAnim: "pop", strokeEnabled: true, strokeHex: "#000000", strokeWidth: 4,
             bgEnabled: false, bgColor: "rgba(0,0,0,0.68)", uppercase: true, glowEnabled: false,
-            previewColorHex: 0xFFFFFF, activePreviewHex: 0xFACC15, hasPill: false
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0xFACC15, hasPill: false,
+            tags: ["karaoke", "creator", "reels", "bold"]
         ),
         BuiltInCaptionStyle(
             id: "bold-punch", name: "Bold Punch", description: "Creator reels style with thick outline and lime pop.",
             fontFamily: "Montserrat", fontWeight: 900, inactiveHex: "#FFFFFF", activeHex: "#A3E635",
             activeAnim: "bounce", strokeEnabled: true, strokeHex: "#000000", strokeWidth: 5,
             bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: true, glowEnabled: false,
-            previewColorHex: 0xFFFFFF, activePreviewHex: 0xA3E635, hasPill: false
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0xA3E635, hasPill: false,
+            tags: ["bold", "creator", "kinetic", "shorts"]
         ),
         BuiltInCaptionStyle(
             id: "classic-subtitle", name: "Classic Subtitle", description: "Clean broadcast white with subtle dark stroke.",
             fontFamily: "Inter", fontWeight: 700, inactiveHex: "#F8FAFC", activeHex: "#7CC4E8",
             activeAnim: "none", strokeEnabled: true, strokeHex: "#000000", strokeWidth: 3,
             bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: false, glowEnabled: false,
-            previewColorHex: 0xF8FAFC, activePreviewHex: 0x7CC4E8, hasPill: false
+            previewColorHex: 0xF8FAFC, activePreviewHex: 0x7CC4E8, hasPill: false,
+            tags: ["clean", "broadcast", "subtitle"]
         ),
         BuiltInCaptionStyle(
             id: "clean-minimal", name: "Dark Pill", description: "White text in a sleek translucent dark box.",
             fontFamily: "Inter", fontWeight: 600, inactiveHex: "#FFFFFF", activeHex: "#7CC4E8",
             activeAnim: "none", strokeEnabled: false, strokeHex: "#000000", strokeWidth: 0,
             bgEnabled: true, bgColor: "rgba(10,14,20,0.78)", uppercase: false, glowEnabled: false,
-            previewColorHex: 0xFFFFFF, activePreviewHex: 0x7CC4E8, hasPill: true
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0x7CC4E8, hasPill: true,
+            tags: ["minimal", "clean", "box"]
         ),
         BuiltInCaptionStyle(
             id: "cinematic-gold", name: "Cinematic Gold", description: "Warm gold active highlight for storytelling.",
             fontFamily: "Outfit", fontWeight: 700, inactiveHex: "#FEF3C7", activeHex: "#FBBF24",
             activeAnim: "glow", strokeEnabled: true, strokeHex: "#1C1917", strokeWidth: 3,
             bgEnabled: false, bgColor: "rgba(0,0,0,0.65)", uppercase: true, glowEnabled: false,
-            previewColorHex: 0xFEF3C7, activePreviewHex: 0xFBBF24, hasPill: false
+            previewColorHex: 0xFEF3C7, activePreviewHex: 0xFBBF24, hasPill: false,
+            tags: ["cinematic", "warm", "vlog"]
         ),
         BuiltInCaptionStyle(
             id: "neon-glow", name: "Neon Glow", description: "Electric cyan glow ideal for gaming and music.",
             fontFamily: "Montserrat", fontWeight: 800, inactiveHex: "#ECFEFF", activeHex: "#22D3EE",
             activeAnim: "glow", strokeEnabled: true, strokeHex: "#083344", strokeWidth: 3,
             bgEnabled: false, bgColor: "rgba(0,0,0,0.68)", uppercase: true, glowEnabled: true,
-            previewColorHex: 0xECFEFF, activePreviewHex: 0x22D3EE, hasPill: false
+            previewColorHex: 0xECFEFF, activePreviewHex: 0x22D3EE, hasPill: false,
+            tags: ["neon", "gaming", "night", "cool"]
+        ),
+        // --- 6 desktop CAPTION_STYLE_PRESETS (100% parity with src/features/subtitles/captionPresets.ts) ---
+        BuiltInCaptionStyle(
+            id: "classic-yellow", name: "Classic Yellow", description: "High-contrast yellow text with bold black outline.",
+            fontFamily: "Outfit", fontWeight: 800, inactiveHex: "#FFE600", activeHex: "#FFFFFF",
+            activeAnim: "pop", strokeEnabled: true, strokeHex: "#000000", strokeWidth: 4,
+            bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: true, glowEnabled: false,
+            previewColorHex: 0xFFE600, activePreviewHex: 0xFFFFFF, hasPill: false,
+            tags: ["creator", "bold", "reels", "warm"]
+        ),
+        BuiltInCaptionStyle(
+            id: "outline-white", name: "Outline White", description: "Broadcast-standard white text with a clean dark outline.",
+            fontFamily: "Inter", fontWeight: 600, inactiveHex: "#FFFFFF", activeHex: "#FACC15",
+            activeAnim: "none", strokeEnabled: true, strokeHex: "#1A1A1A", strokeWidth: 3,
+            bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: false, glowEnabled: false,
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0xFACC15, hasPill: false,
+            tags: ["clean", "broadcast", "minimal"]
+        ),
+        BuiltInCaptionStyle(
+            id: "neon-pop", name: "Neon Pop", description: "Electric cyan with a vivid blue glow for high-energy content.",
+            fontFamily: "Outfit", fontWeight: 800, inactiveHex: "#00FFFF", activeHex: "#FFFFFF",
+            activeAnim: "glow", strokeEnabled: true, strokeHex: "#0044EE", strokeWidth: 3,
+            bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: true, glowEnabled: true,
+            previewColorHex: 0x00FFFF, activePreviewHex: 0xFFFFFF, hasPill: false,
+            tags: ["neon", "kinetic", "gaming", "cool"]
+        ),
+        BuiltInCaptionStyle(
+            id: "minimal-clean", name: "Minimal Clean", description: "Understated white text with a soft shadow.",
+            fontFamily: "Inter", fontWeight: 500, inactiveHex: "#FFFFFF", activeHex: "#7CC4E8",
+            activeAnim: "none", strokeEnabled: true, strokeHex: "rgba(0,0,0,0.35)", strokeWidth: 1.5,
+            bgEnabled: false, bgColor: "rgba(0,0,0,0.65)", uppercase: false, glowEnabled: false,
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0x7CC4E8, hasPill: false,
+            tags: ["minimal", "clean", "editorial"]
+        ),
+        BuiltInCaptionStyle(
+            id: "fire-orange", name: "Fire Orange", description: "Bold warm orange with a dark outline for action content.",
+            fontFamily: "Outfit", fontWeight: 900, inactiveHex: "#FF6B1A", activeHex: "#FFE600",
+            activeAnim: "pop", strokeEnabled: true, strokeHex: "#1A0800", strokeWidth: 4,
+            bgEnabled: false, bgColor: "rgba(0,0,0,0.72)", uppercase: true, glowEnabled: false,
+            previewColorHex: 0xFF6B1A, activePreviewHex: 0xFFE600, hasPill: false,
+            tags: ["bold", "warm", "creator", "shorts"]
+        ),
+        BuiltInCaptionStyle(
+            id: "frosted-glass", name: "Frosted Glass", description: "Modern translucent glass pill for lifestyle and brand content.",
+            fontFamily: "Inter", fontWeight: 600, inactiveHex: "#FFFFFF", activeHex: "#7CC4E8",
+            activeAnim: "none", strokeEnabled: true, strokeHex: "rgba(255,255,255,0.3)", strokeWidth: 1,
+            bgEnabled: true, bgColor: "rgba(255,255,255,0.16)", uppercase: false, glowEnabled: false,
+            previewColorHex: 0xFFFFFF, activePreviewHex: 0x7CC4E8, hasPill: true,
+            tags: ["minimal", "modern", "box", "vlog"]
         )
     ]
+
+    /// Desktop alias resolver so `dark-pill` maps cleanly onto `clean-minimal`.
+    static func builtInStyle(id: String) -> BuiltInCaptionStyle? {
+        let normalized = id == "dark-pill" ? "clean-minimal" : id
+        return builtInStyles.first { $0.id == normalized }
+    }
+
+    /// Scalable frequency-sorted category/tag list derived from both built-in and live API styles.
+    static func deriveFilterTags(builtIns: [BuiltInCaptionStyle], apiItems: [CatalogItem], limit: Int = 10) -> [String] {
+        let skip: Set<String> = ["caption", "captions", "subtitle", "subtitles"]
+        var counts: [String: Int] = [:]
+        for b in builtIns {
+            for t in b.tags {
+                let k = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !k.isEmpty && !skip.contains(k) { counts[k, default: 0] += 1 }
+            }
+        }
+        for item in apiItems {
+            for t in item.tags {
+                let k = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !k.isEmpty && !skip.contains(k) { counts[k, default: 0] += 1 }
+            }
+        }
+        return counts
+            .sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }
+            .prefix(limit)
+            .map { $0.key }
+    }
 
     static func parseTime(_ raw: String) -> Double {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -205,12 +291,14 @@ enum SubtitleTools {
         return lines.joined(separator: "\n")
     }
 
-    /// Converts plain script text into cleanly paced creator cues (~5 words per cue).
+    /// Converts plain script text into cleanly paced creator cues, honoring sentence/clause
+    /// punctuation boundaries and avoiding trailing 1-word orphans.
     static func splitScriptIntoCues(
         _ script: String,
         startSec: Double,
         wordsPerCue: Int = 5,
-        wordsPerSecond: Double = 2.6
+        wordsPerSecond: Double = 2.6,
+        maxCharsPerCue: Int = 34
     ) -> [SubtitleCue] {
         let trimmed = script.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -221,19 +309,39 @@ enum SubtitleTools {
         }
         let words = trimmed.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
         guard !words.isEmpty else { return [] }
-        let chunk = max(2, min(10, wordsPerCue))
+        let chunkLimit = max(2, min(10, wordsPerCue))
+        var groups: [[String]] = []
+        var cur: [String] = []
+        var curChars = 0
+
+        for w in words {
+            let projected = cur.isEmpty ? w.count : (curChars + 1 + w.count)
+            let hitPunct = cur.count >= 2 && (cur.last?.hasSuffix(".") == true || cur.last?.hasSuffix("?") == true || cur.last?.hasSuffix("!") == true || cur.last?.hasSuffix(",") == true)
+            if !cur.isEmpty && (cur.count >= chunkLimit || projected > maxCharsPerCue || hitPunct) {
+                groups.append(cur)
+                cur = [w]
+                curChars = w.count
+            } else {
+                cur.append(w)
+                curChars = projected
+            }
+        }
+        if !cur.isEmpty {
+            // Avoid a lonely 1-word orphan cue if merging stays concise.
+            if cur.count == 1, let last = groups.last, last.count < chunkLimit + 1,
+               (last.joined(separator: " ").count + 1 + cur[0].count) <= maxCharsPerCue + 8 {
+                groups[groups.count - 1].append(cur[0])
+            } else {
+                groups.append(cur)
+            }
+        }
+
         var out: [SubtitleCue] = []
         var cursor = max(0, startSec)
-        var i = 0
-        var seq = 1
-        while i < words.count {
-            let endIdx = min(words.count, i + chunk)
-            let slice = Array(words[i..<endIdx])
+        for (idx, slice) in groups.enumerated() {
             let dur = max(1.1, Double(slice.count) / max(1.2, wordsPerSecond))
-            out.append(SubtitleCue(id: "script-\(seq)", startSec: cursor, endSec: cursor + dur, text: slice.joined(separator: " ")))
+            out.append(SubtitleCue(id: "script-\(idx + 1)", startSec: cursor, endSec: cursor + dur, text: slice.joined(separator: " ")))
             cursor += dur
-            i = endIdx
-            seq += 1
         }
         return out
     }

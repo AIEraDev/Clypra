@@ -402,7 +402,19 @@ enum RemoteCatalogClient {
 
     private static var captionSpecCache: [String: String] = [:]
 
-    /// Fetches live Studio caption styles from `/api/v1/captions` with offline disk caching.
+    private static var captionSpecDir: URL? {
+        guard let dir = cacheDir?.appendingPathComponent("caption_specs", isDirectory: true) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func captionSpecFile(id: String, revisionId: String) -> URL? {
+        let safe = "\(id)_\(revisionId)".replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
+        return captionSpecDir?.appendingPathComponent("\(safe).json")
+    }
+
+    /// Fetches live Studio caption styles from `/api/v1/captions` with schema validation
+    /// and offline disk caching. Scales automatically as new styles are published.
     static func fetchCaptionStyles() async -> [CatalogItem]? {
         guard let url = URL(string: "\(baseUrl)/captions") else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
@@ -414,17 +426,23 @@ enum RemoteCatalogClient {
             guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
             let items: [CatalogItem] = arr.compactMap { obj in
-                guard let id = obj["id"] as? String else { return nil }
-                let name = (obj["name"] as? String) ?? id
+                guard let id = (obj["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+                if let published = obj["published"] as? Bool, !published { return nil }
+                let name = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? id
+                guard !name.isEmpty else { return nil }
                 let thumb = obj["thumbnail"] as? String
-                let rev = (obj["revisionId"] as? String) ?? "live-v1"
+                let rev = (obj["revisionId"] as? String)
+                    ?? (obj["latestRevision"] as? String)
+                    ?? ((obj["revision"] as? [String: Any])?["id"] as? String)
+                    ?? "live-v1"
                 let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
-                let tags = (obj["tags"] as? [String]) ?? []
+                let tags = ((obj["tags"] as? [String]) ?? []).map { $0.lowercased() }
+                let font = (obj["fontFamily"] as? String)?.replacingOccurrences(of: " Variable", with: "")
                 return CatalogItem(
                     id: id, kind: .captionStyle, category: "Studio",
                     title: name, revisionId: rev, contentHash: hash,
                     colorSeedHex: 0x1E293B, isBuiltIn: false, isFromApi: true,
-                    thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String, tags: tags
+                    thumbnailUrl: thumb, renderer: font, tags: tags
                 )
             }
             if !items.isEmpty { saveCache(kind: .captionStyle, items: items) }
@@ -434,11 +452,17 @@ enum RemoteCatalogClient {
         }
     }
 
-    /// Fetches full caption style definition JSON from `/api/v1/captions/{id}/revisions/{rev}`.
+    /// Fetches full caption style definition JSON with memory + atomic disk cache (`caption_specs/`).
     static func fetchCaptionStyleSpec(id: String, revisionId: String?) async -> String? {
-        let key = "\(id):\(revisionId ?? "latest")"
+        let rev = (revisionId?.isEmpty == false) ? revisionId! : "latest"
+        let key = "\(id):\(rev)"
         if let hit = captionSpecCache[key] { return hit }
-        guard let rev = revisionId, !rev.isEmpty, rev != "live-v1",
+        if let disk = captionSpecFile(id: id, revisionId: rev),
+           let cached = try? String(contentsOf: disk, encoding: .utf8), !cached.isEmpty {
+            captionSpecCache[key] = cached
+            return cached
+        }
+        guard rev != "live-v1", rev != "latest",
               let url = URL(string: "\(baseUrl)/captions/\(id)/revisions/\(rev)") else { return nil }
         var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -446,8 +470,11 @@ enum RemoteCatalogClient {
         req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let jsonStr = String(data: data, encoding: .utf8) else { return nil }
+              let jsonStr = String(data: data, encoding: .utf8), !jsonStr.isEmpty else { return nil }
         captionSpecCache[key] = jsonStr
+        if let disk = captionSpecFile(id: id, revisionId: rev) {
+            try? jsonStr.write(to: disk, atomically: true, encoding: .utf8)
+        }
         return jsonStr
     }
 
