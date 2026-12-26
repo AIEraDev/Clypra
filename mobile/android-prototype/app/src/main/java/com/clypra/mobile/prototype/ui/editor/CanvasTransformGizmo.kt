@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -197,6 +198,20 @@ internal fun BoxScope.CanvasTransformGizmo(
     var lastSnapX by remember(clip.id) { mutableStateOf(false) }
     var lastSnapY by remember(clip.id) { mutableStateOf(false) }
     var lastSnapAngle by remember(clip.id) { mutableStateOf<Int?>(null) }
+    var lastEmittedGuides by remember(clip.id) { mutableStateOf(CanvasSnapGuides()) }
+
+    val currentIsSelected by rememberUpdatedState(isSelected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnEdit by rememberUpdatedState(onEdit)
+    val currentOnCommit by rememberUpdatedState(onCommitTransform)
+    val currentOnGuides by rememberUpdatedState(onGuidesChanged)
+
+    fun emitGuidesIfChanged(next: CanvasSnapGuides) {
+        if (next != lastEmittedGuides) {
+            lastEmittedGuides = next
+            currentOnGuides(next)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -242,7 +257,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                 if (moved || totalMovePx > 2f || isPinchOrTwist) {
                                     if (!moved) {
                                         moved = true
-                                        if (!isSelected) onSelect()
+                                        if (!currentIsSelected) currentOnSelect()
                                     }
                                     val panXLocal = with(density) { pan.x.toDp().value }
                                     val panYLocal = with(density) { pan.y.toDp().value }
@@ -274,7 +289,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                     }
                                     lastSnapX = flags.first
                                     lastSnapY = flags.second
-                                    onGuidesChanged(
+                                    emitGuidesIfChanged(
                                         CanvasSnapGuides(
                                             isDragging = true,
                                             snappedX = flags.first,
@@ -287,15 +302,16 @@ internal fun BoxScope.CanvasTransformGizmo(
                             }
                         } while (event.changes.any { it.pressed })
                         if (!moved) {
-                            if (isSelected && onEdit != null) onEdit() else onSelect()
+                            val edit = currentOnEdit
+                            if (currentIsSelected && edit != null) edit() else currentOnSelect()
                         }
                     } finally {
-                        onGuidesChanged(CanvasSnapGuides())
+                        emitGuidesIfChanged(CanvasSnapGuides())
                         lastSnapX = false
                         lastSnapY = false
                         lastSnapAngle = null
                         if (moved) {
-                            onCommitTransform(liveX, liveY, liveScale, liveRot)
+                            currentOnCommit(liveX, liveY, liveScale, liveRot)
                         }
                     }
                 }
@@ -406,7 +422,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                                     liveScale = (startScale * (curDist / startDist)).coerceIn(0.35f, 2.8f)
                                                     liveRot = startRot
                                                     val pct = (liveScale * 100f).roundToInt()
-                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true, hudLabel = "$pct%"))
+                                                    emitGuidesIfChanged(CanvasSnapGuides(isDragging = true, hudLabel = "$pct%"))
                                                 }
                                                 CornerLockMode.ROTATE_ONLY -> {
                                                     liveScale = startScale
@@ -420,20 +436,20 @@ internal fun BoxScope.CanvasTransformGizmo(
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     }
                                                     lastSnapAngle = snapDeg
-                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true, angleDegrees = sa, hudLabel = "${sa.roundToInt()}°"))
+                                                    emitGuidesIfChanged(CanvasSnapGuides(isDragging = true, angleDegrees = sa, hudLabel = "${sa.roundToInt()}°"))
                                                 }
                                                 CornerLockMode.UNDECIDED -> {
-                                                    onGuidesChanged(CanvasSnapGuides(isDragging = true))
+                                                    emitGuidesIfChanged(CanvasSnapGuides(isDragging = true))
                                                 }
                                             }
                                             c.consume()
                                         }
                                     } while (event.changes.any { it.pressed })
                                 } finally {
-                                    onGuidesChanged(CanvasSnapGuides())
+                                    emitGuidesIfChanged(CanvasSnapGuides())
                                     lastSnapAngle = null
                                     if (changed) {
-                                        onCommitTransform(liveX, liveY, liveScale, liveRot)
+                                        currentOnCommit(liveX, liveY, liveScale, liveRot)
                                     }
                                 }
                             }

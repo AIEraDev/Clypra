@@ -103,6 +103,14 @@ struct CanvasTransformGizmo<Content: View>: View {
     @State private var lastSnapX: Bool = false
     @State private var lastSnapY: Bool = false
     @State private var lastSnapAngle: Int? = nil
+    @State private var lastEmittedGuides: CanvasSnapGuides = CanvasSnapGuides()
+
+    private func emitGuidesIfChanged(_ next: CanvasSnapGuides) {
+        if next != lastEmittedGuides {
+            lastEmittedGuides = next
+            onGuidesChanged(next)
+        }
+    }
 
     private let snapCenterThreshold: Float = 0.020
     private let snapAngles: [Float] = [0, 45, -45, 90, -90, 180, -180]
@@ -265,7 +273,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                                 lastSnapAngle = (res.mode == .rotateOnly) ? s.snapped : nil
                                 let pct = Int((max(0.35, min(2.8, clip.scale * Float(res.scaleRatio))) * 100).rounded())
                                 let hud: String? = res.mode == .resizeOnly ? "\(pct)%" : (res.mode == .rotateOnly ? "\(Int(s.angle.rounded()))°" : nil)
-                                onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: res.mode == .rotateOnly ? s.angle : nil, hudLabel: hud))
+                                emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: res.mode == .rotateOnly ? s.angle : nil, hudLabel: hud))
                             }
                             .onEnded { val in
                                 let res = resolveCornerHandle(
@@ -282,7 +290,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                                 handleScale = 1.0
                                 handleRotDeg = 0
                                 lastSnapAngle = nil
-                                onGuidesChanged(CanvasSnapGuides())
+                                emitGuidesIfChanged(CanvasSnapGuides())
                                 onCommitTransform(clip.offsetX, clip.offsetY, finalScale, finalAng)
                             }
                     )
@@ -313,7 +321,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                         if (s.sx && !lastSnapX) || (s.sy && !lastSnapY) { onSnapHaptic() }
                         lastSnapX = s.sx
                         lastSnapY = s.sy
-                        onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: s.sx, snappedY: s.sy, angleDegrees: nil))
+                        emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: s.sx, snappedY: s.sy, angleDegrees: nil))
                     }
                     .onEnded { val in
                         let s = computeSnappedOffset(
@@ -323,7 +331,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                         dragDelta = .zero
                         lastSnapX = false
                         lastSnapY = false
-                        onGuidesChanged(CanvasSnapGuides())
+                        emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(s.x, s.y, clip.scale, clip.rotationDeg)
                     }
             )
@@ -332,12 +340,12 @@ struct CanvasTransformGizmo<Content: View>: View {
                     .onChanged { val in
                         if !isSelected { onSelect() }
                         pinchScale = val
-                        onGuidesChanged(CanvasSnapGuides(isDragging: true))
+                        emitGuidesIfChanged(CanvasSnapGuides(isDragging: true))
                     }
                     .onEnded { val in
                         let finalScale = max(0.35, min(2.8, clip.scale * Float(val)))
                         pinchScale = 1.0
-                        onGuidesChanged(CanvasSnapGuides())
+                        emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(clip.offsetX, clip.offsetY, finalScale, clip.rotationDeg)
                     }
             )
@@ -349,13 +357,13 @@ struct CanvasTransformGizmo<Content: View>: View {
                         let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + angle.degrees))
                         if s.snapped != nil && s.snapped != lastSnapAngle { onSnapHaptic() }
                         lastSnapAngle = s.snapped
-                        onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: s.angle))
+                        emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: s.angle))
                     }
                     .onEnded { angle in
                         let finalAng = computeSnappedAngle(Float(Double(clip.rotationDeg) + angle.degrees)).angle
                         twistDeg = 0
                         lastSnapAngle = nil
-                        onGuidesChanged(CanvasSnapGuides())
+                        emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(clip.offsetX, clip.offsetY, clip.scale, finalAng)
                     }
             )
