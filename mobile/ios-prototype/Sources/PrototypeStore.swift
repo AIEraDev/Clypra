@@ -966,6 +966,7 @@ final class PrototypeStore: ObservableObject {
         align: String = "center",
         effectStyle: String = "none",
         templateId: String? = nil,
+        textEffectSpecJson: String? = nil,
         revisionId: String? = nil,
         contentHash: String? = nil
     ) {
@@ -986,6 +987,7 @@ final class PrototypeStore: ObservableObject {
                     copy.textAlign = align
                     copy.textEffectStyle = effectStyle
                     copy.textTemplateId = templateId
+                    copy.textEffectSpecJson = textEffectSpecJson
                     if let r = revisionId { copy.catalogRevisionId = r }
                     if let h = contentHash { copy.catalogContentHash = h }
                     return copy
@@ -1017,7 +1019,7 @@ final class PrototypeStore: ObservableObject {
                 textContent: trimmed, textStyle: styleLabel,
                 textColorHex: colorHex, textBgEnabled: bgEnabled, textFontSize: fontSize,
                 textAlign: align, textEffectStyle: effectStyle, textSubtitle: subtitle,
-                textTemplateId: templateId, catalogRevisionId: revisionId, catalogContentHash: contentHash
+                textTemplateId: templateId, textEffectSpecJson: textEffectSpecJson, catalogRevisionId: revisionId, catalogContentHash: contentHash
             )
             selectedClipId = clip.id
             return (newTracks, clips + [clip])

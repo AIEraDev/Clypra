@@ -63,6 +63,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.clypra.mobile.prototype.model.TextEffectRenderSpec
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,8 +166,11 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     var align by remember { mutableStateOf(editingClip?.textAlign ?: "center") }
     var effectStyle by remember { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
     var isUpper by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var selectedEffectItem by remember { mutableStateOf<CatalogItem?>(null) }
+    var selectedEffectSpec by remember { mutableStateOf<TextEffectRenderSpec?>(null) }
     var selectedTemplateItem by remember { mutableStateOf<CatalogItem?>(null) }
+    var isHydratingSpec by remember { mutableStateOf(false) }
 
     var fxCategory by remember { mutableStateOf("neon") }
     var tplCategory by remember { mutableStateOf("lower-third") }
@@ -565,26 +571,49 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                     isTemplate = false,
                                     onSelect = {
                                         selectedEffectItem = item
+                                        selectedEffectSpec = null
                                         selectedTemplateItem = null
                                         effectStyle = mapCategoryToLocalEffect(fxCategory)
-                                        if (text.isBlank()) text = item.title
+                                        val cat = fxCategory
+                                        scope.launch {
+                                            val spec = withContext(Dispatchers.IO) {
+                                                RemoteCatalogClient.fetchTextEffectSpecBlocking(cat, item.id, item.revisionId)
+                                            }
+                                            if (spec != null && selectedEffectItem?.id == item.id) {
+                                                selectedEffectSpec = spec
+                                                colorHex = spec.gradientStartHex ?: spec.fillHex
+                                                if (text.isBlank() && spec.sampleText.isNotBlank()) {
+                                                    text = spec.sampleText
+                                                }
+                                            }
+                                        }
                                     },
                                     onQuickAdd = {
-                                        val finalText = text.trim().ifEmpty { item.title }
-                                        store.upsertStyledTextClip(
-                                            editingClipId = editingClip?.id,
-                                            text = finalText,
-                                            subtitle = "",
-                                            styleLabel = item.title,
-                                            colorHex = colorHex,
-                                            bgEnabled = bgEnabled,
-                                            fontSize = fontSize,
-                                            align = align,
-                                            effectStyle = mapCategoryToLocalEffect(fxCategory),
-                                            templateId = null,
-                                            revisionId = item.revisionId,
-                                            contentHash = item.contentHash
-                                        )
+                                        val cat = fxCategory
+                                        scope.launch {
+                                            val spec = (if (selectedEffectItem?.id == item.id) selectedEffectSpec else null)
+                                                ?: withContext(Dispatchers.IO) {
+                                                    RemoteCatalogClient.fetchTextEffectSpecBlocking(cat, item.id, item.revisionId)
+                                                }
+                                            val typed = text.trim()
+                                            val fallback = spec?.sampleText?.takeIf { it.isNotBlank() } ?: item.title
+                                            val finalText = typed.ifEmpty { fallback }
+                                            store.upsertStyledTextClip(
+                                                editingClipId = editingClip?.id,
+                                                text = finalText,
+                                                subtitle = "",
+                                                styleLabel = item.title,
+                                                colorHex = spec?.gradientStartHex ?: spec?.fillHex ?: colorHex,
+                                                bgEnabled = spec?.panelEnabled ?: false,
+                                                fontSize = fontSize,
+                                                align = align,
+                                                effectStyle = if (spec != null) "api-spec" else mapCategoryToLocalEffect(cat),
+                                                templateId = null,
+                                                textEffectSpecJson = spec?.toJsonString(),
+                                                revisionId = item.revisionId,
+                                                contentHash = item.contentHash
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -684,6 +713,36 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary),
                     modifier = Modifier.height(40.dp),
                     onClick = {
+                        val fx = selectedEffectItem
+                        if (fx != null && selectedTemplateItem == null) {
+                            scope.launch {
+                                isHydratingSpec = true
+                                val spec = selectedEffectSpec ?: withContext(Dispatchers.IO) {
+                                    RemoteCatalogClient.fetchTextEffectSpecBlocking(fxCategory, fx.id, fx.revisionId)
+                                }
+                                isHydratingSpec = false
+                                val typed = text.trim()
+                                val fallback = spec?.sampleText?.takeIf { it.isNotBlank() } ?: fx.title
+                                val rawText = typed.ifEmpty { fallback }
+                                val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
+                                store.upsertStyledTextClip(
+                                    editingClipId = editingClip?.id,
+                                    text = finalText,
+                                    subtitle = "",
+                                    styleLabel = fx.title,
+                                    colorHex = spec?.gradientStartHex ?: spec?.fillHex ?: colorHex,
+                                    bgEnabled = spec?.panelEnabled ?: false,
+                                    fontSize = fontSize,
+                                    align = align,
+                                    effectStyle = if (spec != null) "api-spec" else effectStyle,
+                                    templateId = null,
+                                    textEffectSpecJson = spec?.toJsonString(),
+                                    revisionId = fx.revisionId,
+                                    contentHash = fx.contentHash
+                                )
+                            }
+                            return@Button
+                        }
                         val rawText = text.trim().ifEmpty { selectedTemplateItem?.title ?: "Your Title" }
                         val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
                         val styleLbl = selectedTemplateItem?.title ?: selectedEffectItem?.title
@@ -699,13 +758,14 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             align = align,
                             effectStyle = effectStyle,
                             templateId = selectedTemplateItem?.id,
+                            textEffectSpecJson = null,
                             revisionId = selectedTemplateItem?.revisionId ?: selectedEffectItem?.revisionId,
                             contentHash = selectedTemplateItem?.contentHash ?: selectedEffectItem?.contentHash
                         )
                     }
                 ) {
                     Text(
-                        if (editingClip != null) "Save Changes" else if (selectedTemplateItem != null) "Add Template" else "Add to Timeline",
+                        if (isHydratingSpec) "Loading..." else if (editingClip != null) "Save Changes" else if (selectedTemplateItem != null) "Add Template" else "Add to Timeline",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold
                     )

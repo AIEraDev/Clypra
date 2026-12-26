@@ -928,6 +928,7 @@ class PrototypeStore {
         align: String = "center",
         effectStyle: String = "none",
         templateId: String? = null,
+        textEffectSpecJson: String? = null,
         revisionId: String? = null,
         contentHash: String? = null
     ) {
@@ -947,6 +948,7 @@ class PrototypeStore {
                         textAlign = align,
                         textEffectStyle = effectStyle,
                         textTemplateId = templateId,
+                        textEffectSpecJson = textEffectSpecJson,
                         catalogRevisionId = revisionId ?: c.catalogRevisionId,
                         catalogContentHash = contentHash ?: c.catalogContentHash
                     ) else c
@@ -979,6 +981,7 @@ class PrototypeStore {
                 textEffectStyle = effectStyle,
                 textSubtitle = subtitle,
                 textTemplateId = templateId,
+                textEffectSpecJson = textEffectSpecJson,
                 catalogRevisionId = revisionId,
                 catalogContentHash = contentHash,
                 colorSeedHex = if (templateId != null) 0xFF254E70 else 0xFF5C3D1E

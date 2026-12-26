@@ -14,6 +14,44 @@ enum CatalogKind: String, CaseIterable, Codable {
     case stockClip = "Stock Clips"
 }
 
+/// Resolved visual styling payload fetched from `/text-effects/{cat}/{id}/revisions/{rev}`
+/// so canvas overlays render the REAL gradient, outlines, shadows, glow, panel, and skew
+/// instead of falling back to a generic category style.
+struct TextEffectRenderSpec: Equatable, Codable {
+    var sampleText: String = ""
+    var fillHex: UInt32 = 0xFFFFFF
+    var gradientStartHex: UInt32? = nil
+    var gradientEndHex: UInt32? = nil
+    var strokeEnabled: Bool = false
+    var strokeHex: UInt32 = 0xFFFFFF
+    var strokeWidth: Float = 0
+    var strokeType: String = "single"
+    var shadowEnabled: Bool = false
+    var shadowHex: UInt32 = 0x000000
+    var shadowOffsetX: Float = 0
+    var shadowOffsetY: Float = 0
+    var shadowBlur: Float = 0
+    var glowEnabled: Bool = false
+    var glowHex: UInt32 = 0x7CC4E8
+    var glowBlur: Float = 0
+    var panelEnabled: Bool = false
+    var panelHex: UInt32 = 0x1E1E26
+    var panelOpacity: Float = 0.85
+    var skewX: Float = 0
+    var letterSpacing: Float = 0
+    var fontWeight: Int = 800
+
+    func toJsonString() -> String? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func fromJsonString(_ json: String?) -> TextEffectRenderSpec? {
+        guard let json, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(TextEffectRenderSpec.self, from: data)
+    }
+}
+
 struct CatalogItem: Identifiable, Equatable, Codable {
     let id: String
     let kind: CatalogKind
@@ -171,7 +209,7 @@ enum RemoteCatalogClient {
                 let hex = colorForTextCategory(cat)
                 return CatalogItem(
                     id: id, kind: kind, category: cat.replacingOccurrences(of: "-", with: " ").capitalized,
-                    title: name, revisionId: String(rev.prefix(12)), contentHash: hash,
+                    title: name, revisionId: rev, contentHash: hash,
                     colorSeedHex: hex, isBuiltIn: false, isFromApi: true,
                     thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String, tags: tags
                 )
@@ -189,6 +227,73 @@ enum RemoteCatalogClient {
         } catch {
             return nil
         }
+    }
+
+    private static var effectSpecCache: [String: TextEffectRenderSpec] = [:]
+
+    private static func parseHexColor(_ raw: String?) -> UInt32? {
+        guard let raw else { return nil }
+        var clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.hasPrefix("#") { clean.removeFirst() }
+        if clean.count == 3 {
+            clean = clean.map { "\($0)\($0)" }.joined()
+        }
+        guard clean.count >= 6 else { return nil }
+        return UInt32(String(clean.prefix(6)), radix: 16)
+    }
+
+    /// Fetches the real full effect definition from `/text-effects/{cat}/{id}/revisions/{rev}`
+    /// (mirrors desktop `TextEffectsApi.getFullEffect`).
+    static func fetchTextEffectSpec(category: String, id: String, revisionId: String?) async -> TextEffectRenderSpec? {
+        let key = "\(category):\(id):\(revisionId ?? "latest")"
+        if let hit = effectSpecCache[key] { return hit }
+        let urls: [String] = [
+            revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-effects/\(category)/\(id)/revisions/\($0)" },
+            "\(baseUrl)/text-effects/\(category)/\(id)"
+        ].compactMap { $0 }
+
+        for urlStr in urls {
+            guard let url = URL(string: urlStr) else { continue }
+            var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+            req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+
+            var spec = TextEffectRenderSpec()
+            spec.sampleText = (obj["text"] as? String) ?? ""
+            spec.fillHex = parseHexColor(obj["fillColor"] as? String) ?? 0xFFFFFF
+            if let stops = obj["fillGradientStops"] as? [[String: Any]], !stops.isEmpty {
+                spec.gradientStartHex = parseHexColor(stops.first?["color"] as? String)
+                spec.gradientEndHex = parseHexColor(stops.last?["color"] as? String)
+            }
+            spec.strokeEnabled = (obj["strokeEnabled"] as? Bool) ?? false
+            spec.strokeHex = parseHexColor(obj["strokeColor"] as? String) ?? 0xFFFFFF
+            spec.strokeWidth = Float((obj["strokeWidth"] as? NSNumber)?.doubleValue ?? 0)
+            spec.strokeType = (obj["strokeType"] as? String) ?? "single"
+            spec.shadowEnabled = (obj["shadowEnabled"] as? Bool) ?? false
+            spec.shadowHex = parseHexColor(obj["shadowColor"] as? String) ?? 0x000000
+            spec.shadowOffsetX = Float((obj["shadowOffsetX"] as? NSNumber)?.doubleValue ?? 0)
+            spec.shadowOffsetY = Float((obj["shadowOffsetY"] as? NSNumber)?.doubleValue ?? 0)
+            spec.shadowBlur = Float((obj["shadowBlur"] as? NSNumber)?.doubleValue ?? 0)
+            if let glows = obj["glowLayers"] as? [[String: Any]],
+               let firstGlow = glows.first(where: { ($0["enabled"] as? Bool) == true }) {
+                spec.glowEnabled = true
+                spec.glowHex = parseHexColor(firstGlow["color"] as? String) ?? 0x7CC4E8
+                spec.glowBlur = Float((firstGlow["blur"] as? NSNumber)?.doubleValue ?? 14)
+            }
+            spec.panelEnabled = (obj["panelEnabled"] as? Bool) ?? false
+            spec.panelHex = parseHexColor(obj["panelColor"] as? String) ?? 0x1E1E26
+            spec.panelOpacity = Float(((obj["panelOpacity"] as? NSNumber)?.doubleValue ?? 85) / 100.0)
+            spec.skewX = Float((obj["skewX"] as? NSNumber)?.doubleValue ?? 0)
+            spec.letterSpacing = Float((obj["letterSpacing"] as? NSNumber)?.doubleValue ?? 0)
+            spec.fontWeight = (obj["fontWeight"] as? NSNumber)?.intValue ?? 800
+            effectSpecCache[key] = spec
+            return spec
+        }
+        return nil
     }
 
     static func loadTextCache(isTemplate: Bool, category: String) -> [CatalogItem] {

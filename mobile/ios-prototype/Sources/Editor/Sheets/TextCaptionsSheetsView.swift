@@ -18,7 +18,9 @@ struct TextSheetView: View {
     @State private var effectStyle: String = "none"
     @State private var isUpper: Bool = false
     @State private var selectedEffectItem: CatalogItem? = nil
+    @State private var selectedEffectSpec: TextEffectRenderSpec? = nil
     @State private var selectedTemplateItem: CatalogItem? = nil
+    @State private var isHydratingSpec: Bool = false
 
     @State private var fxCategory: String = "neon"
     @State private var tplCategory: String = "lower-third"
@@ -148,6 +150,38 @@ struct TextSheetView: View {
                 Spacer()
 
                 Button {
+                    if let fx = selectedEffectItem, selectedTemplateItem == nil {
+                        Task {
+                            isHydratingSpec = true
+                            var spec = selectedEffectSpec
+                            if spec == nil {
+                                spec = await RemoteCatalogClient.fetchTextEffectSpec(category: fxCategory, id: fx.id, revisionId: fx.revisionId)
+                            }
+                            isHydratingSpec = false
+                            let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let fallback = (spec?.sampleText.isEmpty == false ? spec!.sampleText : fx.title)
+                            let rawText = typed.isEmpty ? fallback : typed
+                            let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
+                            await MainActor.run {
+                                store.upsertStyledTextClip(
+                                    editingClipId: editingClip?.id,
+                                    text: finalText,
+                                    subtitle: "",
+                                    styleLabel: fx.title,
+                                    colorHex: spec?.gradientStartHex ?? spec?.fillHex ?? colorHex,
+                                    bgEnabled: spec?.panelEnabled ?? false,
+                                    fontSize: fontSize,
+                                    align: align,
+                                    effectStyle: spec != nil ? "api-spec" : effectStyle,
+                                    templateId: nil,
+                                    textEffectSpecJson: spec?.toJsonString(),
+                                    revisionId: fx.revisionId,
+                                    contentHash: fx.contentHash
+                                )
+                            }
+                        }
+                        return
+                    }
                     let rawText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? (selectedTemplateItem?.title ?? "Your Title")
                         : text
@@ -164,11 +198,12 @@ struct TextSheetView: View {
                         align: align,
                         effectStyle: effectStyle,
                         templateId: selectedTemplateItem?.id,
+                        textEffectSpecJson: nil,
                         revisionId: selectedTemplateItem?.revisionId ?? selectedEffectItem?.revisionId,
                         contentHash: selectedTemplateItem?.contentHash ?? selectedEffectItem?.contentHash
                     )
                 } label: {
-                    Text(editingClip != nil ? "Save Changes" : (selectedTemplateItem != nil ? "Add Template" : "Add to Timeline"))
+                    Text(isHydratingSpec ? "Loading..." : (editingClip != nil ? "Save Changes" : (selectedTemplateItem != nil ? "Add Template" : "Add to Timeline")))
                         .font(ClypraFont.sans(13.5, weight: .bold))
                         .foregroundColor(p.accentOnPrimary)
                         .padding(.horizontal, 18).frame(height: 40)
@@ -660,27 +695,53 @@ struct TextSheetView: View {
                                 palette: p,
                                 onSelect: {
                                     selectedEffectItem = item
+                                    selectedEffectSpec = nil
                                     selectedTemplateItem = nil
                                     effectStyle = mapCategoryToLocalEffect(fxCategory)
-                                    if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
                                     store.haptic(0)
+                                    let cat = fxCategory
+                                    Task {
+                                        if let spec = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: item.id, revisionId: item.revisionId) {
+                                            await MainActor.run {
+                                                if selectedEffectItem?.id == item.id {
+                                                    selectedEffectSpec = spec
+                                                    colorHex = spec.gradientStartHex ?? spec.fillHex
+                                                    if text.trimmingCharacters(in: .whitespaces).isEmpty && !spec.sampleText.isEmpty {
+                                                        text = spec.sampleText
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                                 onQuickAdd: {
-                                    let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text
-                                    store.upsertStyledTextClip(
-                                        editingClipId: editingClip?.id,
-                                        text: finalText,
-                                        subtitle: "",
-                                        styleLabel: item.title,
-                                        colorHex: colorHex,
-                                        bgEnabled: bgEnabled,
-                                        fontSize: fontSize,
-                                        align: align,
-                                        effectStyle: mapCategoryToLocalEffect(fxCategory),
-                                        templateId: nil,
-                                        revisionId: item.revisionId,
-                                        contentHash: item.contentHash
-                                    )
+                                    let cat = fxCategory
+                                    Task {
+                                        var spec: TextEffectRenderSpec? = (selectedEffectItem?.id == item.id ? selectedEffectSpec : nil)
+                                        if spec == nil {
+                                            spec = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: item.id, revisionId: item.revisionId)
+                                        }
+                                        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        let fallback = (spec?.sampleText.isEmpty == false ? spec!.sampleText : item.title)
+                                        let finalText = typed.isEmpty ? fallback : typed
+                                        await MainActor.run {
+                                            store.upsertStyledTextClip(
+                                                editingClipId: editingClip?.id,
+                                                text: finalText,
+                                                subtitle: "",
+                                                styleLabel: item.title,
+                                                colorHex: spec?.gradientStartHex ?? spec?.fillHex ?? colorHex,
+                                                bgEnabled: spec?.panelEnabled ?? false,
+                                                fontSize: fontSize,
+                                                align: align,
+                                                effectStyle: spec != nil ? "api-spec" : mapCategoryToLocalEffect(cat),
+                                                templateId: nil,
+                                                textEffectSpecJson: spec?.toJsonString(),
+                                                revisionId: item.revisionId,
+                                                contentHash: item.contentHash
+                                            )
+                                        }
+                                    }
                                 }
                             )
                         }

@@ -27,6 +27,92 @@ enum class CatalogKind(val displayName: String) {
     STOCK_CLIP("Stock Clips")
 }
 
+/**
+ * Resolved visual styling payload fetched from `/text-effects/{cat}/{id}/revisions/{rev}`
+ * so canvas overlays render the REAL gradient, outlines, shadows, glow, panel, and skew
+ * instead of falling back to a generic category style.
+ */
+data class TextEffectRenderSpec(
+    val sampleText: String = "",
+    val fillHex: Long = 0xFFFFFFFF,
+    val gradientStartHex: Long? = null,
+    val gradientEndHex: Long? = null,
+    val strokeEnabled: Boolean = false,
+    val strokeHex: Long = 0xFFFFFFFF,
+    val strokeWidth: Float = 0f,
+    val strokeType: String = "single",
+    val shadowEnabled: Boolean = false,
+    val shadowHex: Long = 0xFF000000,
+    val shadowOffsetX: Float = 0f,
+    val shadowOffsetY: Float = 0f,
+    val shadowBlur: Float = 0f,
+    val glowEnabled: Boolean = false,
+    val glowHex: Long = 0xFF7CC4E8,
+    val glowBlur: Float = 0f,
+    val panelEnabled: Boolean = false,
+    val panelHex: Long = 0xFF1E1E26,
+    val panelOpacity: Float = 0.85f,
+    val skewX: Float = 0f,
+    val letterSpacing: Float = 0f,
+    val fontWeight: Int = 800
+) {
+    fun toJsonString(): String = org.json.JSONObject().apply {
+        put("sampleText", sampleText)
+        put("fillHex", fillHex)
+        gradientStartHex?.let { put("gradientStartHex", it) }
+        gradientEndHex?.let { put("gradientEndHex", it) }
+        put("strokeEnabled", strokeEnabled)
+        put("strokeHex", strokeHex)
+        put("strokeWidth", strokeWidth.toDouble())
+        put("strokeType", strokeType)
+        put("shadowEnabled", shadowEnabled)
+        put("shadowHex", shadowHex)
+        put("shadowOffsetX", shadowOffsetX.toDouble())
+        put("shadowOffsetY", shadowOffsetY.toDouble())
+        put("shadowBlur", shadowBlur.toDouble())
+        put("glowEnabled", glowEnabled)
+        put("glowHex", glowHex)
+        put("glowBlur", glowBlur.toDouble())
+        put("panelEnabled", panelEnabled)
+        put("panelHex", panelHex)
+        put("panelOpacity", panelOpacity.toDouble())
+        put("skewX", skewX.toDouble())
+        put("letterSpacing", letterSpacing.toDouble())
+        put("fontWeight", fontWeight)
+    }.toString()
+
+    companion object {
+        fun fromJsonString(json: String?): TextEffectRenderSpec? = runCatching {
+            if (json.isNullOrBlank()) return null
+            val o = org.json.JSONObject(json)
+            TextEffectRenderSpec(
+                sampleText = o.optString("sampleText", ""),
+                fillHex = o.optLong("fillHex", 0xFFFFFFFF),
+                gradientStartHex = if (o.has("gradientStartHex")) o.optLong("gradientStartHex") else null,
+                gradientEndHex = if (o.has("gradientEndHex")) o.optLong("gradientEndHex") else null,
+                strokeEnabled = o.optBoolean("strokeEnabled", false),
+                strokeHex = o.optLong("strokeHex", 0xFFFFFFFF),
+                strokeWidth = o.optDouble("strokeWidth", 0.0).toFloat(),
+                strokeType = o.optString("strokeType", "single"),
+                shadowEnabled = o.optBoolean("shadowEnabled", false),
+                shadowHex = o.optLong("shadowHex", 0xFF000000),
+                shadowOffsetX = o.optDouble("shadowOffsetX", 0.0).toFloat(),
+                shadowOffsetY = o.optDouble("shadowOffsetY", 0.0).toFloat(),
+                shadowBlur = o.optDouble("shadowBlur", 0.0).toFloat(),
+                glowEnabled = o.optBoolean("glowEnabled", false),
+                glowHex = o.optLong("glowHex", 0xFF7CC4E8),
+                glowBlur = o.optDouble("glowBlur", 0.0).toFloat(),
+                panelEnabled = o.optBoolean("panelEnabled", false),
+                panelHex = o.optLong("panelHex", 0xFF1E1E26),
+                panelOpacity = o.optDouble("panelOpacity", 0.85).toFloat(),
+                skewX = o.optDouble("skewX", 0.0).toFloat(),
+                letterSpacing = o.optDouble("letterSpacing", 0.0).toFloat(),
+                fontWeight = o.optInt("fontWeight", 800)
+            )
+        }.getOrNull()
+    }
+}
+
 data class CatalogItem(
     val id: String,
     val kind: CatalogKind,
@@ -137,7 +223,7 @@ object RemoteCatalogClient {
                     val name = obj.optString("name").ifEmpty { obj.optString("label", id) }
                     val cat = obj.optString("category", category)
                     val thumb = obj.optString("thumbnail").ifEmpty { null }
-                    val rev = obj.optString("revisionId", "live-v1").take(12)
+                    val rev = obj.optString("revisionId", "live-v1")
                     val hash = obj.optString("contentHash", "api:$id")
                     val tags = mutableListOf<String>()
                     obj.optJSONArray("tags")?.let { tArr ->
@@ -178,6 +264,93 @@ object RemoteCatalogClient {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    private val effectSpecCache = java.util.concurrent.ConcurrentHashMap<String, TextEffectRenderSpec>()
+
+    private fun parseHexColor(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        var clean = raw.trim().removePrefix("#")
+        if (clean.length == 3) clean = buildString { clean.forEach { append(it); append(it) } }
+        if (clean.length < 6) return null
+        return runCatching { (0xFF000000L or clean.take(6).toLong(16)) }.getOrNull()
+    }
+
+    /** Blocking fetch for full effect definition (`/text-effects/{cat}/{id}/revisions/{rev}`). Call on Dispatchers.IO. */
+    fun fetchTextEffectSpecBlocking(category: String, id: String, revisionId: String?): TextEffectRenderSpec? {
+        val key = "$category:$id:${revisionId ?: "latest"}"
+        effectSpecCache[key]?.let { return it }
+        val urls = buildList {
+            if (!revisionId.isNullOrBlank() && revisionId != "live-v1") {
+                add("$BASE_URL/text-effects/$category/$id/revisions/$revisionId")
+            }
+            add("$BASE_URL/text-effects/$category/$id")
+        }
+        for (urlStr in urls) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                    setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+                }
+                if (conn.responseCode !in 200..299) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val obj = org.json.JSONObject(body)
+                val stops = obj.optJSONArray("fillGradientStops")
+                val gStart = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(0)?.optString("color")) else null
+                val gEnd = if (stops != null && stops.length() > 0) parseHexColor(stops.optJSONObject(stops.length() - 1)?.optString("color")) else null
+                var glowOn = false
+                var glowCol = 0xFF7CC4E8L
+                var glowB = 0f
+                val glows = obj.optJSONArray("glowLayers")
+                if (glows != null) {
+                    for (i in 0 until glows.length()) {
+                        val g = glows.optJSONObject(i) ?: continue
+                        if (g.optBoolean("enabled", false)) {
+                            glowOn = true
+                            glowCol = parseHexColor(g.optString("color")) ?: glowCol
+                            glowB = g.optDouble("blur", 14.0).toFloat()
+                            break
+                        }
+                    }
+                }
+                val spec = TextEffectRenderSpec(
+                    sampleText = obj.optString("text", ""),
+                    fillHex = parseHexColor(obj.optString("fillColor")) ?: 0xFFFFFFFFL,
+                    gradientStartHex = gStart,
+                    gradientEndHex = gEnd,
+                    strokeEnabled = obj.optBoolean("strokeEnabled", false),
+                    strokeHex = parseHexColor(obj.optString("strokeColor")) ?: 0xFFFFFFFFL,
+                    strokeWidth = obj.optDouble("strokeWidth", 0.0).toFloat(),
+                    strokeType = obj.optString("strokeType", "single"),
+                    shadowEnabled = obj.optBoolean("shadowEnabled", false),
+                    shadowHex = parseHexColor(obj.optString("shadowColor")) ?: 0xFF000000L,
+                    shadowOffsetX = obj.optDouble("shadowOffsetX", 0.0).toFloat(),
+                    shadowOffsetY = obj.optDouble("shadowOffsetY", 0.0).toFloat(),
+                    shadowBlur = obj.optDouble("shadowBlur", 0.0).toFloat(),
+                    glowEnabled = glowOn,
+                    glowHex = glowCol,
+                    glowBlur = glowB,
+                    panelEnabled = obj.optBoolean("panelEnabled", false),
+                    panelHex = parseHexColor(obj.optString("panelColor")) ?: 0xFF1E1E26L,
+                    panelOpacity = (obj.optDouble("panelOpacity", 85.0) / 100.0).toFloat(),
+                    skewX = obj.optDouble("skewX", 0.0).toFloat(),
+                    letterSpacing = obj.optDouble("letterSpacing", 0.0).toFloat(),
+                    fontWeight = obj.optInt("fontWeight", 800)
+                )
+                effectSpecCache[key] = spec
+                return spec
+            } catch (_: Throwable) {
+                continue
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return null
     }
 
     fun loadTextCache(isTemplate: Boolean, category: String): List<CatalogItem> {

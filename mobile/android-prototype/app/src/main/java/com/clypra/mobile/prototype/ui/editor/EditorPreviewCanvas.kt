@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -634,7 +636,67 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                             )
                     ) {
                         Column(horizontalAlignment = horizAlign) {
-                            if (styleId == "glitch") {
+                            val apiSpec = if (styleId == "api-spec") {
+                                com.clypra.mobile.prototype.model.TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson)
+                            } else null
+                            if (apiSpec != null) {
+                                val outerStroke = (fontSizeVal * (apiSpec.strokeWidth * 0.015f).coerceAtLeast(0.06f)).coerceIn(1.6f, 4.2f)
+                                val isDouble = apiSpec.strokeType == "double"
+                                val fillTop = Color(apiSpec.gradientStartHex ?: apiSpec.fillHex)
+                                val fillBot = Color(apiSpec.gradientEndHex ?: apiSpec.fillHex)
+                                val specTrackSp = (apiSpec.letterSpacing * 0.25f).coerceIn(0f, 6f).sp
+                                val specWeight = if (apiSpec.fontWeight >= 800) FontWeight.Black else FontWeight.Bold
+                                val specShadow = when {
+                                    apiSpec.glowEnabled -> Shadow(Color(apiSpec.glowHex).copy(alpha = 0.9f), Offset.Zero, (apiSpec.glowBlur * 0.6f).coerceAtLeast(6f))
+                                    apiSpec.shadowEnabled -> Shadow(Color(apiSpec.shadowHex).copy(alpha = 0.75f), Offset(apiSpec.shadowOffsetX * 0.35f, apiSpec.shadowOffsetY * 0.35f), apiSpec.shadowBlur * 0.45f)
+                                    else -> null
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .drawWithContent {
+                                            val sk = apiSpec.skewX * 0.85f
+                                            if (sk != 0f) {
+                                                val ctx = drawContext.canvas.nativeCanvas
+                                                ctx.save()
+                                                ctx.translate(size.width / 2f, size.height / 2f)
+                                                ctx.skew(sk, 0f)
+                                                ctx.translate(-size.width / 2f, -size.height / 2f)
+                                                this@drawWithContent.drawContent()
+                                                ctx.restore()
+                                            } else {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                        }
+                                        .then(
+                                            if (apiSpec.panelEnabled) Modifier
+                                                .clip(RoundedCornerShape(pillRadiusDp))
+                                                .background(Color(apiSpec.panelHex).copy(alpha = apiSpec.panelOpacity))
+                                                .padding(horizontal = padHDp, vertical = padVDp)
+                                            else Modifier.padding(horizontal = (outerStroke + 2f).dp, vertical = (outerStroke + 1f).dp)
+                                        )
+                                ) {
+                                    val txt = t.textContent.ifBlank { "Text" }
+                                    if (apiSpec.strokeEnabled && isDouble) {
+                                        MultiPassStrokedText(txt, Color.Transparent, Color(apiSpec.strokeHex), strokeDp = outerStroke * 1.45f, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
+                                        MultiPassStrokedText(txt, Color.Transparent, Color(0xFF241102), strokeDp = outerStroke * 0.65f, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
+                                    } else if (apiSpec.strokeEnabled) {
+                                        MultiPassStrokedText(txt, Color.Transparent, Color(apiSpec.strokeHex), strokeDp = outerStroke, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
+                                    }
+                                    Text(
+                                        txt,
+                                        fontWeight = specWeight,
+                                        fontSize = fontSp,
+                                        letterSpacing = specTrackSp,
+                                        textAlign = alignEnum,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = TextStyle(
+                                            brush = Brush.verticalGradient(listOf(fillTop, fillBot)),
+                                            shadow = specShadow
+                                        )
+                                    )
+                                }
+                            } else if (styleId == "glitch") {
                                 Box {
                                     Text(t.textContent.ifBlank { "Text" }, color = Color(0xFF22D3EE).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = (-1.5).dp, y = (-0.4).dp))
                                     Text(t.textContent.ifBlank { "Text" }, color = Color(0xFFF43F5E).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = 1.5.dp, y = 0.4.dp))

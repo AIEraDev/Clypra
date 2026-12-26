@@ -362,7 +362,43 @@ struct PreviewCanvasView: View {
         let pillRadius = max(4, fontSz * 0.34)
 
         let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
-            if styleId == "glitch" {
+            if styleId == "api-spec", let spec = TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson) {
+                let outerW = max(1.6, min(4.2, fontSz * CGFloat(max(0.06, Double(spec.strokeWidth) * 0.015))))
+                let isDouble = spec.strokeType == "double"
+                let fillTop = Color(hex: spec.gradientStartHex ?? spec.fillHex)
+                let fillBot = Color(hex: spec.gradientEndHex ?? spec.fillHex)
+                let fillGrad = LinearGradient(colors: [fillTop, fillBot], startPoint: .top, endPoint: .bottom)
+                let specTracking = CGFloat(max(0, min(6, spec.letterSpacing * 0.25)))
+                let specFont = ClypraFont.sans(fontSz, weight: spec.fontWeight >= 800 ? .black : .bold)
+
+                ZStack {
+                    if spec.strokeEnabled && isDouble {
+                        MultiPassStrokedText(text: headline, font: specFont, fill: .clear, strokeColor: Color(hex: spec.strokeHex), width: outerW * 1.45, tracking: specTracking)
+                            .shadow(color: .black.opacity(0.65), radius: 3, x: 1.5, y: 2.5)
+                        MultiPassStrokedText(text: headline, font: specFont, fill: .clear, strokeColor: Color(hex: 0x241102), width: outerW * 0.65, tracking: specTracking)
+                    } else if spec.strokeEnabled {
+                        MultiPassStrokedText(text: headline, font: specFont, fill: .clear, strokeColor: Color(hex: spec.strokeHex), width: outerW, tracking: specTracking)
+                    }
+                    Text(headline)
+                        .font(specFont)
+                        .tracking(specTracking)
+                        .foregroundStyle(fillGrad)
+                        .shadow(
+                            color: spec.glowEnabled ? Color(hex: spec.glowHex).opacity(0.9) : (spec.shadowEnabled ? Color(hex: spec.shadowHex).opacity(0.75) : .clear),
+                            radius: spec.glowEnabled ? max(6, CGFloat(spec.glowBlur * 0.5)) : CGFloat(spec.shadowBlur * 0.4),
+                            x: CGFloat(spec.shadowOffsetX * 0.35),
+                            y: CGFloat(spec.shadowOffsetY * 0.35)
+                        )
+                }
+                .padding(.horizontal, spec.panelEnabled ? padH : (spec.strokeEnabled ? outerW + 2 : 2))
+                .padding(.vertical, spec.panelEnabled ? padV : (spec.strokeEnabled ? outerW + 1 : 1))
+                .background(spec.panelEnabled ? Color(hex: spec.panelHex).opacity(Double(spec.panelOpacity)) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: pillRadius))
+                .transformEffect(CGAffineTransform(a: 1, b: 0, c: CGFloat(spec.skewX * 0.85), d: 1, tx: 0, ty: 0))
+                .multilineTextAlignment(mAlign)
+                .lineLimit(4)
+                .minimumScaleFactor(0.68)
+            } else if styleId == "glitch" {
                 ZStack {
                     Text(headline)
                         .font(ClypraFont.sans(fontSz, weight: .heavy))
