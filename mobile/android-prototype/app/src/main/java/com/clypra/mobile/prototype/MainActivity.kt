@@ -7,8 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -261,7 +266,19 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = store.activeProjectId != null,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        if (targetState) {
+                            // Entering editor: slide in from the right over Home with subtle depth shift.
+                            (slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it } togetherWith
+                                (fadeOut(animationSpec = tween(260)) + slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 }))
+                                .apply { targetContentZIndex = 2f }
+                        } else {
+                            // Closing editor: slide editor straight down to reveal Home underneath.
+                            (fadeIn(animationSpec = tween(220)) togetherWith
+                                slideOutVertically(animationSpec = tween(280, easing = FastOutSlowInEasing)) { it })
+                                .apply { targetContentZIndex = 0f }
+                        }
+                    },
                     label = "RootNavigation"
                 ) { inEditor ->
                     if (inEditor) EditorScreen(store) else HomeShell(store)

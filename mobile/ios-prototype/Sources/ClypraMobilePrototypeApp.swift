@@ -29,10 +29,16 @@ struct ClypraMobilePrototypeApp: App {
         WindowGroup {
             ThemeTransitionHost(store: store) {
                 ZStack {
+                    HomeShellView(store: store)
+                        .allowsHitTesting(store.activeProjectId == nil)
+
                     if store.activeProjectId != nil {
                         EditorView(store: store)
-                    } else {
-                        HomeShellView(store: store)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing),
+                                removal: .move(edge: .bottom)
+                            ))
+                            .zIndex(2)
                     }
 
                     if let toast = store.toast {
@@ -59,7 +65,9 @@ struct ClypraMobilePrototypeApp: App {
 
                     // Option A — Cinema Frame Splice launch splash overlay
                     CinemaFrameSpliceSplash(store: store)
+                        .zIndex(10)
                 }
+                .animation(.spring(response: 0.34, dampingFraction: 0.9), value: store.activeProjectId != nil)
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
             .sheet(item: $store.projectMenuTarget) { target in
