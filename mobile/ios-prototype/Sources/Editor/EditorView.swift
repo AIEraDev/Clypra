@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EditorView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var proxyMgr = ProxyManager.shared
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     var body: some View {
@@ -32,6 +33,27 @@ struct EditorView: View {
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(p.surfaceRaised)
                             .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            let next = !store.proxyEditingEnabled
+                            store.proxyEditingEnabled = next
+                            store.haptic(0)
+                            store.showToast(next ? "Proxy Editing ON — optimizing heavy clips" : "Proxy Editing OFF — full original decode")
+                        } label: {
+                            let pct = ProxyManager.shared.activeProgress.values.first
+                            let lbl: String = {
+                                if let pct, store.proxyEditingEnabled { return "PRX \(pct)%" }
+                                if store.proxyEditingEnabled { return "PROXY" }
+                                return "ORIG"
+                            }()
+                            Text(lbl)
+                                .font(ClypraFont.sans(9.5, weight: .bold))
+                                .foregroundColor(store.proxyEditingEnabled ? p.accentPrimary : p.textMuted)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(store.proxyEditingEnabled ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                                .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
 

@@ -9,7 +9,8 @@ enum SceneJsonBuilder {
         timeSec: Double,
         generation: UInt64,
         catalogRepo: CatalogRepository? = nil,
-        bypassGrades: Bool = false
+        bypassGrades: Bool = false,
+        useProxy: Bool = false
     ) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
@@ -30,7 +31,11 @@ enum SceneJsonBuilder {
             let h = Float(project.height) * clip.scale
             let x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
             let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
-            let safePath = (clip.mediaAssetId ?? clip.name).replacingOccurrences(of: "\"", with: "\\\"")
+            let rawPath = clip.mediaAssetId ?? clip.name
+            let playbackPath = clip.kind == .video
+                ? ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
+                : rawPath
+            let safePath = playbackPath.replacingOccurrences(of: "\"", with: "\\\"")
             let colorJson = bypassGrades
                 ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
                 : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)

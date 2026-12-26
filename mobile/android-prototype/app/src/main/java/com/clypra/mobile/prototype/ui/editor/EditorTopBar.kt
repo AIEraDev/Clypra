@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
@@ -87,6 +88,34 @@ internal fun EditorTopBar(store: PrototypeStore, project: Project) {
                     fontWeight = FontWeight.Medium
                 )
             }
+        }
+        val proxyPct = ProxyManager.activeProgress.values.firstOrNull()
+        val proxyReady = ProxyManager.revision >= 0 && ProxyManager.isProxyActiveForProject(project, store.proxyEditingEnabled)
+        Spacer(Modifier.width(6.dp))
+        Surface(
+            color = if (store.proxyEditingEnabled) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised,
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable {
+                    val next = !store.proxyEditingEnabled
+                    store.proxyEditingEnabled = next
+                    if (next) store.showToast("Proxy Editing ON — optimizing heavy clips")
+                    else store.showToast("Proxy Editing OFF — full original decode")
+                }
+        ) {
+            Text(
+                text = when {
+                    proxyPct != null && store.proxyEditingEnabled -> "PRX ${proxyPct}%"
+                    proxyReady -> "PROXY"
+                    store.proxyEditingEnabled -> "PRX ON"
+                    else -> "ORIG"
+                },
+                color = if (store.proxyEditingEnabled) palette.accentPrimary else palette.textMuted,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
         Spacer(Modifier.weight(1f))
         Box(

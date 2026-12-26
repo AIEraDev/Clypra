@@ -1075,8 +1075,8 @@ private fun TimelineClipPill(
                                 }
                             )
                         }
-                        if (realPath != null && thumb == null) {
-                            LaunchedEffect(realPath, isImageClip, bucketMs) {
+                        if (realPath != null && thumb == null && !isPlaying) {
+                            LaunchedEffect(realPath, isImageClip, bucketMs, isPlaying) {
                                 if (isImageClip) {
                                     val loaded = withContext(Dispatchers.IO) {
                                         StudioThumbnailLoader.loadDownsampledLocalImage(realPath, 160)

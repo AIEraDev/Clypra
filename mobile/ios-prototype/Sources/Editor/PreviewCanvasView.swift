@@ -386,7 +386,14 @@ struct PreviewCanvasView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .onAppear { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
+        .onAppear {
+            ProxyManager.shared.ensureProxies(for: project, proxyEnabled: store.proxyEditingEnabled)
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
+        .onChange(of: store.proxyEditingEnabled) { _, enabled in
+            ProxyManager.shared.ensureProxies(for: project, proxyEnabled: enabled)
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
         .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
             if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
         }
@@ -595,7 +602,7 @@ struct PreviewCanvasView: View {
             .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
             .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(
@@ -603,7 +610,8 @@ struct PreviewCanvasView: View {
             timeSec: timeSec,
             generation: store.engineBridge.nextGeneration(),
             catalogRepo: store.catalogRepo,
-            bypassGrades: store.isComparingOriginal
+            bypassGrades: store.isComparingOriginal,
+            useProxy: store.proxyEditingEnabled
         )
         store.engineBridge.renderSceneAsync(sceneJson: json)
     }

@@ -881,8 +881,8 @@ private struct FilmstripTileView: View {
                     .scaledToFill()
             }
         }
-        .task(id: "\(path ?? "")#\(isImage ? -1 : bucketMs)") {
-            guard let path else { return }
+        .task(id: "\(path ?? "")#\(isImage ? -1 : bucketMs)#\(isPlaying ? 1 : 0)") {
+            guard let path, !isPlaying else { return }
             if isImage {
                 if let hit = StudioThumbnailLoader.cachedLocal(path: path, maxDim: 160) {
                     self.image = hit

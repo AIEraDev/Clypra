@@ -227,6 +227,24 @@ impl PortableVideoDecoder {
 
         configure_stream_discard(&mut input_ctx, stream_index);
 
+        // Enable multi-threaded frame+slice decoding on CPU paths (default is often 1 thread,
+        // starving 4K MP4 playback on 8-core mobile SoCs like Snapdragon 888 / Apple Silicon).
+        let thread_count: i32 = if using_videotoolbox {
+            0
+        } else {
+            let cores = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4);
+            cores.clamp(2, 6) as i32
+        };
+        if !using_videotoolbox {
+            unsafe {
+                let raw = ctx.as_mut_ptr();
+                (*raw).thread_count = thread_count;
+                (*raw).thread_type = ffmpeg::ffi::FF_THREAD_FRAME | ffmpeg::ffi::FF_THREAD_SLICE;
+            }
+        }
+
         let decoder = ctx.decoder().video().map_err(|e| {
             EngineError::new(
                 EngineErrorCode::DecodeFailed,
@@ -239,6 +257,20 @@ impl PortableVideoDecoder {
             decoder.height(),
             (sar_num, sar_den),
             rotation,
+        );
+
+        crate::devlog::log_json(
+            "decode",
+            "info",
+            "decoder_opened",
+            &format!(
+                "{{\"w\":{},\"h\":{},\"rot\":{},\"threads\":{},\"vt\":{}}}",
+                decoder.width(),
+                decoder.height(),
+                rotation,
+                thread_count,
+                using_videotoolbox
+            ),
         );
 
         Ok(Self {
@@ -287,7 +319,7 @@ impl PortableVideoDecoder {
             self.last_pts_micros,
             target_micros,
             16_667,
-            2_000_000,
+            250_000,
             50_000,
             false,
         );
@@ -412,7 +444,7 @@ impl PortableVideoDecoder {
                 ffmpeg::format::Pixel::RGBA,
                 w,
                 h,
-                ffmpeg::software::scaling::Flags::BILINEAR,
+                ffmpeg::software::scaling::Flags::FAST_BILINEAR,
             )
             .expect("create swscale RGBA context")
         });

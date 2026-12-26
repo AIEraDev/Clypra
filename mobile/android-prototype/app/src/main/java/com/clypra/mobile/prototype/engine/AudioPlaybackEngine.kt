@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicLong
 object AudioPlaybackEngine {
     private const val SAMPLE_RATE = 48_000
     private const val CHANNELS = 2
+    private const val INITIAL_CHUNK_SEC = 4.0
+    private const val NEXT_CHUNK_SEC = 10.0
     private val engine by lazy { ClypraEngine() }
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "clypra-audio-playback").apply { isDaemon = true }
@@ -47,15 +49,16 @@ object AudioPlaybackEngine {
         } ?: return
         val path = clip.mediaAssetId ?: return
 
+        val clipEndTimeline = clip.startTimeSec + clip.durationSec
         val offsetInClip = (atTimelineSec - clip.startTimeSec).coerceAtLeast(0.0)
         val sourceStart = (clip.trimStartSec + offsetInClip).coerceAtLeast(0.0)
-        val remainingDur = (clip.durationSec - offsetInClip).coerceIn(0.1, 60.0)
+        val firstDur = minOf(INITIAL_CHUNK_SEC, (clipEndTimeline - atTimelineSec).coerceAtLeast(0.1))
         val gain = clip.volume.coerceIn(0f, 1f)
 
         executor.execute {
-            val pcm = engine.decodeAudioF32(path, sourceStart, remainingDur, SAMPLE_RATE, CHANNELS)
+            val firstPcm = engine.decodeAudioF32(path, sourceStart, firstDur, SAMPLE_RATE, CHANNELS)
                 ?: return@execute
-            if (sessionSeq.get() != sid || pcm.isEmpty()) return@execute
+            if (sessionSeq.get() != sid || firstPcm.isEmpty()) return@execute
 
             val minBuf = AudioTrack.getMinBufferSize(
                 SAMPLE_RATE,
@@ -82,7 +85,7 @@ object AudioPlaybackEngine {
                 .build()
 
             if (gain != 1f) {
-                for (i in pcm.indices) pcm[i] = (pcm[i] * gain).coerceIn(-1f, 1f)
+                for (i in firstPcm.indices) firstPcm[i] = (firstPcm[i] * gain).coerceIn(-1f, 1f)
             }
 
             if (sessionSeq.get() != sid) {
@@ -91,9 +94,9 @@ object AudioPlaybackEngine {
             }
 
             val liveNow = currentPlayhead()
-            val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (remainingDur - 0.05).coerceAtLeast(0.0))
+            val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (firstDur - 0.05).coerceAtLeast(0.0))
             val skipFrames = (elapsedSec * SAMPLE_RATE).toInt()
-            val startFloatOffset = (skipFrames * CHANNELS).coerceIn(0, pcm.size)
+            val startFloatOffset = (skipFrames * CHANNELS).coerceIn(0, firstPcm.size)
             val anchorTimelineSec = atTimelineSec + skipFrames.toDouble() / SAMPLE_RATE.toDouble()
 
             track = audioTrack
@@ -104,16 +107,36 @@ object AudioPlaybackEngine {
                 "audio",
                 "info",
                 "audio_clock_started",
-                String.format(Locale.US, "{\"t\":%.3f,\"frames\":%d,\"sr\":%d}", anchorTimelineSec, (pcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE)
+                String.format(Locale.US, "{\"t\":%.3f,\"frames\":%d,\"sr\":%d,\"chunked\":true}", anchorTimelineSec, (firstPcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE)
             )
 
+            // Write initial fast chunk, then seamlessly stream subsequent chunks up to clip end
             var offset = startFloatOffset
-            val chunk = 4096
-            while (sessionSeq.get() == sid && offset < pcm.size) {
-                val count = (pcm.size - offset).coerceAtMost(chunk)
-                val written = audioTrack.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
-                if (written <= 0) break
+            val writeBlock = 4096
+            while (sessionSeq.get() == sid && offset < firstPcm.size) {
+                val count = (firstPcm.size - offset).coerceAtMost(writeBlock)
+                val written = audioTrack.write(firstPcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                if (written <= 0) return@execute
                 offset += written
+            }
+
+            var cursorTimeline = atTimelineSec + firstDur
+            while (sessionSeq.get() == sid && cursorTimeline < clipEndTimeline - 0.05) {
+                val nextDur = minOf(NEXT_CHUNK_SEC, clipEndTimeline - cursorTimeline)
+                val nextSourceStart = clip.trimStartSec + (cursorTimeline - clip.startTimeSec)
+                val pcm = engine.decodeAudioF32(path, nextSourceStart, nextDur, SAMPLE_RATE, CHANNELS) ?: break
+                if (sessionSeq.get() != sid || pcm.isEmpty()) break
+                if (gain != 1f) {
+                    for (i in pcm.indices) pcm[i] = (pcm[i] * gain).coerceIn(-1f, 1f)
+                }
+                var idx = 0
+                while (sessionSeq.get() == sid && idx < pcm.size) {
+                    val count = (pcm.size - idx).coerceAtMost(writeBlock)
+                    val written = audioTrack.write(pcm, idx, count, AudioTrack.WRITE_BLOCKING)
+                    if (written <= 0) return@execute
+                    idx += written
+                }
+                cursorTimeline += nextDur
             }
         }
     }

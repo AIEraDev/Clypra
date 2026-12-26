@@ -20,7 +20,8 @@ object SceneJsonBuilder {
         timeSec: Double,
         generation: Long,
         catalogRepo: CatalogRepository? = null,
-        bypassGrades: Boolean = false
+        bypassGrades: Boolean = false,
+        useProxy: Boolean = false
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
@@ -41,7 +42,7 @@ object SceneJsonBuilder {
             append("[")
             activeVisuals.forEachIndexed { idx, clip ->
                 if (idx > 0) append(",")
-                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades))
+                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy))
             }
             append("]")
         }
@@ -80,7 +81,8 @@ object SceneJsonBuilder {
         timeSec: Double,
         zIndex: Int,
         catalogRepo: CatalogRepository?,
-        bypassGrades: Boolean
+        bypassGrades: Boolean,
+        useProxy: Boolean
     ): String {
         val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
@@ -89,7 +91,9 @@ object SceneJsonBuilder {
         val h = project.height * clip.scale
         val x = project.width * (0.5f + clip.offsetX) - w * 0.5f
         val y = project.height * (0.5f + clip.offsetY) - h * 0.5f
-        val safePath = (clip.mediaAssetId ?: clip.name).replace("\\", "\\\\").replace("\"", "\\\"")
+        val rawPath = clip.mediaAssetId ?: clip.name
+        val playbackPath = if (clip.kind == ClipKind.VIDEO) ProxyManager.resolvePlaybackPath(rawPath, useProxy) else rawPath
+        val safePath = playbackPath.replace("\\", "\\\\").replace("\"", "\\\"")
         val colorJson = if (bypassGrades) {
             """{"exposure":0,"contrast":1,"saturation":1,"temperature":0,"tint":0,"brightness":0,"sepia":0,"grayscale":0,"hueRotate":0,"vignette":0,"grainIntensity":0,"blurStrength":0,"blurRadius":0,"glowStrength":0}"""
         } else {

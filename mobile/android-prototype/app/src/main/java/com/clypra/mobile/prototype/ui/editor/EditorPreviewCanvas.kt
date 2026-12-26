@@ -60,6 +60,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withTimeoutOrNull
+import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.engine.SceneJsonBuilder
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -101,12 +102,17 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
 
     val frameIdx = (store.playheadSec * project.fps).toInt().coerceAtLeast(0)
     val lastRenderKey = remember(project.id) { mutableStateOf("") }
+    val proxyCtx = LocalContext.current
+    val proxyRev = ProxyManager.revision
+    LaunchedEffect(project.id, project.clips.size, store.proxyEditingEnabled) {
+        ProxyManager.ensureProxiesForProject(proxyCtx, project, store.proxyEditingEnabled)
+    }
     val activeSig = active
         .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
         .joinToString(",") {
             "${it.id}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
-    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|$activeSig"
+    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$activeSig"
     LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRealMedia) {
         if (hasRealMedia && store.engineSession.isSurfaceReady && renderKey != lastRenderKey.value) {
             lastRenderKey.value = renderKey
@@ -115,7 +121,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 timeSec = store.playheadSec,
                 generation = store.engineSession.nextGeneration(),
                 catalogRepo = store.catalogRepo,
-                bypassGrades = store.isComparingOriginal
+                bypassGrades = store.isComparingOriginal,
+                useProxy = store.proxyEditingEnabled
             )
             store.engineSession.renderSceneAsync(json)
         }
