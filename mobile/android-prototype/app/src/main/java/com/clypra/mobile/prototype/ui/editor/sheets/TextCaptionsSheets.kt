@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -159,6 +160,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     var fontSize by remember { mutableFloatStateOf(editingClip?.textFontSize ?: 22f) }
     var align by remember { mutableStateOf(editingClip?.textAlign ?: "center") }
     var effectStyle by remember { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
+    var isUpper by remember { mutableStateOf(false) }
     var selectedEffectItem by remember { mutableStateOf<CatalogItem?>(null) }
     var selectedTemplateItem by remember { mutableStateOf<CatalogItem?>(null) }
 
@@ -169,7 +171,20 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     var isLoadingApi by remember { mutableStateOf(false) }
 
     val swatches = listOf(0xFFFFFFFF, 0xFF7CC4E8, 0xFFFBBF24, 0xFFF43F5E, 0xFF34D399, 0xFFC084FC, 0xFF0B0E12)
-    val quickFx = listOf("none" to "Clean", "neon" to "Neon", "gold" to "Gold", "outline" to "Outline", "retro" to "Retro", "glitch" to "Glitch", "cinema" to "Cinema")
+    val quickFx = listOf(
+        Triple("none", "None", 0xFFFFFFFFL to null),
+        Triple("outline", "White Outline", 0xFFFFFFFFL to null),
+        Triple("outline-light", "Dark Outline", 0xFF111827L to null),
+        Triple("shadow-hard", "Drop Shadow", 0xFFFFFFFFL to null),
+        Triple("shadow-soft", "Soft Glow", 0xFFFFFFFFL to null),
+        Triple("neon", "Neon", 0xFFE0F7FFL to null),
+        Triple("gold", "Gold", 0xFFFCD34DL to null),
+        Triple("retro", "Retro 3D", 0xFFFEF08AL to null),
+        Triple("glitch", "Glitch", 0xFFFFFFFFL to null),
+        Triple("cinema", "Cinema", 0xFFF8FAFCL to null),
+        Triple("pill-dark", "Dark Pill", 0xFFFFFFFFL to 0xFF000000L),
+        Triple("pill-yellow", "Caption Tag", 0xFF0B0E12L to 0xFFFACC15L)
+    )
 
     LaunchedEffect(tab, fxCategory, tplCategory, store.scenario.isOnline) {
         if (tab == TextStudioTab.EFFECTS) {
@@ -278,7 +293,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 
             // Always-visible Live Preview Stage across Text | Effects | Templates
             LiveTextPreviewStage(
-                text = text,
+                text = if (isUpper || effectStyle == "cinema") text.uppercase(Locale.getDefault()) else text,
                 subtitle = subtitle,
                 colorHex = colorHex,
                 bgEnabled = bgEnabled,
@@ -300,30 +315,52 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
                     ?: selectedTemplateItem?.title
                     ?: selectedEffectItem?.title
-                    ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "Clean")
+                    ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "None")
             )
 
             when (tab) {
                 TextStudioTab.TEXT -> {
-                    // Text input
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.surfaceRaised)
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (text.isEmpty()) Text("Type title or label…", color = palette.textMuted, fontSize = 13.5.sp)
-                        BasicTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                            cursorBrush = SolidColor(palette.accentPrimary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    // Text input + Aa/AA case toggle
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.surfaceRaised)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (text.isEmpty()) Text("Type title or label…", color = palette.textMuted, fontSize = 13.5.sp)
+                            BasicTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                                cursorBrush = SolidColor(palette.accentPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isUpper) palette.accentPrimary.copy(alpha = 0.16f) else palette.surfaceRaised)
+                                .border(
+                                    width = if (isUpper) 1.dp else 0.dp,
+                                    color = if (isUpper) palette.accentPrimary.copy(alpha = 0.55f) else Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { isUpper = !isUpper },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (isUpper) "AA" else "Aa",
+                                color = if (isUpper) palette.accentPrimary else palette.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     if (selectedTemplateItem != null || subtitle.isNotEmpty()) {
@@ -409,26 +446,69 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         }
                     }
 
-                    // Quick style presets
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        quickFx.forEach { (id, lbl) ->
-                            val active = effectStyle == id && selectedTemplateItem == null
-                            Surface(
-                                color = if (active) palette.accentPrimary else palette.surfaceRaised,
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        selectedTemplateItem = null
-                                        effectStyle = id
+                    // Desktop-parity Preset Style 6x2 Visual "Aa" Gallery
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "PRESET STYLE",
+                                color = palette.textMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "${quickFx.size} built-in",
+                                color = palette.accentPrimary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        quickFx.chunked(6).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowItems.forEach { (id, _, stylePair) ->
+                                    val (fgHex, pillHex) = stylePair
+                                    val active = effectStyle == id && selectedTemplateItem == null
+                                    val tileShape = RoundedCornerShape(9.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(tileShape)
+                                            .background(
+                                                if (active) palette.accentPrimary.copy(alpha = 0.14f)
+                                                else palette.surfaceRaised
+                                            )
+                                            .border(
+                                                width = if (active) 1.8.dp else 0.75.dp,
+                                                color = if (active) palette.accentPrimary else palette.borderDefault.copy(alpha = 0.65f),
+                                                shape = tileShape
+                                            )
+                                            .clickable {
+                                                selectedTemplateItem = null
+                                                selectedEffectItem = null
+                                                effectStyle = id
+                                                if (id == "none") {
+                                                    colorHex = 0xFFFFFFFF
+                                                    bgEnabled = false
+                                                } else {
+                                                    colorHex = fgHex
+                                                    bgEnabled = pillHex != null
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (id == "none") {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Block,
+                                                contentDescription = "None",
+                                                tint = palette.textMuted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        } else {
+                                            StyledGlyphSample(id, fgHex, pillHex)
+                                        }
                                     }
-                            ) {
-                                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                    Text(lbl, color = if (active) palette.accentOnPrimary else palette.textPrimary, fontSize = 11.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                                 }
                             }
                         }
@@ -579,6 +659,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         bgEnabled = false
                         fontSize = 22f
                         align = "center"
+                        isUpper = false
                         selectedEffectItem = null
                         selectedTemplateItem = null
                     }.padding(horizontal = 10.dp, vertical = 8.dp)
@@ -590,9 +671,10 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary),
                     modifier = Modifier.height(40.dp),
                     onClick = {
-                        val finalText = text.trim().ifEmpty { selectedTemplateItem?.title ?: "Your Title" }
+                        val rawText = text.trim().ifEmpty { selectedTemplateItem?.title ?: "Your Title" }
+                        val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
                         val styleLbl = selectedTemplateItem?.title ?: selectedEffectItem?.title
-                            ?: if (effectStyle == "none") "Plain" else effectStyle.replaceFirstChar { it.uppercase() }
+                            ?: (quickFx.firstOrNull { it.first == effectStyle }?.second ?: "Plain")
                         store.upsertStyledTextClip(
                             editingClipId = editingClip?.id,
                             text = finalText,
@@ -796,17 +878,56 @@ private fun LiveTextPreviewStage(
                                     textAlign = textAlign
                                 )
                             }
+                        } else if (styleId == "outline") {
+                            MultiPassStrokedText(
+                                text = displayText,
+                                fill = fgColor,
+                                strokeColor = Color.Black,
+                                strokeDp = 2.0f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = textAlign
+                            )
+                        } else if (styleId == "outline-light") {
+                            MultiPassStrokedText(
+                                text = displayText,
+                                fill = fgColor,
+                                strokeColor = Color.White,
+                                strokeDp = 2.0f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = textAlign
+                            )
+                        } else if (styleId == "gold") {
+                            MultiPassStrokedText(
+                                text = displayText,
+                                fill = Color(0xFFFCD34D),
+                                strokeColor = Color(0xFFB45309),
+                                strokeDp = 1.6f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = textAlign
+                            )
                         } else {
+                            val resolvedFg = if (styleId == "pill-yellow") Color(0xFF0B0E12) else fgColor
+                            val resolvedShadow = when (styleId) {
+                                "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
+                                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(2.5f, 2.5f), blurRadius = 0f)
+                                "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.5f, 2.5f), blurRadius = 0f)
+                                "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 3f), blurRadius = 8f)
+                                "pill-yellow" -> null
+                                else -> shadow
+                            }
                             Text(
                                 displayText,
-                                color = fgColor,
-                                fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
+                                color = resolvedFg,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = fontSp,
                                 letterSpacing = trackingSp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = textAlign,
-                                style = TextStyle(shadow = shadow)
+                                style = TextStyle(shadow = resolvedShadow)
                             )
                         }
                         if (subtitle.isNotBlank()) {
@@ -850,11 +971,11 @@ private fun LiveTextPreviewStage(
                             Spacer(Modifier.width(8.dp))
                             textBlock()
                         }
-                    } else if (bgEnabled) {
+                    } else if (bgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(Color.Black.copy(alpha = 0.68f))
+                                .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) { textBlock() }
                     } else {
@@ -880,6 +1001,99 @@ private fun TextApiStatusRow(isOnline: Boolean, label: String, isLoading: Boolea
             modifier = Modifier.weight(1f)
         )
         if (isLoading) CircularProgressIndicator(color = palette.accentPrimary, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+    }
+}
+
+/**
+ * Crisp 8-direction multi-pass outline stroke matching desktop WebkitTextStroke.
+ */
+@Composable
+internal fun MultiPassStrokedText(
+    text: String,
+    fill: Color,
+    strokeColor: Color,
+    strokeDp: Float = 1.8f,
+    fontSizeSp: Float = 14f,
+    letterSpacingSp: Float = 0f,
+    textAlign: TextAlign = TextAlign.Center,
+    fontWeight: FontWeight = FontWeight.ExtraBold
+) {
+    val diag = strokeDp * 0.71f
+    val offsets = listOf(
+        -strokeDp to 0f, strokeDp to 0f,
+        0f to -strokeDp, 0f to strokeDp,
+        -diag to -diag, diag to -diag,
+        -diag to diag, diag to diag
+    )
+    Box(contentAlignment = Alignment.Center) {
+        offsets.forEach { (ox, oy) ->
+            Text(
+                text = text,
+                color = strokeColor,
+                fontWeight = fontWeight,
+                fontSize = fontSizeSp.sp,
+                letterSpacing = letterSpacingSp.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                modifier = Modifier.offset(x = ox.dp, y = oy.dp)
+            )
+        }
+        Text(
+            text = text,
+            color = fill,
+            fontWeight = fontWeight,
+            fontSize = fontSizeSp.sp,
+            letterSpacing = letterSpacingSp.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = textAlign
+        )
+    }
+}
+
+@Composable
+private fun StyledGlyphSample(styleId: String, fgHex: Long, pillHex: Long?) {
+    val fg = Color(fgHex)
+    val sample: @Composable () -> Unit = {
+        when (styleId) {
+            "outline" -> MultiPassStrokedText("Aa", fg, Color.Black, strokeDp = 1.4f, fontSizeSp = 13.5f)
+            "outline-light" -> MultiPassStrokedText("Aa", fg, Color.White, strokeDp = 1.4f, fontSizeSp = 13.5f)
+            "gold" -> MultiPassStrokedText("Aa", fg, Color(0xFFB45309), strokeDp = 1.2f, fontSizeSp = 13.5f)
+            "glitch" -> Box {
+                Text("Aa", color = Color(0xFF22D3EE).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, modifier = Modifier.offset(x = (-1.5).dp, y = (-0.4).dp))
+                Text("Aa", color = Color(0xFFF43F5E).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, modifier = Modifier.offset(x = 1.5.dp, y = 0.4.dp))
+                Text("Aa", color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
+            }
+            else -> {
+                val sh = when (styleId) {
+                    "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 8f)
+                    "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(1.8f, 1.8f), blurRadius = 0f)
+                    "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(1.8f, 1.8f), blurRadius = 0f)
+                    "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 2f), blurRadius = 5f)
+                    else -> null
+                }
+                Text(
+                    if (styleId == "cinema") "AA" else "Aa",
+                    color = fg,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (styleId == "cinema") 11.5.sp else 13.5.sp,
+                    letterSpacing = if (styleId == "cinema") 1.8.sp else 0.sp,
+                    style = TextStyle(shadow = sh)
+                )
+            }
+        }
+    }
+    if (pillHex != null) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (pillHex == 0xFF000000L) Color.Black.copy(alpha = 0.78f) else Color(pillHex))
+                .padding(horizontal = 6.dp, vertical = 2.5.dp),
+            contentAlignment = Alignment.Center
+        ) { sample() }
+    } else {
+        sample()
     }
 }
 

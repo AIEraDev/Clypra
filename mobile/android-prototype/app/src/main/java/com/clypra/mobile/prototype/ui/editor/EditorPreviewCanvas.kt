@@ -66,6 +66,7 @@ import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
+import com.clypra.mobile.prototype.ui.editor.sheets.MultiPassStrokedText
 import kotlin.math.abs
 
 @Composable
@@ -512,16 +513,18 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             val styleId = t.textEffectStyle.lowercase()
             val fgColor = when (styleId) {
                 "gold" -> Color(0xFFFCD34D)
+                "pill-yellow" -> Color(0xFF0B0E12)
                 else -> Color(t.textColorHex)
             }
             val fontSp = (t.textFontSize * 0.72f).coerceIn(11f, 30f).sp
-            val trackingSp = if (styleId == "cinema") 2.2.sp else 0.sp
+            val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
             val textShadow = when (styleId) {
                 "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
-                "gold" -> Shadow(color = Color(0xFFF59E0B).copy(alpha = 0.75f), offset = Offset(0f, 3f), blurRadius = 8f)
-                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(3f, 3f), blurRadius = 0f)
-                "outline" -> Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 2f)
-                else -> Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 4f)
+                "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(2.5f, 2.5f), blurRadius = 0f)
+                "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.5f, 2.5f), blurRadius = 0f)
+                "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 3f), blurRadius = 8f)
+                "pill-yellow" -> null
+                else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 4f)
             }
             val isTemplateCard = !t.textTemplateId.isNullOrBlank()
             val baseModifier = Modifier
@@ -616,9 +619,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     modifier = baseModifier
                         .widthIn(max = 260.dp)
                         .then(
-                            if (t.textBgEnabled) Modifier
+                            if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(Color.Black.copy(alpha = 0.62f))
+                                .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                             else Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
@@ -650,11 +653,41 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                                     textAlign = alignEnum
                                 )
                             }
+                        } else if (styleId == "outline") {
+                            MultiPassStrokedText(
+                                text = t.textContent.ifBlank { "Text" },
+                                fill = fgColor,
+                                strokeColor = Color.Black,
+                                strokeDp = 2.0f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = alignEnum
+                            )
+                        } else if (styleId == "outline-light") {
+                            MultiPassStrokedText(
+                                text = t.textContent.ifBlank { "Text" },
+                                fill = fgColor,
+                                strokeColor = Color.White,
+                                strokeDp = 2.0f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = alignEnum
+                            )
+                        } else if (styleId == "gold") {
+                            MultiPassStrokedText(
+                                text = t.textContent.ifBlank { "Text" },
+                                fill = Color(0xFFFCD34D),
+                                strokeColor = Color(0xFFB45309),
+                                strokeDp = 1.6f,
+                                fontSizeSp = fontSp.value,
+                                letterSpacingSp = trackingSp.value,
+                                textAlign = alignEnum
+                            )
                         } else {
                             Text(
-                                t.textContent.ifBlank { "Text" },
+                                if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
                                 color = fgColor,
-                                fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = fontSp,
                                 letterSpacing = trackingSp,
                                 textAlign = alignEnum,

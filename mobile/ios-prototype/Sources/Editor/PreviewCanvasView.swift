@@ -329,12 +329,17 @@ struct PreviewCanvasView: View {
     @ViewBuilder
     private func styledTextOverlay(_ t: Clip, isSelected: Bool, accent: Color) -> some View {
         let styleId = (t.textEffectStyle ?? "none").lowercased()
-        let fgColor = styleId == "gold" ? Color(hex: 0xFCD34D) : Color(hex: t.textColorHex ?? 0xFFFFFF)
+        let fgColor: Color = {
+            if styleId == "gold" { return Color(hex: 0xFCD34D) }
+            if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
+            return Color(hex: t.textColorHex ?? 0xFFFFFF)
+        }()
         let fontSz = CGFloat(max(11, min(30, (t.textFontSize ?? 22) * 0.72)))
-        let tracking: CGFloat = styleId == "cinema" ? 2.2 : 0
+        let tracking: CGFloat = styleId == "cinema" ? 2.4 : 0
         let hAlign: HorizontalAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let mAlign: TextAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
-        let headline = t.textContent.isEmpty ? "Title" : t.textContent
+        let rawHeadline = t.textContent.isEmpty ? "Title" : t.textContent
+        let headline = styleId == "cinema" ? rawHeadline.uppercased() : rawHeadline
         let subtitle = t.textSubtitle ?? ""
         let isTemplateCard = !(t.textTemplateId ?? "").isEmpty
 
@@ -354,23 +359,35 @@ struct PreviewCanvasView: View {
                         .foregroundColor(fgColor)
                 }
                 .multilineTextAlignment(mAlign)
+            } else if styleId == "outline" {
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: 2.0, tracking: tracking)
+                    .multilineTextAlignment(mAlign)
+            } else if styleId == "outline-light" {
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: 2.0, tracking: tracking)
+                    .multilineTextAlignment(mAlign)
+            } else if styleId == "gold" {
+                MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: 1.6, tracking: tracking)
+                    .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 5, y: 2)
+                    .multilineTextAlignment(mAlign)
             } else {
                 Text(headline)
-                    .font(ClypraFont.sans(fontSz, weight: styleId == "outline" ? .heavy : .bold))
+                    .font(ClypraFont.sans(fontSz, weight: .bold))
                     .tracking(tracking)
                     .foregroundColor(fgColor)
                     .multilineTextAlignment(mAlign)
                     .shadow(
                         color: styleId == "neon"
                             ? Color(hex: 0x7CC4E8).opacity(0.95)
-                            : (styleId == "gold"
-                                ? Color(hex: 0xF59E0B).opacity(0.75)
-                                : (styleId == "retro"
-                                    ? Color(hex: 0xE11D48)
-                                    : (styleId == "outline" ? .black : Color.black.opacity(0.55)))),
-                        radius: styleId == "neon" ? 10 : (styleId == "retro" ? 0 : (styleId == "gold" ? 5 : 2)),
-                        x: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : 0),
-                        y: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : (styleId == "neon" ? 0 : 2))
+                            : (styleId == "retro"
+                                ? Color(hex: 0xE11D48)
+                                : (styleId == "shadow-hard"
+                                    ? .black
+                                    : (styleId == "shadow-soft"
+                                        ? Color.black.opacity(0.85)
+                                        : (styleId == "pill-yellow" ? .clear : Color.black.opacity(0.45))))),
+                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 6 : 2)),
+                        x: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : 0,
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : (styleId == "neon" ? 0 : 2)
                     )
                     .shadow(
                         color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,
@@ -399,11 +416,11 @@ struct PreviewCanvasView: View {
                 .background(Color.black.opacity(0.72))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
-            } else if t.textBgEnabled == true {
+            } else if t.textBgEnabled == true || styleId == "pill-dark" || styleId == "pill-yellow" {
                 content
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.62))
+                    .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15) : Color.black.opacity(0.74))
                     .clipShape(RoundedRectangle(cornerRadius: 7))
             } else {
                 content

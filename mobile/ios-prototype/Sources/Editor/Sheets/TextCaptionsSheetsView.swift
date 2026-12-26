@@ -16,6 +16,7 @@ struct TextSheetView: View {
     @State private var fontSize: Float = 22
     @State private var align: String = "center"
     @State private var effectStyle: String = "none"
+    @State private var isUpper: Bool = false
     @State private var selectedEffectItem: CatalogItem? = nil
     @State private var selectedTemplateItem: CatalogItem? = nil
 
@@ -27,14 +28,26 @@ struct TextSheetView: View {
     @State private var didSeedFromSelection: Bool = false
 
     private let swatches: [UInt32] = [0xFFFFFF, 0x7CC4E8, 0xFBBF24, 0xF43F5E, 0x34D399, 0xC084FC, 0x0B0E12]
-    private let quickFx: [(id: String, label: String, sample: String)] = [
-        ("none", "Clean", "Aa"),
-        ("neon", "Neon", "NEON"),
-        ("gold", "Gold", "GOLD"),
-        ("outline", "Outline", "EDGE"),
-        ("retro", "Retro", "1986"),
-        ("glitch", "Glitch", "SYNC"),
-        ("cinema", "Cinema", "FILM")
+    private struct BuiltInTextPreset: Identifiable {
+        let id: String
+        let label: String
+        let fgHex: UInt32
+        let bgPillHex: UInt32?
+        let isReset: Bool
+    }
+    private let quickFx: [BuiltInTextPreset] = [
+        BuiltInTextPreset(id: "none", label: "None", fgHex: 0xFFFFFF, bgPillHex: nil, isReset: true),
+        BuiltInTextPreset(id: "outline", label: "White Outline", fgHex: 0xFFFFFF, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "outline-light", label: "Dark Outline", fgHex: 0x111827, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "shadow-hard", label: "Drop Shadow", fgHex: 0xFFFFFF, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "shadow-soft", label: "Soft Glow", fgHex: 0xFFFFFF, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "neon", label: "Neon", fgHex: 0xE0F7FF, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "gold", label: "Gold", fgHex: 0xFCD34D, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "retro", label: "Retro 3D", fgHex: 0xFEF08A, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "glitch", label: "Glitch", fgHex: 0xFFFFFF, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "cinema", label: "Cinema", fgHex: 0xF8FAFC, bgPillHex: nil, isReset: false),
+        BuiltInTextPreset(id: "pill-dark", label: "Dark Pill", fgHex: 0xFFFFFF, bgPillHex: 0x000000, isReset: false),
+        BuiltInTextPreset(id: "pill-yellow", label: "Caption Tag", fgHex: 0x0B0E12, bgPillHex: 0xFACC15, isReset: false)
     ]
 
     private var editingClip: Clip? {
@@ -116,6 +129,7 @@ struct TextSheetView: View {
                     bgEnabled = false
                     fontSize = 22
                     align = "center"
+                    isUpper = false
                     selectedEffectItem = nil
                     selectedTemplateItem = nil
                 } label: {
@@ -129,10 +143,11 @@ struct TextSheetView: View {
                 Spacer()
 
                 Button {
-                    let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    let rawText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? (selectedTemplateItem?.title ?? "Your Title")
                         : text
-                    let styleLbl = selectedTemplateItem?.title ?? selectedEffectItem?.title ?? (effectStyle == "none" ? "Plain" : effectStyle.capitalized)
+                    let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
+                    let styleLbl = selectedTemplateItem?.title ?? selectedEffectItem?.title ?? (quickFx.first(where: { $0.id == effectStyle })?.label ?? "Plain")
                     store.upsertStyledTextClip(
                         editingClipId: editingClip?.id,
                         text: finalText,
@@ -219,12 +234,30 @@ struct TextSheetView: View {
 
     private func normalTextTab(p: ClypraPalette) -> some View {
         VStack(alignment: .leading, spacing: 11) {
-            TextField("Type title or label…", text: $text)
-                .font(ClypraFont.sans(14, weight: .semibold))
-                .foregroundColor(p.textPrimary)
-                .padding(.horizontal, 12).frame(height: 40)
-                .background(p.surfaceRaised)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 8) {
+                TextField("Type title or label…", text: $text)
+                    .font(ClypraFont.sans(14, weight: .semibold))
+                    .foregroundColor(p.textPrimary)
+                    .padding(.horizontal, 12).frame(height: 40)
+                    .background(p.surfaceRaised)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                Button {
+                    isUpper.toggle()
+                    store.haptic(0)
+                } label: {
+                    Text(isUpper ? "AA" : "Aa")
+                        .font(ClypraFont.sans(12.5, weight: .bold))
+                        .foregroundColor(isUpper ? p.accentPrimary : p.textPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(isUpper ? p.accentPrimary.opacity(0.16) : p.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(isUpper ? p.accentPrimary.opacity(0.55) : Color.clear, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
 
             if selectedTemplateItem != nil || !subtitle.isEmpty {
                 TextField("Subtitle (for lower third / card)", text: $subtitle)
@@ -296,27 +329,101 @@ struct TextSheetView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
-            // Quick built-in visual styles
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(quickFx, id: \.id) { fx in
+            // Desktop-parity Preset Style 6×2 Visual "Aa" Gallery
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("PRESET STYLE")
+                        .font(ClypraFont.sans(10, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundColor(p.textMuted)
+                    Spacer()
+                    Text("\(quickFx.count) built-in")
+                        .font(ClypraFont.sans(10.5, weight: .semibold))
+                        .foregroundColor(p.accentPrimary)
+                }
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                    ForEach(quickFx) { fx in
                         let active = effectStyle == fx.id && selectedTemplateItem == nil
                         Button {
                             selectedTemplateItem = nil
+                            selectedEffectItem = nil
                             effectStyle = fx.id
+                            if fx.isReset {
+                                colorHex = 0xFFFFFF
+                                bgEnabled = false
+                            } else {
+                                colorHex = fx.fgHex
+                                bgEnabled = fx.bgPillHex != nil
+                            }
                             store.haptic(0)
                         } label: {
-                            Text(fx.label)
-                                .font(ClypraFont.sans(11.5, weight: active ? .bold : .medium))
-                                .foregroundColor(active ? p.accentOnPrimary : p.textPrimary)
-                                .padding(.horizontal, 12).frame(height: 30)
-                                .background(active ? p.accentPrimary : p.surfaceRaised)
-                                .clipShape(Capsule())
+                            ZStack {
+                                if fx.isReset {
+                                    Image(systemName: "nosign")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundColor(p.textMuted)
+                                } else {
+                                    styledGlyphSample(styleId: fx.id, fgHex: fx.fgHex, bgPillHex: fx.bgPillHex)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(1, contentMode: .fit)
+                            .background(active ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14) : p.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9)
+                                    .strokeBorder(active ? p.accentPrimary : p.borderDefault.opacity(0.65), lineWidth: active ? 1.8 : 0.75)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
+            .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func styledGlyphSample(styleId: String, fgHex: UInt32, bgPillHex: UInt32?) -> some View {
+        let fg = Color(hex: fgHex)
+        let label: some View = Group {
+            if styleId == "outline" {
+                MultiPassStrokedText(text: "Aa", font: ClypraFont.sans(14, weight: .heavy), fill: fg, strokeColor: .black, width: 1.5)
+            } else if styleId == "outline-light" {
+                MultiPassStrokedText(text: "Aa", font: ClypraFont.sans(14, weight: .heavy), fill: fg, strokeColor: .white, width: 1.5)
+            } else if styleId == "gold" {
+                MultiPassStrokedText(text: "Aa", font: ClypraFont.sans(14, weight: .heavy), fill: fg, strokeColor: Color(hex: 0xB45309), width: 1.2)
+            } else if styleId == "glitch" {
+                ZStack {
+                    Text("Aa").font(ClypraFont.sans(14, weight: .heavy)).foregroundColor(Color(hex: 0x22D3EE).opacity(0.85)).offset(x: -1.5, y: -0.4)
+                    Text("Aa").font(ClypraFont.sans(14, weight: .heavy)).foregroundColor(Color(hex: 0xF43F5E).opacity(0.85)).offset(x: 1.5, y: 0.4)
+                    Text("Aa").font(ClypraFont.sans(14, weight: .heavy)).foregroundColor(fg)
+                }
+            } else {
+                Text(styleId == "cinema" ? "AA" : "Aa")
+                    .font(ClypraFont.sans(styleId == "cinema" ? 11.5 : 14, weight: .heavy))
+                    .tracking(styleId == "cinema" ? 1.8 : 0)
+                    .foregroundColor(fg)
+                    .shadow(
+                        color: styleId == "neon" ? Color(hex: 0x7CC4E8)
+                            : (styleId == "retro" ? Color(hex: 0xE11D48)
+                            : (styleId == "shadow-hard" ? .black
+                            : (styleId == "shadow-soft" ? Color.black.opacity(0.85) : .clear))),
+                        radius: styleId == "neon" ? 5 : (styleId == "shadow-soft" ? 4 : 0),
+                        x: (styleId == "retro" || styleId == "shadow-hard") ? 1.8 : 0,
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 1.8 : (styleId == "shadow-soft" ? 2 : 0)
+                    )
+            }
+        }
+        if let pill = bgPillHex {
+            label
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color(hex: pill).opacity(pill == 0 ? 0.78 : 1.0))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        } else {
+            label
         }
     }
 
@@ -324,12 +431,15 @@ struct TextSheetView: View {
         let styleId = effectStyle.lowercased()
         let isTemplate = selectedTemplateItem != nil
         let isPlaceholder = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let displayText = isPlaceholder ? "Your Title" : text
-        let fgColor = styleId == "gold"
-            ? Color(hex: 0xFCD34D)
-            : Color(hex: colorHex).opacity(isPlaceholder ? 0.55 : 1.0)
+        let rawDisplay = isPlaceholder ? "Your Title" : text
+        let displayText = (isUpper || styleId == "cinema") ? rawDisplay.uppercased() : rawDisplay
+        let fgColor: Color = {
+            if styleId == "gold" { return Color(hex: 0xFCD34D) }
+            if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
+            return Color(hex: colorHex).opacity(isPlaceholder ? 0.55 : 1.0)
+        }()
         let fontSz = CGFloat(max(12, min(32, fontSize * 0.8)))
-        let tracking: CGFloat = styleId == "cinema" ? 2.4 : 0
+        let tracking: CGFloat = styleId == "cinema" ? 2.6 : 0
         let hAlign: HorizontalAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let mAlign: TextAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let frameAlign: Alignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
@@ -343,7 +453,7 @@ struct TextSheetView: View {
             if tab == .templates { return selectedTemplateItem }
             return nil
         }()
-        let useLightBackdrop = (colorHex == 0x0B0E12 && !bgEnabled && !isTemplate && styleId != "gold" && activeRemoteItem == nil)
+        let useLightBackdrop = (colorHex == 0x0B0E12 && !bgEnabled && styleId != "pill-yellow" && !isTemplate && styleId != "gold" && styleId != "outline-light" && activeRemoteItem == nil)
         let stageLabel = tab == .effects
             ? "EFFECT PREVIEW"
             : (tab == .templates ? "TEMPLATE PREVIEW" : "LIVE PREVIEW")
@@ -366,9 +476,19 @@ struct TextSheetView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(mAlign)
+            } else if styleId == "outline" {
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: 2.0, tracking: tracking)
+                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
+            } else if styleId == "outline-light" {
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: 2.0, tracking: tracking)
+                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
+            } else if styleId == "gold" {
+                MultiPassStrokedText(text: displayText, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: 1.6, tracking: tracking)
+                    .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 6, y: 2)
+                    .lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(mAlign)
             } else {
                 Text(displayText)
-                    .font(ClypraFont.sans(fontSz, weight: styleId == "outline" ? .heavy : .bold))
+                    .font(ClypraFont.sans(fontSz, weight: .bold))
                     .tracking(tracking)
                     .foregroundColor(fgColor)
                     .lineLimit(1)
@@ -377,14 +497,16 @@ struct TextSheetView: View {
                     .shadow(
                         color: styleId == "neon"
                             ? Color(hex: 0x7CC4E8).opacity(0.95)
-                            : (styleId == "gold"
-                                ? Color(hex: 0xF59E0B).opacity(0.75)
-                                : (styleId == "retro"
-                                    ? Color(hex: 0xE11D48)
-                                    : (styleId == "outline" ? .black : Color.black.opacity(useLightBackdrop ? 0.16 : 0.55)))),
-                        radius: styleId == "neon" ? 10 : (styleId == "retro" ? 0 : (styleId == "gold" ? 5 : 2)),
-                        x: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : 0),
-                        y: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : (styleId == "neon" ? 0 : 2))
+                            : (styleId == "retro"
+                                ? Color(hex: 0xE11D48)
+                                : (styleId == "shadow-hard"
+                                    ? .black
+                                    : (styleId == "shadow-soft"
+                                        ? Color.black.opacity(0.85)
+                                        : (styleId == "pill-yellow" ? .clear : Color.black.opacity(useLightBackdrop ? 0.16 : 0.45))))),
+                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 6 : 2)),
+                        x: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : 0,
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : (styleId == "neon" ? 0 : 2)
                     )
                     .shadow(
                         color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,
@@ -456,11 +578,11 @@ struct TextSheetView: View {
                             .background(Color.black.opacity(0.72))
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
-                        } else if bgEnabled {
+                        } else if bgEnabled || styleId == "pill-dark" || styleId == "pill-yellow" {
                             content
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Color.black.opacity(0.68))
+                                .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15) : Color.black.opacity(0.74))
                                 .clipShape(RoundedRectangle(cornerRadius: 7))
                         } else {
                             content
@@ -662,6 +784,32 @@ struct TextSheetView: View {
         case "metallic", "gradient", "3d": return "gold"
         case "cinematic": return "cinema"
         default: return "none"
+        }
+    }
+}
+
+/// Crisp 8-direction multi-pass outline stroke so text edges stay razor-sharp
+/// over bright or dark video frames (matching desktop WebkitTextStroke).
+struct MultiPassStrokedText: View {
+    let text: String
+    let font: Font
+    let fill: Color
+    let strokeColor: Color
+    var width: CGFloat = 1.8
+    var tracking: CGFloat = 0
+
+    var body: some View {
+        let diag = width * 0.71
+        ZStack {
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: -width, y: 0)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: width, y: 0)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: 0, y: -width)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: 0, y: width)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: -diag, y: -diag)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: diag, y: -diag)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: -diag, y: diag)
+            Text(text).font(font).tracking(tracking).foregroundColor(strokeColor).offset(x: diag, y: diag)
+            Text(text).font(font).tracking(tracking).foregroundColor(fill)
         }
     }
 }
