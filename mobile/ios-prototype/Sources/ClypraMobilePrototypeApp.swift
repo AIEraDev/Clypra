@@ -46,6 +46,19 @@ struct ClypraMobilePrototypeApp: App {
                 }
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
+            .alert(
+                "Delete Project",
+                isPresented: Binding(
+                    get: { store.deleteProjectConfirmTarget != nil },
+                    set: { if !$0 { store.deleteProjectConfirmTarget = nil } }
+                ),
+                presenting: store.deleteProjectConfirmTarget
+            ) { target in
+                Button("Delete", role: .destructive) { store.deleteProject(target) }
+                Button("Cancel", role: .cancel) { store.deleteProjectConfirmTarget = nil }
+            } message: { target in
+                Text("\"\(target.name)\" and its timeline edits will be permanently removed.")
+            }
             .onAppear {
                 if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                     ClypraEngineHost.initDevLog(rootDir: docs.path)
@@ -58,10 +71,8 @@ struct ClypraMobilePrototypeApp: App {
                     store.previewQuality = saved.previewQuality
                     store.proxyEditingEnabled = saved.proxyEditingEnabled
                     store.autoSaveEnabled = saved.autoSaveEnabled
-                    if !saved.projects.isEmpty {
-                        store.projects = saved.projects
-                        store.syncSeqWithLoadedProjects(saved.projects)
-                    }
+                    store.projects = saved.projects
+                    store.syncSeqWithLoadedProjects(saved.projects)
                 }
                 store.engineBridge.initializeAsync()
             }

@@ -74,6 +74,7 @@ final class PrototypeStore: ObservableObject {
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
+    @Published var deleteProjectConfirmTarget: Project? = nil
 
     @Published var history: [EditCommand] = []
     @Published var historyCursor: Int = -1
@@ -444,19 +445,34 @@ final class PrototypeStore: ObservableObject {
     }
 
     func duplicateProject(_ project: Project) {
-        seq += 1
         let copy = project
         let dup = Project(
-            id: "proj-\(seq)", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
+            id: "proj-\(UUID().uuidString.prefix(8).lowercased())", name: "\(project.name) (Copy)", aspectRatio: project.aspectRatio,
             width: project.width, height: project.height, fps: project.fps,
             tracks: copy.tracks, clips: copy.clips, updatedAtLabel: "Just now", hasCrashDraft: false
         )
         projects.insert(dup, at: 0)
+        ClypraEngineHost.devLog(category: "project", msg: "project_duplicated", fieldsJson: "{\"id\":\"\(dup.id)\"}")
         showToast("Duplicated \"\(project.name)\"")
     }
 
     func deleteProject(_ project: Project) {
         projects.removeAll { $0.id == project.id }
+        if activeProjectId == project.id {
+            closeEditor()
+        }
+        deleteProjectConfirmTarget = nil
+        ProjectPersistence.save(PersistedAppState(
+            version: 1,
+            darkTheme: darkTheme,
+            defaultAspect: defaultAspect,
+            defaultFps: defaultFps,
+            previewQuality: previewQuality,
+            proxyEditingEnabled: proxyEditingEnabled,
+            autoSaveEnabled: autoSaveEnabled,
+            projects: projects
+        ))
+        ClypraEngineHost.devLog(category: "project", msg: "project_deleted", fieldsJson: "{\"id\":\"\(project.id)\",\"remaining\":\(projects.count)}")
         showToast("Deleted \"\(project.name)\"")
     }
 

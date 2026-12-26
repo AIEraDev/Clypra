@@ -139,17 +139,18 @@ struct ProjectsListView: View {
                                         Text(proj.name).font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
                                         Text("\(proj.aspectRatio) · \(proj.tracks.count == 1 ? "1 track" : "\(proj.tracks.count) tracks") · \(proj.updatedAtLabel)").font(ClypraFont.sans(11)).foregroundColor(p.textMuted).lineLimit(1)
                                     }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { store.openProject(proj.id) }
                                     Spacer(minLength: 0)
                                     Menu {
                                         Button("Open") { store.openProject(proj.id) }
                                         Button("Duplicate") { store.duplicateProject(proj) }
-                                        Button("Delete", role: .destructive) { store.deleteProject(proj) }
+                                        Button("Delete", role: .destructive) { store.deleteProjectConfirmTarget = proj }
                                     } label: {
-                                        ClypraIcon(name: .more, size: 15).foregroundColor(p.textMuted).frame(width: 24, height: 24)
+                                        ClypraIcon(name: .more, size: 15).foregroundColor(p.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
                                     }
                                 }
                             }
-                            .onTapGesture { store.openProject(proj.id) }
                         }
                     }
                     .padding(.bottom, 100)
@@ -181,21 +182,22 @@ struct ProjectsListView: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 5))
                                     }
                                 }
-                                Spacer()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { store.openProject(proj.id) }
                                 Menu {
                                     Button("Open") { store.openProject(proj.id) }
                                     Button("Duplicate") { store.duplicateProject(proj) }
                                     Button("Send to Desktop") { store.activeSheet = .sendToDesktop }
-                                    Button("Delete", role: .destructive) { store.deleteProject(proj) }
+                                    Button("Delete", role: .destructive) { store.deleteProjectConfirmTarget = proj }
                                 } label: {
-                                    ClypraIcon(name: .more, size: 17).foregroundColor(p.textMuted).frame(width: 36, height: 36)
+                                    ClypraIcon(name: .more, size: 17).foregroundColor(p.textMuted).frame(width: 36, height: 36).contentShape(Rectangle())
                                 }
                             }
                             .padding(10)
                             .background(isDark ? p.surfaceCard : Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                             .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
-                            .onTapGesture { store.openProject(proj.id) }
                         }
                     }
                     .padding(.bottom, 100)

@@ -287,7 +287,7 @@ private struct RecentStoryboardRail: View {
             ZStack(alignment: .top) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, proj in
+                        ForEach(items) { proj in
                             StoryboardCard(
                                 project: proj,
                                 durationLabel: store.formatTimecode(proj.totalDurationSec),
@@ -295,9 +295,8 @@ private struct RecentStoryboardRail: View {
                                 onOpen: { store.openProject(proj.id) },
                                 onDuplicate: { store.duplicateProject(proj) },
                                 onSend: { store.activeSheet = .sendToDesktop },
-                                onDelete: { store.deleteProject(proj) }
+                                onDelete: { store.deleteProjectConfirmTarget = proj }
                             )
-                            .id(idx)
                         }
                     }
                 }
@@ -309,7 +308,7 @@ private struct RecentStoryboardRail: View {
                             let target = max(0, scrollIndex <= 2 ? 0 : scrollIndex - 1)
                             scrollIndex = target
                             withAnimation(.easeInOut(duration: 0.28)) {
-                                proxy.scrollTo(target, anchor: .leading)
+                                proxy.scrollTo(items[target].id, anchor: .leading)
                             }
                         } label: {
                             Image(systemName: "chevron.left")
@@ -326,7 +325,7 @@ private struct RecentStoryboardRail: View {
                             let target = min(items.count - 1, scrollIndex == 0 ? 2 : scrollIndex + 1)
                             scrollIndex = target
                             withAnimation(.easeInOut(duration: 0.28)) {
-                                proxy.scrollTo(target, anchor: .trailing)
+                                proxy.scrollTo(items[target].id, anchor: .trailing)
                             }
                         } label: {
                             Image(systemName: "chevron.right")
@@ -419,7 +418,8 @@ private struct StoryboardCard: View {
                 } label: {
                     ClypraIcon(name: .more, size: 15)
                         .foregroundColor(palette.textMuted)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
             }
             .padding(.leading, 2)

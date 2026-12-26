@@ -61,10 +61,8 @@ class MainActivity : ComponentActivity() {
                         s.previewQuality = saved.previewQuality
                         s.proxyEditingEnabled = saved.proxyEditingEnabled
                         s.autoSaveEnabled = saved.autoSaveEnabled
-                        if (saved.projects.isNotEmpty()) {
-                            s.projects = saved.projects
-                            s.syncSeqWithLoadedProjects(saved.projects)
-                        }
+                        s.projects = saved.projects
+                        s.syncSeqWithLoadedProjects(saved.projects)
                     }
                     s.engineSession.initializeAsync()
                 }
