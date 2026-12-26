@@ -36,6 +36,7 @@ struct AudioSheetView: View {
         }
         .padding(ClypraSpacing.lg)
         .presentationDetents([.medium])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .task(id: store.isRecordingVoiceOver) {
             while store.isRecordingVoiceOver {
                 try? await Task.sleep(nanoseconds: 200_000_000)
@@ -156,6 +157,7 @@ struct FiltersEffectsSheetView: View {
         .padding(.bottom, 16)
         .background(p.surfaceCard)
         .presentationDetents([.height(390)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
 }

@@ -72,6 +72,7 @@ import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.RemoteCatalogClient
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import java.net.HttpURLConnection
@@ -154,7 +155,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() },
         modifier = Modifier.statusBarsPadding().fillMaxHeight(if (supportsLiveAudition) 0.62f else 0.94f)
     ) {

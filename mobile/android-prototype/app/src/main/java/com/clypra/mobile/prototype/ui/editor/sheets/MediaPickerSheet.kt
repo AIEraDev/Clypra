@@ -78,6 +78,7 @@ import com.clypra.mobile.prototype.platform.GalleryAccessLevel
 import com.clypra.mobile.prototype.platform.RealMediaImporter
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +172,7 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() },
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         modifier = Modifier.fillMaxSize().statusBarsPadding()

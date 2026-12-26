@@ -346,6 +346,7 @@ struct MediaPickerSheetView: View {
         .background(isDark ? p.surfaceCard : Color.white)
         .ignoresSafeArea(edges: .bottom)
         .presentationDetents([.large])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .sheet(item: $store.sourceRangeAsset) { asset in
             SourceRangeSheetView(store: store, asset: asset) {

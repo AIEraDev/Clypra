@@ -92,6 +92,7 @@ struct ExportSettingsSheetView: View {
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(448)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
 
@@ -311,6 +312,7 @@ struct SendToDesktopSheetView: View {
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(276)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
             store.transferStage = store.scenario.isOnline ? .scanning : .offline

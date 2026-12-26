@@ -299,6 +299,7 @@ struct SourceRangeSheetView: View {
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.large])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
             if !initialized {

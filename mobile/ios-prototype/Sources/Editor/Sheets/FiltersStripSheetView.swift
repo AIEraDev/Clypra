@@ -234,6 +234,7 @@ struct FiltersStripSheetView: View {
         .padding(.bottom, 10)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(276)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .presentationBackgroundInteraction(.enabled(upThrough: .height(276)))
         .onAppear {

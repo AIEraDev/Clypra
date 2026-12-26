@@ -44,6 +44,7 @@ struct TransformBlendSheetView: View {
             }
             .padding(ClypraSpacing.lg)
             .presentationDetents([.medium])
+            .presentationCornerRadius(ClypraRadius.sheet)
         } else {
             EmptyView()
         }
@@ -59,6 +60,6 @@ struct HistorySheetView: View {
                 Spacer()
                 Text(cmd.timestampLabel).font(.caption).foregroundColor(store.palette.textMuted)
             }
-        }.presentationDetents([.medium])
+        }.presentationDetents([.medium]).presentationCornerRadius(ClypraRadius.sheet)
     }
 }

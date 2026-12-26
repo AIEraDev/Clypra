@@ -70,6 +70,7 @@ import com.clypra.mobile.prototype.model.CatalogKind
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,7 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
         sheetState = sheetState,
         scrimColor = Color.Black.copy(alpha = 0.08f),
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() }
     ) {
         Column(

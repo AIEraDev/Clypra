@@ -187,7 +187,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() }
     ) {
         Column(
@@ -874,7 +874,11 @@ private fun mapCategoryToLocalEffect(cat: String): String = when (cat) {
 fun CaptionsSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     var text by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Captions", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = palette.textPrimary)
             if (!store.scenario.isOnline) {

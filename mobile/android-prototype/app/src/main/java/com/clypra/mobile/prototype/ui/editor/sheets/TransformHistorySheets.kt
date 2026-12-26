@@ -87,7 +87,8 @@ fun TransformBlendSheet(store: PrototypeStore) {
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
-        containerColor = palette.surfaceCard
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
     ) {
         Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -143,7 +144,11 @@ fun TransformBlendSheet(store: PrototypeStore) {
 @Composable
 fun HistoryModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
-    ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
         Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
             Text("Edit History (Command Journal)", color = palette.textPrimary, fontWeight = FontWeight.Bold)
             if (store.history.isEmpty()) {

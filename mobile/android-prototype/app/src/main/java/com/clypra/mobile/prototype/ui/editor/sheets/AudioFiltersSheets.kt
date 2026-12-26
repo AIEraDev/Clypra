@@ -89,7 +89,11 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
         Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
             Text("Audio & Voice-Over", color = palette.textPrimary, fontWeight = FontWeight.Bold)
             val audioAssets = DummyFixtures.mediaLibrary.filter { it.kind == MediaKind.AUDIO }
@@ -159,7 +163,11 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
     val presets = listOf("None", "Cinematic", "Warm", "Cool", "B&W")
     val effects = listOf("None", "Blur", "Glow", "Grain")
 
-    ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
         Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Filters, Color & Effects", color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))

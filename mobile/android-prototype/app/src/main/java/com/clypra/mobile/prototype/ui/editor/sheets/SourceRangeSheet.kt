@@ -62,6 +62,7 @@ import com.clypra.mobile.app.ClypraEngine
 import com.clypra.mobile.prototype.model.MediaKind
 import com.clypra.mobile.prototype.model.ProjectMediaAsset
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import java.nio.ByteBuffer
@@ -138,7 +139,7 @@ fun SourceRangeModalSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() },
         modifier = Modifier.statusBarsPadding().fillMaxHeight(0.95f)
     ) {

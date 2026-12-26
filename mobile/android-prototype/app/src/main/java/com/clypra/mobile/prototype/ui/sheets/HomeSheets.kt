@@ -174,12 +174,13 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
         IntentBentoPreset("21:9", "Cinema", "2520×1080", Color(0xFFA78BFA), 32, 14)
     )
 
+    var selectedAspect by remember(store.showNewProjectSheet) { mutableStateOf(store.defaultAspect) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { store.showNewProjectSheet = false },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -217,7 +218,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                         letterSpacing = (-0.4).sp
                     )
                     Text(
-                        "${store.defaultFps} fps · pick a format to import media",
+                        "${store.defaultFps} fps · pick a format, then tap Create",
                         color = palette.textMuted,
                         fontSize = 12.sp
                     )
@@ -239,7 +240,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                 }
             }
 
-            // 2x2 Intent Bento Grid (1-tap create + open real media picker)
+            // 2x2 Intent Bento Grid (select format, then tap Create for empty canvas)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 intents.chunked(2).forEach { pair ->
                     Row(
@@ -247,17 +248,17 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pair.forEach { preset ->
-                            val isDefault = store.defaultAspect == preset.ratio
+                            val isSelected = selectedAspect == preset.ratio
                             Surface(
                                 color = tileBg,
                                 shape = RoundedCornerShape(14.dp),
-                                border = if (isDefault) BorderStroke(1.25.dp, preset.accent.copy(alpha = 0.7f)) else null,
+                                border = if (isSelected) BorderStroke(1.25.dp, preset.accent.copy(alpha = 0.7f)) else null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(106.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
-                                        store.createProject("", preset.ratio, openPickerAfter = true)
+                                        selectedAspect = preset.ratio
                                     }
                             ) {
                                 Column(
@@ -280,7 +281,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                                         )
                                         Text(
                                             preset.ratio,
-                                            color = if (isDefault) preset.accent else palette.textMuted,
+                                            color = if (isSelected) preset.accent else palette.textMuted,
                                             style = TextStyle(
                                                 fontFamily = FontFamily.Monospace,
                                                 fontSize = 11.sp,
@@ -322,7 +323,7 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
                     .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
-                        store.createProject("", store.defaultAspect, openPickerAfter = false)
+                        store.createProject("", selectedAspect, openPickerAfter = false)
                     }
             ) {
                 Box(
@@ -349,7 +350,8 @@ internal fun ProjectActionsSheet(store: PrototypeStore, project: Project) {
     val palette = LocalClypraPalette.current
     ModalBottomSheet(
         onDismissRequest = { store.projectMenuTarget = null },
-        containerColor = palette.surfaceCard
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(project.name, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -382,7 +384,8 @@ internal fun DebugScenarioModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     ModalBottomSheet(
         onDismissRequest = { store.showDebugMenu = false },
-        containerColor = palette.surfaceCard
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
     ) {
         Column(
             Modifier

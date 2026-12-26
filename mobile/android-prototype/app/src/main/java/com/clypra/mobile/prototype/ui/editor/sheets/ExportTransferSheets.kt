@@ -60,6 +60,7 @@ import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.ExportStage
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.state.TransferStage
+import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import kotlinx.coroutines.delay
@@ -96,7 +97,7 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() }
     ) {
         Column(
@@ -389,7 +390,7 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
         sheetState = sheetState,
         containerColor = if (isDark) palette.surfaceCard else Color.White,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() }
     ) {
         Column(

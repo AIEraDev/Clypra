@@ -164,6 +164,7 @@ struct TextSheetView: View {
         .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
             if !didSeedFromSelection {
@@ -694,6 +695,6 @@ struct CaptionsSheetView: View {
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                 .frame(maxWidth: .infinity, minHeight: 48).buttonStyle(.bordered)
             Spacer()
-        }.padding(ClypraSpacing.lg).presentationDetents([.medium])
+        }.padding(ClypraSpacing.lg).presentationDetents([.medium]).presentationCornerRadius(ClypraRadius.sheet)
     }
 }

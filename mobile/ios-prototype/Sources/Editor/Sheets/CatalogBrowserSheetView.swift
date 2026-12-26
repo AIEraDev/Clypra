@@ -271,6 +271,7 @@ struct CatalogBrowserSheetView: View {
         .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.medium, .large], selection: $detent)
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
             detent = supportsLiveAudition ? .medium : .large

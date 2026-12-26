@@ -14,6 +14,7 @@ private struct IntentBentoPreset: Identifiable {
 
 struct NewProjectSheetView: View {
     @ObservedObject var store: PrototypeStore
+    @State private var selectedAspect: String = "9:16"
 
     var body: some View {
         let p = store.palette
@@ -43,7 +44,7 @@ struct NewProjectSheetView: View {
                         .font(ClypraFont.sans(20, weight: .bold))
                         .tracking(-0.4)
                         .foregroundColor(p.textPrimary)
-                    Text("\(store.defaultFps) fps · pick a format to import media")
+                    Text("\(store.defaultFps) fps · pick a format, then tap Create")
                         .font(ClypraFont.sans(12))
                         .foregroundColor(p.textMuted)
                 }
@@ -59,9 +60,10 @@ struct NewProjectSheetView: View {
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(intents) { preset in
-                    let isDefault = store.defaultAspect == preset.id
+                    let isSelected = selectedAspect == preset.id
                     Button {
-                        store.createProject(name: "", aspectRatio: preset.id, openPickerAfter: true)
+                        selectedAspect = preset.id
+                        store.haptic(0)
                     } label: {
                         VStack(alignment: .leading) {
                             HStack(alignment: .center) {
@@ -72,7 +74,7 @@ struct NewProjectSheetView: View {
                                 Spacer()
                                 Text(preset.id)
                                     .font(ClypraFont.mono(11))
-                                    .foregroundColor(isDefault ? preset.accent : p.textMuted)
+                                    .foregroundColor(isSelected ? preset.accent : p.textMuted)
                             }
                             Spacer()
                             VStack(alignment: .leading, spacing: 1) {
@@ -90,7 +92,7 @@ struct NewProjectSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14)
-                                .stroke(isDefault ? preset.accent.opacity(0.7) : Color.clear, lineWidth: 1.25)
+                                .stroke(isSelected ? preset.accent.opacity(0.7) : Color.clear, lineWidth: 1.25)
                         )
                     }
                     .buttonStyle(.plain)
@@ -98,7 +100,7 @@ struct NewProjectSheetView: View {
             }
 
             Button {
-                store.createProject(name: "", aspectRatio: store.defaultAspect, openPickerAfter: false)
+                store.createProject(name: "", aspectRatio: selectedAspect, openPickerAfter: false)
             } label: {
                 Text("Create")
                     .font(ClypraFont.sans(14, weight: .bold))
@@ -115,7 +117,9 @@ struct NewProjectSheetView: View {
         .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(392)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
+        .onAppear { selectedAspect = store.defaultAspect }
     }
 }
 
@@ -170,6 +174,7 @@ struct ProjectActionsSheetView: View {
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
         .presentationDetents([.height(292)])
+        .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
 
@@ -215,5 +220,6 @@ struct DebugScenarioSheetView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(ClypraRadius.sheet)
     }
 }

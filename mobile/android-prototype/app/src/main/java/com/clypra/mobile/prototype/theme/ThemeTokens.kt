@@ -148,7 +148,7 @@ object ClypraRadius {
     val sm = 8.dp
     val md = 12.dp
     val lg = 16.dp
-    val sheet = 20.dp
+    val sheet = 24.dp
     val pill = 999.dp
 }
 
