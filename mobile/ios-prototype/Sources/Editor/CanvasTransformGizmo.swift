@@ -10,7 +10,7 @@ struct CanvasSnapGuides: Equatable {
 }
 
 /// Overlay drawn on the preview canvas only while an element is actively being
-/// moved, resized, or rotated (dashed 86% safe margin, desktop-parity white snap lines, angle pill).
+/// moved, resized, or rotated (dashed 86% safe margin, white center snap lines, angle pill).
 struct CanvasSnapGuideOverlay: View {
     let guides: CanvasSnapGuides
     let accent: Color
@@ -30,7 +30,7 @@ struct CanvasSnapGuideOverlay: View {
                         .frame(width: w * 0.86, height: h * 0.72)
                         .position(x: w / 2, y: h * 0.46)
 
-                    // Desktop-parity center X vertical snap line
+                    // Center X vertical snap line
                     if guides.snappedX {
                         Rectangle()
                             .fill(Color.white)
@@ -39,7 +39,7 @@ struct CanvasSnapGuideOverlay: View {
                             .position(x: w / 2, y: h / 2)
                     }
 
-                    // Desktop-parity center Y horizontal snap line
+                    // Center Y horizontal snap line
                     if guides.snappedY {
                         Rectangle()
                             .fill(Color.white)
@@ -69,11 +69,12 @@ struct CanvasSnapGuideOverlay: View {
     }
 }
 
-/// Shared direct-manipulation transform gizmo mirroring Clypra Desktop (`NativeInteractionOverlay.tsx`):
-/// - Clean 1pt white selection border
-/// - 4 white circular corner resize dots (NW, NE, SW, SE) centered dead-on each vertex
-/// - 1 bottom-center rotate handle connected by a thin vertical stem
-/// - 1-finger drag to move + 2-finger pinch/rotate + magnetic snap + undo coalescing
+/// Shared CapCut-style direct-manipulation transform gizmo anchored on zero-size corner vertices:
+/// - TL (`✕`): delete/remove element
+/// - BL (`⧉`): duplicate element
+/// - TR (`✎`): edit text (shown for text/template elements only)
+/// - BR (`⤢`): hold & drag to simultaneously RESIZE and ROTATE around center (with angle snap + haptic)
+/// Plus 1-finger move and 2-finger pinch/rotate anywhere on the element.
 struct CanvasTransformGizmo<Content: View>: View {
     let clip: Clip
     let isSelected: Bool
@@ -88,19 +89,19 @@ struct CanvasTransformGizmo<Content: View>: View {
     let onSnapHaptic: () -> Void
     @ViewBuilder let content: () -> Content
 
+    @State private var boxSize: CGSize = CGSize(width: 140, height: 48)
     @State private var dragDelta: CGSize = .zero
     @State private var pinchScale: CGFloat = 1.0
     @State private var twistDeg: Double = 0.0
     @State private var handleScale: CGFloat = 1.0
     @State private var handleRotDeg: Double = 0.0
+    @State private var handleStartVec: CGSize? = nil
     @State private var lastSnapX: Bool = false
     @State private var lastSnapY: Bool = false
     @State private var lastSnapAngle: Int? = nil
 
     private let snapCenterThreshold: Float = 0.038
     private let snapAngles: [Float] = [0, 45, -45, 90, -90, 180, -180]
-    private let dotDiameter: CGFloat = 11
-    private let rotateStemHeight: CGFloat = 18
 
     private var cW: CGFloat { max(120, canvasSize.width) }
     private var cH: CGFloat { max(160, canvasSize.height) }
@@ -125,6 +126,22 @@ struct CanvasTransformGizmo<Content: View>: View {
         return (wrapped, nil)
     }
 
+    /// Computes uniform scale & rotation delta relative to box center from the BR handle drag.
+    private func polarDelta(translation: CGSize) -> (scaleRatio: CGFloat, rotDeg: Double) {
+        let start = handleStartVec ?? CGSize(width: max(24, boxSize.width / 2), height: max(24, boxSize.height / 2))
+        let curW = start.width + translation.width
+        let curH = start.height + translation.height
+        let startDist = max(18, hypot(start.width, start.height))
+        let curDist = max(12, hypot(curW, curH))
+        let ratio = curDist / startDist
+        let startAng = atan2(start.height, start.width)
+        let curAng = atan2(curH, curW)
+        var deltaDeg = Double((curAng - startAng) * 180 / .pi)
+        if deltaDeg > 180 { deltaDeg -= 360 }
+        if deltaDeg < -180 { deltaDeg += 360 }
+        return (ratio, deltaDeg)
+    }
+
     var body: some View {
         let rawX = clip.offsetX + Float(dragDelta.width / cW)
         let rawY = clip.offsetY + Float(dragDelta.height / cH)
@@ -135,58 +152,83 @@ struct CanvasTransformGizmo<Content: View>: View {
 
         content()
             .scaleEffect(liveScale)
-            .padding(isSelected ? 4 : 0)
+            .padding(isSelected ? 6 : 0)
+            .background(
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear { if g.size.width > 8 { boxSize = g.size } }
+                        .onChange(of: g.size) { _, next in if next.width > 8 { boxSize = next } }
+                }
+            )
             .overlay(
                 Rectangle()
                     .stroke(isSelected ? Color.white.opacity(0.92) : .clear, lineWidth: 1)
                     .shadow(color: isSelected ? .black.opacity(0.45) : .clear, radius: 2, y: 1)
             )
-            // 4 Desktop-parity white corner resize dots centered dead-on each vertex
-            .overlay(alignment: .topLeading) { if isSelected { cornerResizeHandle(signX: -1, signY: -1) } }
-            .overlay(alignment: .topTrailing) { if isSelected { cornerResizeHandle(signX: 1, signY: -1) } }
-            .overlay(alignment: .bottomLeading) { if isSelected { cornerResizeHandle(signX: -1, signY: 1) } }
-            .overlay(alignment: .bottomTrailing) { if isSelected { cornerResizeHandle(signX: 1, signY: 1) } }
-            // Dedicated Rotate Handle anchored at ZERO-SIZE bottom vertex
-            // so the stem begins cleanly ON the outer bottom border line (zero overlap inside).
-            .overlay(alignment: .bottom) {
+            // TL: Delete / Remove
+            .overlay(alignment: .topLeading) {
                 if isSelected {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                            .fill(Color.white.opacity(0.9))
-                            .frame(width: 1, height: rotateStemHeight)
-                        ZStack {
-                            Circle().fill(Color.clear).frame(width: 38, height: 38)
-                            Image(systemName: "arrow.trianglehead.2.clockwise")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(Color(hex: 0x0B0E12))
-                                .frame(width: 24, height: 24)
-                                .background(Color.white)
-                                .clipShape(Circle())
-                                .overlay(Circle().stroke(Color.black.opacity(0.2), lineWidth: 0.75))
-                                .shadow(color: .black.opacity(0.42), radius: 3, y: 1.5)
-                        }
-                        .contentShape(Circle())
-                        .padding(.top, -7)
+                    vertexButton(systemIcon: "xmark", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                        onDelete()
                     }
-                    .frame(width: 0, height: 0, alignment: .top)
+                }
+            }
+            // TR: Edit text (only for text/template elements)
+            .overlay(alignment: .topTrailing) {
+                if isSelected, let onEdit = onEdit {
+                    vertexButton(systemIcon: "pencil", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                        onEdit()
+                    }
+                }
+            }
+            // BL: Duplicate
+            .overlay(alignment: .bottomLeading) {
+                if isSelected {
+                    vertexButton(systemIcon: "plus.square.on.square", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                        onDuplicate()
+                    }
+                }
+            }
+            // BR: Combined Resize + Rotate handle (CapCut pattern)
+            .overlay(alignment: .bottomTrailing) {
+                if isSelected {
+                    ZStack {
+                        Circle().fill(Color.clear).frame(width: 38, height: 38)
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(Color(hex: 0x0B0E12))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.75))
+                            .shadow(color: .black.opacity(0.42), radius: 3, y: 1.5)
+                    }
+                    .contentShape(Circle())
+                    .frame(width: 0, height: 0)
                     .gesture(
                         DragGesture(minimumDistance: 1)
                             .onChanged { val in
-                                // Dragging horizontally right under the box rotates clockwise naturally
-                                let deg = Double(-val.translation.width * 0.95)
-                                handleRotDeg = deg
-                                let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + deg))
+                                if handleStartVec == nil {
+                                    handleStartVec = CGSize(width: max(24, boxSize.width / 2), height: max(24, boxSize.height / 2))
+                                }
+                                let p = polarDelta(translation: val.translation)
+                                handleScale = max(0.35 / CGFloat(max(0.2, clip.scale)), min(2.8 / CGFloat(max(0.2, clip.scale)), p.scaleRatio))
+                                handleRotDeg = p.rotDeg
+                                let s = computeSnappedAngle(Float(Double(clip.rotationDeg) + p.rotDeg))
                                 if s.snapped != nil && s.snapped != lastSnapAngle { onSnapHaptic() }
                                 lastSnapAngle = s.snapped
                                 onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: s.angle))
                             }
                             .onEnded { val in
-                                let deg = Double(-val.translation.width * 0.95)
-                                let finalAng = computeSnappedAngle(Float(Double(clip.rotationDeg) + deg)).angle
+                                let p = polarDelta(translation: val.translation)
+                                let finalScale = max(0.35, min(2.8, clip.scale * Float(p.scaleRatio)))
+                                let finalAng = computeSnappedAngle(Float(Double(clip.rotationDeg) + p.rotDeg)).angle
+                                handleStartVec = nil
+                                handleScale = 1.0
                                 handleRotDeg = 0
                                 lastSnapAngle = nil
                                 onGuidesChanged(CanvasSnapGuides())
-                                onCommitTransform(clip.offsetX, clip.offsetY, clip.scale, finalAng)
+                                onCommitTransform(clip.offsetX, clip.offsetY, finalScale, finalAng)
                             }
                     )
                 }
@@ -235,7 +277,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                     .onChanged { val in
                         if !isSelected { onSelect() }
                         pinchScale = val
-                        onGuidesChanged(CanvasSnapGuides(isDragging: true, snappedX: false, snappedY: false, angleDegrees: nil))
+                        onGuidesChanged(CanvasSnapGuides(isDragging: true))
                     }
                     .onEnded { val in
                         let finalScale = max(0.35, min(2.8, clip.scale * Float(val)))
@@ -265,32 +307,26 @@ struct CanvasTransformGizmo<Content: View>: View {
             .zIndex(isSelected ? 40 : 10)
     }
 
-    private func cornerResizeHandle(signX: CGFloat, signY: CGFloat) -> some View {
-        // 32×32 invisible hit target centered right on the corner vertex
-        ZStack {
-            Circle().fill(Color.clear).frame(width: 32, height: 32)
-            Circle()
-                .fill(Color.white)
-                .frame(width: dotDiameter, height: dotDiameter)
-                .overlay(Circle().stroke(Color.black.opacity(0.28), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.38), radius: 2.5, y: 1)
+    private func vertexButton(
+        systemIcon: String,
+        bg: Color,
+        fg: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(Color.clear).frame(width: 36, height: 36)
+                Image(systemName: systemIcon)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(fg)
+                    .frame(width: 22, height: 22)
+                    .background(bg)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1.5)
+            }
         }
-        .contentShape(Circle())
+        .buttonStyle(.plain)
         .frame(width: 0, height: 0)
-        .gesture(
-            DragGesture(minimumDistance: 1)
-                .onChanged { val in
-                    let outward = (val.translation.width * signX + val.translation.height * signY) * 0.0085
-                    handleScale = max(0.35 / CGFloat(max(0.2, clip.scale)), 1.0 + outward)
-                    onGuidesChanged(CanvasSnapGuides(isDragging: true))
-                }
-                .onEnded { val in
-                    let outward = (val.translation.width * signX + val.translation.height * signY) * 0.0085
-                    let finalScale = max(0.35, min(2.8, clip.scale * Float(max(0.2, 1.0 + outward))))
-                    handleScale = 1.0
-                    onGuidesChanged(CanvasSnapGuides())
-                    onCommitTransform(clip.offsetX, clip.offsetY, finalScale, clip.rotationDeg)
-                }
-        )
     }
 }
