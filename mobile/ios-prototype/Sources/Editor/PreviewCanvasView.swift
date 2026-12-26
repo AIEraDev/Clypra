@@ -24,15 +24,15 @@ struct PreviewCanvasView: View {
                 // Always fill the full aspect frame (prevents ZStack shrinking tightly around text-only projects!)
                 Color(hex: hasRealMedia && store.engineBridge.isEngineReady ? 0x000000 : 0x0A0D12)
                     .opacity(hasRealMedia && store.engineBridge.isEngineReady ? 0.0 : 1.0)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
+                    .clipShape(Rectangle())
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 0.75))
 
             if hasRealMedia && store.engineBridge.isEngineReady {
                 MetalSurfaceRepresentable(
                     onAttach: { layer, w, h in store.engineBridge.attach(metalLayer: layer, width: w, height: h) },
                     onResize: { w, h in store.engineBridge.resize(width: w, height: h) }
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(Rectangle())
             }
             if project.clips.isEmpty {
                 Color(hex: 0x0A0D12)

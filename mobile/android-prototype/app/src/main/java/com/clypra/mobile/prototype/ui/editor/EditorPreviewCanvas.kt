@@ -93,7 +93,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val texts = active.filter { it.kind == ClipKind.TEXT }
     val captions = active.filter { it.kind == ClipKind.CAPTION }
     val hasRealMedia = active.any { it.mediaAssetId?.startsWith("/") == true }
-    val frameShape = RoundedCornerShape(10.dp)
+    val frameShape = androidx.compose.ui.graphics.RectangleShape
 
     val frameIdx = (store.playheadSec * project.fps).toInt().coerceAtLeast(0)
     val lastRenderKey = remember(project.id) { mutableStateOf("") }
