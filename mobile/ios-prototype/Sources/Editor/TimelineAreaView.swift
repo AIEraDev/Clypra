@@ -4,7 +4,7 @@ import UIKit
 final class RustFilmstripCache {
     static let shared = RustFilmstripCache()
     private let cache = NSCache<NSString, UIImage>()
-    private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .utility)
+    private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .background)
     private let lock = NSLock()
     private var inFlight: [String: [(UIImage?) -> Void]] = [:]
 
@@ -14,7 +14,7 @@ final class RustFilmstripCache {
         cache.object(forKey: "\(path)#\(bucketMs)" as NSString)
     }
 
-    func load(path: String, bucketMs: Int, completion: @escaping (UIImage?) -> Void) {
+    func load(path: String, bucketMs: Int, isPlaying: Bool = false, completion: @escaping (UIImage?) -> Void) {
         let rawKey = "\(path)#\(bucketMs)"
         let key = rawKey as NSString
         if let hit = cache.object(forKey: key) {
@@ -27,34 +27,47 @@ final class RustFilmstripCache {
             lock.unlock()
             return
         }
+        // Bound queued backlog while actively playing so preview decode always wins CPU.
+        if isPlaying && inFlight.count >= 6 {
+            lock.unlock()
+            completion(nil)
+            return
+        }
         inFlight[rawKey] = [completion]
         lock.unlock()
 
         queue.async { [weak self] in
             guard let self else { return }
+            if isPlaying {
+                Thread.sleep(forTimeInterval: 0.028)
+            }
             let result: UIImage?
             if let hit = self.cache.object(forKey: key) {
                 result = hit
-            } else if let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucketMs) / 1000.0, maxHeight: 96),
-                      let provider = CGDataProvider(data: raw.data as CFData),
-                      let cg = CGImage(
-                        width: raw.width,
-                        height: raw.height,
-                        bitsPerComponent: 8,
-                        bitsPerPixel: 32,
-                        bytesPerRow: raw.width * 4,
-                        space: CGColorSpaceCreateDeviceRGB(),
-                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                        provider: provider,
-                        decode: nil,
-                        shouldInterpolate: true,
-                        intent: .defaultIntent
-                      ) {
-                let img = UIImage(cgImage: cg)
-                self.cache.setObject(img, forKey: key)
-                result = img
             } else {
-                result = nil
+                // Prefer ready 540p proxy (16x fewer pixels than 4K) for smooth live streaming during playback!
+                let decodePath = ProxyManager.resolvePlaybackPath(path, proxyEnabled: true)
+                if let raw = ClypraEngineHost.extractThumbnailRgba(path: decodePath, timeSecs: Double(bucketMs) / 1000.0, maxHeight: 96),
+                   let provider = CGDataProvider(data: raw.data as CFData),
+                   let cg = CGImage(
+                    width: raw.width,
+                    height: raw.height,
+                    bitsPerComponent: 8,
+                    bitsPerPixel: 32,
+                    bytesPerRow: raw.width * 4,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                    provider: provider,
+                    decode: nil,
+                    shouldInterpolate: true,
+                    intent: .defaultIntent
+                   ) {
+                    let img = UIImage(cgImage: cg)
+                    self.cache.setObject(img, forKey: key)
+                    result = img
+                } else {
+                    result = nil
+                }
             }
             self.lock.lock()
             let callbacks = self.inFlight.removeValue(forKey: rawKey) ?? []
@@ -894,13 +907,14 @@ private struct FilmstripTileView: View {
                     .scaledToFill()
             }
         }
-        .task(id: "\(path ?? "")#\(isImage ? -1 : bucketMs)#\(isPlaying ? 1 : 0)") {
-            guard let path, !isPlaying else { return }
+        .task(id: "\(path ?? "")#\(isImage ? -1 : bucketMs)") {
+            guard let path else { return }
             if isImage {
                 if let hit = StudioThumbnailLoader.cachedLocal(path: path, maxDim: 160) {
                     self.image = hit
                     return
                 }
+                guard !isPlaying else { return }
                 Task.detached(priority: .utility) {
                     let loaded = StudioThumbnailLoader.loadDownsampledLocalImage(path: path, maxDim: 160)
                     await MainActor.run { if let loaded { self.image = loaded } }
@@ -915,10 +929,22 @@ private struct FilmstripTileView: View {
             let remaining = FilmstripOpenGate.remainingDelaySec(for: path)
             if remaining > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                guard !Task.isCancelled, !isPlaying else { return }
+                guard !Task.isCancelled else { return }
             }
-            RustFilmstripCache.shared.load(path: path, bucketMs: bucketMs) { img in
-                if let img { self.image = img }
+            // Stream live even during playback (proxy-backed + background QoS paced).
+            // Retry briefly if the bounded queue is full so scrolling tiles never stay blank.
+            for _ in 0..<8 {
+                if Task.isCancelled { return }
+                let loaded: UIImage? = await withCheckedContinuation { cont in
+                    RustFilmstripCache.shared.load(path: path, bucketMs: bucketMs, isPlaying: isPlaying) { img in
+                        cont.resume(returning: img)
+                    }
+                }
+                if let loaded {
+                    self.image = loaded
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 95_000_000)
             }
         }
     }

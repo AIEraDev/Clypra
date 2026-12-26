@@ -127,13 +127,17 @@ internal object RustFilmstripCache {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val engine by lazy { ClypraEngine() }
     private val inFlight = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
+    private val pendingCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "clypra-filmstrip").apply { isDaemon = true }
+        Thread(r, "clypra-filmstrip").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
     }
 
     fun getCached(path: String, bucketMs: Int): Bitmap? = cache.get("$path#$bucketMs")
 
-    fun getOrLoad(path: String, bucketMs: Int, onLoaded: (Bitmap?) -> Unit) {
+    fun getOrLoad(path: String, bucketMs: Int, isPlaying: Boolean = false, onLoaded: (Bitmap?) -> Unit) {
         val key = "$path#$bucketMs"
         cache.get(key)?.let {
             onLoaded(it)
@@ -145,21 +149,37 @@ internal object RustFilmstripCache {
                 existing.add(onLoaded)
                 return
             }
+            // Keep playback responsive: bound queued tiles while actively playing.
+            if (isPlaying && pendingCount.get() >= 6) {
+                onLoaded(null)
+                return
+            }
             inFlight[key] = mutableListOf(onLoaded)
         }
+        pendingCount.incrementAndGet()
         executor.execute {
-            val bmp = cache.get(key) ?: run {
-                val result = engine.extractThumbnailRgba(path, bucketMs / 1000.0, 96)
-                result?.let { (w, h, rgba) ->
-                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                        it.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
-                        cache.put(key, it)
+            try {
+                // Cooperative yield during playback so the video decoder keeps priority.
+                if (isPlaying) {
+                    runCatching { Thread.sleep(28L) }
+                }
+                val bmp = cache.get(key) ?: run {
+                    // Prefer the ready 540p proxy (16x fewer pixels than 4K) for ultra-fast streaming!
+                    val decodePath = com.clypra.mobile.prototype.engine.ProxyManager.resolvePlaybackPath(path, proxyEnabled = true)
+                    val result = engine.extractThumbnailRgba(decodePath, bucketMs / 1000.0, 96)
+                    result?.let { (w, h, rgba) ->
+                        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                            it.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
+                            cache.put(key, it)
+                        }
                     }
                 }
-            }
-            val callbacks = synchronized(inFlight) { inFlight.remove(key).orEmpty() }
-            mainHandler.post {
-                callbacks.forEach { it(bmp) }
+                val callbacks = synchronized(inFlight) { inFlight.remove(key).orEmpty() }
+                mainHandler.post {
+                    callbacks.forEach { it(bmp) }
+                }
+            } finally {
+                pendingCount.decrementAndGet()
             }
         }
     }
@@ -1076,19 +1096,34 @@ private fun TimelineClipPill(
                                 }
                             )
                         }
-                        if (realPath != null && thumb == null && !isPlaying) {
-                            LaunchedEffect(realPath, isImageClip, bucketMs, isPlaying) {
+                        if (realPath != null && thumb == null) {
+                            LaunchedEffect(realPath, isImageClip, bucketMs) {
                                 // Yield initial CPU/decoder bandwidth so preview frame 0 renders first on cold open.
                                 val remainingMs = 320L - (android.os.SystemClock.elapsedRealtime() - clipOpenedAtMs)
                                 if (remainingMs > 0L) kotlinx.coroutines.delay(remainingMs)
                                 if (isImageClip) {
-                                    val loaded = withContext(Dispatchers.IO) {
-                                        StudioThumbnailLoader.loadDownsampledLocalImage(realPath, 160)
+                                    if (!isPlaying) {
+                                        val loaded = withContext(Dispatchers.IO) {
+                                            StudioThumbnailLoader.loadDownsampledLocalImage(realPath, 160)
+                                        }
+                                        if (loaded != null) thumb = loaded
                                     }
-                                    if (loaded != null) thumb = loaded
                                 } else {
-                                    RustFilmstripCache.getOrLoad(realPath, bucketMs) { bmp ->
-                                        if (bmp != null) thumb = bmp
+                                    // Stream live even during playback (proxy-backed + low-priority paced).
+                                    // Retry briefly if the bounded queue is full so scrolling tiles never stay blank.
+                                    var attempt = 0
+                                    while (thumb == null && attempt < 8) {
+                                        val loaded = kotlinx.coroutines.suspendCancellableCoroutine<Bitmap?> { cont ->
+                                            RustFilmstripCache.getOrLoad(realPath, bucketMs, isPlaying = isPlaying) { bmp ->
+                                                if (cont.isActive) cont.resumeWith(Result.success(bmp))
+                                            }
+                                        }
+                                        if (loaded != null) {
+                                            thumb = loaded
+                                            break
+                                        }
+                                        attempt++
+                                        kotlinx.coroutines.delay(95L)
                                     }
                                 }
                             }

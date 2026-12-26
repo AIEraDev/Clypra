@@ -198,7 +198,7 @@ struct EditorView: View {
 
                         // 5. Contextual Bottom Toolbar
                         ContextualToolbarView(store: store)
-                            .frame(height: 64)
+                            .frame(height: 68)
                             .background(p.bgCanvas)
                     }
                 }

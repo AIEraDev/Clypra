@@ -13,23 +13,42 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Native Android PCM audio engine backed by Rust FFmpeg decode and [AudioTrack].
- * Exposes a hardware-locked master audio clock (`playbackHeadPosition / sampleRate`)
- * so video playback tracks real audio samples with zero drift (mirroring desktop `PlaybackClock`).
+ *
+ * Reliability invariants for instant Play / Pause / Resume:
+ * - Each playback session gets its own lightweight daemon task (cached pool) so a new
+ *   `start()` NEVER stalls behind a cancelled session's in-flight `decodeAudioF32` or `write()`.
+ * - Fast chunks (`1.5s` initial, `4.0s` lookahead) + small `2048`-float write blocks keep
+ *   cancellation latency < ~25 ms.
+ * - All `AudioTrack` operations (`play`, `write`, `pause`, `flush`, `release`) serialize on
+ *   `trackLock` to eliminate use-after-release crashes on rapid Play/Pause toggles.
+ * - Hardware-locked master clock (`playbackHeadPosition`) is strictly monotonic within a session.
  */
 object AudioPlaybackEngine {
     private const val SAMPLE_RATE = 48_000
     private const val CHANNELS = 2
-    private const val INITIAL_CHUNK_SEC = 4.0
-    private const val NEXT_CHUNK_SEC = 10.0
+    private const val INITIAL_CHUNK_SEC = 1.5
+    private const val NEXT_CHUNK_SEC = 4.0
+    private const val WRITE_BLOCK_FLOATS = 2048
+
     private val engine by lazy { ClypraEngine() }
-    private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "clypra-audio-playback").apply { isDaemon = true }
+    private val workerPool = Executors.newCachedThreadPool { r ->
+        Thread(r, "clypra-audio-worker").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY + 1
+        }
     }
+    private val releaseExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "clypra-audio-release").apply { isDaemon = true }
+    }
+
+    private val trackLock = Any()
     private val sessionSeq = AtomicLong(0L)
     private val active = AtomicBoolean(false)
 
     @Volatile private var track: AudioTrack? = null
+    @Volatile private var activeTrackSessionId: Long = -1L
     @Volatile private var baseTimelineSec: Double = 0.0
+    @Volatile private var lastReportedSec: Double = 0.0
 
     fun start(
         project: Project,
@@ -55,7 +74,8 @@ object AudioPlaybackEngine {
         val firstDur = minOf(INITIAL_CHUNK_SEC, (clipEndTimeline - atTimelineSec).coerceAtLeast(0.1))
         val gain = clip.volume.coerceIn(0f, 1f)
 
-        executor.execute {
+        workerPool.execute {
+            if (sessionSeq.get() != sid) return@execute
             val firstPcm = engine.decodeAudioF32(path, sourceStart, firstDur, SAMPLE_RATE, CHANNELS)
                 ?: return@execute
             if (sessionSeq.get() != sid || firstPcm.isEmpty()) return@execute
@@ -64,64 +84,97 @@ object AudioPlaybackEngine {
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_FLOAT
-            ).coerceAtLeast(SAMPLE_RATE / 5 * 4 * CHANNELS)
+            ).coerceAtLeast((SAMPLE_RATE / 4) * 4 * CHANNELS) // >= 250ms hardware buffer to absorb spikes
 
-            val audioTrack = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                        .build()
-                )
-                .setBufferSizeInBytes(minBuf)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+            val audioTrack = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(minBuf)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            }.getOrNull() ?: return@execute
 
             if (gain != 1f) {
                 for (i in firstPcm.indices) firstPcm[i] = (firstPcm[i] * gain).coerceIn(-1f, 1f)
             }
 
-            if (sessionSeq.get() != sid) {
-                audioTrack.release()
-                return@execute
-            }
-
-            val liveNow = currentPlayhead()
+            val liveNow = runCatching { currentPlayhead() }.getOrDefault(atTimelineSec)
             val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (firstDur - 0.05).coerceAtLeast(0.0))
             val skipFrames = (elapsedSec * SAMPLE_RATE).toInt()
             val startFloatOffset = (skipFrames * CHANNELS).coerceIn(0, firstPcm.size)
             val anchorTimelineSec = atTimelineSec + skipFrames.toDouble() / SAMPLE_RATE.toDouble()
 
-            track = audioTrack
-            baseTimelineSec = anchorTimelineSec
-            active.set(true)
-            audioTrack.play()
+            val startedOk = synchronized(trackLock) {
+                if (sessionSeq.get() != sid) {
+                    runCatching { audioTrack.release() }
+                    false
+                } else {
+                    track = audioTrack
+                    activeTrackSessionId = sid
+                    baseTimelineSec = anchorTimelineSec
+                    lastReportedSec = anchorTimelineSec
+                    active.set(true)
+                    runCatching { audioTrack.play() }.isSuccess
+                }
+            }
+            if (!startedOk) {
+                synchronized(trackLock) {
+                    if (activeTrackSessionId == sid) {
+                        track = null
+                        activeTrackSessionId = -1L
+                        active.set(false)
+                    }
+                }
+                runCatching { audioTrack.release() }
+                return@execute
+            }
+
             engine.devLog(
                 "audio",
                 "info",
                 "audio_clock_started",
-                String.format(Locale.US, "{\"t\":%.3f,\"frames\":%d,\"sr\":%d,\"chunked\":true}", anchorTimelineSec, (firstPcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE)
+                String.format(
+                    Locale.US,
+                    "{\"t\":%.3f,\"frames\":%d,\"sr\":%d,\"chunked\":true}",
+                    anchorTimelineSec, (firstPcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE
+                )
             )
 
-            // Write initial fast chunk, then seamlessly stream subsequent chunks up to clip end
-            var offset = startFloatOffset
-            val writeBlock = 4096
-            while (sessionSeq.get() == sid && offset < firstPcm.size) {
-                val count = (firstPcm.size - offset).coerceAtMost(writeBlock)
-                val written = audioTrack.write(firstPcm, offset, count, AudioTrack.WRITE_BLOCKING)
-                if (written <= 0) return@execute
-                offset += written
+            // Helper safely writing blocks without racing with `stop()` releasing the track.
+            fun writeChunkSafely(pcm: FloatArray, fromOffset: Int): Boolean {
+                var offset = fromOffset
+                while (sessionSeq.get() == sid && offset < pcm.size) {
+                    val count = (pcm.size - offset).coerceAtMost(WRITE_BLOCK_FLOATS)
+                    val written = synchronized(trackLock) {
+                        if (sessionSeq.get() != sid || track !== audioTrack || activeTrackSessionId != sid) {
+                            return false
+                        }
+                        runCatching {
+                            audioTrack.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                        }.getOrDefault(-1)
+                    }
+                    if (written <= 0) return false
+                    offset += written
+                }
+                return sessionSeq.get() == sid
             }
 
+            if (!writeChunkSafely(firstPcm, startFloatOffset)) return@execute
+
             var cursorTimeline = atTimelineSec + firstDur
-            while (sessionSeq.get() == sid && cursorTimeline < clipEndTimeline - 0.05) {
+            while (sessionSeq.get() == sid && cursorTimeline < clipEndTimeline - 0.04) {
                 val nextDur = minOf(NEXT_CHUNK_SEC, clipEndTimeline - cursorTimeline)
                 val nextSourceStart = clip.trimStartSec + (cursorTimeline - clip.startTimeSec)
                 val pcm = engine.decodeAudioF32(path, nextSourceStart, nextDur, SAMPLE_RATE, CHANNELS) ?: break
@@ -129,38 +182,53 @@ object AudioPlaybackEngine {
                 if (gain != 1f) {
                     for (i in pcm.indices) pcm[i] = (pcm[i] * gain).coerceIn(-1f, 1f)
                 }
-                var idx = 0
-                while (sessionSeq.get() == sid && idx < pcm.size) {
-                    val count = (pcm.size - idx).coerceAtMost(writeBlock)
-                    val written = audioTrack.write(pcm, idx, count, AudioTrack.WRITE_BLOCKING)
-                    if (written <= 0) return@execute
-                    idx += written
-                }
+                if (!writeChunkSafely(pcm, 0)) break
                 cursorTimeline += nextDur
             }
         }
     }
 
-    /** Hardware-locked audio timeline timestamp, or `null` when falling back to wall clock. */
+    /** Hardware-locked monotonic audio timeline timestamp, or `null` to use wall clock fallback. */
     fun currentTimelineTimeSec(): Double? {
-        val t = track ?: return null
         if (!active.get()) return null
-        return runCatching {
-            val frames = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-            if (frames == 0L) null else baseTimelineSec + frames.toDouble() / SAMPLE_RATE.toDouble()
-        }.getOrNull()
+        return synchronized(trackLock) {
+            val t = track ?: return null
+            if (!active.get()) return null
+            runCatching {
+                val frames = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                if (frames == 0L) null else {
+                    val candidate = baseTimelineSec + frames.toDouble() / SAMPLE_RATE.toDouble()
+                    if (candidate >= lastReportedSec) {
+                        lastReportedSec = candidate
+                        candidate
+                    } else {
+                        lastReportedSec
+                    }
+                }
+            }.getOrNull()
+        }
     }
 
+    /**
+     * Immediate 0ms silence on the calling thread (`pause()`), followed by safe off-thread
+     * `flush() + release()` so Play/Pause never stalls the UI or races with `write()`.
+     */
     fun stop() {
         sessionSeq.incrementAndGet()
         active.set(false)
-        val t = track
-        track = null
-        if (t != null) {
-            runCatching {
-                t.pause()
-                t.flush()
-                t.release()
+        val stale: AudioTrack?
+        synchronized(trackLock) {
+            stale = track
+            track = null
+            activeTrackSessionId = -1L
+            stale?.let { runCatching { it.pause() } }
+        }
+        if (stale != null) {
+            releaseExecutor.execute {
+                runCatching {
+                    stale.flush()
+                    stale.release()
+                }
             }
         }
     }
