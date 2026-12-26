@@ -254,7 +254,7 @@ struct PreviewCanvasView: View {
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
         let activeSig = project.clips
             .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
-            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity)" }
+            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
         let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(activeSig)"
         guard key != lastRenderKey else { return }

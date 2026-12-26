@@ -25,15 +25,47 @@ enum SceneJsonBuilder {
             let x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
             let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
             let safePath = (clip.mediaAssetId ?? clip.name).replacingOccurrences(of: "\"", with: "\\\"")
+            let colorJson = Self.colorGradeJson(for: clip)
             return String(
-                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\"}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased()
+                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
+                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
             )
         }.joined(separator: ",")
 
         return """
         {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]},"outputWidth":\(project.width),"outputHeight":\(project.height),"quality":"full","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
         """
+    }
+
+    private static func colorGradeJson(for clip: Clip) -> String {
+        let exp = clip.exposure
+        var con = clip.contrast
+        var sat = clip.saturation
+        var temp: Float = 0
+        var sepia: Float = 0
+        var gray: Float = 0
+        var vig: Float = 0
+        switch clip.filterPreset {
+        case "Cinematic": con *= 1.12; sat *= 0.88; temp -= 0.08; vig = 0.35
+        case "Warm": temp += 0.28; sat *= 1.08; sepia = 0.14
+        case "Cool": temp -= 0.28; sat *= 0.94
+        case "B&W": gray = 1.0; con *= 1.1
+        default: break
+        }
+        var grain: Float = 0
+        var blurStr: Float = 0
+        var blurRad: Float = 0
+        var glow: Float = 0
+        switch clip.effectKind {
+        case "Blur": blurStr = 1.0; blurRad = 10.0
+        case "Glow": glow = 0.55
+        case "Grain": grain = 0.22
+        default: break
+        }
+        return String(
+            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":0,\"brightness\":0,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f}",
+            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow
+        )
     }
 }
 

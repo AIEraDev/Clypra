@@ -62,6 +62,9 @@ struct DecodedLayerView {
     opacity: f32,
     z_index: i32,
     transform: LayerTransform,
+    crop: CropMargins,
+    blend_mode: BlendMode,
+    color_grade: ColorGradeUniforms,
 }
 
 impl Engine {
@@ -719,11 +722,11 @@ impl Engine {
             .map(|layer| CompositeLayer {
                 texture_view: &layer.view,
                 transform: layer.transform,
-                crop: CropMargins::default(),
+                crop: layer.crop,
                 opacity: layer.opacity,
-                blend_mode: BlendMode::Normal,
+                blend_mode: layer.blend_mode,
                 z_index: layer.z_index,
-                color_grade: ColorGradeUniforms::default(),
+                color_grade: layer.color_grade,
                 chroma_key: ChromaKeyUniforms::default(),
                 body_effect: BodyEffectUniforms::default(),
                 lut: None,
@@ -830,6 +833,18 @@ impl Engine {
                 canvas_aspect_ratio: canvas_aspect,
             };
 
+            let layer_crop = layer
+                .crop
+                .map(|c| CropMargins {
+                    left: c.left.clamp(0.0, 0.99),
+                    top: c.top.clamp(0.0, 0.99),
+                    right: c.right.clamp(0.0, 0.99),
+                    bottom: c.bottom.clamp(0.0, 0.99),
+                })
+                .unwrap_or_default();
+            let layer_blend = parse_blend_mode(&layer.blend_mode);
+            let layer_color_grade = color_grade_from_snapshot(layer.color_grade.as_ref());
+
             let lower_path = resolved_path.to_ascii_lowercase();
             let is_raw_rgba = lower_path.ends_with(".rgba");
             let is_still_image = is_raw_rgba
@@ -852,6 +867,9 @@ impl Engine {
                         opacity: layer.opacity,
                         z_index: layer.z_index,
                         transform: layer_transform,
+                        crop: layer_crop,
+                        blend_mode: layer_blend,
+                        color_grade: layer_color_grade,
                     });
                     continue;
                 }
@@ -910,6 +928,9 @@ impl Engine {
                     opacity: layer.opacity,
                     z_index: layer.z_index,
                     transform: layer_transform,
+                    crop: layer_crop,
+                    blend_mode: layer_blend,
+                    color_grade: layer_color_grade,
                 });
                 continue;
             }
@@ -979,6 +1000,9 @@ impl Engine {
                         opacity: layer.opacity,
                         z_index: layer.z_index,
                         transform,
+                        crop: layer_crop,
+                        blend_mode: layer_blend,
+                        color_grade: layer_color_grade,
                     });
                     continue;
                 }
@@ -1073,6 +1097,9 @@ impl Engine {
                         opacity: layer.opacity,
                         z_index: layer.z_index,
                         transform: final_transform,
+                        crop: layer_crop,
+                        blend_mode: layer_blend,
+                        color_grade: layer_color_grade,
                     });
                 }
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -1214,6 +1241,9 @@ impl Engine {
                         opacity: layer.opacity,
                         z_index: layer.z_index,
                         transform: metal_transform,
+                        crop: layer_crop,
+                        blend_mode: layer_blend,
+                        color_grade: layer_color_grade,
                     });
                 }
             }
@@ -1301,6 +1331,55 @@ fn transition_lifecycle(
     }
     *current = next;
     Ok(())
+}
+
+#[cfg(any(feature = "ffmpeg", test))]
+fn parse_blend_mode(mode: &str) -> BlendMode {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "multiply" => BlendMode::Multiply,
+        "screen" => BlendMode::Screen,
+        "overlay" => BlendMode::Overlay,
+        "additive" | "add" | "lighter" => BlendMode::Additive,
+        "difference" => BlendMode::Difference,
+        "darken" => BlendMode::Darken,
+        "lighten" => BlendMode::Lighten,
+        "colordodge" | "color-dodge" | "color_dodge" => BlendMode::ColorDodge,
+        "colorburn" | "color-burn" | "color_burn" => BlendMode::ColorBurn,
+        "hardlight" | "hard-light" | "hard_light" => BlendMode::HardLight,
+        "softlight" | "soft-light" | "soft_light" => BlendMode::SoftLight,
+        "exclusion" => BlendMode::Exclusion,
+        _ => BlendMode::Normal,
+    }
+}
+
+/// Ported from desktop `color_grade_from_snapshot`
+/// (`src-tauri/src/commands/native_preview/mod.rs:617–652`).
+#[cfg(any(feature = "ffmpeg", test))]
+fn color_grade_from_snapshot(
+    snapshot: Option<&clypra_engine_api::ColorGradeSnapshot>,
+) -> ColorGradeUniforms {
+    let mut out = ColorGradeUniforms::default();
+    if let Some(g) = snapshot {
+        out.exposure = g.exposure;
+        out.contrast = g.contrast;
+        out.saturation = g.saturation;
+        out.temperature = g.temperature;
+        out.tint = g.tint;
+        out.brightness = g.brightness;
+        out.sepia = g.sepia;
+        out.grayscale = g.grayscale;
+        out.hue_rotate = g.hue_rotate;
+        out.vignette = g.vignette;
+        out.grain_intensity = g.grain_intensity;
+        out.grain_size = if g.grain_intensity > 0.0 { 1.5 } else { 1.0 };
+        out.blur_strength = g.blur_strength;
+        out.blur_radius = g.blur_radius;
+        if g.glow_strength > 0.0 {
+            out.glow_color_strength = [1.0, 0.96, 0.88, g.glow_strength];
+            out.glow_params = [8.0, 0.0, 0.0, 0.0];
+        }
+    }
+    out
 }
 
 /// Port of desktop `project_layer_transform_values`
@@ -1440,5 +1519,39 @@ mod transform_tests {
             let angle = dy.atan2(dx).to_degrees();
             assert!((angle - (-45.0)).abs() < 0.01, "{cw}x{ch}: expected -45°, got {angle}°");
         }
+    }
+
+    #[test]
+    fn live_editing_blend_and_color_grade_map_faithfully() {
+        assert_eq!(parse_blend_mode("Multiply"), BlendMode::Multiply);
+        assert_eq!(parse_blend_mode("screen"), BlendMode::Screen);
+        assert_eq!(parse_blend_mode("Overlay"), BlendMode::Overlay);
+        assert_eq!(parse_blend_mode("color-dodge"), BlendMode::ColorDodge);
+        assert_eq!(parse_blend_mode("unknown"), BlendMode::Normal);
+
+        let snap = clypra_engine_api::ColorGradeSnapshot {
+            exposure: 0.5,
+            contrast: 1.25,
+            saturation: 0.8,
+            temperature: -0.1,
+            tint: 0.0,
+            brightness: 0.0,
+            sepia: 0.2,
+            grayscale: 0.0,
+            hue_rotate: 0.0,
+            vignette: 0.35,
+            grain_intensity: 0.22,
+            blur_strength: 1.0,
+            blur_radius: 10.0,
+            glow_strength: 0.55,
+        };
+        let u = color_grade_from_snapshot(Some(&snap));
+        assert!((u.exposure - 0.5).abs() < 1e-6);
+        assert!((u.contrast - 1.25).abs() < 1e-6);
+        assert!((u.saturation - 0.8).abs() < 1e-6);
+        assert!((u.vignette - 0.35).abs() < 1e-6);
+        assert!((u.grain_intensity - 0.22).abs() < 1e-6);
+        assert!((u.blur_radius - 10.0).abs() < 1e-6);
+        assert!((u.glow_color_strength[3] - 0.55).abs() < 1e-6);
     }
 }

@@ -77,10 +77,41 @@ object SceneJsonBuilder {
         val x = project.width * (0.5f + clip.offsetX) - w * 0.5f
         val y = project.height * (0.5f + clip.offsetY) - h * 0.5f
         val safePath = (clip.mediaAssetId ?: clip.name).replace("\\", "\\\\").replace("\"", "\\\"")
+        val colorJson = colorGradeJson(clip)
         return String.format(
             Locale.US,
-            """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s"}""",
-            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US)
+            """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s","colorGrade":%s}""",
+            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US), colorJson
+        )
+    }
+
+    private fun colorGradeJson(clip: Clip): String {
+        val exp = clip.exposure
+        var con = clip.contrast
+        var sat = clip.saturation
+        var temp = 0f
+        var sepia = 0f
+        var gray = 0f
+        var vig = 0f
+        when (clip.filterPreset) {
+            "Cinematic" -> { con *= 1.12f; sat *= 0.88f; temp -= 0.08f; vig = 0.35f }
+            "Warm" -> { temp += 0.28f; sat *= 1.08f; sepia = 0.14f }
+            "Cool" -> { temp -= 0.28f; sat *= 0.94f }
+            "B&W" -> { gray = 1.0f; con *= 1.1f }
+        }
+        var grain = 0f
+        var blurStr = 0f
+        var blurRad = 0f
+        var glow = 0f
+        when (clip.effectKind) {
+            "Blur" -> { blurStr = 1.0f; blurRad = 10.0f }
+            "Glow" -> { glow = 0.55f }
+            "Grain" -> { grain = 0.22f }
+        }
+        return String.format(
+            Locale.US,
+            """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":0,"brightness":0,"sepia":%.3f,"grayscale":%.3f,"hueRotate":0,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f}""",
+            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow
         )
     }
 }

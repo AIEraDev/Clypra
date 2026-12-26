@@ -43,6 +43,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -152,14 +153,27 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
 fun FiltersEffectsSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val target = store.selectedClip ?: store.activeProject?.clips?.firstOrNull()
-    var exposure by remember(target?.id) { mutableStateOf(target?.exposure ?: 0f) }
-    var contrast by remember(target?.id) { mutableStateOf(target?.contrast ?: 1f) }
+    var exposure by remember(target?.id, target?.exposure) { mutableStateOf(target?.exposure ?: 0f) }
+    var contrast by remember(target?.id, target?.contrast) { mutableStateOf(target?.contrast ?: 1f) }
+    var saturation by remember(target?.id, target?.saturation) { mutableStateOf(target?.saturation ?: 1f) }
     val presets = listOf("None", "Cinematic", "Warm", "Cool", "B&W")
     val effects = listOf("None", "Blur", "Glow", "Grain")
 
     ModalBottomSheet(onDismissRequest = { store.activeSheet = EditorSheet.NONE }, containerColor = palette.surfaceCard) {
-        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.md)) {
-            Text("Filters, Color & Effects", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Filters, Color & Effects", color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    exposure = 0f; contrast = 1f; saturation = 1f
+                    store.updateSelectedColorAndEffect(
+                        filterPreset = "None",
+                        exposure = 0f,
+                        contrast = 1f,
+                        saturation = 1f,
+                        effectKind = "None"
+                    )
+                }) { Text("Reset") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
                 presets.forEach { p ->
                     StyleChip(p, target?.filterPreset == p, Modifier.weight(1f)) {
@@ -167,14 +181,21 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                     }
                 }
             }
-            Text("Exposure (${String.format("%.2f", exposure)})", color = palette.textMuted, fontSize = 12.sp)
-            Slider(value = exposure, onValueChange = { exposure = it }, valueRange = -1f..1f, onValueChangeFinished = {
-                store.updateSelectedColorAndEffect(exposure = exposure)
-            })
+            Text("Exposure (${String.format("%.2f EV", exposure)})", color = palette.textMuted, fontSize = 12.sp)
+            Slider(value = exposure, onValueChange = {
+                exposure = it
+                store.updateSelectedColorAndEffect(exposure = it)
+            }, valueRange = -1.5f..1.5f)
             Text("Contrast (${String.format("%.2f", contrast)})", color = palette.textMuted, fontSize = 12.sp)
-            Slider(value = contrast, onValueChange = { contrast = it }, valueRange = 0.5f..1.5f, onValueChangeFinished = {
-                store.updateSelectedColorAndEffect(contrast = contrast)
-            })
+            Slider(value = contrast, onValueChange = {
+                contrast = it
+                store.updateSelectedColorAndEffect(contrast = it)
+            }, valueRange = 0.4f..1.8f)
+            Text("Saturation (${String.format("%.2f", saturation)})", color = palette.textMuted, fontSize = 12.sp)
+            Slider(value = saturation, onValueChange = {
+                saturation = it
+                store.updateSelectedColorAndEffect(saturation = it)
+            }, valueRange = 0f..2f)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
                 effects.forEach { e ->
                     StyleChip(e, target?.effectKind == e, Modifier.weight(1f)) {

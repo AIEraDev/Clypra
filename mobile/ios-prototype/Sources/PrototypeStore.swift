@@ -600,6 +600,51 @@ final class PrototypeStore: ObservableObject {
         }
     }
 
+    func updateSelectedColorAndEffect(
+        filterPreset: String? = nil,
+        exposure: Float? = nil,
+        contrast: Float? = nil,
+        saturation: Float? = nil,
+        effectKind: String? = nil,
+        recordHistory: Bool = true
+    ) {
+        let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image })
+        guard let target else { return }
+        if recordHistory {
+            executeCommand("Adjust Color/Effects") { tracks, clips in
+                let updated = clips.map { c -> Clip in
+                    guard c.id == target.id else { return c }
+                    var copy = c
+                    if let v = filterPreset { copy.filterPreset = v }
+                    if let v = exposure { copy.exposure = v }
+                    if let v = contrast { copy.contrast = v }
+                    if let v = saturation { copy.saturation = v }
+                    if let v = effectKind { copy.effectKind = v }
+                    return copy
+                }
+                return (tracks, updated)
+            }
+        } else {
+            // Live scrub update (no undo spam per slider tick)
+            guard let pid = activeProjectId else { return }
+            projects = projects.map { p in
+                guard p.id == pid else { return p }
+                var next = p
+                next.clips = p.clips.map { c in
+                    guard c.id == target.id else { return c }
+                    var copy = c
+                    if let v = filterPreset { copy.filterPreset = v }
+                    if let v = exposure { copy.exposure = v }
+                    if let v = contrast { copy.contrast = v }
+                    if let v = saturation { copy.saturation = v }
+                    if let v = effectKind { copy.effectKind = v }
+                    return copy
+                }
+                return next
+            }
+        }
+    }
+
     /// Mirrors desktop `refitClipsForCanvasChange`: switches project aspect ratio,
     /// scales clip offsets proportionally, and lets Rust re-conform every clip
     /// using its stored `fitMode`.

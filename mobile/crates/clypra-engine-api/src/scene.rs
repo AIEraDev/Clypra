@@ -86,6 +86,14 @@ pub struct ColorGradeSnapshot {
     pub hue_rotate: f32,
     #[serde(default)]
     pub vignette: f32,
+    #[serde(default)]
+    pub grain_intensity: f32,
+    #[serde(default)]
+    pub blur_strength: f32,
+    #[serde(default)]
+    pub blur_radius: f32,
+    #[serde(default)]
+    pub glow_strength: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
