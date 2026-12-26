@@ -369,6 +369,70 @@ fn attach_surface_impl(
     Ok(())
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_extract_thumbnail_rgba(
+    video_path: *const c_char,
+    time_secs: f64,
+    max_height: u32,
+    out_rgba: *mut *mut u8,
+    out_len: *mut u32,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    clear_out_ptr(out_error);
+    if !out_rgba.is_null() {
+        *out_rgba = ptr::null_mut();
+    }
+    if !out_len.is_null() {
+        *out_len = 0;
+    }
+    if !out_width.is_null() {
+        *out_width = 0;
+    }
+    if !out_height.is_null() {
+        *out_height = 0;
+    }
+    if out_rgba.is_null() || out_len.is_null() || out_width.is_null() || out_height.is_null() {
+        write_error(out_error, "Thumbnail output pointers must not be null");
+        return EngineErrorCode::InvalidContract as i32;
+    }
+
+    let res = panic::catch_unwind(AssertUnwindSafe(|| {
+        let path = read_cstr(video_path, "video_path")?;
+        clypra_engine::decode::decode_thumbnail_rgba(&path, time_secs, max_height)
+    }));
+
+    match res {
+        Ok(Ok((mut rgba, w, h))) => {
+            let len = rgba.len() as u32;
+            rgba.shrink_to_fit();
+            let ptr = rgba.as_mut_ptr();
+            std::mem::forget(rgba);
+            *out_rgba = ptr;
+            *out_len = len;
+            *out_width = w;
+            *out_height = h;
+            0
+        }
+        Ok(Err(err)) => {
+            write_error(out_error, &err.to_string());
+            err.code as i32
+        }
+        Err(_) => {
+            write_error(out_error, "Panic crossed FFI boundary");
+            EngineErrorCode::InternalPanic as i32
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_free_buffer(ptr: *mut u8, len: u32) {
+    if !ptr.is_null() && len > 0 {
+        let _ = Vec::from_raw_parts(ptr, len as usize, len as usize);
+    }
+}
+
 unsafe fn guard_ffi<F>(
     handle: *mut ClypraEngineHandle,
     out_error: *mut *mut c_char,

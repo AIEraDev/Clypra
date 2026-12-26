@@ -116,6 +116,33 @@ public final class ClypraEngineHost: @unchecked Sendable {
         return Self.consumeString(outPtr) ?? "{}"
     }
 
+    /// Calls desktop-ported Rust thumbnail extractor (`clypra_engine_extract_thumbnail_rgba`).
+    /// Returns upright RGBA bytes alongside `(width, height)`.
+    public static func extractThumbnailRgba(
+        path: String,
+        timeSecs: Double,
+        maxHeight: UInt32 = 96
+    ) -> (data: Data, width: Int, height: Int)? {
+        var outPtr: UnsafeMutablePointer<UInt8>?
+        var outLen: UInt32 = 0
+        var outW: UInt32 = 0
+        var outH: UInt32 = 0
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let rc = path.withCString { cPath in
+            clypra_engine_extract_thumbnail_rgba(
+                cPath, timeSecs, maxHeight, &outPtr, &outLen, &outW, &outH, &errPtr
+            )
+        }
+        if let errPtr { clypra_engine_free_string(errPtr) }
+        guard rc == 0, let ptr = outPtr, outLen > 0, outW > 0, outH > 0 else {
+            if let outPtr, outLen > 0 { clypra_engine_free_buffer(outPtr, outLen) }
+            return nil
+        }
+        let data = Data(bytes: ptr, count: Int(outLen))
+        clypra_engine_free_buffer(ptr, outLen)
+        return (data, Int(outW), Int(outH))
+    }
+
     private static let cCallback: ClypraEventCallback = { eventPtr, userData in
         guard let eventPtr, let userData else { return }
         let json = String(cString: eventPtr)

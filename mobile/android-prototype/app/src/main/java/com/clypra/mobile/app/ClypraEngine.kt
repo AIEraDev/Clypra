@@ -26,6 +26,7 @@ class ClypraEngine {
     private external fun nativeSuspend(handle: Long): String
     private external fun nativeResume(handle: Long): String
     private external fun nativeTelemetryJson(handle: Long): String
+    private external fun nativeExtractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int): ByteArray?
 
     private var handle: Long = 0L
 
@@ -60,6 +61,22 @@ class ClypraEngine {
 
     fun telemetryJson(): String =
         if (!isLoaded || handle == 0L) "{}" else nativeTelemetryJson(handle)
+
+    fun extractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int = 96): Triple<Int, Int, ByteArray>? {
+        if (!isLoaded) return null
+        val raw = nativeExtractThumbnailRgba(videoPath, timeSecs, maxHeight) ?: return null
+        if (raw.size <= 8) return null
+        val w = (raw[0].toInt() and 0xFF) or
+            ((raw[1].toInt() and 0xFF) shl 8) or
+            ((raw[2].toInt() and 0xFF) shl 16) or
+            ((raw[3].toInt() and 0xFF) shl 24)
+        val h = (raw[4].toInt() and 0xFF) or
+            ((raw[5].toInt() and 0xFF) shl 8) or
+            ((raw[6].toInt() and 0xFF) shl 16) or
+            ((raw[7].toInt() and 0xFF) shl 24)
+        if (w <= 0 || h <= 0 || raw.size < 8 + w * h * 4) return null
+        return Triple(w, h, raw.copyOfRange(8, 8 + w * h * 4))
+    }
 
     fun destroy() {
         if (isLoaded && handle != 0L) {

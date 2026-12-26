@@ -181,3 +181,49 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeTelemetryJson(JNIEnv *env, jobject
     clypra_engine_free_string(json);
     return res;
 }
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeExtractThumbnailRgba(
+    JNIEnv *env, jobject thiz, jstring video_path, jdouble time_secs, jint max_height
+) {
+    (void)thiz;
+    if (video_path == NULL) {
+        return NULL;
+    }
+    const char *path = (*env)->GetStringUTFChars(env, video_path, NULL);
+    if (path == NULL) {
+        return NULL;
+    }
+    uint8_t *rgba = NULL;
+    uint32_t len = 0;
+    uint32_t w = 0;
+    uint32_t h = 0;
+    char *err = NULL;
+    int32_t rc = clypra_engine_extract_thumbnail_rgba(
+        path, (double)time_secs, (uint32_t)(max_height > 0 ? max_height : 96),
+        &rgba, &len, &w, &h, &err
+    );
+    (*env)->ReleaseStringUTFChars(env, video_path, path);
+    if (err != NULL) {
+        clypra_engine_free_string(err);
+    }
+    if (rc != 0 || rgba == NULL || len == 0 || w == 0 || h == 0) {
+        if (rgba != NULL && len > 0) {
+            clypra_engine_free_buffer(rgba, len);
+        }
+        return NULL;
+    }
+    jbyteArray out = (*env)->NewByteArray(env, (jsize)(8 + len));
+    if (out != NULL) {
+        uint8_t header[8] = {
+            (uint8_t)(w & 0xFF), (uint8_t)((w >> 8) & 0xFF),
+            (uint8_t)((w >> 16) & 0xFF), (uint8_t)((w >> 24) & 0xFF),
+            (uint8_t)(h & 0xFF), (uint8_t)((h >> 8) & 0xFF),
+            (uint8_t)((h >> 16) & 0xFF), (uint8_t)((h >> 24) & 0xFF)
+        };
+        (*env)->SetByteArrayRegion(env, out, 0, 8, (const jbyte *)header);
+        (*env)->SetByteArrayRegion(env, out, 8, (jsize)len, (const jbyte *)rgba);
+    }
+    clypra_engine_free_buffer(rgba, len);
+    return out;
+}

@@ -1,4 +1,47 @@
 import SwiftUI
+import UIKit
+
+private final class RustFilmstripCache {
+    static let shared = RustFilmstripCache()
+    private let cache = NSCache<NSString, UIImage>()
+    private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .utility, attributes: .concurrent)
+
+    init() { cache.countLimit = 180 }
+
+    func load(path: String, timeSec: Double, completion: @escaping (UIImage) -> Void) {
+        let bucket = Int((timeSec * 2.0).rounded())
+        let key = "\(path)#\(bucket)" as NSString
+        if let hit = cache.object(forKey: key) {
+            completion(hit)
+            return
+        }
+        queue.async { [weak self] in
+            guard let self else { return }
+            if let hit = self.cache.object(forKey: key) {
+                DispatchQueue.main.async { completion(hit) }
+                return
+            }
+            guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket) * 0.5, maxHeight: 96),
+                  let provider = CGDataProvider(data: raw.data as CFData),
+                  let cg = CGImage(
+                    width: raw.width,
+                    height: raw.height,
+                    bitsPerComponent: 8,
+                    bitsPerPixel: 32,
+                    bytesPerRow: raw.width * 4,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                    provider: provider,
+                    decode: nil,
+                    shouldInterpolate: true,
+                    intent: .defaultIntent
+                  ) else { return }
+            let img = UIImage(cgImage: cg)
+            self.cache.setObject(img, forKey: key)
+            DispatchQueue.main.async { completion(img) }
+        }
+    }
+}
 
 private struct TimelineScrollOffsetKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
@@ -93,13 +136,14 @@ struct TimelineAreaView: View {
                                             .frame(width: store.pixelsPerSecond, height: 26, alignment: .bottomLeading)
                                         }
                                     }
-                                    // Quarter-second scroll anchors for smooth playback auto-follow
+                                    // Quarter-second HStack layout anchors so ScrollViewReader.scrollTo actually moves!
                                     let tickCount = Int(totalDur * 4) + 1
-                                    ForEach(0..<tickCount, id: \.self) { idx in
-                                        Color.clear
-                                            .frame(width: 1, height: 1)
-                                            .id("tick-\(idx)")
-                                            .offset(x: CGFloat(Double(idx) * 0.25) * store.pixelsPerSecond)
+                                    HStack(spacing: 0) {
+                                        ForEach(0..<tickCount, id: \.self) { idx in
+                                            Color.clear
+                                                .frame(width: store.pixelsPerSecond * 0.25, height: 1)
+                                                .id("tick-\(idx)")
+                                        }
                                     }
                                 }
                                 .frame(height: 26)
@@ -281,12 +325,16 @@ struct IOSClipPillView: View {
                 endPoint: .bottom
             )
 
-            // Filmstrip separators or Audio waveform bars
+            // Real Rust-decoded filmstrip tiles (Video/Overlay) or Audio waveform bars
             if trackType == .video || trackType == .overlay {
                 let count = max(1, min(14, Int(w / 34)))
+                let realPath: String? = (clip.kind == .video && (clip.mediaAssetId?.hasPrefix("/") == true)) ? clip.mediaAssetId : nil
                 HStack(spacing: 0) {
                     ForEach(0..<count, id: \.self) { i in
-                        Color.clear.frame(maxWidth: .infinity)
+                        let sampleSec = clip.trimStartSec + (clip.durationSec * (Double(i) + 0.5) / Double(count))
+                        FilmstripTileView(path: realPath, timeSec: sampleSec)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
                         if i < count - 1 {
                             Rectangle().fill(Color.black.opacity(0.28)).frame(width: 0.75)
                         }
@@ -398,5 +446,28 @@ struct IOSClipPillView: View {
                 }
         )
         .offset(x: x + dragX, y: dragY)
+    }
+}
+
+private struct FilmstripTileView: View {
+    let path: String?
+    let timeSec: Double
+    @State private var image: UIImage? = nil
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let img = image {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .task(id: "\(path ?? "")#\((timeSec * 2.0).rounded())") {
+            guard let path else { return }
+            RustFilmstripCache.shared.load(path: path, timeSec: timeSec) { img in
+                self.image = img
+            }
+        }
     }
 }

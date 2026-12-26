@@ -221,15 +221,15 @@ struct PreviewCanvasView: View {
         .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
         .aspectRatio(ratio, contentMode: .fit)
         .padding(8)
+        .onAppear { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
+        .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
+            if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
+        }
+        .onChange(of: project.clips.count) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
         .onChange(of: store.playheadSec) { _, newSec in
-            if hasRealMedia && store.engineBridge.isSurfaceReady {
-                let json = SceneJsonBuilder.buildFrameRequestJson(
-                    project: project,
-                    timeSec: newSec,
-                    generation: store.engineBridge.nextGeneration()
-                )
-                store.engineBridge.renderSceneAsync(sceneJson: json)
-            }
+            renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
         .onTapGesture {
             if project.clips.isEmpty {
@@ -243,5 +243,15 @@ struct PreviewCanvasView: View {
                 store.haptic(0)
             }
         }
+    }
+
+    private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
+        guard hasRealMedia, store.engineBridge.isSurfaceReady else { return }
+        let json = SceneJsonBuilder.buildFrameRequestJson(
+            project: project,
+            timeSec: timeSec,
+            generation: store.engineBridge.nextGeneration()
+        )
+        store.engineBridge.renderSceneAsync(sceneJson: json)
     }
 }

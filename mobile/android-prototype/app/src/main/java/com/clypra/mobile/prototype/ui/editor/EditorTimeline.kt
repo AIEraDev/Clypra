@@ -1,6 +1,9 @@
 package com.clypra.mobile.prototype.ui.editor
 
+import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -44,9 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -56,16 +62,49 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.clypra.mobile.app.ClypraEngine
 import com.clypra.mobile.prototype.model.Clip
+import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private object RustFilmstripCache {
+    private val cache = LruCache<String, Bitmap>(160)
+    private val engine by lazy { ClypraEngine() }
+    private val executor = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "clypra-filmstrip").apply { isDaemon = true }
+    }
+
+    fun getOrLoad(path: String, timeSec: Double, onLoaded: (Bitmap) -> Unit) {
+        val bucket = (timeSec * 2.0).roundToInt()
+        val key = "$path#$bucket"
+        cache.get(key)?.let {
+            onLoaded(it)
+            return
+        }
+        executor.execute {
+            cache.get(key)?.let {
+                onLoaded(it)
+                return@execute
+            }
+            val result = engine.extractThumbnailRgba(path, bucket * 0.5, 96) ?: return@execute
+            val (w, h, rgba) = result
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bmp.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
+            cache.put(key, bmp)
+            onLoaded(bmp)
+        }
+    }
+}
 
 @Composable
 internal fun MultiTrackTimeline(
@@ -426,13 +465,31 @@ private fun TimelineClipPill(
                 )
             }
     ) {
-        // Filmstrip subtle frame separators (Video/Overlay) OR Waveform bars (Audio)
+        // Real Rust-decoded filmstrip tiles (Video/Overlay) OR Waveform bars (Audio)
         when (trackType) {
             TrackType.VIDEO, TrackType.OVERLAY -> {
                 val frameCount = ((widthDp.value / 34f).toInt()).coerceIn(1, 14)
+                val realPath = clip.mediaAssetId?.takeIf { it.startsWith("/") && clip.kind == ClipKind.VIDEO }
                 Row(Modifier.fillMaxSize()) {
                     repeat(frameCount) { idx ->
+                        val sampleSec = clip.trimStartSec + (clip.durationSec * (idx + 0.5) / frameCount)
+                        var thumb by remember(realPath, (sampleSec * 2.0).roundToInt()) { mutableStateOf<Bitmap?>(null) }
+                        if (realPath != null) {
+                            LaunchedEffect(realPath, (sampleSec * 2.0).roundToInt()) {
+                                RustFilmstripCache.getOrLoad(realPath, sampleSec) { bmp ->
+                                    thumb = bmp
+                                }
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxHeight()) {
+                            thumb?.let { bmp ->
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             if (idx > 0) {
                                 Box(Modifier.width(0.75.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
                             }

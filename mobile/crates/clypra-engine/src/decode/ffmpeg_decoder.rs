@@ -325,3 +325,114 @@ impl PortableVideoDecoder {
         })
     }
 }
+
+/// Extract a single upright, scaled RGBA thumbnail matching desktop's
+/// `filmstrip_engine::decoder::decode_frame` contract (scale before rotating
+/// so high-res videos stay fast and memory-light).
+pub fn decode_thumbnail_rgba(
+    path: &str,
+    time_secs: f64,
+    max_height: u32,
+) -> Result<(Vec<u8>, u32, u32), EngineError> {
+    let config = EngineConfig::mobile_default();
+    let mut decoder = PortableVideoDecoder::open(path, &config, false)?;
+    let target_micros = (time_secs.max(0.0) * 1_000_000.0).round() as i64;
+
+    if target_micros > 0 {
+        let ts = (target_micros as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
+        let _ = decoder.input_ctx.seek(ts, ..ts);
+        decoder.decoder.flush();
+    }
+
+    let mut decoded = ffmpeg::util::frame::Video::empty();
+    let mut found = false;
+    for (stream, packet) in decoder.input_ctx.packets() {
+        if stream.index() != decoder.stream_index {
+            continue;
+        }
+        if decoder.decoder.send_packet(&packet).is_err() {
+            continue;
+        }
+        while decoder.decoder.receive_frame(&mut decoded).is_ok() {
+            let pts_micros = decoded
+                .pts()
+                .map(|p| {
+                    let num = decoder.time_base.numerator() as i128;
+                    let den = decoder.time_base.denominator().max(1) as i128;
+                    ((p as i128 * num * 1_000_000) / den) as i64
+                })
+                .unwrap_or(target_micros);
+            if pts_micros >= target_micros.saturating_sub(100_000) || target_micros <= 0 {
+                found = true;
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    if !found {
+        let _ = decoder.decoder.send_eof();
+        if decoder.decoder.receive_frame(&mut decoded).is_ok() {
+            found = true;
+        }
+    }
+    if !found {
+        return Err(EngineError::new(
+            EngineErrorCode::DecodeFailed,
+            "No video frame decoded for thumbnail",
+        ));
+    }
+
+    let enc_w = decoded.width().max(1);
+    let enc_h = decoded.height().max(1);
+    let rot = decoder.geometry.rotation;
+    let disp_w = if rot == 90 || rot == 270 { enc_h } else { enc_w };
+    let disp_h = if rot == 90 || rot == 270 { enc_w } else { enc_h };
+    let target_disp_h = max_height.clamp(24, 240);
+    let scale = (target_disp_h as f64 / disp_h as f64).min(1.0);
+    let out_disp_w = ((disp_w as f64 * scale).round() as u32).max(1);
+    let out_disp_h = ((disp_h as f64 * scale).round() as u32).max(1);
+    let (scale_w, scale_h) = if rot == 90 || rot == 270 {
+        (out_disp_h, out_disp_w)
+    } else {
+        (out_disp_w, out_disp_h)
+    };
+
+    let mut scaler = ffmpeg::software::scaling::Context::get(
+        decoded.format(),
+        enc_w,
+        enc_h,
+        ffmpeg::format::Pixel::RGBA,
+        scale_w,
+        scale_h,
+        ffmpeg::software::scaling::Flags::BILINEAR,
+    )
+    .map_err(|e| {
+        EngineError::new(
+            EngineErrorCode::DecodeFailed,
+            format!("Thumbnail scaler init failed: {e}"),
+        )
+    })?;
+    let mut rgba_frame = ffmpeg::util::frame::Video::empty();
+    scaler.run(&decoded, &mut rgba_frame).map_err(|e| {
+        EngineError::new(
+            EngineErrorCode::DecodeFailed,
+            format!("Thumbnail scale failed: {e}"),
+        )
+    })?;
+
+    let stride = rgba_frame.stride(0);
+    let data = rgba_frame.data(0);
+    let mut rgba = Vec::with_capacity((scale_w * scale_h * 4) as usize);
+    for row in 0..scale_h as usize {
+        let start = row * stride;
+        rgba.extend_from_slice(&data[start..start + (scale_w as usize * 4)]);
+    }
+
+    Ok(if rot != 0 {
+        rotate_rgba(&rgba, scale_w, scale_h, rot)
+    } else {
+        (rgba, scale_w, scale_h)
+    })
+}

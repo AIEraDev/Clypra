@@ -105,6 +105,25 @@ int32_t clypra_engine_state_json(
     char **out_error
 );
 
+/**
+ * Extracts a single upright, scaled RGBA thumbnail frame (matching desktop's
+ * `filmstrip_engine::decoder::decode_frame` contract). Free `out_rgba` via
+ * `clypra_engine_free_buffer(ptr, len)`.
+ */
+int32_t clypra_engine_extract_thumbnail_rgba(
+    const char *video_path,
+    double time_secs,
+    uint32_t max_height,
+    uint8_t **out_rgba,
+    uint32_t *out_len,
+    uint32_t *out_width,
+    uint32_t *out_height,
+    char **out_error
+);
+
+/** Frees a byte buffer allocated by this library (`out_rgba`). Safe for NULL. */
+void clypra_engine_free_buffer(uint8_t *ptr, uint32_t len);
+
 /** Frees any string allocated by this library (`out_error`, `out_json`). Safe for NULL. */
 void clypra_engine_free_string(char *ptr);
 
