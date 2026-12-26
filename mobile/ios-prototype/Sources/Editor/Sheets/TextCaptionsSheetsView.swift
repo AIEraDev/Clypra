@@ -122,6 +122,11 @@ struct TextSheetView: View {
             }
 
             // Footer Actions
+            Rectangle()
+                .fill(p.textMuted.opacity(0.14))
+                .frame(height: 0.75)
+                .padding(.top, 4)
+
             HStack(spacing: 12) {
                 Button {
                     effectStyle = "none"
@@ -173,9 +178,6 @@ struct TextSheetView: View {
                 .buttonStyle(.plain)
             }
             .padding(.top, 4)
-            .overlay(alignment: .top) {
-                Rectangle().fill(p.textMuted.opacity(0.14)).frame(height: 0.75)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
@@ -368,11 +370,11 @@ struct TextSheetView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity)
-                            .aspectRatio(1, contentMode: .fit)
+                            .frame(height: 50)
                             .background(active ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14) : p.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 9)
+                                RoundedRectangle(cornerRadius: 10)
                                     .strokeBorder(active ? p.accentPrimary : p.borderDefault.opacity(0.65), lineWidth: active ? 1.8 : 0.75)
                             )
                         }
@@ -416,12 +418,14 @@ struct TextSheetView: View {
                     )
             }
         }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: true)
         if let pill = bgPillHex {
             label
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
                 .background(Color(hex: pill).opacity(pill == 0 ? 0.78 : 1.0))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
         } else {
             label
         }

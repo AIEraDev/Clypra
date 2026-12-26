@@ -646,8 +646,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
             }
 
             // Footer
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(palette.textMuted.opacity(0.14f)))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(0.75.dp).background(palette.textMuted.opacity(0.14f)))
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Reset",
                     color = palette.textMuted,
@@ -1089,7 +1089,7 @@ private fun StyledGlyphSample(styleId: String, fgHex: Long, pillHex: Long?) {
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (pillHex == 0xFF000000L) Color.Black.copy(alpha = 0.78f) else Color(pillHex))
-                .padding(horizontal = 6.dp, vertical = 2.5.dp),
+                .padding(horizontal = 6.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center
         ) { sample() }
     } else {
