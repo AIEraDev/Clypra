@@ -110,6 +110,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     }
 
     val canvasWidthDp = remember { mutableFloatStateOf(240f) }
+    val canvasHeightDp = remember { mutableFloatStateOf(320f) }
+    var snapGuides by remember { mutableStateOf(CanvasSnapGuides()) }
     val rootDensity = androidx.compose.ui.platform.LocalDensity.current
     Box(
         modifier = Modifier
@@ -117,7 +119,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             .aspectRatio(aspectFloat)
             .onSizeChanged { size ->
                 val w = with(rootDensity) { size.width.toDp().value }
+                val h = with(rootDensity) { size.height.toDp().value }
                 if (w > 10f) canvasWidthDp.floatValue = w
+                if (h > 10f) canvasHeightDp.floatValue = h
             }
             .shadow(elevation = 10.dp, shape = frameShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(frameShape)
@@ -408,105 +412,75 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             )
         }
 
-        // Stacked PIP Overlays (Direct-Manipulation: drag, pinch-zoom, rotate, snap-to-center)
+        // Live magnetic snap & safe-zone guide overlay (visible only during active drag/rotate/resize)
+        CanvasSnapGuideOverlay(guides = snapGuides, accent = palette.accentPrimary)
+
+        // Stacked PIP Overlays via shared CanvasTransformGizmo
         overlays.forEach { ov ->
             val isOvSelected = store.selectedClipId == ov.id
-            var liveX by remember(ov.id, ov.offsetX) { mutableFloatStateOf(ov.offsetX) }
-            var liveY by remember(ov.id, ov.offsetY) { mutableFloatStateOf(ov.offsetY) }
-            var liveScale by remember(ov.id, ov.scale) { mutableFloatStateOf(ov.scale) }
-            var liveRot by remember(ov.id, ov.rotationDeg) { mutableFloatStateOf(ov.rotationDeg) }
-
-            val snappedX = if (abs(liveX) < 0.03f) 0f else liveX
-            val snappedY = if (abs(liveY) < 0.03f) 0f else liveY
-
-            if (isOvSelected && (snappedX == 0f || snappedY == 0f)) {
-                if (snappedX == 0f) {
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(palette.accentPrimary.copy(alpha = 0.8f)))
-                }
-                if (snappedY == 0f) {
-                    Box(Modifier.height(1.dp).fillMaxWidth().background(palette.accentPrimary.copy(alpha = 0.8f)))
-                }
-            }
-
             val pipShape = RoundedCornerShape(7.dp)
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationX = snappedX * 180f
-                        translationY = snappedY * 260f
-                        rotationZ = liveRot
-                        alpha = ov.opacity
-                        scaleX = if (ov.flipX) -1f else 1f
-                        scaleY = if (ov.flipY) -1f else 1f
-                    }
-                    .fillMaxWidth(liveScale.coerceIn(0.25f, 1.0f))
-                    .fillMaxHeight(liveScale.coerceIn(0.2f, 0.85f))
-                    .clip(pipShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                lerp(Color(ov.colorSeedHex), Color.White, 0.14f),
-                                lerp(Color(ov.colorSeedHex), Color.Black, 0.35f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = if (isOvSelected) 1.75.dp else 0.75.dp,
-                        color = if (isOvSelected) palette.accentPrimary else Color.White.copy(alpha = 0.25f),
-                        shape = pipShape
-                    )
-                    .clickable { store.selectedClipId = ov.id }
-                    .pointerInput(ov.id) {
-                        detectTransformGestures { _, pan, zoom, rotation ->
-                            store.selectedClipId = ov.id
-                            liveX = (liveX + pan.x / 180f).coerceIn(-0.6f, 0.6f)
-                            liveY = (liveY + pan.y / 260f).coerceIn(-0.6f, 0.6f)
-                            liveScale = (liveScale * zoom).coerceIn(0.25f, 2.0f)
-                            liveRot += rotation
-                            store.updateSelectedTransform(
-                                offsetX = if (abs(liveX) < 0.03f) 0f else liveX,
-                                offsetY = if (abs(liveY) < 0.03f) 0f else liveY,
-                                scale = liveScale,
-                                rotationDeg = liveRot,
-                                label = "Transform Overlay"
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            CanvasTransformGizmo(
+                clip = ov,
+                isSelected = isOvSelected,
+                canvasWidthDp = canvasWidthDp.floatValue,
+                canvasHeightDp = canvasHeightDp.floatValue,
+                accent = palette.accentPrimary,
+                onSelect = { store.selectedClipId = ov.id },
+                onDelete = { store.selectedClipId = ov.id; store.deleteSelectedClip() },
+                onDuplicate = { store.selectedClipId = ov.id; store.duplicateSelectedClip(toOverlay = true) },
+                onCommitTransform = { nx, ny, ns, nr ->
+                    store.selectedClipId = ov.id
+                    store.updateSelectedTransform(offsetX = nx, offsetY = ny, scale = ns, rotationDeg = nr, label = "Transform Overlay")
+                },
+                onGuidesChanged = { snapGuides = it }
             ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .size(
+                            width = (canvasWidthDp.floatValue * 0.56f).coerceAtMost(130f).dp,
+                            height = (canvasHeightDp.floatValue * 0.30f).coerceAtMost(92f).dp
+                        )
+                        .graphicsLayer {
+                            scaleX = if (ov.flipX) -1f else 1f
+                            scaleY = if (ov.flipY) -1f else 1f
+                        }
+                        .clip(pipShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    lerp(Color(ov.colorSeedHex), Color.White, 0.14f),
+                                    lerp(Color(ov.colorSeedHex), Color.Black, 0.35f)
+                                )
+                            )
+                        )
+                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), pipShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("PIP", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    ov.name,
-                    color = Color.White,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                if (isOvSelected) {
-                    Box(Modifier.size(8.dp).align(Alignment.TopStart).clip(CircleShape).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).clip(CircleShape).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.BottomStart).clip(CircleShape).background(palette.accentPrimary))
-                    Box(Modifier.size(8.dp).align(Alignment.BottomEnd).clip(CircleShape).background(palette.accentPrimary))
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text("PIP", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        ov.name,
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
                 }
             }
         }
 
-        // Styled, draggable & re-editable text / lower-third template overlays
+        // Styled Text & Lower-Third Templates via shared CanvasTransformGizmo
         texts.forEach { t ->
             val isTextSel = store.selectedClipId == t.id
-            var liveX by remember(t.id, t.offsetX) { mutableFloatStateOf(t.offsetX) }
-            var liveY by remember(t.id, t.offsetY) { mutableFloatStateOf(t.offsetY) }
-            val density = androidx.compose.ui.platform.LocalDensity.current
             val alignEnum = when (t.textAlign) {
                 "left" -> TextAlign.Start
                 "right" -> TextAlign.End
@@ -523,8 +497,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 "pill-yellow" -> Color(0xFF0B0E12)
                 else -> Color(t.textColorHex)
             }
-            // Flagship NLE proportional typography: scale relative to actual canvas width
-            // inside an 86% safe margin so 9:16, 16:9, and fullscreen match identically.
             val cW = canvasWidthDp.floatValue.coerceAtLeast(120f)
             val safeWDp = (cW * 0.86f).dp
             val sizeNorm = ((t.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
@@ -544,188 +516,115 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 1.5f), blurRadius = 3f)
             }
             val isTemplateCard = !t.textTemplateId.isNullOrBlank()
-            val baseModifier = Modifier
-                .align(Alignment.Center)
-                .offset {
-                    IntOffset(
-                        with(density) { (liveX * 160f).dp.toPx() }.roundToInt(),
-                        with(density) { (liveY * 220f).dp.toPx() }.roundToInt()
-                    )
-                }
-                .graphicsLayer {
-                    alpha = t.opacity
-                    rotationZ = t.rotationDeg
-                }
-                .then(
-                    if (isTextSel) Modifier.border(1.5.dp, palette.accentPrimary, RoundedCornerShape(8.dp))
-                    else Modifier
-                )
-                .pointerInput(t.id) {
-                    detectTapGestures {
-                        if (store.selectedClipId == t.id) {
-                            store.activeSheet = EditorSheet.TEXT
-                        } else {
-                            store.selectedClipId = t.id
-                        }
-                    }
-                }
-                .pointerInput(t.id) {
-                    detectDragGestures(
-                        onDragStart = { store.selectedClipId = t.id },
-                        onDragEnd = {
-                            store.updateSelectedTransform(
-                                offsetX = if (abs(liveX) < 0.04f) 0f else liveX,
-                                offsetY = if (abs(liveY) < 0.04f) 0f else liveY,
-                                label = "Move Text"
-                            )
-                        }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val dxDp = with(density) { dragAmount.x.toDp().value }
-                        val dyDp = with(density) { dragAmount.y.toDp().value }
-                        liveX = (liveX + dxDp / 160f).coerceIn(-0.6f, 0.6f)
-                        liveY = (liveY + dyDp / 220f).coerceIn(-0.6f, 0.6f)
-                    }
-                }
 
-            if (isTemplateCard) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = baseModifier
-                        .widthIn(max = safeWDp)
-                        .clip(RoundedCornerShape(pillRadiusDp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(pillRadiusDp))
-                        .padding(horizontal = padHDp, vertical = padVDp)
-                ) {
-                    Box(
+            CanvasTransformGizmo(
+                clip = t,
+                isSelected = isTextSel,
+                canvasWidthDp = canvasWidthDp.floatValue,
+                canvasHeightDp = canvasHeightDp.floatValue,
+                accent = palette.accentPrimary,
+                onSelect = { store.selectedClipId = t.id },
+                onEdit = { store.activeSheet = EditorSheet.TEXT },
+                onDelete = { store.selectedClipId = t.id; store.deleteSelectedClip() },
+                onDuplicate = { store.selectedClipId = t.id; store.duplicateSelectedClip(toOverlay = false) },
+                onCommitTransform = { nx, ny, ns, nr ->
+                    store.selectedClipId = t.id
+                    store.updateSelectedTransform(offsetX = nx, offsetY = ny, scale = ns, rotationDeg = nr, label = "Transform Text")
+                },
+                onGuidesChanged = { snapGuides = it }
+            ) {
+                if (isTemplateCard) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .width(3.5.dp)
-                            .height(if (t.textSubtitle.isNotBlank()) 32.dp else 18.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = horizAlign) {
-                        Text(
-                            t.textContent.ifBlank { "Title" },
-                            color = fgColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = fontSp,
-                            letterSpacing = trackingSp,
-                            textAlign = alignEnum,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(shadow = textShadow)
+                            .widthIn(max = safeWDp)
+                            .clip(RoundedCornerShape(pillRadiusDp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(pillRadiusDp))
+                            .padding(horizontal = padHDp, vertical = padVDp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(if (t.textSubtitle.isNotBlank()) (fontSizeVal * 1.9f).coerceAtLeast(24f).dp else (fontSizeVal * 1.1f).coerceAtLeast(14f).dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
                         )
-                        if (t.textSubtitle.isNotBlank()) {
+                        Spacer(Modifier.width((fontSizeVal * 0.42f).coerceAtLeast(5f).dp))
+                        Column(horizontalAlignment = horizAlign) {
                             Text(
-                                t.textSubtitle,
-                                color = Color.White.copy(alpha = 0.78f),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.5.sp,
-                                textAlign = alignEnum,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            } else {
-                Box(
-                    modifier = baseModifier
-                        .widthIn(max = safeWDp)
-                        .then(
-                            if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
-                                .clip(RoundedCornerShape(pillRadiusDp))
-                                .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
-                                .padding(horizontal = padHDp, vertical = padVDp)
-                            else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                ) {
-                    Column(horizontalAlignment = horizAlign) {
-                        if (styleId == "glitch") {
-                            Box {
-                                Text(
-                                    t.textContent.ifBlank { "Text" },
-                                    color = Color(0xFF22D3EE).copy(alpha = 0.85f),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = fontSp,
-                                    textAlign = alignEnum,
-                                    modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
-                                )
-                                Text(
-                                    t.textContent.ifBlank { "Text" },
-                                    color = Color(0xFFF43F5E).copy(alpha = 0.85f),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = fontSp,
-                                    textAlign = alignEnum,
-                                    modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
-                                )
-                                Text(
-                                    t.textContent.ifBlank { "Text" },
-                                    color = fgColor,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = fontSp,
-                                    textAlign = alignEnum
-                                )
-                            }
-                        } else if (styleId == "outline") {
-                            MultiPassStrokedText(
-                                text = t.textContent.ifBlank { "Text" },
-                                fill = fgColor,
-                                strokeColor = Color.Black,
-                                strokeDp = strokeVal,
-                                fontSizeSp = fontSp.value,
-                                letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum,
-                                maxLines = 4
-                            )
-                        } else if (styleId == "outline-light") {
-                            MultiPassStrokedText(
-                                text = t.textContent.ifBlank { "Text" },
-                                fill = fgColor,
-                                strokeColor = Color.White,
-                                strokeDp = strokeVal,
-                                fontSizeSp = fontSp.value,
-                                letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum,
-                                maxLines = 4
-                            )
-                        } else if (styleId == "gold") {
-                            MultiPassStrokedText(
-                                text = t.textContent.ifBlank { "Text" },
-                                fill = Color(0xFFFCD34D),
-                                strokeColor = Color(0xFFB45309),
-                                strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f),
-                                fontSizeSp = fontSp.value,
-                                letterSpacingSp = trackingSp.value,
-                                textAlign = alignEnum,
-                                maxLines = 4
-                            )
-                        } else {
-                            Text(
-                                if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
+                                t.textContent.ifBlank { "Title" },
                                 color = fgColor,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = fontSp,
                                 letterSpacing = trackingSp,
                                 textAlign = alignEnum,
-                                maxLines = 4,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(shadow = textShadow)
                             )
+                            if (t.textSubtitle.isNotBlank()) {
+                                Text(
+                                    t.textSubtitle,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                                    textAlign = alignEnum,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        if (t.textSubtitle.isNotBlank()) {
-                            Text(
-                                t.textSubtitle,
-                                color = Color.White.copy(alpha = 0.82f),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.5.sp,
-                                textAlign = alignEnum,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = safeWDp)
+                            .then(
+                                if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
+                                    .clip(RoundedCornerShape(pillRadiusDp))
+                                    .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
+                                    .padding(horizontal = padHDp, vertical = padVDp)
+                                else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
+                    ) {
+                        Column(horizontalAlignment = horizAlign) {
+                            if (styleId == "glitch") {
+                                Box {
+                                    Text(t.textContent.ifBlank { "Text" }, color = Color(0xFF22D3EE).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = (-1.5).dp, y = (-0.4).dp))
+                                    Text(t.textContent.ifBlank { "Text" }, color = Color(0xFFF43F5E).copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum, modifier = Modifier.offset(x = 1.5.dp, y = 0.4.dp))
+                                    Text(t.textContent.ifBlank { "Text" }, color = fgColor, fontWeight = FontWeight.ExtraBold, fontSize = fontSp, textAlign = alignEnum)
+                                }
+                            } else if (styleId == "outline") {
+                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.Black, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                            } else if (styleId == "outline-light") {
+                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.White, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                            } else if (styleId == "gold") {
+                                MultiPassStrokedText(t.textContent.ifBlank { "Text" }, Color(0xFFFCD34D), Color(0xFFB45309), strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f), fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                            } else {
+                                Text(
+                                    if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
+                                    color = fgColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = fontSp,
+                                    letterSpacing = trackingSp,
+                                    textAlign = alignEnum,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(shadow = textShadow)
+                                )
+                            }
+                            if (t.textSubtitle.isNotBlank()) {
+                                Text(
+                                    t.textSubtitle,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                                    textAlign = alignEnum,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

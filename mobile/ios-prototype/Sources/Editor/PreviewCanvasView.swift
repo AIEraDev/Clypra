@@ -4,7 +4,7 @@ struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
     let project: Project
     @State private var lastRenderKey: String = ""
-    @State private var textDragOffsets: [String: CGSize] = [:]
+    @State private var snapGuides: CanvasSnapGuides = CanvasSnapGuides()
     @State private var canvasSize: CGSize = CGSize(width: 240, height: 320)
 
     var body: some View {
@@ -140,81 +140,69 @@ struct PreviewCanvasView: View {
                 .padding(8)
             }
 
+            CanvasSnapGuideOverlay(guides: snapGuides, accent: p.accentPrimary)
+
             ForEach(overlays) { ov in
                 let isSel = store.selectedClipId == ov.id
                 let ovColor = Color(hex: ov.colorSeedHex)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    VStack {
-                        HStack {
-                            Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
-                                .padding(.horizontal, 4).padding(.vertical, 1)
-                                .background(Color.black.opacity(0.55))
-                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                CanvasTransformGizmo(
+                    clip: ov,
+                    isSelected: isSel,
+                    canvasSize: canvasSize,
+                    accent: p.accentPrimary,
+                    onSelect: { store.selectedClipId = ov.id; store.haptic(0) },
+                    onEdit: nil,
+                    onDelete: { store.selectedClipId = ov.id; store.deleteSelectedClip() },
+                    onDuplicate: { store.selectedClipId = ov.id; store.duplicateSelectedClip(toOverlay: true) },
+                    onCommitTransform: { nx, ny, ns, nr in
+                        store.selectedClipId = ov.id
+                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Overlay")
+                    },
+                    onGuidesChanged: { snapGuides = $0 },
+                    onSnapHaptic: { store.haptic(0) }
+                ) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(LinearGradient(colors: [ovColor.blended(with: .white, fraction: 0.14), ovColor.blended(with: .black, fraction: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        VStack {
+                            HStack {
+                                Text("PIP").font(ClypraFont.sans(7.5, weight: .bold)).foregroundColor(.white)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(Color.black.opacity(0.55))
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                Spacer()
+                            }
                             Spacer()
                         }
-                        Spacer()
+                        .padding(4)
+                        Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
                     }
-                    .padding(4)
-                    Text(ov.name).font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 6)
+                    .frame(width: min(canvasSize.width * 0.65, 130), height: min(canvasSize.height * 0.35, 92))
+                    .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 0.75))
                 }
-                .frame(width: CGFloat(140 * ov.scale), height: CGFloat(100 * ov.scale))
-                .opacity(Double(ov.opacity))
-                .scaleEffect(x: ov.flipX ? -1 : 1, y: ov.flipY ? -1 : 1)
-                .rotationEffect(.degrees(Double(ov.rotationDeg)))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSel ? p.accentPrimary : Color.white.opacity(0.25), lineWidth: isSel ? 1.75 : 0.75))
-                .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
-                .onTapGesture { store.selectedClipId = ov.id }
-                .gesture(
-                    DragGesture().onEnded { val in
-                        store.selectedClipId = ov.id
-                        let nx = ov.offsetX + Float(val.translation.width / 160.0)
-                        let ny = ov.offsetY + Float(val.translation.height / 220.0)
-                        store.updateSelectedTransform(
-                            offsetX: abs(nx) < 0.04 ? 0 : nx,
-                            offsetY: abs(ny) < 0.04 ? 0 : ny,
-                            label: "Move Overlay"
-                        )
-                    }
-                )
             }
 
             ForEach(texts) { t in
                 let isSel = store.selectedClipId == t.id
-                let drag = textDragOffsets[t.id] ?? .zero
-                styledTextOverlay(t, isSelected: isSel, accent: p.accentPrimary)
-                    .opacity(Double(t.opacity))
-                    .rotationEffect(.degrees(Double(t.rotationDeg)))
-                    .offset(
-                        x: CGFloat(t.offsetX * 160) + drag.width,
-                        y: CGFloat(t.offsetY * 220) + drag.height
-                    )
-                    .onTapGesture {
-                        if store.selectedClipId == t.id {
-                            store.activeSheet = .text
-                        } else {
-                            store.selectedClipId = t.id
-                            store.haptic(0)
-                        }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 3)
-                            .onChanged { val in
-                                store.selectedClipId = t.id
-                                textDragOffsets[t.id] = val.translation
-                            }
-                            .onEnded { val in
-                                textDragOffsets[t.id] = nil
-                                let nx = t.offsetX + Float(val.translation.width / 160.0)
-                                let ny = t.offsetY + Float(val.translation.height / 220.0)
-                                store.updateSelectedTransform(
-                                    offsetX: abs(nx) < 0.04 ? 0 : nx,
-                                    offsetY: abs(ny) < 0.04 ? 0 : ny,
-                                    label: "Move Text"
-                                )
-                            }
-                    )
+                CanvasTransformGizmo(
+                    clip: t,
+                    isSelected: isSel,
+                    canvasSize: canvasSize,
+                    accent: p.accentPrimary,
+                    onSelect: { store.selectedClipId = t.id; store.haptic(0) },
+                    onEdit: { store.activeSheet = .text },
+                    onDelete: { store.selectedClipId = t.id; store.deleteSelectedClip() },
+                    onDuplicate: { store.selectedClipId = t.id; store.duplicateSelectedClip(toOverlay: false) },
+                    onCommitTransform: { nx, ny, ns, nr in
+                        store.selectedClipId = t.id
+                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Transform Text")
+                    },
+                    onGuidesChanged: { snapGuides = $0 },
+                    onSnapHaptic: { store.haptic(0) }
+                ) {
+                    styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
+                }
             }
 
             if let cap = captions.first {
