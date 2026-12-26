@@ -1,8 +1,23 @@
 import SwiftUI
 import QuartzCore
+#if canImport(UIKit)
+import UIKit
+
+final class ClypraPortraitAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        .portrait
+    }
+}
+#endif
 
 @main
 struct ClypraMobilePrototypeApp: App {
+    #if canImport(UIKit)
+    @UIApplicationDelegateAdaptor(ClypraPortraitAppDelegate.self) private var appDelegate
+    #endif
     @StateObject private var store = PrototypeStore()
 
     init() {

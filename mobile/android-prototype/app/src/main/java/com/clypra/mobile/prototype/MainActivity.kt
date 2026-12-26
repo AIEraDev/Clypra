@@ -1,5 +1,6 @@
 package com.clypra.mobile.prototype
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.Choreographer
 import androidx.activity.ComponentActivity
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         enableEdgeToEdge()
         setContent {
             val store = remember {

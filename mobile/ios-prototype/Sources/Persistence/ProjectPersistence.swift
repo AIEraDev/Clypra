@@ -12,16 +12,70 @@ struct PersistedAppState: Codable {
 }
 
 /// Atomic local JSON persistence (`Documents/clypra_state.json`) so imported real media
-/// paths, edits, projects, and settings survive app restarts.
+/// paths, edits, projects, and settings survive app restarts AND iOS sandbox container UUID rotations.
+///
+/// iOS rotates the app's sandbox container UUID on reinstalls/updates (and Simulator rebuilds).
+/// On save, paths inside `Documents/` are serialized as container-relative `documents://...` URIs.
+/// On load, both `documents://...` URIs AND legacy absolute `/.../Documents/...` paths are
+/// re-anchored to the live `Documents/` directory automatically.
 enum ProjectPersistence {
+    private static let documentsScheme = "documents://"
+
+    private static var documentsDir: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    }
+
     private static var fileURL: URL? {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("clypra_state.json")
+        documentsDir?.appendingPathComponent("clypra_state.json")
+    }
+
+    static func toPortablePath(_ path: String) -> String {
+        guard let docsPath = documentsDir?.path else { return path }
+        let prefix = docsPath.hasSuffix("/") ? docsPath : docsPath + "/"
+        if path.hasPrefix(prefix) {
+            return documentsScheme + String(path.dropFirst(prefix.count))
+        }
+        // Also collapse legacy absolute paths pointing into an older sandbox container's Documents/
+        if let range = path.range(of: "/Documents/", options: .backwards) {
+            return documentsScheme + String(path[range.upperBound...])
+        }
+        return path
+    }
+
+    static func resolvePortablePath(_ stored: String) -> String {
+        guard let docs = documentsDir else { return stored }
+        if stored.hasPrefix(documentsScheme) {
+            let rel = String(stored.dropFirst(documentsScheme.count))
+            return docs.appendingPathComponent(rel).path
+        }
+        // Auto-heal legacy absolute paths from a rotated iOS sandbox UUID
+        if stored.hasPrefix("/"),
+           !FileManager.default.fileExists(atPath: stored),
+           let range = stored.range(of: "/Documents/", options: .backwards) {
+            let rel = String(stored[range.upperBound...])
+            let healed = docs.appendingPathComponent(rel).path
+            if FileManager.default.fileExists(atPath: healed) {
+                return healed
+            }
+        }
+        return stored
     }
 
     static func save(_ state: PersistedAppState) {
         guard let url = fileURL else { return }
-        if let data = try? JSONEncoder().encode(state) {
+        var portable = state
+        portable.projects = portable.projects.map { proj in
+            var p = proj
+            p.clips = p.clips.map { clip in
+                var c = clip
+                if let raw = c.mediaAssetId, !raw.isEmpty {
+                    c.mediaAssetId = toPortablePath(raw)
+                }
+                return c
+            }
+            return p
+        }
+        if let data = try? JSONEncoder().encode(portable) {
             try? data.write(to: url, options: .atomic)
         }
     }
@@ -32,8 +86,9 @@ enum ProjectPersistence {
               var decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) else {
             return nil
         }
-        // Flag missing local files & deduplicate any legacy colliding IDs
+        // Re-anchor sandbox paths, refresh `isMissing` against live disk, & deduplicate legacy IDs
         var seenIds = Set<String>()
+        var healedCount = 0
         decoded.projects = decoded.projects.map { proj in
             var copy = proj
             if !seenIds.insert(copy.id).inserted {
@@ -47,13 +102,26 @@ enum ProjectPersistence {
             }
             copy.clips = copy.clips.map { clip in
                 var c = clip
-                if let path = clip.mediaAssetId, path.hasPrefix("/"),
-                   !FileManager.default.fileExists(atPath: path) {
-                    c.isMissing = true
+                if let raw = clip.mediaAssetId, !raw.isEmpty {
+                    let resolved = resolvePortablePath(raw)
+                    if resolved != raw {
+                        healedCount += 1
+                    }
+                    c.mediaAssetId = resolved
+                    if resolved.hasPrefix("/") {
+                        c.isMissing = !FileManager.default.fileExists(atPath: resolved)
+                    }
                 }
                 return c
             }
             return copy
+        }
+        if healedCount > 0 {
+            ClypraEngineHost.devLog(
+                category: "persistence",
+                msg: "media_paths_reanchored",
+                fieldsJson: "{\"count\":\(healedCount)}"
+            )
         }
         return decoded
     }
