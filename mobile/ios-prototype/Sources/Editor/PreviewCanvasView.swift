@@ -383,11 +383,11 @@ struct PreviewCanvasView: View {
                                 : (styleId == "shadow-hard"
                                     ? .black
                                     : (styleId == "shadow-soft"
-                                        ? Color.black.opacity(0.85)
-                                        : (styleId == "pill-yellow" ? .clear : Color.black.opacity(0.45))))),
-                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 6 : 2)),
+                                        ? Color.white.opacity(0.72)
+                                        : ((styleId == "pill-yellow" || styleId == "pill-dark") ? .clear : Color.black.opacity(0.45))))),
+                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 8 : 2)),
                         x: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : 0,
-                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : (styleId == "neon" ? 0 : 2)
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : ((styleId == "neon" || styleId == "shadow-soft") ? 0 : 2)
                     )
                     .shadow(
                         color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,

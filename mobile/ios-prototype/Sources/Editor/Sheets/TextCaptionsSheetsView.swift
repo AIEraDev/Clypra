@@ -371,7 +371,11 @@ struct TextSheetView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
-                            .background(active ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14) : p.surfaceRaised)
+                            .background(
+                                active
+                                    ? p.surfaceRaised.blended(with: p.accentPrimary, fraction: 0.14)
+                                    : (fx.id == "shadow-hard" ? Color(hex: 0x334155) : p.surfaceRaised)
+                            )
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -410,11 +414,11 @@ struct TextSheetView: View {
                     .shadow(
                         color: styleId == "neon" ? Color(hex: 0x7CC4E8)
                             : (styleId == "retro" ? Color(hex: 0xE11D48)
-                            : (styleId == "shadow-hard" ? .black
-                            : (styleId == "shadow-soft" ? Color.black.opacity(0.85) : .clear))),
-                        radius: styleId == "neon" ? 5 : (styleId == "shadow-soft" ? 4 : 0),
-                        x: (styleId == "retro" || styleId == "shadow-hard") ? 1.8 : 0,
-                        y: (styleId == "retro" || styleId == "shadow-hard") ? 1.8 : (styleId == "shadow-soft" ? 2 : 0)
+                            : (styleId == "shadow-hard" ? Color(hex: 0x000000)
+                            : (styleId == "shadow-soft" ? Color.white.opacity(0.75) : .clear))),
+                        radius: styleId == "neon" ? 5 : (styleId == "shadow-soft" ? 5 : 0),
+                        x: (styleId == "retro" || styleId == "shadow-hard") ? 2.4 : 0,
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.4 : 0
                     )
             }
         }
@@ -440,7 +444,7 @@ struct TextSheetView: View {
         let fgColor: Color = {
             if styleId == "gold" { return Color(hex: 0xFCD34D) }
             if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
-            return Color(hex: colorHex).opacity(isPlaceholder ? 0.55 : 1.0)
+            return Color(hex: colorHex)
         }()
         let fontSz = CGFloat(max(12, min(32, fontSize * 0.8)))
         let tracking: CGFloat = styleId == "cinema" ? 2.6 : 0
@@ -506,11 +510,11 @@ struct TextSheetView: View {
                                 : (styleId == "shadow-hard"
                                     ? .black
                                     : (styleId == "shadow-soft"
-                                        ? Color.black.opacity(0.85)
-                                        : (styleId == "pill-yellow" ? .clear : Color.black.opacity(useLightBackdrop ? 0.16 : 0.45))))),
-                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 6 : 2)),
+                                        ? Color.white.opacity(0.72)
+                                        : ((styleId == "pill-yellow" || styleId == "pill-dark") ? .clear : Color.black.opacity(useLightBackdrop ? 0.16 : 0.45))))),
+                        radius: styleId == "neon" ? 10 : ((styleId == "retro" || styleId == "shadow-hard") ? 0 : (styleId == "shadow-soft" ? 8 : 2)),
                         x: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : 0,
-                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : (styleId == "neon" ? 0 : 2)
+                        y: (styleId == "retro" || styleId == "shadow-hard") ? 2.5 : ((styleId == "neon" || styleId == "shadow-soft") ? 0 : 2)
                     )
                     .shadow(
                         color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,

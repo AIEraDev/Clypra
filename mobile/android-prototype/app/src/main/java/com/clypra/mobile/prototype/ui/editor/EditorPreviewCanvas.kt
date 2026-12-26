@@ -522,8 +522,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
                 "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(2.5f, 2.5f), blurRadius = 0f)
                 "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.5f, 2.5f), blurRadius = 0f)
-                "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 3f), blurRadius = 8f)
-                "pill-yellow" -> null
+                "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 10f)
+                "pill-yellow", "pill-dark" -> null
                 else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 4f)
             }
             val isTemplateCard = !t.textTemplateId.isNullOrBlank()

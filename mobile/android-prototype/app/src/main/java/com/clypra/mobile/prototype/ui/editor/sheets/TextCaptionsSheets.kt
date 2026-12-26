@@ -476,8 +476,11 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                             .aspectRatio(1f)
                                             .clip(tileShape)
                                             .background(
-                                                if (active) palette.accentPrimary.copy(alpha = 0.14f)
-                                                else palette.surfaceRaised
+                                                when {
+                                                    active -> palette.accentPrimary.copy(alpha = 0.14f)
+                                                    id == "shadow-hard" -> Color(0xFF334155)
+                                                    else -> palette.surfaceRaised
+                                                }
                                             )
                                             .border(
                                                 width = if (active) 1.8.dp else 0.75.dp,
@@ -722,7 +725,7 @@ private fun LiveTextPreviewStage(
     val styleId = effectStyle.lowercase()
     val isPlaceholder = text.isBlank()
     val displayText = if (isPlaceholder) "Your Title" else text
-    val fgColor = if (styleId == "gold") Color(0xFFFCD34D) else Color(colorHex).copy(alpha = if (isPlaceholder) 0.55f else 1f)
+    val fgColor = if (styleId == "gold") Color(0xFFFCD34D) else Color(colorHex)
     val fontSp = (fontSize * 0.8f).coerceIn(12f, 32f).sp
     val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
     val textAlign = when (align) {
@@ -914,8 +917,8 @@ private fun LiveTextPreviewStage(
                                 "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
                                 "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(2.5f, 2.5f), blurRadius = 0f)
                                 "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.5f, 2.5f), blurRadius = 0f)
-                                "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 3f), blurRadius = 8f)
-                                "pill-yellow" -> null
+                                "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 10f)
+                                "pill-yellow", "pill-dark" -> null
                                 else -> shadow
                             }
                             Text(
@@ -1069,8 +1072,8 @@ private fun StyledGlyphSample(styleId: String, fgHex: Long, pillHex: Long?) {
                 val sh = when (styleId) {
                     "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 8f)
                     "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(1.8f, 1.8f), blurRadius = 0f)
-                    "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(1.8f, 1.8f), blurRadius = 0f)
-                    "shadow-soft" -> Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 2f), blurRadius = 5f)
+                    "shadow-hard" -> Shadow(color = Color.Black, offset = Offset(2.4f, 2.4f), blurRadius = 0f)
+                    "shadow-soft" -> Shadow(color = Color.White.copy(alpha = 0.75f), offset = Offset.Zero, blurRadius = 8f)
                     else -> null
                 }
                 Text(
