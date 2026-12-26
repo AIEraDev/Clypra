@@ -18,11 +18,18 @@ struct PreviewCanvasView: View {
         let hasRealMedia = active.contains { $0.mediaAssetId?.hasPrefix("/") == true }
 
         ZStack {
+            // Always fill the full aspect frame (prevents ZStack shrinking tightly around text-only projects!)
+            Color(hex: hasRealMedia && store.engineBridge.isEngineReady ? 0x000000 : 0x0A0D12)
+                .opacity(hasRealMedia && store.engineBridge.isEngineReady ? 0.0 : 1.0)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
+
             if hasRealMedia && store.engineBridge.isEngineReady {
                 MetalSurfaceRepresentable(
                     onAttach: { layer, w, h in store.engineBridge.attach(metalLayer: layer, width: w, height: h) },
                     onResize: { w, h in store.engineBridge.resize(width: w, height: h) }
                 )
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
             if project.clips.isEmpty {
                 Color(hex: 0x0A0D12)
@@ -272,8 +279,6 @@ struct PreviewCanvasView: View {
                 .padding(12)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
         .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
         .background(
             GeometryReader { geo in
