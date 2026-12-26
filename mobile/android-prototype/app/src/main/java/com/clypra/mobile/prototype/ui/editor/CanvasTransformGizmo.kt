@@ -18,13 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import com.clypra.mobile.prototype.ui.ClypraIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -454,7 +451,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
                     .graphicsLayer { scaleX = invScale; scaleY = invScale }
             ) {
-                VertexBadge(icon = Icons.Rounded.Close, contentDesc = "Delete") { onDelete() }
+                VertexBadge(iconRes = ClypraIcons.Close, contentDesc = "Delete") { onDelete() }
             }
 
             // TR: Edit text (only when element supports editing)
@@ -466,7 +463,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                         .wrapContentSize(unbounded = true, align = Alignment.Center)
                         .graphicsLayer { scaleX = invScale; scaleY = invScale }
                 ) {
-                    VertexBadge(icon = Icons.Rounded.Edit, contentDesc = "Edit text") { onEdit() }
+                    VertexBadge(iconRes = ClypraIcons.Edit, contentDesc = "Edit text") { onEdit() }
                 }
             }
 
@@ -478,7 +475,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
                     .graphicsLayer { scaleX = invScale; scaleY = invScale }
             ) {
-                VertexBadge(icon = Icons.Rounded.ContentCopy, contentDesc = "Duplicate") { onDuplicate() }
+                VertexBadge(iconRes = ClypraIcons.Duplicate, contentDesc = "Duplicate") { onDuplicate() }
             }
 
             // BR: Intent-locked Resize OR Rotate handle in UNROTATED canvas space
@@ -596,7 +593,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.OpenInFull,
+                            painter = painterResource(ClypraIcons.Fullscreen),
                             contentDescription = "Resize or rotate",
                             tint = Color(0xFF0B0E12),
                             modifier = Modifier.size(10.5.dp)
@@ -610,7 +607,7 @@ internal fun BoxScope.CanvasTransformGizmo(
 
 @Composable
 private fun VertexBadge(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @androidx.annotation.DrawableRes iconRes: Int,
     contentDesc: String,
     onClick: () -> Unit
 ) {
@@ -630,7 +627,7 @@ private fun VertexBadge(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = contentDesc,
                 tint = Color(0xFF0B0E12),
                 modifier = Modifier.size(10.dp)

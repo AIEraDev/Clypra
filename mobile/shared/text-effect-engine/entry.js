@@ -580,6 +580,189 @@ function buildAutoWords(text, durationMs) {
   });
 }
 
+function measureSpacedText(ctx, text, letterSpacing) {
+  if (!text) return 0;
+  const ls = Number(letterSpacing) || 0;
+  if (ls === 0 || text.length <= 1) return ctx.measureText(text).width;
+  let total = 0;
+  for (let i = 0; i < text.length; i++) {
+    total += ctx.measureText(text[i]).width;
+    if (i < text.length - 1) total += ls;
+  }
+  return total;
+}
+
+function drawSpacedText(ctx, text, x, y, letterSpacing, mode) {
+  const ls = Number(letterSpacing) || 0;
+  if (ls === 0 || text.length <= 1) {
+    if (mode === "stroke") ctx.strokeText(text, x, y);
+    else ctx.fillText(text, x, y);
+    return;
+  }
+  let cursor = x;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (mode === "stroke") ctx.strokeText(ch, cursor, y);
+    else ctx.fillText(ch, cursor, y);
+    cursor += ctx.measureText(ch).width + ls;
+  }
+}
+
+function drawRoundRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, rad);
+  } else {
+    ctx.rect(x, y, w, h);
+  }
+}
+
+function drawBalancedCaptionCue(ctx, { words, activeWordIndex, preset, canvasWidth, canvasHeight }) {
+  if (!words || words.length === 0) return;
+  const fontSize = Math.max(24, Math.min(58, Math.round((Number(preset.fontSize) || 48) * 0.78)));
+  const fontStyle = preset.fontStyle === "italic" ? "italic" : "normal";
+  const fontWeight = Number(preset.fontWeight) || 800;
+  const fontFamily = preset.fontFamily || "Outfit Variable";
+  const letterSpacing = Number(preset.letterSpacing) || 0;
+  const lineHeightPx = fontSize * (Number(preset.lineHeight) || 1.28);
+
+  ctx.save();
+  ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+
+  const transformWord = (t) =>
+    preset.textTransform === "uppercase"
+      ? t.toUpperCase()
+      : preset.textTransform === "lowercase"
+        ? t.toLowerCase()
+        : t;
+
+  // Deterministic, strictly equal inter-word gap across EVERY word pair on both WebView & WKWebView.
+  const baseSpaceW = ctx.measureText(" ").width;
+  const strokeW = preset.strokeEnabled ? Math.max(1, Number(preset.strokeWidth) || 3) : 0;
+  const activeBgPadX = preset.activeBackgroundColor ? (Number(preset.activeBackgroundPaddingX) || 8) : 0;
+  const activeBgPadY = preset.activeBackgroundColor ? (Number(preset.activeBackgroundPaddingY) || 4) : 0;
+  const wordGap = Math.round(
+    Math.max(fontSize * 0.42, baseSpaceW * 1.55) + strokeW * 0.85 + activeBgPadX * 0.75
+  );
+
+  const maxLineW = Math.max(240, canvasWidth * 0.88);
+  const lines = [];
+  let cur = [];
+  let curW = 0;
+
+  for (let i = 0; i < words.length; i++) {
+    const label = transformWord(words[i].text);
+    const width = measureSpacedText(ctx, label, letterSpacing);
+    const nextW = cur.length === 0 ? width : curW + wordGap + width;
+    if (cur.length > 0 && (nextW > maxLineW || cur.length >= 6)) {
+      lines.push({ items: cur, width: curW });
+      cur = [{ idx: i, label, width }];
+      curW = width;
+    } else {
+      cur.push({ idx: i, label, width });
+      curW = nextW;
+    }
+  }
+  if (cur.length > 0) lines.push({ items: cur, width: curW });
+
+  const totalH = lines.length * lineHeightPx;
+  const startY = (canvasHeight - totalH) / 2;
+
+  // 1. Optional container pill background per line
+  if (preset.backgroundEnabled && preset.backgroundColor) {
+    const padX = Number(preset.backgroundPaddingX) || 16;
+    const padY = Number(preset.backgroundPaddingY) || 8;
+    const radius = Number(preset.backgroundBorderRadius) || 10;
+    ctx.fillStyle = preset.backgroundColor;
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      const lx = preset.textAlign === "left"
+        ? canvasWidth * 0.06
+        : preset.textAlign === "right"
+          ? canvasWidth * 0.94 - line.width
+          : (canvasWidth - line.width) / 2;
+      const ly = startY + li * lineHeightPx;
+      drawRoundRectPath(ctx, lx - padX, ly - padY / 2, line.width + padX * 2, lineHeightPx + padY, radius);
+      ctx.fill();
+    }
+  }
+
+  // 2. Render each word with exact uniform `wordGap` (zero double-multiplied scale-pop collisions!)
+  const activeScaleCap = Math.max(1.0, Math.min(1.06, Number(preset.activeScale) || 1.0));
+
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const lineX = preset.textAlign === "left"
+      ? canvasWidth * 0.06
+      : preset.textAlign === "right"
+        ? canvasWidth * 0.94 - line.width
+        : (canvasWidth - line.width) / 2;
+    const cy = startY + li * lineHeightPx + lineHeightPx / 2;
+    let cursorX = lineX;
+
+    for (let wi = 0; wi < line.items.length; wi++) {
+      const item = line.items[wi];
+      const isActive = item.idx === activeWordIndex;
+      ctx.save();
+
+      if (isActive && preset.activeBackgroundColor) {
+        ctx.fillStyle = preset.activeBackgroundColor;
+        const radius = Number(preset.activeBackgroundBorderRadius) || 6;
+        drawRoundRectPath(
+          ctx,
+          cursorX - activeBgPadX,
+          cy - lineHeightPx / 2 - activeBgPadY / 2,
+          item.width + activeBgPadX * 2,
+          lineHeightPx + activeBgPadY,
+          radius
+        );
+        ctx.fill();
+      }
+
+      if (isActive && activeScaleCap > 1.001) {
+        const wcx = cursorX + item.width / 2;
+        ctx.translate(wcx, cy);
+        ctx.scale(activeScaleCap, activeScaleCap);
+        ctx.translate(-wcx, -cy);
+      }
+
+      ctx.globalAlpha = isActive ? 1.0 : (Number(preset.inactiveOpacity) || 0.88);
+      if (isActive && preset.glowEnabled && preset.glowColor) {
+        ctx.shadowColor = preset.glowColor;
+        ctx.shadowBlur = Number(preset.glowBlur) || 16;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+      } else if (preset.shadowEnabled && preset.shadowColor) {
+        ctx.shadowColor = preset.shadowColor;
+        ctx.shadowBlur = Number(preset.shadowBlur) || 6;
+        ctx.shadowOffsetX = Number(preset.shadowOffsetX) || 0;
+        ctx.shadowOffsetY = Number(preset.shadowOffsetY) || 2;
+      } else {
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+      }
+
+      if (strokeW > 0) {
+        ctx.strokeStyle = preset.strokeColor || "#000000";
+        ctx.lineWidth = strokeW;
+        drawSpacedText(ctx, item.label, cursorX, cy, letterSpacing, "stroke");
+      }
+
+      ctx.fillStyle = isActive ? (preset.activeColor || "#FACC15") : (preset.inactiveColor || "#FFFFFF");
+      drawSpacedText(ctx, item.label, cursorX, cy, letterSpacing, "fill");
+      ctx.restore();
+
+      cursorX += item.width + wordGap;
+    }
+  }
+  ctx.restore();
+}
+
 window.renderClypraCaptionFrame = async function (
   reqId,
   cueText,
@@ -607,7 +790,7 @@ window.renderClypraCaptionFrame = async function (
 
     await ensureGoogleFont(preset.fontFamily, preset.fontWeight);
 
-    const w = Math.max(320, Math.min(1080, Number(targetMaxW) || 760));
+    const w = Math.max(320, Math.min(1080, Number(targetMaxW) || 820));
     const h = Math.max(120, Math.min(420, Number(targetMaxH) || 240));
     if (!capCanvas) {
       capCanvas = document.createElement("canvas");
@@ -621,33 +804,14 @@ window.renderClypraCaptionFrame = async function (
     capCtx.clearRect(0, 0, w, h);
 
     const words = buildAutoWords(cueText, durationMs);
-    const cue = {
-      id: "mobile-cue",
-      text: String(cueText || ""),
-      words,
-      startMs: 0,
-      endMs: Math.max(300, Number(durationMs) || 2500),
-    };
     const safeIdx = words.length === 0 ? -1 : Math.max(-1, Math.min(words.length - 1, Number(activeWordIndex)));
-    const activeTimeMs = safeIdx >= 0 && words[safeIdx]
-      ? Math.round((words[safeIdx].startMs + words[safeIdx].endMs) * 0.5)
-      : 0;
 
-    // Scale font nicely to fit mobile caption sub-canvas cleanly (1-2 lines).
-    const scaledPreset = {
-      ...preset,
-      fontSize: Math.max(26, Math.min(58, (Number(preset.fontSize) || 48) * 0.78)),
-    };
-
-    renderCaptionToCanvas(capCtx, {
-      cue,
+    drawBalancedCaptionCue(capCtx, {
+      words,
       activeWordIndex: safeIdx,
-      preset: scaledPreset,
+      preset,
       canvasWidth: w,
       canvasHeight: h,
-      scale: 1,
-      positionYRatio: 0.5,
-      timeMs: activeTimeMs,
     });
 
     const cropped = cropTransparentCanvas(capCanvas, 18);

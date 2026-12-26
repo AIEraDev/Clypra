@@ -65,7 +65,7 @@ object StudioTextEffectRenderer {
     }
 
     private fun captionFrameKey(text: String, styleJson: String, activeWordIdx: Int, maxW: Int, maxH: Int): String {
-        val payload = "cap-v2||$activeWordIdx||${maxW}x${maxH}||$text||$styleJson"
+        val payload = "cap-v3||$activeWordIdx||${maxW}x${maxH}||$text||$styleJson"
         val md = MessageDigest.getInstance("SHA-256")
         return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
     }

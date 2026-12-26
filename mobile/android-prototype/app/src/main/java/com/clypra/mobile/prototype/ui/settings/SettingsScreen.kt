@@ -603,7 +603,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             iconRes = ClypraIcons.Video,
                             iconTint = Color(0xFF34D399),
                             title = "Proxy Editing",
-                            subtitle = "Generate 540p HW playback proxies automatically",
+                            subtitle = "Auto-generate 540p HW proxies",
                             checked = store.proxyEditingEnabled,
                             onCheckedChange = { store.proxyEditingEnabled = it }
                         )

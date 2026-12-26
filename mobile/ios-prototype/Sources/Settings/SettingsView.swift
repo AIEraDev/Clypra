@@ -281,7 +281,7 @@ struct SettingsView: View {
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
 
-                            groupedToggleRow(.video, tint: Color(hex: 0x34D399), title: "Proxy Editing", sub: "Generate 540p HW playback proxies automatically", isOn: $store.proxyEditingEnabled, p: p)
+                            groupedToggleRow(.video, tint: Color(hex: 0x34D399), title: "Proxy Editing", sub: "Auto-generate 540p HW proxies", isOn: $store.proxyEditingEnabled, p: p)
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
                             groupedToggleRow(.folder, tint: Color(hex: 0x60A5FA), title: "Auto-Save Drafts", sub: "Keep timeline recovery snapshots updated", isOn: $store.autoSaveEnabled, p: p)
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)

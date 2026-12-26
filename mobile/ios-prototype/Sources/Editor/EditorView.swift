@@ -223,7 +223,11 @@ struct EditorView: View {
                 }
             }
             .onAppear {
+                UIApplication.shared.isIdleTimerDisabled = true
                 StudioTextEffectRenderer.shared.prewarm()
+            }
+            .onDisappear {
+                UIApplication.shared.isIdleTimerDisabled = false
             }
         )
     }

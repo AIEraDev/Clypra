@@ -112,8 +112,10 @@ import com.clypra.mobile.prototype.ui.editor.sheets.FiltersEffectsSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.FiltersStripModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.HistoryModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.MediaPickerModalSheet
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.clypra.mobile.prototype.engine.StudioTextEffectRenderer
 import com.clypra.mobile.prototype.ui.editor.sheets.SendToDesktopModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.TextTemplatesSheet
@@ -126,6 +128,12 @@ fun EditorScreen(store: PrototypeStore) {
     val haptics = LocalHapticFeedback.current
     var showExitConfirm by remember { mutableStateOf(false) }
     val editorCtx = LocalContext.current
+    val hostView = LocalView.current
+    DisposableEffect(hostView) {
+        val prevKeepScreenOn = hostView.keepScreenOn
+        hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = prevKeepScreenOn }
+    }
     LaunchedEffect(Unit) { StudioTextEffectRenderer.prewarm(editorCtx) }
 
     BackHandler(enabled = true) {

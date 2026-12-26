@@ -42,7 +42,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     }
 
     private func captionFrameKey(text: String, styleJson: String, activeWordIdx: Int, maxW: Int, maxH: Int) -> String {
-        let payload = "cap-v2||\(activeWordIdx)||\(maxW)x\(maxH)||\(text)||\(styleJson)"
+        let payload = "cap-v3||\(activeWordIdx)||\(maxW)x\(maxH)||\(text)||\(styleJson)"
         let digest = SHA256.hash(data: Data(payload.utf8))
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }

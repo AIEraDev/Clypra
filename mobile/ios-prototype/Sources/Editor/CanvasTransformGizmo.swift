@@ -290,7 +290,7 @@ struct CanvasTransformGizmo<Content: View>: View {
             // TL: Delete / Remove
             .overlay(alignment: .topLeading) {
                 if isSelected {
-                    vertexButton(systemIcon: "xmark", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                    vertexButton(icon: .close, bg: Color.white, fg: Color(hex: 0x0B0E12)) {
                         onDelete()
                     }
                 }
@@ -298,7 +298,7 @@ struct CanvasTransformGizmo<Content: View>: View {
             // TR: Edit text (only for text/template elements)
             .overlay(alignment: .topTrailing) {
                 if isSelected, let onEdit = onEdit {
-                    vertexButton(systemIcon: "pencil", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                    vertexButton(icon: .edit, bg: Color.white, fg: Color(hex: 0x0B0E12)) {
                         onEdit()
                     }
                 }
@@ -306,7 +306,7 @@ struct CanvasTransformGizmo<Content: View>: View {
             // BL: Duplicate
             .overlay(alignment: .bottomLeading) {
                 if isSelected {
-                    vertexButton(systemIcon: "plus.square.on.square", bg: Color.white, fg: Color(hex: 0x0B0E12)) {
+                    vertexButton(icon: .duplicate, bg: Color.white, fg: Color(hex: 0x0B0E12)) {
                         onDuplicate()
                     }
                 }
@@ -316,8 +316,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                 if isSelected {
                     ZStack {
                         Circle().fill(Color.clear).frame(width: 38, height: 38)
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 9.5, weight: .bold))
+                        ClypraIcon(name: .fullscreen, size: 10.5)
                             .foregroundColor(Color(hex: 0x0B0E12))
                             .frame(width: 20, height: 20)
                             .background(Color.white)
@@ -476,7 +475,7 @@ struct CanvasTransformGizmo<Content: View>: View {
     }
 
     private func vertexButton(
-        systemIcon: String,
+        icon: ClypraIconName,
         bg: Color,
         fg: Color,
         action: @escaping () -> Void
@@ -484,8 +483,7 @@ struct CanvasTransformGizmo<Content: View>: View {
         Button(action: action) {
             ZStack {
                 Circle().fill(Color.clear).frame(width: 36, height: 36)
-                Image(systemName: systemIcon)
-                    .font(.system(size: 9.5, weight: .bold))
+                ClypraIcon(name: icon, size: 10)
                     .foregroundColor(fg)
                     .frame(width: 20, height: 20)
                     .background(bg)
