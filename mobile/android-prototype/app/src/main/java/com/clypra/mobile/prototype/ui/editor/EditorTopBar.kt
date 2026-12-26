@@ -64,7 +64,10 @@ internal fun EditorTopBar(store: PrototypeStore, project: Project) {
         Spacer(Modifier.width(8.dp))
         Surface(
             color = palette.surfaceRaised,
-            shape = RoundedCornerShape(999.dp)
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { store.cycleProjectAspectRatio() }
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),

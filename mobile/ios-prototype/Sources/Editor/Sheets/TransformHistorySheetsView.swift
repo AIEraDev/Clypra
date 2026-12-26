@@ -15,8 +15,16 @@ struct TransformBlendSheetView: View {
                 }
                 Text("Drag overlays directly on the preview above.").font(.caption).foregroundColor(p.textMuted)
                 HStack(spacing: ClypraSpacing.xs) {
-                    Button("Fit") { store.updateSelectedTransform(fitMode: "Fit", label: "Fit") }.buttonStyle(.bordered)
-                    Button("Fill") { store.updateSelectedTransform(fitMode: "Fill", label: "Fill") }.buttonStyle(.bordered)
+                    Button("Fit") { store.updateSelectedTransform(fitMode: "Fit", label: "Fit") }
+                        .buttonStyle(.bordered).tint(target.fitMode == "Fit" ? p.accentPrimary : p.textMuted)
+                    Button("Fill") { store.updateSelectedTransform(fitMode: "Fill", label: "Fill") }
+                        .buttonStyle(.bordered).tint(target.fitMode == "Fill" ? p.accentPrimary : p.textMuted)
+                    Button("Stretch") { store.updateSelectedTransform(fitMode: "Stretch", label: "Stretch") }
+                        .buttonStyle(.bordered).tint(target.fitMode == "Stretch" ? p.accentPrimary : p.textMuted)
+                    Button("Orig") { store.updateSelectedTransform(fitMode: "Original", label: "Original") }
+                        .buttonStyle(.bordered).tint(target.fitMode == "Original" ? p.accentPrimary : p.textMuted)
+                }
+                HStack(spacing: ClypraSpacing.xs) {
                     Button("Flip H") { store.updateSelectedTransform(flipX: !target.flipX, label: "Flip H") }.buttonStyle(.bordered)
                     Button("Flip V") { store.updateSelectedTransform(flipY: !target.flipY, label: "Flip V") }.buttonStyle(.bordered)
                 }

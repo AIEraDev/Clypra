@@ -22,15 +22,18 @@ struct EditorView: View {
                         }
                         .accessibilityLabel("Close project")
 
-                        HStack(spacing: 5) {
-                            Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
-                            Text("\(proj.aspectRatio) · \(store.defaultFps) fps · Saved")
-                                .font(ClypraFont.sans(10.5, weight: .medium))
-                                .foregroundColor(p.textMuted)
+                        Button { store.cycleProjectAspectRatio() } label: {
+                            HStack(spacing: 5) {
+                                Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
+                                Text("\(proj.aspectRatio) · \(store.defaultFps) fps · Saved")
+                                    .font(ClypraFont.sans(10.5, weight: .medium))
+                                    .foregroundColor(p.textMuted)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(p.surfaceRaised)
+                            .clipShape(Capsule())
                         }
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(p.surfaceRaised)
-                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
 
                         Spacer()
 

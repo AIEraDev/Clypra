@@ -972,15 +972,20 @@ impl Engine {
                     }
                     // Decoded CPU RGBA pixels are already rotated upright inside
                     // PortableVideoDecoder::extract_frame (matching desktop's contract).
-                    // Aspect-fit the upright frame into the layer rect and apply only
-                    // user/author rotation via project_layer_transform_values.
-                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::compute_aspect_fit_rect(
+                    // Apply desktop's resolve_conform (fit/fill/smart/none/stretch) with
+                    // user scale/offset derived from the layer rect.
+                    let user_scale = (layer_w / canvas_w).max(0.01);
+                    let user_ox = (layer.x + layer_w * 0.5) - canvas_w * 0.5;
+                    let user_oy = (layer.y + layer_h * 0.5) - canvas_h * 0.5;
+                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::resolve_conform(
+                        crate::decode::ConformMode::parse(&layer.fit_mode),
                         width as f32,
                         height as f32,
-                        layer.x,
-                        layer.y,
-                        layer_w,
-                        layer_h,
+                        canvas_w,
+                        canvas_h,
+                        user_scale,
+                        user_ox,
+                        user_oy,
                     );
                     let final_transform = project_layer_transform_values(
                         fit_x,
@@ -1084,30 +1089,37 @@ impl Engine {
                         rpass.draw(0..6, 0..1);
                     }
                     gpu.queue.submit(std::iter::once(encoder.finish()));
-                    // Metal zero-copy frames remain in encoded pixel orientation; compute
-                    // upright aspect-fit bounds and fold decoder display rotation into
-                    // the layer transform matrix.
+                    // Metal zero-copy frames remain in encoded pixel orientation; apply
+                    // desktop's resolve_conform + apply_source_rotation_to_spec_geometry.
                     let (disp_w, disp_h) = if decoder_rotation == 90 || decoder_rotation == 270 {
                         (height as f32, width as f32)
                     } else {
                         (width as f32, height as f32)
                     };
-                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::compute_aspect_fit_rect(
-                        disp_w, disp_h, layer.x, layer.y, layer_w, layer_h,
-                    );
-                    let (raw_w, raw_h) = if decoder_rotation == 90 || decoder_rotation == 270 {
-                        (fit_h, fit_w)
-                    } else {
-                        (fit_w, fit_h)
-                    };
-                    let metal_transform = project_layer_transform_values(
-                        fit_x + (fit_w - raw_w) * 0.5,
-                        fit_y + (fit_h - raw_h) * 0.5,
-                        raw_w,
-                        raw_h,
-                        layer.rotation + decoder_rotation as f32,
+                    let user_scale = (layer_w / canvas_w).max(0.01);
+                    let user_ox = (layer.x + layer_w * 0.5) - canvas_w * 0.5;
+                    let user_oy = (layer.y + layer_h * 0.5) - canvas_h * 0.5;
+                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::resolve_conform(
+                        crate::decode::ConformMode::parse(&layer.fit_mode),
+                        disp_w,
+                        disp_h,
                         canvas_w,
                         canvas_h,
+                        user_scale,
+                        user_ox,
+                        user_oy,
+                    );
+                    let (spec_x, spec_y, spec_w, spec_h, spec_rot) =
+                        crate::decode::apply_source_rotation_to_spec_geometry(
+                            fit_x,
+                            fit_y,
+                            fit_w,
+                            fit_h,
+                            layer.rotation,
+                            decoder_rotation,
+                        );
+                    let metal_transform = project_layer_transform_values(
+                        spec_x, spec_y, spec_w, spec_h, spec_rot, canvas_w, canvas_h,
                     );
                     layer_textures.push(DecodedLayerView {
                         view: rgba_view,

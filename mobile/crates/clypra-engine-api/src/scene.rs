@@ -127,6 +127,8 @@ pub struct VideoLayerSnapshot {
     pub z_index: i32,
     #[serde(default = "default_blend_mode")]
     pub blend_mode: String,
+    #[serde(default = "default_fit_mode")]
+    pub fit_mode: String,
     #[serde(default)]
     pub crop: Option<CropMarginsSnapshot>,
     #[serde(default)]
@@ -480,6 +482,10 @@ fn default_transition_feather() -> f32 {
 }
 fn default_blend_mode() -> String {
     "normal".to_string()
+}
+
+fn default_fit_mode() -> String {
+    "fit".to_string()
 }
 fn default_text_color() -> [f32; 4] {
     [1.0, 1.0, 1.0, 1.0]

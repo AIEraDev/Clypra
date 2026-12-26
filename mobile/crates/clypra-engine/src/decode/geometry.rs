@@ -141,6 +141,114 @@ pub fn rotate_rgba(src: &[u8], w: u32, h: u32, rotation: u32) -> (Vec<u8>, u32, 
     }
 }
 
+/// Spatial conform mode mirroring desktop `@clypra-studio/engine::ConformMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ConformMode {
+    #[default]
+    Fit,
+    Fill,
+    Smart,
+    None,
+    Stretch,
+}
+
+impl ConformMode {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "fill" | "cover" => Self::Fill,
+            "smart" => Self::Smart,
+            "none" | "original" => Self::None,
+            "stretch" => Self::Stretch,
+            _ => Self::Fit,
+        }
+    }
+}
+
+/// Exact port of desktop `@clypra-studio/engine::resolveConform`.
+/// Single source of truth for spatial conform placement on the project canvas.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_conform(
+    mode: ConformMode,
+    source_width: f32,
+    source_height: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    user_scale: f32,
+    user_offset_x: f32,
+    user_offset_y: f32,
+) -> (f32, f32, f32, f32) {
+    if !source_width.is_finite()
+        || !source_height.is_finite()
+        || source_width <= 0.0
+        || source_height <= 0.0
+        || !canvas_width.is_finite()
+        || !canvas_height.is_finite()
+        || canvas_width <= 0.0
+        || canvas_height <= 0.0
+    {
+        return (0.0, 0.0, canvas_width, canvas_height);
+    }
+
+    let scale = if user_scale.is_finite() && user_scale > 0.0 {
+        user_scale
+    } else {
+        1.0
+    };
+
+    if mode == ConformMode::Stretch {
+        let w = canvas_width * scale;
+        let h = canvas_height * scale;
+        let x = (canvas_width - w) * 0.5 + user_offset_x;
+        let y = (canvas_height - h) * 0.5 + user_offset_y;
+        return (x, y, w, h);
+    }
+
+    let base_scale = match mode {
+        ConformMode::Fit => (canvas_width / source_width).min(canvas_height / source_height),
+        ConformMode::Fill | ConformMode::Smart => {
+            (canvas_width / source_width).max(canvas_height / source_height)
+        }
+        ConformMode::None => 1.0,
+        ConformMode::Stretch => unreachable!(),
+    };
+    let final_scale = base_scale * scale;
+    let w = source_width * final_scale;
+    let h = source_height * final_scale;
+    let x = (canvas_width - w) * 0.5 + user_offset_x;
+    let y = (canvas_height - h) * 0.5 + user_offset_y;
+    (x, y, w, h)
+}
+
+/// Exact port of desktop `apply_source_rotation_to_spec_geometry`
+/// (`src-tauri/src/commands/native_preview/mod.rs:1528–1552`).
+/// Swaps display `(width, height)` around center when `source_rotation_deg`
+/// is 90°/270° and folds display rotation into `layer_rotation`.
+pub fn apply_source_rotation_to_spec_geometry(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    layer_rotation: f32,
+    source_rotation_deg: u32,
+) -> (f32, f32, f32, f32, f32) {
+    let normalized = source_rotation_deg % 360;
+    if normalized == 90 || normalized == 270 {
+        let cx = x + width * 0.5;
+        let cy = y + height * 0.5;
+        (
+            cx - height * 0.5,
+            cy - width * 0.5,
+            height,
+            width,
+            layer_rotation + normalized as f32,
+        )
+    } else if normalized == 180 {
+        (x, y, width, height, layer_rotation + 180.0)
+    } else {
+        (x, y, width, height, layer_rotation)
+    }
+}
+
 /// Compute the centered aspect-fit rectangle `(x, y, w, h)` for a source frame
 /// of size `(src_w, src_h)` inside a target box `(box_x, box_y, box_w, box_h)`.
 pub fn compute_aspect_fit_rect(
@@ -151,28 +259,9 @@ pub fn compute_aspect_fit_rect(
     box_w: f32,
     box_h: f32,
 ) -> (f32, f32, f32, f32) {
-    if !src_w.is_finite()
-        || !src_h.is_finite()
-        || src_w <= 0.0
-        || src_h <= 0.0
-        || !box_w.is_finite()
-        || !box_h.is_finite()
-        || box_w <= 0.0
-        || box_h <= 0.0
-    {
-        return (box_x, box_y, box_w, box_h);
-    }
-
-    let src_aspect = src_w / src_h;
-    let box_aspect = box_w / box_h;
-    let (fit_w, fit_h) = if src_aspect > box_aspect {
-        (box_w, box_w / src_aspect)
-    } else {
-        (box_h * src_aspect, box_h)
-    };
-    let fit_x = box_x + (box_w - fit_w) * 0.5;
-    let fit_y = box_y + (box_h - fit_h) * 0.5;
-    (fit_x, fit_y, fit_w, fit_h)
+    let (fx, fy, fw, fh) =
+        resolve_conform(ConformMode::Fit, src_w, src_h, box_w, box_h, 1.0, 0.0, 0.0);
+    (box_x + fx, box_y + fy, fw, fh)
 }
 
 #[cfg(test)]
@@ -237,6 +326,52 @@ mod tests {
         assert!((h - 607.5).abs() < 0.01);
         assert!((x - 0.0).abs() < 0.01);
         assert!((y - (1920.0 - 607.5) * 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn resolve_conform_matches_desktop_modes_for_16_9_in_9_16() {
+        // Fit: 1080x607.5 centered at y = 656.25
+        let (fx, fy, fw, fh) =
+            resolve_conform(ConformMode::Fit, 1920.0, 1080.0, 1080.0, 1920.0, 1.0, 0.0, 0.0);
+        assert!((fx - 0.0).abs() < 0.01 && (fy - 656.25).abs() < 0.01);
+        assert!((fw - 1080.0).abs() < 0.01 && (fh - 607.5).abs() < 0.01);
+
+        // Fill: 3413.33x1920 centered at x = -1166.67
+        let (lx, ly, lw, lh) =
+            resolve_conform(ConformMode::Fill, 1920.0, 1080.0, 1080.0, 1920.0, 1.0, 0.0, 0.0);
+        assert!((lw - 3413.33).abs() < 0.5 && (lh - 1920.0).abs() < 0.01);
+        assert!((lx - (1080.0 - lw) * 0.5).abs() < 0.01 && ly.abs() < 0.01);
+
+        // Stretch: fills exact canvas box
+        let (sx, sy, sw, sh) =
+            resolve_conform(ConformMode::Stretch, 1920.0, 1080.0, 1080.0, 1920.0, 1.0, 0.0, 0.0);
+        assert!((sx - 0.0).abs() < 0.01 && (sy - 0.0).abs() < 0.01);
+        assert!((sw - 1080.0).abs() < 0.01 && (sh - 1920.0).abs() < 0.01);
+
+        // None (original): preserves native 1920x1080 pixels
+        let (nx, ny, nw, nh) =
+            resolve_conform(ConformMode::None, 1920.0, 1080.0, 1080.0, 1920.0, 1.0, 0.0, 0.0);
+        assert!((nw - 1920.0).abs() < 0.01 && (nh - 1080.0).abs() < 0.01);
+        assert!((nx + 420.0).abs() < 0.01 && (ny - 420.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn resolve_conform_applies_user_scale_and_offset_on_top_of_base() {
+        let (x, y, w, h) =
+            resolve_conform(ConformMode::Fit, 1920.0, 1080.0, 1080.0, 1920.0, 1.5, 40.0, -30.0);
+        assert!((w - 1620.0).abs() < 0.01 && (h - 911.25).abs() < 0.01);
+        assert!((x - ((1080.0 - 1620.0) * 0.5 + 40.0)).abs() < 0.01);
+        assert!((y - ((1920.0 - 911.25) * 0.5 - 30.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn apply_source_rotation_matches_desktop_center_swap() {
+        let (rx, ry, rw, rh, rot) =
+            apply_source_rotation_to_spec_geometry(656.25, 0.0, 607.5, 1080.0, 0.0, 90);
+        assert!((rw - 1080.0).abs() < 0.01 && (rh - 607.5).abs() < 0.01);
+        assert!((rx - (656.25 + 607.5 * 0.5 - 1080.0 * 0.5)).abs() < 0.01);
+        assert!((ry - (1080.0 * 0.5 - 607.5 * 0.5)).abs() < 0.01);
+        assert!((rot - 90.0).abs() < 0.01);
     }
 }
 

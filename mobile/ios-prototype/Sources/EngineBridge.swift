@@ -26,8 +26,8 @@ enum SceneJsonBuilder {
             let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
             let safePath = (clip.mediaAssetId ?? clip.name).replacingOccurrences(of: "\"", with: "\\\"")
             return String(
-                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\"}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased()
+                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\"}",
+                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased()
             )
         }.joined(separator: ",")
 

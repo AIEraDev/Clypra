@@ -225,7 +225,10 @@ struct PreviewCanvasView: View {
         .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
             if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
         }
-        .onChange(of: project.clips.count) { _, _ in
+        .onChange(of: project.clips) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
+        .onChange(of: project.aspectRatio) { _, _ in
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
         .onChange(of: store.playheadSec) { _, newSec in

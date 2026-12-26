@@ -623,6 +623,42 @@ class PrototypeStore {
         }
     }
 
+    fun cycleProjectAspectRatio() {
+        val current = activeProject ?: return
+        val order = listOf("9:16", "16:9", "1:1", "21:9")
+        val nextRatio = order[(order.indexOf(current.aspectRatio) + 1) % order.size]
+        val (newW, newH) = when (nextRatio) {
+            "16:9" -> 1920 to 1080
+            "1:1" -> 1080 to 1080
+            "21:9" -> 2520 to 1080
+            else -> 1080 to 1920
+        }
+        // Mirror desktop refitClipsForCanvasChange: preserve each clip's stored fitMode
+        // while scaling normalized offsets cleanly across the canvas switch.
+        val refittedClips = current.clips.map { c ->
+            c.copy(
+                offsetX = (c.offsetX * (current.width.toFloat() / newW.toFloat())).coerceIn(-1f, 1f),
+                offsetY = (c.offsetY * (current.height.toFloat() / newH.toFloat())).coerceIn(-1f, 1f)
+            )
+        }
+        projects = projects.map { p ->
+            if (p.id == current.id) p.copy(
+                aspectRatio = nextRatio,
+                width = newW,
+                height = newH,
+                clips = refittedClips,
+                updatedAtLabel = "Just now"
+            ) else p
+        }
+        com.clypra.mobile.app.ClypraEngine().devLog(
+            "conform",
+            "info",
+            "canvas_aspect_changed",
+            """{"from":"${current.aspectRatio}","to":"$nextRatio","w":$newW,"h":$newH,"clips":${refittedClips.size}}"""
+        )
+        showToast("Canvas $nextRatio (${newW}×${newH})")
+    }
+
     fun resetSelectedTransform() {
         val target = selectedClip ?: return
         val defaultScale = if (activeProject?.tracks?.find { it.id == target.trackId }?.type == TrackType.OVERLAY) 0.55f else 1.0f

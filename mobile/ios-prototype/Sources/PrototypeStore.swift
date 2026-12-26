@@ -600,6 +600,45 @@ final class PrototypeStore: ObservableObject {
         }
     }
 
+    /// Mirrors desktop `refitClipsForCanvasChange`: switches project aspect ratio,
+    /// scales clip offsets proportionally, and lets Rust re-conform every clip
+    /// using its stored `fitMode`.
+    func cycleProjectAspectRatio() {
+        guard let current = activeProject else { return }
+        let order = ["9:16", "16:9", "1:1", "21:9"]
+        let idx = order.firstIndex(of: current.aspectRatio) ?? 0
+        let nextRatio = order[(idx + 1) % order.count]
+        let dims: (Int, Int) = switch nextRatio {
+        case "16:9": (1920, 1080)
+        case "1:1": (1080, 1080)
+        case "21:9": (2520, 1080)
+        default: (1080, 1920)
+        }
+        let scaleX = Float(current.width) / Float(dims.0)
+        let scaleY = Float(current.height) / Float(dims.1)
+        projects = projects.map { p in
+            guard p.id == current.id else { return p }
+            var next = p
+            next.aspectRatio = nextRatio
+            next.width = dims.0
+            next.height = dims.1
+            next.updatedAtLabel = "Just now"
+            next.clips = p.clips.map { c in
+                var mc = c
+                mc.offsetX = max(-1, min(1, c.offsetX * scaleX))
+                mc.offsetY = max(-1, min(1, c.offsetY * scaleY))
+                return mc
+            }
+            return next
+        }
+        ClypraEngineHost.devLog(
+            category: "conform",
+            msg: "canvas_aspect_changed",
+            fieldsJson: "{\"from\":\"\(current.aspectRatio)\",\"to\":\"\(nextRatio)\",\"w\":\(dims.0),\"h\":\(dims.1),\"clips\":\(current.clips.count)}"
+        )
+        showToast("Canvas \(nextRatio) (\(dims.0)×\(dims.1))")
+    }
+
     func resetSelectedTransform() {
         guard let target = selectedClip else { return }
         let isOverlay = activeProject?.tracks.first(where: { $0.id == target.trackId })?.type == .overlay

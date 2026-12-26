@@ -102,6 +102,14 @@ fun TransformBlendSheet(store: PrototypeStore) {
                 StyleChip("Fill", target.fitMode == "Fill", Modifier.weight(1f)) {
                     store.updateSelectedTransform(fitMode = "Fill", label = "Fill Canvas")
                 }
+                StyleChip("Stretch", target.fitMode == "Stretch", Modifier.weight(1f)) {
+                    store.updateSelectedTransform(fitMode = "Stretch", label = "Stretch to Canvas")
+                }
+                StyleChip("Original", target.fitMode == "Original", Modifier.weight(1f)) {
+                    store.updateSelectedTransform(fitMode = "Original", label = "Original Size")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
                 StyleChip("Flip H", target.flipX, Modifier.weight(1f)) {
                     store.updateSelectedTransform(flipX = !target.flipX, label = "Flip Horizontal")
                 }

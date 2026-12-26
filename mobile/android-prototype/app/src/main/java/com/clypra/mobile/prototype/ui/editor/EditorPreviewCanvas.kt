@@ -73,7 +73,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val hasRealMedia = active.any { it.mediaAssetId?.startsWith("/") == true }
     val frameShape = RoundedCornerShape(10.dp)
 
-    LaunchedEffect(store.playheadSec, project.clips, store.engineSession.isSurfaceReady, hasRealMedia) {
+    LaunchedEffect(store.playheadSec, project.clips, project.aspectRatio, store.engineSession.isSurfaceReady, hasRealMedia) {
         if (hasRealMedia && store.engineSession.isSurfaceReady) {
             val json = SceneJsonBuilder.buildFrameRequestJson(
                 project = project,
