@@ -3,23 +3,27 @@ package com.clypra.mobile.prototype.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -54,7 +59,7 @@ import kotlin.math.roundToInt
 
 /**
  * Live magnetic snap & safe-zone state emitted during an active canvas gesture.
- * Ported conceptually from desktop `nativeEditorOverlay.ts` (`resolveSnapGuidePositions`).
+ * Ported from desktop `nativeEditorOverlay.ts` (`resolveSnapGuidePositions`).
  */
 internal data class CanvasSnapGuides(
     val isDragging: Boolean = false,
@@ -86,7 +91,7 @@ private fun snapAngle(deg: Float): Pair<Float, Int?> {
 
 /**
  * Overlay drawn on the preview canvas only while an element is actively being
- * moved, resized, or rotated (86% safe margin, center X/Y laser lines, angle pill).
+ * moved, resized, or rotated (dashed 86% safe margin, desktop-parity white snap lines, angle pill).
  */
 @Composable
 internal fun CanvasSnapGuideOverlay(
@@ -109,18 +114,18 @@ internal fun CanvasSnapGuideOverlay(
             )
             if (guides.snappedX) {
                 drawLine(
-                    color = accent,
+                    color = Color.White,
                     start = Offset(size.width / 2f, 0f),
                     end = Offset(size.width / 2f, size.height),
-                    strokeWidth = 1.5.dp.toPx()
+                    strokeWidth = 1.dp.toPx()
                 )
             }
             if (guides.snappedY) {
                 drawLine(
-                    color = accent,
+                    color = Color.White,
                     start = Offset(0f, size.height / 2f),
                     end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 1.5.dp.toPx()
+                    strokeWidth = 1.dp.toPx()
                 )
             }
         }
@@ -129,8 +134,9 @@ internal fun CanvasSnapGuideOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
+                    .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(accent)
+                    .background(Color.White)
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
@@ -146,9 +152,12 @@ internal fun CanvasSnapGuideOverlay(
 }
 
 /**
- * Shared direct-manipulation transform gizmo for Text, Templates, Stickers & PIP overlays.
- * Supports 1-finger move, 2-finger pinch + rotate, corner resize (⤢), rotate (↻),
- * delete (✕), duplicate (⧉), magnetic center/angle snapping, and undo coalescing.
+ * Shared direct-manipulation transform gizmo mirroring Clypra Desktop (`NativeInteractionOverlay.tsx`):
+ * - Clean 1dp white selection border
+ * - 4 white circular corner resize dots (NW, NE, SW, SE) centered dead-on each vertex
+ * - 1 bottom-center rotate handle connected by a thin vertical stem
+ * - 1-finger move + 2-finger pinch/rotate + guaranteed gesture-end snap/guide cleanup
+ *   (uses `awaitEachGesture` with `try/finally` so safe box & angle pill never stick!).
  */
 @Composable
 internal fun BoxScope.CanvasTransformGizmo(
@@ -196,7 +205,7 @@ internal fun BoxScope.CanvasTransformGizmo(
             }
             .then(
                 if (isSelected) Modifier
-                    .border(1.5.dp, accent, RoundedCornerShape(8.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.92f))
                     .padding(4.dp)
                 else Modifier
             )
@@ -206,156 +215,168 @@ internal fun BoxScope.CanvasTransformGizmo(
                 }
             }
             .pointerInput(clip.id) {
-                detectTransformGestures { _, pan, zoom, rotation ->
-                    if (!isSelected) onSelect()
-                    val panXDp = with(density) { pan.x.toDp().value }
-                    val panYDp = with(density) { pan.y.toDp().value }
-                    val (sx, sy, flags) = snapOffset(liveX + panXDp / cW, liveY + panYDp / cH)
-                    liveX = sx
-                    liveY = sy
-                    liveScale = (liveScale * zoom).coerceIn(0.35f, 2.8f)
-                    val (sa, snapDeg) = snapAngle(liveRot + rotation)
-                    liveRot = sa
-                    if ((flags.first && !lastSnapX) || (flags.second && !lastSnapY) || (snapDeg != null && snapDeg != lastSnapAngle)) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val zoom = event.calculateZoom()
+                            val rot = event.calculateRotation()
+                            val pan = event.calculatePan()
+                            val centroid = event.calculateCentroidSize(useCurrent = false)
+                            val changed = event.changes.any { it.positionChanged() }
+                            if (changed && (abs(pan.x) > 0.5f || abs(pan.y) > 0.5f || abs(zoom - 1f) > 0.005f || abs(rot) > 0.2f)) {
+                                if (!moved) {
+                                    moved = true
+                                    if (!isSelected) onSelect()
+                                }
+                                val panXDp = with(density) { pan.x.toDp().value }
+                                val panYDp = with(density) { pan.y.toDp().value }
+                                val (sx, sy, flags) = snapOffset(liveX + panXDp / cW, liveY + panYDp / cH)
+                                liveX = sx
+                                liveY = sy
+                                if (centroid > 0f && abs(zoom - 1f) > 0.002f) {
+                                    liveScale = (liveScale * zoom).coerceIn(0.35f, 2.8f)
+                                }
+                                val isRotating = event.changes.count { it.pressed } >= 2 && abs(rot) > 0.2f
+                                if (isRotating) {
+                                    val (sa, snapDeg) = snapAngle(liveRot + rot)
+                                    liveRot = sa
+                                    if (snapDeg != null && snapDeg != lastSnapAngle) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    lastSnapAngle = snapDeg
+                                }
+                                if ((flags.first && !lastSnapX) || (flags.second && !lastSnapY)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                lastSnapX = flags.first
+                                lastSnapY = flags.second
+                                onGuidesChanged(
+                                    CanvasSnapGuides(
+                                        isDragging = true,
+                                        snappedX = flags.first,
+                                        snappedY = flags.second,
+                                        angleDegrees = if (isRotating) liveRot else null
+                                    )
+                                )
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        onGuidesChanged(CanvasSnapGuides())
+                        lastSnapX = false
+                        lastSnapY = false
+                        lastSnapAngle = null
+                        if (moved) {
+                            onCommitTransform(liveX, liveY, liveScale, liveRot)
+                        }
                     }
-                    lastSnapX = flags.first
-                    lastSnapY = flags.second
-                    lastSnapAngle = snapDeg
-                    onGuidesChanged(
-                        CanvasSnapGuides(
-                            isDragging = true,
-                            snappedX = flags.first,
-                            snappedY = flags.second,
-                            angleDegrees = if (abs(rotation) > 0.2f) sa else null
-                        )
-                    )
-                    onCommitTransform(liveX, liveY, liveScale, liveRot)
                 }
             }
     ) {
         content()
 
         if (isSelected) {
-            // Top-left: Delete
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-16).dp, y = (-16).dp)
-                    .size(34.dp)
-                    .clickable { onDelete() },
-                contentAlignment = Alignment.Center
-            ) {
+            // 4 Desktop-parity white circular resize dots centered dead-on each corner vertex
+            val corners = listOf(
+                Triple(Alignment.TopStart, -1f, -1f),
+                Triple(Alignment.TopEnd, 1f, -1f),
+                Triple(Alignment.BottomStart, -1f, 1f),
+                Triple(Alignment.BottomEnd, 1f, 1f)
+            )
+            corners.forEach { (align, signX, signY) ->
+                // Exact outward shift by 4dp compensates for outer `.padding(4.dp)` so dots sit right on the border vertex
                 Box(
                     modifier = Modifier
-                        .size(21.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0F172A))
-                        .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(11.dp))
-                }
-            }
-
-            // Bottom-left: Duplicate
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-16).dp, y = 16.dp)
-                    .size(34.dp)
-                    .clickable { onDuplicate() },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(21.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0F172A))
-                        .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate", tint = Color.White, modifier = Modifier.size(10.dp))
-                }
-            }
-
-            // Top-right: Rotate handle
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 16.dp, y = (-16).dp)
-                    .size(36.dp)
-                    .pointerInput(clip.id) {
-                        detectDragGestures(
-                            onDragEnd = {
-                                onGuidesChanged(CanvasSnapGuides())
-                                lastSnapAngle = null
-                                onCommitTransform(liveX, liveY, liveScale, liveRot)
-                            },
-                            onDragCancel = { onGuidesChanged(CanvasSnapGuides()) }
-                        ) { change, drag ->
-                            change.consume()
-                            val dx = with(density) { drag.x.toDp().value }
-                            val dy = with(density) { drag.y.toDp().value }
-                            val (sa, snapDeg) = snapAngle(liveRot + dx * 0.9f - dy * 0.45f)
-                            liveRot = sa
-                            if (snapDeg != null && snapDeg != lastSnapAngle) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .align(align)
+                        .offset(x = (signX * 4f).dp, y = (signY * 4f).dp)
+                        .requiredSize(32.dp)
+                        .pointerInput(clip.id, signX, signY) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    onGuidesChanged(CanvasSnapGuides())
+                                    onCommitTransform(liveX, liveY, liveScale, liveRot)
+                                },
+                                onDragCancel = { onGuidesChanged(CanvasSnapGuides()) }
+                            ) { change, drag ->
+                                change.consume()
+                                val dx = with(density) { drag.x.toDp().value }
+                                val dy = with(density) { drag.y.toDp().value }
+                                val outward = (dx * signX + dy * signY) * 0.0085f
+                                liveScale = (liveScale * (1f + outward)).coerceIn(0.35f, 2.8f)
+                                onGuidesChanged(CanvasSnapGuides(isDragging = true))
                             }
-                            lastSnapAngle = snapDeg
-                            onGuidesChanged(CanvasSnapGuides(isDragging = true, snappedX = false, snappedY = false, angleDegrees = sa))
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0F172A))
-                        .border(1.25.dp, accent, CircleShape),
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate", tint = accent, modifier = Modifier.size(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .shadow(2.5.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(0.8.dp, Color.Black.copy(alpha = 0.28f), CircleShape)
+                    )
                 }
             }
 
-            // Bottom-right: Scale / resize handle
-            Box(
+            // Dedicated Rotate Handle centered directly BELOW the box with thin stem
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 16.dp, y = 16.dp)
-                    .size(36.dp)
-                    .pointerInput(clip.id) {
-                        detectDragGestures(
-                            onDragEnd = {
-                                onGuidesChanged(CanvasSnapGuides())
-                                onCommitTransform(liveX, liveY, liveScale, liveRot)
-                            },
-                            onDragCancel = { onGuidesChanged(CanvasSnapGuides()) }
-                        ) { change, drag ->
-                            change.consume()
-                            val dx = with(density) { drag.x.toDp().value }
-                            val dy = with(density) { drag.y.toDp().value }
-                            val delta = (dx + dy) * 0.0085f
-                            liveScale = (liveScale * (1f + delta)).coerceIn(0.35f, 2.8f)
-                            onGuidesChanged(CanvasSnapGuides(isDragging = true))
-                        }
-                    },
-                contentAlignment = Alignment.Center
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 35.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(accent),
+                        .width(1.dp)
+                        .height(16.dp)
+                        .background(Color.White.copy(alpha = 0.85f))
+                )
+                Box(
+                    modifier = Modifier
+                        .requiredSize(36.dp)
+                        .offset(y = (-6).dp)
+                        .pointerInput(clip.id) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    onGuidesChanged(CanvasSnapGuides())
+                                    lastSnapAngle = null
+                                    onCommitTransform(liveX, liveY, liveScale, liveRot)
+                                },
+                                onDragCancel = { onGuidesChanged(CanvasSnapGuides()) }
+                            ) { change, drag ->
+                                change.consume()
+                                val dx = with(density) { drag.x.toDp().value }
+                                val (sa, snapDeg) = snapAngle(liveRot - dx * 0.95f)
+                                liveRot = sa
+                                if (snapDeg != null && snapDeg != lastSnapAngle) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                lastSnapAngle = snapDeg
+                                onGuidesChanged(CanvasSnapGuides(isDragging = true, snappedX = false, snappedY = false, angleDegrees = sa))
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.OpenInFull, contentDescription = "Resize", tint = Color(0xFF08121A), modifier = Modifier.size(11.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .shadow(3.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(0.75.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.RotateRight,
+                            contentDescription = "Rotate",
+                            tint = Color(0xFF0B0E12),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }
