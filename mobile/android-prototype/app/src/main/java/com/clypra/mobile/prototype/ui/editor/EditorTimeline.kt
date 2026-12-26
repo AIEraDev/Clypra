@@ -3,6 +3,8 @@ package com.clypra.mobile.prototype.ui.editor
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -92,7 +94,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 private object RustFilmstripCache {
-    private val cache = LruCache<String, Bitmap>(180)
+    private val cache = LruCache<String, Bitmap>(360)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val engine by lazy { ClypraEngine() }
     private val inFlight = mutableMapOf<String, MutableList<(Bitmap) -> Unit>>()
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -127,7 +130,9 @@ private object RustFilmstripCache {
             }
             val callbacks = synchronized(inFlight) { inFlight.remove(key).orEmpty() }
             if (bmp != null) {
-                callbacks.forEach { it(bmp) }
+                mainHandler.post {
+                    callbacks.forEach { it(bmp) }
+                }
             }
         }
     }
@@ -392,6 +397,9 @@ internal fun MultiTrackTimeline(
                                             .fillMaxWidth()
                                             .height(spec.rowHeight)
                                     ) {
+                                        val halfSec = (halfW.value / max(1f, pps)).toDouble()
+                                        val viewportStartSec = max(0.0, store.playheadSec - halfSec - 1.5)
+                                        val viewportEndSec = store.playheadSec + halfSec + 1.5
                                         trackClips.forEach { clip ->
                                             TimelineClipPill(
                                                 clip = clip,
@@ -401,6 +409,8 @@ internal fun MultiTrackTimeline(
                                                 selected = store.selectedClipId == clip.id,
                                                 isPlaying = store.isPlaying,
                                                 pps = pps,
+                                                viewportStartSec = viewportStartSec,
+                                                viewportEndSec = viewportEndSec,
                                                 onTap = {
                                                     store.selectedClipId = if (store.selectedClipId == clip.id) null else clip.id
                                                     store.isOverlayToolbarOpen = false
@@ -577,6 +587,8 @@ private fun TimelineClipPill(
     selected: Boolean,
     isPlaying: Boolean,
     pps: Float,
+    viewportStartSec: Double,
+    viewportEndSec: Double,
     onTap: () -> Unit,
     onMovePreview: (Double) -> Double,
     onMoveCommit: (Double, Int) -> Unit,
@@ -648,40 +660,51 @@ private fun TimelineClipPill(
                 )
             }
     ) {
-        // Real Rust-decoded natural-width lazy filmstrip tiles with unified integer second cache key
+        // True viewport-culled filmstrip tiles (never stalls inside offset containers!)
         when (trackType) {
             TrackType.VIDEO, TrackType.OVERLAY -> {
-                val tileWDp = 46.dp
-                val frameCount = ceil(widthDp.value / 46f).toInt().coerceAtLeast(1)
+                val tileW = 46f
+                val totalW = widthDp.value
+                val frameCount = ceil(totalW / tileW).toInt().coerceAtLeast(1)
                 val realPath = clip.mediaAssetId?.takeIf { it.startsWith("/") && clip.kind == ClipKind.VIDEO }
-                LazyRow(
-                    modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = false
-                ) {
-                    items(frameCount) { idx ->
-                        val sampleSec = clip.trimStartSec + (clip.durationSec * (idx + 0.5) / frameCount)
-                        val bucket = sampleSec.roundToInt()
-                        var thumb by remember(realPath, bucket) {
-                            mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
-                        }
-                        if (realPath != null && thumb == null && !isPlaying) {
-                            LaunchedEffect(realPath, bucket, isPlaying) {
-                                RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
-                                    thumb = bmp
+                val effectiveStartSec = clip.startTimeSec + trimDeltaLeftSec
+                val effectiveDurSec = max(0.3, clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec)
+                val visStartIdx = floor(((viewportStartSec - effectiveStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
+                val visEndIdx = ceil(((viewportEndSec - effectiveStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
+
+                Box(Modifier.fillMaxSize()) {
+                    if (effectiveStartSec + effectiveDurSec >= viewportStartSec && effectiveStartSec <= viewportEndSec) {
+                        for (idx in visStartIdx..visEndIdx) {
+                            val tileX = (idx * tileW).dp
+                            val sampleSec = clip.trimStartSec + (effectiveDurSec * (idx + 0.5) / frameCount)
+                            val bucket = sampleSec.roundToInt()
+                            var thumb by remember(realPath, bucket) {
+                                mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
+                            }
+                            if (realPath != null && thumb == null && !isPlaying) {
+                                LaunchedEffect(realPath, bucket, isPlaying) {
+                                    RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
+                                        thumb = bmp
+                                    }
                                 }
                             }
-                        }
-                        Box(Modifier.width(tileWDp).fillMaxHeight()) {
-                            thumb?.let { bmp ->
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            if (idx > 0) {
-                                Box(Modifier.width(0.75.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
+                            Box(
+                                Modifier
+                                    .offset(x = tileX)
+                                    .width(tileW.dp)
+                                    .fillMaxHeight()
+                            ) {
+                                thumb?.let { bmp ->
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                if (idx > 0) {
+                                    Box(Modifier.width(0.75.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
+                                }
                             }
                         }
                     }

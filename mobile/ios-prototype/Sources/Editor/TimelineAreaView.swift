@@ -8,7 +8,7 @@ private final class RustFilmstripCache {
     private let lock = NSLock()
     private var inFlight: [String: [(UIImage) -> Void]] = [:]
 
-    init() { cache.countLimit = 180 }
+    init() { cache.countLimit = 360 }
 
     func cached(path: String, bucket: Int) -> UIImage? {
         cache.object(forKey: "\(path)#\(bucket)" as NSString)
@@ -195,6 +195,9 @@ struct TimelineAreaView: View {
                                             .sorted { $0.startTimeSec < $1.startTimeSec }
                                         ZStack(alignment: .leading) {
                                             Color.clear.frame(width: contentW, height: spec.rowHeight)
+                                            let halfSec = Double(halfW / max(1, pps))
+                                            let visStartSec = max(0.0, store.playheadSec - halfSec - 1.5)
+                                            let visEndSec = store.playheadSec + halfSec + 1.5
                                             ForEach(trackClips) { clip in
                                                 IOSClipPillView(
                                                     clip: clip,
@@ -204,6 +207,8 @@ struct TimelineAreaView: View {
                                                     selected: store.selectedClipId == clip.id,
                                                     isPlaying: store.isPlaying,
                                                     pps: pps,
+                                                    viewportStartSec: visStartSec,
+                                                    viewportEndSec: visEndSec,
                                                     palette: p,
                                                     onTap: {
                                                         store.selectedClipId = store.selectedClipId == clip.id ? nil : clip.id
@@ -358,6 +363,8 @@ struct IOSClipPillView: View {
     let selected: Bool
     let isPlaying: Bool
     let pps: CGFloat
+    let viewportStartSec: Double
+    let viewportEndSec: Double
     let palette: ClypraPalette
     let onTap: () -> Void
     let onMovePreview: (Double) -> Double
@@ -393,22 +400,29 @@ struct IOSClipPillView: View {
                 endPoint: .bottom
             )
 
-            // Real Rust-decoded natural-width lazy filmstrip tiles
+            // True viewport-culled filmstrip tiles (never stalls inside offset containers!)
             if trackType == .video || trackType == .overlay {
                 let tileW: CGFloat = 46
                 let count = max(1, Int(ceil(w / tileW)))
                 let realPath: String? = (clip.kind == .video && (clip.mediaAssetId?.hasPrefix("/") == true)) ? clip.mediaAssetId : nil
-                LazyHStack(spacing: 0) {
-                    ForEach(0..<count, id: \.self) { i in
-                        let sampleSec = clip.trimStartSec + (clip.durationSec * (Double(i) + 0.5) / Double(count))
-                        FilmstripTileView(path: realPath, bucket: Int(sampleSec.rounded()), isPlaying: isPlaying)
-                            .frame(width: tileW, height: h)
-                            .clipped()
-                            .overlay(alignment: .trailing) {
-                                if i < count - 1 {
-                                    Rectangle().fill(Color.black.opacity(0.28)).frame(width: 0.75)
+                let effStart = clip.startTimeSec + trimLeftDelta
+                let effDur = max(0.3, clip.durationSec - trimLeftDelta + trimRightDelta)
+                let firstIdx = max(0, min(count - 1, Int(floor(((viewportStartSec - effStart) * Double(pps)) / Double(tileW)))))
+                let lastIdx = max(0, min(count - 1, Int(ceil(((viewportEndSec - effStart) * Double(pps)) / Double(tileW)))))
+                ZStack(alignment: .leading) {
+                    if effStart + effDur >= viewportStartSec && effStart <= viewportEndSec {
+                        ForEach(firstIdx...lastIdx, id: \.self) { i in
+                            let sampleSec = clip.trimStartSec + (effDur * (Double(i) + 0.5) / Double(count))
+                            FilmstripTileView(path: realPath, bucket: Int(sampleSec.rounded()), isPlaying: isPlaying)
+                                .frame(width: tileW, height: h)
+                                .clipped()
+                                .overlay(alignment: .trailing) {
+                                    if i < count - 1 {
+                                        Rectangle().fill(Color.black.opacity(0.28)).frame(width: 0.75)
+                                    }
                                 }
-                            }
+                                .offset(x: CGFloat(i) * tileW)
+                        }
                     }
                 }
                 .frame(width: w, height: h, alignment: .leading)
