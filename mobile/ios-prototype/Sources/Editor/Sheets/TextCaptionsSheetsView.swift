@@ -47,11 +47,13 @@ struct TextSheetView: View {
         let isDark = p.isDark
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
 
-        VStack(spacing: 11) {
+        VStack(spacing: 12) {
+            // Generous grabber hit/breathing area
             Capsule()
-                .fill(p.textMuted.opacity(0.35))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
+                .fill(p.textMuted.opacity(0.42))
+                .frame(width: 40, height: 4.5)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
 
             // Header
             HStack {
@@ -94,17 +96,17 @@ struct TextSheetView: View {
             // Always-visible Live Preview Stage across Text | Effects | Templates
             liveTextPreviewStage(p: p)
 
-            // Active Tab Body
-            switch tab {
-            case .text:
-                normalTextTab(p: p)
-            case .effects:
-                effectsTab(p: p, isDark: isDark)
-            case .templates:
-                templatesTab(p: p, isDark: isDark)
+            // Active Tab Body (scroll-safe inside detent so header & footer never clip)
+            ScrollView(showsIndicators: false) {
+                switch tab {
+                case .text:
+                    normalTextTab(p: p)
+                case .effects:
+                    effectsTab(p: p, isDark: isDark)
+                case .templates:
+                    templatesTab(p: p, isDark: isDark)
+                }
             }
-
-            Spacer(minLength: 0)
 
             // Footer Actions
             HStack(spacing: 12) {
@@ -161,9 +163,9 @@ struct TextSheetView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(548), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
@@ -386,8 +388,81 @@ struct TextSheetView: View {
             }
         }
 
-        return ZStack {
-            // Subtle studio stage backdrop (switches lighter when user selects dark ink without Pill BG)
+        return VStack(spacing: 0) {
+            // Dedicated header strip so badges NEVER collide with preview text/cards
+            HStack {
+                Text(stageLabel)
+                    .font(ClypraFont.sans(8.5, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundColor((useLightBackdrop ? Color.black : Color.white).opacity(0.55))
+                Spacer()
+                Text(badgeLabel)
+                    .font(ClypraFont.sans(9.5, weight: .semibold))
+                    .foregroundColor(useLightBackdrop ? Color.black.opacity(0.8) : p.accentPrimary)
+                    .padding(.horizontal, 8).padding(.vertical, 2.5)
+                    .background((useLightBackdrop ? Color.black : p.accentPrimary).opacity(0.14))
+                    .clipShape(Capsule())
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 9)
+            .padding(.bottom, 4)
+
+            // Dedicated centered stage area
+            ZStack {
+                // Subtle center guide crosshair
+                Rectangle()
+                    .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
+                    .frame(height: 0.75)
+                Rectangle()
+                    .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
+                    .frame(width: 0.75)
+
+                if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let img) = phase {
+                            img.resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: 62)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            ProgressView().scaleEffect(0.75)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                } else {
+                    Group {
+                        if isTemplate {
+                            HStack(spacing: 8) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : p.accentPrimary)
+                                    .frame(width: 3.5, height: subtitle.isEmpty ? 20 : 34)
+                                content
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Color.black.opacity(0.72))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+                        } else if bgEnabled {
+                            content
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.black.opacity(0.68))
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                        } else {
+                            content
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: frameAlign)
+                    .padding(.horizontal, 14)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, 8)
+        }
+        .frame(height: 112)
+        .background(
             LinearGradient(
                 colors: useLightBackdrop
                     ? [Color(hex: 0xCBD5E1), Color(hex: 0x94A3B8)]
@@ -395,100 +470,7 @@ struct TextSheetView: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            // Subtle center guide crosshair
-            Rectangle()
-                .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
-                .frame(height: 0.75)
-            Rectangle()
-                .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
-                .frame(width: 0.75)
-
-            // Corner badges
-            VStack {
-                HStack {
-                    Text(stageLabel)
-                        .font(ClypraFont.sans(8.5, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor((useLightBackdrop ? Color.black : Color.white).opacity(0.55))
-                    Spacer()
-                    Text(badgeLabel)
-                        .font(ClypraFont.sans(9.5, weight: .semibold))
-                        .foregroundColor(useLightBackdrop ? Color.black.opacity(0.8) : p.accentPrimary)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background((useLightBackdrop ? Color.black : p.accentPrimary).opacity(0.14))
-                        .clipShape(Capsule())
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 7)
-
-            // Preview element: remote rendered thumbnail on Effects/Templates when selected, otherwise live styled text
-            if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
-                HStack(spacing: 10) {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let img) = phase {
-                            img.resizable()
-                                .scaledToFit()
-                                .frame(maxHeight: 54)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        } else {
-                            ProgressView().scaleEffect(0.75)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    if tab == .templates && (!subtitle.isEmpty || !text.trimmingCharacters(in: .whitespaces).isEmpty) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(displayText)
-                                .font(ClypraFont.sans(12, weight: .bold))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                            if !subtitle.isEmpty {
-                                Text(subtitle)
-                                    .font(ClypraFont.sans(10, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.72))
-                                    .lineLimit(1)
-                            }
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(Color.black.opacity(0.45))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .frame(maxWidth: 120, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 16)
-            } else {
-                Group {
-                    if isTemplate {
-                        HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : p.accentPrimary)
-                                .frame(width: 3.5, height: subtitle.isEmpty ? 20 : 32)
-                            content
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.72))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
-                    } else if bgEnabled {
-                        content
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.68))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
-                    } else {
-                        content
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: frameAlign)
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-            }
-        }
-        .frame(height: 84)
+        )
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -573,13 +555,14 @@ struct TextSheetView: View {
                                         .foregroundColor(on ? p.accentPrimary : p.textPrimary)
                                         .lineLimit(1)
                                 }
+                                .padding(.bottom, 2)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
             }
-            .frame(maxHeight: 168)
+            .frame(height: 204)
         }
     }
 
@@ -655,13 +638,14 @@ struct TextSheetView: View {
                                         .foregroundColor(on ? p.accentPrimary : p.textPrimary)
                                         .lineLimit(1)
                                 }
+                                .padding(.bottom, 2)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
             }
-            .frame(maxHeight: 168)
+            .frame(height: 204)
         }
     }
 

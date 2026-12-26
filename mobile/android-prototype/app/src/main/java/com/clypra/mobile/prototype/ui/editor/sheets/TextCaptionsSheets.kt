@@ -140,7 +140,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
     val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val editingClip = store.selectedClip?.takeIf { it.kind == ClipKind.TEXT }
 
     var tab by remember { mutableStateOf(TextStudioTab.TEXT) }
@@ -195,8 +195,8 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -270,7 +270,6 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     TextStudioTab.TEMPLATES -> selectedTemplateItem
                     TextStudioTab.TEXT -> null
                 },
-                showTemplateTextBeside = (tab == TextStudioTab.TEMPLATES),
                 badgeLabel = (if (tab == TextStudioTab.TEMPLATES) selectedTemplateItem?.title else null)
                     ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
                     ?: selectedTemplateItem?.title
@@ -428,7 +427,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().height(156.dp),
+                        modifier = Modifier.fillMaxWidth().height(198.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -462,7 +461,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().height(156.dp),
+                        modifier = Modifier.fillMaxWidth().height(198.dp),
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
@@ -549,7 +548,6 @@ private fun LiveTextPreviewStage(
     isTemplate: Boolean,
     stageLabel: String,
     remoteItem: CatalogItem?,
-    showTemplateTextBeside: Boolean,
     badgeLabel: String
 ) {
     val palette = LocalClypraPalette.current
@@ -588,10 +586,10 @@ private fun LiveTextPreviewStage(
         else -> Shadow(color = Color.Black.copy(alpha = if (useLightBackdrop) 0.16f else 0.55f), offset = Offset(0f, 2f), blurRadius = 4f)
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(112.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
@@ -601,28 +599,11 @@ private fun LiveTextPreviewStage(
             )
             .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
     ) {
-        // Subtle guide crosshair
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.75.dp)
-                .align(Alignment.Center)
-                .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
-        )
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .width(0.75.dp)
-                .align(Alignment.Center)
-                .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
-        )
-
-        // Corner badges
+        // Dedicated header strip so badges never collide with preview content
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -637,7 +618,7 @@ private fun LiveTextPreviewStage(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background((if (useLightBackdrop) Color.Black else palette.accentPrimary).copy(alpha = 0.14f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.5.dp)
             ) {
                 Text(
                     badgeLabel,
@@ -650,143 +631,149 @@ private fun LiveTextPreviewStage(
             }
         }
 
-        val remoteUrl = remoteItem?.thumbnailUrl
-        if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
-            Row(
-                modifier = Modifier
+        // Dedicated centered stage area
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(bottom = 8.dp)
+        ) {
+            // Subtle guide crosshair
+            Box(
+                Modifier
                     .fillMaxWidth()
+                    .height(0.75.dp)
                     .align(Alignment.Center)
-                    .padding(start = 12.dp, end = 12.dp, top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f).height(52.dp), contentAlignment = Alignment.Center) {
+                    .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
+            )
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .width(0.75.dp)
+                    .align(Alignment.Center)
+                    .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
+            )
+
+            val remoteUrl = remoteItem?.thumbnailUrl
+            if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     val bmp = remoteBmp
                     if (bmp != null) {
                         Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = remoteItem.title,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(50.dp).clip(RoundedCornerShape(6.dp))
+                            modifier = Modifier.height(62.dp).clip(RoundedCornerShape(6.dp))
                         )
                     } else {
                         CircularProgressIndicator(strokeWidth = 2.dp, color = palette.accentPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
-                if (showTemplateTextBeside && (subtitle.isNotBlank() || text.isNotBlank())) {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 124.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Text(displayText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle.isNotBlank()) {
-                            Text(subtitle, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        } else {
-            // Styled preview content
-            val textBlock: @Composable () -> Unit = {
-                Column(horizontalAlignment = horizAlign) {
-                    if (styleId == "glitch") {
-                        Box {
-                            Text(
-                                displayText,
-                                color = Color(0xFF22D3EE).copy(alpha = 0.85f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = fontSp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = textAlign,
-                                modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
-                            )
-                            Text(
-                                displayText,
-                                color = Color(0xFFF43F5E).copy(alpha = 0.85f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = fontSp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = textAlign,
-                                modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
-                            )
+            } else {
+                // Styled preview content
+                val textBlock: @Composable () -> Unit = {
+                    Column(horizontalAlignment = horizAlign) {
+                        if (styleId == "glitch") {
+                            Box {
+                                Text(
+                                    displayText,
+                                    color = Color(0xFF22D3EE).copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
+                                )
+                                Text(
+                                    displayText,
+                                    color = Color(0xFFF43F5E).copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
+                                )
+                                Text(
+                                    displayText,
+                                    color = fgColor,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = fontSp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                            }
+                        } else {
                             Text(
                                 displayText,
                                 color = fgColor,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
                                 fontSize = fontSp,
+                                letterSpacing = trackingSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = textAlign,
+                                style = TextStyle(shadow = shadow)
+                            )
+                        }
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                subtitle,
+                                color = if (useLightBackdrop) Color.Black.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.8f),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = textAlign
                             )
                         }
-                    } else {
-                        Text(
-                            displayText,
-                            color = fgColor,
-                            fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
-                            fontSize = fontSp,
-                            letterSpacing = trackingSp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign,
-                            style = TextStyle(shadow = shadow)
-                        )
-                    }
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            subtitle,
-                            color = if (useLightBackdrop) Color.Black.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.8f),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign
-                        )
                     }
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(boxAlign)
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp),
-                contentAlignment = boxAlign
-            ) {
-                if (isTemplate) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .widthIn(max = 280.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(boxAlign)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = boxAlign
+                ) {
+                    if (isTemplate) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .widthIn(max = 280.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.5.dp)
+                                    .height(if (subtitle.isNotBlank()) 34.dp else 20.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            textBlock()
+                        }
+                    } else if (bgEnabled) {
                         Box(
                             modifier = Modifier
-                                .width(3.5.dp)
-                                .height(if (subtitle.isNotBlank()) 32.dp else 20.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) { textBlock() }
+                    } else {
                         textBlock()
                     }
-                } else if (bgEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color.Black.copy(alpha = 0.68f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) { textBlock() }
-                } else {
-                    textBlock()
                 }
             }
         }
