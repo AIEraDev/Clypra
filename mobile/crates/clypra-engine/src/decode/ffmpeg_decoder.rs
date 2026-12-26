@@ -27,6 +27,69 @@ fn ensure_ffmpeg_initialized(log_level: Option<&str>) -> Result<(), EngineError>
     Ok(())
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn is_hwaccel_format(format: ffmpeg::ffi::AVPixelFormat) -> bool {
+    unsafe {
+        let desc = ffmpeg::ffi::av_pix_fmt_desc_get(format);
+        if desc.is_null() {
+            return false;
+        }
+        ((*desc).flags & ffmpeg::ffi::AV_PIX_FMT_FLAG_HWACCEL as u64) != 0
+    }
+}
+
+/// Ported verbatim from desktop `src-tauri/src/filmstrip_engine/decoder/mod.rs:1243–1273`.
+/// FFmpeg's `get_format` callback must always return one of the offered formats.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn select_decoder_pixel_format(
+    offered: &[ffmpeg::ffi::AVPixelFormat],
+    preferred_hardware_format: Option<ffmpeg::ffi::AVPixelFormat>,
+) -> ffmpeg::ffi::AVPixelFormat {
+    if let Some(preferred) = preferred_hardware_format {
+        if offered.contains(&preferred) {
+            return preferred;
+        }
+    }
+    offered
+        .iter()
+        .copied()
+        .find(|f| *f != ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_NONE && !is_hwaccel_format(*f))
+        .or_else(|| {
+            offered
+                .iter()
+                .copied()
+                .find(|f| *f != ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_NONE)
+        })
+        .unwrap_or(ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_NONE)
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+unsafe extern "C" fn get_hw_format(
+    _ctx: *mut ffmpeg::ffi::AVCodecContext,
+    pix_fmts: *const ffmpeg::ffi::AVPixelFormat,
+) -> ffmpeg::ffi::AVPixelFormat {
+    if pix_fmts.is_null() {
+        return ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_NONE;
+    }
+    let mut offered = Vec::new();
+    let mut current = pix_fmts;
+    while *current != ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_NONE {
+        offered.push(*current);
+        current = current.add(1);
+    }
+    let chosen = select_decoder_pixel_format(
+        &offered,
+        Some(ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_VIDEOTOOLBOX),
+    );
+    crate::devlog::log_json(
+        "decode",
+        "info",
+        "hw_get_format",
+        &format!("{{\"offered\":{},\"chosen\":\"{chosen:?}\"}}", offered.len()),
+    );
+    chosen
+}
+
 pub enum DecodedVideoFrame {
     CpuRgba {
         width: u32,
@@ -149,6 +212,7 @@ impl PortableVideoDecoder {
                 if ret >= 0 && !hw_ctx.is_null() {
                     (*ctx.as_mut_ptr()).hw_device_ctx = ffmpeg::ffi::av_buffer_ref(hw_ctx);
                     ffmpeg::ffi::av_buffer_unref(&mut hw_ctx);
+                    (*ctx.as_mut_ptr()).get_format = Some(get_hw_format);
                     using_videotoolbox = true;
                 }
                 crate::devlog::log_json(
