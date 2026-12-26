@@ -19,7 +19,8 @@ object SceneJsonBuilder {
         project: Project,
         timeSec: Double,
         generation: Long,
-        catalogRepo: CatalogRepository? = null
+        catalogRepo: CatalogRepository? = null,
+        bypassGrades: Boolean = false
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
@@ -40,7 +41,7 @@ object SceneJsonBuilder {
             append("[")
             activeVisuals.forEachIndexed { idx, clip ->
                 if (idx > 0) append(",")
-                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo))
+                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades))
             }
             append("]")
         }
@@ -73,7 +74,14 @@ object SceneJsonBuilder {
         }""".trimIndent()
     }
 
-    private fun serializeVideoLayer(clip: Clip, project: Project, timeSec: Double, zIndex: Int, catalogRepo: CatalogRepository?): String {
+    private fun serializeVideoLayer(
+        clip: Clip,
+        project: Project,
+        timeSec: Double,
+        zIndex: Int,
+        catalogRepo: CatalogRepository?,
+        bypassGrades: Boolean
+    ): String {
         val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
@@ -82,7 +90,11 @@ object SceneJsonBuilder {
         val x = project.width * (0.5f + clip.offsetX) - w * 0.5f
         val y = project.height * (0.5f + clip.offsetY) - h * 0.5f
         val safePath = (clip.mediaAssetId ?: clip.name).replace("\\", "\\\\").replace("\"", "\\\"")
-        val colorJson = colorGradeJson(clip, catalogRepo)
+        val colorJson = if (bypassGrades) {
+            """{"exposure":0,"contrast":1,"saturation":1,"temperature":0,"tint":0,"brightness":0,"sepia":0,"grayscale":0,"hueRotate":0,"vignette":0,"grainIntensity":0,"blurStrength":0,"blurRadius":0,"glowStrength":0}"""
+        } else {
+            colorGradeJson(clip, catalogRepo)
+        }
         return String.format(
             Locale.US,
             """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s","colorGrade":%s}""",
@@ -102,22 +114,25 @@ object SceneJsonBuilder {
         var blurStr = 0f
         var blurRad = 0f
         var glow = 0f
+        val t = clip.filterIntensity.coerceIn(0f, 1f)
 
-        val filterParams = catalogRepo?.resolveParams(CatalogKind.FILTER, clip.filterPreset)
-        if (filterParams != null) {
-            filterParams["exposure"]?.let { exp += it.toFloat() }
-            filterParams["contrast"]?.let { con *= it.toFloat() }
-            filterParams["saturation"]?.let { sat *= it.toFloat() }
-            filterParams["temperature"]?.let { temp += it.toFloat() }
-            filterParams["sepia"]?.let { sepia = max(sepia, it.toFloat()) }
-            filterParams["grayscale"]?.let { gray = max(gray, it.toFloat()) }
-            filterParams["vignette"]?.let { vig = max(vig, it.toFloat()) }
-        } else {
-            when (clip.filterPreset) {
-                "Cinematic" -> { con *= 1.12f; sat *= 0.88f; temp -= 0.08f; vig = 0.35f }
-                "Warm" -> { temp += 0.28f; sat *= 1.08f; sepia = 0.14f }
-                "Cool" -> { temp -= 0.28f; sat *= 0.94f }
-                "B&W" -> { gray = 1.0f; con *= 1.1f }
+        if (t > 0.001f) {
+            val filterParams = catalogRepo?.resolveParams(CatalogKind.FILTER, clip.filterPreset)
+            if (filterParams != null) {
+                filterParams["exposure"]?.let { exp += it.toFloat() * t }
+                filterParams["contrast"]?.let { con *= 1f + (it.toFloat() - 1f) * t }
+                filterParams["saturation"]?.let { sat *= 1f + (it.toFloat() - 1f) * t }
+                filterParams["temperature"]?.let { temp += it.toFloat() * t }
+                filterParams["sepia"]?.let { sepia = max(sepia, it.toFloat() * t) }
+                filterParams["grayscale"]?.let { gray = max(gray, it.toFloat() * t) }
+                filterParams["vignette"]?.let { vig = max(vig, it.toFloat() * t) }
+            } else {
+                when (clip.filterPreset) {
+                    "Cinematic" -> { con *= 1f + 0.12f * t; sat *= 1f - 0.12f * t; temp -= 0.08f * t; vig = 0.35f * t }
+                    "Warm" -> { temp += 0.28f * t; sat *= 1f + 0.08f * t; sepia = 0.14f * t }
+                    "Cool" -> { temp -= 0.28f * t; sat *= 1f - 0.06f * t }
+                    "B&W" -> { gray = t; con *= 1f + 0.1f * t }
+                }
             }
         }
 

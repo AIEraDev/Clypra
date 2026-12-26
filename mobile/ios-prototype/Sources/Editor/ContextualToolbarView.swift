@@ -54,7 +54,7 @@ struct ContextualToolbarView: View {
                     clypraTool(.textTab, "Text", p.textPrimary) { store.activeSheet = .text }
                     clypraTool(.captionsTab, "Captions", p.textPrimary) { store.activeSheet = .captions }
                     clypraTool(.layers, "Overlay", p.textPrimary) { store.isOverlayToolbarOpen = true }
-                    clypraTool(.filtersTab, "Filters", p.textPrimary) { store.activeCatalogKind = .filter; store.activeSheet = .catalog }
+                    clypraTool(.filtersTab, "Filters", p.textPrimary) { store.activeCatalogKind = .filter; store.activeSheet = .filters }
                     clypraTool(.effectsTab, "Effects", p.textPrimary) { store.activeCatalogKind = .videoEffect; store.activeSheet = .catalog }
                     clypraTool(.transitionsTab, "Transitions", p.textPrimary) { store.activeCatalogKind = .transition; store.activeSheet = .catalog }
                     clypraTool(.stickersTab, "Stickers", p.textPrimary) { store.activeCatalogKind = .sticker; store.activeSheet = .catalog }

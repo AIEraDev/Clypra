@@ -200,6 +200,45 @@ struct PreviewCanvasView: View {
                 }
             }
 
+            if store.isComparingOriginal {
+                VStack {
+                    Text("ORIGINAL")
+                        .font(ClypraFont.sans(10.5, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.68))
+                        .clipShape(Capsule())
+                        .padding(.top, 10)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            } else if store.activeSheet == .filters, let b = base, b.filterPreset != "None" {
+                VStack {
+                    HStack {
+                        Text("\(b.filterPreset) · \(Int((b.effectiveFilterIntensity * 100).rounded()))%")
+                            .font(ClypraFont.sans(10.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.62))
+                            .clipShape(Capsule())
+                        Spacer()
+                        Text("Hold to compare")
+                            .font(ClypraFont.sans(10, weight: .medium))
+                            .foregroundColor(.white.opacity(0.8))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.black.opacity(0.5))
+                            .clipShape(Capsule())
+                    }
+                    .padding(10)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
+
             if store.isFullscreen {
                 VStack {
                     Spacer()
@@ -235,6 +274,9 @@ struct PreviewCanvasView: View {
         .onChange(of: store.catalogRevision) { _, _ in
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
+        .onChange(of: store.isComparingOriginal) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
@@ -250,6 +292,11 @@ struct PreviewCanvasView: View {
                 store.haptic(0)
             }
         }
+        .onLongPressGesture(minimumDuration: 0.14, maximumDistance: 40, pressing: { pressing in
+            if store.isComparingOriginal != pressing {
+                store.isComparingOriginal = pressing
+            }
+        }, perform: {})
     }
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
@@ -257,16 +304,17 @@ struct PreviewCanvasView: View {
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
         let activeSig = project.clips
             .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
-            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
+            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(
             project: project,
             timeSec: timeSec,
             generation: store.engineBridge.nextGeneration(),
-            catalogRepo: store.catalogRepo
+            catalogRepo: store.catalogRepo,
+            bypassGrades: store.isComparingOriginal
         )
         store.engineBridge.renderSceneAsync(sceneJson: json)
     }

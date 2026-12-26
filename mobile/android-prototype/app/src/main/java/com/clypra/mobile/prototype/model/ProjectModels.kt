@@ -62,6 +62,7 @@ data class Clip(
     val textContent: String = "",
     val textStyle: String = "Plain",
     val filterPreset: String = "None",
+    val filterIntensity: Float = 1.0f,
     val exposure: Float = 0f,
     val contrast: Float = 1f,
     val saturation: Float = 1f,

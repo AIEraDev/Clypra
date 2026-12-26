@@ -183,6 +183,7 @@ struct EditorView: View {
                 case .text: TextSheetView(store: store)
                 case .captions: CaptionsSheetView(store: store)
                 case .audio: AudioSheetView(store: store)
+                case .filters: FiltersStripSheetView(store: store)
                 case .filtersEffects: FiltersEffectsSheetView(store: store)
                 case .transform: TransformBlendSheetView(store: store)
                 case .catalog: CatalogBrowserSheetView(store: store)

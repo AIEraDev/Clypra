@@ -178,7 +178,7 @@ internal fun EditorBottomToolbar(
                     }
                     ClypraToolButton(ClypraIcons.FiltersTab, "Filters", palette.textPrimary) {
                         store.activeCatalogKind = CatalogKind.FILTER
-                        store.activeSheet = EditorSheet.CATALOG
+                        store.activeSheet = EditorSheet.FILTERS
                     }
                     ClypraToolButton(ClypraIcons.EffectsTab, "Effects", palette.textPrimary) {
                         store.activeCatalogKind = CatalogKind.VIDEO_EFFECT

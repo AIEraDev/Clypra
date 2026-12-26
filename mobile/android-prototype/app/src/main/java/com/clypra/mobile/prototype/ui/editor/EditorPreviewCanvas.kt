@@ -3,6 +3,7 @@ package com.clypra.mobile.prototype.ui.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withTimeoutOrNull
 import com.clypra.mobile.prototype.engine.SceneJsonBuilder
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,13 +76,14 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val frameShape = RoundedCornerShape(10.dp)
 
     val frameIdx = (store.playheadSec * project.fps).toInt().coerceAtLeast(0)
-    LaunchedEffect(frameIdx, project.clips, project.aspectRatio, store.catalogRevision, store.engineSession.isSurfaceReady, hasRealMedia) {
+    LaunchedEffect(frameIdx, project.clips, project.aspectRatio, store.catalogRevision, store.isComparingOriginal, store.engineSession.isSurfaceReady, hasRealMedia) {
         if (hasRealMedia && store.engineSession.isSurfaceReady) {
             val json = SceneJsonBuilder.buildFrameRequestJson(
                 project = project,
                 timeSec = store.playheadSec,
                 generation = store.engineSession.nextGeneration(),
-                catalogRepo = store.catalogRepo
+                catalogRepo = store.catalogRepo,
+                bypassGrades = store.isComparingOriginal
             )
             store.engineSession.renderSceneAsync(json)
         }
@@ -94,16 +97,38 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             .clip(frameShape)
             .background(Color(0xFF0A0D12))
             .border(0.75.dp, Color.White.copy(alpha = 0.08f), frameShape)
-            .clickable {
-                if (project.clips.isEmpty()) {
-                    store.pendingImportAsOverlay = false
-                    store.activeSheet = EditorSheet.MEDIA_PICKER
-                } else {
-                    if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
-                        store.playheadSec = 0.0
+            .pointerInput(project.clips.isEmpty(), project.totalDurationSec, store.isPlaying) {
+                detectTapGestures(
+                    onTap = {
+                        if (project.clips.isEmpty()) {
+                            store.pendingImportAsOverlay = false
+                            store.activeSheet = EditorSheet.MEDIA_PICKER
+                        } else {
+                            if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
+                                store.playheadSec = 0.0
+                            }
+                            store.isPlaying = !store.isPlaying
+                        }
+                    },
+                    onPress = {
+                        val held = try {
+                            withTimeoutOrNull(140L) {
+                                tryAwaitRelease()
+                                false
+                            } ?: true
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (held && project.clips.isNotEmpty()) {
+                            store.isComparingOriginal = true
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                store.isComparingOriginal = false
+                            }
+                        }
                     }
-                    store.isPlaying = !store.isPlaying
-                }
+                )
             },
         contentAlignment = Alignment.Center
     ) {
@@ -222,6 +247,56 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                                 Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.warning, modifier = Modifier.size(10.dp))
                                 Text("Missing", color = palette.warning, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                             }
+                        }
+                    }
+                }
+
+                if (store.isComparingOriginal) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            "ORIGINAL",
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        )
+                    }
+                } else if (store.activeSheet == EditorSheet.FILTERS && baseVisual.filterPreset != "None") {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                "${baseVisual.filterPreset} · ${(baseVisual.filterIntensity * 100f).toInt()}%",
+                                color = Color.White,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("Hold to compare", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp)
                         }
                     }
                 }

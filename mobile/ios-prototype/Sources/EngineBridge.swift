@@ -4,7 +4,13 @@ import Combine
 
 /// Canonical FrameRequest v2 serializer aligned with mobile/crates/clypra-engine-api/src/scene.rs.
 enum SceneJsonBuilder {
-    static func buildFrameRequestJson(project: Project, timeSec: Double, generation: UInt64, catalogRepo: CatalogRepository? = nil) -> String {
+    static func buildFrameRequestJson(
+        project: Project,
+        timeSec: Double,
+        generation: UInt64,
+        catalogRepo: CatalogRepository? = nil,
+        bypassGrades: Bool = false
+    ) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
         let trackOrder = Dictionary(uniqueKeysWithValues: project.tracks.map { ($0.id, $0.index) })
@@ -25,7 +31,9 @@ enum SceneJsonBuilder {
             let x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
             let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
             let safePath = (clip.mediaAssetId ?? clip.name).replacingOccurrences(of: "\"", with: "\\\"")
-            let colorJson = Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
+            let colorJson = bypassGrades
+                ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
+                : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
             return String(
                 format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
                 clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
@@ -49,23 +57,37 @@ enum SceneJsonBuilder {
         var blurStr: Float = 0
         var blurRad: Float = 0
         var glow: Float = 0
+        let t = clip.effectiveFilterIntensity
 
-        // Prefer live/cached API or built-in catalog params; fall back to built-in switch.
-        if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: clip.filterPreset) {
-            if let v = fp["exposure"] { exp += Float(v) }
-            if let v = fp["contrast"] { con *= Float(v) }
-            if let v = fp["saturation"] { sat *= Float(v) }
-            if let v = fp["temperature"] { temp += Float(v) }
-            if let v = fp["sepia"] { sepia = max(sepia, Float(v)) }
-            if let v = fp["grayscale"] { gray = max(gray, Float(v)) }
-            if let v = fp["vignette"] { vig = max(vig, Float(v)) }
-        } else {
-            switch clip.filterPreset {
-            case "Cinematic": con *= 1.12; sat *= 0.88; temp -= 0.08; vig = 0.35
-            case "Warm": temp += 0.28; sat *= 1.08; sepia = 0.14
-            case "Cool": temp -= 0.28; sat *= 0.94
-            case "B&W": gray = 1.0; con *= 1.1
-            default: break
+        // Blend live/cached API or built-in filter params smoothly toward identity by `t`.
+        if t > 0.001 {
+            if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: clip.filterPreset) {
+                if let v = fp["exposure"] { exp += Float(v) * t }
+                if let v = fp["contrast"] { con *= 1.0 + (Float(v) - 1.0) * t }
+                if let v = fp["saturation"] { sat *= 1.0 + (Float(v) - 1.0) * t }
+                if let v = fp["temperature"] { temp += Float(v) * t }
+                if let v = fp["sepia"] { sepia = max(sepia, Float(v) * t) }
+                if let v = fp["grayscale"] { gray = max(gray, Float(v) * t) }
+                if let v = fp["vignette"] { vig = max(vig, Float(v) * t) }
+            } else {
+                switch clip.filterPreset {
+                case "Cinematic":
+                    con *= 1.0 + (1.12 - 1.0) * t
+                    sat *= 1.0 + (0.88 - 1.0) * t
+                    temp -= 0.08 * t
+                    vig = 0.35 * t
+                case "Warm":
+                    temp += 0.28 * t
+                    sat *= 1.0 + (1.08 - 1.0) * t
+                    sepia = 0.14 * t
+                case "Cool":
+                    temp -= 0.28 * t
+                    sat *= 1.0 + (0.94 - 1.0) * t
+                case "B&W":
+                    gray = 1.0 * t
+                    con *= 1.0 + (1.1 - 1.0) * t
+                default: break
+                }
             }
         }
 

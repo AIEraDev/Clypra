@@ -31,7 +31,7 @@ import kotlin.math.min
 
 enum class HomeTab { EDIT, TEMPLATES, PROJECTS, CAPTURE, SETTINGS }
 enum class EditorSheet {
-    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS_EFFECTS, TRANSFORM, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
+    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS, FILTERS_EFFECTS, TRANSFORM, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
 }
 enum class ExportStage { IDLE, RUNNING, COMPLETE, FAILED }
 enum class TransferStage { IDLE, SCANNING, WAITING_APPROVAL, TRANSFERRING, COMPLETE, OFFLINE, DECLINED }
@@ -104,6 +104,9 @@ class PrototypeStore {
     var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
     var catalogRevision by mutableIntStateOf(0)
     var isFetchingCatalog by mutableStateOf(false)
+    var isComparingOriginal by mutableStateOf(false)
+    var favoriteFilterIds by mutableStateOf<Set<String>>(emptySet())
+    private var favPrefs: android.content.SharedPreferences? = null
     var showDebugMenu by mutableStateOf(false)
     var showNewProjectSheet by mutableStateOf(false)
     var projectMenuTarget by mutableStateOf<Project?>(null)
@@ -696,23 +699,56 @@ class PrototypeStore {
         showToast("Transform reset")
     }
 
+    fun attachFavoritePrefs(context: android.content.Context) {
+        val prefs = context.getSharedPreferences("clypra_ui_prefs", android.content.Context.MODE_PRIVATE)
+        favPrefs = prefs
+        favoriteFilterIds = prefs.getStringSet("fav_filters", emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun toggleFavoriteFilter(id: String) {
+        val next = if (id in favoriteFilterIds) favoriteFilterIds - id else favoriteFilterIds + id
+        favoriteFilterIds = next
+        favPrefs?.edit()?.putStringSet("fav_filters", next)?.apply()
+    }
+
     fun updateSelectedColorAndEffect(
         filterPreset: String? = null,
+        filterIntensity: Float? = null,
         exposure: Float? = null,
         contrast: Float? = null,
         saturation: Float? = null,
-        effectKind: String? = null
+        effectKind: String? = null,
+        recordHistory: Boolean = true
     ) {
         val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE } ?: return
-        executeCommand("Adjust Color/Effects", flashClipId = target.id) { tracks, clips ->
-            tracks to clips.map { c ->
-                if (c.id == target.id) c.copy(
-                    filterPreset = filterPreset ?: c.filterPreset,
-                    exposure = exposure ?: c.exposure,
-                    contrast = contrast ?: c.contrast,
-                    saturation = saturation ?: c.saturation,
-                    effectKind = effectKind ?: c.effectKind
-                ) else c
+        if (recordHistory) {
+            executeCommand("Adjust Color/Effects", flashClipId = target.id) { tracks, clips ->
+                tracks to clips.map { c ->
+                    if (c.id == target.id) c.copy(
+                        filterPreset = filterPreset ?: c.filterPreset,
+                        filterIntensity = (filterIntensity ?: c.filterIntensity).coerceIn(0f, 1f),
+                        exposure = exposure ?: c.exposure,
+                        contrast = contrast ?: c.contrast,
+                        saturation = saturation ?: c.saturation,
+                        effectKind = effectKind ?: c.effectKind
+                    ) else c
+                }
+            }
+        } else {
+            val pid = activeProjectId ?: return
+            projects = projects.map { p ->
+                if (p.id != pid) p else p.copy(
+                    clips = p.clips.map { c ->
+                        if (c.id == target.id) c.copy(
+                            filterPreset = filterPreset ?: c.filterPreset,
+                            filterIntensity = (filterIntensity ?: c.filterIntensity).coerceIn(0f, 1f),
+                            exposure = exposure ?: c.exposure,
+                            contrast = contrast ?: c.contrast,
+                            saturation = saturation ?: c.saturation,
+                            effectKind = effectKind ?: c.effectKind
+                        ) else c
+                    }
+                )
             }
         }
     }

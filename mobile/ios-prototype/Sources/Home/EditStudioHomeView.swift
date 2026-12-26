@@ -172,7 +172,7 @@ struct EditStudioHomeView: View {
                             ToolBentoCard(icon: .effectsTab, label: "Effects", subtitle: "Glow & lens", accent: Color(hex: 0x8B5CF6), palette: p) { openOrCreate(.catalog, .videoEffect) }
                         }
                         HStack(spacing: 8) {
-                            ToolBentoCard(icon: .filtersTab, label: "Filters", subtitle: "Color LUTs", accent: Color(hex: 0xD98A36), palette: p) { openOrCreate(.catalog, .filter) }
+                            ToolBentoCard(icon: .filtersTab, label: "Filters", subtitle: "Color LUTs", accent: Color(hex: 0xD98A36), palette: p) { openOrCreate(.filters, .filter) }
                             ToolBentoCard(icon: .stickersTab, label: "Stickers", subtitle: "Badges & icons", accent: Color(hex: 0x4FB39A), palette: p) { openOrCreate(.catalog, .sticker) }
                         }
                         HStack(spacing: 8) {

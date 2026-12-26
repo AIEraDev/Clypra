@@ -515,7 +515,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                 ),
                 listOf(
                     ToolBentoItem(ClypraIcons.FiltersTab, "Filters", "Color LUTs", Color(0xFFD98A36)) {
-                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.FILTER)
+                        openOrCreateForTool(EditorSheet.FILTERS, CatalogKind.FILTER)
                     },
                     ToolBentoItem(ClypraIcons.StickersTab, "Stickers", "Badges & icons", Color(0xFF4FB39A)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.STICKER)

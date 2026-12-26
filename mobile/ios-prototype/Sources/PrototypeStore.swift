@@ -5,7 +5,7 @@ import UIKit
 
 enum HomeTab: String, CaseIterable { case edit, templates, projects, capture, settings }
 enum EditorSheet: String, Identifiable {
-    case mediaPicker, text, captions, audio, filtersEffects, transform, catalog, history, exportSettings, sendToDesktop
+    case mediaPicker, text, captions, audio, filters, filtersEffects, transform, catalog, history, exportSettings, sendToDesktop
     var id: String { rawValue }
 }
 enum ExportStage { case idle, running, complete, failed }
@@ -74,6 +74,8 @@ final class PrototypeStore: ObservableObject {
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var catalogRevision: Int = 0
     @Published var isFetchingCatalog: Bool = false
+    @Published var isComparingOriginal: Bool = false
+    @Published var favoriteFilterIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "clypra.favFilters") ?? [])
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
     @Published var projectMenuTarget: Project? = nil
@@ -613,8 +615,19 @@ final class PrototypeStore: ObservableObject {
         }
     }
 
+    func toggleFavoriteFilter(_ id: String) {
+        if favoriteFilterIds.contains(id) {
+            favoriteFilterIds.remove(id)
+        } else {
+            favoriteFilterIds.insert(id)
+        }
+        UserDefaults.standard.set(Array(favoriteFilterIds), forKey: "clypra.favFilters")
+        haptic(0)
+    }
+
     func updateSelectedColorAndEffect(
         filterPreset: String? = nil,
+        filterIntensity: Float? = nil,
         exposure: Float? = nil,
         contrast: Float? = nil,
         saturation: Float? = nil,
@@ -629,6 +642,7 @@ final class PrototypeStore: ObservableObject {
                     guard c.id == target.id else { return c }
                     var copy = c
                     if let v = filterPreset { copy.filterPreset = v }
+                    if let v = filterIntensity { copy.filterIntensity = max(0, min(1, v)) }
                     if let v = exposure { copy.exposure = v }
                     if let v = contrast { copy.contrast = v }
                     if let v = saturation { copy.saturation = v }
@@ -647,6 +661,7 @@ final class PrototypeStore: ObservableObject {
                     guard c.id == target.id else { return c }
                     var copy = c
                     if let v = filterPreset { copy.filterPreset = v }
+                    if let v = filterIntensity { copy.filterIntensity = max(0, min(1, v)) }
                     if let v = exposure { copy.exposure = v }
                     if let v = contrast { copy.contrast = v }
                     if let v = saturation { copy.saturation = v }

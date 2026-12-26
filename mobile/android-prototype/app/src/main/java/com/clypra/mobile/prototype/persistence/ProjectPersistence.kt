@@ -155,6 +155,7 @@ object ProjectPersistence {
         put("textContent", c.textContent)
         put("textStyle", c.textStyle)
         put("filterPreset", c.filterPreset)
+        put("filterIntensity", c.filterIntensity.toDouble())
         put("exposure", c.exposure.toDouble())
         put("contrast", c.contrast.toDouble())
         put("saturation", c.saturation.toDouble())
@@ -205,6 +206,7 @@ object ProjectPersistence {
             textContent = o.optString("textContent", ""),
             textStyle = o.optString("textStyle", "Plain"),
             filterPreset = o.optString("filterPreset", "None"),
+            filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             exposure = o.optDouble("exposure", 0.0).toFloat(),
             contrast = o.optDouble("contrast", 1.0).toFloat(),
             saturation = o.optDouble("saturation", 1.0).toFloat(),

@@ -109,6 +109,7 @@ import com.clypra.mobile.prototype.ui.editor.sheets.CatalogBrowserModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.ExportProgressAndResultOverlay
 import com.clypra.mobile.prototype.ui.editor.sheets.ExportSettingsModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.FiltersEffectsSheet
+import com.clypra.mobile.prototype.ui.editor.sheets.FiltersStripModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.HistoryModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.MediaPickerModalSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.SendToDesktopModalSheet
@@ -241,6 +242,7 @@ fun EditorScreen(store: PrototypeStore) {
             EditorSheet.TEXT -> TextTemplatesSheet(store)
             EditorSheet.CAPTIONS -> CaptionsSheet(store)
             EditorSheet.AUDIO -> AudioVoiceOverSheet(store)
+            EditorSheet.FILTERS -> FiltersStripModalSheet(store)
             EditorSheet.FILTERS_EFFECTS -> FiltersEffectsSheet(store)
             EditorSheet.TRANSFORM -> TransformBlendSheet(store)
             EditorSheet.CATALOG -> CatalogBrowserModalSheet(store)

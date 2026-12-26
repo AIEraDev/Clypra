@@ -56,6 +56,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var textContent: String = ""
     var textStyle: String = "Plain"
     var filterPreset: String = "None"
+    var filterIntensity: Float? = nil
     var exposure: Float = 0.0
     var contrast: Float = 1.0
     var saturation: Float = 1.0
@@ -65,6 +66,10 @@ struct Clip: Identifiable, Equatable, Codable {
     var catalogContentHash: String? = nil
     var keyframes: [Keyframe] = []
     var isMissing: Bool = false
+
+    var effectiveFilterIntensity: Float {
+        max(0.0, min(1.0, filterIntensity ?? 1.0))
+    }
 }
 
 struct Project: Identifiable, Equatable, Codable {
