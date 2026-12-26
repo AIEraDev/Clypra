@@ -5,7 +5,11 @@ IOS_PROTO="$SCRIPT_DIR/../ios-prototype"
 SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 OUT_DIR="$SCRIPT_DIR/../target/ios-prototype"
 APP_BUNDLE="$OUT_DIR/Clypra.app"
-FFI_DIR="$SCRIPT_DIR/../target/aarch64-apple-ios-sim/debug"
+if [ -f "$SCRIPT_DIR/../target/aarch64-apple-ios-sim/release/libclypra_engine_ffi.dylib" ]; then
+  FFI_DIR="$SCRIPT_DIR/../target/aarch64-apple-ios-sim/release"
+else
+  FFI_DIR="$SCRIPT_DIR/../target/aarch64-apple-ios-sim/debug"
+fi
 FFI_HEADER="$SCRIPT_DIR/../crates/clypra-engine-ffi/include/clypra_engine.h"
 mkdir -p "$OUT_DIR" "$APP_BUNDLE" "$APP_BUNDLE/Frameworks"
 

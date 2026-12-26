@@ -710,10 +710,7 @@ impl Engine {
             .iter()
             .map(|(view, opacity, z_index)| CompositeLayer {
                 texture_view: view,
-                transform: LayerTransform {
-                    rotation_rad: -(layer.rotation_deg as f32).to_radians(),
-                    ..LayerTransform::default()
-                },
+                transform: LayerTransform::default(),
                 crop: CropMargins::default(),
                 opacity: *opacity,
                 blend_mode: BlendMode::Normal,
@@ -897,6 +894,8 @@ impl Engine {
                 cache_guard.push((resolved_path.clone(), opened));
             }
             let decoder = &mut cache_guard.last_mut().unwrap().1;
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            let decoder_rotation = decoder.geometry().rotation;
             let frame = decoder
                 .decode_at_micros(layer.source_time.media_time()?.as_micros())
                 .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
@@ -939,27 +938,27 @@ impl Engine {
                         }
                         img_guard.push((resolved_path.clone(), tex_view.clone()));
                     }
-                    let mut final_transform = layer_transform;
-                    if layer.rotation == 0.0 {
-                        if let Some(rot) = ffmpeg_next::format::input(&resolved_path)
-                            .ok()
-                            .and_then(|ictx| {
-                                ictx.streams()
-                                    .best(ffmpeg_next::media::Type::Video)
-                                    .and_then(|s| s.metadata().get("rotate").and_then(|v| v.parse::<f32>().ok()))
-                            })
-                        {
-                            let meta_rot = (rot.round() as i32).rem_euclid(360);
-                            let (mw, mh) = if meta_rot == 90 || meta_rot == 270 {
-                                (layer_h, layer_w)
-                            } else {
-                                (layer_w, layer_h)
-                            };
-                            final_transform.scale_x = mw / canvas_w;
-                            final_transform.scale_y = mh / canvas_h;
-                            final_transform.rotation_rad = -rot.to_radians();
-                        }
-                    }
+                    // Decoded CPU RGBA pixels are already rotated upright inside
+                    // PortableVideoDecoder::extract_frame (matching desktop's contract).
+                    // Aspect-fit the upright frame into the layer rect and apply only
+                    // user/author rotation via project_layer_transform_values.
+                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::compute_aspect_fit_rect(
+                        width as f32,
+                        height as f32,
+                        layer.x,
+                        layer.y,
+                        layer_w,
+                        layer_h,
+                    );
+                    let final_transform = project_layer_transform_values(
+                        fit_x,
+                        fit_y,
+                        fit_w,
+                        fit_h,
+                        layer.rotation,
+                        canvas_w,
+                        canvas_h,
+                    );
                     layer_textures.push(DecodedLayerView {
                         view: tex_view,
                         opacity: layer.opacity,
@@ -1053,11 +1052,36 @@ impl Engine {
                         rpass.draw(0..6, 0..1);
                     }
                     gpu.queue.submit(std::iter::once(encoder.finish()));
+                    // Metal zero-copy frames remain in encoded pixel orientation; compute
+                    // upright aspect-fit bounds and fold decoder display rotation into
+                    // the layer transform matrix.
+                    let (disp_w, disp_h) = if decoder_rotation == 90 || decoder_rotation == 270 {
+                        (height as f32, width as f32)
+                    } else {
+                        (width as f32, height as f32)
+                    };
+                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::compute_aspect_fit_rect(
+                        disp_w, disp_h, layer.x, layer.y, layer_w, layer_h,
+                    );
+                    let (raw_w, raw_h) = if decoder_rotation == 90 || decoder_rotation == 270 {
+                        (fit_h, fit_w)
+                    } else {
+                        (fit_w, fit_h)
+                    };
+                    let metal_transform = project_layer_transform_values(
+                        fit_x + (fit_w - raw_w) * 0.5,
+                        fit_y + (fit_h - raw_h) * 0.5,
+                        raw_w,
+                        raw_h,
+                        layer.rotation + decoder_rotation as f32,
+                        canvas_w,
+                        canvas_h,
+                    );
                     layer_textures.push(DecodedLayerView {
                         view: rgba_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        transform: layer_transform,
+                        transform: metal_transform,
                     });
                 }
             }
@@ -1144,4 +1168,95 @@ fn transition_lifecycle(
     }
     *current = next;
     Ok(())
+}
+
+/// Port of desktop `project_layer_transform_values`
+/// (`src-tauri/src/commands/native_preview/mod.rs`).
+#[cfg(any(feature = "ffmpeg", test))]
+fn project_layer_transform_values(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    rotation: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+) -> LayerTransform {
+    let vis_w = canvas_width.max(1.0);
+    let vis_h = canvas_height.max(1.0);
+    let center_x = x + width * 0.5;
+    let center_y = y + height * 0.5;
+
+    LayerTransform {
+        translate_x: (center_x / vis_w) * 2.0 - 1.0,
+        translate_y: 1.0 - (center_y / vis_h) * 2.0,
+        scale_x: width / vis_w,
+        scale_y: height / vis_h,
+        rotation_rad: -rotation.to_radians(),
+        canvas_aspect_ratio: vis_w / vis_h,
+    }
+}
+
+#[cfg(test)]
+mod transform_tests {
+    use super::*;
+
+    #[test]
+    fn metal_rotated_portrait_in_landscape_canvas_projects_upright_without_stretch() {
+        let canvas_w = 1920.0;
+        let canvas_h = 1080.0;
+        let dec_rot = 90u32;
+        let (fit_x, fit_y, fit_w, fit_h) =
+            crate::decode::compute_aspect_fit_rect(1080.0, 1920.0, 0.0, 0.0, canvas_w, canvas_h);
+        let (raw_w, raw_h) = (fit_h, fit_w);
+        let mat = project_layer_transform_values(
+            fit_x + (fit_w - raw_w) * 0.5,
+            fit_y + (fit_h - raw_h) * 0.5,
+            raw_w,
+            raw_h,
+            dec_rot as f32,
+            canvas_w,
+            canvas_h,
+        )
+        .to_matrix();
+
+        // Transform local X axis (1, 0) and local Y axis (0, 1) into canvas pixels (Y down)
+        let x_dx = mat[0][0] * (canvas_w * 0.5);
+        let x_dy = -mat[0][1] * (canvas_h * 0.5);
+        let y_dx = mat[1][0] * (canvas_w * 0.5);
+        let y_dy = -mat[1][1] * (canvas_h * 0.5);
+
+        // 90° CW in NDC (+Y is up = top of frame):
+        // +X (right edge) points down (+Y canvas), +Y (top edge) points right (+X canvas).
+        assert!(x_dx.abs() < 0.01 && (x_dy - 540.0).abs() < 0.01, "x=({x_dx},{x_dy})");
+        assert!((y_dx - 303.75).abs() < 0.01 && y_dy.abs() < 0.01, "y=({y_dx},{y_dy})");
+    }
+
+    #[test]
+    fn metal_rotated_portrait_in_portrait_canvas_fills_full_frame() {
+        let canvas_w = 1080.0;
+        let canvas_h = 1920.0;
+        let dec_rot = 90u32;
+        let (fit_x, fit_y, fit_w, fit_h) =
+            crate::decode::compute_aspect_fit_rect(1080.0, 1920.0, 0.0, 0.0, canvas_w, canvas_h);
+        let (raw_w, raw_h) = (fit_h, fit_w);
+        let mat = project_layer_transform_values(
+            fit_x + (fit_w - raw_w) * 0.5,
+            fit_y + (fit_h - raw_h) * 0.5,
+            raw_w,
+            raw_h,
+            dec_rot as f32,
+            canvas_w,
+            canvas_h,
+        )
+        .to_matrix();
+
+        let x_dx = mat[0][0] * (canvas_w * 0.5);
+        let x_dy = -mat[0][1] * (canvas_h * 0.5);
+        let y_dx = mat[1][0] * (canvas_w * 0.5);
+        let y_dy = -mat[1][1] * (canvas_h * 0.5);
+
+        assert!(x_dx.abs() < 0.01 && (x_dy - 960.0).abs() < 0.01, "x=({x_dx},{x_dy})");
+        assert!((y_dx - 540.0).abs() < 0.01 && y_dy.abs() < 0.01, "y=({y_dx},{y_dy})");
+    }
 }

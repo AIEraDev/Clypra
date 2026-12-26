@@ -1,5 +1,7 @@
 use super::demuxer::configure_stream_discard;
-use super::geometry::DisplayGeometry;
+use super::geometry::{
+    av_display_rotation_get, rotate_rgba, snap_display_rotation, DisplayGeometry,
+};
 use super::seek_planner::{decide_decoder_action, DecoderSeekAction};
 use clypra_engine_api::{EngineConfig, EngineError, EngineErrorCode, Pts};
 use ffmpeg_next as ffmpeg;
@@ -73,6 +75,47 @@ impl PortableVideoDecoder {
         let time_base = stream.time_base();
         let parameters = stream.parameters();
 
+        // Ported from desktop src-tauri/src/filmstrip_engine/decoder/mod.rs:
+        // read legacy stream `rotate` tag first, then fall back to
+        // AV_PKT_DATA_DISPLAYMATRIX coded side data (used by Samsung/Pixel/iPhone MP4s).
+        let rotation = {
+            let mut rot = 0i32;
+
+            for (key, value) in stream.metadata().iter() {
+                if key.eq_ignore_ascii_case("rotate") {
+                    rot = value.parse::<i32>().unwrap_or(0);
+                    break;
+                }
+            }
+
+            if rot == 0 {
+                unsafe {
+                    let stream_ptr = stream.as_ptr();
+                    let codecpar = (*stream_ptr).codecpar;
+                    if !codecpar.is_null() {
+                        let nb_sd = (*codecpar).nb_coded_side_data as usize;
+                        let sd_arr = (*codecpar).coded_side_data;
+                        if !sd_arr.is_null() {
+                            for i in 0..nb_sd {
+                                let sd = &*sd_arr.add(i);
+                                if sd.type_
+                                    == ffmpeg::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX
+                                    && !sd.data.is_null()
+                                    && sd.size >= 9 * std::mem::size_of::<i32>()
+                                {
+                                    let matrix = std::slice::from_raw_parts(sd.data as *const i32, 9);
+                                    rot = -(av_display_rotation_get(matrix) as i32);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            snap_display_rotation(rot)
+        };
+
         let (sar_num, sar_den) = unsafe {
             let par = *parameters.as_ptr();
             if par.sample_aspect_ratio.den > 0 && par.sample_aspect_ratio.num > 0 {
@@ -125,7 +168,7 @@ impl PortableVideoDecoder {
             decoder.width(),
             decoder.height(),
             (sar_num, sar_den),
-            0,
+            rotation,
         );
 
         Ok(Self {
@@ -268,9 +311,15 @@ impl PortableVideoDecoder {
             rgba.extend_from_slice(&data[start..start + (w as usize * 4)]);
         }
 
+        let (rgba, out_w, out_h) = if self.geometry.rotation != 0 {
+            rotate_rgba(&rgba, w, h, self.geometry.rotation)
+        } else {
+            (rgba, w, h)
+        };
+
         Ok(DecodedVideoFrame::CpuRgba {
-            width: w,
-            height: h,
+            width: out_w,
+            height: out_h,
             rgba,
             pts,
         })
