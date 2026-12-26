@@ -323,25 +323,13 @@ struct CatalogBrowserSheetView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(tileBg)
-                    if let urlStr = item.thumbnailUrl, let url = URL(string: urlStr) {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image
-                                    .resizable()
-                                    .scaledToFit()
-                                    .padding(10)
-                            case .failure:
-                                stickerFallback(item: item)
-                            case .empty:
-                                ProgressView().scaleEffect(0.65)
-                            @unknown default:
-                                stickerFallback(item: item)
-                            }
-                        }
-                    } else {
-                        stickerFallback(item: item)
-                    }
+                    StudioRemoteImage(
+                        urlString: item.thumbnailUrl,
+                        contentMode: .fit,
+                        placeholder: { ProgressView().scaleEffect(0.65) },
+                        failure: { stickerFallback(item: item) }
+                    )
+                    .padding(10)
 
                     VStack {
                         HStack {

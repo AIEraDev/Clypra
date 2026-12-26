@@ -274,23 +274,13 @@ private struct BinAssetCardView: View {
             if asset.kind == .image {
                 let path = asset.id
                 Task.detached(priority: .utility) {
-                    let img = UIImage(contentsOfFile: path)
+                    let img = StudioThumbnailLoader.loadDownsampledLocalImage(path: path, maxDim: 320)
                     await MainActor.run { self.thumb = img }
                 }
             } else if asset.kind == .video {
                 let path = asset.id
-                Task.detached(priority: .utility) {
-                    guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: 0.2, maxHeight: 120),
-                          let provider = CGDataProvider(data: raw.data as CFData),
-                          let cg = CGImage(
-                            width: raw.width, height: raw.height,
-                            bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: raw.width * 4,
-                            space: CGColorSpaceCreateDeviceRGB(),
-                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-                          ) else { return }
-                    let ui = UIImage(cgImage: cg)
-                    await MainActor.run { self.thumb = ui }
+                RustFilmstripCache.shared.load(path: path, bucketMs: 0) { ui in
+                    self.thumb = ui
                 }
             }
         }

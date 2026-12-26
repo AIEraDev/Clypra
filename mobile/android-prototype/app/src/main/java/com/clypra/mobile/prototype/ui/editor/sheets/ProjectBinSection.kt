@@ -1,7 +1,7 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -283,9 +283,9 @@ private fun BinAssetCard(
         if (!asset.id.startsWith("/")) return@LaunchedEffect
         thumb = withContext(Dispatchers.IO) {
             when (asset.kind) {
-                MediaKind.IMAGE -> runCatching { decodeSampledBitmap(asset.id, 320) }.getOrNull()
+                MediaKind.IMAGE -> StudioThumbnailLoader.loadDownsampledLocalImage(asset.id, 320)
                 MediaKind.VIDEO -> {
-                    val res = ClypraEngine().extractThumbnailRgba(asset.id, 0.2, 120) ?: return@withContext null
+                    val res = ClypraEngine().extractThumbnailRgba(asset.id, 0.0, 120) ?: return@withContext null
                     val (w, h, rgba) = res
                     runCatching {
                         Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
@@ -401,12 +401,5 @@ private fun BinAssetCard(
     }
 }
 
-internal fun decodeSampledBitmap(path: String, maxDim: Int): Bitmap? {
-    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, opts)
-    var sample = 1
-    while (opts.outWidth / sample > maxDim * 2 || opts.outHeight / sample > maxDim * 2) {
-        sample *= 2
-    }
-    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
-}
+internal fun decodeSampledBitmap(path: String, maxDim: Int): Bitmap? =
+    StudioThumbnailLoader.loadDownsampledLocalImage(path, maxDim)

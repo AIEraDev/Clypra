@@ -1,8 +1,7 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -124,35 +123,6 @@ internal fun StyleChip(label: String, selected: Boolean, modifier: Modifier, onC
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(label, color = if (selected) palette.accentPrimary else palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-private object TextThumbCache {
-    private val cache = object : LruCache<String, Bitmap>(16 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
-    }
-
-    fun get(url: String): Bitmap? = cache.get(url)
-
-    suspend fun load(url: String): Bitmap? {
-        cache.get(url)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
-                }
-                if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { BitmapFactory.decodeStream(it)?.also { bmp -> cache.put(url, bmp) } }
-                } else null
-            } catch (_: Throwable) {
-                null
-            } finally {
-                conn?.disconnect()
-            }
         }
     }
 }
@@ -924,10 +894,11 @@ private fun LiveTextPreviewStage(
         else -> Alignment.Center
     }
     val useLightBackdrop = (colorHex == 0xFF0B0E12L && !bgEnabled && !isTemplate && styleId != "gold" && remoteItem == null)
-    var remoteBmp by remember(remoteItem?.thumbnailUrl) { mutableStateOf(remoteItem?.thumbnailUrl?.let { TextThumbCache.get(it) }) }
+    val stageCtx = LocalContext.current
+    var remoteBmp by remember(remoteItem?.thumbnailUrl) { mutableStateOf(remoteItem?.thumbnailUrl?.let { StudioThumbnailLoader.getCached(it) }) }
     LaunchedEffect(remoteItem?.thumbnailUrl) {
         val url = remoteItem?.thumbnailUrl ?: return@LaunchedEffect
-        if (remoteBmp == null) remoteBmp = TextThumbCache.load(url)
+        if (remoteBmp == null) remoteBmp = StudioThumbnailLoader.load(url, stageCtx)
     }
     val shadow = when (styleId) {
         "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
@@ -1496,7 +1467,8 @@ private fun DesktopCatalogCard(
     onQuickAdd: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
-    var bmp by remember(item.thumbnailUrl) { mutableStateOf(item.thumbnailUrl?.let { TextThumbCache.get(it) }) }
+    val cardCtx = LocalContext.current
+    var bmp by remember(item.thumbnailUrl) { mutableStateOf(item.thumbnailUrl?.let { StudioThumbnailLoader.getCached(it) }) }
     var failed by remember(item.thumbnailUrl) { mutableStateOf(false) }
     LaunchedEffect(item.thumbnailUrl) {
         val url = item.thumbnailUrl
@@ -1505,7 +1477,7 @@ private fun DesktopCatalogCard(
             return@LaunchedEffect
         }
         if (bmp == null) {
-            val loaded = TextThumbCache.load(url)
+            val loaded = StudioThumbnailLoader.load(url, cardCtx)
             if (loaded != null) bmp = loaded else failed = true
         }
     }

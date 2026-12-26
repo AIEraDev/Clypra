@@ -107,6 +107,9 @@ import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import java.nio.ByteBuffer
@@ -119,19 +122,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private object RustFilmstripCache {
+internal object RustFilmstripCache {
     private val cache = LruCache<String, Bitmap>(360)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val engine by lazy { ClypraEngine() }
-    private val inFlight = mutableMapOf<String, MutableList<(Bitmap) -> Unit>>()
+    private val inFlight = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "clypra-filmstrip").apply { isDaemon = true }
     }
 
-    fun getCached(path: String, bucket: Int): Bitmap? = cache.get("$path#$bucket")
+    fun getCached(path: String, bucketMs: Int): Bitmap? = cache.get("$path#$bucketMs")
 
-    fun getOrLoad(path: String, bucket: Int, onLoaded: (Bitmap) -> Unit) {
-        val key = "$path#$bucket"
+    fun getOrLoad(path: String, bucketMs: Int, onLoaded: (Bitmap?) -> Unit) {
+        val key = "$path#$bucketMs"
         cache.get(key)?.let {
             onLoaded(it)
             return
@@ -146,7 +149,7 @@ private object RustFilmstripCache {
         }
         executor.execute {
             val bmp = cache.get(key) ?: run {
-                val result = engine.extractThumbnailRgba(path, bucket.toDouble(), 96)
+                val result = engine.extractThumbnailRgba(path, bucketMs / 1000.0, 96)
                 result?.let { (w, h, rgba) ->
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         it.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
@@ -155,10 +158,8 @@ private object RustFilmstripCache {
                 }
             }
             val callbacks = synchronized(inFlight) { inFlight.remove(key).orEmpty() }
-            if (bmp != null) {
-                mainHandler.post {
-                    callbacks.forEach { it(bmp) }
-                }
+            mainHandler.post {
+                callbacks.forEach { it(bmp) }
             }
         }
     }
@@ -1051,7 +1052,11 @@ private fun TimelineClipPill(
                 val tileW = 46f
                 val fullWidthDp = max(30.0, effDurSec * pps)
                 val frameCount = ceil(fullWidthDp / tileW).toInt().coerceAtLeast(1)
-                val realPath = clip.mediaAssetId?.takeIf { it.startsWith("/") && clip.kind == ClipKind.VIDEO }
+                val isImageClip = clip.kind == ClipKind.IMAGE
+                val realPath = clip.mediaAssetId?.takeIf {
+                    it.startsWith("/") && (clip.kind == ClipKind.VIDEO || isImageClip)
+                }
+                val maxSampleSec = clip.mediaDurationSec?.let { max(0.0, it - 0.05) }
                 val tileStartIdx = floor(((visStartSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
                 val tileEndIdx = ceil(((visEndSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
 
@@ -1059,15 +1064,28 @@ private fun TimelineClipPill(
                     for (idx in tileStartIdx..tileEndIdx) {
                         val tileSec = effStartSec + (idx * tileW) / max(1f, pps)
                         val tileX = ((tileSec - visStartSec) * pps).toFloat().dp
-                        val sampleSec = clip.trimStartSec + (effDurSec * (idx + 0.5) / frameCount)
-                        val bucket = sampleSec.roundToInt()
-                        var thumb by remember(realPath, bucket) {
-                            mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
+                        val rawSampleSec = clip.trimStartSec + (effDurSec * (idx + 0.5) / frameCount)
+                        val clampedSampleSec = maxSampleSec?.let { rawSampleSec.coerceIn(0.0, it) } ?: max(0.0, rawSampleSec)
+                        val bucketMs = if (isImageClip) -1 else (clampedSampleSec * 2.0).roundToInt() * 500
+                        var thumb by remember(realPath, isImageClip, bucketMs) {
+                            mutableStateOf(
+                                realPath?.let { p ->
+                                    if (isImageClip) StudioThumbnailLoader.getCachedLocal(p, 160)
+                                    else RustFilmstripCache.getCached(p, bucketMs)
+                                }
+                            )
                         }
                         if (realPath != null && thumb == null) {
-                            LaunchedEffect(realPath, bucket) {
-                                RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
-                                    thumb = bmp
+                            LaunchedEffect(realPath, isImageClip, bucketMs) {
+                                if (isImageClip) {
+                                    val loaded = withContext(Dispatchers.IO) {
+                                        StudioThumbnailLoader.loadDownsampledLocalImage(realPath, 160)
+                                    }
+                                    if (loaded != null) thumb = loaded
+                                } else {
+                                    RustFilmstripCache.getOrLoad(realPath, bucketMs) { bmp ->
+                                        if (bmp != null) thumb = bmp
+                                    }
                                 }
                             }
                         }

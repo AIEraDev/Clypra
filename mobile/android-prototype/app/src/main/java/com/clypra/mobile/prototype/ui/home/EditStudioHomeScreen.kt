@@ -1,6 +1,13 @@
 package com.clypra.mobile.prototype.ui.home
 
+import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.ui.graphics.asImageBitmap
+import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
+import com.clypra.mobile.prototype.ui.editor.RustFilmstripCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -722,6 +729,33 @@ private fun RecentStripThumbnail(
     val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: Color(0xFF2B3540)
     val topColor = lerp(baseSeed, Color.White, 0.14f)
     val bottomColor = lerp(baseSeed, Color.Black, 0.44f)
+    val previewClip = remember(project.id, project.clips) {
+        project.clips.firstOrNull {
+            (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.mediaAssetId?.startsWith("/") == true
+        }
+    }
+    var thumb by remember(previewClip?.mediaAssetId, previewClip?.kind) {
+        val p = previewClip?.mediaAssetId
+        mutableStateOf(
+            when {
+                p == null -> null
+                previewClip.kind == ClipKind.IMAGE -> StudioThumbnailLoader.getCachedLocal(p, 320)
+                else -> RustFilmstripCache.getCached(p, 0)
+            }
+        )
+    }
+    LaunchedEffect(previewClip?.mediaAssetId, previewClip?.kind) {
+        val clip = previewClip ?: return@LaunchedEffect
+        val p = clip.mediaAssetId ?: return@LaunchedEffect
+        if (thumb != null) return@LaunchedEffect
+        if (clip.kind == ClipKind.IMAGE) {
+            thumb = withContext(Dispatchers.IO) { StudioThumbnailLoader.loadDownsampledLocalImage(p, 320) }
+        } else {
+            RustFilmstripCache.getOrLoad(p, 0) { bmp ->
+                if (bmp != null) thumb = bmp
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -737,14 +771,24 @@ private fun RecentStripThumbnail(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.linearGradient(colors = listOf(topColor, bottomColor)))
         ) {
-            Icon(
-                painter = painterResource(ClypraIcons.Play),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.24f),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(22.dp)
-            )
+            val loaded = thumb
+            if (loaded != null) {
+                Image(
+                    bitmap = loaded.asImageBitmap(),
+                    contentDescription = project.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    painter = painterResource(ClypraIcons.Play),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.24f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(22.dp)
+                )
+            }
             // Missing clip amber warning chip (top-right)
             if (project.missingAssetCount > 0) {
                 Box(

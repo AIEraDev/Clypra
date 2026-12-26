@@ -363,6 +363,13 @@ struct FiltersStripSheetView: View {
         guard let clip = targetClip,
               let path = clip.mediaAssetId,
               path.hasPrefix("/") else { return }
+        if clip.kind == .image {
+            Task.detached(priority: .userInitiated) {
+                guard let ui = StudioThumbnailLoader.loadDownsampledLocalImage(path: path, maxDim: 256) else { return }
+                await MainActor.run { self.frameImage = ui }
+            }
+            return
+        }
         let localTime = max(0, store.playheadSec - clip.startTimeSec + clip.trimStartSec)
         Task.detached(priority: .userInitiated) {
             guard let res = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: localTime, maxHeight: 128) else { return }

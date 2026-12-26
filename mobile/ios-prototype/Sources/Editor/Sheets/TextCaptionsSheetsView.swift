@@ -626,17 +626,24 @@ struct TextSheetView: View {
                         : text
                     StageEngineEffectPreview(rawJson: liveRaw, text: isUpper ? liveTxt.uppercased() : liveTxt)
                         .padding(.horizontal, 12)
-                } else if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let img) = phase {
-                            img.resizable()
-                                .scaledToFit()
-                                .frame(maxWidth: .infinity, maxHeight: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        } else {
-                            ProgressView().scaleEffect(0.75)
+                } else if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, !urlStr.isEmpty {
+                    StudioRemoteImage(
+                        urlString: urlStr,
+                        contentMode: .fit,
+                        placeholder: { ProgressView().scaleEffect(0.75) },
+                        failure: {
+                            if isTemplate {
+                                ClypraIcon(name: .launchTemplates, size: 22)
+                                    .foregroundColor(p.textMuted)
+                            } else {
+                                Text("Aa")
+                                    .font(ClypraFont.sans(18, weight: .bold))
+                                    .foregroundColor(p.textMuted)
+                            }
                         }
-                    }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                     .padding(.horizontal, 14)
                 } else {
                     Group {
@@ -1136,37 +1143,23 @@ private struct DesktopCatalogCard: View {
     var body: some View {
         VStack(spacing: 3) {
             ZStack {
-                if let urlStr = item.thumbnailUrl, let url = URL(string: urlStr) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let img):
-                            img.resizable()
-                                .scaledToFit()
-                                .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
-                                .padding(2)
-                        case .failure:
-                            if isTemplate {
-                                ClypraIcon(name: .launchTemplates, size: 18)
-                                    .foregroundColor(palette.textMuted)
-                            } else {
-                                Text("Aa")
-                                    .font(ClypraFont.sans(15, weight: .bold))
-                                    .foregroundColor(palette.textMuted)
-                            }
-                        default:
-                            CardShimmerView(palette: palette, cornerRadius: 8)
+                StudioRemoteImage(
+                    urlString: item.thumbnailUrl,
+                    contentMode: .fit,
+                    placeholder: { CardShimmerView(palette: palette, cornerRadius: 8) },
+                    failure: {
+                        if isTemplate {
+                            ClypraIcon(name: .launchTemplates, size: 18)
+                                .foregroundColor(palette.textMuted)
+                        } else {
+                            Text("Aa")
+                                .font(ClypraFont.sans(15, weight: .bold))
+                                .foregroundColor(palette.textMuted)
                         }
                     }
-                } else {
-                    if isTemplate {
-                        ClypraIcon(name: .launchTemplates, size: 18)
-                            .foregroundColor(palette.textMuted)
-                    } else {
-                        Text("Aa")
-                            .font(ClypraFont.sans(15, weight: .bold))
-                            .foregroundColor(palette.textMuted)
-                    }
-                }
+                )
+                .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
+                .padding(2)
 
                 // Top-left ★ bookmark toggle + Top-right ↓ offline indicator
                 VStack {

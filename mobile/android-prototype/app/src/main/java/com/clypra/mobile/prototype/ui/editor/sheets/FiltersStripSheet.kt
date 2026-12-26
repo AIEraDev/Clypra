@@ -1,6 +1,7 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
 import android.graphics.Bitmap
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -136,6 +137,9 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
         val path = clip.mediaAssetId?.takeIf { it.startsWith("/") } ?: return@LaunchedEffect
         val localTime = (store.playheadSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val bmp = withContext(Dispatchers.IO) {
+            if (clip.kind == ClipKind.IMAGE) {
+                return@withContext StudioThumbnailLoader.loadDownsampledLocalImage(path, 256)
+            }
             val res = ClypraEngine().extractThumbnailRgba(path, localTime, 128) ?: return@withContext null
             val (w, h, rgba) = res
             runCatching {

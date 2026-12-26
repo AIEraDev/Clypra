@@ -485,55 +485,97 @@ pub fn decode_thumbnail_rgba(
         false
     };
     let decoder = &mut cache.last_mut().unwrap().1.0;
-    let target_micros = (time_secs.max(0.0) * 1_000_000.0).round() as i64;
 
-    if target_micros > 0 || decoder.last_pts_micros >= 0 {
-        let seek_us = target_micros.max(0);
-        let ts = (seek_us as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
-        let _ = decoder.input_ctx.seek(ts, ..ts);
-        decoder.decoder.flush();
-    }
+    // Clamp target timestamp to media duration (matching desktop's `clamp_timestamp`)
+    // so short clips or rounded tile buckets never seek past EOF.
+    let raw_dur_us = decoder.input_ctx.duration();
+    let duration_secs = if raw_dur_us > 0 && raw_dur_us != ffmpeg::ffi::AV_NOPTS_VALUE {
+        Some(raw_dur_us as f64 / ffmpeg::ffi::AV_TIME_BASE as f64)
+    } else {
+        None
+    };
+    let clamped_secs = match duration_secs {
+        Some(d) if d > 0.05 => time_secs.clamp(0.0, d - 0.05),
+        Some(_) => 0.0,
+        None => time_secs.max(0.0),
+    };
+    let start_offset_us = unsafe {
+        let st = (*decoder.input_ctx.as_ptr()).start_time;
+        if st > 0 && st != ffmpeg::ffi::AV_NOPTS_VALUE {
+            (st as i128 * 1_000_000 / ffmpeg::ffi::AV_TIME_BASE as i128) as i64
+        } else {
+            0
+        }
+    };
+    let target_micros = (clamped_secs * 1_000_000.0).round() as i64;
 
-    let mut decoded = ffmpeg::util::frame::Video::empty();
-    let mut found = false;
-    for (stream, packet) in decoder.input_ctx.packets() {
-        if stream.index() != decoder.stream_index {
-            continue;
+    let try_decode = |dec: &mut PortableVideoDecoder, seek_us: i64, force_seek: bool| -> Option<ffmpeg::util::frame::Video> {
+        if force_seek || seek_us > 0 || dec.last_pts_micros >= 0 {
+            let abs_us = seek_us.max(0).saturating_add(start_offset_us);
+            let ts = (abs_us as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
+            let _ = dec.input_ctx.seek(ts, ..ts);
+            dec.decoder.flush();
         }
-        if decoder.decoder.send_packet(&packet).is_err() {
-            continue;
+        let mut frame = ffmpeg::util::frame::Video::empty();
+        for (stream, packet) in dec.input_ctx.packets() {
+            if stream.index() != dec.stream_index {
+                continue;
+            }
+            if dec.decoder.send_packet(&packet).is_err() {
+                continue;
+            }
+            while dec.decoder.receive_frame(&mut frame).is_ok() {
+                let pts_micros = frame
+                    .pts()
+                    .map(|p| {
+                        let num = dec.time_base.numerator() as i128;
+                        let den = dec.time_base.denominator().max(1) as i128;
+                        ((p as i128 * num * 1_000_000) / den) as i64
+                    })
+                    .unwrap_or(seek_us);
+                dec.last_pts_micros = pts_micros;
+                return Some(frame);
+            }
         }
-        while decoder.decoder.receive_frame(&mut decoded).is_ok() {
-            // Keyframe-fast thumbnail: take the first decoded frame right after seek
-            // instead of decoding up to 60 P/B-frames just for a 54×96 timeline tile.
-            let pts_micros = decoded
-                .pts()
-                .map(|p| {
-                    let num = decoder.time_base.numerator() as i128;
-                    let den = decoder.time_base.denominator().max(1) as i128;
-                    ((p as i128 * num * 1_000_000) / den) as i64
-                })
-                .unwrap_or(target_micros);
-            decoder.last_pts_micros = pts_micros;
-            found = true;
-            break;
+        let _ = dec.decoder.send_eof();
+        if dec.decoder.receive_frame(&mut frame).is_ok() {
+            return Some(frame);
         }
-        if found {
-            break;
+        None
+    };
+
+    // Fast path: seek to clamped timestamp; if that yields no frame (e.g. odd GOP,
+    // non-zero start PTS, or near-EOF container), retry from start (t = 0).
+    let decoded = match try_decode(decoder, target_micros, false) {
+        Some(f) => f,
+        None if target_micros > 0 => match try_decode(decoder, 0, true) {
+            Some(f) => f,
+            None => {
+                crate::devlog::log_json(
+                    "filmstrip",
+                    "warn",
+                    "thumbnail_failed",
+                    &format!("{{\"time_s\":{time_secs:.2},\"clamped_s\":{clamped_secs:.2},\"retried\":true}}"),
+                );
+                return Err(EngineError::new(
+                    EngineErrorCode::DecodeFailed,
+                    "No video frame decoded for thumbnail (after t=0 retry)",
+                ));
+            }
+        },
+        None => {
+            crate::devlog::log_json(
+                "filmstrip",
+                "warn",
+                "thumbnail_failed",
+                &format!("{{\"time_s\":{time_secs:.2},\"clamped_s\":{clamped_secs:.2},\"retried\":false}}"),
+            );
+            return Err(EngineError::new(
+                EngineErrorCode::DecodeFailed,
+                "No video frame decoded for thumbnail",
+            ));
         }
-    }
-    if !found {
-        let _ = decoder.decoder.send_eof();
-        if decoder.decoder.receive_frame(&mut decoded).is_ok() {
-            found = true;
-        }
-    }
-    if !found {
-        return Err(EngineError::new(
-            EngineErrorCode::DecodeFailed,
-            "No video frame decoded for thumbnail",
-        ));
-    }
+    };
 
     let enc_w = decoded.width().max(1);
     let enc_h = decoded.height().max(1);

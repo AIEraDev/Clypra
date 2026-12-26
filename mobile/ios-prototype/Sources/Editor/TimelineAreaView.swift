@@ -1,21 +1,21 @@
 import SwiftUI
 import UIKit
 
-private final class RustFilmstripCache {
+final class RustFilmstripCache {
     static let shared = RustFilmstripCache()
     private let cache = NSCache<NSString, UIImage>()
     private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .utility)
     private let lock = NSLock()
-    private var inFlight: [String: [(UIImage) -> Void]] = [:]
+    private var inFlight: [String: [(UIImage?) -> Void]] = [:]
 
     init() { cache.countLimit = 360 }
 
-    func cached(path: String, bucket: Int) -> UIImage? {
-        cache.object(forKey: "\(path)#\(bucket)" as NSString)
+    func cached(path: String, bucketMs: Int) -> UIImage? {
+        cache.object(forKey: "\(path)#\(bucketMs)" as NSString)
     }
 
-    func load(path: String, bucket: Int, completion: @escaping (UIImage) -> Void) {
-        let rawKey = "\(path)#\(bucket)"
+    func load(path: String, bucketMs: Int, completion: @escaping (UIImage?) -> Void) {
+        let rawKey = "\(path)#\(bucketMs)"
         let key = rawKey as NSString
         if let hit = cache.object(forKey: key) {
             completion(hit)
@@ -35,7 +35,7 @@ private final class RustFilmstripCache {
             let result: UIImage?
             if let hit = self.cache.object(forKey: key) {
                 result = hit
-            } else if let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket), maxHeight: 96),
+            } else if let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucketMs) / 1000.0, maxHeight: 96),
                       let provider = CGDataProvider(data: raw.data as CFData),
                       let cg = CGImage(
                         width: raw.width,
@@ -59,10 +59,8 @@ private final class RustFilmstripCache {
             self.lock.lock()
             let callbacks = self.inFlight.removeValue(forKey: rawKey) ?? []
             self.lock.unlock()
-            if let img = result {
-                DispatchQueue.main.async {
-                    for cb in callbacks { cb(img) }
-                }
+            DispatchQueue.main.async {
+                for cb in callbacks { cb(result) }
             }
         }
     }
@@ -641,16 +639,26 @@ struct IOSClipPillView: View {
             if trackType == .video || trackType == .overlay {
                 let tileW: CGFloat = 46
                 let count = max(1, Int(ceil(w / tileW)))
-                let realPath: String? = (clip.kind == .video && (clip.mediaAssetId?.hasPrefix("/") == true)) ? clip.mediaAssetId : nil
-                let effStart = clip.startTimeSec + trimLeftDelta
-                let effDur = max(0.3, clip.durationSec - trimLeftDelta + trimRightDelta)
-                let firstIdx = max(0, min(count - 1, Int(floor(((viewportStartSec - effStart) * Double(pps)) / Double(tileW)))))
-                let lastIdx = max(0, min(count - 1, Int(ceil(((viewportEndSec - effStart) * Double(pps)) / Double(tileW)))))
+                let isImageClip: Bool = clip.kind == .image
+                let hasLocalPath: Bool = clip.mediaAssetId?.hasPrefix("/") == true
+                let realPath: String? = ((clip.kind == .video || isImageClip) && hasLocalPath) ? clip.mediaAssetId : nil
+                let effStart: Double = clip.startTimeSec + trimLeftDelta
+                let effDur: Double = max(0.3, clip.durationSec - trimLeftDelta + trimRightDelta)
+                let ppsD: Double = Double(pps)
+                let tileWD: Double = Double(tileW)
+                let rawFirst: Int = Int(floor(((viewportStartSec - effStart) * ppsD) / tileWD))
+                let rawLast: Int = Int(ceil(((viewportEndSec - effStart) * ppsD) / tileWD))
+                let firstIdx: Int = max(0, min(count - 1, rawFirst))
+                let lastIdx: Int = max(0, min(count - 1, rawLast))
+                let maxSample: Double? = clip.mediaDurationSec > 0.05 ? (clip.mediaDurationSec - 0.05) : nil
+                let showStrip: Bool = (effStart + effDur >= viewportStartSec) && (effStart <= viewportEndSec)
                 ZStack(alignment: .leading) {
-                    if effStart + effDur >= viewportStartSec && effStart <= viewportEndSec {
+                    if showStrip {
                         ForEach(firstIdx...lastIdx, id: \.self) { i in
-                            let sampleSec = clip.trimStartSec + (effDur * (Double(i) + 0.5) / Double(count))
-                            FilmstripTileView(path: realPath, bucket: Int(sampleSec.rounded()), isPlaying: isPlaying)
+                            let rawSample: Double = clip.trimStartSec + (effDur * (Double(i) + 0.5) / Double(count))
+                            let clampedSample: Double = maxSample.map { min(max(0.0, rawSample), $0) } ?? max(0.0, rawSample)
+                            let bucketMs: Int = isImageClip ? -1 : Int((clampedSample * 2.0).rounded()) * 500
+                            FilmstripTileView(path: realPath, isImage: isImageClip, bucketMs: bucketMs, isPlaying: isPlaying)
                                 .frame(width: tileW, height: h)
                                 .clipped()
                                 .overlay(alignment: .trailing) {
@@ -856,27 +864,42 @@ struct IOSClipPillView: View {
 
 private struct FilmstripTileView: View {
     let path: String?
-    let bucket: Int
+    let isImage: Bool
+    let bucketMs: Int
     let isPlaying: Bool
     @State private var image: UIImage? = nil
 
     var body: some View {
+        let cachedImg: UIImage? = path.flatMap {
+            isImage ? StudioThumbnailLoader.cachedLocal(path: $0, maxDim: 160) : RustFilmstripCache.shared.cached(path: $0, bucketMs: bucketMs)
+        }
         ZStack {
             Color.clear
-            if let img = image ?? path.flatMap({ RustFilmstripCache.shared.cached(path: $0, bucket: bucket) }) {
+            if let img = image ?? cachedImg {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
             }
         }
-        .task(id: "\(path ?? "")#\(bucket)") {
-            guard let path, image == nil else { return }
-            if let hit = RustFilmstripCache.shared.cached(path: path, bucket: bucket) {
+        .task(id: "\(path ?? "")#\(isImage ? -1 : bucketMs)") {
+            guard let path else { return }
+            if isImage {
+                if let hit = StudioThumbnailLoader.cachedLocal(path: path, maxDim: 160) {
+                    self.image = hit
+                    return
+                }
+                Task.detached(priority: .utility) {
+                    let loaded = StudioThumbnailLoader.loadDownsampledLocalImage(path: path, maxDim: 160)
+                    await MainActor.run { if let loaded { self.image = loaded } }
+                }
+                return
+            }
+            if let hit = RustFilmstripCache.shared.cached(path: path, bucketMs: bucketMs) {
                 self.image = hit
                 return
             }
-            RustFilmstripCache.shared.load(path: path, bucket: bucket) { img in
-                self.image = img
+            RustFilmstripCache.shared.load(path: path, bucketMs: bucketMs) { img in
+                if let img { self.image = img }
             }
         }
     }

@@ -2,7 +2,8 @@ package com.clypra.mobile.prototype.ui.editor.sheets
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.LruCache
+import androidx.compose.ui.platform.LocalContext
+import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,44 +76,8 @@ import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.ClypraRadius
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-/** Lightweight process-local LRU cache for real Studio sticker PNG thumbnails. */
-private object StickerThumbCache {
-    private val cache = object : LruCache<String, Bitmap>(16 * 1024) { // 16 MB
-        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
-    }
-
-    fun get(url: String): Bitmap? = cache.get(url)
-
-    suspend fun load(url: String): Bitmap? {
-        cache.get(url)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
-                }
-                if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.also { bmp -> cache.put(url, bmp) }
-                    }
-                } else null
-            } catch (_: Throwable) {
-                null
-            } finally {
-                conn?.disconnect()
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -467,14 +432,15 @@ private fun StickerGridTile(
     onClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
+    val context = LocalContext.current
     val tileBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
     var bitmap by remember(item.thumbnailUrl) {
-        mutableStateOf(item.thumbnailUrl?.let { StickerThumbCache.get(it) })
+        mutableStateOf(item.thumbnailUrl?.let { StudioThumbnailLoader.getCached(it) })
     }
     LaunchedEffect(item.thumbnailUrl) {
         val url = item.thumbnailUrl ?: return@LaunchedEffect
         if (bitmap == null) {
-            bitmap = StickerThumbCache.load(url)
+            bitmap = StudioThumbnailLoader.load(url, context)
         }
     }
 
