@@ -68,11 +68,13 @@ struct MediaPickerSheetView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
 
-            // 3-segment switcher
+            // 3-segment switcher (synced with swipeable TabView pager)
             HStack(spacing: 2) {
                 ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
                     let active = activeTab == tab
-                    Button { activeTab = tab } label: {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { activeTab = tab }
+                    } label: {
                         Text(tab.rawValue)
                             .font(ClypraFont.sans(12.5, weight: active ? .semibold : .medium))
                             .foregroundColor(active ? p.textPrimary : p.textMuted)
@@ -140,32 +142,49 @@ struct MediaPickerSheetView: View {
                 } else if isLoading {
                     ProgressView().tint(p.accentPrimary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if filtered.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("No media found").font(ClypraFont.sans(15, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("Add videos or photos, or tap Files above.").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ScrollView(showsIndicators: false) {
-                        LazyVGrid(
-                            columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)],
-                            spacing: 4
-                        ) {
-                            ForEach(filtered) { item in
-                                let orderIdx = selected.firstIndex(of: item)
-                                RealGalleryTileView(item: item, orderNumber: orderIdx.map { $0 + 1 }, palette: p) {
-                                    if let idx = orderIdx {
-                                        selected.remove(at: idx)
-                                    } else {
-                                        selected.append(item)
+                    TabView(selection: $activeTab) {
+                        ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
+                            let pageItems = items.filter {
+                                switch tab {
+                                case .all: return true
+                                case .videos: return $0.isVideo
+                                case .photos: return !$0.isVideo
+                                }
+                            }
+                            Group {
+                                if pageItems.isEmpty {
+                                    VStack(spacing: 8) {
+                                        Text("No \(tab.rawValue.lowercased()) found").font(ClypraFont.sans(15, weight: .semibold)).foregroundColor(p.textPrimary)
+                                        Text("Add videos or photos, or tap Files above.").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                } else {
+                                    ScrollView(showsIndicators: false) {
+                                        LazyVGrid(
+                                            columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)],
+                                            spacing: 4
+                                        ) {
+                                            ForEach(pageItems) { item in
+                                                let orderIdx = selected.firstIndex(of: item)
+                                                RealGalleryTileView(item: item, orderNumber: orderIdx.map { $0 + 1 }, palette: p) {
+                                                    if let idx = orderIdx {
+                                                        selected.remove(at: idx)
+                                                    } else {
+                                                        selected.append(item)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 4)
                                     }
                                 }
                             }
+                            .tag(tab)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                 }
             }
 
@@ -215,10 +234,12 @@ struct MediaPickerSheetView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(isDark ? p.surfaceCard : Color.white)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
+            .background((isDark ? p.surfaceCard : Color.white).ignoresSafeArea(edges: .bottom))
         }
         .background(isDark ? p.surfaceCard : Color.white)
+        .ignoresSafeArea(edges: .bottom)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .task {

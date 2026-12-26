@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,7 +100,8 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
     var galleryItems by remember { mutableStateOf<List<DeviceGalleryItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableStateOf(GalleryTab.ALL) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { GalleryTab.entries.size })
+    val activeTab = GalleryTab.entries[pagerState.currentPage]
     val selected = remember { mutableStateListOf<DeviceGalleryItem>() }
 
     suspend fun reloadGallery() {
@@ -152,11 +155,11 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val filtered = remember(galleryItems, activeTab) {
+    val filteredCount = remember(galleryItems, activeTab) {
         when (activeTab) {
-            GalleryTab.ALL -> galleryItems
-            GalleryTab.VIDEOS -> galleryItems.filter { it.isVideo }
-            GalleryTab.PHOTOS -> galleryItems.filter { !it.isVideo }
+            GalleryTab.ALL -> galleryItems.size
+            GalleryTab.VIDEOS -> galleryItems.count { it.isVideo }
+            GalleryTab.PHOTOS -> galleryItems.count { !it.isVideo }
         }
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -167,12 +170,12 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
         containerColor = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetDragHandlePill() },
-        modifier = Modifier.statusBarsPadding().fillMaxHeight(0.95f)
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        modifier = Modifier.fillMaxSize().statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
         ) {
             // Top bar: Close · Recents · Files fallback
             Row(
@@ -200,7 +203,7 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                     )
                     if (access != GalleryAccessLevel.DENIED) {
                         Text(
-                            "${filtered.size} items",
+                            "$filteredCount items",
                             color = palette.textMuted,
                             fontSize = 11.sp
                         )
@@ -223,7 +226,7 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                     .height(36.dp)
             ) {
                 Row(Modifier.fillMaxSize().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    GalleryTab.entries.forEach { tab ->
+                    GalleryTab.entries.forEachIndexed { pageIdx, tab ->
                         val active = activeTab == tab
                         Surface(
                             color = if (active) (if (isDark) palette.surfaceCard else Color.White) else Color.Transparent,
@@ -233,7 +236,9 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { activeTab = tab }
+                                .clickable {
+                                    scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -341,46 +346,62 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                     isLoading -> {
                         CircularProgressIndicator(color = palette.accentPrimary, modifier = Modifier.align(Alignment.Center))
                     }
-                    filtered.isEmpty() -> {
-                        Column(
-                            modifier = Modifier.align(Alignment.Center).padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("No media found", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Record a clip or tap Files to browse storage.", color = palette.textMuted, fontSize = 12.sp)
-                        }
-                    }
                     else -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        HorizontalPager(
+                            state = pagerState,
                             modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(filtered, key = { it.id }) { item ->
-                                val orderIndex = selected.indexOf(item)
-                                RealGalleryTile(
-                                    item = item,
-                                    orderNumber = if (orderIndex >= 0) orderIndex + 1 else null,
-                                    onClick = {
-                                        if (orderIndex >= 0) selected.removeAt(orderIndex) else selected.add(item)
+                        ) { page ->
+                            val tab = GalleryTab.entries[page]
+                            val pageItems = remember(galleryItems, tab) {
+                                when (tab) {
+                                    GalleryTab.ALL -> galleryItems
+                                    GalleryTab.VIDEOS -> galleryItems.filter { it.isVideo }
+                                    GalleryTab.PHOTOS -> galleryItems.filter { !it.isVideo }
+                                }
+                            }
+                            if (pageItems.isEmpty()) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(
+                                        modifier = Modifier.padding(28.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("No ${tab.label.lowercase()} found", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Record a clip or tap Files to browse storage.", color = palette.textMuted, fontSize = 12.sp)
                                     }
-                                )
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(pageItems, key = { "${tab.name}-${it.id}" }) { item ->
+                                        val orderIndex = selected.indexOf(item)
+                                        RealGalleryTile(
+                                            item = item,
+                                            orderNumber = if (orderIndex >= 0) orderIndex + 1 else null,
+                                            onClick = {
+                                                if (orderIndex >= 0) selected.removeAt(orderIndex) else selected.add(item)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Sticky Bottom Selection Tray
+            // Sticky Bottom Selection Tray (compact, no extra bottom safe-area inset)
             HorizontalDivider(thickness = 0.5.dp, color = hairline)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(if (isDark) palette.surfaceCard else Color.White)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
