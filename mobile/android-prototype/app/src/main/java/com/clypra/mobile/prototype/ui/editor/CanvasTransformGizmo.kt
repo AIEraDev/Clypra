@@ -233,6 +233,11 @@ internal fun BoxScope.CanvasTransformGizmo(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var moved = false
+                    // Keep UNSNAPPED accumulators separate from snapped display coordinates
+                    // so small per-frame deltas never get trapped inside the center snap magnet!
+                    var rawX = liveX
+                    var rawY = liveY
+                    var rawRot = liveRot
                     try {
                         do {
                             val event = awaitPointerEvent()
@@ -246,9 +251,17 @@ internal fun BoxScope.CanvasTransformGizmo(
                                     moved = true
                                     if (!isSelected) onSelect()
                                 }
-                                val panXDp = with(density) { pan.x.toDp().value }
-                                val panYDp = with(density) { pan.y.toDp().value }
-                                val (sx, sy, flags) = snapOffset(liveX + panXDp / cW, liveY + panYDp / cH)
+                                val panXLocal = with(density) { pan.x.toDp().value }
+                                val panYLocal = with(density) { pan.y.toDp().value }
+                                // Rotate local pan back into unrotated canvas space so rotated elements follow finger 1:1
+                                val rad = liveRot * (PI.toFloat() / 180f)
+                                val cR = cos(rad)
+                                val sR = sin(rad)
+                                val panXDp = (panXLocal * cR - panYLocal * sR) * liveScale
+                                val panYDp = (panXLocal * sR + panYLocal * cR) * liveScale
+                                rawX = (rawX + panXDp / cW).coerceIn(-0.48f, 0.48f)
+                                rawY = (rawY + panYDp / cH).coerceIn(-0.48f, 0.48f)
+                                val (sx, sy, flags) = snapOffset(rawX, rawY)
                                 liveX = sx
                                 liveY = sy
                                 if (centroid > 0f && abs(zoom - 1f) > 0.002f) {
@@ -256,7 +269,8 @@ internal fun BoxScope.CanvasTransformGizmo(
                                 }
                                 val isRotating = event.changes.count { it.pressed } >= 2 && abs(rot) > 0.2f
                                 if (isRotating) {
-                                    val (sa, snapDeg) = snapAngle(liveRot + rot)
+                                    rawRot += rot
+                                    val (sa, snapDeg) = snapAngle(rawRot, currentlySnapped = lastSnapAngle != null)
                                     liveRot = sa
                                     if (snapDeg != null && snapDeg != lastSnapAngle) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

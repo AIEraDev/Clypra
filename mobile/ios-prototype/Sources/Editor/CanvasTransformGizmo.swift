@@ -302,7 +302,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                 }
             }
             .gesture(
-                DragGesture(minimumDistance: 3)
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
                     .onChanged { val in
                         if !isSelected { onSelect() }
                         dragDelta = val.translation
