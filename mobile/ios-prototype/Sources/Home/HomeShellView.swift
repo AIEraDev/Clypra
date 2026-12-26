@@ -50,8 +50,11 @@ struct HomeShellView: View {
         .background(p.bgCanvas.ignoresSafeArea())
         .sheet(isPresented: $store.showNewProjectSheet) { NewProjectSheetView(store: store) }
         .sheet(isPresented: $store.showDebugMenu) { DebugScenarioSheetView(store: store) }
-        .sheet(item: $store.activeSheet) { sheet in
-            if sheet == .sendToDesktop { SendToDesktopSheetView(store: store) }
+        .sheet(item: Binding(
+            get: { store.activeProjectId == nil && store.activeSheet == .sendToDesktop ? store.activeSheet : nil },
+            set: { if $0 == nil && store.activeProjectId == nil { store.activeSheet = nil } }
+        )) { _ in
+            SendToDesktopSheetView(store: store)
         }
     }
 }
