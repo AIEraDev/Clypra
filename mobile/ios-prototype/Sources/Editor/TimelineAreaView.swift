@@ -197,8 +197,8 @@ struct TimelineAreaView: View {
                                         ZStack(alignment: .leading) {
                                             Color.clear.frame(width: contentW, height: spec.rowHeight)
                                             let halfSec = Double(halfW / max(1, pps))
-                                            let visStartSec = max(0.0, store.playheadSec - halfSec - 1.5)
-                                            let visEndSec = store.playheadSec + halfSec + 1.5
+                                            let visStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
+                                            let visEndSec = store.playheadSec + halfSec + (store.isPlaying ? 6.0 : 2.5)
                                             ForEach(trackClips) { clip in
                                                 IOSClipPillView(
                                                     clip: clip,
@@ -625,8 +625,12 @@ private struct FilmstripTileView: View {
                     .scaledToFill()
             }
         }
-        .task(id: "\(path ?? "")#\(bucket)#\(isPlaying)") {
-            guard let path, image == nil, !isPlaying else { return }
+        .task(id: "\(path ?? "")#\(bucket)") {
+            guard let path, image == nil else { return }
+            if let hit = RustFilmstripCache.shared.cached(path: path, bucket: bucket) {
+                self.image = hit
+                return
+            }
             RustFilmstripCache.shared.load(path: path, bucket: bucket) { img in
                 self.image = img
             }

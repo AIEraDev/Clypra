@@ -401,8 +401,8 @@ internal fun MultiTrackTimeline(
                                             .height(spec.rowHeight)
                                     ) {
                                         val halfSec = (halfW.value / max(1f, pps)).toDouble()
-                                        val viewportStartSec = max(0.0, store.playheadSec - halfSec - 1.5)
-                                        val viewportEndSec = store.playheadSec + halfSec + 1.5
+                                        val viewportStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
+                                        val viewportEndSec = store.playheadSec + halfSec + (if (store.isPlaying) 6.0 else 2.5)
                                         trackClips.forEach { clip ->
                                             TimelineClipPill(
                                                 clip = clip,
@@ -747,8 +747,8 @@ private fun TimelineClipPill(
                             var thumb by remember(realPath, bucket) {
                                 mutableStateOf(realPath?.let { RustFilmstripCache.getCached(it, bucket) })
                             }
-                            if (realPath != null && thumb == null && !isPlaying) {
-                                LaunchedEffect(realPath, bucket, isPlaying) {
+                            if (realPath != null && thumb == null) {
+                                LaunchedEffect(realPath, bucket) {
                                     RustFilmstripCache.getOrLoad(realPath, bucket) { bmp ->
                                         thumb = bmp
                                     }
