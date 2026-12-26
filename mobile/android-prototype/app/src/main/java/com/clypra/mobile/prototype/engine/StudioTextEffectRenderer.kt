@@ -27,23 +27,139 @@ import java.util.concurrent.atomic.AtomicInteger
 object StudioTextEffectRenderer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ramCache = LruCache<String, Bitmap>(64)
+    private val tplRamCache = LruCache<String, Bitmap>(120)
     private val inFlight = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
     private val pendingQueue = mutableListOf<PendingRender>()
-    private val pendingCallbacks = ConcurrentHashMap<Int, Pair<String, File?>>()
+    private val pendingCallbacks = ConcurrentHashMap<Int, PendingMeta>()
     private val reqSeq = AtomicInteger(1)
 
     @Volatile private var webView: WebView? = null
     @Volatile private var isReady = false
     @Volatile private var appContext: Context? = null
 
-    private data class PendingRender(
-        val reqId: Int,
-        val cacheKey: String,
-        val rawJson: String,
-        val text: String,
-        val width: Int,
-        val height: Int
-    )
+    private data class PendingMeta(val key: String, val diskFile: File?, val isTemplate: Boolean)
+
+    private sealed class PendingRender(val reqId: Int, val cacheKey: String) {
+        class Effect(reqId: Int, cacheKey: String, val rawJson: String, val text: String, val width: Int, val height: Int) : PendingRender(reqId, cacheKey)
+        class TemplateFrame(
+            reqId: Int,
+            cacheKey: String,
+            val rawJson: String,
+            val controlsJson: String,
+            val timeSec: Double,
+            val clipDurationSec: Double,
+            val maxW: Int,
+            val maxH: Int
+        ) : PendingRender(reqId, cacheKey)
+    }
+
+    /** Quantizes clip-local template time to 20 fps (50 ms) buckets for smooth playback & cache hits. */
+    fun quantizeTemplateTime(timeSec: Double, durationSec: Double): Double {
+        val clamped = timeSec.coerceIn(0.0, durationSec.coerceAtLeast(0.1))
+        return kotlin.math.round(clamped * 20.0) / 20.0
+    }
+
+    private fun templateFrameKey(rawJson: String, controlsJson: String, qTime: Double, durationSec: Double, maxW: Int, maxH: Int): String {
+        val qDur = kotlin.math.round(durationSec.coerceAtLeast(0.1) * 10.0) / 10.0
+        val payload = "tpl-v1||%.2f||%.1f||%dx%d||%s||%s".format(java.util.Locale.US, qTime, qDur, maxW, maxH, controlsJson, rawJson)
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    fun clearTemplateFrameCache() {
+        tplRamCache.evictAll()
+    }
+
+    fun getCachedTemplateFrame(
+        context: Context,
+        rawJson: String,
+        controlsJson: String,
+        timeSec: Double,
+        durationSec: Double,
+        maxW: Int = 720,
+        maxH: Int = 405
+    ): Bitmap? {
+        val qTime = quantizeTemplateTime(timeSec, durationSec)
+        val key = templateFrameKey(rawJson, controlsJson, qTime, durationSec, maxW, maxH)
+        tplRamCache.get(key)?.let { return it }
+        val file = File(cacheDir(context), "tpl_$key.png")
+        if (file.exists()) {
+            val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            if (bmp != null) {
+                tplRamCache.put(key, bmp)
+                return bmp
+            }
+        }
+        return null
+    }
+
+    fun renderTemplateFrame(
+        context: Context,
+        rawJson: String,
+        controlsJson: String,
+        timeSec: Double,
+        durationSec: Double,
+        maxW: Int = 720,
+        maxH: Int = 405,
+        persistToDisk: Boolean = false,
+        onComplete: (Bitmap?) -> Unit
+    ) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val qTime = quantizeTemplateTime(timeSec, durationSec)
+        val key = templateFrameKey(rawJson, controlsJson, qTime, durationSec, maxW, maxH)
+
+        tplRamCache.get(key)?.let {
+            mainHandler.post { onComplete(it) }
+            return
+        }
+        val diskFile = File(cacheDir(ctx), "tpl_$key.png")
+        if (diskFile.exists()) {
+            val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
+            if (bmp != null) {
+                tplRamCache.put(key, bmp)
+                mainHandler.post { onComplete(bmp) }
+                return
+            }
+        }
+
+        val list = inFlight.getOrPut(key) { mutableListOf() }
+        synchronized(list) {
+            list.add(onComplete)
+            if (list.size > 1) return
+        }
+
+        val reqId = reqSeq.getAndIncrement()
+        pendingCallbacks[reqId] = PendingMeta(key, if (persistToDisk) diskFile else null, isTemplate = true)
+
+        mainHandler.post {
+            ensureWebView(ctx)
+            val job = PendingRender.TemplateFrame(reqId, key, rawJson, controlsJson, qTime, durationSec.coerceAtLeast(0.5), maxW, maxH)
+            if (isReady) dispatchJs(job) else synchronized(pendingQueue) { pendingQueue.add(job) }
+        }
+    }
+
+    /** Warms upcoming template frames ahead of playhead for jitter-free animated playback. */
+    fun prefetchTemplateFrames(
+        context: Context,
+        rawJson: String,
+        controlsJson: String,
+        fromTime: Double,
+        durationSec: Double,
+        stepSec: Double = 0.05,
+        count: Int = 5,
+        maxW: Int = 720,
+        maxH: Int = 405
+    ) {
+        val dur = durationSec.coerceAtLeast(0.5)
+        for (i in 1..count.coerceAtLeast(1)) {
+            val t = fromTime + i * stepSec
+            if (t > dur) break
+            if (getCachedTemplateFrame(context, rawJson, controlsJson, t, dur, maxW, maxH) != null) continue
+            if (inFlight.size >= 8) break
+            renderTemplateFrame(context, rawJson, controlsJson, t, dur, maxW, maxH, persistToDisk = false) {}
+        }
+    }
 
     private fun cacheDir(ctx: Context): File = File(ctx.filesDir, "text_fx_cache").apply { mkdirs() }
 
@@ -99,11 +215,11 @@ object StudioTextEffectRenderer {
 
         val reqId = reqSeq.getAndIncrement()
         val diskFile = File(cacheDir(ctx), "$key.png")
-        pendingCallbacks[reqId] = key to diskFile
+        pendingCallbacks[reqId] = PendingMeta(key, diskFile, isTemplate = false)
 
         mainHandler.post {
             ensureWebView(ctx)
-            val job = PendingRender(reqId, key, rawJson, text, width, height)
+            val job = PendingRender.Effect(reqId, key, rawJson, text, width, height)
             if (isReady) {
                 dispatchJs(job)
             } else {
@@ -130,9 +246,22 @@ object StudioTextEffectRenderer {
 
     private fun dispatchJs(job: PendingRender) {
         val wv = webView ?: return
-        val qJson = JSONObject.quote(job.rawJson)
-        val qText = JSONObject.quote(job.text)
-        val script = "window.renderClypraEffect && window.renderClypraEffect(${job.reqId}, $qJson, $qText, ${job.width}, ${job.height});"
+        val script = when (job) {
+            is PendingRender.Effect -> {
+                val qJson = JSONObject.quote(job.rawJson)
+                val qText = JSONObject.quote(job.text)
+                "window.renderClypraEffect && window.renderClypraEffect(${job.reqId}, $qJson, $qText, ${job.width}, ${job.height});"
+            }
+            is PendingRender.TemplateFrame -> {
+                val qJson = JSONObject.quote(job.rawJson)
+                val qCtrl = JSONObject.quote(job.controlsJson)
+                String.format(
+                    java.util.Locale.US,
+                    "window.renderClypraTemplateFrame && window.renderClypraTemplateFrame(%d, %s, %s, %.4f, %.4f, %d, %d);",
+                    job.reqId, qJson, qCtrl, job.timeSec, job.clipDurationSec, job.maxW, job.maxH
+                )
+            }
+        }
         wv.evaluateJavascript(script, null)
     }
 
@@ -151,18 +280,18 @@ object StudioTextEffectRenderer {
         @JavascriptInterface
         fun onRendered(reqId: Int, dataUrl: String, width: Int, height: Int, error: String) {
             val meta = pendingCallbacks.remove(reqId) ?: return
-            val (key, diskFile) = meta
             val bmp: Bitmap? = if (error.isEmpty() && dataUrl.startsWith("data:image/png;base64,")) {
                 runCatching {
                     val b64 = dataUrl.substringAfter("base64,")
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val diskFile = meta.diskFile
                     if (diskFile != null) {
                         val tmp = File(diskFile.parentFile, "${diskFile.name}.tmp")
                         tmp.writeBytes(bytes)
                         tmp.renameTo(diskFile)
                     }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
-                        ramCache.put(key, it)
+                        if (meta.isTemplate) tplRamCache.put(meta.key, it) else ramCache.put(meta.key, it)
                     }
                 }.getOrNull()
             } else {
@@ -170,7 +299,7 @@ object StudioTextEffectRenderer {
                 null
             }
 
-            val callbacks = inFlight.remove(key) ?: return
+            val callbacks = inFlight.remove(meta.key) ?: return
             val copy = synchronized(callbacks) { callbacks.toList() }
             mainHandler.post {
                 copy.forEach { it(bmp) }

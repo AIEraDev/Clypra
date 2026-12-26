@@ -67,6 +67,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.RemoteCatalogClient
+import com.clypra.mobile.prototype.model.TextTemplateMeta
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.ClypraRadius
@@ -164,9 +166,19 @@ fun TextTemplatesSheet(store: PrototypeStore) {
         mutableStateOf(TextLibraryStore.extractFontFromRawJson(initialSpec?.rawJson) ?: "Bangers")
     }
     var cacheSizeLabel by remember { mutableStateOf(TextLibraryStore.renderCacheSizeFormatted(ctx)) }
+    val initialTplRaw = remember(editingClip?.id) { editingClip?.textTemplateSpecJson?.takeIf { it.isNotBlank() } }
+    val initialTplMeta = remember(editingClip?.id) { TextTemplateMeta.parse(initialTplRaw) }
+    val initialTplControls = remember(editingClip?.id) {
+        val decoded = TextTemplateMeta.decodeControls(editingClip?.textTemplateControlsJson).toMutableMap()
+        initialTplMeta?.controls?.forEach { c -> if (c.id !in decoded) decoded[c.id] = c.defaultValue }
+        decoded.toMap()
+    }
     var selectedEffectItem by remember(editingClip?.id) { mutableStateOf<CatalogItem?>(null) }
     var selectedEffectSpec by remember(editingClip?.id) { mutableStateOf(initialSpec) }
     var selectedTemplateItem by remember(editingClip?.id) { mutableStateOf<CatalogItem?>(null) }
+    var selectedTemplateRawJson by remember(editingClip?.id) { mutableStateOf(initialTplRaw) }
+    var selectedTemplateMeta by remember(editingClip?.id) { mutableStateOf(initialTplMeta) }
+    var selectedTemplateControls by remember(editingClip?.id) { mutableStateOf(initialTplControls) }
     var isHydratingSpec by remember { mutableStateOf(false) }
 
     var fxCategory by remember { mutableStateOf("neon") }
@@ -299,6 +311,9 @@ fun TextTemplatesSheet(store: PrototypeStore) {
             // Always-visible Live Preview Stage across Text | Effects | Templates
             val liveRawForStage = selectedEffectSpec?.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
                 ?.takeIf { selectedTemplateItem == null && tab != TextStudioTab.TEMPLATES }
+            val liveTplRawForStage = selectedTemplateRawJson?.takeIf {
+                it.isNotBlank() && (tab == TextStudioTab.TEMPLATES || selectedTemplateItem != null || !editingClip?.textTemplateSpecJson.isNullOrBlank())
+            }
             LiveTextPreviewStage(
                 text = if (isUpper || effectStyle == "cinema") text.uppercase(Locale.getDefault()) else text,
                 subtitle = subtitle,
@@ -320,10 +335,15 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 },
                 liveRawJson = liveRawForStage,
                 liveSampleText = selectedEffectSpec?.sampleText?.takeIf { it.isNotBlank() } ?: "CLYPRA",
+                liveTemplateRawJson = liveTplRawForStage,
+                liveTemplateControlsJson = TextTemplateMeta.encodeControls(selectedTemplateControls) ?: "{}",
+                liveTemplateDurationSec = selectedTemplateMeta?.durationSec ?: 4.0,
+                liveTemplateHeroSec = selectedTemplateMeta?.heroTimeSec ?: 1.0,
                 badgeLabel = (if (tab == TextStudioTab.TEMPLATES) selectedTemplateItem?.title else null)
                     ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
                     ?: selectedTemplateItem?.title
                     ?: selectedEffectItem?.title
+                    ?: editingClip?.name?.takeIf { !editingClip.textTemplateSpecJson.isNullOrBlank() || !editingClip.textEffectSpecJson.isNullOrBlank() }
                     ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "None")
             )
 
@@ -717,6 +737,15 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
+                    selectedTemplateMeta?.takeIf { it.controls.isNotEmpty() }?.let { meta ->
+                        TemplateControlsEditor(
+                            meta = meta,
+                            values = selectedTemplateControls,
+                            onValueChange = { id, value ->
+                                selectedTemplateControls = selectedTemplateControls + (id to value)
+                            }
+                        )
+                    }
                     if (isLoadingApi && tplItems.isEmpty() && libScope == "all") {
                         TextCardGridSkeleton()
                     } else if (visibleTpl.isEmpty()) {
@@ -746,26 +775,57 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                                         selectedEffectItem = null
                                         selectedEffectSpec = null
                                         effectStyle = "none"
-                                        TextLibraryStore.recordRecent(ctx, item, isTemplate = true, category = tplCategory, rawJson = null)
-                                        if (editingClip == null && text.isBlank()) text = item.title
-                                        if (subtitle.isBlank()) subtitle = item.category
+                                        scope.launch {
+                                            isHydratingSpec = true
+                                            val rawTpl = TextLibraryStore.rawJsonFor(item.id)?.takeIf { TextTemplateMeta.parse(it) != null }
+                                                ?: withContext(Dispatchers.IO) {
+                                                    RemoteCatalogClient.fetchTextTemplateSpecBlocking(tplCategory, item.id, item.revisionId)
+                                                }
+                                            isHydratingSpec = false
+                                            selectedTemplateRawJson = rawTpl
+                                            val meta = TextTemplateMeta.parse(rawTpl)
+                                            selectedTemplateMeta = meta
+                                            if (meta != null) {
+                                                selectedTemplateControls = meta.controls.associate { it.id to it.defaultValue }
+                                                meta.controls.firstOrNull { it.type == "text" }?.let { text = it.defaultValue }
+                                                meta.controls.filter { it.type == "text" }.getOrNull(1)?.let { subtitle = it.defaultValue }
+                                            }
+                                            TextLibraryStore.recordRecent(ctx, item, isTemplate = true, category = tplCategory, rawJson = rawTpl)
+                                        }
                                     },
                                     onQuickAdd = {
-                                        val finalText = text.trim().ifEmpty { item.title }
-                                        store.upsertStyledTextClip(
-                                            editingClipId = editingClip?.id,
-                                            text = finalText,
-                                            subtitle = subtitle.ifBlank { item.category },
-                                            styleLabel = item.title,
-                                            colorHex = colorHex,
-                                            bgEnabled = bgEnabled,
-                                            fontSize = fontSize,
-                                            align = align,
-                                            effectStyle = "none",
-                                            templateId = item.id,
-                                            revisionId = item.revisionId,
-                                            contentHash = item.contentHash
-                                        )
+                                        scope.launch {
+                                            isHydratingSpec = true
+                                            val rawTpl = TextLibraryStore.rawJsonFor(item.id)?.takeIf { TextTemplateMeta.parse(it) != null }
+                                                ?: withContext(Dispatchers.IO) {
+                                                    RemoteCatalogClient.fetchTextTemplateSpecBlocking(tplCategory, item.id, item.revisionId)
+                                                }
+                                            isHydratingSpec = false
+                                            val meta = TextTemplateMeta.parse(rawTpl)
+                                            val defaults = meta?.controls?.associate { it.id to it.defaultValue }.orEmpty()
+                                            val ctrlJson = TextTemplateMeta.encodeControls(defaults)
+                                            val headline = meta?.controls?.firstOrNull { it.type == "text" }?.defaultValue
+                                                ?: text.trim().ifEmpty { item.title }
+                                            val sub = meta?.controls?.filter { it.type == "text" }?.getOrNull(1)?.defaultValue ?: item.category
+                                            TextLibraryStore.recordRecent(ctx, item, isTemplate = true, category = tplCategory, rawJson = rawTpl)
+                                            store.upsertStyledTextClip(
+                                                editingClipId = editingClip?.id,
+                                                text = headline,
+                                                subtitle = sub,
+                                                styleLabel = item.title,
+                                                colorHex = colorHex,
+                                                bgEnabled = bgEnabled,
+                                                fontSize = fontSize,
+                                                align = align,
+                                                effectStyle = "none",
+                                                templateId = item.id,
+                                                textTemplateSpecJson = rawTpl,
+                                                textTemplateControlsJson = ctrlJson,
+                                                revisionId = item.revisionId,
+                                                contentHash = item.contentHash,
+                                                durationSecOverride = if (editingClip == null) meta?.durationSec else null
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -792,6 +852,9 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         selectedEffectItem = null
                         selectedEffectSpec = null
                         selectedTemplateItem = null
+                        selectedTemplateRawJson = null
+                        selectedTemplateMeta = null
+                        selectedTemplateControls = emptyMap()
                     }.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
                 Spacer(Modifier.weight(1f))
@@ -862,24 +925,66 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         }
                         val existingTplId = editingClip?.textTemplateId?.takeIf { it.isNotBlank() }
                         val effectiveTplId = selectedTemplateItem?.id ?: existingTplId
-                        val rawText = text.trim().ifEmpty { selectedTemplateItem?.title ?: editingClip?.textContent ?: "Your Title" }
+                        if (effectiveTplId != null) {
+                            scope.launch {
+                                isHydratingSpec = true
+                                val selItem = selectedTemplateItem
+                                val rawTpl = selectedTemplateRawJson?.takeIf { it.isNotBlank() }
+                                    ?: if (selItem != null) {
+                                        TextLibraryStore.rawJsonFor(selItem.id)?.takeIf { TextTemplateMeta.parse(it) != null }
+                                            ?: withContext(Dispatchers.IO) {
+                                                RemoteCatalogClient.fetchTextTemplateSpecBlocking(tplCategory, selItem.id, selItem.revisionId)
+                                            }
+                                    } else editingClip?.textTemplateSpecJson
+                                isHydratingSpec = false
+                                val meta = TextTemplateMeta.parse(rawTpl)
+                                val merged = selectedTemplateControls.toMutableMap()
+                                meta?.controls?.forEach { c -> if (c.id !in merged) merged[c.id] = c.defaultValue }
+                                val ctrlJson = TextTemplateMeta.encodeControls(merged)
+                                val firstTxt = meta?.controls?.firstOrNull { it.type == "text" }?.let { merged[it.id] }?.takeIf { it.isNotBlank() }
+                                val rawHeadline = firstTxt ?: text.trim().ifEmpty { selItem?.title ?: editingClip?.textContent ?: "Template" }
+                                val subTxt = meta?.controls?.filter { it.type == "text" }?.getOrNull(1)?.let { merged[it.id] } ?: subtitle
+                                if (selItem != null) {
+                                    TextLibraryStore.recordRecent(ctx, selItem, isTemplate = true, category = tplCategory, rawJson = rawTpl)
+                                }
+                                store.upsertStyledTextClip(
+                                    editingClipId = editingClip?.id,
+                                    text = rawHeadline,
+                                    subtitle = subTxt,
+                                    styleLabel = selItem?.title ?: editingClip?.name ?: "Template",
+                                    colorHex = colorHex,
+                                    bgEnabled = bgEnabled,
+                                    fontSize = fontSize,
+                                    align = align,
+                                    effectStyle = "none",
+                                    templateId = effectiveTplId,
+                                    textTemplateSpecJson = rawTpl,
+                                    textTemplateControlsJson = ctrlJson,
+                                    textEffectSpecJson = null,
+                                    revisionId = selItem?.revisionId ?: editingClip?.catalogRevisionId,
+                                    contentHash = selItem?.contentHash ?: editingClip?.catalogContentHash,
+                                    durationSecOverride = if (editingClip == null) meta?.durationSec else null
+                                )
+                            }
+                            return@Button
+                        }
+                        val rawText = text.trim().ifEmpty { editingClip?.textContent ?: "Your Title" }
                         val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
-                        val styleLbl = selectedTemplateItem?.title
-                            ?: (if (effectiveTplId != null) editingClip?.name ?: "Template" else (quickFx.firstOrNull { it.first == effectStyle }?.second ?: "Plain"))
+                        val styleLbl = quickFx.firstOrNull { it.first == effectStyle }?.second ?: "Plain"
                         store.upsertStyledTextClip(
                             editingClipId = editingClip?.id,
                             text = finalText,
-                            subtitle = if (effectiveTplId != null) subtitle else "",
+                            subtitle = "",
                             styleLabel = styleLbl,
                             colorHex = colorHex,
                             bgEnabled = bgEnabled,
                             fontSize = fontSize,
                             align = align,
                             effectStyle = effectStyle,
-                            templateId = effectiveTplId,
+                            templateId = null,
                             textEffectSpecJson = null,
-                            revisionId = selectedTemplateItem?.revisionId ?: editingClip?.catalogRevisionId,
-                            contentHash = selectedTemplateItem?.contentHash ?: editingClip?.catalogContentHash
+                            revisionId = editingClip?.catalogRevisionId,
+                            contentHash = editingClip?.catalogContentHash
                         )
                     }
                 ) {
@@ -897,6 +1002,197 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 private fun Color.opacity(alpha: Float): Color = this.copy(alpha = alpha)
 
 @Composable
+private fun TemplateControlsEditor(
+    meta: TextTemplateMeta,
+    values: Map<String, String>,
+    onValueChange: (String, String) -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val textCtrls = meta.controls.filter { it.type == "text" }
+    val colorCtrls = meta.controls.filter { it.type == "color" }
+    val swatches = listOf("#FFFFFF" to 0xFFFFFFFFL, "#00E5FF" to 0xFF00E5FFL, "#FACC15" to 0xFFFACC15L, "#F43F5E" to 0xFFF43F5EL, "#34D399" to 0xFF34D399L)
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        textCtrls.take(3).forEach { ctrl ->
+            val current = values[ctrl.id] ?: ctrl.defaultValue
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    ctrl.label,
+                    color = palette.textMuted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(68.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.surfaceRaised)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (current.isEmpty()) {
+                        Text(ctrl.defaultValue, color = palette.textMuted.copy(alpha = 0.55f), fontSize = 11.5.sp, maxLines = 1)
+                    }
+                    BasicTextField(
+                        value = current,
+                        onValueChange = { onValueChange(ctrl.id, it) },
+                        singleLine = true,
+                        textStyle = TextStyle(color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(palette.accentPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+        if (colorCtrls.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                colorCtrls.take(3).forEach { ctrl ->
+                    val current = (values[ctrl.id] ?: ctrl.defaultValue).uppercase(Locale.US)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.surfaceRaised)
+                            .padding(horizontal = 7.dp, vertical = 4.dp)
+                    ) {
+                        Text(ctrl.label, color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        swatches.forEach { (cleanHex, colLong) ->
+                            val active = current == cleanHex.uppercase(Locale.US)
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(colLong))
+                                    .border(if (active) 1.8.dp else 0.7.dp, if (active) palette.accentPrimary else Color.White.copy(alpha = 0.28f), CircleShape)
+                                    .clickable { onValueChange(ctrl.id, cleanHex) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Live looping animated preview for `@clypra-studio/engine` text templates inside Text Studio. */
+@Composable
+private fun StageEngineTemplatePreview(
+    rawJson: String,
+    controlsJson: String,
+    durationSec: Double,
+    heroTimeSec: Double,
+    accent: Color
+) {
+    val ctx = LocalContext.current
+    val dur = durationSec.coerceAtLeast(0.5)
+    val key = remember(rawJson, controlsJson) { "${rawJson.hashCode()}||${controlsJson.hashCode()}" }
+    var playhead by remember(key) { mutableDoubleStateOf(0.0) }
+    var playing by remember(key) { mutableStateOf(true) }
+    var lastBmp by remember(key) {
+        mutableStateOf(
+            StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, 0.0, dur)
+                ?: StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur)
+        )
+    }
+
+    LaunchedEffect(key) {
+        StudioTextEffectRenderer.renderTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur, persistToDisk = true) { hero ->
+            if (hero != null && lastBmp == null) lastBmp = hero
+        }
+    }
+
+    LaunchedEffect(key, playing) {
+        if (!playing) return@LaunchedEffect
+        val step = 0.055
+        while (playing) {
+            val q = StudioTextEffectRenderer.quantizeTemplateTime(playhead, dur)
+            val hit = StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, q, dur)
+            if (hit != null) {
+                lastBmp = hit
+            } else {
+                StudioTextEffectRenderer.renderTemplateFrame(ctx, rawJson, controlsJson, q, dur) { rendered ->
+                    if (rendered != null) lastBmp = rendered
+                }
+            }
+            StudioTextEffectRenderer.prefetchTemplateFrames(ctx, rawJson, controlsJson, q, dur, stepSec = 0.05, count = 4)
+            kotlinx.coroutines.delay((step * 1000).toLong())
+            val next = playhead + step
+            playhead = if (next >= dur) 0.0 else next
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clickable { playing = !playing },
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = lastBmp
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Animated template preview",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                CircularProgressIndicator(strokeWidth = 2.dp, color = accent, modifier = Modifier.size(18.dp))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { playing = !playing },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (playing) "❚❚" else "▶", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.18f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth((playhead / dur).toFloat().coerceIn(0.02f, 1f))
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accent)
+                )
+            }
+            Text(
+                String.format(Locale.US, "%.1fs / %.1fs", playhead, dur),
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 8.5.sp
+            )
+        }
+    }
+}
+
+@Composable
 private fun LiveTextPreviewStage(
     text: String,
     subtitle: String,
@@ -910,6 +1206,10 @@ private fun LiveTextPreviewStage(
     remoteItem: CatalogItem?,
     liveRawJson: String? = null,
     liveSampleText: String = "CLYPRA",
+    liveTemplateRawJson: String? = null,
+    liveTemplateControlsJson: String = "{}",
+    liveTemplateDurationSec: Double = 4.0,
+    liveTemplateHeroSec: Double = 1.0,
     badgeLabel: String
 ) {
     val palette = LocalClypraPalette.current
@@ -1017,7 +1317,15 @@ private fun LiveTextPreviewStage(
                 .padding(bottom = 8.dp)
         ) {
             val remoteUrl = remoteItem?.thumbnailUrl
-            if (!liveRawJson.isNullOrBlank()) {
+            if (!liveTemplateRawJson.isNullOrBlank()) {
+                StageEngineTemplatePreview(
+                    rawJson = liveTemplateRawJson,
+                    controlsJson = liveTemplateControlsJson,
+                    durationSec = liveTemplateDurationSec,
+                    heroTimeSec = liveTemplateHeroSec,
+                    accent = palette.accentPrimary
+                )
+            } else if (!liveRawJson.isNullOrBlank()) {
                 val ctx = LocalContext.current
                 val liveTxt = text.trim().ifEmpty { liveSampleText }
                 var fxBmp by remember(liveRawJson, liveTxt) {

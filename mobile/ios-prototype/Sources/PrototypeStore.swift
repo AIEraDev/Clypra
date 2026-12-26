@@ -1002,9 +1002,12 @@ final class PrototypeStore: ObservableObject {
         align: String = "center",
         effectStyle: String = "none",
         templateId: String? = nil,
+        textTemplateSpecJson: String? = nil,
+        textTemplateControlsJson: String? = nil,
         textEffectSpecJson: String? = nil,
         revisionId: String? = nil,
-        contentHash: String? = nil
+        contentHash: String? = nil,
+        durationSecOverride: Double? = nil
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1023,6 +1026,8 @@ final class PrototypeStore: ObservableObject {
                     copy.textAlign = align
                     copy.textEffectStyle = effectStyle
                     copy.textTemplateId = templateId
+                    copy.textTemplateSpecJson = textTemplateSpecJson
+                    copy.textTemplateControlsJson = textTemplateControlsJson
                     copy.textEffectSpecJson = textEffectSpecJson
                     if let r = revisionId { copy.catalogRevisionId = r }
                     if let h = contentHash { copy.catalogContentHash = h }
@@ -1035,11 +1040,12 @@ final class PrototypeStore: ObservableObject {
             showToast("Updated text")
             return
         }
+        let targetDur = max(0.5, durationSecOverride ?? 3.5)
         executeCommand(templateId != nil ? "Add Text Template" : "Add Text") { tracks, clips in
             let resolved = TimelineRules.resolveInsertTrack(
                 trackType: .text,
                 startSec: playheadSec,
-                durationSec: 3.5,
+                durationSec: targetDur,
                 tracks: tracks,
                 clips: clips,
                 makeId: { seq += 1; return "t-tx-\(seq)" }
@@ -1049,12 +1055,14 @@ final class PrototypeStore: ObservableObject {
             seq += 1
             let clip = Clip(
                 id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .text,
-                name: trimmed, startTimeSec: playheadSec, durationSec: 3.5, mediaDurationSec: 3.5,
+                name: trimmed, startTimeSec: playheadSec, durationSec: targetDur, mediaDurationSec: targetDur,
                 colorSeedHex: templateId != nil ? 0x254E70 : 0x5C3D1E,
                 textContent: trimmed, textStyle: styleLabel,
                 textColorHex: colorHex, textBgEnabled: bgEnabled, textFontSize: fontSize,
                 textAlign: align, textEffectStyle: effectStyle, textSubtitle: subtitle,
-                textTemplateId: templateId, textEffectSpecJson: textEffectSpecJson, catalogRevisionId: revisionId, catalogContentHash: contentHash
+                textTemplateId: templateId, textTemplateSpecJson: textTemplateSpecJson,
+                textTemplateControlsJson: textTemplateControlsJson,
+                textEffectSpecJson: textEffectSpecJson, catalogRevisionId: revisionId, catalogContentHash: contentHash
             )
             selectedClipId = clip.id
             return (newTracks, clips + [clip])

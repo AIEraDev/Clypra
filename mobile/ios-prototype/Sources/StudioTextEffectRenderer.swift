@@ -13,25 +13,135 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     static let shared = StudioTextEffectRenderer()
 
     private let ramCache = NSCache<NSString, UIImage>()
+    private let tplRamCache = NSCache<NSString, UIImage>()
     private var inFlight: [String: [(UIImage?) -> Void]] = [:]
     private var pendingQueue: [PendingRender] = []
-    private var pendingMeta: [Int: (String, URL)] = [:]
+    private var pendingMeta: [Int: (String, URL?, Bool)] = [:]
     private var reqSeq: Int = 1
     private var webView: WKWebView? = nil
     private var isReady: Bool = false
 
+    private enum PendingKind {
+        case effect(rawJson: String, text: String, width: Int, height: Int)
+        case templateFrame(rawJson: String, controlsJson: String, timeSec: Double, clipDurationSec: Double, maxW: Int, maxH: Int)
+    }
+
     private struct PendingRender {
         let reqId: Int
         let cacheKey: String
-        let rawJson: String
-        let text: String
-        let width: Int
-        let height: Int
+        let kind: PendingKind
     }
 
     private override init() {
         super.init()
         ramCache.countLimit = 64
+        tplRamCache.countLimit = 120
+    }
+
+    /// Quantizes clip-local template time to 20 fps (50 ms) buckets for smooth playback & cache hits.
+    static func quantizeTemplateTime(_ timeSec: Double, durationSec: Double) -> Double {
+        let clamped = max(0.0, min(max(0.1, durationSec), timeSec))
+        let fps = 20.0
+        return (clamped * fps).rounded() / fps
+    }
+
+    private func templateFrameKey(rawJson: String, controlsJson: String, qTime: Double, durationSec: Double, maxW: Int, maxH: Int) -> String {
+        let qDur = ((max(0.1, durationSec) * 10.0).rounded()) / 10.0
+        let payload = String(format: "tpl-v1||%.2f||%.1f||%dx%d||%@||%@", qTime, qDur, maxW, maxH, controlsJson, rawJson)
+        let digest = SHA256.hash(data: Data(payload.utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func clearTemplateFrameCache() {
+        tplRamCache.removeAllObjects()
+    }
+
+    func cachedTemplateFrame(
+        rawJson: String,
+        controlsJson: String,
+        timeSec: Double,
+        durationSec: Double,
+        maxW: Int = 720,
+        maxH: Int = 405
+    ) -> UIImage? {
+        let qTime = Self.quantizeTemplateTime(timeSec, durationSec: durationSec)
+        let key = templateFrameKey(rawJson: rawJson, controlsJson: controlsJson, qTime: qTime, durationSec: durationSec, maxW: maxW, maxH: maxH)
+        if let hit = tplRamCache.object(forKey: key as NSString) { return hit }
+        let file = cacheDirectory.appendingPathComponent("tpl_\(key).png")
+        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+            tplRamCache.setObject(img, forKey: key as NSString)
+            return img
+        }
+        return nil
+    }
+
+    func renderTemplateFrame(
+        rawJson: String,
+        controlsJson: String,
+        timeSec: Double,
+        durationSec: Double,
+        maxW: Int = 720,
+        maxH: Int = 405,
+        persistToDisk: Bool = false,
+        completion: @escaping (UIImage?) -> Void
+    ) {
+        let qTime = Self.quantizeTemplateTime(timeSec, durationSec: durationSec)
+        let key = templateFrameKey(rawJson: rawJson, controlsJson: controlsJson, qTime: qTime, durationSec: durationSec, maxW: maxW, maxH: maxH)
+        if let hit = tplRamCache.object(forKey: key as NSString) {
+            completion(hit)
+            return
+        }
+        let diskUrl = cacheDirectory.appendingPathComponent("tpl_\(key).png")
+        if let data = try? Data(contentsOf: diskUrl), let img = UIImage(data: data) {
+            tplRamCache.setObject(img, forKey: key as NSString)
+            completion(img)
+            return
+        }
+        if inFlight[key] != nil {
+            inFlight[key]?.append(completion)
+            return
+        }
+        inFlight[key] = [completion]
+
+        let reqId = reqSeq
+        reqSeq += 1
+        pendingMeta[reqId] = (key, persistToDisk ? diskUrl : nil, true)
+
+        ensureWebView()
+        let job = PendingRender(
+            reqId: reqId,
+            cacheKey: key,
+            kind: .templateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: qTime, clipDurationSec: max(0.5, durationSec), maxW: maxW, maxH: maxH)
+        )
+        if isReady {
+            dispatchJs(job)
+        } else {
+            pendingQueue.append(job)
+        }
+    }
+
+    /// Warms upcoming template frames smoothly ahead of playhead for jitter-free animated playback.
+    func prefetchTemplateFrames(
+        rawJson: String,
+        controlsJson: String,
+        fromTime: Double,
+        durationSec: Double,
+        stepSec: Double = 0.05,
+        count: Int = 5,
+        maxW: Int = 720,
+        maxH: Int = 405
+    ) {
+        let dur = max(0.5, durationSec)
+        for i in 1...max(1, count) {
+            let t = fromTime + Double(i) * stepSec
+            if t > dur { break }
+            if cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: t, durationSec: dur, maxW: maxW, maxH: maxH) != nil {
+                continue
+            }
+            // Cap total in-flight requests so scrolling/scrubbing stays instant
+            if inFlight.count >= 8 { break }
+            renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: t, durationSec: dur, maxW: maxW, maxH: maxH, persistToDisk: false) { _ in }
+        }
     }
 
     private var cacheDirectory: URL {
@@ -84,10 +194,10 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         let reqId = reqSeq
         reqSeq += 1
         let file = cacheDirectory.appendingPathComponent("\(key).png")
-        pendingMeta[reqId] = (key, file)
+        pendingMeta[reqId] = (key, file, false)
 
         ensureWebView()
-        let job = PendingRender(reqId: reqId, cacheKey: key, rawJson: rawJson, text: text, width: width, height: height)
+        let job = PendingRender(reqId: reqId, cacheKey: key, kind: .effect(rawJson: rawJson, text: text, width: width, height: height))
         if isReady {
             dispatchJs(job)
         } else {
@@ -118,9 +228,17 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
 
     private func dispatchJs(_ job: PendingRender) {
         guard let wv = webView else { return }
-        let qJson = jsQuote(job.rawJson)
-        let qText = jsQuote(job.text)
-        let script = "window.renderClypraEffect && window.renderClypraEffect(\(job.reqId), \(qJson), \(qText), \(job.width), \(job.height));"
+        let script: String
+        switch job.kind {
+        case let .effect(rawJson, text, width, height):
+            let qJson = jsQuote(rawJson)
+            let qText = jsQuote(text)
+            script = "window.renderClypraEffect && window.renderClypraEffect(\(job.reqId), \(qJson), \(qText), \(width), \(height));"
+        case let .templateFrame(rawJson, controlsJson, timeSec, clipDurationSec, maxW, maxH):
+            let qJson = jsQuote(rawJson)
+            let qCtrl = jsQuote(controlsJson)
+            script = String(format: "window.renderClypraTemplateFrame && window.renderClypraTemplateFrame(%d, %@, %@, %.4f, %.4f, %d, %d);", job.reqId, qJson, qCtrl, timeSec, clipDurationSec, maxW, maxH)
+        }
         wv.evaluateJavaScript(script, completionHandler: nil)
     }
 
@@ -135,7 +253,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         }
         guard let reqId = dict["id"] as? Int,
               let meta = pendingMeta.removeValue(forKey: reqId) else { return }
-        let (key, fileUrl) = meta
+        let (key, fileUrl, isTemplate) = meta
         let dataUrl = (dict["dataUrl"] as? String) ?? ""
         let err = (dict["error"] as? String) ?? ""
 
@@ -143,9 +261,15 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         if err.isEmpty, let b64Range = dataUrl.range(of: "base64,") {
             let b64 = String(dataUrl[b64Range.upperBound...])
             if let bytes = Data(base64Encoded: b64) {
-                try? bytes.write(to: fileUrl, options: .atomic)
+                if let url = fileUrl {
+                    try? bytes.write(to: url, options: .atomic)
+                }
                 if let decoded = UIImage(data: bytes) {
-                    ramCache.setObject(decoded, forKey: key as NSString)
+                    if isTemplate {
+                        tplRamCache.setObject(decoded, forKey: key as NSString)
+                    } else {
+                        ramCache.setObject(decoded, forKey: key as NSString)
+                    }
                     img = decoded
                 }
             }

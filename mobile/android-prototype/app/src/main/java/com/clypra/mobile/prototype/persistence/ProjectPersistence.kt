@@ -193,6 +193,8 @@ object ProjectPersistence {
         put("textEffectStyle", c.textEffectStyle)
         put("textSubtitle", c.textSubtitle)
         put("textTemplateId", c.textTemplateId ?: JSONObject.NULL)
+        put("textTemplateSpecJson", c.textTemplateSpecJson ?: JSONObject.NULL)
+        put("textTemplateControlsJson", c.textTemplateControlsJson ?: JSONObject.NULL)
         put("textEffectSpecJson", c.textEffectSpecJson ?: JSONObject.NULL)
         put("filterPreset", c.filterPreset)
         put("filterIntensity", c.filterIntensity.toDouble())
@@ -252,6 +254,8 @@ object ProjectPersistence {
             textEffectStyle = o.optString("textEffectStyle", "none"),
             textSubtitle = o.optString("textSubtitle", ""),
             textTemplateId = if (o.isNull("textTemplateId")) null else o.optString("textTemplateId").ifBlank { null },
+            textTemplateSpecJson = if (o.isNull("textTemplateSpecJson")) null else o.optString("textTemplateSpecJson").ifBlank { null },
+            textTemplateControlsJson = if (o.isNull("textTemplateControlsJson")) null else o.optString("textTemplateControlsJson").ifBlank { null },
             textEffectSpecJson = if (o.isNull("textEffectSpecJson")) null else o.optString("textEffectSpecJson").ifBlank { null },
             filterPreset = o.optString("filterPreset", "None"),
             filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),

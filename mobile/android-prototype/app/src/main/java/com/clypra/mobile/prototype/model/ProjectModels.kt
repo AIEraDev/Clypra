@@ -82,6 +82,8 @@ data class Clip(
     val textEffectStyle: String = "none",
     val textSubtitle: String = "",
     val textTemplateId: String? = null,
+    val textTemplateSpecJson: String? = null,
+    val textTemplateControlsJson: String? = null,
     val textEffectSpecJson: String? = null,
     val filterPreset: String = "None",
     val filterIntensity: Float = 1.0f,

@@ -41,6 +41,7 @@ import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.TextEffectRenderSpec
+import com.clypra.mobile.prototype.model.TextTemplateMeta
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import java.io.File
@@ -144,9 +145,19 @@ object ProjectThumbnailService {
         val targetSec = activePreferred ?: resolvePosterTimestamp(project.clips)
         val active = activeClipsAt(project, targetSec)
 
-        // Grab already-cached @clypra-studio/engine text effect PNGs on caller thread (instant)
+        // Grab already-cached @clypra-studio/engine text effect PNGs & animated template hero frames (instant)
         val fxBitmaps = mutableMapOf<String, Bitmap>()
         active.filter { it.kind == ClipKind.TEXT }.forEach { c ->
+            val tplRaw = c.textTemplateSpecJson?.takeIf { it.isNotBlank() }
+            if (tplRaw != null) {
+                val meta = TextTemplateMeta.parse(tplRaw)
+                val heroT = meta?.heroTimeSec ?: minOf(1.2, maxOf(0.35, c.durationSec * 0.45))
+                val ctrlJson = c.textTemplateControlsJson.orEmpty().ifBlank { "{}" }
+                StudioTextEffectRenderer.getCachedTemplateFrame(appCtx, tplRaw, ctrlJson, heroT, c.durationSec.coerceAtLeast(0.5))?.let {
+                    fxBitmaps[c.id] = it
+                    return@forEach
+                }
+            }
             val spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson) ?: return@forEach
             val raw = spec.rawJson?.takeIf { it.isNotBlank() } ?: return@forEach
             val txt = c.textContent.ifBlank { spec.sampleText.ifBlank { "CLYPRA" } }
@@ -240,9 +251,9 @@ object ProjectThumbnailService {
             canvas.scale(sc, sc)
             val fxBmp = fxBitmaps[t.id]
             if (fxBmp != null) {
-                // Exact match to editor canvas EditorPreviewCanvas geometry (86% width, 46% height).
-                val maxW = w * 0.86f
-                val maxH = max(60f, h * 0.46f)
+                val isTpl = !t.textTemplateSpecJson.isNullOrBlank()
+                val maxW = w * (if (isTpl) 0.94f else 0.86f)
+                val maxH = max(60f, h * (if (isTpl) 0.62f else 0.46f))
                 val imgAspect = max(0.2f, fxBmp.width.toFloat() / max(1, fxBmp.height).toFloat())
                 val drawW = min(maxW, maxH * imgAspect)
                 val drawH = drawW / imgAspect

@@ -25,6 +25,9 @@ struct TextSheetView: View {
     @State private var selectedEffectItem: CatalogItem? = nil
     @State private var selectedEffectSpec: TextEffectRenderSpec? = nil
     @State private var selectedTemplateItem: CatalogItem? = nil
+    @State private var selectedTemplateRawJson: String? = nil
+    @State private var selectedTemplateMeta: TextTemplateMeta? = nil
+    @State private var selectedTemplateControls: [String: String] = [:]
     @State private var isHydratingSpec: Bool = false
 
     @State private var fxCategory: String = "neon"
@@ -117,6 +120,10 @@ struct TextSheetView: View {
             liveTextPreviewStage(p: p)
 
             // Active Tab Body (scroll-safe inside detent so header & footer never clip)
+            if let meta = selectedTemplateMeta, !meta.controls.isEmpty {
+                templateControlsEditor(meta: meta, p: p)
+            }
+
             ScrollView(showsIndicators: false) {
                 switch tab {
                 case .text:
@@ -145,6 +152,9 @@ struct TextSheetView: View {
                     selectedEffectItem = nil
                     selectedEffectSpec = nil
                     selectedTemplateItem = nil
+                    selectedTemplateRawJson = nil
+                    selectedTemplateMeta = nil
+                    selectedTemplateControls = [:]
                 } label: {
                     Text("Reset")
                         .font(ClypraFont.sans(13, weight: .semibold))
@@ -216,25 +226,75 @@ struct TextSheetView: View {
                     }
                     let existingTplId = (editingClip?.textTemplateId?.isEmpty == false) ? editingClip?.textTemplateId : nil
                     let effectiveTplId = selectedTemplateItem?.id ?? existingTplId
+                    if let tplId = effectiveTplId {
+                        Task {
+                            isHydratingSpec = true
+                            let rawTpl: String? = await {
+                                if let cur = selectedTemplateRawJson, !cur.isEmpty { return cur }
+                                if let item = selectedTemplateItem {
+                                    return await ensureTemplateSpec(item: item, cat: tplCategory)
+                                }
+                                return editingClip?.textTemplateSpecJson
+                            }()
+                            isHydratingSpec = false
+                            let meta = TextTemplateMeta.parse(rawJson: rawTpl)
+                            var merged = selectedTemplateControls
+                            if let m = meta {
+                                for c in m.controls where merged[c.id] == nil {
+                                    merged[c.id] = c.defaultValue
+                                }
+                            }
+                            let ctrlJson = TextTemplateMeta.encodeControls(merged)
+                            let firstText = meta?.controls.first(where: { $0.type == "text" }).flatMap { merged[$0.id] }
+                            let rawHeadline = (firstText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                                ? firstText!
+                                : (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (selectedTemplateItem?.title ?? editingClip?.textContent ?? "Template") : text)
+                            let subText = meta?.controls.filter({ $0.type == "text" }).dropFirst().first.flatMap { merged[$0.id] } ?? subtitle
+                            if let item = selectedTemplateItem {
+                                library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: rawTpl)
+                            }
+                            await MainActor.run {
+                                store.upsertStyledTextClip(
+                                    editingClipId: editingClip?.id,
+                                    text: rawHeadline,
+                                    subtitle: subText,
+                                    styleLabel: selectedTemplateItem?.title ?? editingClip?.name ?? "Template",
+                                    colorHex: colorHex,
+                                    bgEnabled: bgEnabled,
+                                    fontSize: fontSize,
+                                    align: align,
+                                    effectStyle: "none",
+                                    templateId: tplId,
+                                    textTemplateSpecJson: rawTpl,
+                                    textTemplateControlsJson: ctrlJson,
+                                    textEffectSpecJson: nil,
+                                    revisionId: selectedTemplateItem?.revisionId ?? editingClip?.catalogRevisionId,
+                                    contentHash: selectedTemplateItem?.contentHash ?? editingClip?.catalogContentHash,
+                                    durationSecOverride: editingClip == nil ? meta?.durationSec : nil
+                                )
+                            }
+                        }
+                        return
+                    }
                     let rawText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? (selectedTemplateItem?.title ?? editingClip?.textContent ?? "Your Title")
+                        ? (editingClip?.textContent ?? "Your Title")
                         : text
                     let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
-                    let styleLbl = selectedTemplateItem?.title ?? (effectiveTplId != nil ? (editingClip?.name ?? "Template") : (quickFx.first(where: { $0.id == effectStyle })?.label ?? "Plain"))
+                    let styleLbl = quickFx.first(where: { $0.id == effectStyle })?.label ?? "Plain"
                     store.upsertStyledTextClip(
                         editingClipId: editingClip?.id,
                         text: finalText,
-                        subtitle: effectiveTplId != nil ? subtitle : "",
+                        subtitle: "",
                         styleLabel: styleLbl,
                         colorHex: colorHex,
                         bgEnabled: bgEnabled,
                         fontSize: fontSize,
                         align: align,
                         effectStyle: effectStyle,
-                        templateId: effectiveTplId,
+                        templateId: nil,
                         textEffectSpecJson: nil,
-                        revisionId: selectedTemplateItem?.revisionId ?? editingClip?.catalogRevisionId,
-                        contentHash: selectedTemplateItem?.contentHash ?? editingClip?.catalogContentHash
+                        revisionId: editingClip?.catalogRevisionId,
+                        contentHash: editingClip?.catalogContentHash
                     )
                 } label: {
                     Text(isHydratingSpec ? "Loading..." : (editingClip != nil ? "Save Changes" : (selectedTemplateItem != nil ? "Add Template" : "Add to Timeline")))
@@ -274,6 +334,15 @@ struct TextSheetView: View {
                     }
                     if let tplId = c.textTemplateId, !tplId.isEmpty {
                         tab = .templates
+                        if let rawTpl = c.textTemplateSpecJson, let meta = TextTemplateMeta.parse(rawJson: rawTpl) {
+                            selectedTemplateRawJson = rawTpl
+                            selectedTemplateMeta = meta
+                            var seeded = TextTemplateMeta.decodeControls(c.textTemplateControlsJson)
+                            for ctrl in meta.controls where seeded[ctrl.id] == nil {
+                                seeded[ctrl.id] = ctrl.defaultValue
+                            }
+                            selectedTemplateControls = seeded
+                        }
                     } else if (c.textEffectSpecJson?.isEmpty == false) || c.textEffectStyle == "api-spec" {
                         tab = .effects
                     } else {
@@ -557,11 +626,19 @@ struct TextSheetView: View {
         let hAlign: HorizontalAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let mAlign: TextAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let frameAlign: Alignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
-        let badgeLabel = (tab == .templates ? selectedTemplateItem?.title : nil)
-            ?? (tab == .effects ? selectedEffectItem?.title : nil)
-            ?? selectedTemplateItem?.title
-            ?? selectedEffectItem?.title
-            ?? (quickFx.first(where: { $0.id == styleId })?.label ?? "Clean")
+        let editingSpecName: String? = {
+            guard let c = editingClip else { return nil }
+            let hasSpec = !(c.textTemplateSpecJson ?? "").isEmpty || !(c.textEffectSpecJson ?? "").isEmpty
+            return hasSpec ? c.name : nil
+        }()
+        let badgeLabel: String = {
+            if tab == .templates, let t = selectedTemplateItem?.title { return t }
+            if tab == .effects, let t = selectedEffectItem?.title { return t }
+            if let t = selectedTemplateItem?.title { return t }
+            if let t = selectedEffectItem?.title { return t }
+            if let t = editingSpecName { return t }
+            return quickFx.first(where: { $0.id == styleId })?.label ?? "Clean"
+        }()
         let activeRemoteItem: CatalogItem? = {
             if tab == .effects { return selectedEffectItem }
             if tab == .templates { return selectedTemplateItem }
@@ -656,9 +733,21 @@ struct TextSheetView: View {
             .padding(.top, 9)
             .padding(.bottom, 4)
 
-            // Dedicated centered stage area — live @clypra-studio/engine PNG when effect rawJson is loaded!
+            // Dedicated centered stage area — live @clypra-studio/engine animated template or effect PNG!
             ZStack {
-                if let rawBase = selectedEffectSpec?.rawJson, selectedTemplateItem == nil && tab != .templates {
+                if let rawTpl = selectedTemplateRawJson, !rawTpl.isEmpty, (tab == .templates || selectedTemplateItem != nil || (editingClip?.textTemplateSpecJson?.isEmpty == false)) {
+                    let ctrlJson = TextTemplateMeta.encodeControls(selectedTemplateControls) ?? "{}"
+                    let dur = selectedTemplateMeta?.durationSec ?? 4.0
+                    let heroT = selectedTemplateMeta?.heroTimeSec ?? min(1.2, max(0.35, dur * 0.45))
+                    StageEngineTemplatePreview(
+                        rawJson: rawTpl,
+                        controlsJson: ctrlJson,
+                        durationSec: dur,
+                        heroTimeSec: heroT,
+                        accent: p.accentPrimary
+                    )
+                    .padding(.horizontal, 10)
+                } else if let rawBase = selectedEffectSpec?.rawJson, selectedTemplateItem == nil && tab != .templates {
                     let liveRaw = TextLibraryStore.overrideFontInRawJson(rawBase, fontFamily: selectedFont)
                     let liveTxt = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? (selectedEffectSpec?.sampleText.isEmpty == false ? selectedEffectSpec!.sampleText : "CLYPRA")
@@ -740,6 +829,16 @@ struct TextSheetView: View {
         let fetched = await RemoteCatalogClient.fetchTextEffectSpec(category: cat, id: fx.id, revisionId: fx.revisionId)
         isHydratingSpec = false
         return fetched
+    }
+
+    private func ensureTemplateSpec(item: CatalogItem, cat: String) async -> String? {
+        if let hit = selectedTemplateRawJson, selectedTemplateItem?.id == item.id {
+            return hit
+        }
+        if let savedRaw = library.rawJson(for: item.id), TextTemplateMeta.parse(rawJson: savedRaw) != nil {
+            return savedRaw
+        }
+        return await RemoteCatalogClient.fetchTextTemplateSpec(category: cat, id: item.id, revisionId: item.revisionId)
     }
 
     private func filteredCatalog(source: [CatalogItem], isTemplate: Bool) -> [CatalogItem] {
@@ -840,6 +939,10 @@ struct TextSheetView: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+
+            if let meta = selectedTemplateMeta, !meta.controls.isEmpty {
+                templateControlsEditor(meta: meta, p: p)
             }
 
             ScrollView(showsIndicators: false) {
@@ -965,6 +1068,10 @@ struct TextSheetView: View {
                 }
             }
 
+            if let meta = selectedTemplateMeta, !meta.controls.isEmpty {
+                templateControlsEditor(meta: meta, p: p)
+            }
+
             ScrollView(showsIndicators: false) {
                 if isLoadingApi && tplItems.isEmpty && scope == "all" {
                     TextCardGridSkeleton(p: p)
@@ -992,28 +1099,64 @@ struct TextSheetView: View {
                                     selectedEffectItem = nil
                                     selectedEffectSpec = nil
                                     effectStyle = "none"
-                                    library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: nil)
-                                    if editingClip == nil && text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
-                                    if subtitle.isEmpty { subtitle = item.category }
                                     store.haptic(0)
+                                    Task {
+                                        isHydratingSpec = true
+                                        let rawTpl = await ensureTemplateSpec(item: item, cat: tplCategory)
+                                        await MainActor.run {
+                                            isHydratingSpec = false
+                                            selectedTemplateRawJson = rawTpl
+                                            if let meta = TextTemplateMeta.parse(rawJson: rawTpl) {
+                                                selectedTemplateMeta = meta
+                                                var defaults: [String: String] = [:]
+                                                for c in meta.controls { defaults[c.id] = c.defaultValue }
+                                                selectedTemplateControls = defaults
+                                                if let firstTxt = meta.controls.first(where: { $0.type == "text" }) {
+                                                    text = firstTxt.defaultValue
+                                                }
+                                                if let secondTxt = meta.controls.filter({ $0.type == "text" }).dropFirst().first {
+                                                    subtitle = secondTxt.defaultValue
+                                                }
+                                            }
+                                            library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: rawTpl)
+                                        }
+                                    }
                                 },
                                 onQuickAdd: {
-                                    library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: nil)
-                                    let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text
-                                    store.upsertStyledTextClip(
-                                        editingClipId: editingClip?.id,
-                                        text: finalText,
-                                        subtitle: subtitle.isEmpty ? item.category : subtitle,
-                                        styleLabel: item.title,
-                                        colorHex: colorHex,
-                                        bgEnabled: bgEnabled,
-                                        fontSize: fontSize,
-                                        align: align,
-                                        effectStyle: "none",
-                                        templateId: item.id,
-                                        revisionId: item.revisionId,
-                                        contentHash: item.contentHash
-                                    )
+                                    Task {
+                                        isHydratingSpec = true
+                                        let rawTpl = await ensureTemplateSpec(item: item, cat: tplCategory)
+                                        let meta = TextTemplateMeta.parse(rawJson: rawTpl)
+                                        var defaults: [String: String] = [:]
+                                        if let m = meta {
+                                            for c in m.controls { defaults[c.id] = c.defaultValue }
+                                        }
+                                        let ctrlJson = TextTemplateMeta.encodeControls(defaults)
+                                        let headline = meta?.controls.first(where: { $0.type == "text" })?.defaultValue
+                                            ?? (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text)
+                                        let sub = meta?.controls.filter({ $0.type == "text" }).dropFirst().first?.defaultValue ?? item.category
+                                        library.recordRecent(item: item, isTemplate: true, category: tplCategory, rawJson: rawTpl)
+                                        await MainActor.run {
+                                            isHydratingSpec = false
+                                            store.upsertStyledTextClip(
+                                                editingClipId: editingClip?.id,
+                                                text: headline,
+                                                subtitle: sub,
+                                                styleLabel: item.title,
+                                                colorHex: colorHex,
+                                                bgEnabled: bgEnabled,
+                                                fontSize: fontSize,
+                                                align: align,
+                                                effectStyle: "none",
+                                                templateId: item.id,
+                                                textTemplateSpecJson: rawTpl,
+                                                textTemplateControlsJson: ctrlJson,
+                                                revisionId: item.revisionId,
+                                                contentHash: item.contentHash,
+                                                durationSecOverride: editingClip == nil ? meta?.durationSec : nil
+                                            )
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -1022,6 +1165,74 @@ struct TextSheetView: View {
             }
             .frame(height: 186)
         }
+    }
+
+    @ViewBuilder
+    private func templateControlsEditor(meta: TextTemplateMeta, p: ClypraPalette) -> some View {
+        let textCtrls = meta.controls.filter { $0.type == "text" }
+        let colorCtrls = meta.controls.filter { $0.type == "color" }
+        let paletteSwatches = ["#FFFFFF", "#00E5FF", "#FACC15", "#F43F5E", "#34D399", "#C084FC", "#F59E0B", "#0B1020"]
+
+        VStack(alignment: .leading, spacing: 6) {
+            if !textCtrls.isEmpty {
+                ForEach(textCtrls.prefix(3)) { ctrl in
+                    HStack(spacing: 8) {
+                        Text(ctrl.label)
+                            .font(ClypraFont.sans(10.5, weight: .semibold))
+                            .foregroundColor(p.textMuted)
+                            .frame(width: 68, alignment: .leading)
+                            .lineLimit(1)
+                        TextField(ctrl.defaultValue, text: Binding(
+                            get: { selectedTemplateControls[ctrl.id] ?? ctrl.defaultValue },
+                            set: { val in
+                                var next = selectedTemplateControls
+                                next[ctrl.id] = val
+                                selectedTemplateControls = next
+                            }
+                        ))
+                        .font(ClypraFont.sans(12, weight: .medium))
+                        .foregroundColor(p.textPrimary)
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(p.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            if !colorCtrls.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(colorCtrls.prefix(3)) { ctrl in
+                            let current = (selectedTemplateControls[ctrl.id] ?? ctrl.defaultValue).uppercased()
+                            HStack(spacing: 4) {
+                                Text(ctrl.label)
+                                    .font(ClypraFont.sans(9.5, weight: .semibold))
+                                    .foregroundColor(p.textMuted)
+                                ForEach(paletteSwatches.prefix(5), id: \.self) { hexStr in
+                                    let hexVal = UInt32(hexStr.dropFirst(), radix: 16) ?? 0xFFFFFF
+                                    let active = current == hexStr.uppercased()
+                                    Button {
+                                        var next = selectedTemplateControls
+                                        next[ctrl.id] = hexStr
+                                        selectedTemplateControls = next
+                                        store.haptic(0)
+                                    } label: {
+                                        Circle()
+                                            .fill(Color(hex: hexVal))
+                                            .frame(width: 18, height: 18)
+                                            .overlay(Circle().strokeBorder(active ? p.accentPrimary : Color.white.opacity(0.28), lineWidth: active ? 1.8 : 0.7))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(p.surfaceRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private func mapCategoryToLocalEffect(_ cat: String) -> String {
@@ -1033,6 +1244,103 @@ struct TextSheetView: View {
         case "metallic", "gradient", "3d": return "gold"
         case "cinematic": return "cinema"
         default: return "none"
+        }
+    }
+}
+
+/// Live looping animated preview for `@clypra-studio/engine` text templates inside Text Studio.
+private struct StageEngineTemplatePreview: View {
+    let rawJson: String
+    let controlsJson: String
+    let durationSec: Double
+    let heroTimeSec: Double
+    let accent: Color
+
+    @State private var playhead: Double = 0
+    @State private var playing: Bool = true
+    @State private var lastImg: UIImage? = nil
+    @State private var lastKey: String = ""
+
+    var body: some View {
+        let dur = max(0.5, durationSec)
+        let key = "\(rawJson.hashValue)||\(controlsJson.hashValue)"
+        let qTime = StudioTextEffectRenderer.quantizeTemplateTime(playhead, durationSec: dur)
+        let display = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: qTime, durationSec: dur)
+            ?? (lastKey == key ? lastImg : nil)
+            ?? StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: heroTimeSec, durationSec: dur)
+
+        VStack(spacing: 4) {
+            ZStack {
+                if let img = display {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 84)
+                } else {
+                    ProgressView().scaleEffect(0.75)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 86)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                playing.toggle()
+            }
+
+            HStack(spacing: 6) {
+                Button {
+                    playing.toggle()
+                } label: {
+                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 18, height: 18)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.18)).frame(height: 3)
+                        Capsule().fill(accent).frame(width: max(4, geo.size.width * CGFloat(min(1, max(0, playhead / dur)))), height: 3)
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+                .frame(height: 12)
+
+                Text(String(format: "%.1fs / %.1fs", playhead, dur))
+                    .font(ClypraFont.mono(8.5))
+                    .foregroundColor(.white.opacity(0.75))
+            }
+            .padding(.horizontal, 6)
+        }
+        .task(id: key) {
+            lastKey = key
+            playhead = 0
+            playing = true
+            StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: heroTimeSec, durationSec: dur, persistToDisk: true) { img in
+                if let img, lastKey == key && lastImg == nil { lastImg = img }
+            }
+        }
+        .task(id: "\(key)||\(playing)") {
+            guard playing else { return }
+            let step = 0.055
+            while !Task.isCancelled && playing {
+                let q = StudioTextEffectRenderer.quantizeTemplateTime(playhead, durationSec: dur)
+                if let hit = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: q, durationSec: dur) {
+                    lastKey = key
+                    lastImg = hit
+                } else {
+                    StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: q, durationSec: dur) { rendered in
+                        if let rendered, lastKey == key { lastImg = rendered }
+                    }
+                }
+                StudioTextEffectRenderer.shared.prefetchTemplateFrames(rawJson: rawJson, controlsJson: controlsJson, fromTime: q, durationSec: dur, stepSec: 0.05, count: 4)
+                try? await Task.sleep(nanoseconds: UInt64(step * 1_000_000_000))
+                let next = playhead + step
+                playhead = next >= dur ? 0 : next
+            }
         }
     }
 }

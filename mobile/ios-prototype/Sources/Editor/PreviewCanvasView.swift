@@ -223,7 +223,7 @@ struct PreviewCanvasView: View {
                 let oy = lt?.offsetY ?? t.offsetY
                 let sc = CGFloat(lt?.scale ?? t.scale)
                 let rot = Double(lt?.rotationDeg ?? t.rotationDeg)
-                styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
+                styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
                     .scaleEffect(sc)
                     .rotationEffect(.degrees(rot))
                     .opacity(Double(t.opacity))
@@ -327,7 +327,7 @@ struct PreviewCanvasView: View {
                         if let lt { liveTransforms[t.id] = lt } else { liveTransforms.removeValue(forKey: t.id) }
                     }
                 ) {
-                    styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
+                    styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
                 }
             }
             // Topmost guide-line layer: sits above all overlays, texts, captions, and selection handles.
@@ -383,7 +383,7 @@ struct PreviewCanvasView: View {
     }
 
     @ViewBuilder
-    private func styledTextOverlay(_ t: Clip, isSelected: Bool, accent: Color) -> some View {
+    private func styledTextOverlay(_ t: Clip, isSelected: Bool, accent: Color, playheadSec: Double = 0, isPlaying: Bool = false) -> some View {
         let styleId = (t.textEffectStyle ?? "none").lowercased()
         let fgColor: Color = {
             if styleId == "gold" { return Color(hex: 0xFCD34D) }
@@ -408,7 +408,27 @@ struct PreviewCanvasView: View {
         let padV = max(3, fontSz * 0.26)
         let pillRadius = max(4, fontSz * 0.34)
 
-        let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
+        if let tplRaw = t.textTemplateSpecJson, !tplRaw.isEmpty {
+            let localTime = max(0.0, min(t.durationSec, playheadSec - t.startTimeSec))
+            let ctrlJson = t.textTemplateControlsJson ?? "{}"
+            StudioTextTemplateFrameView(
+                rawJson: tplRaw,
+                controlsJson: ctrlJson,
+                localTimeSec: localTime,
+                durationSec: max(0.5, t.durationSec),
+                isPlaying: isPlaying,
+                maxWidth: cW * 0.94,
+                maxHeight: max(72, canvasSize.height * 0.62),
+                fallbackTitle: headline,
+                fallbackSubtitle: subtitle,
+                accent: accent
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+            )
+        } else {
+            let content = VStack(alignment: hAlign, spacing: max(1, fontSz * 0.12)) {
             if styleId == "api-spec", let spec = TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson), let rawJson = spec.rawJson {
                 StudioTextEffectImageView(
                     rawJson: rawJson,
@@ -517,6 +537,7 @@ struct PreviewCanvasView: View {
             RoundedRectangle(cornerRadius: pillRadius + 1)
                 .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
         )
+        }
     }
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
@@ -575,6 +596,119 @@ private struct StudioTextEffectImageView: View {
             }
             StudioTextEffectRenderer.shared.render(rawJson: rawJson, text: text) { rendered in
                 self.image = rendered
+            }
+        }
+    }
+}
+
+/// Renders an animated `@clypra-studio/engine` text template frame at clip-local `localTimeSec`.
+/// Holds the last rendered frame while the next frame renders for zero-flicker playback & scrubbing.
+struct StudioTextTemplateFrameView: View {
+    let rawJson: String
+    let controlsJson: String
+    let localTimeSec: Double
+    let durationSec: Double
+    let isPlaying: Bool
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
+    var fallbackTitle: String = "Template"
+    var fallbackSubtitle: String = ""
+    var accent: Color = Color(hex: 0x7CC4E8)
+
+    @State private var lastImage: UIImage? = nil
+    @State private var lastIdentity: String = ""
+
+    var body: some View {
+        let identity = "\(rawJson.hashValue)||\(controlsJson.hashValue)"
+        let qTime = StudioTextEffectRenderer.quantizeTemplateTime(localTimeSec, durationSec: durationSec)
+        let exactHit = StudioTextEffectRenderer.shared.cachedTemplateFrame(
+            rawJson: rawJson,
+            controlsJson: controlsJson,
+            timeSec: qTime,
+            durationSec: durationSec
+        )
+        let heroFallback: UIImage? = {
+            guard lastImage == nil || lastIdentity != identity else { return nil }
+            let meta = TextTemplateMeta.parse(rawJson: rawJson)
+            let heroT = meta?.heroTimeSec ?? min(1.2, max(0.35, durationSec * 0.45))
+            return StudioTextEffectRenderer.shared.cachedTemplateFrame(
+                rawJson: rawJson,
+                controlsJson: controlsJson,
+                timeSec: heroT,
+                durationSec: durationSec
+            )
+        }()
+        let display = exactHit ?? (lastIdentity == identity ? lastImage : nil) ?? heroFallback
+
+        Group {
+            if let img = display {
+                let aspect = max(0.25, img.size.width / max(1, img.size.height))
+                let w = min(maxWidth, maxHeight * aspect)
+                let h = w / aspect
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: h)
+            } else {
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3, height: fallbackSubtitle.isEmpty ? 16 : 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(fallbackTitle).font(ClypraFont.sans(12, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        if !fallbackSubtitle.isEmpty {
+                            Text(fallbackSubtitle).font(ClypraFont.sans(9, weight: .medium)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Color.black.opacity(0.66))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+        }
+        .task(id: "\(identity)||\(Int((qTime * 20).rounded()))||\(isPlaying ? 1 : 0)") {
+            let meta = TextTemplateMeta.parse(rawJson: rawJson)
+            let heroT = meta?.heroTimeSec ?? min(1.2, max(0.35, durationSec * 0.45))
+            // Always warm & persist hero frame once so project poster thumbnails never show blank t=0.
+            if StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: heroT, durationSec: durationSec) == nil {
+                StudioTextEffectRenderer.shared.renderTemplateFrame(
+                    rawJson: rawJson,
+                    controlsJson: controlsJson,
+                    timeSec: heroT,
+                    durationSec: durationSec,
+                    persistToDisk: true
+                ) { heroImg in
+                    if let heroImg, lastImage == nil {
+                        self.lastIdentity = identity
+                        self.lastImage = heroImg
+                    }
+                }
+            }
+
+            if let hit = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: qTime, durationSec: durationSec) {
+                self.lastIdentity = identity
+                self.lastImage = hit
+            } else {
+                StudioTextEffectRenderer.shared.renderTemplateFrame(
+                    rawJson: rawJson,
+                    controlsJson: controlsJson,
+                    timeSec: qTime,
+                    durationSec: durationSec,
+                    persistToDisk: abs(qTime - heroT) < 0.06
+                ) { rendered in
+                    guard let rendered else { return }
+                    self.lastIdentity = identity
+                    self.lastImage = rendered
+                }
+            }
+
+            if isPlaying {
+                StudioTextEffectRenderer.shared.prefetchTemplateFrames(
+                    rawJson: rawJson,
+                    controlsJson: controlsJson,
+                    fromTime: qTime,
+                    durationSec: durationSec,
+                    stepSec: 0.05,
+                    count: 5
+                )
             }
         }
     }

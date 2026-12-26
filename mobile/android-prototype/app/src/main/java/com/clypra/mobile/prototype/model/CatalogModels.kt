@@ -117,6 +117,81 @@ data class TextEffectRenderSpec(
     }
 }
 
+/** Editable slot declared by a canonical schemaVersion 4 text template artifact. */
+data class TemplateControlDef(
+    val id: String,
+    val label: String,
+    val type: String, // "text" | "color"
+    val group: String,
+    val defaultValue: String,
+    val maxLength: Int? = null
+)
+
+/** Parsed timing & controls metadata from a live `/text-templates/{cat}/{id}/revisions/{rev}` payload. */
+data class TextTemplateMeta(
+    val durationSec: Double,
+    val fps: Double,
+    val heroTimeSec: Double,
+    val durationPolicy: String,
+    val controls: List<TemplateControlDef>,
+    val rawJson: String
+) {
+    companion object {
+        fun parse(rawJson: String?): TextTemplateMeta? {
+            if (rawJson.isNullOrBlank()) return null
+            val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
+            if (obj.optJSONObject("document") == null) return null
+            val timing = obj.optJSONObject("timing")
+            val dur = (timing?.optDouble("duration", 4.0) ?: 4.0).coerceAtLeast(0.5)
+            val fps = (timing?.optDouble("fps", 30.0) ?: 30.0).coerceIn(12.0, 60.0)
+            val policy = timing?.optString("durationPolicy", "stretch").orEmpty().ifBlank { "stretch" }
+            val introEnd = timing?.optJSONObject("intro")?.optDouble("end", Double.NaN)
+            val outroStart = timing?.optJSONObject("outro")?.optDouble("start", Double.NaN)
+            val hero = when {
+                introEnd != null && introEnd.isFinite() && introEnd > 0.0 ->
+                    minOf(dur * 0.72, maxOf(0.35, introEnd + 0.15))
+                outroStart != null && outroStart.isFinite() && outroStart > 0.4 ->
+                    maxOf(0.35, minOf(dur * 0.55, outroStart * 0.55))
+                else -> minOf(1.2, maxOf(0.35, dur * 0.45))
+            }
+            val controls = mutableListOf<TemplateControlDef>()
+            obj.optJSONArray("controls")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val c = arr.optJSONObject(i) ?: continue
+                    val id = c.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val type = c.optString("type")
+                    if (type != "text" && type != "color") continue
+                    val label = c.optString("label").ifBlank { id }
+                    val group = c.optString("group").ifBlank { "Content" }
+                    val defVal = c.optString("defaultValue").ifEmpty { if (type == "color") "#FFFFFF" else "" }
+                    val maxLen = c.optJSONObject("constraints")?.let {
+                        if (it.has("maxLength")) it.optInt("maxLength") else null
+                    }
+                    controls.add(TemplateControlDef(id, label, type, group, defVal, maxLen))
+                }
+            }
+            return TextTemplateMeta(dur, fps, hero, policy, controls, rawJson)
+        }
+
+        fun encodeControls(values: Map<String, String>): String? {
+            if (values.isEmpty()) return null
+            val obj = JSONObject()
+            values.keys.sorted().forEach { k -> obj.put(k, values[k].orEmpty()) }
+            return obj.toString()
+        }
+
+        fun decodeControls(json: String?): Map<String, String> {
+            if (json.isNullOrBlank()) return emptyMap()
+            return runCatching {
+                val obj = JSONObject(json)
+                val out = linkedMapOf<String, String>()
+                obj.keys().forEach { k -> out[k] = obj.optString(k, "") }
+                out
+            }.getOrDefault(emptyMap())
+        }
+    }
+}
+
 data class CatalogItem(
     val id: String,
     val kind: CatalogKind,
@@ -349,6 +424,44 @@ object RemoteCatalogClient {
                 )
                 effectSpecCache[key] = spec
                 return spec
+            } catch (_: Throwable) {
+                continue
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return null
+    }
+
+    private val templateSpecCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Blocking fetch for canonical schemaVersion 4 text-template JSON (`/text-templates/{cat}/{id}/revisions/{rev}`). */
+    fun fetchTextTemplateSpecBlocking(category: String, id: String, revisionId: String?): String? {
+        val key = "$category:$id:${revisionId ?: "latest"}"
+        templateSpecCache[key]?.let { return it }
+        val urls = buildList {
+            if (!revisionId.isNullOrBlank() && revisionId != "live-v1") {
+                add("$BASE_URL/text-templates/$category/$id/revisions/$revisionId")
+            }
+            add("$BASE_URL/text-templates/$category/$id")
+        }
+        for (urlStr in urls) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                    setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+                }
+                if (conn.responseCode !in 200..299) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                if (TextTemplateMeta.parse(body) != null) {
+                    templateSpecCache[key] = body
+                    return body
+                }
             } catch (_: Throwable) {
                 continue
             } finally {

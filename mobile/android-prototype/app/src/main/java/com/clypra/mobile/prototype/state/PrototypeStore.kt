@@ -980,9 +980,12 @@ class PrototypeStore {
         align: String = "center",
         effectStyle: String = "none",
         templateId: String? = null,
+        textTemplateSpecJson: String? = null,
+        textTemplateControlsJson: String? = null,
         textEffectSpecJson: String? = null,
         revisionId: String? = null,
-        contentHash: String? = null
+        contentHash: String? = null,
+        durationSecOverride: Double? = null
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -1000,6 +1003,8 @@ class PrototypeStore {
                         textAlign = align,
                         textEffectStyle = effectStyle,
                         textTemplateId = templateId,
+                        textTemplateSpecJson = textTemplateSpecJson,
+                        textTemplateControlsJson = textTemplateControlsJson,
                         textEffectSpecJson = textEffectSpecJson,
                         catalogRevisionId = revisionId ?: c.catalogRevisionId,
                         catalogContentHash = contentHash ?: c.catalogContentHash
@@ -1010,11 +1015,12 @@ class PrototypeStore {
             showToast("Updated text")
             return
         }
+        val targetDur = (durationSecOverride ?: 3.5).coerceAtLeast(0.5)
         executeCommand(if (templateId != null) "Add Text Template" else "Add Text") { tracks, clips ->
             val (track, newTracks) = TimelineRules.resolveInsertTrack(
                 trackType = TrackType.TEXT,
                 startSec = playheadSec,
-                durationSec = 3.5,
+                durationSec = targetDur,
                 tracks = tracks,
                 clips = clips,
                 makeId = { "t-text-${++seq}" }
@@ -1026,7 +1032,8 @@ class PrototypeStore {
                 kind = ClipKind.TEXT,
                 name = trimmed,
                 startTimeSec = playheadSec,
-                durationSec = 3.5,
+                durationSec = targetDur,
+                mediaDurationSec = targetDur,
                 textContent = trimmed,
                 textStyle = styleLabel,
                 textColorHex = colorHex,
@@ -1036,6 +1043,8 @@ class PrototypeStore {
                 textEffectStyle = effectStyle,
                 textSubtitle = subtitle,
                 textTemplateId = templateId,
+                textTemplateSpecJson = textTemplateSpecJson,
+                textTemplateControlsJson = textTemplateControlsJson,
                 textEffectSpecJson = textEffectSpecJson,
                 catalogRevisionId = revisionId,
                 catalogContentHash = contentHash,

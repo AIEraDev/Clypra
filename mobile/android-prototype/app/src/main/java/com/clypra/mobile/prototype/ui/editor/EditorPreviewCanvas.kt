@@ -72,8 +72,8 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.TextTemplateMeta
 import com.clypra.mobile.prototype.state.EditorSheet
-import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
@@ -492,7 +492,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     t = t,
                     canvasWidthDp = canvasWidthDp.floatValue,
                     canvasHeightDp = canvasHeightDp.floatValue,
-                    accentColor = palette.accentPrimary
+                    accentColor = palette.accentPrimary,
+                    playheadSec = store.playheadSec,
+                    isPlaying = store.isPlaying
                 )
             }
         }
@@ -572,7 +574,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     t = t,
                     canvasWidthDp = canvasWidthDp.floatValue,
                     canvasHeightDp = canvasHeightDp.floatValue,
-                    accentColor = palette.accentPrimary
+                    accentColor = palette.accentPrimary,
+                    playheadSec = store.playheadSec,
+                    isPlaying = store.isPlaying
                 )
             }
         }
@@ -636,7 +640,14 @@ private fun PipOverlayVisual(ov: Clip, canvasWidthDp: Float, canvasHeightDp: Flo
 }
 
 @Composable
-private fun StyledTextVisual(t: Clip, canvasWidthDp: Float, canvasHeightDp: Float, accentColor: Color) {
+private fun StyledTextVisual(
+    t: Clip,
+    canvasWidthDp: Float,
+    canvasHeightDp: Float,
+    accentColor: Color,
+    playheadSec: Double = 0.0,
+    isPlaying: Boolean = false
+) {
     val alignEnum = when (t.textAlign) {
         "left" -> TextAlign.Start
         "right" -> TextAlign.End
@@ -672,8 +683,23 @@ private fun StyledTextVisual(t: Clip, canvasWidthDp: Float, canvasHeightDp: Floa
         else -> Shadow(color = Color.Black.copy(alpha = 0.45f), offset = Offset(0f, 1.5f), blurRadius = 3f)
     }
     val isTemplateCard = !t.textTemplateId.isNullOrBlank()
+    val tplRaw = t.textTemplateSpecJson?.takeIf { it.isNotBlank() }
 
-    if (isTemplateCard) {
+    if (tplRaw != null) {
+        val localTime = (playheadSec - t.startTimeSec).coerceIn(0.0, t.durationSec.coerceAtLeast(0.5))
+        StudioTextTemplateFrame(
+            rawJson = tplRaw,
+            controlsJson = t.textTemplateControlsJson.orEmpty().ifBlank { "{}" },
+            localTimeSec = localTime,
+            durationSec = t.durationSec.coerceAtLeast(0.5),
+            isPlaying = isPlaying,
+            maxWidthDp = cW * 0.94f,
+            maxHeightDp = (canvasHeightDp * 0.62f).coerceAtLeast(72f),
+            fallbackTitle = t.textContent.ifBlank { "Template" },
+            fallbackSubtitle = t.textSubtitle,
+            accentColor = accentColor
+        )
+    } else if (isTemplateCard) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -803,6 +829,106 @@ private fun StyledTextVisual(t: Clip, canvasWidthDp: Float, canvasHeightDp: Floa
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Renders an animated `@clypra-studio/engine` text template frame at clip-local [localTimeSec].
+ * Holds the last rendered frame while the next frame renders for zero-flicker playback & scrubbing.
+ */
+@Composable
+internal fun StudioTextTemplateFrame(
+    rawJson: String,
+    controlsJson: String,
+    localTimeSec: Double,
+    durationSec: Double,
+    isPlaying: Boolean,
+    maxWidthDp: Float,
+    maxHeightDp: Float,
+    fallbackTitle: String = "Template",
+    fallbackSubtitle: String = "",
+    accentColor: Color = Color(0xFF7CC4E8)
+) {
+    val ctx = LocalContext.current
+    val identity = remember(rawJson, controlsJson) { "${rawJson.hashCode()}||${controlsJson.hashCode()}" }
+    val heroT = remember(rawJson, durationSec) {
+        TextTemplateMeta.parse(rawJson)?.heroTimeSec ?: minOf(1.2, maxOf(0.35, durationSec * 0.45))
+    }
+    val qTime = StudioTextEffectRenderer.quantizeTemplateTime(localTimeSec, durationSec)
+    val qBucket = kotlin.math.round(qTime * 20.0).toInt()
+
+    var lastBmp by remember(identity) {
+        mutableStateOf(
+            StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, qTime, durationSec)
+                ?: StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, heroT, durationSec)
+        )
+    }
+
+    val exactHit = remember(identity, qBucket) {
+        StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, qTime, durationSec)
+    }
+    val display = exactHit ?: lastBmp
+
+    LaunchedEffect(identity, qBucket, isPlaying) {
+        // Warm & persist hero frame once so project poster thumbnails never show blank t=0.
+        if (StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, heroT, durationSec) == null) {
+            StudioTextEffectRenderer.renderTemplateFrame(
+                ctx, rawJson, controlsJson, heroT, durationSec, persistToDisk = true
+            ) { heroBmp ->
+                if (heroBmp != null && lastBmp == null) lastBmp = heroBmp
+            }
+        }
+        val hit = StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, qTime, durationSec)
+        if (hit != null) {
+            lastBmp = hit
+        } else {
+            StudioTextEffectRenderer.renderTemplateFrame(
+                ctx, rawJson, controlsJson, qTime, durationSec,
+                persistToDisk = kotlin.math.abs(qTime - heroT) < 0.06
+            ) { rendered ->
+                if (rendered != null) lastBmp = rendered
+            }
+        }
+        if (isPlaying) {
+            StudioTextEffectRenderer.prefetchTemplateFrames(
+                ctx, rawJson, controlsJson, qTime, durationSec, stepSec = 0.05, count = 5
+            )
+        }
+    }
+
+    if (display != null) {
+        val aspect = (display.width.toFloat() / display.height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.25f)
+        val wDp = minOf(maxWidthDp, maxHeightDp * aspect)
+        val hDp = wDp / aspect
+        Image(
+            bitmap = display.asImageBitmap(),
+            contentDescription = fallbackTitle,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
+        )
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.Black.copy(alpha = 0.66f))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(if (fallbackSubtitle.isNotBlank()) 26.dp else 16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accentColor)
+            )
+            Spacer(Modifier.width(6.dp))
+            Column {
+                Text(fallbackTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (fallbackSubtitle.isNotBlank()) {
+                    Text(fallbackSubtitle, color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.Medium, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

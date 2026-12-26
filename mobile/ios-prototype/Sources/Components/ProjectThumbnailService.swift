@@ -105,9 +105,18 @@ final class ProjectThumbnailService {
         let targetSec = activePreferred ?? resolvePosterTimestamp(clips: project.clips)
         let active = activeClips(in: project, at: targetSec)
 
-        // Grab already-cached @clypra-studio/engine text effect PNGs on caller thread (instant)
+        // Grab already-cached @clypra-studio/engine text effect PNGs & animated template hero frames (instant)
         var fxImages: [String: UIImage] = [:]
         for c in active where c.kind == .text {
+            if let tplRaw = c.textTemplateSpecJson, !tplRaw.isEmpty {
+                let meta = TextTemplateMeta.parse(rawJson: tplRaw)
+                let heroT = meta?.heroTimeSec ?? min(1.2, max(0.35, c.durationSec * 0.45))
+                let ctrlJson = c.textTemplateControlsJson ?? "{}"
+                if let hit = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: tplRaw, controlsJson: ctrlJson, timeSec: heroT, durationSec: max(0.5, c.durationSec)) {
+                    fxImages[c.id] = hit
+                    continue
+                }
+            }
             if let spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson),
                let raw = spec.rawJson, !raw.isEmpty {
                 let txt = c.textContent.isEmpty ? (spec.sampleText.isEmpty ? "CLYPRA" : spec.sampleText) : c.textContent
@@ -216,9 +225,9 @@ final class ProjectThumbnailService {
                 cg.scaleBy(x: sc, y: sc)
 
                 if let fxImg = fxImages[t.id] {
-                    // Exact match to editor canvas StudioTextEffectImageView geometry (86% width, 46% height).
-                    let maxW = w * 0.86
-                    let maxH = max(60, h * 0.46)
+                    let isTpl = (t.textTemplateSpecJson?.isEmpty == false)
+                    let maxW = w * (isTpl ? 0.94 : 0.86)
+                    let maxH = max(60, h * (isTpl ? 0.62 : 0.46))
                     let imgAspect = max(0.2, fxImg.size.width / max(1, fxImg.size.height))
                     let drawW = min(maxW, maxH * imgAspect)
                     let drawH = drawW / imgAspect

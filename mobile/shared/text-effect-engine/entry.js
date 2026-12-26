@@ -2,6 +2,9 @@ import {
   renderTextEffectToCanvas,
   defaultConfig,
   mergeSceneIntoConfig,
+  renderTextTemplateToCanvas,
+  resolveTextTemplateArtifact,
+  resolveTemplateControlValues,
 } from "@clypra-studio/engine";
 
 const loadedFonts = new Set();
@@ -248,6 +251,206 @@ window.renderClypraEffect = async function (reqId, rawJsonStr, textOverride, can
     const cropped = cropTransparentCanvas(canvas, 16);
     const dataUrl = cropped.toDataURL("image/png");
     emitResult(reqId, dataUrl, cropped.width, cropped.height, "");
+  } catch (e) {
+    emitResult(reqId, "", 0, 0, String((e && e.message) || e));
+  }
+};
+
+// =========================================================================
+// Animated Text Templates — exact @clypra-studio/engine parity
+// =========================================================================
+const artifactCache = new Map();
+const MAX_ARTIFACT_CACHE = 16;
+let tplCanvas = null;
+let tplCtx = null;
+
+function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `${s.length}:${h.toString(16)}`;
+}
+
+function getOrResolveArtifact(rawJsonStr) {
+  const key = typeof rawJsonStr === "string" ? hashStr(rawJsonStr) : "";
+  if (key && artifactCache.has(key)) {
+    return artifactCache.get(key);
+  }
+  const raw = typeof rawJsonStr === "string" ? JSON.parse(rawJsonStr) : rawJsonStr;
+  const artifact = resolveTextTemplateArtifact(raw);
+  if (!artifact) {
+    throw new Error("Template does not contain a renderable text-template artifact");
+  }
+  if (key) {
+    if (artifactCache.size >= MAX_ARTIFACT_CACHE) {
+      const oldest = artifactCache.keys().next().value;
+      artifactCache.delete(oldest);
+    }
+    artifactCache.set(key, artifact);
+  }
+  return artifact;
+}
+
+function collectTemplateFonts(artifact) {
+  const out = [];
+  const visit = (nodes) => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      if (node && node.type === "text" && node.style && node.style.fontFamily) {
+        out.push({
+          family: String(node.style.fontFamily).replace(/['"]/g, "").trim(),
+          weight: Number(node.style.fontWeight) || 700,
+        });
+      }
+      if (node && Array.isArray(node.children)) visit(node.children);
+    }
+  };
+  visit(artifact && artifact.document && artifact.document.nodes);
+  return out;
+}
+
+function measureFixedTemplateBounds(artifact, controlValues) {
+  const docW = Math.max(1, Math.round(Number(artifact?.document?.canvas?.width) || 1920));
+  const docH = Math.max(1, Math.round(Number(artifact?.document?.canvas?.height) || 1080));
+  const nodes = artifact?.document?.nodes;
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    return { minX: 0, minY: 0, width: docW, height: docH, docW, docH };
+  }
+
+  const textOverrides = new Map();
+  if (controlValues && Array.isArray(artifact.controls)) {
+    for (const ctrl of artifact.controls) {
+      if (ctrl?.target?.nodeId && ctrl?.target?.propertyPath === "text") {
+        const val = controlValues[ctrl.id];
+        if (typeof val === "string" && val.trim().length > 0) {
+          textOverrides.set(ctrl.target.nodeId, val);
+        }
+      }
+    }
+  }
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const node of nodes) {
+    if (!node || node.visible === false) continue;
+    const nx = typeof node.x === "number" && Number.isFinite(node.x) ? node.x : 0;
+    const ny = typeof node.y === "number" && Number.isFinite(node.y) ? node.y : 0;
+    const fs = typeof node.style?.fontSize === "number" && Number.isFinite(node.style.fontSize) ? node.style.fontSize : 48;
+    const ls = typeof node.style?.letterSpacing === "number" && Number.isFinite(node.style.letterSpacing) ? node.style.letterSpacing : 0;
+    const lh = typeof node.style?.lineHeight === "number" && Number.isFinite(node.style.lineHeight) ? node.style.lineHeight : 1.3;
+    const pad = node.backgroundPanel || node.style || {};
+    const pL = Number(pad.paddingLeft || 0);
+    const pR = Number(pad.paddingRight ?? pL);
+    const pT = Number(pad.paddingTop || 0);
+    const pB = Number(pad.paddingBottom ?? pT);
+
+    let nw = typeof node.width === "number" && Number.isFinite(node.width) && node.width > 0 ? node.width : 0;
+    let nh = typeof node.height === "number" && Number.isFinite(node.height) && node.height > 0 ? node.height : 0;
+    if (nw <= 0 || nh <= 0) {
+      const txt = textOverrides.get(node.id) ?? String(node.text ?? "Template");
+      const lines = txt.split(/\r?\n/);
+      const maxLen = Math.max(1, ...lines.map((l) => l.length));
+      if (nw <= 0) nw = maxLen * fs * 0.62 + Math.max(0, maxLen - 1) * ls;
+      if (nh <= 0) nh = Math.max(1, lines.length) * fs * lh;
+    }
+
+    // Reserve full resting bounds for text/shape; include generous slide/scale headroom
+    const bx = nx - pL;
+    const by = ny - pT;
+    const bw = nw + pL + pR;
+    const bh = nh + pT + pB;
+    minX = Math.min(minX, bx);
+    minY = Math.min(minY, by);
+    maxX = Math.max(maxX, bx + bw);
+    maxY = Math.max(maxY, by + bh);
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX) || maxX <= minX || maxY <= minY) {
+    return { minX: 0, minY: 0, width: docW, height: docH, docW, docH };
+  }
+
+  // Fixed motion-safe padding so slide-in/scale-in/glow/shadows never clip or jump between frames
+  const rawW = maxX - minX;
+  const rawH = maxY - minY;
+  const padX = Math.max(56, Math.round(rawW * 0.14));
+  const padY = Math.max(48, Math.round(rawH * 0.24));
+  const fx = minX - padX;
+  const fy = minY - padY;
+  const fw = rawW + padX * 2;
+  const fh = rawH + padY * 2;
+  return { minX: fx, minY: fy, width: fw, height: fh, docW, docH };
+}
+
+window.renderClypraTemplateFrame = async function (
+  reqId,
+  rawTemplateJson,
+  controlValuesJson,
+  timeSec,
+  clipDurationSec,
+  targetMaxW,
+  targetMaxH
+) {
+  try {
+    const artifact = getOrResolveArtifact(rawTemplateJson);
+    const fonts = collectTemplateFonts(artifact);
+    if (fonts.length > 0) {
+      await Promise.all(fonts.map((f) => ensureGoogleFont(f.family, f.weight)));
+    }
+
+    let overrides = {};
+    if (controlValuesJson && String(controlValuesJson).trim().length > 0) {
+      const parsed = typeof controlValuesJson === "string" ? JSON.parse(controlValuesJson) : controlValuesJson;
+      if (parsed && typeof parsed === "object") overrides = parsed;
+    }
+
+    const controlValues = resolveTemplateControlValues
+      ? resolveTemplateControlValues(artifact, { templateControlValues: overrides })
+      : { ...overrides };
+
+    const bounds = measureFixedTemplateBounds(artifact, controlValues);
+    const maxW = Math.max(120, Math.min(1280, Number(targetMaxW) || 720));
+    const maxH = Math.max(80, Math.min(720, Number(targetMaxH) || 405));
+    const scale = Math.min(maxW / Math.max(1, bounds.width), maxH / Math.max(1, bounds.height));
+    const outW = Math.max(16, Math.round(bounds.width * scale));
+    const outH = Math.max(16, Math.round(bounds.height * scale));
+    const uniformW = Math.max(16, Math.round(bounds.docW * scale));
+    const uniformH = Math.max(16, Math.round(bounds.docH * scale));
+    const offX = -bounds.minX * scale;
+    const offY = -bounds.minY * scale;
+
+    if (!tplCanvas) {
+      tplCanvas = document.createElement("canvas");
+      tplCtx = tplCanvas.getContext("2d", { alpha: true });
+    }
+    if (tplCanvas.width !== outW || tplCanvas.height !== outH) {
+      tplCanvas.width = outW;
+      tplCanvas.height = outH;
+    }
+    tplCtx.setTransform(1, 0, 0, 1, 0, 0);
+    tplCtx.clearRect(0, 0, outW, outH);
+
+    const authoredDur = Math.max(0.2, Number(artifact?.timing?.duration) || 3.5);
+    const clipDur = Number(clipDurationSec) > 0.05 ? Number(clipDurationSec) : authoredDur;
+    const t = Math.max(0, Math.min(clipDur, Number(timeSec) || 0));
+
+    tplCtx.save();
+    tplCtx.translate(offX, offY);
+    renderTextTemplateToCanvas(tplCtx, {
+      artifact,
+      context: {
+        environment: "preview",
+        time: t,
+        clipDuration: clipDur,
+        width: uniformW,
+        height: uniformH,
+        controlValues,
+      },
+    });
+    tplCtx.restore();
+
+    const dataUrl = tplCanvas.toDataURL("image/png");
+    emitResult(reqId, dataUrl, outW, outH, "");
   } catch (e) {
     emitResult(reqId, "", 0, 0, String((e && e.message) || e));
   }

@@ -54,6 +54,79 @@ struct TextEffectRenderSpec: Equatable, Codable {
     }
 }
 
+/// Editable slot declared by a canonical schemaVersion 4 text template artifact.
+struct TemplateControlDef: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let type: String // "text" | "color"
+    let group: String
+    let defaultValue: String
+    let maxLength: Int?
+}
+
+/// Parsed timing & controls metadata from a live `/text-templates/{cat}/{id}/revisions/{rev}` payload.
+struct TextTemplateMeta: Equatable {
+    let durationSec: Double
+    let fps: Double
+    let heroTimeSec: Double
+    let durationPolicy: String
+    let controls: [TemplateControlDef]
+    let rawJson: String
+
+    static func parse(rawJson: String?) -> TextTemplateMeta? {
+        guard let rawJson, !rawJson.isEmpty,
+              let data = rawJson.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let timing = obj["timing"] as? [String: Any]
+        let dur = max(0.5, (timing?["duration"] as? NSNumber)?.doubleValue ?? 4.0)
+        let fps = max(12.0, min(60.0, (timing?["fps"] as? NSNumber)?.doubleValue ?? 30.0))
+        let policy = (timing?["durationPolicy"] as? String) ?? "stretch"
+        let introEnd = ((timing?["intro"] as? [String: Any])?["end"] as? NSNumber)?.doubleValue
+        let outroStart = ((timing?["outro"] as? [String: Any])?["start"] as? NSNumber)?.doubleValue
+        let hero: Double
+        if let ie = introEnd, ie > 0 {
+            hero = min(dur * 0.72, max(0.35, ie + 0.15))
+        } else if let os = outroStart, os > 0.4 {
+            hero = max(0.35, min(dur * 0.55, os * 0.55))
+        } else {
+            hero = min(1.2, max(0.35, dur * 0.45))
+        }
+
+        var controls: [TemplateControlDef] = []
+        if let arr = obj["controls"] as? [[String: Any]] {
+            for c in arr {
+                guard let id = c["id"] as? String,
+                      let type = c["type"] as? String,
+                      (type == "text" || type == "color") else { continue }
+                let label = (c["label"] as? String) ?? id
+                let group = (c["group"] as? String) ?? "Content"
+                let defVal = (c["defaultValue"] as? String) ?? (type == "color" ? "#FFFFFF" : "")
+                let maxLen = ((c["constraints"] as? [String: Any])?["maxLength"] as? NSNumber)?.intValue
+                controls.append(TemplateControlDef(id: id, label: label, type: type, group: group, defaultValue: defVal, maxLength: maxLen))
+            }
+        }
+        return TextTemplateMeta(durationSec: dur, fps: fps, heroTimeSec: hero, durationPolicy: policy, controls: controls, rawJson: rawJson)
+    }
+
+    static func encodeControls(_ values: [String: String]) -> String? {
+        guard !values.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]),
+              let s = String(data: data, encoding: .utf8) else { return nil }
+        return s
+    }
+
+    static func decodeControls(_ json: String?) -> [String: String] {
+        guard let json, !json.isEmpty,
+              let data = json.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        var out: [String: String] = [:]
+        for (k, v) in dict { out[k] = String(describing: v) }
+        return out
+    }
+}
+
 struct CatalogItem: Identifiable, Equatable, Codable {
     let id: String
     let kind: CatalogKind
@@ -295,6 +368,34 @@ enum RemoteCatalogClient {
             spec.rawJson = String(data: data, encoding: .utf8)
             effectSpecCache[key] = spec
             return spec
+        }
+        return nil
+    }
+
+    private static var templateSpecCache: [String: String] = [:]
+
+    /// Fetches the canonical schemaVersion 4 text-template artifact JSON from
+    /// `/text-templates/{category}/{id}/revisions/{rev}` (fallback `/text-templates/{category}/{id}`).
+    static func fetchTextTemplateSpec(category: String, id: String, revisionId: String?) async -> String? {
+        let key = "\(category):\(id):\(revisionId ?? "latest")"
+        if let hit = templateSpecCache[key] { return hit }
+        let urls: [String] = [
+            revisionId.flatMap { $0.isEmpty || $0 == "live-v1" ? nil : "\(baseUrl)/text-templates/\(category)/\(id)/revisions/\($0)" },
+            "\(baseUrl)/text-templates/\(category)/\(id)"
+        ].compactMap { $0 }
+
+        for urlStr in urls {
+            guard let url = URL(string: urlStr) else { continue }
+            var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+            req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let jsonStr = String(data: data, encoding: .utf8),
+                  TextTemplateMeta.parse(rawJson: jsonStr) != nil else { continue }
+            templateSpecCache[key] = jsonStr
+            return jsonStr
         }
         return nil
     }
