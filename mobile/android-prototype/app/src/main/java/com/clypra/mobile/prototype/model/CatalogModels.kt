@@ -187,7 +187,7 @@ object RemoteCatalogClient {
     }
 
     val textEffectCategories: List<Pair<String, String>> = listOf(
-        "cinematic" to "Cinematic", "neon" to "Neon", "outline" to "Outline",
+        "neon" to "Neon", "cinematic" to "Cinematic", "outline" to "Outline",
         "retro" to "Retro", "glitch" to "Glitch", "gradient" to "Gradient",
         "minimal" to "Minimal", "3d" to "3D", "metallic" to "Metallic",
         "grunge" to "Grunge", "handwritten" to "Script", "essentials" to "Essentials"

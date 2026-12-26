@@ -169,7 +169,7 @@ enum RemoteCatalogClient {
     }
 
     static let textEffectCategories: [(id: String, label: String)] = [
-        ("cinematic", "Cinematic"), ("neon", "Neon"), ("outline", "Outline"),
+        ("neon", "Neon"), ("cinematic", "Cinematic"), ("outline", "Outline"),
         ("retro", "Retro"), ("glitch", "Glitch"), ("gradient", "Gradient"),
         ("minimal", "Minimal"), ("3d", "3D"), ("metallic", "Metallic"),
         ("grunge", "Grunge"), ("handwritten", "Script"), ("essentials", "Essentials")
