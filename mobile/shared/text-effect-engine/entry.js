@@ -538,7 +538,7 @@ function effectSpecToCaptionPreset(raw) {
     inactiveColor: textColor,
     inactiveOpacity: 0.88,
     activeColor,
-    activeScale: tags.has("kinetic") || tags.has("creator") || tags.has("karaoke") || tags.has("neon") ? 1.1 : 1.04,
+    activeScale: tags.has("kinetic") || tags.has("creator") || tags.has("karaoke") || tags.has("neon") ? 1.05 : 1.02,
     activeWordAnim,
     ...(activeBackgroundColor ? {
       activeBackgroundColor,

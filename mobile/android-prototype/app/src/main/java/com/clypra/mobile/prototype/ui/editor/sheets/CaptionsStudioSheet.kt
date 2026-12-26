@@ -245,7 +245,7 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
 
             // Scrollable Tab Body
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (tab) {
