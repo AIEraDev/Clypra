@@ -3,6 +3,12 @@ package com.clypra.mobile.prototype.ui.editor.sheets
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -166,17 +174,35 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     LaunchedEffect(tab, fxCategory, tplCategory, store.scenario.isOnline) {
         if (tab == TextStudioTab.EFFECTS) {
             val cached = RemoteCatalogClient.loadTextCache(isTemplate = false, category = fxCategory)
-            if (cached.isNotEmpty()) fxItems = cached
+            if (cached.isNotEmpty()) {
+                fxItems = cached
+                isLoadingApi = false
+            } else {
+                fxItems = emptyList()
+                if (!store.scenario.isOnline) {
+                    isLoadingApi = false
+                    return@LaunchedEffect
+                }
+                isLoadingApi = true
+            }
             if (!store.scenario.isOnline) return@LaunchedEffect
-            isLoadingApi = fxItems.isEmpty()
             val live = withContext(Dispatchers.IO) { RemoteCatalogClient.fetchTextCatalogBlocking(false, fxCategory) }
             if (!live.isNullOrEmpty()) fxItems = live
             isLoadingApi = false
         } else if (tab == TextStudioTab.TEMPLATES) {
             val cached = RemoteCatalogClient.loadTextCache(isTemplate = true, category = tplCategory)
-            if (cached.isNotEmpty()) tplItems = cached
+            if (cached.isNotEmpty()) {
+                tplItems = cached
+                isLoadingApi = false
+            } else {
+                tplItems = emptyList()
+                if (!store.scenario.isOnline) {
+                    isLoadingApi = false
+                    return@LaunchedEffect
+                }
+                isLoadingApi = true
+            }
             if (!store.scenario.isOnline) return@LaunchedEffect
-            isLoadingApi = tplItems.isEmpty()
             val live = withContext(Dispatchers.IO) { RemoteCatalogClient.fetchTextCatalogBlocking(true, tplCategory) }
             if (!live.isNullOrEmpty()) tplItems = live
             isLoadingApi = false
@@ -425,19 +451,49 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().height(198.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(fxItems, key = { it.id }) { item ->
-                            val on = selectedEffectItem?.id == item.id
-                            RemoteTextCard(item = item, heightDp = 58, selected = on, isTemplate = false) {
-                                selectedEffectItem = item
-                                selectedTemplateItem = null
-                                effectStyle = mapCategoryToLocalEffect(fxCategory)
-                                if (text.isBlank()) text = item.title
+                    if (isLoadingApi && fxItems.isEmpty()) {
+                        TextCardGridSkeleton()
+                    } else if (fxItems.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.Center) {
+                            Text("No effects in this category yet.", color = palette.textMuted, fontSize = 12.sp)
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().height(216.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(fxItems, key = { it.id }) { item ->
+                                val on = selectedEffectItem?.id == item.id
+                                DesktopCatalogCard(
+                                    item = item,
+                                    selected = on,
+                                    isTemplate = false,
+                                    onSelect = {
+                                        selectedEffectItem = item
+                                        selectedTemplateItem = null
+                                        effectStyle = mapCategoryToLocalEffect(fxCategory)
+                                        if (text.isBlank()) text = item.title
+                                    },
+                                    onQuickAdd = {
+                                        val finalText = text.trim().ifEmpty { item.title }
+                                        store.upsertStyledTextClip(
+                                            editingClipId = editingClip?.id,
+                                            text = finalText,
+                                            subtitle = "",
+                                            styleLabel = item.title,
+                                            colorHex = colorHex,
+                                            bgEnabled = bgEnabled,
+                                            fontSize = fontSize,
+                                            align = align,
+                                            effectStyle = mapCategoryToLocalEffect(fxCategory),
+                                            templateId = null,
+                                            revisionId = item.revisionId,
+                                            contentHash = item.contentHash
+                                        )
+                                    }
+                                )
                             }
                         }
                     }
@@ -459,20 +515,50 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().height(198.dp),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        items(tplItems, key = { it.id }) { item ->
-                            val on = selectedTemplateItem?.id == item.id
-                            RemoteTextCard(item = item, heightDp = 76, selected = on, isTemplate = true) {
-                                selectedTemplateItem = item
-                                selectedEffectItem = null
-                                effectStyle = "none"
-                                if (text.isBlank()) text = item.title
-                                if (subtitle.isBlank()) subtitle = item.category
+                    if (isLoadingApi && tplItems.isEmpty()) {
+                        TextCardGridSkeleton()
+                    } else if (tplItems.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.Center) {
+                            Text("No templates in this category yet.", color = palette.textMuted, fontSize = 12.sp)
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().height(216.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(tplItems, key = { it.id }) { item ->
+                                val on = selectedTemplateItem?.id == item.id
+                                DesktopCatalogCard(
+                                    item = item,
+                                    selected = on,
+                                    isTemplate = true,
+                                    onSelect = {
+                                        selectedTemplateItem = item
+                                        selectedEffectItem = null
+                                        effectStyle = "none"
+                                        if (text.isBlank()) text = item.title
+                                        if (subtitle.isBlank()) subtitle = item.category
+                                    },
+                                    onQuickAdd = {
+                                        val finalText = text.trim().ifEmpty { item.title }
+                                        store.upsertStyledTextClip(
+                                            editingClipId = editingClip?.id,
+                                            text = finalText,
+                                            subtitle = subtitle.ifBlank { item.category },
+                                            styleLabel = item.title,
+                                            colorHex = colorHex,
+                                            bgEnabled = bgEnabled,
+                                            fontSize = fontSize,
+                                            align = align,
+                                            effectStyle = "none",
+                                            templateId = item.id,
+                                            revisionId = item.revisionId,
+                                            contentHash = item.contentHash
+                                        )
+                                    }
+                                )
                             }
                         }
                     }
@@ -798,51 +884,162 @@ private fun TextApiStatusRow(isOnline: Boolean, label: String, isLoading: Boolea
 }
 
 @Composable
-private fun RemoteTextCard(
+private fun ShimmerBox(
+    modifier: Modifier = Modifier,
+    phaseOffset: Float = 0f,
+    cornerRadiusDp: Int = 12
+) {
+    val palette = LocalClypraPalette.current
+    val transition = rememberInfiniteTransition(label = "cardShimmer")
+    val shift by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerShift"
+    )
+    val base = palette.surfaceRaised
+    val highlight = if (palette.isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
+    val pos = ((shift + phaseOffset) % 3f) - 1f
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadiusDp.dp))
+            .background(base)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                    start = Offset(pos * 240f, 0f),
+                    end = Offset(pos * 240f + 160f, 160f)
+                )
+            )
+    )
+}
+
+@Composable
+private fun TextCardGridSkeleton() {
+    Column(
+        modifier = Modifier.fillMaxWidth().height(216.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for (row in 0 until 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (col in 0 until 3) {
+                    val idx = row * 3 + col
+                    ShimmerBox(
+                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                        phaseOffset = idx * 0.14f,
+                        cornerRadiusDp = 12
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Exact desktop parity card mirroring `EffectCard.tsx` and `TemplateCard.tsx`:
+ * square `rounded-xl` surface, centered PNG with drop shadow, and footer row
+ * inside the card with truncated label + 18dp circular `+` quick-add action.
+ */
+@Composable
+private fun DesktopCatalogCard(
     item: CatalogItem,
-    heightDp: Int,
     selected: Boolean,
     isTemplate: Boolean,
-    onClick: () -> Unit
+    onSelect: () -> Unit,
+    onQuickAdd: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
     var bmp by remember(item.thumbnailUrl) { mutableStateOf(item.thumbnailUrl?.let { TextThumbCache.get(it) }) }
+    var failed by remember(item.thumbnailUrl) { mutableStateOf(false) }
     LaunchedEffect(item.thumbnailUrl) {
-        val url = item.thumbnailUrl ?: return@LaunchedEffect
-        if (bmp == null) bmp = TextThumbCache.load(url)
+        val url = item.thumbnailUrl
+        if (url.isNullOrBlank()) {
+            failed = true
+            return@LaunchedEffect
+        }
+        if (bmp == null) {
+            val loaded = TextThumbCache.load(url)
+            if (loaded != null) bmp = loaded else failed = true
+        }
     }
 
+    val shape = RoundedCornerShape(12.dp)
     Column(
-        modifier = Modifier.clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(palette.surfaceRaised.copy(alpha = if (selected) 0.85f else 0.45f))
+            .border(
+                width = if (selected) 1.5.dp else 0.75.dp,
+                color = if (selected) palette.accentPrimary else palette.borderDefault.copy(alpha = 0.5f),
+                shape = shape
+            )
+            .clickable(onClick = onSelect)
+            .padding(6.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        val shape = RoundedCornerShape(10.dp)
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(heightDp.dp)
-                .clip(shape)
-                .background(Color(item.colorSeedHex).copy(alpha = if (isTemplate) 0.55f else 0.45f))
-                .border(if (selected) 2.2.dp else 0.75.dp, if (selected) palette.accentPrimary else Color.White.copy(alpha = 0.1f), shape),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentAlignment = Alignment.Center
         ) {
             val loaded = bmp
-            if (loaded != null) {
-                Image(loaded.asImageBitmap(), contentDescription = item.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
-            } else if (isTemplate) {
-                Icon(painterResource(ClypraIcons.LaunchTemplates), contentDescription = null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
-            } else {
-                Text("Aa", color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            when {
+                loaded != null -> Image(
+                    bitmap = loaded.asImageBitmap(),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(2.dp)
+                )
+                failed -> if (isTemplate) {
+                    Icon(painterResource(ClypraIcons.LaunchTemplates), contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
+                } else {
+                    Text("Aa", color = palette.textMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                else -> ShimmerBox(modifier = Modifier.fillMaxSize(), cornerRadiusDp = 8)
             }
         }
-        Text(
-            item.title,
-            color = if (selected) palette.accentPrimary else palette.textPrimary,
-            fontSize = if (isTemplate) 10.5.sp else 9.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                item.title,
+                color = if (selected) palette.textPrimary else palette.textMuted,
+                fontSize = 9.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) palette.accentPrimary else palette.surfaceCard.copy(alpha = 0.7f))
+                    .border(
+                        width = 0.75.dp,
+                        color = if (selected) palette.accentPrimary else palette.borderDefault.copy(alpha = 0.7f),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onQuickAdd),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Add to timeline",
+                    tint = if (selected) palette.accentOnPrimary else palette.textMuted,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+        }
     }
 }
 

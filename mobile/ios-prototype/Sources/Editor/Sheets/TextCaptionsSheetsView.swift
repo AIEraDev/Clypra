@@ -185,18 +185,30 @@ struct TextSheetView: View {
         .task(id: "\(tab.rawValue)-\(fxCategory)-\(tplCategory)") {
             if tab == .effects {
                 let cached = RemoteCatalogClient.loadTextCache(isTemplate: false, category: fxCategory)
-                if !cached.isEmpty { fxItems = cached }
+                if !cached.isEmpty {
+                    fxItems = cached
+                    isLoadingApi = false
+                } else {
+                    fxItems = []
+                    guard store.scenario.isOnline else { isLoadingApi = false; return }
+                    isLoadingApi = true
+                }
                 guard store.scenario.isOnline else { return }
-                isLoadingApi = fxItems.isEmpty
                 if let live = await RemoteCatalogClient.fetchTextCatalog(isTemplate: false, category: fxCategory), !live.isEmpty {
                     fxItems = live
                 }
                 isLoadingApi = false
             } else if tab == .templates {
                 let cached = RemoteCatalogClient.loadTextCache(isTemplate: true, category: tplCategory)
-                if !cached.isEmpty { tplItems = cached }
+                if !cached.isEmpty {
+                    tplItems = cached
+                    isLoadingApi = false
+                } else {
+                    tplItems = []
+                    guard store.scenario.isOnline else { isLoadingApi = false; return }
+                    isLoadingApi = true
+                }
                 guard store.scenario.isOnline else { return }
-                isLoadingApi = tplItems.isEmpty
                 if let live = await RemoteCatalogClient.fetchTextCatalog(isTemplate: true, category: tplCategory), !live.isEmpty {
                     tplItems = live
                 }
@@ -513,56 +525,51 @@ struct TextSheetView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                if fxItems.isEmpty && !isLoadingApi {
+                if isLoadingApi && fxItems.isEmpty {
+                    TextCardGridSkeleton(p: p)
+                } else if fxItems.isEmpty {
                     Text("No effects in this category yet.")
                         .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                         .frame(maxWidth: .infinity).padding(.vertical, 28)
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         ForEach(fxItems) { item in
                             let on = selectedEffectItem?.id == item.id
-                            Button {
-                                selectedEffectItem = item
-                                selectedTemplateItem = nil
-                                effectStyle = mapCategoryToLocalEffect(fxCategory)
-                                if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
-                                store.haptic(0)
-                            } label: {
-                                VStack(spacing: 4) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(Color(hex: item.colorSeedHex).opacity(0.45))
-                                        if let urlStr = item.thumbnailUrl, let url = URL(string: urlStr) {
-                                            AsyncImage(url: url) { phase in
-                                                if case .success(let img) = phase {
-                                                    img.resizable().scaledToFit().padding(4)
-                                                } else {
-                                                    Text("Aa").font(ClypraFont.sans(16, weight: .bold)).foregroundColor(.white.opacity(0.8))
-                                                }
-                                            }
-                                        } else {
-                                            Text("Aa").font(ClypraFont.sans(16, weight: .bold)).foregroundColor(.white.opacity(0.8))
-                                        }
-                                    }
-                                    .frame(height: 58)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .strokeBorder(on ? p.accentPrimary : Color.white.opacity(0.1), lineWidth: on ? 2.2 : 0.75)
+                            DesktopCatalogCard(
+                                item: item,
+                                selected: on,
+                                isTemplate: false,
+                                palette: p,
+                                onSelect: {
+                                    selectedEffectItem = item
+                                    selectedTemplateItem = nil
+                                    effectStyle = mapCategoryToLocalEffect(fxCategory)
+                                    if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
+                                    store.haptic(0)
+                                },
+                                onQuickAdd: {
+                                    let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text
+                                    store.upsertStyledTextClip(
+                                        editingClipId: editingClip?.id,
+                                        text: finalText,
+                                        subtitle: "",
+                                        styleLabel: item.title,
+                                        colorHex: colorHex,
+                                        bgEnabled: bgEnabled,
+                                        fontSize: fontSize,
+                                        align: align,
+                                        effectStyle: mapCategoryToLocalEffect(fxCategory),
+                                        templateId: nil,
+                                        revisionId: item.revisionId,
+                                        contentHash: item.contentHash
                                     )
-                                    Text(item.title)
-                                        .font(ClypraFont.sans(9.5, weight: on ? .bold : .medium))
-                                        .foregroundColor(on ? p.accentPrimary : p.textPrimary)
-                                        .lineLimit(1)
                                 }
-                                .padding(.bottom, 2)
-                            }
-                            .buttonStyle(.plain)
+                            )
                         }
                     }
                 }
             }
-            .frame(height: 204)
+            .frame(height: 224)
         }
     }
 
@@ -597,55 +604,52 @@ struct TextSheetView: View {
             }
 
             ScrollView(showsIndicators: false) {
-                if tplItems.isEmpty && !isLoadingApi {
+                if isLoadingApi && tplItems.isEmpty {
+                    TextCardGridSkeleton(p: p)
+                } else if tplItems.isEmpty {
                     Text("No templates in this category yet.")
                         .font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                         .frame(maxWidth: .infinity).padding(.vertical, 28)
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         ForEach(tplItems) { item in
                             let on = selectedTemplateItem?.id == item.id
-                            Button {
-                                selectedTemplateItem = item
-                                selectedEffectItem = nil
-                                effectStyle = "none"
-                                if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
-                                if subtitle.isEmpty { subtitle = item.category }
-                                store.haptic(0)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(Color(hex: item.colorSeedHex).opacity(0.55))
-                                        if let urlStr = item.thumbnailUrl, let url = URL(string: urlStr) {
-                                            AsyncImage(url: url) { phase in
-                                                if case .success(let img) = phase {
-                                                    img.resizable().scaledToFit().padding(4)
-                                                } else {
-                                                    ClypraIcon(name: .launchTemplates, size: 18).foregroundColor(.white.opacity(0.75))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .frame(height: 76)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .strokeBorder(on ? p.accentPrimary : Color.white.opacity(0.1), lineWidth: on ? 2.2 : 0.75)
+                            DesktopCatalogCard(
+                                item: item,
+                                selected: on,
+                                isTemplate: true,
+                                palette: p,
+                                onSelect: {
+                                    selectedTemplateItem = item
+                                    selectedEffectItem = nil
+                                    effectStyle = "none"
+                                    if text.trimmingCharacters(in: .whitespaces).isEmpty { text = item.title }
+                                    if subtitle.isEmpty { subtitle = item.category }
+                                    store.haptic(0)
+                                },
+                                onQuickAdd: {
+                                    let finalText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? item.title : text
+                                    store.upsertStyledTextClip(
+                                        editingClipId: editingClip?.id,
+                                        text: finalText,
+                                        subtitle: subtitle.isEmpty ? item.category : subtitle,
+                                        styleLabel: item.title,
+                                        colorHex: colorHex,
+                                        bgEnabled: bgEnabled,
+                                        fontSize: fontSize,
+                                        align: align,
+                                        effectStyle: "none",
+                                        templateId: item.id,
+                                        revisionId: item.revisionId,
+                                        contentHash: item.contentHash
                                     )
-                                    Text(item.title)
-                                        .font(ClypraFont.sans(10.5, weight: on ? .bold : .semibold))
-                                        .foregroundColor(on ? p.accentPrimary : p.textPrimary)
-                                        .lineLimit(1)
                                 }
-                                .padding(.bottom, 2)
-                            }
-                            .buttonStyle(.plain)
+                            )
                         }
                     }
                 }
             }
-            .frame(height: 204)
+            .frame(height: 224)
         }
     }
 
@@ -659,6 +663,139 @@ struct TextSheetView: View {
         case "cinematic": return "cinema"
         default: return "none"
         }
+    }
+}
+
+private struct CardShimmerView: View {
+    let palette: ClypraPalette
+    var delay: Double = 0
+    var cornerRadius: CGFloat = 12
+    @State private var phase: CGFloat = -1.2
+
+    var body: some View {
+        let base = palette.surfaceRaised
+        let highlight = palette.isDark ? Color.white.opacity(0.11) : Color.white.opacity(0.75)
+        GeometryReader { geo in
+            base
+                .overlay(
+                    LinearGradient(
+                        colors: [.clear, highlight, .clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .frame(width: geo.size.width * 0.9)
+                    .offset(x: phase * geo.size.width * 1.4)
+                )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .onAppear {
+            withAnimation(
+                .linear(duration: 1.25)
+                    .repeatForever(autoreverses: false)
+                    .delay(delay)
+            ) {
+                phase = 1.2
+            }
+        }
+    }
+}
+
+private struct TextCardGridSkeleton: View {
+    let p: ClypraPalette
+
+    var body: some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
+            spacing: 6
+        ) {
+            ForEach(0..<9, id: \.self) { i in
+                CardShimmerView(palette: p, delay: Double(i) * 0.045, cornerRadius: 12)
+                    .aspectRatio(1, contentMode: .fit)
+            }
+        }
+    }
+}
+
+/// Exact desktop parity card mirroring `EffectCard.tsx` and `TemplateCard.tsx`:
+/// square `rounded-xl` surface, centered PNG with drop shadow, and footer row
+/// inside the card with truncated label + 18pt circular `+` quick-add action.
+private struct DesktopCatalogCard: View {
+    let item: CatalogItem
+    let selected: Bool
+    let isTemplate: Bool
+    let palette: ClypraPalette
+    let onSelect: () -> Void
+    let onQuickAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                if let urlStr = item.thumbnailUrl, let url = URL(string: urlStr) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let img):
+                            img.resizable()
+                                .scaledToFit()
+                                .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
+                                .padding(2)
+                        case .failure:
+                            if isTemplate {
+                                ClypraIcon(name: .launchTemplates, size: 18)
+                                    .foregroundColor(palette.textMuted)
+                            } else {
+                                Text("Aa")
+                                    .font(ClypraFont.sans(15, weight: .bold))
+                                    .foregroundColor(palette.textMuted)
+                            }
+                        default:
+                            CardShimmerView(palette: palette, cornerRadius: 8)
+                        }
+                    }
+                } else {
+                    if isTemplate {
+                        ClypraIcon(name: .launchTemplates, size: 18)
+                            .foregroundColor(palette.textMuted)
+                    } else {
+                        Text("Aa")
+                            .font(ClypraFont.sans(15, weight: .bold))
+                            .foregroundColor(palette.textMuted)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 4) {
+                Text(item.title)
+                    .font(ClypraFont.sans(9, weight: selected ? .semibold : .medium))
+                    .foregroundColor(selected ? palette.textPrimary : palette.textMuted)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button(action: onQuickAdd) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(selected ? palette.accentOnPrimary : palette.textMuted)
+                        .frame(width: 18, height: 18)
+                        .background(selected ? palette.accentPrimary : palette.surfaceCard.opacity(0.7))
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(selected ? palette.accentPrimary : palette.borderDefault.opacity(0.7), lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .aspectRatio(1, contentMode: .fit)
+        .background(palette.surfaceRaised.opacity(selected ? 0.85 : 0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(selected ? palette.accentPrimary : palette.borderDefault.opacity(0.5), lineWidth: selected ? 1.5 : 0.75)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .onTapGesture(perform: onSelect)
     }
 }
 
