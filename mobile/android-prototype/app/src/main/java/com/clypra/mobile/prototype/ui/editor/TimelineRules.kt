@@ -194,6 +194,41 @@ object TimelineRules {
         .sortedWith(compareBy<Track> { if (it.id == preferTrackId) 0 else 1 }.thenBy { it.index })
         .firstOrNull { t -> !hasOverlap(start, duration, t.id, null, clips) }
 
+    /**
+     * Direct mobile port of desktop `resolveAddToTimelinePlacement` (`placementPolicy.ts`):
+     * - Reuses an existing unlocked track of exact `trackType` only when `[start, start + duration)` is free.
+     * - If every track of that type is occupied or locked, creates a brand-new lane so clips NEVER stack.
+     */
+    fun resolveInsertTrack(
+        trackType: TrackType,
+        startSec: Double,
+        durationSec: Double,
+        tracks: List<Track>,
+        clips: List<Clip>,
+        makeId: () -> String
+    ): Pair<Track, List<Track>> {
+        val candidates = tracks
+            .filter { it.type == trackType && !it.locked }
+            .sortedBy { it.index }
+        val free = candidates.firstOrNull { t ->
+            !hasOverlap(startSec, durationSec, t.id, null, clips)
+        }
+        if (free != null) return free to tracks
+
+        val nextIdx = (tracks.maxOfOrNull { it.index } ?: 0) + 1
+        val countOfType = tracks.count { it.type == trackType } + 1
+        val baseLabel = when (trackType) {
+            TrackType.VIDEO -> "Video"
+            TrackType.OVERLAY -> "Overlay"
+            TrackType.AUDIO -> "Audio"
+            TrackType.TEXT -> "Text"
+            TrackType.CAPTION -> "Captions"
+        }
+        val label = if (countOfType == 1) baseLabel else "$baseLabel $countOfType"
+        val created = Track(makeId(), trackType, label, nextIdx)
+        return created to (tracks + created)
+    }
+
     /** Detects explicit empty gaps between clips on `trackId` (`gapEngine.ts`). */
     fun detectGaps(trackId: String, clips: List<Clip>): List<TimelineGap> {
         val sorted = clips.filter { it.trackId == trackId }.sortedBy { it.startTimeSec }

@@ -877,17 +877,16 @@ final class PrototypeStore: ObservableObject {
     func addVoiceOverClip(durationSec: Double) {
         let dur = max(1.0, durationSec)
         executeCommand("Record Voice-Over") { tracks, clips in
-            var newTracks = tracks
-            let track: Track
-            if let existing = newTracks.first(where: { $0.type == .audio }) {
-                track = existing
-            } else {
-                seq += 1
-                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
-                let created = Track(id: "t-aud-\(seq)", type: .audio, name: "Audio", index: idx)
-                newTracks.append(created)
-                track = created
-            }
+            let resolved = TimelineRules.resolveInsertTrack(
+                trackType: .audio,
+                startSec: playheadSec,
+                durationSec: dur,
+                tracks: tracks,
+                clips: clips,
+                makeId: { seq += 1; return "t-aud-\(seq)" }
+            )
+            let newTracks = resolved.tracks
+            let track = resolved.track
             seq += 1
             let clip = Clip(
                 id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .audio,
@@ -1000,17 +999,16 @@ final class PrototypeStore: ObservableObject {
             return
         }
         executeCommand(templateId != nil ? "Add Text Template" : "Add Text") { tracks, clips in
-            var newTracks = tracks
-            let track: Track
-            if let existing = newTracks.first(where: { $0.type == .text }) {
-                track = existing
-            } else {
-                seq += 1
-                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
-                let created = Track(id: "t-tx-\(seq)", type: .text, name: "Text", index: idx)
-                newTracks.append(created)
-                track = created
-            }
+            let resolved = TimelineRules.resolveInsertTrack(
+                trackType: .text,
+                startSec: playheadSec,
+                durationSec: 3.5,
+                tracks: tracks,
+                clips: clips,
+                makeId: { seq += 1; return "t-tx-\(seq)" }
+            )
+            let newTracks = resolved.tracks
+            let track = resolved.track
             seq += 1
             let clip = Clip(
                 id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .text,
@@ -1034,17 +1032,16 @@ final class PrototypeStore: ObservableObject {
         guard !trimmed.isEmpty else { return }
         let tType: TrackType = isCaption ? .caption : .text
         executeCommand(isCaption ? "Add Caption" : "Add Text") { tracks, clips in
-            var newTracks = tracks
-            let track: Track
-            if let existing = newTracks.first(where: { $0.type == tType }) {
-                track = existing
-            } else {
-                seq += 1
-                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
-                let created = Track(id: "t-\(seq)", type: tType, name: isCaption ? "Captions" : "Text", index: idx)
-                newTracks.append(created)
-                track = created
-            }
+            let resolved = TimelineRules.resolveInsertTrack(
+                trackType: tType,
+                startSec: playheadSec,
+                durationSec: 3.5,
+                tracks: tracks,
+                clips: clips,
+                makeId: { seq += 1; return "t-\(tType.rawValue)-\(seq)" }
+            )
+            let newTracks = resolved.tracks
+            let track = resolved.track
             seq += 1
             let clip = Clip(
                 id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: isCaption ? .caption : .text,

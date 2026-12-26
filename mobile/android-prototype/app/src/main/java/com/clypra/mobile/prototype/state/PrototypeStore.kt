@@ -959,11 +959,14 @@ class PrototypeStore {
             return
         }
         executeCommand(if (templateId != null) "Add Text Template" else "Add Text") { tracks, clips ->
-            val newTracks = tracks.toMutableList()
-            val track = newTracks.firstOrNull { it.type == TrackType.TEXT } ?: run {
-                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
-                Track("t-text-${++seq}", TrackType.TEXT, "Text", idx).also { newTracks.add(it) }
-            }
+            val (track, newTracks) = TimelineRules.resolveInsertTrack(
+                trackType = TrackType.TEXT,
+                startSec = playheadSec,
+                durationSec = 3.5,
+                tracks = tracks,
+                clips = clips,
+                makeId = { "t-text-${++seq}" }
+            )
             val created = Clip(
                 id = "c-${++seq}",
                 trackId = track.id,
@@ -999,13 +1002,14 @@ class PrototypeStore {
         val trackType = if (isCaption) TrackType.CAPTION else TrackType.TEXT
         val clipKind = if (isCaption) ClipKind.CAPTION else ClipKind.TEXT
         executeCommand(if (isCaption) "Add Caption" else "Add Text") { tracks, clips ->
-            val newTracks = tracks.toMutableList()
-            val track = newTracks.firstOrNull { it.type == trackType } ?: run {
-                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
-                val created = Track("t-${trackType.name.lowercase()}-${++seq}", trackType, if (isCaption) "Captions" else "Text", idx)
-                newTracks.add(created)
-                created
-            }
+            val (track, newTracks) = TimelineRules.resolveInsertTrack(
+                trackType = trackType,
+                startSec = playheadSec,
+                durationSec = 3.5,
+                tracks = tracks,
+                clips = clips,
+                makeId = { "t-${trackType.name.lowercase()}-${++seq}" }
+            )
             val created = Clip(
                 id = "c-${++seq}",
                 trackId = track.id,
@@ -1027,13 +1031,14 @@ class PrototypeStore {
     fun addVoiceOverClip(durationSec: Double) {
         val dur = max(1.0, durationSec)
         executeCommand("Record Voice-Over") { tracks, clips ->
-            val newTracks = tracks.toMutableList()
-            val track = newTracks.firstOrNull { it.type == TrackType.AUDIO } ?: run {
-                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
-                val created = Track("t-aud-${++seq}", TrackType.AUDIO, "Audio", idx)
-                newTracks.add(created)
-                created
-            }
+            val (track, newTracks) = TimelineRules.resolveInsertTrack(
+                trackType = TrackType.AUDIO,
+                startSec = playheadSec,
+                durationSec = dur,
+                tracks = tracks,
+                clips = clips,
+                makeId = { "t-aud-${++seq}" }
+            )
             val created = Clip(
                 id = "c-${++seq}",
                 trackId = track.id,

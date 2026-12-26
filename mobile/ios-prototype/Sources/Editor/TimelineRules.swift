@@ -197,6 +197,41 @@ enum TimelineRules {
         }
     }
 
+    /// Direct mobile port of desktop `resolveAddToTimelinePlacement` (`placementPolicy.ts`):
+    /// - Reuses an existing unlocked track of exact `trackType` only when `[start, start + duration)` is free.
+    /// - If every track of that type is occupied or locked, creates a brand-new lane so clips NEVER stack.
+    static func resolveInsertTrack(
+        trackType: TrackType,
+        startSec: Double,
+        durationSec: Double,
+        tracks: [Track],
+        clips: [Clip],
+        makeId: () -> String
+    ) -> (track: Track, tracks: [Track]) {
+        let candidates = tracks
+            .filter { $0.type == trackType && !$0.locked }
+            .sorted { $0.index < $1.index }
+        if let free = candidates.first(where: { t in
+            !hasOverlap(start: startSec, duration: durationSec, trackId: t.id, clips: clips)
+        }) {
+            return (free, tracks)
+        }
+        let nextIdx = (tracks.map { $0.index }.max() ?? 0) + 1
+        let countOfType = tracks.filter { $0.type == trackType }.count + 1
+        let baseLabel: String = {
+            switch trackType {
+            case .video: return "Video"
+            case .overlay: return "Overlay"
+            case .audio: return "Audio"
+            case .text: return "Text"
+            case .caption: return "Captions"
+            }
+        }()
+        let label = countOfType == 1 ? baseLabel : "\(baseLabel) \(countOfType)"
+        let created = Track(id: makeId(), type: trackType, name: label, index: nextIdx)
+        return (created, tracks + [created])
+    }
+
     /// Detects explicit empty gaps between clips on `trackId` (`gapEngine.ts`).
     static func detectGaps(on trackId: String, clips: [Clip]) -> [TimelineGap] {
         let sorted = clips
