@@ -42,7 +42,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     }
 
     private func shaKey(rawJson: String, text: String) -> String {
-        let data = Data("\(text)||\(rawJson)".utf8)
+        let data = Data("v2-fontface||\(text)||\(rawJson)".utf8)
         let digest = SHA256.hash(data: data)
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }

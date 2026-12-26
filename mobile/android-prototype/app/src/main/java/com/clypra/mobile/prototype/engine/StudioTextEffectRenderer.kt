@@ -49,7 +49,7 @@ object StudioTextEffectRenderer {
 
     private fun shaKey(rawJson: String, text: String): String {
         val md = MessageDigest.getInstance("SHA-256")
-        val bytes = md.digest("$text||$rawJson".toByteArray(Charsets.UTF_8))
+        val bytes = md.digest("v2-fontface||$text||$rawJson".toByteArray(Charsets.UTF_8))
         return bytes.take(16).joinToString("") { "%02x".format(it) }
     }
 

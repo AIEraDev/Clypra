@@ -7,40 +7,102 @@ import {
 const loadedFonts = new Set();
 
 async function ensureGoogleFont(family, weight) {
-  if (!family) return;
+  if (!family) return false;
   const clean = String(family).replace(/['"]/g, "").trim();
-  if (!clean) return;
-  const key = `${clean}:${weight || 700}`;
-  if (loadedFonts.has(key)) return;
-  loadedFonts.add(key);
+  if (!clean) return false;
+  const key = `${clean}:${weight || 400}`;
+  if (loadedFonts.has(key)) return true;
 
   const systemFonts = new Set([
     "Arial", "Helvetica", "Times New Roman", "Georgia", "Verdana",
     "Courier New", "Impact", "system-ui", "sans-serif", "serif", "monospace"
   ]);
-  if (systemFonts.has(clean)) return;
+  if (systemFonts.has(clean)) {
+    loadedFonts.add(key);
+    return true;
+  }
 
+  const w = Number(weight) || 700;
+  const weights = Array.from(new Set([400, 500, 600, 700, 800, 900, w])).sort((a, b) => a - b).join(";");
+  const urls = [
+    `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean)}:wght@${weights}&display=swap`,
+    `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean)}&display=swap`,
+  ];
+
+  // Deterministic FontFace loading: fetches CSS, parses every @font-face TTF/WOFF2 URL,
+  // awaits face.load(), and registers it directly into document.fonts before canvas draw.
+  // Eliminates the <link> microtask race that caused system-font fallback caching on WebView/WKWebView.
+  for (const href of urls) {
+    try {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      const res = await fetch(href, controller ? { signal: controller.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (!res.ok) continue;
+      const css = await res.text();
+      const blocks = css.match(/@font-face\s*\{[^}]+\}/g) || [];
+      if (blocks.length === 0) continue;
+
+      let loadedAny = false;
+      const tasks = blocks.map(async (block) => {
+        const urlMatch = block.match(/url\(([^)]+)\)/);
+        if (!urlMatch) return;
+        const fontUrl = urlMatch[1].replace(/['"]/g, "").trim();
+        const weightMatch = block.match(/font-weight:\s*(\d+)/);
+        const styleMatch = block.match(/font-style:\s*(\w+)/);
+        const faceWeight = weightMatch ? weightMatch[1] : "400";
+        const faceStyle = styleMatch ? styleMatch[1] : "normal";
+        // Register exact declared weight AND requested weight so `900 140px "Bangers"` hits immediately!
+        const face = new FontFace(clean, `url(${fontUrl})`, { weight: faceWeight, style: faceStyle });
+        await face.load();
+        document.fonts.add(face);
+        if (String(w) !== faceWeight) {
+          const aliasFace = new FontFace(clean, `url(${fontUrl})`, { weight: String(w), style: faceStyle });
+          await aliasFace.load();
+          document.fonts.add(aliasFace);
+        }
+        loadedAny = true;
+      });
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise((r) => setTimeout(r, 5000)),
+      ]);
+      if (loadedAny) {
+        if (document.fonts && document.fonts.ready) {
+          await document.fonts.ready.catch(() => null);
+        }
+        loadedFonts.add(key);
+        return true;
+      }
+    } catch (_) {
+      // Try next URL / fallback stylesheet
+    }
+  }
+
+  // Secondary fallback: inject <link> and wait explicitly for onload + font load
   try {
-    const w = Number(weight) || 700;
-    const weights = Array.from(new Set([400, 700, 800, 900, w])).sort((a, b) => a - b).join(";");
-    const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean)}:wght@${weights}&display=swap`;
-    if (!document.querySelector(`link[href="${href}"]`)) {
+    const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean)}&display=swap`;
+    await new Promise((resolve) => {
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = href;
+      const t = setTimeout(resolve, 4000);
+      link.onload = () => { clearTimeout(t); resolve(); };
+      link.onerror = () => { clearTimeout(t); resolve(); };
       document.head.appendChild(link);
-    }
-    const fontPromise = document.fonts
-      ? Promise.all([
+    });
+    if (document.fonts) {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load(`400 96px "${clean}"`).catch(() => null),
           document.fonts.load(`${w} 96px "${clean}"`).catch(() => null),
           document.fonts.ready.catch(() => null),
-        ])
-      : Promise.resolve();
-    const timeout = new Promise((res) => setTimeout(res, 2500));
-    await Promise.race([fontPromise, timeout]);
-  } catch (_) {
-    // Graceful fallback if offline
-  }
+        ]),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
+    }
+  } catch (_) {}
+  return false;
 }
 
 function cropTransparentCanvas(srcCanvas, padPx = 14) {
