@@ -72,6 +72,8 @@ final class PrototypeStore: ObservableObject {
     @Published var pixelsPerSecond: CGFloat = 72
     @Published var activeSheet: EditorSheet? = nil
     @Published var activeCatalogKind: CatalogKind = .sticker
+    @Published var catalogRevision: Int = 0
+    @Published var isFetchingCatalog: Bool = false
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
     @Published var projectMenuTarget: Project? = nil
@@ -529,6 +531,17 @@ final class PrototypeStore: ObservableObject {
 
     func fetchCatalog(_ kind: CatalogKind) -> CatalogFetchResult {
         catalogRepo.fetch(kind, isOnline: scenario.isOnline)
+    }
+
+    func refreshCatalog(_ kind: CatalogKind, force: Bool = false) async {
+        guard scenario.isOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
+        if !force && catalogRepo.hasRemote(kind) { return }
+        isFetchingCatalog = true
+        defer { isFetchingCatalog = false }
+        if let remote = await RemoteCatalogClient.fetchRemote(kind: kind), !remote.isEmpty {
+            catalogRepo.mergeRemote(kind, items: remote)
+            catalogRevision += 1
+        }
     }
 
     func applyCatalogItem(_ item: CatalogItem) {

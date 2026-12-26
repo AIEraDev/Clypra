@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
             val store = remember {
                 PrototypeStore().also { s ->
                     appStore = s
+                    s.catalogRepo.configureCacheDir(this@MainActivity.filesDir)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
                         s.defaultAspect = saved.defaultAspect

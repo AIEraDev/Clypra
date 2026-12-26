@@ -74,12 +74,13 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val frameShape = RoundedCornerShape(10.dp)
 
     val frameIdx = (store.playheadSec * project.fps).toInt().coerceAtLeast(0)
-    LaunchedEffect(frameIdx, project.clips, project.aspectRatio, store.engineSession.isSurfaceReady, hasRealMedia) {
+    LaunchedEffect(frameIdx, project.clips, project.aspectRatio, store.catalogRevision, store.engineSession.isSurfaceReady, hasRealMedia) {
         if (hasRealMedia && store.engineSession.isSurfaceReady) {
             val json = SceneJsonBuilder.buildFrameRequestJson(
                 project = project,
                 timeSec = store.playheadSec,
-                generation = store.engineSession.nextGeneration()
+                generation = store.engineSession.nextGeneration(),
+                catalogRepo = store.catalogRepo
             )
             store.engineSession.renderSceneAsync(json)
         }

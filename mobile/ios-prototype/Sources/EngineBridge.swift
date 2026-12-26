@@ -4,7 +4,7 @@ import Combine
 
 /// Canonical FrameRequest v2 serializer aligned with mobile/crates/clypra-engine-api/src/scene.rs.
 enum SceneJsonBuilder {
-    static func buildFrameRequestJson(project: Project, timeSec: Double, generation: UInt64) -> String {
+    static func buildFrameRequestJson(project: Project, timeSec: Double, generation: UInt64, catalogRepo: CatalogRepository? = nil) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
         let trackOrder = Dictionary(uniqueKeysWithValues: project.tracks.map { ($0.id, $0.index) })
@@ -25,7 +25,7 @@ enum SceneJsonBuilder {
             let x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
             let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
             let safePath = (clip.mediaAssetId ?? clip.name).replacingOccurrences(of: "\"", with: "\\\"")
-            let colorJson = Self.colorGradeJson(for: clip)
+            let colorJson = Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
             return String(
                 format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
                 clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
@@ -37,31 +37,61 @@ enum SceneJsonBuilder {
         """
     }
 
-    private static func colorGradeJson(for clip: Clip) -> String {
-        let exp = clip.exposure
+    private static func colorGradeJson(for clip: Clip, catalogRepo: CatalogRepository?) -> String {
+        var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
         var temp: Float = 0
         var sepia: Float = 0
         var gray: Float = 0
         var vig: Float = 0
-        switch clip.filterPreset {
-        case "Cinematic": con *= 1.12; sat *= 0.88; temp -= 0.08; vig = 0.35
-        case "Warm": temp += 0.28; sat *= 1.08; sepia = 0.14
-        case "Cool": temp -= 0.28; sat *= 0.94
-        case "B&W": gray = 1.0; con *= 1.1
-        default: break
-        }
         var grain: Float = 0
         var blurStr: Float = 0
         var blurRad: Float = 0
         var glow: Float = 0
-        switch clip.effectKind {
-        case "Blur": blurStr = 1.0; blurRad = 10.0
-        case "Glow": glow = 0.55
-        case "Grain": grain = 0.22
-        default: break
+
+        // Prefer live/cached API or built-in catalog params; fall back to built-in switch.
+        if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: clip.filterPreset) {
+            if let v = fp["exposure"] { exp += Float(v) }
+            if let v = fp["contrast"] { con *= Float(v) }
+            if let v = fp["saturation"] { sat *= Float(v) }
+            if let v = fp["temperature"] { temp += Float(v) }
+            if let v = fp["sepia"] { sepia = max(sepia, Float(v)) }
+            if let v = fp["grayscale"] { gray = max(gray, Float(v)) }
+            if let v = fp["vignette"] { vig = max(vig, Float(v)) }
+        } else {
+            switch clip.filterPreset {
+            case "Cinematic": con *= 1.12; sat *= 0.88; temp -= 0.08; vig = 0.35
+            case "Warm": temp += 0.28; sat *= 1.08; sepia = 0.14
+            case "Cool": temp -= 0.28; sat *= 0.94
+            case "B&W": gray = 1.0; con *= 1.1
+            default: break
+            }
         }
+
+        if let ep = catalogRepo?.resolveParams(kind: .videoEffect, nameOrId: clip.effectKind) {
+            if let v = ep["grain_intensity"] ?? ep["grainIntensity"] { grain = max(grain, Float(v)) }
+            if let v = ep["vignette"] { vig = max(vig, Float(v)) }
+            if let v = ep["blur_strength"] ?? ep["blurStrength"] { blurStr = max(blurStr, Float(v)) }
+            if let v = ep["blur_radius"] ?? ep["blurRadius"] { blurRad = max(blurRad, Float(v)) }
+            if let v = ep["glowIntensity"] ?? ep["glow_strength"] ?? ep["glowStrength"] {
+                glow = max(glow, Float(v))
+            } else if let amt = ep["glowAmount"] {
+                glow = max(glow, min(1.0, Float(amt) / 60.0))
+            }
+            if let leak = ep["leakIntensity"] {
+                temp += Float(leak) * 0.35
+                glow = max(glow, Float(leak) * 0.45)
+            }
+        } else {
+            switch clip.effectKind {
+            case "Blur": blurStr = 1.0; blurRad = 10.0
+            case "Glow": glow = 0.55
+            case "Grain": grain = 0.22
+            default: break
+            }
+        }
+
         return String(
             format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":0,\"brightness\":0,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f}",
             exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow

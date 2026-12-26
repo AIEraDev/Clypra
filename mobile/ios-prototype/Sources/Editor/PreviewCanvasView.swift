@@ -232,6 +232,9 @@ struct PreviewCanvasView: View {
         .onChange(of: project.aspectRatio) { _, _ in
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
+        .onChange(of: store.catalogRevision) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
@@ -256,13 +259,14 @@ struct PreviewCanvasView: View {
             .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
             .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(
             project: project,
             timeSec: timeSec,
-            generation: store.engineBridge.nextGeneration()
+            generation: store.engineBridge.nextGeneration(),
+            catalogRepo: store.catalogRepo
         )
         store.engineBridge.renderSceneAsync(sceneJson: json)
     }

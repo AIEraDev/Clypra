@@ -1,10 +1,14 @@
 package com.clypra.mobile.prototype.engine
 
+import com.clypra.mobile.prototype.model.CatalogKind
+import com.clypra.mobile.prototype.model.CatalogRepository
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Canonical FrameRequest v2 serializer aligned with mobile/crates/clypra-engine-api/src/scene.rs.
@@ -14,7 +18,8 @@ object SceneJsonBuilder {
     fun buildFrameRequestJson(
         project: Project,
         timeSec: Double,
-        generation: Long
+        generation: Long,
+        catalogRepo: CatalogRepository? = null
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
@@ -35,7 +40,7 @@ object SceneJsonBuilder {
             append("[")
             activeVisuals.forEachIndexed { idx, clip ->
                 if (idx > 0) append(",")
-                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0))
+                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo))
             }
             append("]")
         }
@@ -68,7 +73,7 @@ object SceneJsonBuilder {
         }""".trimIndent()
     }
 
-    private fun serializeVideoLayer(clip: Clip, project: Project, timeSec: Double, zIndex: Int): String {
+    private fun serializeVideoLayer(clip: Clip, project: Project, timeSec: Double, zIndex: Int, catalogRepo: CatalogRepository?): String {
         val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
@@ -77,7 +82,7 @@ object SceneJsonBuilder {
         val x = project.width * (0.5f + clip.offsetX) - w * 0.5f
         val y = project.height * (0.5f + clip.offsetY) - h * 0.5f
         val safePath = (clip.mediaAssetId ?: clip.name).replace("\\", "\\\\").replace("\"", "\\\"")
-        val colorJson = colorGradeJson(clip)
+        val colorJson = colorGradeJson(clip, catalogRepo)
         return String.format(
             Locale.US,
             """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s","colorGrade":%s}""",
@@ -85,29 +90,61 @@ object SceneJsonBuilder {
         )
     }
 
-    private fun colorGradeJson(clip: Clip): String {
-        val exp = clip.exposure
+    private fun colorGradeJson(clip: Clip, catalogRepo: CatalogRepository?): String {
+        var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
         var temp = 0f
         var sepia = 0f
         var gray = 0f
         var vig = 0f
-        when (clip.filterPreset) {
-            "Cinematic" -> { con *= 1.12f; sat *= 0.88f; temp -= 0.08f; vig = 0.35f }
-            "Warm" -> { temp += 0.28f; sat *= 1.08f; sepia = 0.14f }
-            "Cool" -> { temp -= 0.28f; sat *= 0.94f }
-            "B&W" -> { gray = 1.0f; con *= 1.1f }
-        }
         var grain = 0f
         var blurStr = 0f
         var blurRad = 0f
         var glow = 0f
-        when (clip.effectKind) {
-            "Blur" -> { blurStr = 1.0f; blurRad = 10.0f }
-            "Glow" -> { glow = 0.55f }
-            "Grain" -> { grain = 0.22f }
+
+        val filterParams = catalogRepo?.resolveParams(CatalogKind.FILTER, clip.filterPreset)
+        if (filterParams != null) {
+            filterParams["exposure"]?.let { exp += it.toFloat() }
+            filterParams["contrast"]?.let { con *= it.toFloat() }
+            filterParams["saturation"]?.let { sat *= it.toFloat() }
+            filterParams["temperature"]?.let { temp += it.toFloat() }
+            filterParams["sepia"]?.let { sepia = max(sepia, it.toFloat()) }
+            filterParams["grayscale"]?.let { gray = max(gray, it.toFloat()) }
+            filterParams["vignette"]?.let { vig = max(vig, it.toFloat()) }
+        } else {
+            when (clip.filterPreset) {
+                "Cinematic" -> { con *= 1.12f; sat *= 0.88f; temp -= 0.08f; vig = 0.35f }
+                "Warm" -> { temp += 0.28f; sat *= 1.08f; sepia = 0.14f }
+                "Cool" -> { temp -= 0.28f; sat *= 0.94f }
+                "B&W" -> { gray = 1.0f; con *= 1.1f }
+            }
         }
+
+        val effectParams = catalogRepo?.resolveParams(CatalogKind.VIDEO_EFFECT, clip.effectKind)
+        if (effectParams != null) {
+            (effectParams["grain_intensity"] ?: effectParams["grainIntensity"])?.let { grain = max(grain, it.toFloat()) }
+            effectParams["vignette"]?.let { vig = max(vig, it.toFloat()) }
+            (effectParams["blur_strength"] ?: effectParams["blurStrength"])?.let { blurStr = max(blurStr, it.toFloat()) }
+            (effectParams["blur_radius"] ?: effectParams["blurRadius"])?.let { blurRad = max(blurRad, it.toFloat()) }
+            val glowVal = effectParams["glowIntensity"] ?: effectParams["glow_strength"] ?: effectParams["glowStrength"]
+            if (glowVal != null) {
+                glow = max(glow, glowVal.toFloat())
+            } else {
+                effectParams["glowAmount"]?.let { glow = max(glow, min(1.0f, it.toFloat() / 60f)) }
+            }
+            effectParams["leakIntensity"]?.let {
+                temp += it.toFloat() * 0.35f
+                glow = max(glow, it.toFloat() * 0.45f)
+            }
+        } else {
+            when (clip.effectKind) {
+                "Blur" -> { blurStr = 1.0f; blurRad = 10.0f }
+                "Glow" -> { glow = 0.55f }
+                "Grain" -> { grain = 0.22f }
+            }
+        }
+
         return String.format(
             Locale.US,
             """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":0,"brightness":0,"sepia":%.3f,"grayscale":%.3f,"hueRotate":0,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f}""",

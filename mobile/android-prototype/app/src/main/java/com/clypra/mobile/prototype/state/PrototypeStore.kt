@@ -102,6 +102,8 @@ class PrototypeStore {
     var pixelsPerSecond by mutableFloatStateOf(72f)
     var activeSheet by mutableStateOf(EditorSheet.NONE)
     var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
+    var catalogRevision by mutableIntStateOf(0)
+    var isFetchingCatalog by mutableStateOf(false)
     var showDebugMenu by mutableStateOf(false)
     var showNewProjectSheet by mutableStateOf(false)
     var projectMenuTarget by mutableStateOf<Project?>(null)
@@ -548,6 +550,23 @@ class PrototypeStore {
     }
 
     fun fetchCatalog(kind: CatalogKind): CatalogFetchResult = catalogRepo.fetch(kind, scenario.isOnline)
+
+    suspend fun refreshCatalog(kind: CatalogKind, force: Boolean = false) {
+        if (!scenario.isOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
+        if (!force && catalogRepo.hasRemote(kind)) return
+        isFetchingCatalog = true
+        try {
+            val remote = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.clypra.mobile.prototype.model.RemoteCatalogClient.fetchRemoteBlocking(kind)
+            }
+            if (!remote.isNullOrEmpty()) {
+                catalogRepo.mergeRemote(kind, remote)
+                catalogRevision += 1
+            }
+        } finally {
+            isFetchingCatalog = false
+        }
+    }
 
     fun applyCatalogItem(item: CatalogItem) {
         catalogRepo.markCached(item)

@@ -1,9 +1,17 @@
 package com.clypra.mobile.prototype.model
 
+import com.clypra.mobile.app.ClypraEngine
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
- * Unified remote catalog models matching all 9 Clypra Desktop Studio API catalogs:
- * textEffectsApi, captionCatalogStore, animationCatalog, mediaAnimationCatalog,
- * stickersApi, filtersApi, videoEffectsApi, transitionsApi, audioLibraryApi, clipsApi.
+ * Unified remote catalog models matching all Clypra Desktop Studio API catalogs:
+ * filtersApi, transitionsApi, stickersApi, videoEffectsApi, plus built-in presets
+ * for text effects, templates, captions, animations, audio, and stock clips.
  */
 enum class CatalogKind(val displayName: String) {
     TEXT_EFFECT("Text Effects"),
@@ -28,21 +36,388 @@ data class CatalogItem(
     val contentHash: String,
     val colorSeedHex: Long,
     val isBuiltIn: Boolean = false,
-    val durationSec: Double? = null
-)
+    val isFromApi: Boolean = false,
+    val durationSec: Double? = null,
+    val thumbnailUrl: String? = null,
+    val renderer: String? = null,
+    val easing: String? = null,
+    val tags: List<String> = emptyList(),
+    val animated: Boolean = false,
+    val params: Map<String, Double> = emptyMap()
+) {
+    val paramBadge: String?
+        get() {
+            durationSec?.let { return String.format(Locale.US, "%.2gs", it) }
+            renderer?.takeIf { it.isNotEmpty() }?.let { return it.replace("_", " ") }
+            params["temperature"]?.let { temp ->
+                return if (temp >= 0) String.format(Locale.US, "+%.2f Warm", temp)
+                else String.format(Locale.US, "%.2f Cool", temp)
+            }
+            params["sepia"]?.takeIf { it > 0.0 }?.let {
+                return String.format(Locale.US, "Sepia %.0f%%", it * 100.0)
+            }
+            params["contrast"]?.let {
+                return String.format(Locale.US, "Contrast %.2f", it)
+            }
+            return null
+        }
+}
 
 data class CatalogFetchResult(
     val items: List<CatalogItem>,
     val isFromOfflineCache: Boolean,
+    val isLiveApi: Boolean = false,
+    val hasCachedRemote: Boolean = false,
     val message: String? = null
 )
 
 /**
- * Mock repository mirroring desktop revision-pinned caching (revisionId + contentHash)
- * and offline built-in fallback behavior. Swap implementation in Stage 6 for real HTTP + LRU disk cache.
+ * Real Clypra Cloudflare Worker API client (`https://clypra-worker-api.abdulkabirmusa.com/api/v1`)
+ * matching desktop `filtersApi.ts`, `transitionsApi.ts`, `stickersApi.ts`, and `videoEffectsApi.ts`.
+ * Persists last successful payload per kind into `filesDir/catalog_cache/` for instant offline fallback.
+ */
+object RemoteCatalogClient {
+    const val BASE_URL = "https://clypra-worker-api.abdulkabirmusa.com/api/v1"
+
+    @Volatile
+    private var cacheDir: File? = null
+
+    fun configureCacheDir(filesDir: File) {
+        val dir = File(filesDir, "catalog_cache")
+        if (!dir.exists()) dir.mkdirs()
+        cacheDir = dir
+    }
+
+    fun endpoint(kind: CatalogKind): String? = when (kind) {
+        CatalogKind.FILTER -> "$BASE_URL/filters/manifest"
+        CatalogKind.TRANSITION -> "$BASE_URL/transitions/manifest"
+        CatalogKind.STICKER -> "$BASE_URL/stickers"
+        CatalogKind.VIDEO_EFFECT -> "$BASE_URL/video-effects/manifest"
+        else -> null
+    }
+
+    fun supportsLiveApi(kind: CatalogKind): Boolean = endpoint(kind) != null
+
+    /** Blocking HTTP fetch — call from Dispatchers.IO. */
+    fun fetchRemoteBlocking(kind: CatalogKind): List<CatalogItem>? {
+        val urlStr = endpoint(kind) ?: return null
+        val startMs = System.nanoTime()
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                ClypraEngine().devLog(
+                    "catalog",
+                    "warn",
+                    "api_http_error",
+                    """{"kind":"${kind.displayName}","status":$code}"""
+                )
+                return null
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val parsed = parse(kind, body)
+            if (parsed.isNotEmpty()) {
+                saveCache(kind, parsed)
+                val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
+                ClypraEngine().devLog(
+                    "catalog",
+                    "info",
+                    "api_fetched",
+                    String.format(
+                        Locale.US,
+                        """{"kind":"%s","count":%d,"ms":%.1f}""",
+                        kind.displayName,
+                        parsed.size,
+                        elapsedMs
+                    )
+                )
+                parsed
+            } else null
+        } catch (t: Throwable) {
+            ClypraEngine().devLog(
+                "catalog",
+                "warn",
+                "api_fetch_failed",
+                """{"kind":"${kind.displayName}"}"""
+            )
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun loadCache(kind: CatalogKind): List<CatalogItem> {
+        val file = cacheFile(kind) ?: return emptyList()
+        if (!file.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(file.readText())
+            val out = mutableListOf<CatalogItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val kName = obj.optString("kind", kind.name)
+                val parsedKind = runCatching { CatalogKind.valueOf(kName) }.getOrDefault(kind)
+                val tags = mutableListOf<String>()
+                obj.optJSONArray("tags")?.let { tArr ->
+                    for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                }
+                val params = mutableMapOf<String, Double>()
+                obj.optJSONObject("params")?.let { pObj ->
+                    val keys = pObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val v = pObj.optDouble(key, Double.NaN)
+                        if (!v.isNaN()) params[key] = v
+                    }
+                }
+                out.add(
+                    CatalogItem(
+                        id = obj.getString("id"),
+                        kind = parsedKind,
+                        category = obj.optString("category", "General"),
+                        title = obj.getString("title"),
+                        revisionId = obj.optString("revisionId", "cached"),
+                        contentHash = obj.optString("contentHash", ""),
+                        colorSeedHex = obj.optLong("colorSeedHex", 0xFF3A4556),
+                        isBuiltIn = obj.optBoolean("isBuiltIn", false),
+                        isFromApi = obj.optBoolean("isFromApi", true),
+                        durationSec = if (obj.has("durationSec") && !obj.isNull("durationSec")) obj.optDouble("durationSec") else null,
+                        thumbnailUrl = if (obj.has("thumbnailUrl") && !obj.isNull("thumbnailUrl")) obj.optString("thumbnailUrl") else null,
+                        renderer = if (obj.has("renderer") && !obj.isNull("renderer")) obj.optString("renderer") else null,
+                        easing = if (obj.has("easing") && !obj.isNull("easing")) obj.optString("easing") else null,
+                        tags = tags,
+                        animated = obj.optBoolean("animated", false),
+                        params = params
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun saveCache(kind: CatalogKind, items: List<CatalogItem>) {
+        val file = cacheFile(kind) ?: return
+        try {
+            val arr = JSONArray()
+            items.forEach { item ->
+                val obj = JSONObject()
+                obj.put("id", item.id)
+                obj.put("kind", item.kind.name)
+                obj.put("category", item.category)
+                obj.put("title", item.title)
+                obj.put("revisionId", item.revisionId)
+                obj.put("contentHash", item.contentHash)
+                obj.put("colorSeedHex", item.colorSeedHex)
+                obj.put("isBuiltIn", item.isBuiltIn)
+                obj.put("isFromApi", item.isFromApi)
+                item.durationSec?.let { obj.put("durationSec", it) }
+                item.thumbnailUrl?.let { obj.put("thumbnailUrl", it) }
+                item.renderer?.let { obj.put("renderer", it) }
+                item.easing?.let { obj.put("easing", it) }
+                obj.put("tags", JSONArray(item.tags))
+                obj.put("animated", item.animated)
+                val pObj = JSONObject()
+                item.params.forEach { (k, v) -> pObj.put(k, v) }
+                obj.put("params", pObj)
+                arr.put(obj)
+            }
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(arr.toString())
+            if (!tmp.renameTo(file)) {
+                file.writeText(arr.toString())
+                tmp.delete()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun clearDiskCache() {
+        cacheDir?.listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
+    private fun cacheFile(kind: CatalogKind): File? {
+        val dir = cacheDir ?: return null
+        val slug = kind.displayName.lowercase(Locale.US).replace(" ", "_").replace("&", "and")
+        return File(dir, "$slug.json")
+    }
+
+    private fun parse(kind: CatalogKind, body: String): List<CatalogItem> {
+        val root = JSONObject(body)
+        return when (kind) {
+            CatalogKind.FILTER -> {
+                val arr = root.optJSONArray("filters") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                        val cat = obj.optString("category", "Cinema")
+                        val params = extractDoubleMap(obj.optJSONObject("gradingParams"))
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = CatalogKind.FILTER,
+                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
+                                contentHash = "api:$id",
+                                colorSeedHex = colorForFilter(cat, params),
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                params = params
+                            )
+                        )
+                    }
+                }
+            }
+            CatalogKind.TRANSITION -> {
+                val arr = root.optJSONArray("transitions") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                        val cat = obj.optString("category", "Motion")
+                        val dur = obj.optDouble("duration", 0.5).let { if (it.isNaN()) 0.5 else it }
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = CatalogKind.TRANSITION,
+                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
+                                contentHash = "api:$id",
+                                colorSeedHex = 0xFF3B5B9A,
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                durationSec = dur,
+                                renderer = obj.optString("renderer").ifEmpty { null },
+                                easing = obj.optString("easing").ifEmpty { null }
+                            )
+                        )
+                    }
+                }
+            }
+            CatalogKind.VIDEO_EFFECT -> {
+                val arr = root.optJSONArray("video-effects") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                        val cat = obj.optString("category", "Stylize")
+                        val renderer = obj.optString("renderer").ifEmpty { null }
+                        val params = extractDoubleMap(obj.optJSONObject("params"))
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = CatalogKind.VIDEO_EFFECT,
+                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
+                                contentHash = "api:$id",
+                                colorSeedHex = colorForEffect(cat, renderer),
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                renderer = renderer,
+                                params = params
+                            )
+                        )
+                    }
+                }
+            }
+            CatalogKind.STICKER -> {
+                val arr = root.optJSONArray("stickers") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                        val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
+                        val cat = obj.optString("category", "General")
+                        val animated = obj.optBoolean("animated", false)
+                        val tags = mutableListOf<String>()
+                        obj.optJSONArray("tags")?.let { tArr ->
+                            for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                        }
+                        val rev = obj.optString("revisionId", "v1").ifEmpty { "v1" }
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = CatalogKind.STICKER,
+                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = rev.take(12),
+                                contentHash = obj.optString("contentHash", "api:$id"),
+                                colorSeedHex = 0xFF3A4556,
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                thumbnailUrl = obj.optString("thumbnailUrl").ifEmpty { null },
+                                renderer = if (animated) "Lottie" else "PNG",
+                                tags = tags,
+                                animated = animated
+                            )
+                        )
+                    }
+                }
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun extractDoubleMap(obj: JSONObject?): Map<String, Double> {
+        if (obj == null) return emptyMap()
+        val out = mutableMapOf<String, Double>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optDouble(k, Double.NaN)
+            if (!v.isNaN()) out[k] = v
+        }
+        return out
+    }
+
+    private fun colorForFilter(cat: String, params: Map<String, Double>): Long {
+        if ((params["sepia"] ?: 0.0) > 0.2) return 0xFF6B4E2E
+        if ((params["temperature"] ?: 0.0) > 0.1) return 0xFF8B4A1E
+        if ((params["temperature"] ?: 0.0) < -0.1) return 0xFF1E3A5F
+        if (cat.lowercase(Locale.US) == "mono") return 0xFF374151
+        return 0xFF2A4E6E
+    }
+
+    private fun colorForEffect(cat: String, renderer: String?): Long {
+        val key = (renderer ?: cat).lowercase(Locale.US)
+        return when {
+            key.contains("grain") -> 0xFF4B4237
+            key.contains("glow") || key.contains("light") -> 0xFF6A4E23
+            key.contains("glitch") || key.contains("rgb") -> 0xFF4C3691
+            key.contains("vignette") -> 0xFF252B36
+            key.contains("pixel") -> 0xFF2B5F6E
+            else -> 0xFF2B6F84
+        }
+    }
+}
+
+/**
+ * Revision-pinned catalog repository combining live Cloudflare Worker API items,
+ * on-disk offline cache, and built-in presets.
  */
 class CatalogRepository {
     private val cachedIds = mutableSetOf<String>()
+    private val remoteItemsByKind = mutableMapOf<CatalogKind, List<CatalogItem>>()
+
+    fun configureCacheDir(filesDir: File) {
+        RemoteCatalogClient.configureCacheDir(filesDir)
+    }
 
     fun isCached(id: String): Boolean = cachedIds.contains(id)
 
@@ -51,6 +426,8 @@ class CatalogRepository {
     fun clearCache(): Int {
         val count = cachedIds.size
         cachedIds.clear()
+        remoteItemsByKind.clear()
+        RemoteCatalogClient.clearDiskCache()
         return count
     }
 
@@ -58,17 +435,48 @@ class CatalogRepository {
         cachedIds.add(item.id)
     }
 
+    fun mergeRemote(kind: CatalogKind, items: List<CatalogItem>) {
+        remoteItemsByKind[kind] = items
+        items.forEach { cachedIds.add(it.id) }
+    }
+
+    fun hasRemote(kind: CatalogKind): Boolean = !remoteItemsByKind[kind].isNullOrEmpty()
+
+    /** Look up live or cached grading/effect params by display title or ID. */
+    fun resolveParams(kind: CatalogKind, nameOrId: String): Map<String, Double>? {
+        if (nameOrId.isEmpty() || nameOrId == "None") return null
+        val remote = remoteItemsByKind[kind] ?: RemoteCatalogClient.loadCache(kind)
+        val match = remote.firstOrNull { it.title == nameOrId || it.id == nameOrId }
+            ?: allCatalogItems.firstOrNull { it.kind == kind && (it.title == nameOrId || it.id == nameOrId) }
+        return match?.params?.takeIf { it.isNotEmpty() }
+    }
+
     fun fetch(kind: CatalogKind, isOnline: Boolean): CatalogFetchResult {
-        val all = allCatalogItems.filter { it.kind == kind }
+        val builtIn = allCatalogItems.filter { it.kind == kind }
+        val inMemory = remoteItemsByKind[kind]
+        val diskCached = if (inMemory == null) RemoteCatalogClient.loadCache(kind) else emptyList()
+        val remote = inMemory ?: diskCached
+        val mergedIds = remote.map { it.id }.toSet()
+        val merged = remote + builtIn.filter { it.id !in mergedIds }
+        val isLive = !inMemory.isNullOrEmpty() && isOnline
+        val hasCachedRemote = remote.isNotEmpty()
+
         return if (isOnline) {
-            all.filter { it.isBuiltIn }.forEach { cachedIds.add(it.id) }
-            CatalogFetchResult(items = all, isFromOfflineCache = false)
+            builtIn.filter { it.isBuiltIn }.forEach { cachedIds.add(it.id) }
+            CatalogFetchResult(
+                items = merged,
+                isFromOfflineCache = false,
+                isLiveApi = isLive,
+                hasCachedRemote = hasCachedRemote
+            )
         } else {
-            val available = all.filter { it.isBuiltIn || cachedIds.contains(it.id) }
+            val available = merged.filter { it.isBuiltIn || cachedIds.contains(it.id) || it.isFromApi }
             CatalogFetchResult(
                 items = available,
                 isFromOfflineCache = true,
-                message = "Offline — showing built-in and cached ${kind.displayName.lowercase()}."
+                isLiveApi = false,
+                hasCachedRemote = hasCachedRemote,
+                message = "Offline — showing built-in and cached ${kind.displayName.lowercase(Locale.US)}."
             )
         }
     }
@@ -77,55 +485,49 @@ class CatalogRepository {
         val allCatalogItems: List<CatalogItem> = listOf(
             // Text Effects & Templates
             CatalogItem("tx-plain", CatalogKind.TEXT_EFFECT, "Basic", "Plain Clean", "rev-1", "sha256:tx01", 0xFF5C3D1E, isBuiltIn = true),
-            CatalogItem("tx-neon", CatalogKind.TEXT_EFFECT, "Glow", "Neon Cyan Glow", "rev-3", "sha256:tx02", 0xFF2B6F84, isBuiltIn = false),
-            CatalogItem("tx-gold", CatalogKind.TEXT_EFFECT, "Luxury", "Gold Foil", "rev-2", "sha256:tx03", 0xFF8C6B28, isBuiltIn = false),
+            CatalogItem("tx-neon", CatalogKind.TEXT_EFFECT, "Glow", "Neon Cyan Glow", "rev-3", "sha256:tx02", 0xFF2B6F84),
+            CatalogItem("tx-gold", CatalogKind.TEXT_EFFECT, "Luxury", "Gold Foil", "rev-2", "sha256:tx03", 0xFF8C6B28),
             CatalogItem("tt-lower", CatalogKind.TEXT_TEMPLATE, "Broadcast", "Lower Third Bar", "rev-4", "sha256:tt01", 0xFF354A6E, isBuiltIn = true),
-            CatalogItem("tt-title", CatalogKind.TEXT_TEMPLATE, "Opener", "Bold Launch Title", "rev-2", "sha256:tt02", 0xFF5C3D1E, isBuiltIn = false),
+            CatalogItem("tt-title", CatalogKind.TEXT_TEMPLATE, "Opener", "Bold Launch Title", "rev-2", "sha256:tt02", 0xFF5C3D1E),
 
             // Caption Styles
             CatalogItem("cap-box", CatalogKind.CAPTION_STYLE, "Social", "High-Contrast Box", "rev-1", "sha256:cp01", 0xFF4B2E4D, isBuiltIn = true),
-            CatalogItem("cap-karaoke", CatalogKind.CAPTION_STYLE, "Dynamic", "Pop Highlight", "rev-5", "sha256:cp02", 0xFF6B3570, isBuiltIn = false),
+            CatalogItem("cap-karaoke", CatalogKind.CAPTION_STYLE, "Dynamic", "Pop Highlight", "rev-5", "sha256:cp02", 0xFF6B3570),
             CatalogItem("cap-min", CatalogKind.CAPTION_STYLE, "Minimal", "Clean Subtitle", "rev-1", "sha256:cp03", 0xFF3E4A59, isBuiltIn = true),
 
             // Animations (Text & Media)
             CatalogItem("ta-pop", CatalogKind.TEXT_ANIMATION, "In", "Pop Bounce", "rev-1", "sha256:ta01", 0xFF3B65B0, isBuiltIn = true),
-            CatalogItem("ta-type", CatalogKind.TEXT_ANIMATION, "In", "Typewriter", "rev-2", "sha256:ta02", 0xFF4C3691, isBuiltIn = false),
+            CatalogItem("ta-type", CatalogKind.TEXT_ANIMATION, "In", "Typewriter", "rev-2", "sha256:ta02", 0xFF4C3691),
             CatalogItem("ma-zoom", CatalogKind.MEDIA_ANIMATION, "In", "Smooth Zoom In", "rev-1", "sha256:ma01", 0xFF2E6E65, isBuiltIn = true),
             CatalogItem("ma-fade", CatalogKind.MEDIA_ANIMATION, "Out", "Soft Fade Out", "rev-1", "sha256:ma02", 0xFF28477F, isBuiltIn = true),
 
-            // Stickers
+            // Stickers (built-in fallbacks; live API returns 20 stickers with PNG thumbnails)
             CatalogItem("st-star", CatalogKind.STICKER, "Shapes", "Sparkle Burst", "rev-1", "sha256:st01", 0xFF7A5B2E, isBuiltIn = true),
-            CatalogItem("st-sub", CatalogKind.STICKER, "Social", "Subscribe Pill", "rev-3", "sha256:st02", 0xFF8C3636, isBuiltIn = false),
-            CatalogItem("st-arrow", CatalogKind.STICKER, "Callouts", "Pointer Arrow", "rev-2", "sha256:st03", 0xFF2A7D99, isBuiltIn = false),
+            CatalogItem("st-sub", CatalogKind.STICKER, "Social", "Subscribe Pill", "rev-3", "sha256:st02", 0xFF8C3636),
 
-            // Filters & LUTs
+            // Filters & LUTs (built-in presets with live GPU params)
             CatalogItem("flt-none", CatalogKind.FILTER, "Core", "None", "rev-1", "sha256:fl00", 0xFF27313B, isBuiltIn = true),
-            CatalogItem("flt-cin", CatalogKind.FILTER, "Cinema", "Cinematic", "rev-2", "sha256:fl01", 0xFF1E3A5F, isBuiltIn = true),
-            CatalogItem("flt-warm", CatalogKind.FILTER, "Film", "Warm Golden", "rev-1", "sha256:fl02", 0xFF92400E, isBuiltIn = true),
-            CatalogItem("flt-cool", CatalogKind.FILTER, "Mood", "Arctic Cool", "rev-1", "sha256:fl03", 0xFF0C4A6E, isBuiltIn = true),
-            CatalogItem("flt-bw", CatalogKind.FILTER, "Mono", "B&W Contrast", "rev-1", "sha256:fl04", 0xFF374151, isBuiltIn = true),
-            CatalogItem("flt-kodak", CatalogKind.FILTER, "LUTs", "Analog 2383 LUT", "rev-4", "sha256:fl05", 0xFF6B4E2E, isBuiltIn = false),
+            CatalogItem("flt-cin", CatalogKind.FILTER, "Cinema", "Cinematic", "rev-2", "sha256:fl01", 0xFF1E3A5F, isBuiltIn = true, params = mapOf("contrast" to 1.12, "saturation" to 0.88, "temperature" to -0.08, "vignette" to 0.35)),
+            CatalogItem("flt-warm", CatalogKind.FILTER, "Film", "Warm", "rev-1", "sha256:fl02", 0xFF92400E, isBuiltIn = true, params = mapOf("temperature" to 0.28, "saturation" to 1.08, "sepia" to 0.14)),
+            CatalogItem("flt-cool", CatalogKind.FILTER, "Mood", "Cool", "rev-1", "sha256:fl03", 0xFF0C4A6E, isBuiltIn = true, params = mapOf("temperature" to -0.28, "saturation" to 0.94)),
+            CatalogItem("flt-bw", CatalogKind.FILTER, "Mono", "B&W", "rev-1", "sha256:fl04", 0xFF374151, isBuiltIn = true, params = mapOf("grayscale" to 1.0, "contrast" to 1.1)),
 
-            // Video Effects
+            // Video Effects (built-in presets with live GPU params)
             CatalogItem("fx-none", CatalogKind.VIDEO_EFFECT, "Core", "None", "rev-1", "sha256:fx00", 0xFF27313B, isBuiltIn = true),
-            CatalogItem("fx-blur", CatalogKind.VIDEO_EFFECT, "Lens", "Blur", "rev-1", "sha256:fx01", 0xFF35414E, isBuiltIn = true),
-            CatalogItem("fx-glow", CatalogKind.VIDEO_EFFECT, "Light", "Glow", "rev-2", "sha256:fx02", 0xFF4C3691, isBuiltIn = true),
-            CatalogItem("fx-grain", CatalogKind.VIDEO_EFFECT, "Retro", "Film Grain", "rev-1", "sha256:fx03", 0xFF4B4237, isBuiltIn = true),
-            CatalogItem("fx-prism", CatalogKind.VIDEO_EFFECT, "Stylize", "Chromatic Prism", "rev-3", "sha256:fx04", 0xFF2B6F84, isBuiltIn = false),
+            CatalogItem("fx-blur", CatalogKind.VIDEO_EFFECT, "Lens", "Blur", "rev-1", "sha256:fx01", 0xFF35414E, isBuiltIn = true, params = mapOf("blur_strength" to 1.0, "blur_radius" to 10.0)),
+            CatalogItem("fx-glow", CatalogKind.VIDEO_EFFECT, "Light", "Glow", "rev-2", "sha256:fx02", 0xFF4C3691, isBuiltIn = true, params = mapOf("glowIntensity" to 0.55)),
+            CatalogItem("fx-grain", CatalogKind.VIDEO_EFFECT, "Retro", "Grain", "rev-1", "sha256:fx03", 0xFF4B4237, isBuiltIn = true, params = mapOf("grain_intensity" to 0.22)),
 
             // Transitions
-            CatalogItem("tr-fade", CatalogKind.TRANSITION, "Basic", "Fade", "rev-1", "sha256:tr01", 0xFF28477F, isBuiltIn = true, durationSec = 0.5),
-            CatalogItem("tr-dissolve", CatalogKind.TRANSITION, "Basic", "Dissolve", "rev-1", "sha256:tr02", 0xFF3B65B0, isBuiltIn = true, durationSec = 0.6),
-            CatalogItem("tr-slide", CatalogKind.TRANSITION, "Motion", "Slide Left", "rev-2", "sha256:tr03", 0xFF56428A, isBuiltIn = false, durationSec = 0.4),
+            CatalogItem("tr-fade", CatalogKind.TRANSITION, "Basic", "Fade", "rev-1", "sha256:tr01", 0xFF28477F, isBuiltIn = true, durationSec = 0.5, easing = "ease-in-out"),
+            CatalogItem("tr-dissolve", CatalogKind.TRANSITION, "Basic", "Dissolve", "rev-1", "sha256:tr02", 0xFF3B65B0, isBuiltIn = true, durationSec = 0.6, easing = "ease-in-out"),
 
             // Audio Library
             CatalogItem("aud-lofi", CatalogKind.AUDIO, "Music", "LoFi Warm Beat", "rev-1", "sha256:au01", 0xFF1F6A59, isBuiltIn = true, durationSec = 45.0),
-            CatalogItem("aud-synth", CatalogKind.AUDIO, "Music", "Upbeat Synth Intro", "rev-2", "sha256:au02", 0xFF235C4F, isBuiltIn = false, durationSec = 28.0),
             CatalogItem("aud-whoosh", CatalogKind.AUDIO, "SFX", "Whoosh Transition", "rev-1", "sha256:au03", 0xFF194D42, isBuiltIn = true, durationSec = 2.0),
 
             // Stock Clips
-            CatalogItem("sc-city", CatalogKind.STOCK_CLIP, "Urban", "City Skyline Dusk", "rev-1", "sha256:sc01", 0xFF2E6E65, isBuiltIn = false, durationSec = 8.0),
-            CatalogItem("sc-ocean", CatalogKind.STOCK_CLIP, "Nature", "Aerial Ocean Waves", "rev-2", "sha256:sc02", 0xFF1E5F74, isBuiltIn = false, durationSec = 10.0)
+            CatalogItem("sc-city", CatalogKind.STOCK_CLIP, "Urban", "City Skyline Dusk", "rev-1", "sha256:sc01", 0xFF2E6E65, isBuiltIn = false, durationSec = 8.0)
         )
     }
 }

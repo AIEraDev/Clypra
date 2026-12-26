@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Live Studio catalog API (Cloudflare Worker manifests & sticker thumbnails) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Real device gallery access (Android 13+, Android 14+ partial access, legacy <= 32) -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
