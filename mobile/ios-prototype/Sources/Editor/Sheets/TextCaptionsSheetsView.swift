@@ -143,6 +143,7 @@ struct TextSheetView: View {
                     align = "center"
                     isUpper = false
                     selectedEffectItem = nil
+                    selectedEffectSpec = nil
                     selectedTemplateItem = nil
                 } label: {
                     Text("Reset")
@@ -187,25 +188,53 @@ struct TextSheetView: View {
                         }
                         return
                     }
+                    // Preserve existing API effect spec when editing copy/font on a reopened effect clip.
+                    if let existingSpec = selectedEffectSpec, selectedTemplateItem == nil, let editing = editingClip {
+                        let finalRaw = existingSpec.rawJson.map { TextLibraryStore.overrideFontInRawJson($0, fontFamily: selectedFont) }
+                        var updatedSpec = existingSpec
+                        updatedSpec.rawJson = finalRaw
+                        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let fallback = (updatedSpec.sampleText.isEmpty == false ? updatedSpec.sampleText : editing.textContent)
+                        let rawText = typed.isEmpty ? fallback : typed
+                        let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
+                        store.upsertStyledTextClip(
+                            editingClipId: editing.id,
+                            text: finalText,
+                            subtitle: "",
+                            styleLabel: editing.name,
+                            colorHex: updatedSpec.gradientStartHex ?? updatedSpec.fillHex,
+                            bgEnabled: updatedSpec.panelEnabled,
+                            fontSize: fontSize,
+                            align: align,
+                            effectStyle: "api-spec",
+                            templateId: nil,
+                            textEffectSpecJson: updatedSpec.toJsonString(),
+                            revisionId: editing.catalogRevisionId,
+                            contentHash: editing.catalogContentHash
+                        )
+                        return
+                    }
+                    let existingTplId = (editingClip?.textTemplateId?.isEmpty == false) ? editingClip?.textTemplateId : nil
+                    let effectiveTplId = selectedTemplateItem?.id ?? existingTplId
                     let rawText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? (selectedTemplateItem?.title ?? "Your Title")
+                        ? (selectedTemplateItem?.title ?? editingClip?.textContent ?? "Your Title")
                         : text
                     let finalText = (isUpper || effectStyle == "cinema") ? rawText.uppercased() : rawText
-                    let styleLbl = selectedTemplateItem?.title ?? selectedEffectItem?.title ?? (quickFx.first(where: { $0.id == effectStyle })?.label ?? "Plain")
+                    let styleLbl = selectedTemplateItem?.title ?? (effectiveTplId != nil ? (editingClip?.name ?? "Template") : (quickFx.first(where: { $0.id == effectStyle })?.label ?? "Plain"))
                     store.upsertStyledTextClip(
                         editingClipId: editingClip?.id,
                         text: finalText,
-                        subtitle: selectedTemplateItem != nil ? subtitle : "",
+                        subtitle: effectiveTplId != nil ? subtitle : "",
                         styleLabel: styleLbl,
                         colorHex: colorHex,
                         bgEnabled: bgEnabled,
                         fontSize: fontSize,
                         align: align,
                         effectStyle: effectStyle,
-                        templateId: selectedTemplateItem?.id,
+                        templateId: effectiveTplId,
                         textEffectSpecJson: nil,
-                        revisionId: selectedTemplateItem?.revisionId ?? selectedEffectItem?.revisionId,
-                        contentHash: selectedTemplateItem?.contentHash ?? selectedEffectItem?.contentHash
+                        revisionId: selectedTemplateItem?.revisionId ?? editingClip?.catalogRevisionId,
+                        contentHash: selectedTemplateItem?.contentHash ?? editingClip?.catalogContentHash
                     )
                 } label: {
                     Text(isHydratingSpec ? "Loading..." : (editingClip != nil ? "Save Changes" : (selectedTemplateItem != nil ? "Add Template" : "Add to Timeline")))
@@ -239,6 +268,16 @@ struct TextSheetView: View {
                     effectStyle = c.textEffectStyle ?? "none"
                     if let spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson) {
                         selectedEffectSpec = spec
+                        if let f = TextLibraryStore.extractFontFromRawJson(spec.rawJson) {
+                            selectedFont = f
+                        }
+                    }
+                    if let tplId = c.textTemplateId, !tplId.isEmpty {
+                        tab = .templates
+                    } else if (c.textEffectSpecJson?.isEmpty == false) || c.textEffectStyle == "api-spec" {
+                        tab = .effects
+                    } else {
+                        tab = .text
                     }
                 }
             }
@@ -619,7 +658,7 @@ struct TextSheetView: View {
 
             // Dedicated centered stage area — live @clypra-studio/engine PNG when effect rawJson is loaded!
             ZStack {
-                if let rawBase = selectedEffectSpec?.rawJson, tab == .effects || (selectedEffectItem != nil && tab != .templates) {
+                if let rawBase = selectedEffectSpec?.rawJson, selectedTemplateItem == nil && tab != .templates {
                     let liveRaw = TextLibraryStore.overrideFontInRawJson(rawBase, fontFamily: selectedFont)
                     let liveTxt = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? (selectedEffectSpec?.sampleText.isEmpty == false ? selectedEffectSpec!.sampleText : "CLYPRA")

@@ -151,6 +151,23 @@ final class TextLibraryStore: ObservableObject {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    /// Reads the active `fontFamily` from an API effect's raw JSON (checking `scene.text.fontFamily` first).
+    static func extractFontFromRawJson(_ rawJson: String?) -> String? {
+        guard let rawJson, let data = rawJson.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        if let scene = obj["scene"] as? [String: Any],
+           let txt = scene["text"] as? [String: Any],
+           let f = txt["fontFamily"] as? String, !f.isEmpty {
+            return f
+        }
+        if let f = obj["fontFamily"] as? String, !f.isEmpty {
+            return f
+        }
+        return nil
+    }
+
     /// Rewrites `fontFamily` inside an API effect's raw JSON so `@clypra-studio/engine`
     /// renders the selected local bundled font immediately on 0ms.
     static func overrideFontInRawJson(_ rawJson: String, fontFamily: String) -> String {

@@ -169,6 +169,16 @@ object TextLibraryStore {
         runCatching { dir.deleteRecursively() }
     }
 
+    /** Reads the active `fontFamily` from an API effect's raw JSON (`scene.text.fontFamily` first). */
+    fun extractFontFromRawJson(rawJson: String?): String? {
+        if (rawJson.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            obj.optJSONObject("scene")?.optJSONObject("text")?.optString("fontFamily")?.takeIf { it.isNotBlank() }
+                ?: obj.optString("fontFamily").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     /** Rewrites `fontFamily` inside an API effect's raw JSON so `@clypra-studio/engine` renders it in 0ms. */
     fun overrideFontInRawJson(rawJson: String, fontFamily: String): String = runCatching {
         val obj = JSONObject(rawJson)

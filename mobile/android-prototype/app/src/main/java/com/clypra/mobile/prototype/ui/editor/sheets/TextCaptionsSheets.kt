@@ -136,25 +136,37 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val editingClip = store.selectedClip?.takeIf { it.kind == ClipKind.TEXT }
 
-    var tab by remember { mutableStateOf(TextStudioTab.TEXT) }
-    var text by remember { mutableStateOf(editingClip?.textContent.orEmpty()) }
-    var subtitle by remember { mutableStateOf(editingClip?.textSubtitle.orEmpty()) }
-    var colorHex by remember { mutableLongStateOf(editingClip?.textColorHex ?: 0xFFFFFFFF) }
-    var bgEnabled by remember { mutableStateOf(editingClip?.textBgEnabled ?: false) }
-    var fontSize by remember { mutableFloatStateOf(editingClip?.textFontSize ?: 22f) }
-    var align by remember { mutableStateOf(editingClip?.textAlign ?: "center") }
-    var effectStyle by remember { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
-    var isUpper by remember { mutableStateOf(false) }
+    val initialSpec = remember(editingClip?.id) {
+        TextEffectRenderSpec.fromJsonString(editingClip?.textEffectSpecJson)
+    }
+    val initialTab = remember(editingClip?.id) {
+        when {
+            !editingClip?.textTemplateId.isNullOrBlank() -> TextStudioTab.TEMPLATES
+            !editingClip?.textEffectSpecJson.isNullOrBlank() || editingClip?.textEffectStyle == "api-spec" -> TextStudioTab.EFFECTS
+            else -> TextStudioTab.TEXT
+        }
+    }
+    var tab by remember(editingClip?.id) { mutableStateOf(initialTab) }
+    var text by remember(editingClip?.id) { mutableStateOf(editingClip?.textContent.orEmpty()) }
+    var subtitle by remember(editingClip?.id) { mutableStateOf(editingClip?.textSubtitle.orEmpty()) }
+    var colorHex by remember(editingClip?.id) { mutableLongStateOf(editingClip?.textColorHex ?: 0xFFFFFFFF) }
+    var bgEnabled by remember(editingClip?.id) { mutableStateOf(editingClip?.textBgEnabled ?: false) }
+    var fontSize by remember(editingClip?.id) { mutableFloatStateOf(editingClip?.textFontSize ?: 22f) }
+    var align by remember(editingClip?.id) { mutableStateOf(editingClip?.textAlign ?: "center") }
+    var effectStyle by remember(editingClip?.id) { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
+    var isUpper by remember(editingClip?.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { TextLibraryStore.ensureLoaded(ctx) }
     var libScope by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedFont by remember { mutableStateOf("Bangers") }
+    var selectedFont by remember(editingClip?.id) {
+        mutableStateOf(TextLibraryStore.extractFontFromRawJson(initialSpec?.rawJson) ?: "Bangers")
+    }
     var cacheSizeLabel by remember { mutableStateOf(TextLibraryStore.renderCacheSizeFormatted(ctx)) }
-    var selectedEffectItem by remember { mutableStateOf<CatalogItem?>(null) }
-    var selectedEffectSpec by remember { mutableStateOf<TextEffectRenderSpec?>(null) }
-    var selectedTemplateItem by remember { mutableStateOf<CatalogItem?>(null) }
+    var selectedEffectItem by remember(editingClip?.id) { mutableStateOf<CatalogItem?>(null) }
+    var selectedEffectSpec by remember(editingClip?.id) { mutableStateOf(initialSpec) }
+    var selectedTemplateItem by remember(editingClip?.id) { mutableStateOf<CatalogItem?>(null) }
     var isHydratingSpec by remember { mutableStateOf(false) }
 
     var fxCategory by remember { mutableStateOf("neon") }
@@ -286,7 +298,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 
             // Always-visible Live Preview Stage across Text | Effects | Templates
             val liveRawForStage = selectedEffectSpec?.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
-                ?.takeIf { tab == TextStudioTab.EFFECTS || (selectedEffectItem != null && tab != TextStudioTab.TEMPLATES) }
+                ?.takeIf { selectedTemplateItem == null && tab != TextStudioTab.TEMPLATES }
             LiveTextPreviewStage(
                 text = if (isUpper || effectStyle == "cinema") text.uppercase(Locale.getDefault()) else text,
                 subtitle = subtitle,
@@ -778,6 +790,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                         align = "center"
                         isUpper = false
                         selectedEffectItem = null
+                        selectedEffectSpec = null
                         selectedTemplateItem = null
                     }.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
@@ -821,24 +834,52 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                             return@Button
                         }
-                        val rawText = text.trim().ifEmpty { selectedTemplateItem?.title ?: "Your Title" }
+                        // Preserve existing API effect spec when editing copy/font on a reopened effect clip.
+                        val existingSpec = selectedEffectSpec
+                        if (existingSpec != null && selectedTemplateItem == null && editingClip != null) {
+                            val finalRaw = existingSpec.rawJson?.let { TextLibraryStore.overrideFontInRawJson(it, selectedFont) }
+                            val updatedSpec = existingSpec.copy(rawJson = finalRaw)
+                            val typed = text.trim()
+                            val fallback = updatedSpec.sampleText.takeIf { it.isNotBlank() } ?: editingClip.textContent
+                            val rawText = typed.ifEmpty { fallback }
+                            val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
+                            store.upsertStyledTextClip(
+                                editingClipId = editingClip.id,
+                                text = finalText,
+                                subtitle = "",
+                                styleLabel = editingClip.name,
+                                colorHex = updatedSpec.gradientStartHex ?: updatedSpec.fillHex,
+                                bgEnabled = updatedSpec.panelEnabled,
+                                fontSize = fontSize,
+                                align = align,
+                                effectStyle = "api-spec",
+                                templateId = null,
+                                textEffectSpecJson = updatedSpec.toJsonString(),
+                                revisionId = editingClip.catalogRevisionId,
+                                contentHash = editingClip.catalogContentHash
+                            )
+                            return@Button
+                        }
+                        val existingTplId = editingClip?.textTemplateId?.takeIf { it.isNotBlank() }
+                        val effectiveTplId = selectedTemplateItem?.id ?: existingTplId
+                        val rawText = text.trim().ifEmpty { selectedTemplateItem?.title ?: editingClip?.textContent ?: "Your Title" }
                         val finalText = if (isUpper || effectStyle == "cinema") rawText.uppercase(Locale.getDefault()) else rawText
-                        val styleLbl = selectedTemplateItem?.title ?: selectedEffectItem?.title
-                            ?: (quickFx.firstOrNull { it.first == effectStyle }?.second ?: "Plain")
+                        val styleLbl = selectedTemplateItem?.title
+                            ?: (if (effectiveTplId != null) editingClip?.name ?: "Template" else (quickFx.firstOrNull { it.first == effectStyle }?.second ?: "Plain"))
                         store.upsertStyledTextClip(
                             editingClipId = editingClip?.id,
                             text = finalText,
-                            subtitle = if (selectedTemplateItem != null) subtitle else "",
+                            subtitle = if (effectiveTplId != null) subtitle else "",
                             styleLabel = styleLbl,
                             colorHex = colorHex,
                             bgEnabled = bgEnabled,
                             fontSize = fontSize,
                             align = align,
                             effectStyle = effectStyle,
-                            templateId = selectedTemplateItem?.id,
+                            templateId = effectiveTplId,
                             textEffectSpecJson = null,
-                            revisionId = selectedTemplateItem?.revisionId ?: selectedEffectItem?.revisionId,
-                            contentHash = selectedTemplateItem?.contentHash ?: selectedEffectItem?.contentHash
+                            revisionId = selectedTemplateItem?.revisionId ?: editingClip?.catalogRevisionId,
+                            contentHash = selectedTemplateItem?.contentHash ?: editingClip?.catalogContentHash
                         )
                     }
                 ) {
