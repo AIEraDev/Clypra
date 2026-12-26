@@ -826,22 +826,6 @@ private fun LiveTextPreviewStage(
                 .weight(1f)
                 .padding(bottom = 8.dp)
         ) {
-            // Subtle guide crosshair
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(0.75.dp)
-                    .align(Alignment.Center)
-                    .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
-            )
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .width(0.75.dp)
-                    .align(Alignment.Center)
-                    .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
-            )
-
             val remoteUrl = remoteItem?.thumbnailUrl
             if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
                 Box(

@@ -552,14 +552,6 @@ struct TextSheetView: View {
 
             // Dedicated centered stage area
             ZStack {
-                // Subtle center guide crosshair
-                Rectangle()
-                    .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
-                    .frame(height: 0.75)
-                Rectangle()
-                    .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
-                    .frame(width: 0.75)
-
                 if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
                     AsyncImage(url: url) { phase in
                         if case .success(let img) = phase {
