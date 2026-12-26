@@ -250,22 +250,36 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                 }
             }
 
+            // Always-visible Live Preview Stage across Text | Effects | Templates
+            LiveTextPreviewStage(
+                text = text,
+                subtitle = subtitle,
+                colorHex = colorHex,
+                bgEnabled = bgEnabled,
+                fontSize = fontSize,
+                align = align,
+                effectStyle = effectStyle,
+                isTemplate = selectedTemplateItem != null,
+                stageLabel = when (tab) {
+                    TextStudioTab.EFFECTS -> "EFFECT PREVIEW"
+                    TextStudioTab.TEMPLATES -> "TEMPLATE PREVIEW"
+                    TextStudioTab.TEXT -> "LIVE PREVIEW"
+                },
+                remoteItem = when (tab) {
+                    TextStudioTab.EFFECTS -> selectedEffectItem
+                    TextStudioTab.TEMPLATES -> selectedTemplateItem
+                    TextStudioTab.TEXT -> null
+                },
+                showTemplateTextBeside = (tab == TextStudioTab.TEMPLATES),
+                badgeLabel = (if (tab == TextStudioTab.TEMPLATES) selectedTemplateItem?.title else null)
+                    ?: (if (tab == TextStudioTab.EFFECTS) selectedEffectItem?.title else null)
+                    ?: selectedTemplateItem?.title
+                    ?: selectedEffectItem?.title
+                    ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "Clean")
+            )
+
             when (tab) {
                 TextStudioTab.TEXT -> {
-                    LiveTextPreviewStage(
-                        text = text,
-                        subtitle = subtitle,
-                        colorHex = colorHex,
-                        bgEnabled = bgEnabled,
-                        fontSize = fontSize,
-                        align = align,
-                        effectStyle = effectStyle,
-                        isTemplate = selectedTemplateItem != null,
-                        badgeLabel = selectedTemplateItem?.title
-                            ?: selectedEffectItem?.title
-                            ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "Clean")
-                    )
-
                     // Text input
                     Box(
                         modifier = Modifier
@@ -414,7 +428,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                        modifier = Modifier.fillMaxWidth().height(156.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -448,7 +462,7 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                        modifier = Modifier.fillMaxWidth().height(156.dp),
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
@@ -533,6 +547,9 @@ private fun LiveTextPreviewStage(
     align: String,
     effectStyle: String,
     isTemplate: Boolean,
+    stageLabel: String,
+    remoteItem: CatalogItem?,
+    showTemplateTextBeside: Boolean,
     badgeLabel: String
 ) {
     val palette = LocalClypraPalette.current
@@ -557,7 +574,12 @@ private fun LiveTextPreviewStage(
         "right" -> Alignment.CenterEnd
         else -> Alignment.Center
     }
-    val useLightBackdrop = (colorHex == 0xFF0B0E12L && !bgEnabled && !isTemplate && styleId != "gold")
+    val useLightBackdrop = (colorHex == 0xFF0B0E12L && !bgEnabled && !isTemplate && styleId != "gold" && remoteItem == null)
+    var remoteBmp by remember(remoteItem?.thumbnailUrl) { mutableStateOf(remoteItem?.thumbnailUrl?.let { TextThumbCache.get(it) }) }
+    LaunchedEffect(remoteItem?.thumbnailUrl) {
+        val url = remoteItem?.thumbnailUrl ?: return@LaunchedEffect
+        if (remoteBmp == null) remoteBmp = TextThumbCache.load(url)
+    }
     val shadow = when (styleId) {
         "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
         "gold" -> Shadow(color = Color(0xFFF59E0B).copy(alpha = 0.75f), offset = Offset(0f, 3f), blurRadius = 8f)
@@ -569,7 +591,7 @@ private fun LiveTextPreviewStage(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(84.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
@@ -604,7 +626,7 @@ private fun LiveTextPreviewStage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "LIVE PREVIEW",
+                stageLabel,
                 color = (if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.55f),
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
@@ -628,104 +650,144 @@ private fun LiveTextPreviewStage(
             }
         }
 
-        // Styled preview content
-        val textBlock: @Composable () -> Unit = {
-            Column(horizontalAlignment = horizAlign) {
-                if (styleId == "glitch") {
-                    Box {
-                        Text(
-                            displayText,
-                            color = Color(0xFF22D3EE).copy(alpha = 0.85f),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = fontSp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign,
-                            modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
+        val remoteUrl = remoteItem?.thumbnailUrl
+        if (remoteItem != null && !remoteUrl.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.Center)
+                    .padding(start = 12.dp, end = 12.dp, top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f).height(52.dp), contentAlignment = Alignment.Center) {
+                    val bmp = remoteBmp
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = remoteItem.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(50.dp).clip(RoundedCornerShape(6.dp))
                         )
-                        Text(
-                            displayText,
-                            color = Color(0xFFF43F5E).copy(alpha = 0.85f),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = fontSp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign,
-                            modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
-                        )
+                    } else {
+                        CircularProgressIndicator(strokeWidth = 2.dp, color = palette.accentPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (showTemplateTextBeside && (subtitle.isNotBlank() || text.isNotBlank())) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 124.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Text(displayText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) {
+                            Text(subtitle, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        } else {
+            // Styled preview content
+            val textBlock: @Composable () -> Unit = {
+                Column(horizontalAlignment = horizAlign) {
+                    if (styleId == "glitch") {
+                        Box {
+                            Text(
+                                displayText,
+                                color = Color(0xFF22D3EE).copy(alpha = 0.85f),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = fontSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = textAlign,
+                                modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
+                            )
+                            Text(
+                                displayText,
+                                color = Color(0xFFF43F5E).copy(alpha = 0.85f),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = fontSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = textAlign,
+                                modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
+                            )
+                            Text(
+                                displayText,
+                                color = fgColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = fontSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = textAlign
+                            )
+                        }
+                    } else {
                         Text(
                             displayText,
                             color = fgColor,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
                             fontSize = fontSp,
+                            letterSpacing = trackingSp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = textAlign,
+                            style = TextStyle(shadow = shadow)
+                        )
+                    }
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            color = if (useLightBackdrop) Color.Black.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.8f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = textAlign
                         )
                     }
-                } else {
-                    Text(
-                        displayText,
-                        color = fgColor,
-                        fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
-                        fontSize = fontSp,
-                        letterSpacing = trackingSp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = textAlign,
-                        style = TextStyle(shadow = shadow)
-                    )
-                }
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        subtitle,
-                        color = if (useLightBackdrop) Color.Black.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.8f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = textAlign
-                    )
                 }
             }
-        }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(boxAlign)
-                .padding(start = 14.dp, end = 14.dp, top = 14.dp),
-            contentAlignment = boxAlign
-        ) {
-            if (isTemplate) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .widthIn(max = 280.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(boxAlign)
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp),
+                contentAlignment = boxAlign
+            ) {
+                if (isTemplate) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .widthIn(max = 280.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(if (subtitle.isNotBlank()) 32.dp else 20.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        textBlock()
+                    }
+                } else if (bgEnabled) {
                     Box(
                         modifier = Modifier
-                            .width(3.5.dp)
-                            .height(if (subtitle.isNotBlank()) 32.dp else 20.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
-                    )
-                    Spacer(Modifier.width(8.dp))
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) { textBlock() }
+                } else {
                     textBlock()
                 }
-            } else if (bgEnabled) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) { textBlock() }
-            } else {
-                textBlock()
             }
         }
     }

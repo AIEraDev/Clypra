@@ -91,6 +91,9 @@ struct TextSheetView: View {
             .background(isDark ? p.surfaceRaised : Color(hex: 0xF1F5F9))
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
+            // Always-visible Live Preview Stage across Text | Effects | Templates
+            liveTextPreviewStage(p: p)
+
             // Active Tab Body
             switch tab {
             case .text:
@@ -201,8 +204,6 @@ struct TextSheetView: View {
 
     private func normalTextTab(p: ClypraPalette) -> some View {
         VStack(alignment: .leading, spacing: 11) {
-            liveTextPreviewStage(p: p)
-
             TextField("Type title or label…", text: $text)
                 .font(ClypraFont.sans(14, weight: .semibold))
                 .foregroundColor(p.textPrimary)
@@ -317,10 +318,20 @@ struct TextSheetView: View {
         let hAlign: HorizontalAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let mAlign: TextAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
         let frameAlign: Alignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
-        let badgeLabel = selectedTemplateItem?.title
+        let badgeLabel = (tab == .templates ? selectedTemplateItem?.title : nil)
+            ?? (tab == .effects ? selectedEffectItem?.title : nil)
+            ?? selectedTemplateItem?.title
             ?? selectedEffectItem?.title
             ?? (quickFx.first(where: { $0.id == styleId })?.label ?? "Clean")
-        let useLightBackdrop = (colorHex == 0x0B0E12 && !bgEnabled && !isTemplate && styleId != "gold")
+        let activeRemoteItem: CatalogItem? = {
+            if tab == .effects { return selectedEffectItem }
+            if tab == .templates { return selectedTemplateItem }
+            return nil
+        }()
+        let useLightBackdrop = (colorHex == 0x0B0E12 && !bgEnabled && !isTemplate && styleId != "gold" && activeRemoteItem == nil)
+        let stageLabel = tab == .effects
+            ? "EFFECT PREVIEW"
+            : (tab == .templates ? "TEMPLATE PREVIEW" : "LIVE PREVIEW")
 
         let content = VStack(alignment: hAlign, spacing: 2) {
             if styleId == "glitch" {
@@ -394,7 +405,7 @@ struct TextSheetView: View {
             // Corner badges
             VStack {
                 HStack {
-                    Text("LIVE PREVIEW")
+                    Text(stageLabel)
                         .font(ClypraFont.sans(8.5, weight: .bold))
                         .tracking(0.6)
                         .foregroundColor((useLightBackdrop ? Color.black : Color.white).opacity(0.55))
@@ -412,35 +423,71 @@ struct TextSheetView: View {
             .padding(.horizontal, 10)
             .padding(.top, 7)
 
-            // Styled preview element
-            Group {
-                if isTemplate {
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : p.accentPrimary)
-                            .frame(width: 3.5, height: subtitle.isEmpty ? 20 : 32)
+            // Preview element: remote rendered thumbnail on Effects/Templates when selected, otherwise live styled text
+            if let remote = activeRemoteItem, let urlStr = remote.thumbnailUrl, let url = URL(string: urlStr) {
+                HStack(spacing: 10) {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let img) = phase {
+                            img.resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: 54)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            ProgressView().scaleEffect(0.75)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    if tab == .templates && (!subtitle.isEmpty || !text.trimmingCharacters(in: .whitespaces).isEmpty) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(displayText)
+                                .font(ClypraFont.sans(12, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            if !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .font(ClypraFont.sans(10, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.72))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(Color.black.opacity(0.45))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .frame(maxWidth: 120, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 16)
+            } else {
+                Group {
+                    if isTemplate {
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : p.accentPrimary)
+                                .frame(width: 3.5, height: subtitle.isEmpty ? 20 : 32)
+                            content
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.72))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+                    } else if bgEnabled {
+                        content
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.68))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    } else {
                         content
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.72))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
-                } else if bgEnabled {
-                    content
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.68))
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                } else {
-                    content
                 }
+                .frame(maxWidth: .infinity, alignment: frameAlign)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
             }
-            .frame(maxWidth: .infinity, alignment: frameAlign)
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
         }
-        .frame(height: 88)
+        .frame(height: 84)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -449,6 +496,7 @@ struct TextSheetView: View {
         .animation(.easeOut(duration: 0.14), value: styleId)
         .animation(.easeOut(duration: 0.12), value: bgEnabled)
         .animation(.easeOut(duration: 0.12), value: align)
+        .animation(.easeOut(duration: 0.14), value: tab)
     }
 
     private func effectsTab(p: ClypraPalette, isDark: Bool) -> some View {
@@ -530,7 +578,7 @@ struct TextSheetView: View {
                     }
                 }
             }
-            .frame(maxHeight: 240)
+            .frame(maxHeight: 168)
         }
     }
 
@@ -612,7 +660,7 @@ struct TextSheetView: View {
                     }
                 }
             }
-            .frame(maxHeight: 240)
+            .frame(maxHeight: 168)
         }
     }
 
