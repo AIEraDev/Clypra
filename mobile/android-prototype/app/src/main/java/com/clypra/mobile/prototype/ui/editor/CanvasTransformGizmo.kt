@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -189,10 +190,22 @@ internal fun BoxScope.CanvasTransformGizmo(
     val cW = canvasWidthDp.coerceAtLeast(120f)
     val cH = canvasHeightDp.coerceAtLeast(160f)
 
-    var liveX by remember(clip.id, clip.offsetX) { mutableFloatStateOf(clip.offsetX) }
-    var liveY by remember(clip.id, clip.offsetY) { mutableFloatStateOf(clip.offsetY) }
-    var liveScale by remember(clip.id, clip.scale) { mutableFloatStateOf(clip.scale) }
-    var liveRot by remember(clip.id, clip.rotationDeg) { mutableFloatStateOf(clip.rotationDeg) }
+    // Key strictly on `clip.id` so `pointerInput(clip.id)` NEVER holds a stale orphaned
+    // MutableFloatState after commit #1! External changes (Undo/Redo/Inspector) sync via LaunchedEffect.
+    var liveX by remember(clip.id) { mutableFloatStateOf(clip.offsetX) }
+    var liveY by remember(clip.id) { mutableFloatStateOf(clip.offsetY) }
+    var liveScale by remember(clip.id) { mutableFloatStateOf(clip.scale) }
+    var liveRot by remember(clip.id) { mutableFloatStateOf(clip.rotationDeg) }
+    var isInteracting by remember(clip.id) { mutableStateOf(false) }
+
+    LaunchedEffect(clip.id, clip.offsetX, clip.offsetY, clip.scale, clip.rotationDeg) {
+        if (!isInteracting) {
+            liveX = clip.offsetX
+            liveY = clip.offsetY
+            liveScale = clip.scale
+            liveRot = clip.rotationDeg
+        }
+    }
     var boxHalfW by remember(clip.id) { mutableFloatStateOf(70f) }
     var boxHalfH by remember(clip.id) { mutableFloatStateOf(24f) }
     var lastSnapX by remember(clip.id) { mutableStateOf(false) }
@@ -243,6 +256,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                     var rawX = liveX
                     var rawY = liveY
                     var rawRot = liveRot
+                    isInteracting = true
                     try {
                         do {
                             val event = awaitPointerEvent()
@@ -306,6 +320,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                             if (currentIsSelected && edit != null) edit() else currentOnSelect()
                         }
                     } finally {
+                        isInteracting = false
                         emitGuidesIfChanged(CanvasSnapGuides())
                         lastSnapX = false
                         lastSnapY = false
@@ -389,6 +404,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                 var accY = 0f
                                 var mode = CornerLockMode.UNDECIDED
                                 var changed = false
+                                isInteracting = true
 
                                 try {
                                     do {
@@ -446,6 +462,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                                         }
                                     } while (event.changes.any { it.pressed })
                                 } finally {
+                                    isInteracting = false
                                     emitGuidesIfChanged(CanvasSnapGuides())
                                     lastSnapAngle = null
                                     if (changed) {

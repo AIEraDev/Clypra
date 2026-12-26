@@ -192,22 +192,27 @@ struct CanvasTransformGizmo<Content: View>: View {
         let liveScale = max(0.35, min(2.8, CGFloat(clip.scale) * pinchScale * handleScale))
         let rawAngle = Float(Double(clip.rotationDeg) + twistDeg + handleRotDeg)
         let snapAng = computeSnappedAngle(rawAngle)
+        let pad: CGFloat = isSelected ? 12 : 0
+        let boxW = max(32, boxSize.width * liveScale + pad)
+        let boxH = max(24, boxSize.height * liveScale + pad)
 
-        content()
-            .scaleEffect(liveScale)
-            .padding(isSelected ? 6 : 0)
-            .background(
-                GeometryReader { g in
-                    Color.clear
-                        .onAppear { if g.size.width > 8 { boxSize = g.size } }
-                        .onChange(of: g.size) { _, next in if next.width > 8 { boxSize = next } }
-                }
-            )
-            .overlay(
-                Rectangle()
-                    .stroke(isSelected ? Color.white.opacity(0.92) : .clear, lineWidth: 1)
-                    .shadow(color: isSelected ? .black.opacity(0.45) : .clear, radius: 2, y: 1)
-            )
+        ZStack {
+            content()
+                .background(
+                    GeometryReader { g in
+                        Color.clear
+                            .onAppear { if g.size.width > 8 { boxSize = g.size } }
+                            .onChange(of: g.size) { _, next in if next.width > 8 { boxSize = next } }
+                    }
+                )
+                .scaleEffect(liveScale)
+        }
+        .frame(width: boxW, height: boxH)
+        .overlay(
+            Rectangle()
+                .stroke(isSelected ? Color.white.opacity(0.92) : .clear, lineWidth: 1)
+                .shadow(color: isSelected ? .black.opacity(0.45) : .clear, radius: 2, y: 1)
+        )
             // TL: Delete / Remove
             .overlay(alignment: .topLeading) {
                 if isSelected {
