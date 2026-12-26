@@ -223,9 +223,10 @@ struct TimelineAreaView: View {
                                 .padding(.vertical, 8)
                             }
                         }
+                        .frame(width: contentW, alignment: .leading)
                         .offset(x: halfW + xOffset)
                     }
-                    .frame(width: laneW)
+                    .frame(width: laneW, height: geo.size.height, alignment: .topLeading)
                     .clipped()
                     .contentShape(Rectangle())
                     .gesture(
