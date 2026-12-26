@@ -23,6 +23,9 @@ import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.ui.editor.TimelineRules
+import com.clypra.mobile.prototype.ui.components.ProjectThumbnailService
+import com.clypra.mobile.prototype.persistence.PersistedAppState
+import com.clypra.mobile.prototype.persistence.ProjectPersistence
 import androidx.compose.ui.geometry.Offset
 import com.clypra.mobile.prototype.ui.ThemeTransitionStyle
 import java.util.Locale
@@ -94,6 +97,7 @@ class PrototypeStore {
 
     // Active Editor session
     var activeProjectId by mutableStateOf<String?>(null)
+    var thumbnailVersion by mutableIntStateOf(0)
     var playheadSec by mutableDoubleStateOf(0.0)
     var isPlaying by mutableStateOf(false)
     var isFullscreen by mutableStateOf(false)
@@ -111,6 +115,11 @@ class PrototypeStore {
     var favoriteFilterIds by mutableStateOf<Set<String>>(emptySet())
     var sourceRangeAsset by mutableStateOf<com.clypra.mobile.prototype.model.ProjectMediaAsset?>(null)
     private var favPrefs: android.content.SharedPreferences? = null
+    private var appContext: android.content.Context? = null
+
+    fun attachAppContext(context: android.content.Context) {
+        appContext = context.applicationContext
+    }
     var showDebugMenu by mutableStateOf(false)
     var showNewProjectSheet by mutableStateOf(false)
     var projectMenuTarget by mutableStateOf<Project?>(null)
@@ -159,24 +168,62 @@ class PrototypeStore {
         toast = ToastMessage(System.currentTimeMillis(), text, canUndo)
     }
 
-    fun openProject(projectId: String) {
-        activeProjectId = projectId
-        playheadSec = 0.0
+    /** Centralized 6-phase cleanup mirroring desktop `ProjectStateReset.ts` + `CacheCoordinator.resetSessionCaches()`. */
+    fun resetAllProjectState() {
+        // Phase 1: Stop active playback & audio hardware
         isPlaying = false
-        isFullscreen = false
+
+        // Phase 2: Clear interaction & UI state
         selectedClipId = null
+        isFullscreen = false
         isOverlayToolbarOpen = false
+        isComparingOriginal = false
+        showClipActions = false
         activeSheet = EditorSheet.NONE
         exportStage = ExportStage.IDLE
+        sourceRangeAsset = null
+        pendingImportAsOverlay = false
+
+        // Phase 3: Reset timeline playhead
+        playheadSec = 0.0
+
+        // Phase 4: Reset undo/redo history
         history = emptyList()
         historyCursor = -1
+        lastFlashClipId = null
+    }
+
+    fun openProject(projectId: String) {
+        resetAllProjectState()
+        activeProjectId = projectId
     }
 
     fun closeEditor() {
-        isPlaying = false
+        val ctx = appContext
+        val proj = activeProject
+        val captureTime = playheadSec
+        if (ctx != null && proj != null) {
+            ProjectThumbnailService.captureAndSave(ctx, proj, preferredTimeSec = captureTime, force = true) {
+                thumbnailVersion += 1
+            }
+            if (autoSaveEnabled) {
+                ProjectPersistence.save(
+                    ctx,
+                    PersistedAppState(
+                        darkTheme = darkTheme,
+                        defaultAspect = defaultAspect,
+                        defaultFps = defaultFps,
+                        previewQuality = previewQuality,
+                        proxyEditingEnabled = proxyEditingEnabled,
+                        autoSaveEnabled = autoSaveEnabled,
+                        projects = projects
+                    )
+                )
+            }
+        }
+        resetAllProjectState()
         activeProjectId = null
-        activeSheet = EditorSheet.NONE
-        exportStage = ExportStage.IDLE
+        thumbnailVersion += 1
     }
 
     fun syncSeqWithLoadedProjects(loaded: List<Project>) {
@@ -229,7 +276,12 @@ class PrototypeStore {
     }
 
     fun deleteProject(project: Project) {
+        appContext?.let { ProjectThumbnailService.deleteThumbnail(it, project.id) }
         projects = projects.filterNot { it.id == project.id }
+        if (activeProjectId == project.id) {
+            closeEditor()
+        }
+        thumbnailVersion += 1
         deleteProjectConfirmTarget = null
         showToast("Deleted \"${project.name}\"")
     }

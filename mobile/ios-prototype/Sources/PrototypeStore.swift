@@ -63,6 +63,7 @@ final class PrototypeStore: ObservableObject {
     }
 
     @Published var activeProjectId: String? = nil
+    @Published var thumbnailVersion: Int = 0
     @Published var playheadSec: Double = 0.0
     @Published var isPlaying: Bool = false
     @Published var isFullscreen: Bool = false
@@ -117,24 +118,58 @@ final class PrototypeStore: ObservableObject {
         toast = ToastMessage(text: text, canUndo: canUndo)
     }
 
-    func openProject(_ id: String) {
-        activeProjectId = id
-        playheadSec = 0
+    /// Centralized 6-phase cleanup mirroring desktop `ProjectStateReset.ts` + `CacheCoordinator.resetSessionCaches()`.
+    func resetAllProjectState() {
+        // Phase 1: Stop active playback & audio hardware
         isPlaying = false
-        isFullscreen = false
+        AudioPlaybackEngine.shared.stop()
+
+        // Phase 2: Clear interaction & UI state
         selectedClipId = nil
+        isFullscreen = false
         isOverlayToolbarOpen = false
+        isComparingOriginal = false
         activeSheet = nil
         exportStage = .idle
+        sourceRangeAsset = nil
+        pendingImportAsOverlay = false
+
+        // Phase 3: Reset timeline playhead
+        playheadSec = 0
+
+        // Phase 4: Reset undo/redo history
         history = []
         historyCursor = -1
+
+        // Phase 5: Clear ephemeral session caches (persistent caches like project_thumbs/fonts/catalog stay intact)
+        ClypraEngineHost.devLog(category: "lifecycle", msg: "project_state_reset", fieldsJson: "{}")
+    }
+
+    func openProject(_ id: String) {
+        resetAllProjectState()
+        activeProjectId = id
     }
 
     func closeEditor() {
-        isPlaying = false
+        // Capture & sync the live composited poster thumbnail FIRST while project + playhead + effect PNGs are active.
+        if let proj = activeProject {
+            let captureTime = playheadSec
+            ProjectThumbnailService.shared.captureAndSave(project: proj, preferredTimeSec: captureTime, force: true) { [weak self] _ in
+                self?.thumbnailVersion &+= 1
+            }
+            ProjectPersistence.save(PersistedAppState(
+                darkTheme: darkTheme,
+                defaultAspect: defaultAspect,
+                defaultFps: defaultFps,
+                previewQuality: previewQuality,
+                proxyEditingEnabled: proxyEditingEnabled,
+                autoSaveEnabled: autoSaveEnabled,
+                projects: projects
+            ))
+        }
+        resetAllProjectState()
         activeProjectId = nil
-        activeSheet = nil
-        exportStage = .idle
+        thumbnailVersion &+= 1
     }
 
     func syncSeqWithLoadedProjects(_ loaded: [Project]) {
@@ -911,10 +946,12 @@ final class PrototypeStore: ObservableObject {
     }
 
     func deleteProject(_ project: Project) {
+        ProjectThumbnailService.shared.deleteThumbnail(projectId: project.id)
         projects.removeAll { $0.id == project.id }
         if activeProjectId == project.id {
             closeEditor()
         }
+        thumbnailVersion &+= 1
         deleteProjectConfirmTarget = nil
         ProjectPersistence.save(PersistedAppState(
             version: 1,

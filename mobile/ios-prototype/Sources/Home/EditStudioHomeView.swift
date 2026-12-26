@@ -289,6 +289,7 @@ private struct RecentStoryboardRail: View {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(items) { proj in
                             StoryboardCard(
+                                store: store,
                                 project: proj,
                                 durationLabel: store.formatTimecode(proj.totalDurationSec),
                                 palette: p,
@@ -344,6 +345,7 @@ private struct RecentStoryboardRail: View {
 }
 
 private struct StoryboardCard: View {
+    @ObservedObject var store: PrototypeStore
     let project: Project
     let durationLabel: String
     let palette: ClypraPalette
@@ -352,30 +354,11 @@ private struct StoryboardCard: View {
     let onSend: () -> Void
     let onDelete: () -> Void
 
-    @State private var thumb: UIImage? = nil
-
-    private var previewClip: Clip? {
-        project.clips.first { ($0.kind == .video || $0.kind == .image) && ($0.mediaAssetId?.hasPrefix("/") == true) }
-    }
-
     var body: some View {
-        let base = Color(hex: project.clips.first?.colorSeedHex ?? 0x2B3540)
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                LinearGradient(
-                    colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                if let thumb {
-                    Image(uiImage: thumb)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 152, height: 86)
-                        .clipped()
-                } else {
-                    ClypraIcon(name: .play, size: 22).foregroundColor(.white.opacity(0.24))
-                }
+                ProjectPosterImage(store: store, project: project)
+                    .frame(width: 152, height: 86)
 
                 if project.missingAssetCount > 0 {
                     VStack {
@@ -410,22 +393,6 @@ private struct StoryboardCard: View {
             .frame(width: 152, height: 86)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .onTapGesture(perform: onOpen)
-            .task(id: previewClip?.mediaAssetId ?? project.id) {
-                guard let clip = previewClip, let path = clip.mediaAssetId else {
-                    thumb = nil
-                    return
-                }
-                if clip.kind == .image {
-                    Task.detached(priority: .utility) {
-                        let img = StudioThumbnailLoader.loadDownsampledLocalImage(path: path, maxDim: 320)
-                        await MainActor.run { self.thumb = img }
-                    }
-                } else if clip.kind == .video {
-                    RustFilmstripCache.shared.load(path: path, bucketMs: 0) { img in
-                        if let img { self.thumb = img }
-                    }
-                }
-            }
 
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: 1) {

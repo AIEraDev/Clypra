@@ -99,13 +99,11 @@ struct ProjectsListView: View {
                 } else if isGridView {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) {
                         ForEach(filtered) { proj in
-                            let base = Color(hex: proj.clips.first?.colorSeedHex ?? 0x2B3540)
                             VStack(alignment: .leading, spacing: 6) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    ProjectPosterImage(store: store, project: proj)
                                         .frame(height: 98)
-                                        .overlay(ClypraIcon(name: .play, size: 22).foregroundColor(.white.opacity(0.24)))
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
                                     if proj.missingAssetCount > 0 {
                                         VStack {
                                             HStack {
@@ -156,12 +154,11 @@ struct ProjectsListView: View {
                 } else {
                     LazyVStack(spacing: 8) {
                         ForEach(filtered) { proj in
-                            let base = Color(hex: proj.clips.first?.colorSeedHex ?? 0x2B3540)
                             HStack(spacing: 12) {
                                 ZStack(alignment: .bottomTrailing) {
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(LinearGradient(colors: [base.blended(with: .white, fraction: 0.12), base.blended(with: .black, fraction: 0.38)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    ProjectPosterImage(store: store, project: proj, showPlayFallback: false)
                                         .frame(width: 84, height: 52)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
                                     Text(store.formatTimecode(proj.totalDurationSec))
                                         .font(ClypraFont.mono(9.5)).foregroundColor(.white)
                                         .padding(.horizontal, 4).padding(.vertical, 1)

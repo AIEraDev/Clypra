@@ -19,6 +19,7 @@ struct ClypraMobilePrototypeApp: App {
     @UIApplicationDelegateAdaptor(ClypraPortraitAppDelegate.self) private var appDelegate
     #endif
     @StateObject private var store = PrototypeStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         ClypraFont.registerIfNeeded()
@@ -100,6 +101,17 @@ struct ClypraMobilePrototypeApp: App {
             .onChange(of: store.defaultFps) { _, _ in persistState() }
             .onChange(of: store.previewQuality) { _, _ in persistState() }
             .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background || phase == .inactive {
+                    if let proj = store.activeProject {
+                        let t = store.playheadSec
+                        ProjectThumbnailService.shared.captureAndSave(project: proj, preferredTimeSec: t, force: true) { _ in
+                            store.thumbnailVersion &+= 1
+                        }
+                    }
+                    persistState()
+                }
+            }
             .task(id: store.isPlaying) {
                 guard store.isPlaying else {
                     AudioPlaybackEngine.shared.stop()

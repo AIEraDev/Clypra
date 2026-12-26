@@ -1,5 +1,6 @@
 package com.clypra.mobile.prototype.ui.projects
 
+import com.clypra.mobile.prototype.ui.components.ProjectPosterImage
 import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -359,6 +360,7 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
             ) {
                 items(filtered, key = { it.id }) { proj ->
                     ProjectGridCard(
+                        store = store,
                         project = proj,
                         durationLabel = store.formatTimecode(proj.totalDurationSec),
                         onClick = { store.openProject(proj.id) },
@@ -375,6 +377,7 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
             ) {
                 items(filtered, key = { it.id }) { proj ->
                     ProjectCard(
+                        store = store,
                         project = proj,
                         durationLabel = store.formatTimecode(proj.totalDurationSec),
                         onClick = { store.openProject(proj.id) },
@@ -389,13 +392,13 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectGridCard(
+    store: PrototypeStore,
     project: Project,
     durationLabel: String,
     onClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
-    val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: palette.surfaceRaised
     val tracksLabel = if (project.tracks.size == 1) "1 track" else "${project.tracks.size} tracks"
 
     Column(
@@ -408,17 +411,11 @@ private fun ProjectGridCard(
                 .fillMaxWidth()
                 .height(98.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(lerp(baseSeed, Color.White, 0.14f), lerp(baseSeed, Color.Black, 0.44f))
-                    )
-                )
         ) {
-            Icon(
-                painter = painterResource(ClypraIcons.Play),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.24f),
-                modifier = Modifier.align(Alignment.Center).size(22.dp)
+            ProjectPosterImage(
+                store = store,
+                project = project,
+                modifier = Modifier.fillMaxSize()
             )
             if (project.missingAssetCount > 0) {
                 Box(
@@ -461,6 +458,7 @@ private fun ProjectGridCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectCard(
+    store: PrototypeStore,
     project: Project,
     durationLabel: String,
     onClick: () -> Unit,
@@ -468,7 +466,6 @@ private fun ProjectCard(
 ) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
-    val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: palette.surfaceRaised
     val tracksLabel = if (project.tracks.size == 1) "1 track" else "${project.tracks.size} tracks"
     val missingLabel = if (project.missingAssetCount == 1) "1 missing clip" else "${project.missingAssetCount} missing clips"
 
@@ -490,12 +487,13 @@ private fun ProjectCard(
                 modifier = Modifier
                     .size(width = 84.dp, height = 52.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(lerp(baseSeed, Color.White, 0.12f), lerp(baseSeed, Color.Black, 0.38f))
-                        )
-                    )
             ) {
+                ProjectPosterImage(
+                    store = store,
+                    project = project,
+                    modifier = Modifier.fillMaxSize(),
+                    showPlayFallback = false
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

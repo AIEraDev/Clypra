@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 PrototypeStore().also { s ->
                     appStore = s
                     s.catalogRepo.configureCacheDir(this@MainActivity.filesDir)
+                    s.attachAppContext(this@MainActivity)
                     s.attachFavoritePrefs(this@MainActivity)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
@@ -102,6 +103,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         appStore?.let { s ->
+            s.activeProject?.let { proj ->
+                com.clypra.mobile.prototype.ui.components.ProjectThumbnailService.captureAndSave(
+                    this,
+                    proj,
+                    preferredTimeSec = s.playheadSec,
+                    force = true
+                ) {
+                    s.thumbnailVersion += 1
+                }
+            }
             if (s.autoSaveEnabled) {
                 ProjectPersistence.save(
                     this,

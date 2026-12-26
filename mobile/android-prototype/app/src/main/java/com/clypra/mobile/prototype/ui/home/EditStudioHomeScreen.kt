@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.ui.graphics.asImageBitmap
 import com.clypra.mobile.prototype.model.ClipKind
-import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
+import com.clypra.mobile.prototype.ui.components.ProjectPosterImage
 import com.clypra.mobile.prototype.ui.editor.RustFilmstripCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -420,6 +420,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                     ) {
                         items(store.projects.take(6), key = { it.id }) { proj ->
                             RecentStripThumbnail(
+                                store = store,
                                 project = proj,
                                 durationLabel = store.formatTimecode(proj.totalDurationSec),
                                 onClick = { store.openProject(proj.id) },
@@ -720,42 +721,13 @@ private fun ToolBentoCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentStripThumbnail(
+    store: PrototypeStore,
     project: Project,
     durationLabel: String,
     onClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
-    val baseSeed = project.clips.firstOrNull()?.let { Color(it.colorSeedHex) } ?: Color(0xFF2B3540)
-    val topColor = lerp(baseSeed, Color.White, 0.14f)
-    val bottomColor = lerp(baseSeed, Color.Black, 0.44f)
-    val previewClip = remember(project.id, project.clips) {
-        project.clips.firstOrNull {
-            (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.mediaAssetId?.startsWith("/") == true
-        }
-    }
-    var thumb by remember(previewClip?.mediaAssetId, previewClip?.kind) {
-        val p = previewClip?.mediaAssetId
-        mutableStateOf(
-            when {
-                p == null -> null
-                previewClip.kind == ClipKind.IMAGE -> StudioThumbnailLoader.getCachedLocal(p, 320)
-                else -> RustFilmstripCache.getCached(p, 0)
-            }
-        )
-    }
-    LaunchedEffect(previewClip?.mediaAssetId, previewClip?.kind) {
-        val clip = previewClip ?: return@LaunchedEffect
-        val p = clip.mediaAssetId ?: return@LaunchedEffect
-        if (thumb != null) return@LaunchedEffect
-        if (clip.kind == ClipKind.IMAGE) {
-            thumb = withContext(Dispatchers.IO) { StudioThumbnailLoader.loadDownsampledLocalImage(p, 320) }
-        } else {
-            RustFilmstripCache.getOrLoad(p, 0) { bmp ->
-                if (bmp != null) thumb = bmp
-            }
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -763,32 +735,18 @@ private fun RecentStripThumbnail(
             .combinedClickable(onClick = onClick, onLongClick = onMoreClick)
             .semantics { contentDescription = "Open project ${project.name}" }
     ) {
-        // Clean widescreen 16:9 borderless thumbnail
+        // Clean widescreen 16:9 borderless live-synced project poster thumbnail
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(86.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Brush.linearGradient(colors = listOf(topColor, bottomColor)))
         ) {
-            val loaded = thumb
-            if (loaded != null) {
-                Image(
-                    bitmap = loaded.asImageBitmap(),
-                    contentDescription = project.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    painter = painterResource(ClypraIcons.Play),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(22.dp)
-                )
-            }
+            ProjectPosterImage(
+                store = store,
+                project = project,
+                modifier = Modifier.fillMaxSize()
+            )
             // Missing clip amber warning chip (top-right)
             if (project.missingAssetCount > 0) {
                 Box(
