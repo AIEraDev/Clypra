@@ -5,6 +5,7 @@ import UIKit
 
 struct SettingsView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var proxyMgr = ProxyManager.shared
     @State private var testBtnCenter: CGPoint = .zero
     @State private var searchBtnCenter: CGPoint = .zero
     @State private var cachedCount: Int = 0
@@ -18,7 +19,14 @@ struct SettingsView: View {
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
         let showStickyBar = scrollOffset > 20
 
-        let storage = computeStorageMetrics(projectCount: store.projects.count, cachedItemCount: cachedCount, proxyEditingEnabled: store.proxyEditingEnabled)
+        let proxyBytes = proxyMgr.totalProxyBytes()
+        let realProxyMb = Double(proxyBytes) / 1_048_576.0
+        let baseStorage = computeStorageMetrics(projectCount: store.projects.count, cachedItemCount: cachedCount, proxyEditingEnabled: false)
+        let totalMb = max(baseStorage.totalMb + realProxyMb, 0.1)
+        let draftFraction = min(max(baseStorage.totalMb * baseStorage.draftFraction / totalMb, 0.05), 1.0)
+        let cacheFraction = min(max(baseStorage.totalMb * baseStorage.cacheFraction / totalMb, 0.0), 1.0)
+        let proxyFraction: Double = realProxyMb > 0.01 ? min(max(realProxyMb / totalMb, 0.04), 1.0) : 0.0
+        let canClearStorage = cachedCount > 0 || proxyBytes > 0
 
         ZStack(alignment: .top) {
             let settingsScrollBase = ScrollView(showsIndicators: false) {
@@ -273,7 +281,7 @@ struct SettingsView: View {
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 16)
 
-                            groupedToggleRow(.video, tint: Color(hex: 0x34D399), title: "Proxy Editing", sub: "Generate 720p playback proxies automatically", isOn: $store.proxyEditingEnabled, p: p)
+                            groupedToggleRow(.video, tint: Color(hex: 0x34D399), title: "Proxy Editing", sub: "Generate 540p HW playback proxies automatically", isOn: $store.proxyEditingEnabled, p: p)
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
                             groupedToggleRow(.folder, tint: Color(hex: 0x60A5FA), title: "Auto-Save Drafts", sub: "Keep timeline recovery snapshots updated", isOn: $store.autoSaveEnabled, p: p)
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
@@ -299,7 +307,7 @@ struct SettingsView: View {
                                         .font(ClypraFont.sans(14, weight: .semibold))
                                         .foregroundColor(p.textPrimary)
                                     Spacer()
-                                    Text(String(format: "%.1f MB", storage.totalMb))
+                                    Text(String(format: "%.1f MB", totalMb))
                                         .font(ClypraFont.mono(11.5))
                                         .foregroundColor(p.textMuted)
                                 }
@@ -308,13 +316,13 @@ struct SettingsView: View {
                                     HStack(spacing: 2) {
                                         Rectangle()
                                             .fill(p.accentPrimary)
-                                            .frame(width: w * CGFloat(storage.draftFraction))
-                                        if storage.cacheFraction > 0 {
+                                            .frame(width: w * CGFloat(draftFraction))
+                                        if cacheFraction > 0 {
                                             Rectangle()
                                                 .fill(Color(hex: 0x34D399))
-                                                .frame(width: w * CGFloat(storage.cacheFraction))
+                                                .frame(width: w * CGFloat(cacheFraction))
                                         }
-                                        if storage.proxyFraction > 0 {
+                                        if proxyFraction > 0 {
                                             Rectangle()
                                                 .fill(Color(hex: 0xF59E0B))
                                                 .frame(maxWidth: .infinity)
@@ -330,23 +338,29 @@ struct SettingsView: View {
                                 HStack(spacing: 12) {
                                     legendDot(p.accentPrimary, "Drafts", p)
                                     legendDot(Color(hex: 0x34D399), "Cache (\(cachedCount))", p)
-                                    if store.proxyEditingEnabled {
-                                        legendDot(Color(hex: 0xF59E0B), "Proxies", p)
+                                    if proxyBytes > 0 {
+                                        legendDot(Color(hex: 0xF59E0B), String(format: "Proxies (%.1f MB)", realProxyMb), p)
                                     }
                                     Spacer()
                                     Button {
                                         let cleared = store.catalogRepo.clearCache()
+                                        let clearedProxyMb = Double(proxyMgr.totalProxyBytes()) / 1_048_576.0
+                                        proxyMgr.clearAll()
                                         cachedCount = store.catalogRepo.cachedCount
-                                        store.showToast("Cleared \(cleared) cached items")
+                                        if clearedProxyMb >= 0.05 {
+                                            store.showToast(String(format: "Cleared %d items · %.1f MB proxies", cleared, clearedProxyMb))
+                                        } else {
+                                            store.showToast("Cleared \(cleared) cached items")
+                                        }
                                     } label: {
                                         Text("Clear")
                                             .font(ClypraFont.sans(11.5, weight: .semibold))
-                                            .foregroundColor(cachedCount > 0 ? p.textPrimary : p.textMuted)
+                                            .foregroundColor(canClearStorage ? p.textPrimary : p.textMuted)
                                             .padding(.horizontal, 12).frame(height: 30)
                                             .background(p.surfaceRaised)
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
                                     }
-                                    .disabled(cachedCount == 0)
+                                    .disabled(!canClearStorage)
                                     .buttonStyle(.plain)
                                 }
                             }

@@ -862,6 +862,19 @@ struct IOSClipPillView: View {
     }
 }
 
+@MainActor
+private enum FilmstripOpenGate {
+    private static var firstSeen: [String: Double] = [:]
+    static func remainingDelaySec(for path: String) -> Double {
+        let now = CFAbsoluteTimeGetCurrent()
+        let t0 = firstSeen[path] ?? {
+            firstSeen[path] = now
+            return now
+        }()
+        return max(0, 0.32 - (now - t0))
+    }
+}
+
 private struct FilmstripTileView: View {
     let path: String?
     let isImage: Bool
@@ -897,6 +910,12 @@ private struct FilmstripTileView: View {
             if let hit = RustFilmstripCache.shared.cached(path: path, bucketMs: bucketMs) {
                 self.image = hit
                 return
+            }
+            // Yield initial CPU/decoder bandwidth so preview frame 0 renders first on cold open.
+            let remaining = FilmstripOpenGate.remainingDelaySec(for: path)
+            if remaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+                guard !Task.isCancelled, !isPlaying else { return }
             }
             RustFilmstripCache.shared.load(path: path, bucketMs: bucketMs) { img in
                 if let img { self.image = img }

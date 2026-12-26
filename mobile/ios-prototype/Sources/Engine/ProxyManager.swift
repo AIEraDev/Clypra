@@ -113,7 +113,9 @@ final class ProxyManager: ObservableObject {
         session.shouldOptimizeForNetworkUse = true
 
         let pollTask = Task {
-            while !Task.isCancelled && session.status == .exporting {
+            while !Task.isCancelled {
+                let st = session.status
+                if st == .completed || st == .failed || st == .cancelled { break }
                 self.activeProgress[originalPath] = Int((session.progress * 99).rounded())
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }

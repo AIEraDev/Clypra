@@ -1057,6 +1057,7 @@ private fun TimelineClipPill(
                     it.startsWith("/") && (clip.kind == ClipKind.VIDEO || isImageClip)
                 }
                 val maxSampleSec = clip.mediaDurationSec?.let { max(0.0, it - 0.05) }
+                val clipOpenedAtMs = remember(realPath) { android.os.SystemClock.elapsedRealtime() }
                 val tileStartIdx = floor(((visStartSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
                 val tileEndIdx = ceil(((visEndSec - effStartSec) * pps) / tileW).toInt().coerceIn(0, frameCount - 1)
 
@@ -1077,6 +1078,9 @@ private fun TimelineClipPill(
                         }
                         if (realPath != null && thumb == null && !isPlaying) {
                             LaunchedEffect(realPath, isImageClip, bucketMs, isPlaying) {
+                                // Yield initial CPU/decoder bandwidth so preview frame 0 renders first on cold open.
+                                val remainingMs = 320L - (android.os.SystemClock.elapsedRealtime() - clipOpenedAtMs)
+                                if (remainingMs > 0L) kotlinx.coroutines.delay(remainingMs)
                                 if (isImageClip) {
                                     val loaded = withContext(Dispatchers.IO) {
                                         StudioThumbnailLoader.loadDownsampledLocalImage(realPath, 160)

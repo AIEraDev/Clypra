@@ -94,6 +94,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -106,6 +107,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.R
+import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
 import com.clypra.mobile.prototype.model.DummyFixtures
@@ -164,9 +166,21 @@ internal fun SettingsScreen(store: PrototypeStore) {
     var cachedCount by remember { mutableStateOf(store.catalogRepo.cachedCount) }
     var transitionBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
 
-    val storage = remember(store.projects.size, cachedCount, store.proxyEditingEnabled) {
-        computeStorageMetrics(store.projects.size, cachedCount, store.proxyEditingEnabled)
+    val context = LocalContext.current
+    ProxyManager.init(context)
+    val proxyRev = ProxyManager.revision
+    val proxyBytes = remember(proxyRev, store.proxyEditingEnabled) {
+        ProxyManager.totalProxyBytes(context)
     }
+    val realProxyMb = proxyBytes / 1_048_576.0
+    val baseStorage = remember(store.projects.size, cachedCount) {
+        computeStorageMetrics(store.projects.size, cachedCount, proxyEditingEnabled = false)
+    }
+    val totalMb = (baseStorage.totalMb + realProxyMb).coerceAtLeast(0.1)
+    val draftFraction = (baseStorage.totalMb * baseStorage.draftFraction / totalMb).toFloat().coerceIn(0.05f, 1f)
+    val cacheFraction = (baseStorage.totalMb * baseStorage.cacheFraction / totalMb).toFloat().coerceIn(0f, 1f)
+    val proxyFraction = if (realProxyMb > 0.01) (realProxyMb / totalMb).toFloat().coerceIn(0.04f, 1f) else 0f
+    val canClearStorage = cachedCount > 0 || proxyBytes > 0L
 
     Box(
         modifier = Modifier
@@ -589,7 +603,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             iconRes = ClypraIcons.Video,
                             iconTint = Color(0xFF34D399),
                             title = "Proxy Editing",
-                            subtitle = "Generate 720p playback proxies automatically",
+                            subtitle = "Generate 540p HW playback proxies automatically",
                             checked = store.proxyEditingEnabled,
                             onCheckedChange = { store.proxyEditingEnabled = it }
                         )
@@ -661,7 +675,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    String.format(java.util.Locale.US, "%.1f MB", storage.totalMb),
+                                    String.format(java.util.Locale.US, "%.1f MB", totalMb),
                                     color = palette.textMuted,
                                     style = TextStyle(
                                         fontFamily = FontFamily.Monospace,
@@ -679,12 +693,12 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     .background(palette.surfaceRaised),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Box(Modifier.weight(storage.draftFraction).fillMaxHeight().background(palette.accentPrimary))
-                                if (storage.cacheFraction > 0f) {
-                                    Box(Modifier.weight(storage.cacheFraction).fillMaxHeight().background(Color(0xFF34D399)))
+                                Box(Modifier.weight(draftFraction).fillMaxHeight().background(palette.accentPrimary))
+                                if (cacheFraction > 0f) {
+                                    Box(Modifier.weight(cacheFraction).fillMaxHeight().background(Color(0xFF34D399)))
                                 }
-                                if (storage.proxyFraction > 0f) {
-                                    Box(Modifier.weight(storage.proxyFraction).fillMaxHeight().background(Color(0xFFF59E0B)))
+                                if (proxyFraction > 0f) {
+                                    Box(Modifier.weight(proxyFraction).fillMaxHeight().background(Color(0xFFF59E0B)))
                                 }
                             }
                             Row(
@@ -694,8 +708,11 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             ) {
                                 StorageLegendDot(palette.accentPrimary, "Drafts")
                                 StorageLegendDot(Color(0xFF34D399), "Cache ($cachedCount)")
-                                if (store.proxyEditingEnabled) {
-                                    StorageLegendDot(Color(0xFFF59E0B), "Proxies")
+                                if (proxyBytes > 0L) {
+                                    StorageLegendDot(
+                                        Color(0xFFF59E0B),
+                                        String.format(java.util.Locale.US, "Proxies (%.1f MB)", realProxyMb)
+                                    )
                                 }
                                 Spacer(Modifier.weight(1f))
                                 Surface(
@@ -704,16 +721,24 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     modifier = Modifier
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = cachedCount > 0) {
+                                        .clickable(enabled = canClearStorage) {
                                             val cleared = store.catalogRepo.clearCache()
+                                            val clearedProxyMb = ProxyManager.totalProxyBytes(context) / 1_048_576.0
+                                            ProxyManager.clearAll(context)
                                             cachedCount = store.catalogRepo.cachedCount
-                                            store.showToast("Cleared $cleared cached items")
+                                            store.showToast(
+                                                if (clearedProxyMb >= 0.05) {
+                                                    String.format(java.util.Locale.US, "Cleared %d items · %.1f MB proxies", cleared, clearedProxyMb)
+                                                } else {
+                                                    "Cleared $cleared cached items"
+                                                }
+                                            )
                                         }
                                 ) {
                                     Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                                         Text(
                                             "Clear",
-                                            color = if (cachedCount > 0) palette.textPrimary else palette.textMuted,
+                                            color = if (canClearStorage) palette.textPrimary else palette.textMuted,
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
