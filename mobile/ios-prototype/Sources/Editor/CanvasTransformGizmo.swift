@@ -266,6 +266,8 @@ struct CanvasTransformGizmo<Content: View>: View {
         let boxH = max(24, boxSize.height * liveScale + pad)
 
         ZStack {
+            // Invisible hit plane ensures `isChromeOnly` elements stay 100% tappable & draggable even though painted pixels are clipped in Layer 1.
+            Color.white.opacity(0.001)
             content()
                 .background(
                     GeometryReader { g in
@@ -276,8 +278,10 @@ struct CanvasTransformGizmo<Content: View>: View {
                 )
                 .scaleEffect(liveScale)
                 .opacity(isChromeOnly ? 0 : 1)
+                .allowsHitTesting(false)
         }
         .frame(width: boxW, height: boxH)
+        .contentShape(Rectangle())
         .overlay(
             Rectangle()
                 .stroke(isSelected ? Color.white.opacity(0.92) : .clear, lineWidth: 1)

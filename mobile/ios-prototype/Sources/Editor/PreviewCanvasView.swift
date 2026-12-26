@@ -270,9 +270,11 @@ struct PreviewCanvasView: View {
                 store.haptic(0)
             }
         }
-        .onLongPressGesture(minimumDuration: 0.14, maximumDistance: 40, pressing: { pressing in
-            if store.isComparingOriginal != pressing {
-                store.isComparingOriginal = pressing
+        .onLongPressGesture(minimumDuration: 0.28, maximumDistance: 24, pressing: { pressing in
+            let canCompare = base.map { store.activeSheet == .filters || $0.filterPreset != "None" || $0.effectKind != "None" } ?? false
+            let next = pressing && canCompare
+            if store.isComparingOriginal != next {
+                store.isComparingOriginal = next
             }
         }, perform: {})
 

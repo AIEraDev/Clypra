@@ -159,14 +159,19 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                         },
                         onPress = {
                             val held = try {
-                                withTimeoutOrNull(140L) {
+                                withTimeoutOrNull(280L) {
                                     tryAwaitRelease()
                                     false
                                 } ?: true
                             } catch (_: Throwable) {
                                 false
                             }
-                            if (held && project.clips.isNotEmpty()) {
+                            val canCompare = baseVisual != null && (
+                                store.activeSheet == EditorSheet.FILTERS ||
+                                    baseVisual.filterPreset != "None" ||
+                                    baseVisual.effectKind != "None"
+                                )
+                            if (held && canCompare) {
                                 store.isComparingOriginal = true
                                 try {
                                     tryAwaitRelease()
