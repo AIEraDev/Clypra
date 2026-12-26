@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,8 +77,16 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val frameShape = RoundedCornerShape(10.dp)
 
     val frameIdx = (store.playheadSec * project.fps).toInt().coerceAtLeast(0)
-    LaunchedEffect(frameIdx, project.clips, project.aspectRatio, store.catalogRevision, store.isComparingOriginal, store.engineSession.isSurfaceReady, hasRealMedia) {
-        if (hasRealMedia && store.engineSession.isSurfaceReady) {
+    val lastRenderKey = remember(project.id) { mutableStateOf("") }
+    val activeSig = active
+        .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
+        .joinToString(",") {
+            "${it.id}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
+        }
+    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|$activeSig"
+    LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRealMedia) {
+        if (hasRealMedia && store.engineSession.isSurfaceReady && renderKey != lastRenderKey.value) {
+            lastRenderKey.value = renderKey
             val json = SceneJsonBuilder.buildFrameRequestJson(
                 project = project,
                 timeSec = store.playheadSec,
