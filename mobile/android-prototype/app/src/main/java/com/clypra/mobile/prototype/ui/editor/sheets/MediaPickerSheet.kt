@@ -84,6 +84,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private enum class MediaSheetMode(val label: String) { BIN("Project Bin"), RECENTS("Device Recents") }
 private enum class GalleryTab(val label: String) { ALL("All"), VIDEOS("Videos"), PHOTOS("Photos") }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +97,8 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val binAssets = store.activeProject?.resolvedBinAssets.orEmpty()
+    var sheetMode by remember { mutableStateOf(if (binAssets.isNotEmpty()) MediaSheetMode.BIN else MediaSheetMode.RECENTS) }
     var access by remember { mutableStateOf(DeviceGalleryRepository.checkAccess(context)) }
     var galleryItems by remember { mutableStateOf<List<DeviceGalleryItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
@@ -196,12 +199,18 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (store.pendingImportAsOverlay) "Add Overlay" else "Recents",
+                        if (store.pendingImportAsOverlay) "Add Overlay" else "Media",
                         color = palette.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    if (access != GalleryAccessLevel.DENIED) {
+                    if (sheetMode == MediaSheetMode.BIN) {
+                        Text(
+                            "${binAssets.size} in bin",
+                            color = palette.textMuted,
+                            fontSize = 11.sp
+                        )
+                    } else if (access != GalleryAccessLevel.DENIED) {
                         Text(
                             "$filteredCount items",
                             color = palette.textMuted,
@@ -216,6 +225,48 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                 }
             }
 
+            // Top-level mode switcher: Project Bin | Device Recents (desktop MediaTab parity)
+            Surface(
+                color = if (isDark) palette.surfaceRaised else Color(0xFFF1F5F9),
+                shape = RoundedCornerShape(11.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(38.dp)
+            ) {
+                Row(Modifier.fillMaxSize().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MediaSheetMode.entries.forEach { mode ->
+                        val active = sheetMode == mode
+                        val label = if (mode == MediaSheetMode.BIN) "Project Bin (${binAssets.size})" else mode.label
+                        Surface(
+                            color = if (active) palette.textPrimary else Color.Transparent,
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable { sheetMode = mode }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    color = if (active) palette.bgCanvas else palette.textMuted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            if (sheetMode == MediaSheetMode.BIN) {
+                ProjectBinSection(store = store) {
+                    sheetMode = MediaSheetMode.RECENTS
+                }
+            } else {
             // 3-segment All / Videos / Photos switcher
             Surface(
                 color = if (isDark) palette.surfaceRaised else Color(0xFFF1F5F9),
@@ -422,6 +473,74 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                         }
                     }
                 }
+                // Save to Project Bin without dumping full raw clip to timeline
+                Box(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.surfaceRaised)
+                        .clickable(enabled = selected.isNotEmpty() && !isImporting) {
+                            isImporting = true
+                            val chosenUris = selected.map { it.uri }
+                            scope.launch {
+                                val imported = withContext(Dispatchers.IO) { RealMediaImporter.importUris(context, chosenUris) }
+                                isImporting = false
+                                selected.clear()
+                                if (imported.isNotEmpty()) {
+                                    store.saveAssetsToBin(imported)
+                                    sheetMode = MediaSheetMode.BIN
+                                } else {
+                                    store.showToast("Could not save selected media")
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Bin",
+                        color = if (selected.isEmpty()) palette.textMuted else palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (selected.size == 1 && selected[0].isVideo) {
+                    Box(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.accentPrimary.copy(alpha = 0.15f))
+                            .clickable(enabled = !isImporting) {
+                                isImporting = true
+                                val chosenUris = selected.map { it.uri }
+                                scope.launch {
+                                    val imported = withContext(Dispatchers.IO) { RealMediaImporter.importUris(context, chosenUris) }
+                                    isImporting = false
+                                    selected.clear()
+                                    val first = imported.firstOrNull()
+                                    if (first != null) {
+                                        store.saveAssetsToBin(listOf(first), showConfirmation = false)
+                                        store.sourceRangeAsset = com.clypra.mobile.prototype.model.ProjectMediaAsset(
+                                            id = first.id,
+                                            name = first.name,
+                                            kind = first.kind,
+                                            durationSec = first.durationSec,
+                                            aspectLabel = first.aspectLabel,
+                                            colorSeedHex = first.colorSeedHex
+                                        )
+                                    } else {
+                                        store.showToast("Could not open clip for trimming")
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Trim", color = palette.accentPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
                 Button(
                     enabled = selected.isNotEmpty() && !isImporting,
                     shape = RoundedCornerShape(10.dp),
@@ -451,7 +570,16 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
                     )
                 }
             }
+            } // end else (RECENTS)
         }
+    }
+
+    store.sourceRangeAsset?.let { rangeAsset ->
+        SourceRangeModalSheet(
+            store = store,
+            asset = rangeAsset,
+            onDismiss = { store.sourceRangeAsset = null }
+        )
     }
 }
 

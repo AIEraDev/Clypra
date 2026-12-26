@@ -76,6 +76,7 @@ final class PrototypeStore: ObservableObject {
     @Published var isFetchingCatalog: Bool = false
     @Published var isComparingOriginal: Bool = false
     @Published var favoriteFilterIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "clypra.favFilters") ?? [])
+    @Published var sourceRangeAsset: ProjectMediaAsset? = nil
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
     @Published var projectMenuTarget: Project? = nil
@@ -219,12 +220,136 @@ final class PrototypeStore: ObservableObject {
         if let sel = selectedClipId, !clips.contains(where: { $0.id == sel }) { selectedClipId = nil }
     }
 
+    func saveAssetsToBin(_ assets: [MediaAsset], showConfirmation: Bool = true) {
+        let valid = assets.filter { !$0.isCorrupt }
+        guard !valid.isEmpty, let pid = activeProjectId else { return }
+        var added = 0
+        projects = projects.map { p in
+            guard p.id == pid else { return p }
+            var copy = p
+            var existing = copy.resolvedBinAssets
+            let seen = Set(existing.map { $0.id })
+            for a in valid where !seen.contains(a.id) {
+                existing.append(
+                    ProjectMediaAsset(
+                        id: a.id,
+                        name: a.name,
+                        kind: a.kind,
+                        durationSec: max(0.3, a.durationSec),
+                        aspectLabel: a.aspectLabel,
+                        colorSeedHex: a.colorSeedHex,
+                        isMissing: false
+                    )
+                )
+                added += 1
+            }
+            copy.mediaAssets = existing
+            copy.updatedAtLabel = "Just now"
+            return copy
+        }
+        if showConfirmation {
+            showToast(added > 0 ? "Saved \(added) item(s) to Project Bin" : "Already in Project Bin")
+        }
+    }
+
+    func assetUsageCount(_ assetId: String) -> Int {
+        activeProject?.clips.filter { $0.mediaAssetId == assetId }.count ?? 0
+    }
+
+    func renameBinAsset(_ assetId: String, newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let pid = activeProjectId else { return }
+        projects = projects.map { p in
+            guard p.id == pid else { return p }
+            var copy = p
+            copy.mediaAssets = copy.resolvedBinAssets.map { a in
+                a.id == assetId ? ProjectMediaAsset(id: a.id, name: trimmed, kind: a.kind, durationSec: a.durationSec, aspectLabel: a.aspectLabel, colorSeedHex: a.colorSeedHex, isMissing: a.isMissing) : a
+            }
+            copy.updatedAtLabel = "Just now"
+            return copy
+        }
+        showToast("Renamed to \"\(trimmed)\"")
+    }
+
+    func removeBinAsset(_ assetId: String) {
+        guard let pid = activeProjectId else { return }
+        projects = projects.map { p in
+            guard p.id == pid else { return p }
+            var copy = p
+            copy.mediaAssets = copy.resolvedBinAssets.filter { $0.id != assetId }
+            copy.updatedAtLabel = "Just now"
+            return copy
+        }
+        showToast("Removed from Project Bin")
+    }
+
+    /// Adds a specific In→Out cut-out range of a Project Bin asset to the timeline
+    /// (desktop `SourcePreview.tsx` parity).
+    func addAssetRangeToTimeline(
+        _ asset: ProjectMediaAsset,
+        inSec: Double,
+        outSec: Double,
+        asOverlay: Bool
+    ) {
+        saveAssetsToBin([MediaAsset(id: asset.id, name: asset.name, kind: asset.kind, durationSec: asset.durationSec, aspectLabel: asset.aspectLabel, colorSeedHex: asset.colorSeedHex)], showConfirmation: false)
+        let clampedIn = max(0, min(asset.durationSec - 0.3, inSec))
+        let clampedOut = asset.kind == .image ? asset.durationSec : max(clampedIn + 0.3, min(asset.durationSec, outSec))
+        let dur = max(0.3, clampedOut - clampedIn)
+        executeCommand(asOverlay ? "Add Overlay Range" : "Add Range \(asset.name)") { tracks, clips in
+            var newTracks = tracks
+            let targetTrack: Track
+            if asOverlay && asset.kind != .audio {
+                seq += 1
+                let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(idx)", index: idx)
+                newTracks.append(created)
+                targetTrack = created
+            } else {
+                let tType: TrackType = asset.kind == .audio ? .audio : .video
+                if let existing = newTracks.first(where: { $0.type == tType }) {
+                    targetTrack = existing
+                } else {
+                    seq += 1
+                    let idx = (newTracks.map { $0.index }.max() ?? 0) + 1
+                    let created = Track(id: "t-\(seq)", type: tType, name: tType.rawValue.capitalized, index: idx)
+                    newTracks.append(created)
+                    targetTrack = created
+                }
+            }
+            let startSec = asOverlay ? playheadSec : (clips.filter { $0.trackId == targetTrack.id }.map { $0.startTimeSec + $0.durationSec }.max() ?? 0)
+            seq += 1
+            let kind: ClipKind = asset.kind == .audio ? .audio : (asset.kind == .image ? .image : .video)
+            let clip = Clip(
+                id: "c-\(seq)",
+                trackId: targetTrack.id,
+                mediaAssetId: asset.id,
+                kind: kind,
+                name: asset.name,
+                startTimeSec: startSec,
+                durationSec: dur,
+                trimStartSec: asset.kind == .image ? 0 : clampedIn,
+                mediaDurationSec: asset.durationSec,
+                scale: asOverlay ? 0.55 : 1.0,
+                colorSeedHex: asset.colorSeedHex,
+                aspectLabel: asset.aspectLabel
+            )
+            selectedClipId = clip.id
+            return (newTracks, clips + [clip])
+        }
+        sourceRangeAsset = nil
+        activeSheet = nil
+        isOverlayToolbarOpen = false
+        haptic(1)
+        showToast("Added \(formatPreciseTimecode(dur)) range")
+    }
+
     func importMediaAssets(_ assets: [MediaAsset], asOverlay: Bool) {
         let valid = assets.filter { !$0.isCorrupt }
         guard !valid.isEmpty else {
             showToast("Unsupported or corrupted media file")
             return
         }
+        saveAssetsToBin(valid, showConfirmation: false)
         executeCommand(asOverlay ? "Add Overlay" : "Import Media") { tracks, clips in
             var newTracks = tracks
             var newClips = clips

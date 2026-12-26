@@ -2,6 +2,10 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
+private enum MediaSheetMode: String, CaseIterable {
+    case bin = "Project Bin", recents = "Device Recents"
+}
+
 private enum GalleryFilterTab: String, CaseIterable {
     case all = "All", videos = "Videos", photos = "Photos"
 }
@@ -9,6 +13,8 @@ private enum GalleryFilterTab: String, CaseIterable {
 struct MediaPickerSheetView: View {
     @ObservedObject var store: PrototypeStore
     @Environment(\.scenePhase) private var scenePhase
+    @State private var sheetMode: MediaSheetMode = .recents
+    @State private var didPickInitialMode = false
     @State private var access: GalleryAccessLevel = DeviceGalleryRepository.shared.currentAccess()
     @State private var items: [DeviceGalleryItem] = []
     @State private var selected: [DeviceGalleryItem] = []
@@ -48,10 +54,15 @@ struct MediaPickerSheetView: View {
                 }
                 Spacer()
                 VStack(spacing: 1) {
-                    Text(store.pendingImportAsOverlay ? "Add Overlay" : "Recents")
+                    Text(store.pendingImportAsOverlay ? "Add Overlay" : "Media")
                         .font(ClypraFont.sans(16, weight: .bold))
                         .foregroundColor(p.textPrimary)
-                    if access == .full || access == .limited {
+                    let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
+                    if sheetMode == .bin {
+                        Text("\(binCount) in bin")
+                            .font(ClypraFont.sans(11))
+                            .foregroundColor(p.textMuted)
+                    } else if access == .full || access == .limited {
                         Text("\(filtered.count) items")
                             .font(ClypraFont.sans(11))
                             .foregroundColor(p.textMuted)
@@ -68,6 +79,37 @@ struct MediaPickerSheetView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
 
+            // Top-level mode switcher: Project Bin | Device Recents (desktop MediaTab parity)
+            HStack(spacing: 2) {
+                let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
+                ForEach(MediaSheetMode.allCases, id: \.self) { mode in
+                    let active = sheetMode == mode
+                    let lbl = mode == .bin ? "Project Bin (\(binCount))" : mode.rawValue
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { sheetMode = mode }
+                        store.haptic(0)
+                    } label: {
+                        Text(lbl)
+                            .font(ClypraFont.sans(12.5, weight: active ? .bold : .medium))
+                            .foregroundColor(active ? p.bgCanvas : p.textMuted)
+                            .frame(maxWidth: .infinity).frame(height: 32)
+                            .background(active ? p.textPrimary : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(isDark ? p.surfaceRaised : Color(hex: 0xF1F5F9))
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+
+            if sheetMode == .bin {
+                ProjectBinSectionView(store: store) {
+                    withAnimation(.easeInOut(duration: 0.18)) { sheetMode = .recents }
+                }
+            } else {
             // 3-segment switcher (synced with swipeable TabView pager)
             HStack(spacing: 2) {
                 ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
@@ -214,6 +256,68 @@ struct MediaPickerSheetView: View {
                         let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
                         await MainActor.run {
                             isImporting = false
+                            selected = []
+                            if !assets.isEmpty {
+                                store.saveAssetsToBin(assets)
+                                withAnimation(.easeInOut(duration: 0.18)) { sheetMode = .bin }
+                            } else {
+                                store.showToast("Could not save selected media")
+                            }
+                        }
+                    }
+                } label: {
+                    Text("Bin")
+                        .font(ClypraFont.sans(13, weight: .semibold))
+                        .foregroundColor(selected.isEmpty ? p.textMuted : p.textPrimary)
+                        .padding(.horizontal, 12).frame(height: 42)
+                        .background(p.surfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .disabled(selected.isEmpty || isImporting)
+                .buttonStyle(.plain)
+
+                if selected.count == 1, selected[0].isVideo {
+                    Button {
+                        guard !isImporting else { return }
+                        isImporting = true
+                        let chosen = selected
+                        Task {
+                            let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
+                            await MainActor.run {
+                                isImporting = false
+                                selected = []
+                                if let first = assets.first {
+                                    store.saveAssetsToBin([first], showConfirmation: false)
+                                    store.sourceRangeAsset = ProjectMediaAsset(
+                                        id: first.id, name: first.name, kind: first.kind,
+                                        durationSec: first.durationSec, aspectLabel: first.aspectLabel,
+                                        colorSeedHex: first.colorSeedHex
+                                    )
+                                } else {
+                                    store.showToast("Could not open clip for trimming")
+                                }
+                            }
+                        }
+                    } label: {
+                        Text("Trim")
+                            .font(ClypraFont.sans(13, weight: .bold))
+                            .foregroundColor(p.accentPrimary)
+                            .padding(.horizontal, 12).frame(height: 42)
+                            .background(p.accentPrimary.opacity(0.15))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(isImporting)
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    guard !selected.isEmpty, !isImporting else { return }
+                    isImporting = true
+                    let chosen = selected
+                    Task {
+                        let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
+                        await MainActor.run {
+                            isImporting = false
                             if !assets.isEmpty {
                                 store.importMediaAssets(assets, asOverlay: store.pendingImportAsOverlay)
                                 store.showToast("Added \(assets.count) clip(s)")
@@ -237,11 +341,23 @@ struct MediaPickerSheetView: View {
             .padding(.top, 10)
             .padding(.bottom, 14)
             .background((isDark ? p.surfaceCard : Color.white).ignoresSafeArea(edges: .bottom))
+            } // end else (.recents)
         }
         .background(isDark ? p.surfaceCard : Color.white)
         .ignoresSafeArea(edges: .bottom)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .sheet(item: $store.sourceRangeAsset) { asset in
+            SourceRangeSheetView(store: store, asset: asset) {
+                store.sourceRangeAsset = nil
+            }
+        }
+        .onAppear {
+            if !didPickInitialMode {
+                didPickInitialMode = true
+                sheetMode = (store.activeProject?.resolvedBinAssets.isEmpty == false) ? .bin : .recents
+            }
+        }
         .task {
             if access == .notDetermined {
                 access = await DeviceGalleryRepository.shared.requestAccess()

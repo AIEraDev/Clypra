@@ -21,6 +21,19 @@ struct MediaAsset: Identifiable, Equatable {
     var isCorrupt: Bool = false
 }
 
+/// Persistent per-project media bin entry mirroring desktop `MediaAsset` (`MediaTab.tsx`).
+/// Stored separately from timeline clips so users can cut multiple ranges, inspect usage,
+/// rename, or relink missing files without bloating the timeline.
+struct ProjectMediaAsset: Identifiable, Equatable, Codable {
+    let id: String
+    var name: String
+    var kind: MediaKind
+    var durationSec: Double
+    var aspectLabel: String = "9:16"
+    var colorSeedHex: UInt32 = 0x28477F
+    var isMissing: Bool = false
+}
+
 struct Track: Identifiable, Equatable, Codable {
     let id: String
     let type: TrackType
@@ -83,6 +96,8 @@ struct Project: Identifiable, Equatable, Codable {
     var clips: [Clip]
     var updatedAtLabel: String
     var hasCrashDraft: Bool = false
+    /// Optional so legacy `clypra_state.json` payloads decode cleanly without data loss.
+    var mediaAssets: [ProjectMediaAsset]? = nil
 
     var totalDurationSec: Double {
         clips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0.0
@@ -90,6 +105,30 @@ struct Project: Identifiable, Equatable, Codable {
 
     var missingAssetCount: Int {
         clips.filter { $0.isMissing }.count
+    }
+
+    /// Unified project bin combining explicit bin entries with any legacy clips' source media.
+    var resolvedBinAssets: [ProjectMediaAsset] {
+        var result = mediaAssets ?? []
+        var seen = Set(result.map { $0.id })
+        for clip in clips {
+            guard let id = clip.mediaAssetId, !id.isEmpty, !seen.contains(id) else { continue }
+            guard clip.kind == .video || clip.kind == .image || clip.kind == .audio else { continue }
+            seen.insert(id)
+            let mKind: MediaKind = clip.kind == .audio ? .audio : (clip.kind == .image ? .image : .video)
+            result.append(
+                ProjectMediaAsset(
+                    id: id,
+                    name: clip.name,
+                    kind: mKind,
+                    durationSec: max(0.3, clip.mediaDurationSec),
+                    aspectLabel: clip.aspectLabel,
+                    colorSeedHex: clip.colorSeedHex,
+                    isMissing: clip.isMissing
+                )
+            )
+        }
+        return result
     }
 }
 

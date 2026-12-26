@@ -27,6 +27,19 @@ data class MediaAsset(
     val isCorrupt: Boolean = false
 )
 
+/**
+ * Persistent per-project media bin entry mirroring desktop `MediaAsset` (`MediaTab.tsx`).
+ */
+data class ProjectMediaAsset(
+    val id: String,
+    val name: String,
+    val kind: MediaKind,
+    val durationSec: Double,
+    val aspectLabel: String = "9:16",
+    val colorSeedHex: Long = 0xFF28477F,
+    val isMissing: Boolean = false
+)
+
 data class Track(
     val id: String,
     val type: TrackType,
@@ -84,13 +97,44 @@ data class Project(
     val tracks: List<Track>,
     val clips: List<Clip>,
     val updatedAtLabel: String,
-    val hasCrashDraft: Boolean = false
+    val hasCrashDraft: Boolean = false,
+    val mediaAssets: List<ProjectMediaAsset> = emptyList()
 ) {
     val totalDurationSec: Double
         get() = clips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
 
     val missingAssetCount: Int
         get() = clips.count { it.isMissing }
+
+    /** Unified project bin combining explicit bin entries with any legacy clips' source media. */
+    val resolvedBinAssets: List<ProjectMediaAsset>
+        get() {
+            val out = mediaAssets.toMutableList()
+            val seen = out.map { it.id }.toMutableSet()
+            clips.forEach { clip ->
+                val id = clip.mediaAssetId?.takeIf { it.isNotEmpty() } ?: return@forEach
+                if (id in seen) return@forEach
+                if (clip.kind != ClipKind.VIDEO && clip.kind != ClipKind.IMAGE && clip.kind != ClipKind.AUDIO) return@forEach
+                seen.add(id)
+                val mKind = when (clip.kind) {
+                    ClipKind.AUDIO -> MediaKind.AUDIO
+                    ClipKind.IMAGE -> MediaKind.IMAGE
+                    else -> MediaKind.VIDEO
+                }
+                out.add(
+                    ProjectMediaAsset(
+                        id = id,
+                        name = clip.name,
+                        kind = mKind,
+                        durationSec = clip.mediaDurationSec.coerceAtLeast(0.3),
+                        aspectLabel = clip.aspectLabel,
+                        colorSeedHex = clip.colorSeedHex,
+                        isMissing = clip.isMissing
+                    )
+                )
+            }
+            return out
+        }
 }
 
 data class EditCommand(

@@ -92,11 +92,40 @@ object ProjectPersistence {
         put("hasCrashDraft", p.hasCrashDraft)
         put("tracks", JSONArray().apply { p.tracks.forEach { put(encodeTrack(it)) } })
         put("clips", JSONArray().apply { p.clips.forEach { put(encodeClip(it)) } })
+        put("mediaAssets", JSONArray().apply {
+            p.mediaAssets.forEach { a ->
+                put(JSONObject().apply {
+                    put("id", a.id)
+                    put("name", a.name)
+                    put("kind", a.kind.name)
+                    put("durationSec", a.durationSec)
+                    put("aspectLabel", a.aspectLabel)
+                    put("colorSeedHex", a.colorSeedHex)
+                    put("isMissing", a.isMissing)
+                })
+            }
+        })
     }
 
     private fun decodeProject(o: JSONObject): Project {
         val tracksArr = o.optJSONArray("tracks") ?: JSONArray()
         val clipsArr = o.optJSONArray("clips") ?: JSONArray()
+        val assetsArr = o.optJSONArray("mediaAssets") ?: JSONArray()
+        val assets = (0 until assetsArr.length()).map { i ->
+            val a = assetsArr.getJSONObject(i)
+            val id = a.getString("id")
+            val missing = if (id.startsWith("/")) !File(id).exists() else a.optBoolean("isMissing", false)
+            com.clypra.mobile.prototype.model.ProjectMediaAsset(
+                id = id,
+                name = a.optString("name", "Media"),
+                kind = runCatching { com.clypra.mobile.prototype.model.MediaKind.valueOf(a.optString("kind")) }
+                    .getOrDefault(com.clypra.mobile.prototype.model.MediaKind.VIDEO),
+                durationSec = a.optDouble("durationSec", 3.0),
+                aspectLabel = a.optString("aspectLabel", "9:16"),
+                colorSeedHex = a.optLong("colorSeedHex", 0xFF28477F),
+                isMissing = missing
+            )
+        }
         return Project(
             id = o.getString("id"),
             name = o.getString("name"),
@@ -107,7 +136,8 @@ object ProjectPersistence {
             tracks = (0 until tracksArr.length()).map { decodeTrack(tracksArr.getJSONObject(it)) },
             clips = (0 until clipsArr.length()).map { decodeClip(clipsArr.getJSONObject(it)) },
             updatedAtLabel = o.optString("updatedAtLabel", "Saved"),
-            hasCrashDraft = o.optBoolean("hasCrashDraft", false)
+            hasCrashDraft = o.optBoolean("hasCrashDraft", false),
+            mediaAssets = assets
         )
     }
 

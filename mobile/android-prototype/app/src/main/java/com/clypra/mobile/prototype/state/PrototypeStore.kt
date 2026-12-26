@@ -106,6 +106,7 @@ class PrototypeStore {
     var isFetchingCatalog by mutableStateOf(false)
     var isComparingOriginal by mutableStateOf(false)
     var favoriteFilterIds by mutableStateOf<Set<String>>(emptySet())
+    var sourceRangeAsset by mutableStateOf<com.clypra.mobile.prototype.model.ProjectMediaAsset?>(null)
     private var favPrefs: android.content.SharedPreferences? = null
     var showDebugMenu by mutableStateOf(false)
     var showNewProjectSheet by mutableStateOf(false)
@@ -292,6 +293,127 @@ class PrototypeStore {
         }
     }
 
+    fun saveAssetsToBin(assets: List<MediaAsset>, showConfirmation: Boolean = true) {
+        val valid = assets.filterNot { it.isCorrupt }
+        val pid = activeProjectId ?: return
+        if (valid.isEmpty()) return
+        var added = 0
+        projects = projects.map { p ->
+            if (p.id != pid) p else {
+                val existing = p.resolvedBinAssets.toMutableList()
+                val seen = existing.map { it.id }.toMutableSet()
+                valid.forEach { a ->
+                    if (seen.add(a.id)) {
+                        existing.add(
+                            com.clypra.mobile.prototype.model.ProjectMediaAsset(
+                                id = a.id,
+                                name = a.name,
+                                kind = a.kind,
+                                durationSec = a.durationSec.coerceAtLeast(0.3),
+                                aspectLabel = a.aspectLabel,
+                                colorSeedHex = a.colorSeedHex,
+                                isMissing = false
+                            )
+                        )
+                        added++
+                    }
+                }
+                p.copy(mediaAssets = existing, updatedAtLabel = "Just now")
+            }
+        }
+        if (showConfirmation) {
+            showToast(if (added > 0) "Saved $added item(s) to Project Bin" else "Already in Project Bin")
+        }
+    }
+
+    fun assetUsageCount(assetId: String): Int =
+        activeProject?.clips?.count { it.mediaAssetId == assetId } ?: 0
+
+    fun renameBinAsset(assetId: String, newName: String) {
+        val trimmed = newName.trim()
+        val pid = activeProjectId ?: return
+        if (trimmed.isEmpty()) return
+        projects = projects.map { p ->
+            if (p.id != pid) p else p.copy(
+                mediaAssets = p.resolvedBinAssets.map { if (it.id == assetId) it.copy(name = trimmed) else it },
+                updatedAtLabel = "Just now"
+            )
+        }
+        showToast("Renamed to \"$trimmed\"")
+    }
+
+    fun removeBinAsset(assetId: String) {
+        val pid = activeProjectId ?: return
+        projects = projects.map { p ->
+            if (p.id != pid) p else p.copy(
+                mediaAssets = p.resolvedBinAssets.filterNot { it.id == assetId },
+                updatedAtLabel = "Just now"
+            )
+        }
+        showToast("Removed from Project Bin")
+    }
+
+    /**
+     * Adds a specific In→Out cut-out range of a Project Bin asset to the timeline
+     * (desktop `SourcePreview.tsx` parity).
+     */
+    fun addAssetRangeToTimeline(
+        asset: com.clypra.mobile.prototype.model.ProjectMediaAsset,
+        inSec: Double,
+        outSec: Double,
+        asOverlay: Boolean
+    ) {
+        saveAssetsToBin(
+            listOf(MediaAsset(asset.id, asset.name, asset.kind, asset.durationSec, asset.aspectLabel, asset.colorSeedHex)),
+            showConfirmation = false
+        )
+        val clampedIn = inSec.coerceIn(0.0, (asset.durationSec - 0.3).coerceAtLeast(0.0))
+        val clampedOut = if (asset.kind == MediaKind.IMAGE) asset.durationSec else outSec.coerceIn(clampedIn + 0.3, asset.durationSec)
+        val dur = (clampedOut - clampedIn).coerceAtLeast(0.3)
+        executeCommand(if (asOverlay) "Add Overlay Range" else "Add Range ${asset.name}") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val targetTrack = if (asOverlay && asset.kind != MediaKind.AUDIO) {
+                val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $idx", idx).also { newTracks.add(it) }
+            } else {
+                val tType = if (asset.kind == MediaKind.AUDIO) TrackType.AUDIO else TrackType.VIDEO
+                newTracks.firstOrNull { it.type == tType } ?: run {
+                    val idx = (newTracks.maxOfOrNull { it.index } ?: 0) + 1
+                    Track("t-${tType.name.lowercase()}-${++seq}", tType, tType.name.lowercase().replaceFirstChar { it.uppercase() }, idx)
+                        .also { newTracks.add(it) }
+                }
+            }
+            val startSec = if (asOverlay) playheadSec else {
+                clips.filter { it.trackId == targetTrack.id }.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+            }
+            val clipKind = when (asset.kind) {
+                MediaKind.VIDEO -> ClipKind.VIDEO
+                MediaKind.IMAGE -> ClipKind.IMAGE
+                MediaKind.AUDIO -> ClipKind.AUDIO
+            }
+            val clip = Clip(
+                id = "c-${++seq}",
+                trackId = targetTrack.id,
+                mediaAssetId = asset.id,
+                kind = clipKind,
+                name = asset.name,
+                startTimeSec = startSec,
+                durationSec = dur,
+                trimStartSec = if (asset.kind == MediaKind.IMAGE) 0.0 else clampedIn,
+                mediaDurationSec = asset.durationSec,
+                scale = if (asOverlay) 0.55f else 1.0f,
+                colorSeedHex = asset.colorSeedHex,
+                aspectLabel = asset.aspectLabel
+            )
+            selectedClipId = clip.id
+            newTracks to (clips + clip)
+        }
+        sourceRangeAsset = null
+        activeSheet = EditorSheet.NONE
+        isOverlayToolbarOpen = false
+        showToast("Added ${formatPreciseTimecode(dur)} range")
+    }
+
     fun importMediaAssets(assets: List<MediaAsset>, asOverlay: Boolean) {
         val valid = assets.filterNot { it.isCorrupt }
         val corruptCount = assets.size - valid.size
@@ -299,6 +421,7 @@ class PrototypeStore {
             showToast("Unsupported or corrupted media file")
             return
         }
+        saveAssetsToBin(valid, showConfirmation = false)
         executeCommand(if (asOverlay) "Add ${valid.size} Overlay(s)" else "Import ${valid.size} Clip(s)") { tracks, clips ->
             val newTracks = tracks.toMutableList()
             val newClips = clips.toMutableList()

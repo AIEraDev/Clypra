@@ -66,6 +66,19 @@ enum ProjectPersistence {
         var portable = state
         portable.projects = portable.projects.map { proj in
             var p = proj
+            if let assets = p.mediaAssets {
+                p.mediaAssets = assets.map { a in
+                    ProjectMediaAsset(
+                        id: a.id.isEmpty ? a.id : toPortablePath(a.id),
+                        name: a.name,
+                        kind: a.kind,
+                        durationSec: a.durationSec,
+                        aspectLabel: a.aspectLabel,
+                        colorSeedHex: a.colorSeedHex,
+                        isMissing: a.isMissing
+                    )
+                }
+            }
             p.clips = p.clips.map { clip in
                 var c = clip
                 if let raw = c.mediaAssetId, !raw.isEmpty {
@@ -113,6 +126,21 @@ enum ProjectPersistence {
                     }
                 }
                 return c
+            }
+            if let assets = copy.mediaAssets {
+                copy.mediaAssets = assets.map { asset in
+                    let resolved = resolvePortablePath(asset.id)
+                    let missing = resolved.hasPrefix("/") ? !FileManager.default.fileExists(atPath: resolved) : asset.isMissing
+                    return ProjectMediaAsset(
+                        id: resolved,
+                        name: asset.name,
+                        kind: asset.kind,
+                        durationSec: asset.durationSec,
+                        aspectLabel: asset.aspectLabel,
+                        colorSeedHex: asset.colorSeedHex,
+                        isMissing: missing
+                    )
+                }
             }
             return copy
         }
