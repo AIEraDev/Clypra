@@ -146,12 +146,13 @@ struct CanvasTransformGizmo<Content: View>: View {
             .overlay(alignment: .topTrailing) { if isSelected { cornerResizeHandle(signX: 1, signY: -1) } }
             .overlay(alignment: .bottomLeading) { if isSelected { cornerResizeHandle(signX: -1, signY: 1) } }
             .overlay(alignment: .bottomTrailing) { if isSelected { cornerResizeHandle(signX: 1, signY: 1) } }
-            // Dedicated Rotate Handle centered directly below the box with thin stem
+            // Dedicated Rotate Handle anchored at ZERO-SIZE bottom vertex
+            // so the stem begins cleanly ON the outer bottom border line (zero overlap inside).
             .overlay(alignment: .bottom) {
                 if isSelected {
                     VStack(spacing: 0) {
                         Rectangle()
-                            .fill(Color.white.opacity(0.85))
+                            .fill(Color.white.opacity(0.9))
                             .frame(width: 1, height: rotateStemHeight)
                         ZStack {
                             Circle().fill(Color.clear).frame(width: 38, height: 38)
@@ -167,7 +168,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                         .contentShape(Circle())
                         .padding(.top, -7)
                     }
-                    .offset(y: rotateStemHeight + 24)
+                    .frame(width: 0, height: 0, alignment: .top)
                     .gesture(
                         DragGesture(minimumDistance: 1)
                             .onChanged { val in
