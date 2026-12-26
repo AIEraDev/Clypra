@@ -69,9 +69,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.state.EditorSheet
+import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.state.PrototypeStore
 import com.clypra.mobile.prototype.theme.LocalClypraPalette
@@ -151,11 +153,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                             if (project.clips.isEmpty()) {
                                 store.pendingImportAsOverlay = false
                                 store.activeSheet = EditorSheet.MEDIA_PICKER
-                            } else {
-                                if (!store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05) {
-                                    store.playheadSec = 0.0
-                                }
-                                store.isPlaying = !store.isPlaying
+                            } else if (store.selectedClipId != null) {
+                                store.selectedClipId = null
                             }
                         },
                         onPress = {
@@ -430,9 +429,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             )
         }
 
-        // Live magnetic snap & safe-zone guide overlay (visible only during active drag/rotate/resize)
-        CanvasSnapGuideOverlay(guides = snapGuides, accent = palette.accentPrimary)
-
         // Captions (clipped inside the canvas frame)
         captions.firstOrNull()?.let { cap ->
             Box(
@@ -574,6 +570,16 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     accentColor = palette.accentPrimary
                 )
             }
+        }
+
+        // Topmost guide-line layer: sits above all overlays, texts, captions, and selection handles.
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(width = canvasWidthDp.floatValue.dp, height = canvasHeightDp.floatValue.dp)
+                .zIndex(200f)
+        ) {
+            CanvasSnapGuideOverlay(guides = snapGuides, accent = palette.accentPrimary)
         }
     }
 }

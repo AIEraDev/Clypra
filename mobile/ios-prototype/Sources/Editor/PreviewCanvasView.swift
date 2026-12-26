@@ -151,8 +151,6 @@ struct PreviewCanvasView: View {
                 .padding(8)
             }
 
-            CanvasSnapGuideOverlay(guides: snapGuides, accent: p.accentPrimary)
-
             if let cap = captions.first {
                 VStack {
                     Spacer()
@@ -267,11 +265,8 @@ struct PreviewCanvasView: View {
             if project.clips.isEmpty {
                 store.pendingImportAsOverlay = false
                 store.activeSheet = .mediaPicker
-            } else {
-                if !store.isPlaying && store.playheadSec >= project.totalDurationSec - 0.05 {
-                    store.playheadSec = 0
-                }
-                store.isPlaying.toggle()
+            } else if store.selectedClipId != nil {
+                store.selectedClipId = nil
                 store.haptic(0)
             }
         }
@@ -333,6 +328,11 @@ struct PreviewCanvasView: View {
                     styledTextOverlay(t, isSelected: false, accent: p.accentPrimary)
                 }
             }
+            // Topmost guide-line layer: sits above all overlays, texts, captions, and selection handles.
+            CanvasSnapGuideOverlay(guides: snapGuides, accent: p.accentPrimary)
+                .frame(width: canvasSize.width, height: canvasSize.height)
+                .zIndex(200)
+                .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
