@@ -164,16 +164,39 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
     ClypraTheme(darkTheme = store.darkTheme) {
         val palette = LocalClypraPalette.current
 
-        // Playback ticker (dummy-data 30fps, stops at end without auto-loop)
+        // Init structured JSONL dev_logs under files/dev_logs/<session>/events.jsonl
+        val appFilesDir = androidx.compose.ui.platform.LocalContext.current.filesDir.absolutePath
+        LaunchedEffect(Unit) {
+            val engine = com.clypra.mobile.app.ClypraEngine()
+            if (engine.initDevLog(appFilesDir)) {
+                engine.devLog("lifecycle", "info", "android_app_started", "{\"version\":\"0.1.0\"}")
+            }
+        }
+
+        // Monotonic wall-clock 60fps playback ticker (stops at end without auto-loop)
         LaunchedEffect(store.isPlaying, store.activeProjectId) {
+            if (!store.isPlaying) return@LaunchedEffect
+            val engine = com.clypra.mobile.app.ClypraEngine()
+            val startNs = System.nanoTime()
+            val startPlayhead = store.playheadSec
+            var lastNs = startNs
+            engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", startPlayhead))
             while (store.isPlaying) {
-                delay(33L)
+                delay(16L)
+                val nowNs = System.nanoTime()
+                val dtMs = (nowNs - lastNs) / 1_000_000.0
+                lastNs = nowNs
+                if (dtMs > 50.0) {
+                    engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
+                }
                 val maxDur = store.activeProject?.totalDurationSec ?: 0.0
-                if (store.playheadSec + 0.033 >= maxDur) {
+                val next = startPlayhead + (nowNs - startNs) / 1_000_000_000.0
+                if (next >= maxDur) {
                     store.playheadSec = maxDur
                     store.isPlaying = false
+                    engine.devLog("playback", "info", "play_eof", String.format(java.util.Locale.US, "{\"t\":%.3f}", maxDur))
                 } else {
-                    store.playheadSec += 0.033
+                    store.playheadSec = next
                 }
             }
         }

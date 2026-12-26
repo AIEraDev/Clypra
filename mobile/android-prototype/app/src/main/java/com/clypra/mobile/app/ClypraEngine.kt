@@ -27,6 +27,8 @@ class ClypraEngine {
     private external fun nativeResume(handle: Long): String
     private external fun nativeTelemetryJson(handle: Long): String
     private external fun nativeExtractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int): ByteArray?
+    private external fun nativeDevLogInit(rootDir: String): Int
+    private external fun nativeDevLogWrite(cat: String, lvl: String, msg: String, fieldsJson: String)
 
     private var handle: Long = 0L
 
@@ -76,6 +78,12 @@ class ClypraEngine {
             ((raw[7].toInt() and 0xFF) shl 24)
         if (w <= 0 || h <= 0 || raw.size < 8 + w * h * 4) return null
         return Triple(w, h, raw.copyOfRange(8, 8 + w * h * 4))
+    }
+
+    fun initDevLog(rootDir: String): Boolean = if (isLoaded) nativeDevLogInit(rootDir) == 0 else false
+
+    fun devLog(cat: String, lvl: String, msg: String, fieldsJson: String = "{}") {
+        if (isLoaded) nativeDevLogWrite(cat, lvl, msg, fieldsJson)
     }
 
     fun destroy() {

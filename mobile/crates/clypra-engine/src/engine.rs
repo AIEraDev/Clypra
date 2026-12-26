@@ -727,6 +727,16 @@ impl Engine {
         drop(state);
 
         self.inner.telemetry.record_frame_presented();
+        let latency_us = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        crate::devlog::log_json(
+            "render",
+            "info",
+            "frame_presented",
+            &format!(
+                "{{\"frame\":{frame_index},\"gen\":{generation},\"path\":\"{actual_path:?}\",\"us\":{latency_us},\"layers\":{}}}",
+                composite_layers.len()
+            ),
+        );
         self.inner
             .services
             .event_sink
@@ -736,7 +746,7 @@ impl Engine {
                 pts,
                 generation,
                 render_path: actual_path,
-                present_latency_us: started.elapsed().as_micros().min(u64::MAX as u128) as u64,
+                present_latency_us: latency_us,
             }));
         Ok(())
     }

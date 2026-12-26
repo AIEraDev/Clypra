@@ -427,6 +427,47 @@ pub unsafe extern "C" fn clypra_engine_extract_thumbnail_rgba(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn clypra_engine_devlog_init(
+    root_dir: *const c_char,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    clear_out_ptr(out_error);
+    let res = panic::catch_unwind(AssertUnwindSafe(|| {
+        let dir = read_cstr(root_dir, "root_dir")?;
+        clypra_engine::devlog::init_devlog(&dir)
+            .map(|_| ())
+            .map_err(|e| EngineError::new(EngineErrorCode::InvalidState, e))
+    }));
+    match res {
+        Ok(Ok(())) => 0,
+        Ok(Err(err)) => {
+            write_error(out_error, &err.to_string());
+            err.code as i32
+        }
+        Err(_) => {
+            write_error(out_error, "Panic crossed FFI boundary");
+            EngineErrorCode::InternalPanic as i32
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_devlog_write(
+    category: *const c_char,
+    level: *const c_char,
+    msg: *const c_char,
+    fields_json: *const c_char,
+) {
+    let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+        let cat = if category.is_null() { "app" } else { CStr::from_ptr(category).to_str().unwrap_or("app") };
+        let lvl = if level.is_null() { "info" } else { CStr::from_ptr(level).to_str().unwrap_or("info") };
+        let message = if msg.is_null() { "" } else { CStr::from_ptr(msg).to_str().unwrap_or("") };
+        let fields = if fields_json.is_null() { "{}" } else { CStr::from_ptr(fields_json).to_str().unwrap_or("{}") };
+        clypra_engine::devlog::log_json(cat, lvl, message, fields);
+    }));
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn clypra_engine_free_buffer(ptr: *mut u8, len: u32) {
     if !ptr.is_null() && len > 0 {
         let _ = Vec::from_raw_parts(ptr, len as usize, len as usize);

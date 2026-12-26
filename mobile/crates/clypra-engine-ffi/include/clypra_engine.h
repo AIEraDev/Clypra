@@ -121,6 +121,17 @@ int32_t clypra_engine_extract_thumbnail_rgba(
     char **out_error
 );
 
+/** Initializes structured JSONL `dev_logs` under `<root_dir>/dev_logs/<session>/events.jsonl`. */
+int32_t clypra_engine_devlog_init(const char *root_dir, char **out_error);
+
+/** Appends one redacted JSONL event into the active `dev_logs` session. */
+void clypra_engine_devlog_write(
+    const char *category,
+    const char *level,
+    const char *msg,
+    const char *fields_json
+);
+
 /** Frees a byte buffer allocated by this library (`out_rgba`). Safe for NULL. */
 void clypra_engine_free_buffer(uint8_t *ptr, uint32_t len);
 

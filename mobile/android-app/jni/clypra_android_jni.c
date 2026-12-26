@@ -227,3 +227,33 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeExtractThumbnailRgba(
     clypra_engine_free_buffer(rgba, len);
     return out;
 }
+
+JNIEXPORT jint JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeDevLogInit(
+    JNIEnv *env, jobject thiz, jstring root_dir
+) {
+    (void)thiz;
+    if (root_dir == NULL) return -1;
+    const char *dir = (*env)->GetStringUTFChars(env, root_dir, NULL);
+    char *err = NULL;
+    int32_t rc = clypra_engine_devlog_init(dir, &err);
+    (*env)->ReleaseStringUTFChars(env, root_dir, dir);
+    if (err != NULL) clypra_engine_free_string(err);
+    return (jint)rc;
+}
+
+JNIEXPORT void JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeDevLogWrite(
+    JNIEnv *env, jobject thiz, jstring cat, jstring lvl, jstring msg, jstring fields_json
+) {
+    (void)thiz;
+    const char *c_cat = cat ? (*env)->GetStringUTFChars(env, cat, NULL) : "app";
+    const char *c_lvl = lvl ? (*env)->GetStringUTFChars(env, lvl, NULL) : "info";
+    const char *c_msg = msg ? (*env)->GetStringUTFChars(env, msg, NULL) : "";
+    const char *c_fld = fields_json ? (*env)->GetStringUTFChars(env, fields_json, NULL) : "{}";
+    clypra_engine_devlog_write(c_cat, c_lvl, c_msg, c_fld);
+    if (cat) (*env)->ReleaseStringUTFChars(env, cat, c_cat);
+    if (lvl) (*env)->ReleaseStringUTFChars(env, lvl, c_lvl);
+    if (msg) (*env)->ReleaseStringUTFChars(env, msg, c_msg);
+    if (fields_json) (*env)->ReleaseStringUTFChars(env, fields_json, c_fld);
+}

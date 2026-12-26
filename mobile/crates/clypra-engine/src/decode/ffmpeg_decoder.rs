@@ -326,6 +326,17 @@ impl PortableVideoDecoder {
     }
 }
 
+struct SendThumbDecoder(PortableVideoDecoder);
+unsafe impl Send for SendThumbDecoder {}
+
+/// Cached thumbnail decoder pool (max 4 open videos) matching desktop's
+/// `filmstrip_engine::decoder::get_decoder` contract so multi-tile filmstrips
+/// never re-open the MP4 container per tile.
+fn thumbnail_decoder_cache() -> &'static parking_lot::Mutex<Vec<(String, SendThumbDecoder)>> {
+    static CACHE: OnceLock<parking_lot::Mutex<Vec<(String, SendThumbDecoder)>>> = OnceLock::new();
+    CACHE.get_or_init(|| parking_lot::Mutex::new(Vec::new()))
+}
+
 /// Extract a single upright, scaled RGBA thumbnail matching desktop's
 /// `filmstrip_engine::decoder::decode_frame` contract (scale before rotating
 /// so high-res videos stay fast and memory-light).
@@ -334,12 +345,30 @@ pub fn decode_thumbnail_rgba(
     time_secs: f64,
     max_height: u32,
 ) -> Result<(Vec<u8>, u32, u32), EngineError> {
+    let started = web_time::Instant::now();
     let config = EngineConfig::mobile_default();
-    let mut decoder = PortableVideoDecoder::open(path, &config, false)?;
+    let mut cache = thumbnail_decoder_cache().lock();
+    let cache_hit = if let Some(pos) = cache.iter().position(|(p, _)| p == path) {
+        let last = cache.len() - 1;
+        if pos != last {
+            let item = cache.remove(pos);
+            cache.push(item);
+        }
+        true
+    } else {
+        if cache.len() >= 4 {
+            cache.remove(0);
+        }
+        let opened = PortableVideoDecoder::open(path, &config, false)?;
+        cache.push((path.to_string(), SendThumbDecoder(opened)));
+        false
+    };
+    let decoder = &mut cache.last_mut().unwrap().1.0;
     let target_micros = (time_secs.max(0.0) * 1_000_000.0).round() as i64;
 
-    if target_micros > 0 {
-        let ts = (target_micros as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
+    if target_micros > 0 || decoder.last_pts_micros >= 0 {
+        let seek_us = target_micros.max(0);
+        let ts = (seek_us as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
         let _ = decoder.input_ctx.seek(ts, ..ts);
         decoder.decoder.flush();
     }
@@ -363,6 +392,7 @@ pub fn decode_thumbnail_rgba(
                 })
                 .unwrap_or(target_micros);
             if pts_micros >= target_micros.saturating_sub(100_000) || target_micros <= 0 {
+                decoder.last_pts_micros = pts_micros;
                 found = true;
                 break;
             }
@@ -430,9 +460,19 @@ pub fn decode_thumbnail_rgba(
         rgba.extend_from_slice(&data[start..start + (scale_w as usize * 4)]);
     }
 
-    Ok(if rot != 0 {
+    let (final_rgba, out_w, out_h) = if rot != 0 {
         rotate_rgba(&rgba, scale_w, scale_h, rot)
     } else {
         (rgba, scale_w, scale_h)
-    })
+    };
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    crate::devlog::log_json(
+        "filmstrip",
+        "info",
+        "thumbnail_decoded",
+        &format!(
+            "{{\"time_s\":{time_secs:.2},\"ms\":{elapsed_ms:.1},\"w\":{out_w},\"h\":{out_h},\"rot\":{rot},\"cache_hit\":{cache_hit}}}"
+        ),
+    );
+    Ok((final_rgba, out_w, out_h))
 }

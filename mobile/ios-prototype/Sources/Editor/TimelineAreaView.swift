@@ -43,16 +43,12 @@ private final class RustFilmstripCache {
     }
 }
 
-private struct TimelineScrollOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct TimelineAreaView: View {
     @ObservedObject var store: PrototypeStore
     let project: Project
     @State private var trimMagnifierTime: Double? = nil
     @State private var snapGuideSec: Double? = nil
+    @State private var scrubBaseSec: Double? = nil
 
     var body: some View {
         let p = store.palette
@@ -64,6 +60,7 @@ struct TimelineAreaView: View {
             let laneW = max(1, geo.size.width - headerW)
             let halfW = laneW / 2
             let contentW = max(320, CGFloat(totalDur) * store.pixelsPerSecond + 64)
+            let xOffset = -CGFloat(store.playheadSec) * store.pixelsPerSecond
 
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) {
@@ -105,151 +102,129 @@ struct TimelineAreaView: View {
                     }
                     .frame(width: headerW)
                     .background(p.surfaceCard)
+                    .zIndex(2)
 
-                    // Single shared horizontal ScrollView for Ruler + Tracks so they NEVER desync
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                // Flagship Ruler Row with tick marks & tabular timestamps
-                                ZStack(alignment: .bottomLeading) {
-                                    HStack(spacing: 0) {
-                                        ForEach(0...(Int(totalDur) + 1), id: \.self) { s in
-                                            VStack(alignment: .leading, spacing: 0) {
-                                                Spacer()
-                                                if s % 2 == 0 {
-                                                    Text(store.formatTimecode(Double(s)))
-                                                        .font(ClypraFont.mono(9))
-                                                        .foregroundColor(p.textMuted.opacity(0.85))
-                                                        .padding(.bottom, 2)
-                                                }
-                                                HStack {
-                                                    Rectangle()
-                                                        .fill(p.textMuted.opacity(0.55))
-                                                        .frame(width: 1, height: s % 2 == 0 ? 6 : 4)
-                                                    Spacer()
-                                                    Rectangle()
-                                                        .fill(p.textMuted.opacity(0.25))
-                                                        .frame(width: 1, height: 3)
-                                                    Spacer()
-                                                }
-                                            }
-                                            .frame(width: store.pixelsPerSecond, height: 26, alignment: .bottomLeading)
+                    // Pixel-exact continuous ruler + track canvas (zero 4Hz scrollTo stepping!)
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            // Flagship Ruler Row locked to exact sub-pixel playhead offset
+                            HStack(spacing: 0) {
+                                ForEach(0...(Int(totalDur) + 1), id: \.self) { s in
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Spacer()
+                                        if s % 2 == 0 {
+                                            Text(store.formatTimecode(Double(s)))
+                                                .font(ClypraFont.mono(9))
+                                                .foregroundColor(p.textMuted.opacity(0.85))
+                                                .padding(.bottom, 2)
                                         }
-                                    }
-                                    // Quarter-second HStack layout anchors so ScrollViewReader.scrollTo actually moves!
-                                    let tickCount = Int(totalDur * 4) + 1
-                                    HStack(spacing: 0) {
-                                        ForEach(0..<tickCount, id: \.self) { idx in
-                                            Color.clear
-                                                .frame(width: store.pixelsPerSecond * 0.25, height: 1)
-                                                .id("tick-\(idx)")
-                                        }
-                                    }
-                                }
-                                .frame(height: 26)
-                                .background(p.timelineRulerBg)
-
-                                Rectangle().fill(hairline).frame(height: 0.5)
-
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    ZStack(alignment: .leading) {
-                                        VStack(alignment: .leading, spacing: 7) {
-                                            ForEach(project.tracks.sorted { $0.index < $1.index }) { track in
-                                                let trackClips = project.clips.filter { $0.trackId == track.id }
-                                                let rowH: CGFloat = track.type == .video ? 50 : 38
-                                                ZStack(alignment: .leading) {
-                                                    Color.clear.frame(width: contentW, height: rowH)
-                                                    ForEach(trackClips) { clip in
-                                                        IOSClipPillView(
-                                                            clip: clip,
-                                                            trackType: track.type,
-                                                            trackIndex: track.index,
-                                                            selected: store.selectedClipId == clip.id,
-                                                            pps: store.pixelsPerSecond,
-                                                            palette: p,
-                                                            onTap: {
-                                                                store.selectedClipId = store.selectedClipId == clip.id ? nil : clip.id
-                                                                store.isOverlayToolbarOpen = false
-                                                                store.haptic(0)
-                                                            },
-                                                            onMovePreview: { sec in snapGuideSec = sec },
-                                                            onMoveCommit: { ns, nt in
-                                                                snapGuideSec = nil
-                                                                store.moveClip(clipId: clip.id, newStartSec: ns, targetTrackIndex: nt)
-                                                            },
-                                                            onTrimLive: { t in trimMagnifierTime = t },
-                                                            onTrimCommit: { ns, nd, nt in
-                                                                trimMagnifierTime = nil
-                                                                store.trimClip(clipId: clip.id, newStartSec: ns, newDurationSec: nd, newTrimStartSec: nt)
-                                                            }
-                                                        )
-                                                    }
-
-                                                    // Iconic trailing '+' Add Clip tile on primary video track
-                                                    if track.type == .video {
-                                                        let endSec = trackClips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0
-                                                        Button {
-                                                            store.pendingImportAsOverlay = false
-                                                            store.activeSheet = .mediaPicker
-                                                        } label: {
-                                                            ClypraIcon(name: .launchPlus, size: 16)
-                                                                .foregroundColor(p.textPrimary)
-                                                                .frame(width: 34, height: 36)
-                                                                .background(p.surfaceRaised)
-                                                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.14), lineWidth: 0.75))
-                                                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                                        }
-                                                        .offset(x: CGFloat(endSec) * store.pixelsPerSecond + 8)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if let sg = snapGuideSec {
+                                        HStack {
                                             Rectangle()
-                                                .fill(p.timelineSnapGuide)
-                                                .frame(width: 2)
-                                                .offset(x: CGFloat(sg) * store.pixelsPerSecond)
+                                                .fill(p.textMuted.opacity(0.55))
+                                                .frame(width: 1, height: s % 2 == 0 ? 6 : 4)
+                                            Spacer()
+                                            Rectangle()
+                                                .fill(p.textMuted.opacity(0.25))
+                                                .frame(width: 1, height: 3)
+                                            Spacer()
                                         }
                                     }
-                                    .padding(.vertical, 8)
+                                    .frame(width: store.pixelsPerSecond, height: 26, alignment: .bottomLeading)
                                 }
                             }
-                            .padding(.leading, halfW)
-                            .padding(.trailing, halfW)
-                            .background(
-                                GeometryReader { inner in
-                                    Color.clear.preference(
-                                        key: TimelineScrollOffsetKey.self,
-                                        value: inner.frame(in: .named("timeline-lane")).minX
-                                    )
+                            .frame(height: 26)
+                            .background(p.timelineRulerBg)
+
+                            Rectangle().fill(hairline).frame(width: contentW, height: 0.5)
+
+                            ScrollView(.vertical, showsIndicators: false) {
+                                ZStack(alignment: .leading) {
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        ForEach(project.tracks.sorted { $0.index < $1.index }) { track in
+                                            let trackClips = project.clips.filter { $0.trackId == track.id }
+                                            let rowH: CGFloat = track.type == .video ? 50 : 38
+                                            ZStack(alignment: .leading) {
+                                                Color.clear.frame(width: contentW, height: rowH)
+                                                ForEach(trackClips) { clip in
+                                                    IOSClipPillView(
+                                                        clip: clip,
+                                                        trackType: track.type,
+                                                        trackIndex: track.index,
+                                                        selected: store.selectedClipId == clip.id,
+                                                        pps: store.pixelsPerSecond,
+                                                        palette: p,
+                                                        onTap: {
+                                                            store.selectedClipId = store.selectedClipId == clip.id ? nil : clip.id
+                                                            store.isOverlayToolbarOpen = false
+                                                            store.haptic(0)
+                                                        },
+                                                        onMovePreview: { sec in snapGuideSec = sec },
+                                                        onMoveCommit: { ns, nt in
+                                                            snapGuideSec = nil
+                                                            store.moveClip(clipId: clip.id, newStartSec: ns, targetTrackIndex: nt)
+                                                        },
+                                                        onTrimLive: { t in trimMagnifierTime = t },
+                                                        onTrimCommit: { ns, nd, nt in
+                                                            trimMagnifierTime = nil
+                                                            store.trimClip(clipId: clip.id, newStartSec: ns, newDurationSec: nd, newTrimStartSec: nt)
+                                                        }
+                                                    )
+                                                }
+
+                                                // Iconic trailing '+' Add Clip tile on primary video track
+                                                if track.type == .video {
+                                                    let endSec = trackClips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0
+                                                    Button {
+                                                        store.pendingImportAsOverlay = false
+                                                        store.activeSheet = .mediaPicker
+                                                    } label: {
+                                                        ClypraIcon(name: .launchPlus, size: 16)
+                                                            .foregroundColor(p.textPrimary)
+                                                            .frame(width: 34, height: 36)
+                                                            .background(p.surfaceRaised)
+                                                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.14), lineWidth: 0.75))
+                                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                                    }
+                                                    .offset(x: CGFloat(endSec) * store.pixelsPerSecond + 8)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if let sg = snapGuideSec {
+                                        Rectangle()
+                                            .fill(p.timelineSnapGuide)
+                                            .frame(width: 2)
+                                            .offset(x: CGFloat(sg) * store.pixelsPerSecond)
+                                    }
                                 }
-                            )
-                        }
-                        .coordinateSpace(name: "timeline-lane")
-                        .onPreferenceChange(TimelineScrollOffsetKey.self) { minX in
-                            guard !store.isPlaying, store.pixelsPerSecond > 0 else { return }
-                            let sec = max(0, min(project.totalDurationSec, Double(-minX / store.pixelsPerSecond)))
-                            if abs(sec - store.playheadSec) > 0.03 {
-                                store.playheadSec = sec
+                                .padding(.vertical, 8)
                             }
                         }
-                        .onChange(of: Int((store.playheadSec * 4.0).rounded())) { _, bucket in
-                            if store.isPlaying {
-                                withAnimation(.linear(duration: 0.22)) {
-                                    proxy.scrollTo("tick-\(max(0, bucket))", anchor: .center)
-                                }
-                            }
-                        }
-                        .onAppear {
-                            let bucket = max(0, Int((store.playheadSec * 4.0).rounded()))
-                            proxy.scrollTo("tick-\(bucket)", anchor: .center)
-                        }
-                        .gesture(
-                            MagnificationGesture().onChanged { val in
-                                store.pixelsPerSecond = max(24, min(260, store.pixelsPerSecond * val))
-                            }
-                        )
+                        .offset(x: halfW + xOffset)
                     }
+                    .frame(width: laneW)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 3)
+                            .onChanged { val in
+                                if scrubBaseSec == nil {
+                                    store.isPlaying = false
+                                    scrubBaseSec = store.playheadSec
+                                }
+                                let base = scrubBaseSec ?? store.playheadSec
+                                let next = base - Double(val.translation.width / max(1, store.pixelsPerSecond))
+                                store.playheadSec = max(0, min(project.totalDurationSec, next))
+                            }
+                            .onEnded { _ in
+                                scrubBaseSec = nil
+                            }
+                    )
+                    .simultaneousGesture(
+                        MagnificationGesture().onChanged { val in
+                            store.pixelsPerSecond = max(24, min(260, store.pixelsPerSecond * val))
+                        }
+                    )
                 }
 
                 // Playhead pinned exactly at center of lane area (headerW + halfW)
@@ -264,6 +239,7 @@ struct TimelineAreaView: View {
                 }
                 .offset(x: headerW + halfW - 5)
                 .allowsHitTesting(false)
+                .zIndex(3)
 
                 if let tm = trimMagnifierTime {
                     HStack(spacing: 6) {
@@ -278,6 +254,7 @@ struct TimelineAreaView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
+                    .zIndex(4)
                 }
             }
         }
@@ -325,21 +302,26 @@ struct IOSClipPillView: View {
                 endPoint: .bottom
             )
 
-            // Real Rust-decoded filmstrip tiles (Video/Overlay) or Audio waveform bars
+            // Real Rust-decoded natural-width lazy filmstrip tiles (never stretched/smeared!)
             if trackType == .video || trackType == .overlay {
-                let count = max(1, min(14, Int(w / 34)))
+                let tileW: CGFloat = 46
+                let count = max(1, Int(ceil(w / tileW)))
                 let realPath: String? = (clip.kind == .video && (clip.mediaAssetId?.hasPrefix("/") == true)) ? clip.mediaAssetId : nil
-                HStack(spacing: 0) {
+                LazyHStack(spacing: 0) {
                     ForEach(0..<count, id: \.self) { i in
                         let sampleSec = clip.trimStartSec + (clip.durationSec * (Double(i) + 0.5) / Double(count))
                         FilmstripTileView(path: realPath, timeSec: sampleSec)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(width: tileW, height: h)
                             .clipped()
-                        if i < count - 1 {
-                            Rectangle().fill(Color.black.opacity(0.28)).frame(width: 0.75)
-                        }
+                            .overlay(alignment: .trailing) {
+                                if i < count - 1 {
+                                    Rectangle().fill(Color.black.opacity(0.28)).frame(width: 0.75)
+                                }
+                            }
                     }
                 }
+                .frame(width: w, height: h, alignment: .leading)
+                .clipped()
             } else if trackType == .audio {
                 let barCount = max(4, min(32, Int(w / 6)))
                 let pattern: [CGFloat] = [0.32, 0.72, 0.54, 0.92, 0.44, 0.80, 0.60, 0.36]

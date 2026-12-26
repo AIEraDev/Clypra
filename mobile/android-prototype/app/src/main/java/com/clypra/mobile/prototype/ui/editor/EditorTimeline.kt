@@ -121,6 +121,14 @@ internal fun MultiTrackTimeline(
     var trimMagnifierVisible by remember { mutableStateOf(false) }
     var trimMagnifierTime by remember { mutableDoubleStateOf(0.0) }
     var snapGuideSec by remember { mutableStateOf<Double?>(null) }
+    val densityPx = LocalDensity.current.density
+
+    LaunchedEffect(store.playheadSec, store.isPlaying, store.pixelsPerSecond) {
+        if (store.isPlaying) {
+            val targetPx = (store.playheadSec * store.pixelsPerSecond * densityPx).roundToInt().coerceAtLeast(0)
+            hScroll.scrollTo(targetPx)
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -465,13 +473,17 @@ private fun TimelineClipPill(
                 )
             }
     ) {
-        // Real Rust-decoded filmstrip tiles (Video/Overlay) OR Waveform bars (Audio)
+        // Real Rust-decoded natural-width lazy filmstrip tiles (never stretched/smeared!)
         when (trackType) {
             TrackType.VIDEO, TrackType.OVERLAY -> {
-                val frameCount = ((widthDp.value / 34f).toInt()).coerceIn(1, 14)
+                val tileWDp = 46.dp
+                val frameCount = kotlin.math.ceil(widthDp.value / 46f).toInt().coerceAtLeast(1)
                 val realPath = clip.mediaAssetId?.takeIf { it.startsWith("/") && clip.kind == ClipKind.VIDEO }
-                Row(Modifier.fillMaxSize()) {
-                    repeat(frameCount) { idx ->
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = false
+                ) {
+                    items(frameCount) { idx ->
                         val sampleSec = clip.trimStartSec + (clip.durationSec * (idx + 0.5) / frameCount)
                         var thumb by remember(realPath, (sampleSec * 2.0).roundToInt()) { mutableStateOf<Bitmap?>(null) }
                         if (realPath != null) {
@@ -481,7 +493,7 @@ private fun TimelineClipPill(
                                 }
                             }
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Box(Modifier.width(tileWDp).fillMaxHeight()) {
                             thumb?.let { bmp ->
                                 Image(
                                     bitmap = bmp.asImageBitmap(),

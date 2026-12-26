@@ -143,6 +143,26 @@ public final class ClypraEngineHost: @unchecked Sendable {
         return (data, Int(outW), Int(outH))
     }
 
+    public static func initDevLog(rootDir: String) {
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let _ = rootDir.withCString { cDir in
+            clypra_engine_devlog_init(cDir, &errPtr)
+        }
+        if let errPtr { clypra_engine_free_string(errPtr) }
+    }
+
+    public static func devLog(category: String, level: String = "info", msg: String, fieldsJson: String = "{}") {
+        category.withCString { cCat in
+            level.withCString { cLvl in
+                msg.withCString { cMsg in
+                    fieldsJson.withCString { cFld in
+                        clypra_engine_devlog_write(cCat, cLvl, cMsg, cFld)
+                    }
+                }
+            }
+        }
+    }
+
     private static let cCallback: ClypraEventCallback = { eventPtr, userData in
         guard let eventPtr, let userData else { return }
         let json = String(cString: eventPtr)

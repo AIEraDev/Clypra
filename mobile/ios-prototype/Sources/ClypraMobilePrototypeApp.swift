@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 @main
 struct ClypraMobilePrototypeApp: App {
@@ -46,6 +47,10 @@ struct ClypraMobilePrototypeApp: App {
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
             .onAppear {
+                if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    ClypraEngineHost.initDevLog(rootDir: docs.path)
+                    ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"0.1.0\"}")
+                }
                 if let saved = ProjectPersistence.load() {
                     store.darkTheme = saved.darkTheme
                     store.defaultAspect = saved.defaultAspect
@@ -67,14 +72,28 @@ struct ClypraMobilePrototypeApp: App {
             .onChange(of: store.previewQuality) { _, _ in persistState() }
             .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
             .task(id: store.isPlaying) {
-                while store.isPlaying {
-                    try? await Task.sleep(nanoseconds: 33_000_000)
+                guard store.isPlaying else { return }
+                let startWall = CACurrentMediaTime()
+                let startPlayhead = store.playheadSec
+                var lastTick = startWall
+                ClypraEngineHost.devLog(category: "playback", msg: "play_start", fieldsJson: String(format: "{\"t\":%.3f}", startPlayhead))
+                while store.isPlaying && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 16_000_000)
+                    guard store.isPlaying && !Task.isCancelled else { break }
+                    let now = CACurrentMediaTime()
+                    let dt = now - lastTick
+                    lastTick = now
+                    if dt > 0.05 {
+                        ClypraEngineHost.devLog(category: "playback", level: "warn", msg: "late_tick", fieldsJson: String(format: "{\"dt_ms\":%.1f}", dt * 1000.0))
+                    }
+                    let next = startPlayhead + (now - startWall)
                     let maxDur = store.activeProject?.totalDurationSec ?? 0
-                    if store.playheadSec + 0.033 >= maxDur {
+                    if next >= maxDur {
                         store.playheadSec = maxDur
                         store.isPlaying = false
+                        ClypraEngineHost.devLog(category: "playback", msg: "play_eof", fieldsJson: String(format: "{\"t\":%.3f}", maxDur))
                     } else {
-                        store.playheadSec += 0.033
+                        store.playheadSec = next
                     }
                 }
             }

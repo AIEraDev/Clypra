@@ -2,6 +2,7 @@
 
 pub mod compositor;
 pub mod decode;
+pub mod devlog;
 pub mod engine;
 pub mod runtime;
 pub mod scheduler;
