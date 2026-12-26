@@ -113,12 +113,13 @@ final class DeviceGalleryRepository {
         var imported: [MediaAsset] = []
         for (idx, item) in items.enumerated() {
             let shortId = String(UUID().uuidString.prefix(10))
+            let origName = PHAssetResource.assetResources(for: item.asset).first?.originalFilename
             if item.isVideo {
                 let dest = mediaDir.appendingPathComponent("\(shortId).mp4")
                 if let url = await exportVideoURL(asset: item.asset, dest: dest) {
                     imported.append(MediaAsset(
                         id: url.path,
-                        name: "Video_\(idx + 1)_\(shortId.prefix(4)).mp4",
+                        name: origName ?? "Video_\(idx + 1)_\(shortId.prefix(4)).mp4",
                         kind: .video,
                         durationSec: max(0.5, item.durationSec),
                         aspectLabel: item.aspectLabel,
@@ -131,7 +132,7 @@ final class DeviceGalleryRepository {
                     try? data.write(to: dest, options: .atomic)
                     imported.append(MediaAsset(
                         id: dest.path,
-                        name: "Photo_\(idx + 1)_\(shortId.prefix(4)).jpg",
+                        name: origName ?? "Photo_\(idx + 1)_\(shortId.prefix(4)).jpg",
                         kind: .image,
                         durationSec: 3.0,
                         aspectLabel: item.aspectLabel,

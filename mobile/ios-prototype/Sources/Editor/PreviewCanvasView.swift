@@ -35,6 +35,11 @@ struct PreviewCanvasView: View {
             } else if base != nil, hasRealMedia && store.engineBridge.isEngineReady {
                 // Real Metal wgpu frame rendered directly by Rust clypra-engine behind overlays
                 Color.clear
+                // Rule-of-thirds guides when any clip is selected
+                if store.selectedClipId != nil {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.5)
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+                }
             } else if let b = base {
                 let baseColor = Color(hex: b.colorSeedHex)
                 LinearGradient(
@@ -53,42 +58,6 @@ struct PreviewCanvasView: View {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.5)
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
                 }
-
-                // Top-left live engine & playback badges
-                VStack {
-                    HStack(spacing: 4) {
-                        if store.engineBridge.isEngineReady {
-                            HStack(spacing: 4) {
-                                Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
-                                Text("RUST v\(store.engineBridge.apiMajorVersion)").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.5).foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.black.opacity(0.58))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        if store.isPlaying {
-                            HStack(spacing: 4) {
-                                Circle().fill(p.accentPrimary).frame(width: 5, height: 5)
-                                Text("LIVE").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.6).foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.black.opacity(0.58))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        if b.isMissing {
-                            HStack(spacing: 3) {
-                                Image(systemName: "exclamationmark.triangle").font(.system(size: 9)).foregroundColor(p.warning)
-                                Text("Missing").font(ClypraFont.sans(9, weight: .semibold)).foregroundColor(p.warning)
-                            }
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.black.opacity(0.72))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding(8)
 
                 // Center tap-to-play affordance + clip name
                 VStack(spacing: 6) {
@@ -130,6 +99,44 @@ struct PreviewCanvasView: View {
                 }
             }
 
+            // Top-left live engine & playback badges (shown for both real Metal and fallback preview)
+            if let b = base {
+                VStack {
+                    HStack(spacing: 4) {
+                        if store.engineBridge.isEngineReady {
+                            HStack(spacing: 4) {
+                                Circle().fill(Color(hex: 0x22C55E)).frame(width: 5, height: 5)
+                                Text("RUST v\(store.engineBridge.apiMajorVersion)").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.5).foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.58))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        if store.isPlaying {
+                            HStack(spacing: 4) {
+                                Circle().fill(p.accentPrimary).frame(width: 5, height: 5)
+                                Text("LIVE").font(ClypraFont.sans(8.5, weight: .bold)).tracking(0.6).foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.58))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        if b.isMissing {
+                            HStack(spacing: 3) {
+                                Image(systemName: "exclamationmark.triangle").font(.system(size: 9)).foregroundColor(p.warning)
+                                Text("Missing").font(ClypraFont.sans(9, weight: .semibold)).foregroundColor(p.warning)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.72))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(8)
+            }
+
             ForEach(overlays) { ov in
                 let isSel = store.selectedClipId == ov.id
                 let ovColor = Color(hex: ov.colorSeedHex)
@@ -155,17 +162,7 @@ struct PreviewCanvasView: View {
                 .rotationEffect(.degrees(Double(ov.rotationDeg)))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSel ? p.accentPrimary : Color.white.opacity(0.25), lineWidth: isSel ? 1.75 : 0.75))
                 .offset(x: CGFloat(ov.offsetX * 160), y: CGFloat(ov.offsetY * 220))
-                .onChange(of: store.playheadSec) { _, newSec in
-            if hasRealMedia && store.engineBridge.isSurfaceReady {
-                let json = SceneJsonBuilder.buildFrameRequestJson(
-                    project: project,
-                    timeSec: newSec,
-                    generation: store.engineBridge.nextGeneration()
-                )
-                store.engineBridge.renderSceneAsync(sceneJson: json)
-            }
-        }
-        .onTapGesture { store.selectedClipId = ov.id }
+                .onTapGesture { store.selectedClipId = ov.id }
                 .gesture(
                     DragGesture().onEnded { val in
                         store.selectedClipId = ov.id

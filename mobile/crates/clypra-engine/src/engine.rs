@@ -987,7 +987,7 @@ impl Engine {
                     let pipeline = create_nv12_render_pipeline(
                         &gpu.device,
                         &bgl,
-                        wgpu::TextureFormat::Rgba8Unorm,
+                        wgpu::TextureFormat::Rgba8UnormSrgb,
                     );
                     let rgba_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
                         label: Some("Metal ZeroCopy Converted RGBA"),
@@ -999,7 +999,7 @@ impl Engine {
                         mip_level_count: 1,
                         sample_count: 1,
                         dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                             | wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[],

@@ -50,7 +50,7 @@ object SceneJsonBuilder {
                 "frameRate":${project.fps},
                 "canvasWidth":${project.width},
                 "canvasHeight":${project.height},
-                "clearColor":[0.04,0.05,0.07,1.0],
+                "clearColor":[0.003,0.004,0.006,1.0],
                 "videoLayers":$layersJson
             },
             "outputWidth":${project.width},
