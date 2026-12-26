@@ -404,8 +404,27 @@ window.renderClypraTemplateFrame = async function (
       if (parsed && typeof parsed === "object") overrides = parsed;
     }
 
+    const layerTexts = {};
+    const layerColors = {};
+    const layerFontFamilies = {};
+    if (Array.isArray(artifact.controls)) {
+      for (const c of artifact.controls) {
+        if (!c || !Object.prototype.hasOwnProperty.call(overrides, c.id)) continue;
+        const val = overrides[c.id];
+        const nodeId = c.target && c.target.nodeId;
+        const path = c.target && c.target.propertyPath;
+        if (!nodeId) continue;
+        if (c.type === "text" && path === "text") layerTexts[nodeId] = String(val ?? "");
+        else if (c.type === "color" && path === "style.textColor") layerColors[nodeId] = String(val ?? "");
+        else if (c.type === "font" && path === "style.fontFamily") layerFontFamilies[nodeId] = String(val ?? "");
+      }
+    }
+
     const controlValues = resolveTemplateControlValues
-      ? resolveTemplateControlValues(artifact, { templateControlValues: overrides })
+      ? resolveTemplateControlValues(artifact, {
+          templateControlValues: overrides,
+          customization: { layerTexts, layerColors, layerFontFamilies },
+        })
       : { ...overrides };
 
     const bounds = measureFixedTemplateBounds(artifact, controlValues);

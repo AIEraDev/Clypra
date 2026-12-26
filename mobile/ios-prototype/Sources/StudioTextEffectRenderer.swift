@@ -47,7 +47,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
 
     private func templateFrameKey(rawJson: String, controlsJson: String, qTime: Double, durationSec: Double, maxW: Int, maxH: Int) -> String {
         let qDur = ((max(0.1, durationSec) * 10.0).rounded()) / 10.0
-        let payload = String(format: "tpl-v1||%.2f||%.1f||%dx%d||%@||%@", qTime, qDur, maxW, maxH, controlsJson, rawJson)
+        let payload = String(format: "tpl-v2||%.2f||%.1f||%dx%d||%@||%@", qTime, qDur, maxW, maxH, controlsJson, rawJson)
         let digest = SHA256.hash(data: Data(payload.utf8))
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }

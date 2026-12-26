@@ -1094,18 +1094,22 @@ private fun StageEngineTemplatePreview(
     val ctx = LocalContext.current
     val dur = durationSec.coerceAtLeast(0.5)
     val key = remember(rawJson, controlsJson) { "${rawJson.hashCode()}||${controlsJson.hashCode()}" }
-    var playhead by remember(key) { mutableDoubleStateOf(0.0) }
-    var playing by remember(key) { mutableStateOf(true) }
-    var lastBmp by remember(key) {
+    val tplIdKey = remember(rawJson) { rawJson.hashCode() }
+    var playhead by remember(tplIdKey) { mutableDoubleStateOf(heroTimeSec) }
+    var playing by remember(tplIdKey) { mutableStateOf(true) }
+    var lastBmp by remember(tplIdKey) {
         mutableStateOf(
-            StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, 0.0, dur)
-                ?: StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur)
+            StudioTextEffectRenderer.getCachedTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur)
         )
     }
 
     LaunchedEffect(key) {
-        StudioTextEffectRenderer.renderTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur, persistToDisk = true) { hero ->
-            if (hero != null && lastBmp == null) lastBmp = hero
+        val renderT = if (playhead < 0.25) heroTimeSec else playhead
+        StudioTextEffectRenderer.renderTemplateFrame(ctx, rawJson, controlsJson, renderT, dur, persistToDisk = kotlin.math.abs(renderT - heroTimeSec) < 0.08) { img ->
+            if (img != null) lastBmp = img
+        }
+        if (kotlin.math.abs(renderT - heroTimeSec) >= 0.08) {
+            StudioTextEffectRenderer.renderTemplateFrame(ctx, rawJson, controlsJson, heroTimeSec, dur, persistToDisk = true) {}
         }
     }
 

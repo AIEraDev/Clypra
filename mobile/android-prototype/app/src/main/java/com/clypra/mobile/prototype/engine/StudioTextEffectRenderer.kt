@@ -61,7 +61,7 @@ object StudioTextEffectRenderer {
 
     private fun templateFrameKey(rawJson: String, controlsJson: String, qTime: Double, durationSec: Double, maxW: Int, maxH: Int): String {
         val qDur = kotlin.math.round(durationSec.coerceAtLeast(0.1) * 10.0) / 10.0
-        val payload = "tpl-v1||%.2f||%.1f||%dx%d||%s||%s".format(java.util.Locale.US, qTime, qDur, maxW, maxH, controlsJson, rawJson)
+        val payload = "tpl-v2||%.2f||%.1f||%dx%d||%s||%s".format(java.util.Locale.US, qTime, qDur, maxW, maxH, controlsJson, rawJson)
         val md = MessageDigest.getInstance("SHA-256")
         return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
     }

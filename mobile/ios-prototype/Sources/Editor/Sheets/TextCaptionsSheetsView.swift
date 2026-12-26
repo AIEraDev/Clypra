@@ -1307,12 +1307,18 @@ private struct StageEngineTemplatePreview: View {
             }
             .padding(.horizontal, 6)
         }
+        .task(id: rawJson.hashValue) {
+            playhead = heroTimeSec
+            playing = true
+        }
         .task(id: key) {
             lastKey = key
-            playhead = 0
-            playing = true
-            StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: heroTimeSec, durationSec: dur, persistToDisk: true) { img in
-                if let img, lastKey == key && lastImg == nil { lastImg = img }
+            let renderT = playhead < 0.25 ? heroTimeSec : playhead
+            StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: renderT, durationSec: dur, persistToDisk: abs(renderT - heroTimeSec) < 0.08) { img in
+                if let img, lastKey == key { lastImg = img }
+            }
+            if abs(renderT - heroTimeSec) >= 0.08 {
+                StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: heroTimeSec, durationSec: dur, persistToDisk: true) { _ in }
             }
         }
         .task(id: "\(key)||\(playing)") {
