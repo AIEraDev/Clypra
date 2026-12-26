@@ -132,6 +132,23 @@ void clypra_engine_devlog_write(
     const char *fields_json
 );
 
+/**
+ * Decodes an audio window from `media_path` into packed interleaved `f32` PCM
+ * (ported from desktop `audio/decoder/ffmpeg_backend.rs`). Returns 0 with
+ * `out_samples == 0` if the file has no audio stream. Free `out_pcm` via
+ * `clypra_engine_free_buffer((uint8_t *)out_pcm, out_samples * 4)`.
+ */
+int32_t clypra_engine_decode_audio_f32(
+    const char *media_path,
+    double source_start_secs,
+    double duration_secs,
+    uint32_t target_sample_rate,
+    uint16_t target_channels,
+    float **out_pcm,
+    uint32_t *out_samples,
+    char **out_error
+);
+
 /** Frees a byte buffer allocated by this library (`out_rgba`). Safe for NULL. */
 void clypra_engine_free_buffer(uint8_t *ptr, uint32_t len);
 

@@ -29,6 +29,13 @@ class ClypraEngine {
     private external fun nativeExtractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int): ByteArray?
     private external fun nativeDevLogInit(rootDir: String): Int
     private external fun nativeDevLogWrite(cat: String, lvl: String, msg: String, fieldsJson: String)
+    private external fun nativeDecodeAudioF32(
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        sampleRate: Int,
+        channels: Int
+    ): FloatArray?
 
     private var handle: Long = 0L
 
@@ -84,6 +91,17 @@ class ClypraEngine {
 
     fun devLog(cat: String, lvl: String, msg: String, fieldsJson: String = "{}") {
         if (isLoaded) nativeDevLogWrite(cat, lvl, msg, fieldsJson)
+    }
+
+    fun decodeAudioF32(
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        sampleRate: Int = 48_000,
+        channels: Int = 2
+    ): FloatArray? {
+        if (!isLoaded) return null
+        return nativeDecodeAudioF32(mediaPath, startSecs, durationSecs, sampleRate, channels)
     }
 
     fun destroy() {

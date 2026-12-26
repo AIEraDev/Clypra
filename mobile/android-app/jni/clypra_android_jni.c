@@ -257,3 +257,41 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeDevLogWrite(
     if (msg) (*env)->ReleaseStringUTFChars(env, msg, c_msg);
     if (fields_json) (*env)->ReleaseStringUTFChars(env, fields_json, c_fld);
 }
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeDecodeAudioF32(
+    JNIEnv *env, jobject thiz, jstring media_path, jdouble start_secs, jdouble duration_secs,
+    jint sample_rate, jint channels
+) {
+    (void)thiz;
+    if (media_path == NULL) return NULL;
+    const char *path = (*env)->GetStringUTFChars(env, media_path, NULL);
+    if (path == NULL) return NULL;
+    float *pcm = NULL;
+    uint32_t count = 0;
+    char *err = NULL;
+    int32_t rc = clypra_engine_decode_audio_f32(
+        path,
+        (double)start_secs,
+        (double)duration_secs,
+        (uint32_t)(sample_rate > 0 ? sample_rate : 48000),
+        (uint16_t)(channels > 0 ? channels : 2),
+        &pcm,
+        &count,
+        &err
+    );
+    (*env)->ReleaseStringUTFChars(env, media_path, path);
+    if (err != NULL) clypra_engine_free_string(err);
+    if (rc != 0 || pcm == NULL || count == 0) {
+        if (pcm != NULL && count > 0) {
+            clypra_engine_free_buffer((uint8_t *)pcm, count * 4);
+        }
+        return NULL;
+    }
+    jfloatArray out = (*env)->NewFloatArray(env, (jsize)count);
+    if (out != NULL) {
+        (*env)->SetFloatArrayRegion(env, out, 0, (jsize)count, (const jfloat *)pcm);
+    }
+    clypra_engine_free_buffer((uint8_t *)pcm, count * 4);
+    return out;
+}

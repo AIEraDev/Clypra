@@ -86,10 +86,16 @@ struct ClypraMobilePrototypeApp: App {
             .onChange(of: store.previewQuality) { _, _ in persistState() }
             .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
             .task(id: store.isPlaying) {
-                guard store.isPlaying else { return }
+                guard store.isPlaying else {
+                    AudioPlaybackEngine.shared.stop()
+                    return
+                }
                 let startWall = CACurrentMediaTime()
                 let startPlayhead = store.playheadSec
                 var lastTick = startWall
+                if let project = store.activeProject {
+                    AudioPlaybackEngine.shared.start(project: project, at: startPlayhead)
+                }
                 ClypraEngineHost.devLog(category: "playback", msg: "play_start", fieldsJson: String(format: "{\"t\":%.3f}", startPlayhead))
                 while store.isPlaying && !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 16_000_000)
@@ -100,9 +106,13 @@ struct ClypraMobilePrototypeApp: App {
                     if dt > 0.05 {
                         ClypraEngineHost.devLog(category: "playback", level: "warn", msg: "late_tick", fieldsJson: String(format: "{\"dt_ms\":%.1f}", dt * 1000.0))
                     }
-                    let next = startPlayhead + (now - startWall)
+                    // Audio-hardware-locked master clock when audible clip is playing;
+                    // seamless monotonic wall-clock fallback for silent videos.
+                    let next = AudioPlaybackEngine.shared.currentTimelineTimeSec()
+                        ?? (startPlayhead + (now - startWall))
                     let maxDur = store.activeProject?.totalDurationSec ?? 0
                     if next >= maxDur {
+                        AudioPlaybackEngine.shared.stop()
                         store.playheadSec = maxDur
                         store.isPlaying = false
                         ClypraEngineHost.devLog(category: "playback", msg: "play_eof", fieldsJson: String(format: "{\"t\":%.3f}", maxDur))
@@ -110,6 +120,7 @@ struct ClypraMobilePrototypeApp: App {
                         store.playheadSec = next
                     }
                 }
+                AudioPlaybackEngine.shared.stop()
             }
             .task(id: store.toast?.id) {
                 if store.toast != nil {

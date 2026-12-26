@@ -163,6 +163,42 @@ public final class ClypraEngineHost: @unchecked Sendable {
         }
     }
 
+    /// Calls desktop-ported Rust audio decoder (`clypra_engine_decode_audio_f32`).
+    /// Returns interleaved packed `f32` PCM samples, or empty array for silent video.
+    public static func decodeAudioF32(
+        path: String,
+        sourceStartSecs: Double,
+        durationSecs: Double,
+        sampleRate: UInt32 = 48_000,
+        channels: UInt16 = 2
+    ) -> [Float] {
+        var outPtr: UnsafeMutablePointer<Float>?
+        var outSamples: UInt32 = 0
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let rc = path.withCString { cPath in
+            clypra_engine_decode_audio_f32(
+                cPath,
+                sourceStartSecs,
+                durationSecs,
+                sampleRate,
+                channels,
+                &outPtr,
+                &outSamples,
+                &errPtr
+            )
+        }
+        if let errPtr { clypra_engine_free_string(errPtr) }
+        guard rc == 0, let ptr = outPtr, outSamples > 0 else {
+            if let outPtr, outSamples > 0 {
+                clypra_engine_free_buffer(UnsafeMutableRawPointer(outPtr).assumingMemoryBound(to: UInt8.self), outSamples * 4)
+            }
+            return []
+        }
+        let samples = Array(UnsafeBufferPointer(start: ptr, count: Int(outSamples)))
+        clypra_engine_free_buffer(UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self), outSamples * 4)
+        return samples
+    }
+
     private static let cCallback: ClypraEventCallback = { eventPtr, userData in
         guard let eventPtr, let userData else { return }
         let json = String(cString: eventPtr)

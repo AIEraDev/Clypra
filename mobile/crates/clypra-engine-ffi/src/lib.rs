@@ -468,6 +468,64 @@ pub unsafe extern "C" fn clypra_engine_devlog_write(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn clypra_engine_decode_audio_f32(
+    media_path: *const c_char,
+    source_start_secs: f64,
+    duration_secs: f64,
+    target_sample_rate: u32,
+    target_channels: u16,
+    out_pcm: *mut *mut f32,
+    out_samples: *mut u32,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    clear_out_ptr(out_error);
+    if !out_pcm.is_null() {
+        *out_pcm = ptr::null_mut();
+    }
+    if !out_samples.is_null() {
+        *out_samples = 0;
+    }
+    if out_pcm.is_null() || out_samples.is_null() {
+        write_error(out_error, "Audio output pointers must not be null");
+        return EngineErrorCode::InvalidContract as i32;
+    }
+
+    let res = panic::catch_unwind(AssertUnwindSafe(|| {
+        let path = read_cstr(media_path, "media_path")?;
+        clypra_engine::audio::decode_audio_pcm_f32(
+            &path,
+            source_start_secs,
+            duration_secs,
+            target_sample_rate,
+            target_channels,
+        )
+    }));
+
+    match res {
+        Ok(Ok(mut samples)) => {
+            if samples.is_empty() {
+                return 0;
+            }
+            let count = samples.len() as u32;
+            samples.shrink_to_fit();
+            let ptr = samples.as_mut_ptr();
+            std::mem::forget(samples);
+            *out_pcm = ptr;
+            *out_samples = count;
+            0
+        }
+        Ok(Err(err)) => {
+            write_error(out_error, &err.to_string());
+            err.code as i32
+        }
+        Err(_) => {
+            write_error(out_error, "Panic crossed FFI boundary");
+            EngineErrorCode::InternalPanic as i32
+        }
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn clypra_engine_free_buffer(ptr: *mut u8, len: u32) {
     if !ptr.is_null() && len > 0 {
         let _ = Vec::from_raw_parts(ptr, len as usize, len as usize);

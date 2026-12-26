@@ -171,31 +171,43 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             }
         }
 
-        // Monotonic wall-clock 60fps playback ticker (stops at end without auto-loop)
+        // Audio-hardware-locked master clock (with monotonic wall-clock fallback for silent videos)
         LaunchedEffect(store.isPlaying, store.activeProjectId) {
-            if (!store.isPlaying) return@LaunchedEffect
+            if (!store.isPlaying) {
+                com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
+                return@LaunchedEffect
+            }
             val engine = com.clypra.mobile.app.ClypraEngine()
             val startNs = System.nanoTime()
             val startPlayhead = store.playheadSec
             var lastNs = startNs
+            store.activeProject?.let { proj ->
+                com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(proj, startPlayhead)
+            }
             engine.devLog("playback", "info", "play_start", String.format(java.util.Locale.US, "{\"t\":%.3f}", startPlayhead))
-            while (store.isPlaying) {
-                delay(16L)
-                val nowNs = System.nanoTime()
-                val dtMs = (nowNs - lastNs) / 1_000_000.0
-                lastNs = nowNs
-                if (dtMs > 50.0) {
-                    engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
+            try {
+                while (store.isPlaying) {
+                    delay(16L)
+                    val nowNs = System.nanoTime()
+                    val dtMs = (nowNs - lastNs) / 1_000_000.0
+                    lastNs = nowNs
+                    if (dtMs > 50.0) {
+                        engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
+                    }
+                    val maxDur = store.activeProject?.totalDurationSec ?: 0.0
+                    val next = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
+                        ?: (startPlayhead + (nowNs - startNs) / 1_000_000_000.0)
+                    if (next >= maxDur) {
+                        com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
+                        store.playheadSec = maxDur
+                        store.isPlaying = false
+                        engine.devLog("playback", "info", "play_eof", String.format(java.util.Locale.US, "{\"t\":%.3f}", maxDur))
+                    } else {
+                        store.playheadSec = next
+                    }
                 }
-                val maxDur = store.activeProject?.totalDurationSec ?: 0.0
-                val next = startPlayhead + (nowNs - startNs) / 1_000_000_000.0
-                if (next >= maxDur) {
-                    store.playheadSec = maxDur
-                    store.isPlaying = false
-                    engine.devLog("playback", "info", "play_eof", String.format(java.util.Locale.US, "{\"t\":%.3f}", maxDur))
-                } else {
-                    store.playheadSec = next
-                }
+            } finally {
+                com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
             }
         }
 
