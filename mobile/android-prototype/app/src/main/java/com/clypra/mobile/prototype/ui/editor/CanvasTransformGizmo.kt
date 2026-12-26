@@ -71,21 +71,76 @@ internal data class CanvasSnapGuides(
     val isDragging: Boolean = false,
     val snappedX: Boolean = false,
     val snappedY: Boolean = false,
+    /** Normalized canvas X guide line (`0f` = left edge, `0.5f` = center, `1f` = right edge). */
+    val snapGuideX: Float? = null,
+    /** Normalized canvas Y guide line (`0f` = top edge, `0.5f` = center, `1f` = bottom edge). */
+    val snapGuideY: Float? = null,
     val angleDegrees: Float? = null,
     val hudLabel: String? = null
 )
 
 private val SNAP_ANGLES = floatArrayOf(0f, 45f, -45f, 90f, -90f, 180f, -180f)
-private const val SNAP_CENTER_THRESHOLD = 0.020f
+private const val SNAP_THRESHOLD = 0.024f
+private val SNAP_AXIS_TARGETS = floatArrayOf(0f, 0.5f, 1f)
 /** Matches desktop `calculator.ts` (`handleMove`): allow full off-canvas positioning with a ±4× guardrail. */
 internal const val MAX_CANVAS_OFFSET = 4.0f
 
-private fun snapOffset(rawX: Float, rawY: Float): Triple<Float, Float, Pair<Boolean, Boolean>> {
+private data class SnapOffsetResult(
+    val x: Float,
+    val y: Float,
+    val guideX: Float?,
+    val guideY: Float?
+)
+
+/**
+ * Ported from desktop `nativeSnap.ts` (`snapAxis`): snaps element's start edge, center,
+ * and end edge against canvas left/center/right (or top/middle/bottom) for full edge & corner snapping.
+ */
+private fun snapAxisNorm(centerOffset: Float, halfExtent: Float): Pair<Float, Float?> {
+    val pos = centerOffset + 0.5f
+    val candidates = arrayOf(
+        (pos - halfExtent) to halfExtent,   // start edge (left / top)
+        pos to 0f,                           // center
+        (pos + halfExtent) to -halfExtent    // end edge (right / bottom)
+    )
+    var bestDist = SNAP_THRESHOLD + 0.0001f
+    var bestCenter: Float? = null
+    var bestGuide: Float? = null
+    for ((srcVal, shift) in candidates) {
+        for (target in SNAP_AXIS_TARGETS) {
+            val d = abs(srcVal - target)
+            if (d <= SNAP_THRESHOLD && d < bestDist) {
+                bestDist = d
+                bestCenter = (target + shift) - 0.5f
+                bestGuide = target
+            }
+        }
+    }
+    return (bestCenter ?: centerOffset) to bestGuide
+}
+
+private fun snapOffset(
+    rawX: Float,
+    rawY: Float,
+    halfWDp: Float,
+    halfHDp: Float,
+    scale: Float,
+    rotationDeg: Float,
+    canvasWDp: Float,
+    canvasHDp: Float
+): SnapOffsetResult {
     val cx = if (rawX.isFinite()) rawX.coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET) else 0f
     val cy = if (rawY.isFinite()) rawY.coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET) else 0f
-    val sx = abs(cx) < SNAP_CENTER_THRESHOLD
-    val sy = abs(cy) < SNAP_CENTER_THRESHOLD
-    return Triple(if (sx) 0f else cx, if (sy) 0f else cy, sx to sy)
+    val hw = (halfWDp * scale) / canvasWDp.coerceAtLeast(1f)
+    val hh = (halfHDp * scale) / canvasHDp.coerceAtLeast(1f)
+    val rad = abs(rotationDeg * (PI.toFloat() / 180f))
+    val c = cos(rad)
+    val s = sin(rad)
+    val aabbW = hw * c + hh * s
+    val aabbH = hw * s + hh * c
+    val (sx, gx) = snapAxisNorm(cx, aabbW)
+    val (sy, gy) = snapAxisNorm(cy, aabbH)
+    return SnapOffsetResult(sx, sy, gx, gy)
 }
 
 private fun snapAngle(deg: Float, currentlySnapped: Boolean = false): Pair<Float, Int?> {
@@ -125,20 +180,37 @@ internal fun CanvasSnapGuideOverlay(
                 )
             )
             if (guides.snappedX) {
+                val gx = guides.snapGuideX ?: 0.5f
+                val isEdge = abs(gx - 0.5f) > 0.1f
+                val px = (size.width * gx).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
                 drawLine(
-                    color = Color.White,
-                    start = Offset(size.width / 2f, 0f),
-                    end = Offset(size.width / 2f, size.height),
-                    strokeWidth = 1.dp.toPx()
+                    color = if (isEdge) accent else Color.White,
+                    start = Offset(px, 0f),
+                    end = Offset(px, size.height),
+                    strokeWidth = (if (isEdge) 1.5f else 1f).dp.toPx()
                 )
             }
             if (guides.snappedY) {
+                val gy = guides.snapGuideY ?: 0.5f
+                val isEdge = abs(gy - 0.5f) > 0.1f
+                val py = (size.height * gy).coerceIn(1.dp.toPx(), size.height - 1.dp.toPx())
                 drawLine(
-                    color = Color.White,
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 1.dp.toPx()
+                    color = if (isEdge) accent else Color.White,
+                    start = Offset(0f, py),
+                    end = Offset(size.width, py),
+                    strokeWidth = (if (isEdge) 1.5f else 1f).dp.toPx()
                 )
+            }
+            // Corner snap indicator dot when locked flush to both an X edge and a Y edge
+            val gx = guides.snapGuideX
+            val gy = guides.snapGuideY
+            if (guides.snappedX && guides.snappedY && gx != null && gy != null &&
+                abs(gx - 0.5f) > 0.1f && abs(gy - 0.5f) > 0.1f
+            ) {
+                val cx = (size.width * gx).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                val cy = (size.height * gy).coerceIn(4.dp.toPx(), size.height - 4.dp.toPx())
+                drawCircle(color = accent, radius = 4.dp.toPx(), center = Offset(cx, cy))
+                drawCircle(color = Color.White, radius = 4.dp.toPx(), center = Offset(cx, cy), style = Stroke(width = 1.5.dp.toPx()))
             }
         }
         val pillText = guides.hudLabel ?: guides.angleDegrees?.let { "${it.roundToInt()}°" }
@@ -210,8 +282,8 @@ internal fun BoxScope.CanvasTransformGizmo(
     }
     var boxHalfW by remember(clip.id) { mutableFloatStateOf(70f) }
     var boxHalfH by remember(clip.id) { mutableFloatStateOf(24f) }
-    var lastSnapX by remember(clip.id) { mutableStateOf(false) }
-    var lastSnapY by remember(clip.id) { mutableStateOf(false) }
+    var lastSnapGuideX by remember(clip.id) { mutableStateOf<Float?>(null) }
+    var lastSnapGuideY by remember(clip.id) { mutableStateOf<Float?>(null) }
     var lastSnapAngle by remember(clip.id) { mutableStateOf<Int?>(null) }
     var lastEmittedGuides by remember(clip.id) { mutableStateOf(CanvasSnapGuides()) }
 
@@ -284,9 +356,18 @@ internal fun BoxScope.CanvasTransformGizmo(
                                     val panYDp = (panXLocal * sR + panYLocal * cR) * liveScale
                                     rawX = (rawX + panXDp / cW).coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET)
                                     rawY = (rawY + panYDp / cH).coerceIn(-MAX_CANVAS_OFFSET, MAX_CANVAS_OFFSET)
-                                    val (sx, sy, flags) = snapOffset(rawX, rawY)
-                                    liveX = sx
-                                    liveY = sy
+                                    val s = snapOffset(
+                                        rawX = rawX,
+                                        rawY = rawY,
+                                        halfWDp = boxHalfW,
+                                        halfHDp = boxHalfH,
+                                        scale = liveScale,
+                                        rotationDeg = liveRot,
+                                        canvasWDp = cW,
+                                        canvasHDp = cH
+                                    )
+                                    liveX = s.x
+                                    liveY = s.y
                                     if (centroid > 0f && abs(zoom - 1f) > 0.002f) {
                                         liveScale = (liveScale * zoom).coerceIn(0.35f, 2.8f)
                                     }
@@ -300,16 +381,20 @@ internal fun BoxScope.CanvasTransformGizmo(
                                         }
                                         lastSnapAngle = snapDeg
                                     }
-                                    if ((flags.first && !lastSnapX) || (flags.second && !lastSnapY)) {
+                                    if ((s.guideX != null && s.guideX != lastSnapGuideX) ||
+                                        (s.guideY != null && s.guideY != lastSnapGuideY)
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    lastSnapX = flags.first
-                                    lastSnapY = flags.second
+                                    lastSnapGuideX = s.guideX
+                                    lastSnapGuideY = s.guideY
                                     emitGuidesIfChanged(
                                         CanvasSnapGuides(
                                             isDragging = true,
-                                            snappedX = flags.first,
-                                            snappedY = flags.second,
+                                            snappedX = s.guideX != null,
+                                            snappedY = s.guideY != null,
+                                            snapGuideX = s.guideX,
+                                            snapGuideY = s.guideY,
                                             angleDegrees = if (isRotating) liveRot else null
                                         )
                                     )
@@ -324,8 +409,8 @@ internal fun BoxScope.CanvasTransformGizmo(
                     } finally {
                         isInteracting = false
                         emitGuidesIfChanged(CanvasSnapGuides())
-                        lastSnapX = false
-                        lastSnapY = false
+                        lastSnapGuideX = null
+                        lastSnapGuideY = null
                         lastSnapAngle = null
                         if (moved) {
                             currentOnCommit(liveX, liveY, liveScale, liveRot)

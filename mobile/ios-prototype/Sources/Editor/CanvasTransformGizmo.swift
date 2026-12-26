@@ -6,6 +6,10 @@ struct CanvasSnapGuides: Equatable {
     var isDragging: Bool = false
     var snappedX: Bool = false
     var snappedY: Bool = false
+    /// Normalized canvas X guide line (`0.0` = left edge, `0.5` = center, `1.0` = right edge).
+    var snapGuideX: Float? = nil
+    /// Normalized canvas Y guide line (`0.0` = top edge, `0.5` = center, `1.0` = bottom edge).
+    var snapGuideY: Float? = nil
     var angleDegrees: Float? = nil
     var hudLabel: String? = nil
 }
@@ -31,22 +35,43 @@ struct CanvasSnapGuideOverlay: View {
                         .frame(width: w * 0.86, height: h * 0.72)
                         .position(x: w / 2, y: h * 0.46)
 
-                    // Center X vertical snap line
+                    // Vertical snap line (left edge, center, or right edge)
                     if guides.snappedX {
+                        let gx = CGFloat(guides.snapGuideX ?? 0.5)
+                        let px = max(0.75, min(w - 0.75, w * gx))
+                        let isEdge = abs(gx - 0.5) > 0.1
                         Rectangle()
-                            .fill(Color.white)
-                            .frame(width: 1, height: h)
-                            .shadow(color: Color.white.opacity(0.85), radius: 4)
-                            .position(x: w / 2, y: h / 2)
+                            .fill(isEdge ? accent : Color.white)
+                            .frame(width: isEdge ? 1.5 : 1, height: h)
+                            .shadow(color: (isEdge ? accent : Color.white).opacity(0.85), radius: 4)
+                            .position(x: px, y: h / 2)
                     }
 
-                    // Center Y horizontal snap line
+                    // Horizontal snap line (top edge, center, or bottom edge)
                     if guides.snappedY {
+                        let gy = CGFloat(guides.snapGuideY ?? 0.5)
+                        let py = max(0.75, min(h - 0.75, h * gy))
+                        let isEdge = abs(gy - 0.5) > 0.1
                         Rectangle()
-                            .fill(Color.white)
-                            .frame(width: w, height: 1)
-                            .shadow(color: Color.white.opacity(0.85), radius: 4)
-                            .position(x: w / 2, y: h / 2)
+                            .fill(isEdge ? accent : Color.white)
+                            .frame(width: w, height: isEdge ? 1.5 : 1)
+                            .shadow(color: (isEdge ? accent : Color.white).opacity(0.85), radius: 4)
+                            .position(x: w / 2, y: py)
+                    }
+
+                    // Corner snap indicator dot when locked flush to both an X edge and a Y edge
+                    if guides.snappedX && guides.snappedY,
+                       let gx = guides.snapGuideX, let gy = guides.snapGuideY,
+                       abs(gx - 0.5) > 0.1 && abs(gy - 0.5) > 0.1 {
+                        Circle()
+                            .fill(accent)
+                            .frame(width: 8, height: 8)
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .shadow(color: accent.opacity(0.9), radius: 5)
+                            .position(
+                                x: max(4, min(w - 4, w * CGFloat(gx))),
+                                y: max(4, min(h - 4, h * CGFloat(gy)))
+                            )
                     }
 
                     // Floating live HUD badge shown ONLY while actively resizing/rotating
@@ -100,8 +125,8 @@ struct CanvasTransformGizmo<Content: View>: View {
     @State private var handleRotDeg: Double = 0.0
     @State private var handleStartVec: CGSize? = nil
     @State private var handleLock: HandleLockMode = .undecided
-    @State private var lastSnapX: Bool = false
-    @State private var lastSnapY: Bool = false
+    @State private var lastSnapGuideX: Float? = nil
+    @State private var lastSnapGuideY: Float? = nil
     @State private var lastSnapAngle: Int? = nil
     @State private var lastEmittedGuides: CanvasSnapGuides = CanvasSnapGuides()
 
@@ -112,7 +137,7 @@ struct CanvasTransformGizmo<Content: View>: View {
         }
     }
 
-    private let snapCenterThreshold: Float = 0.020
+    private let snapThreshold: Float = 0.024
     /// Matches desktop `calculator.ts` (`handleMove`): allow full off-canvas positioning
     /// (slide-in/out, edge alignment, tickers) with a ±4× canvas-size runaway guardrail.
     private let maxOffset: Float = 4.0
@@ -121,12 +146,44 @@ struct CanvasTransformGizmo<Content: View>: View {
     private var cW: CGFloat { max(120, canvasSize.width) }
     private var cH: CGFloat { max(160, canvasSize.height) }
 
-    private func computeSnappedOffset(rawX: Float, rawY: Float) -> (x: Float, y: Float, sx: Bool, sy: Bool) {
+    /// Ported from desktop `nativeSnap.ts` (`snapAxis`): snaps element's start edge, center,
+    /// and end edge against canvas left/center/right (or top/middle/bottom) for full edge & corner snapping.
+    private func snapAxisNorm(centerOffset: Float, halfExtent: Float, targets: [Float]) -> (value: Float, guide: Float?) {
+        let pos = centerOffset + 0.5 // convert from [-0.5..0.5] center to [0..1] canvas space
+        let candidates: [(val: Float, shift: Float)] = [
+            (pos - halfExtent, halfExtent),   // start edge (left / top)
+            (pos, 0),                          // center
+            (pos + halfExtent, -halfExtent)    // end edge (right / bottom)
+        ]
+        var bestDist = snapThreshold + 0.0001
+        var bestCenter: Float? = nil
+        var bestGuide: Float? = nil
+        for src in candidates {
+            for target in targets {
+                let d = abs(src.val - target)
+                if d <= snapThreshold && d < bestDist {
+                    bestDist = d
+                    bestCenter = (target + src.shift) - 0.5
+                    bestGuide = target
+                }
+            }
+        }
+        return (bestCenter ?? centerOffset, bestGuide)
+    }
+
+    private func computeSnappedOffset(rawX: Float, rawY: Float, scale: CGFloat, rotationDeg: Float) -> (x: Float, y: Float, guideX: Float?, guideY: Float?) {
         let clampedX = rawX.isFinite ? max(-maxOffset, min(maxOffset, rawX)) : 0
         let clampedY = rawY.isFinite ? max(-maxOffset, min(maxOffset, rawY)) : 0
-        let sx = abs(clampedX) < snapCenterThreshold
-        let sy = abs(clampedY) < snapCenterThreshold
-        return (sx ? 0 : clampedX, sy ? 0 : clampedY, sx, sy)
+        let hw = Float((boxSize.width * scale) / 2.0 / cW)
+        let hh = Float((boxSize.height * scale) / 2.0 / cH)
+        let rad = abs(rotationDeg * .pi / 180.0)
+        let c = cos(rad), s = sin(rad)
+        // Rotated AABB half-extents in normalized canvas units so rotated corners snap flush to canvas edges.
+        let aabbW = hw * c + hh * s
+        let aabbH = hw * s + hh * c
+        let xRes = snapAxisNorm(centerOffset: clampedX, halfExtent: aabbW, targets: [0.0, 0.5, 1.0])
+        let yRes = snapAxisNorm(centerOffset: clampedY, halfExtent: aabbH, targets: [0.0, 0.5, 1.0])
+        return (xRes.value, yRes.value, xRes.guide, yRes.guide)
     }
 
     private func computeSnappedAngle(_ deg: Float, currentlySnapped: Bool = false) -> (angle: Float, snapped: Int?) {
@@ -191,10 +248,10 @@ struct CanvasTransformGizmo<Content: View>: View {
     var body: some View {
         let rawX = clip.offsetX + Float(dragDelta.width / cW)
         let rawY = clip.offsetY + Float(dragDelta.height / cH)
-        let snapPos = computeSnappedOffset(rawX: rawX, rawY: rawY)
         let liveScale = max(0.35, min(2.8, CGFloat(clip.scale) * pinchScale * handleScale))
         let rawAngle = Float(Double(clip.rotationDeg) + twistDeg + handleRotDeg)
         let snapAng = computeSnappedAngle(rawAngle)
+        let snapPos = computeSnappedOffset(rawX: rawX, rawY: rawY, scale: liveScale, rotationDeg: snapAng.angle)
         let pad: CGFloat = isSelected ? 10 : 0
         let boxW = max(32, boxSize.width * liveScale + pad)
         let boxH = max(24, boxSize.height * liveScale + pad)
@@ -324,21 +381,34 @@ struct CanvasTransformGizmo<Content: View>: View {
                         dragDelta = val.translation
                         let s = computeSnappedOffset(
                             rawX: clip.offsetX + Float(val.translation.width / cW),
-                            rawY: clip.offsetY + Float(val.translation.height / cH)
+                            rawY: clip.offsetY + Float(val.translation.height / cH),
+                            scale: CGFloat(max(0.35, min(2.8, clip.scale))),
+                            rotationDeg: clip.rotationDeg
                         )
-                        if (s.sx && !lastSnapX) || (s.sy && !lastSnapY) { onSnapHaptic() }
-                        lastSnapX = s.sx
-                        lastSnapY = s.sy
-                        emitGuidesIfChanged(CanvasSnapGuides(isDragging: true, snappedX: s.sx, snappedY: s.sy, angleDegrees: nil))
+                        if (s.guideX != nil && s.guideX != lastSnapGuideX) || (s.guideY != nil && s.guideY != lastSnapGuideY) {
+                            onSnapHaptic()
+                        }
+                        lastSnapGuideX = s.guideX
+                        lastSnapGuideY = s.guideY
+                        emitGuidesIfChanged(CanvasSnapGuides(
+                            isDragging: true,
+                            snappedX: s.guideX != nil,
+                            snappedY: s.guideY != nil,
+                            snapGuideX: s.guideX,
+                            snapGuideY: s.guideY,
+                            angleDegrees: nil
+                        ))
                     }
                     .onEnded { val in
                         let s = computeSnappedOffset(
                             rawX: clip.offsetX + Float(val.translation.width / cW),
-                            rawY: clip.offsetY + Float(val.translation.height / cH)
+                            rawY: clip.offsetY + Float(val.translation.height / cH),
+                            scale: CGFloat(max(0.35, min(2.8, clip.scale))),
+                            rotationDeg: clip.rotationDeg
                         )
                         dragDelta = .zero
-                        lastSnapX = false
-                        lastSnapY = false
+                        lastSnapGuideX = nil
+                        lastSnapGuideY = nil
                         emitGuidesIfChanged(CanvasSnapGuides())
                         onCommitTransform(s.x, s.y, clip.scale, clip.rotationDeg)
                     }
