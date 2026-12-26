@@ -120,10 +120,6 @@ struct TextSheetView: View {
             liveTextPreviewStage(p: p)
 
             // Active Tab Body (scroll-safe inside detent so header & footer never clip)
-            if let meta = selectedTemplateMeta, !meta.controls.isEmpty {
-                templateControlsEditor(meta: meta, p: p)
-            }
-
             ScrollView(showsIndicators: false) {
                 switch tab {
                 case .text:
@@ -939,10 +935,6 @@ struct TextSheetView: View {
                         .buttonStyle(.plain)
                     }
                 }
-            }
-
-            if let meta = selectedTemplateMeta, !meta.controls.isEmpty {
-                templateControlsEditor(meta: meta, p: p)
             }
 
             ScrollView(showsIndicators: false) {
