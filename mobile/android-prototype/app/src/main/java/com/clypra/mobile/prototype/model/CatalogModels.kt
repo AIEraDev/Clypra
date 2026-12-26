@@ -54,7 +54,9 @@ data class TextEffectRenderSpec(
     val panelOpacity: Float = 0.85f,
     val skewX: Float = 0f,
     val letterSpacing: Float = 0f,
-    val fontWeight: Int = 800
+    val fontWeight: Int = 800,
+    /** Exact raw API definition JSON fed straight into desktop's `@clypra-studio/engine` WebView rasterizer. */
+    val rawJson: String? = null
 ) {
     fun toJsonString(): String = org.json.JSONObject().apply {
         put("sampleText", sampleText)
@@ -79,6 +81,7 @@ data class TextEffectRenderSpec(
         put("skewX", skewX.toDouble())
         put("letterSpacing", letterSpacing.toDouble())
         put("fontWeight", fontWeight)
+        rawJson?.let { put("rawJson", it) }
     }.toString()
 
     companion object {
@@ -107,7 +110,8 @@ data class TextEffectRenderSpec(
                 panelOpacity = o.optDouble("panelOpacity", 0.85).toFloat(),
                 skewX = o.optDouble("skewX", 0.0).toFloat(),
                 letterSpacing = o.optDouble("letterSpacing", 0.0).toFloat(),
-                fontWeight = o.optInt("fontWeight", 800)
+                fontWeight = o.optInt("fontWeight", 800),
+                rawJson = if (o.isNull("rawJson")) null else o.optString("rawJson").ifBlank { null }
             )
         }.getOrNull()
     }
@@ -340,7 +344,8 @@ object RemoteCatalogClient {
                     panelOpacity = (obj.optDouble("panelOpacity", 85.0) / 100.0).toFloat(),
                     skewX = obj.optDouble("skewX", 0.0).toFloat(),
                     letterSpacing = obj.optDouble("letterSpacing", 0.0).toFloat(),
-                    fontWeight = obj.optInt("fontWeight", 800)
+                    fontWeight = obj.optInt("fontWeight", 800),
+                    rawJson = body
                 )
                 effectSpecCache[key] = spec
                 return spec

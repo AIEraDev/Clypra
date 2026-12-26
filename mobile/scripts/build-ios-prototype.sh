@@ -39,6 +39,10 @@ echo "==> Packaging Clypra.app simulator bundle..."
 cp "$OUT_DIR/ClypraMobilePrototype" "$APP_BUNDLE/Clypra"
 cp "$IOS_PROTO/Resources/GoogleSansFlex.ttf" "$APP_BUNDLE/GoogleSansFlex.ttf"
 cp "$IOS_PROTO/Resources/clypra_mark.png" "$APP_BUNDLE/clypra_mark.png"
+if [ -d "$IOS_PROTO/Resources/text-effect-engine" ]; then
+  rm -rf "$APP_BUNDLE/text-effect-engine"
+  cp -R "$IOS_PROTO/Resources/text-effect-engine" "$APP_BUNDLE/text-effect-engine"
+fi
 
 if [ -f "$IOS_PROTO/Resources/AppIcon60x60@3x.png" ]; then
   cp "$IOS_PROTO/Resources/AppIcon60x60@3x.png" "$APP_BUNDLE/AppIcon60x60@3x.png"

@@ -38,8 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import com.clypra.mobile.prototype.engine.StudioTextEffectRenderer
+import com.clypra.mobile.prototype.model.TextEffectRenderSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -637,63 +642,42 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     ) {
                         Column(horizontalAlignment = horizAlign) {
                             val apiSpec = if (styleId == "api-spec") {
-                                com.clypra.mobile.prototype.model.TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson)
+                                TextEffectRenderSpec.fromJsonString(t.textEffectSpecJson)
                             } else null
-                            if (apiSpec != null) {
-                                val outerStroke = (fontSizeVal * (apiSpec.strokeWidth * 0.015f).coerceAtLeast(0.06f)).coerceIn(1.6f, 4.2f)
-                                val isDouble = apiSpec.strokeType == "double"
-                                val fillTop = Color(apiSpec.gradientStartHex ?: apiSpec.fillHex)
-                                val fillBot = Color(apiSpec.gradientEndHex ?: apiSpec.fillHex)
-                                val specTrackSp = (apiSpec.letterSpacing * 0.25f).coerceIn(0f, 6f).sp
-                                val specWeight = if (apiSpec.fontWeight >= 800) FontWeight.Black else FontWeight.Bold
-                                val specShadow = when {
-                                    apiSpec.glowEnabled -> Shadow(Color(apiSpec.glowHex).copy(alpha = 0.9f), Offset.Zero, (apiSpec.glowBlur * 0.6f).coerceAtLeast(6f))
-                                    apiSpec.shadowEnabled -> Shadow(Color(apiSpec.shadowHex).copy(alpha = 0.75f), Offset(apiSpec.shadowOffsetX * 0.35f, apiSpec.shadowOffsetY * 0.35f), apiSpec.shadowBlur * 0.45f)
-                                    else -> null
+                            if (apiSpec != null && !apiSpec.rawJson.isNullOrBlank()) {
+                                val ctx = LocalContext.current
+                                val txt = t.textContent.ifBlank { "Text" }
+                                var fxBmp by remember(apiSpec.rawJson, txt) {
+                                    mutableStateOf(StudioTextEffectRenderer.getCached(ctx, apiSpec.rawJson, txt))
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .drawWithContent {
-                                            val sk = apiSpec.skewX * 0.85f
-                                            if (sk != 0f) {
-                                                val ctx = drawContext.canvas.nativeCanvas
-                                                ctx.save()
-                                                ctx.translate(size.width / 2f, size.height / 2f)
-                                                ctx.skew(sk, 0f)
-                                                ctx.translate(-size.width / 2f, -size.height / 2f)
-                                                this@drawWithContent.drawContent()
-                                                ctx.restore()
-                                            } else {
-                                                this@drawWithContent.drawContent()
-                                            }
+                                LaunchedEffect(apiSpec.rawJson, txt) {
+                                    if (fxBmp == null) {
+                                        StudioTextEffectRenderer.render(ctx, apiSpec.rawJson, txt) { rendered ->
+                                            if (rendered != null) fxBmp = rendered
                                         }
-                                        .then(
-                                            if (apiSpec.panelEnabled) Modifier
-                                                .clip(RoundedCornerShape(pillRadiusDp))
-                                                .background(Color(apiSpec.panelHex).copy(alpha = apiSpec.panelOpacity))
-                                                .padding(horizontal = padHDp, vertical = padVDp)
-                                            else Modifier.padding(horizontal = (outerStroke + 2f).dp, vertical = (outerStroke + 1f).dp)
-                                        )
-                                ) {
-                                    val txt = t.textContent.ifBlank { "Text" }
-                                    if (apiSpec.strokeEnabled && isDouble) {
-                                        MultiPassStrokedText(txt, Color.Transparent, Color(apiSpec.strokeHex), strokeDp = outerStroke * 1.45f, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
-                                        MultiPassStrokedText(txt, Color.Transparent, Color(0xFF241102), strokeDp = outerStroke * 0.65f, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
-                                    } else if (apiSpec.strokeEnabled) {
-                                        MultiPassStrokedText(txt, Color.Transparent, Color(apiSpec.strokeHex), strokeDp = outerStroke, fontSizeSp = fontSp.value, letterSpacingSp = specTrackSp.value, fontWeight = specWeight, textAlign = alignEnum, maxLines = 4)
                                     }
+                                }
+                                val img = fxBmp
+                                if (img != null) {
+                                    val maxW = cW * 0.86f
+                                    val maxH = (canvasHeightDp.floatValue * 0.46f).coerceAtLeast(60f)
+                                    val aspect = (img.width.toFloat() / img.height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
+                                    val wDp = minOf(maxW, maxH * aspect)
+                                    val hDp = wDp / aspect
+                                    Image(
+                                        bitmap = img.asImageBitmap(),
+                                        contentDescription = txt,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
+                                    )
+                                } else {
                                     Text(
                                         txt,
-                                        fontWeight = specWeight,
+                                        color = Color(apiSpec.gradientStartHex ?: apiSpec.fillHex).copy(alpha = 0.85f),
+                                        fontWeight = FontWeight.Black,
                                         fontSize = fontSp,
-                                        letterSpacing = specTrackSp,
                                         textAlign = alignEnum,
-                                        maxLines = 4,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = TextStyle(
-                                            brush = Brush.verticalGradient(listOf(fillTop, fillBot)),
-                                            shadow = specShadow
-                                        )
+                                        modifier = Modifier.padding(6.dp)
                                     )
                                 }
                             } else if (styleId == "glitch") {

@@ -40,6 +40,8 @@ struct TextEffectRenderSpec: Equatable, Codable {
     var skewX: Float = 0
     var letterSpacing: Float = 0
     var fontWeight: Int = 800
+    /// Exact raw API definition JSON fed straight into desktop's `@clypra-studio/engine` WebView rasterizer.
+    var rawJson: String? = nil
 
     func toJsonString() -> String? {
         guard let data = try? JSONEncoder().encode(self) else { return nil }
@@ -290,6 +292,7 @@ enum RemoteCatalogClient {
             spec.skewX = Float((obj["skewX"] as? NSNumber)?.doubleValue ?? 0)
             spec.letterSpacing = Float((obj["letterSpacing"] as? NSNumber)?.doubleValue ?? 0)
             spec.fontWeight = (obj["fontWeight"] as? NSNumber)?.intValue ?? 800
+            spec.rawJson = String(data: data, encoding: .utf8)
             effectSpecCache[key] = spec
             return spec
         }
