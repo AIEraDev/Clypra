@@ -68,7 +68,7 @@ object ProjectThumbnailService {
 
     private fun fileFor(context: Context, projectId: String): File {
         val safe = projectId.replace("/", "_")
-        return File(dir(context), "$safe.jpg")
+        return File(dir(context), "$safe.v2.jpg")
     }
 
     fun getCached(context: Context, projectId: String): Bitmap? {
@@ -184,14 +184,12 @@ object ProjectThumbnailService {
     ): Bitmap? {
         if (active.isEmpty()) return null
 
-        val aspect = when (project.aspectRatio) {
-            "16:9" -> 16f / 9f
-            "21:9" -> 21f / 9f
-            "1:1" -> 1f
-            else -> 9f / 16f
+        val (w, h) = when (project.aspectRatio) {
+            "16:9" -> 640 to 360
+            "21:9" -> 640 to 274
+            "1:1" -> 480 to 480
+            else -> 360 to 640 // 9:16 exact portrait aspect
         }
-        val w = 480
-        val h = max(180, (w / aspect).roundToInt())
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.rgb(10, 13, 18))
@@ -242,11 +240,13 @@ object ProjectThumbnailService {
             canvas.scale(sc, sc)
             val fxBmp = fxBitmaps[t.id]
             if (fxBmp != null) {
-                val targetH = min(h * 0.28f, max(38f, h * 0.16f))
-                val imgAspect = max(0.1f, fxBmp.width.toFloat() / max(1, fxBmp.height).toFloat())
-                val drawW = min(w * 0.86f, targetH * imgAspect)
-                val finalH = drawW / imgAspect
-                canvas.drawBitmap(fxBmp, null, RectF(-drawW * 0.5f, -finalH * 0.5f, drawW * 0.5f, finalH * 0.5f), paint)
+                // Exact match to editor canvas EditorPreviewCanvas geometry (86% width, 46% height).
+                val maxW = w * 0.86f
+                val maxH = max(60f, h * 0.46f)
+                val imgAspect = max(0.2f, fxBmp.width.toFloat() / max(1, fxBmp.height).toFloat())
+                val drawW = min(maxW, maxH * imgAspect)
+                val drawH = drawW / imgAspect
+                canvas.drawBitmap(fxBmp, null, RectF(-drawW * 0.5f, -drawH * 0.5f, drawW * 0.5f, drawH * 0.5f), paint)
             } else {
                 drawStyledText(canvas, t, w.toFloat(), h.toFloat())
             }
@@ -305,8 +305,8 @@ object ProjectThumbnailService {
 
     private fun drawStyledText(canvas: Canvas, clip: Clip, canvasW: Float, canvasH: Float) {
         val isTemplate = !clip.textTemplateId.isNullOrBlank()
-        val sizeNorm = (((clip.textFontSize ?: 22f) - 12f) / 36f).coerceIn(0f, 1f)
-        val fontPx = (canvasW * (0.055f + sizeNorm * 0.04f)).coerceIn(13f, 42f)
+        val sizeNorm = (((clip.textFontSize ?: 22f) - 14f) / 26f).coerceIn(0f, 1f)
+        val fontPx = (canvasW * (0.052f + sizeNorm * 0.036f)).coerceIn(16f, 68f)
         val fg = (clip.textColorHex ?: 0xFFFFFFFFL).toInt()
         val txt = clip.textContent.ifBlank { clip.name }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -403,8 +403,10 @@ fun ProjectPosterImage(
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = project.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0xFF0A0D12))
             )
         } else if (showPlayFallback) {
             Icon(

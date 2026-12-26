@@ -26,7 +26,7 @@ final class ProjectThumbnailService {
 
     func fileUrl(for projectId: String) -> URL {
         let safe = projectId.replacingOccurrences(of: "/", with: "_")
-        return dirUrl.appendingPathComponent("\(safe).jpg")
+        return dirUrl.appendingPathComponent("\(safe).v2.jpg")
     }
 
     func cached(projectId: String) -> UIImage? {
@@ -151,16 +151,14 @@ final class ProjectThumbnailService {
     ) -> UIImage? {
         guard !active.isEmpty else { return nil }
 
-        let aspect: CGFloat = {
+        let (w, h): (CGFloat, CGFloat) = {
             switch project.aspectRatio {
-            case "16:9": return 16.0 / 9.0
-            case "21:9": return 21.0 / 9.0
-            case "1:1": return 1.0
-            default: return 9.0 / 16.0
+            case "16:9": return (640, 360)
+            case "21:9": return (640, 274)
+            case "1:1": return (480, 480)
+            default: return (360, 640) // 9:16 exact portrait aspect
             }
         }()
-        let w: CGFloat = 480
-        let h: CGFloat = max(180, (w / aspect).rounded())
         let size = CGSize(width: w, height: h)
 
         let fmt = UIGraphicsImageRendererFormat()
@@ -218,12 +216,13 @@ final class ProjectThumbnailService {
                 cg.scaleBy(x: sc, y: sc)
 
                 if let fxImg = fxImages[t.id] {
-                    let targetH = min(h * 0.28, max(38, h * 0.16))
-                    let imgAspect = max(0.1, fxImg.size.width / max(1, fxImg.size.height))
-                    let drawH = targetH
-                    let drawW = min(w * 0.86, drawH * imgAspect)
-                    let finalH = drawW / imgAspect
-                    fxImg.draw(in: CGRect(x: -drawW * 0.5, y: -finalH * 0.5, width: drawW, height: finalH))
+                    // Exact match to editor canvas StudioTextEffectImageView geometry (86% width, 46% height).
+                    let maxW = w * 0.86
+                    let maxH = max(60, h * 0.46)
+                    let imgAspect = max(0.2, fxImg.size.width / max(1, fxImg.size.height))
+                    let drawW = min(maxW, maxH * imgAspect)
+                    let drawH = drawW / imgAspect
+                    fxImg.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
                 } else {
                     drawStyledText(clip: t, canvasW: w, canvasH: h, cg: cg)
                 }
@@ -284,8 +283,8 @@ final class ProjectThumbnailService {
 
     private func drawStyledText(clip: Clip, canvasW: CGFloat, canvasH: CGFloat, cg: CGContext) {
         let isTemplate = (clip.textTemplateId?.isEmpty == false)
-        let sizeNorm = CGFloat(((clip.textFontSize ?? 22) - 12) / 36).clamped(to: 0...1)
-        let fontPx = max(13, min(42, canvasW * (0.055 + sizeNorm * 0.04)))
+        let sizeNorm = CGFloat(((clip.textFontSize ?? 22) - 14) / 26).clamped(to: 0...1)
+        let fontPx = max(16, min(68, canvasW * (0.052 + sizeNorm * 0.036)))
         let fg = uiColor(clip.textColorHex ?? 0xFFFFFF)
         let font = UIFont.systemFont(ofSize: fontPx, weight: .bold)
         let txt = (clip.textContent.isEmpty ? clip.name : clip.textContent) as NSString
@@ -367,9 +366,10 @@ struct ProjectPosterImage: View {
                 endPoint: .bottomTrailing
             )
             if let img = thumb ?? ProjectThumbnailService.shared.cached(projectId: project.id) {
+                Color(hex: 0x0A0D12)
                 Image(uiImage: img)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
             } else if showPlayFallback {
                 ClypraIcon(name: .play, size: 22).foregroundColor(.white.opacity(0.24))
             }
