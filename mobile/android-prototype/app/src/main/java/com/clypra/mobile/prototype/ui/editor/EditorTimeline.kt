@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -376,7 +377,9 @@ internal fun MultiTrackTimeline(
 
                     HorizontalDivider(thickness = 0.5.dp, color = hairline)
 
-                    // Scrollable track lanes locked to the EXACT same `halfW + xOffsetDp` offset as ruler
+                    // Scrollable track lanes locked to the EXACT same `halfW + xOffsetDp` offset as ruler.
+                    // `wrapContentWidth(Alignment.Start, unbounded = true)` prevents Compose from clamping
+                    // long clips (> ~4s) to the viewport width (`laneW`).
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -385,6 +388,7 @@ internal fun MultiTrackTimeline(
                     ) {
                         Box(
                             modifier = Modifier
+                                .wrapContentWidth(align = Alignment.Start, unbounded = true)
                                 .offset(x = halfW + xOffsetDp)
                                 .width(contentW)
                                 .padding(vertical = 8.dp)
@@ -397,7 +401,7 @@ internal fun MultiTrackTimeline(
                                         .sortedBy { it.startTimeSec }
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .width(contentW)
                                             .height(spec.rowHeight)
                                     ) {
                                         val halfSec = (halfW.value / max(1f, pps)).toDouble()
