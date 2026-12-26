@@ -151,6 +151,12 @@ impl PortableVideoDecoder {
                     ffmpeg::ffi::av_buffer_unref(&mut hw_ctx);
                     using_videotoolbox = true;
                 }
+                crate::devlog::log_json(
+                    "decode",
+                    "info",
+                    "videotoolbox_init",
+                    &format!("{{\"ok\":{using_videotoolbox},\"ret\":{ret}}}"),
+                );
             }
         }
         let _ = prefer_hardware;
@@ -191,23 +197,52 @@ impl PortableVideoDecoder {
         self.using_videotoolbox
     }
 
+    pub fn last_pts_micros(&self) -> i64 {
+        self.last_pts_micros
+    }
+
+    pub fn should_reuse_current(&self, target_micros: i64, frame_duration_micros: i64) -> bool {
+        if self.last_pts_micros < 0 || target_micros < 0 {
+            return false;
+        }
+        let action = decide_decoder_action(
+            true,
+            self.last_pts_micros,
+            target_micros,
+            frame_duration_micros / 2,
+            500_000,
+            frame_duration_micros,
+            false,
+        );
+        matches!(action, DecoderSeekAction::ReuseCurrent)
+    }
+
     pub fn decode_at_micros(&mut self, target_micros: i64) -> Result<DecodedVideoFrame, EngineError> {
         let action = decide_decoder_action(
-            false,
+            true,
             self.last_pts_micros,
             target_micros,
             16_667,
-            500_000,
-            33_333,
+            2_000_000,
+            50_000,
             false,
         );
-        if (matches!(action, DecoderSeekAction::Seek) && target_micros >= 0)
-            || (target_micros <= 0 && self.last_pts_micros >= 0)
-        {
+        let did_seek = (matches!(action, DecoderSeekAction::Seek) && target_micros >= 0)
+            || (target_micros <= 0 && self.last_pts_micros > 33_333);
+        if did_seek {
             let seek_us = target_micros.max(0);
             let ts = (seek_us as i128 * ffmpeg::ffi::AV_TIME_BASE as i128 / 1_000_000) as i64;
             let _ = self.input_ctx.seek(ts, ..ts);
             self.decoder.flush();
+            crate::devlog::log_json(
+                "decode",
+                "info",
+                "decoder_seek",
+                &format!(
+                    "{{\"target_us\":{target_micros},\"last_us\":{},\"action\":\"{action:?}\"}}",
+                    self.last_pts_micros
+                ),
+            );
         }
 
         let mut decoded = ffmpeg::util::frame::Video::empty();
@@ -227,7 +262,7 @@ impl PortableVideoDecoder {
                         ((p as i128 * num * 1_000_000) / den) as i64
                     })
                     .unwrap_or(target_micros);
-                if pts_micros >= target_micros.saturating_sub(33_333) || target_micros <= 0 {
+                if pts_micros >= target_micros.saturating_sub(16_667) || target_micros <= 0 {
                     self.last_pts_micros = pts_micros;
                     return self.extract_frame(&decoded, Pts::from_micros(pts_micros));
                 }
@@ -254,10 +289,19 @@ impl PortableVideoDecoder {
     ) -> Result<DecodedVideoFrame, EngineError> {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if self.using_videotoolbox {
-            if let Some(shared) = unsafe {
+            let shared_opt = unsafe {
                 crate::compositor::metal_import::extract_shared_frame(hw_or_sw_frame.as_ptr())
-            } {
+            };
+            if let Some(shared) = shared_opt {
                 return Ok(DecodedVideoFrame::MetalShared { frame: shared, pts });
+            }
+            if self.last_pts_micros <= 33_333 {
+                crate::devlog::log_json(
+                    "decode",
+                    "warn",
+                    "videotoolbox_fallback_cpu",
+                    &format!("{{\"fmt\":\"{:?}\"}}", hw_or_sw_frame.format()),
+                );
             }
         }
 

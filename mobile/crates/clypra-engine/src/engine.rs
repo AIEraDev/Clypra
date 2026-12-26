@@ -45,6 +45,8 @@ struct EngineInner {
     decoder_cache: Mutex<Vec<(String, crate::decode::PortableVideoDecoder)>>,
     #[cfg(feature = "ffmpeg")]
     image_texture_cache: Mutex<Vec<(String, wgpu::TextureView)>>,
+    #[cfg(feature = "ffmpeg")]
+    last_video_layer_cache: Mutex<Vec<(String, i64, u32, u32, u32, RenderPathKind, wgpu::TextureView)>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -103,6 +105,8 @@ impl Engine {
                 decoder_cache: Mutex::new(Vec::new()),
                 #[cfg(feature = "ffmpeg")]
                 image_texture_cache: Mutex::new(Vec::new()),
+                #[cfg(feature = "ffmpeg")]
+                last_video_layer_cache: Mutex::new(Vec::new()),
             }),
         })
     }
@@ -925,12 +929,65 @@ impl Engine {
                     .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
                 cache_guard.push((resolved_path.clone(), opened));
             }
+            let target_micros = layer.source_time.media_time()?.as_micros();
+            let frame_dur_micros = (1_000_000.0 / (scene.project.frame_rate.max(1) as f64))
+                .round() as i64;
             let decoder = &mut cache_guard.last_mut().unwrap().1;
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
             let decoder_rotation = decoder.geometry().rotation;
+
+            // Reuse cached GPU texture when playhead lands inside the current frame
+            // (eliminates backward seeks & redundant uploads during 60Hz ticks on 30fps media).
+            if !is_still_image && decoder.should_reuse_current(target_micros, frame_dur_micros) {
+                let last_guard = self.inner.last_video_layer_cache.lock();
+                if let Some((_, _, cw, ch, rot, path_kind, cached_view)) =
+                    last_guard.iter().find(|(p, _, _, _, _, _, _)| p == &resolved_path)
+                {
+                    actual_render_path = *path_kind;
+                    let user_scale = (layer_w / canvas_w).max(0.01);
+                    let user_ox = (layer.x + layer_w * 0.5) - canvas_w * 0.5;
+                    let user_oy = (layer.y + layer_h * 0.5) - canvas_h * 0.5;
+                    let (disp_w, disp_h) = if *path_kind == RenderPathKind::MetalZeroCopy
+                        && (*rot == 90 || *rot == 270)
+                    {
+                        (*ch as f32, *cw as f32)
+                    } else {
+                        (*cw as f32, *ch as f32)
+                    };
+                    let (fit_x, fit_y, fit_w, fit_h) = crate::decode::resolve_conform(
+                        crate::decode::ConformMode::parse(&layer.fit_mode),
+                        disp_w,
+                        disp_h,
+                        canvas_w,
+                        canvas_h,
+                        user_scale,
+                        user_ox,
+                        user_oy,
+                    );
+                    let transform = if *path_kind == RenderPathKind::MetalZeroCopy {
+                        let (sx, sy, sw, sh, srot) =
+                            crate::decode::apply_source_rotation_to_spec_geometry(
+                                fit_x, fit_y, fit_w, fit_h, layer.rotation, *rot,
+                            );
+                        project_layer_transform_values(sx, sy, sw, sh, srot, canvas_w, canvas_h)
+                    } else {
+                        project_layer_transform_values(
+                            fit_x, fit_y, fit_w, fit_h, layer.rotation, canvas_w, canvas_h,
+                        )
+                    };
+                    layer_textures.push(DecodedLayerView {
+                        view: cached_view.clone(),
+                        opacity: layer.opacity,
+                        z_index: layer.z_index,
+                        transform,
+                    });
+                    continue;
+                }
+            }
+
             let frame = decoder
-                .decode_at_micros(layer.source_time.media_time()?.as_micros())
+                .decode_at_micros(target_micros)
                 .inspect_err(|_| self.inner.telemetry.record_decode_failure())?;
+            let decoded_pts = decoder.last_pts_micros();
 
             match frame {
                 DecodedVideoFrame::CpuRgba {
@@ -969,6 +1026,21 @@ impl Engine {
                             img_guard.remove(0);
                         }
                         img_guard.push((resolved_path.clone(), tex_view.clone()));
+                    } else {
+                        let mut last_guard = self.inner.last_video_layer_cache.lock();
+                        last_guard.retain(|(p, _, _, _, _, _, _)| p != &resolved_path);
+                        if last_guard.len() >= 4 {
+                            last_guard.remove(0);
+                        }
+                        last_guard.push((
+                            resolved_path.clone(),
+                            decoded_pts,
+                            width,
+                            height,
+                            decoder_rotation,
+                            RenderPathKind::CpuUpload,
+                            tex_view.clone(),
+                        ));
                     }
                     // Decoded CPU RGBA pixels are already rotated upright inside
                     // PortableVideoDecoder::extract_frame (matching desktop's contract).
@@ -1089,6 +1161,22 @@ impl Engine {
                         rpass.draw(0..6, 0..1);
                     }
                     gpu.queue.submit(std::iter::once(encoder.finish()));
+                    {
+                        let mut last_guard = self.inner.last_video_layer_cache.lock();
+                        last_guard.retain(|(p, _, _, _, _, _, _)| p != &resolved_path);
+                        if last_guard.len() >= 4 {
+                            last_guard.remove(0);
+                        }
+                        last_guard.push((
+                            resolved_path.clone(),
+                            decoded_pts,
+                            width,
+                            height,
+                            decoder_rotation,
+                            RenderPathKind::MetalZeroCopy,
+                            rgba_view.clone(),
+                        ));
+                    }
                     // Metal zero-copy frames remain in encoded pixel orientation; apply
                     // desktop's resolve_conform + apply_source_rotation_to_spec_geometry.
                     let (disp_w, disp_h) = if decoder_rotation == 90 || decoder_rotation == 270 {

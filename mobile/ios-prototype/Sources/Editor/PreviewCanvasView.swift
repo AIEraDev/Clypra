@@ -3,6 +3,7 @@ import SwiftUI
 struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
     let project: Project
+    @State private var lastRenderKey: String = ""
 
     var body: some View {
         let p = store.palette
@@ -250,6 +251,14 @@ struct PreviewCanvasView: View {
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
         guard hasRealMedia, store.engineBridge.isSurfaceReady else { return }
+        let frameIdx = max(0, Int(timeSec * Double(project.fps)))
+        let activeSig = project.clips
+            .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
+            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity)" }
+            .joined(separator: ",")
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(activeSig)"
+        guard key != lastRenderKey else { return }
+        lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(
             project: project,
             timeSec: timeSec,

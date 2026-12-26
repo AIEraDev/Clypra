@@ -4,41 +4,63 @@ import UIKit
 private final class RustFilmstripCache {
     static let shared = RustFilmstripCache()
     private let cache = NSCache<NSString, UIImage>()
-    private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .utility, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "com.clypra.filmstrip", qos: .utility)
+    private let lock = NSLock()
+    private var inFlight: [String: [(UIImage) -> Void]] = [:]
 
     init() { cache.countLimit = 180 }
 
     func load(path: String, timeSec: Double, completion: @escaping (UIImage) -> Void) {
         let bucket = Int(timeSec.rounded())
-        let key = "\(path)#\(bucket)" as NSString
+        let rawKey = "\(path)#\(bucket)"
+        let key = rawKey as NSString
         if let hit = cache.object(forKey: key) {
             completion(hit)
             return
         }
+        lock.lock()
+        if inFlight[rawKey] != nil {
+            inFlight[rawKey]?.append(completion)
+            lock.unlock()
+            return
+        }
+        inFlight[rawKey] = [completion]
+        lock.unlock()
+
         queue.async { [weak self] in
             guard let self else { return }
+            let result: UIImage?
             if let hit = self.cache.object(forKey: key) {
-                DispatchQueue.main.async { completion(hit) }
-                return
+                result = hit
+            } else if let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket), maxHeight: 96),
+                      let provider = CGDataProvider(data: raw.data as CFData),
+                      let cg = CGImage(
+                        width: raw.width,
+                        height: raw.height,
+                        bitsPerComponent: 8,
+                        bitsPerPixel: 32,
+                        bytesPerRow: raw.width * 4,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                        provider: provider,
+                        decode: nil,
+                        shouldInterpolate: true,
+                        intent: .defaultIntent
+                      ) {
+                let img = UIImage(cgImage: cg)
+                self.cache.setObject(img, forKey: key)
+                result = img
+            } else {
+                result = nil
             }
-            guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: Double(bucket), maxHeight: 96),
-                  let provider = CGDataProvider(data: raw.data as CFData),
-                  let cg = CGImage(
-                    width: raw.width,
-                    height: raw.height,
-                    bitsPerComponent: 8,
-                    bitsPerPixel: 32,
-                    bytesPerRow: raw.width * 4,
-                    space: CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                    provider: provider,
-                    decode: nil,
-                    shouldInterpolate: true,
-                    intent: .defaultIntent
-                  ) else { return }
-            let img = UIImage(cgImage: cg)
-            self.cache.setObject(img, forKey: key)
-            DispatchQueue.main.async { completion(img) }
+            self.lock.lock()
+            let callbacks = self.inFlight.removeValue(forKey: rawKey) ?? []
+            self.lock.unlock()
+            if let img = result {
+                DispatchQueue.main.async {
+                    for cb in callbacks { cb(img) }
+                }
+            }
         }
     }
 }

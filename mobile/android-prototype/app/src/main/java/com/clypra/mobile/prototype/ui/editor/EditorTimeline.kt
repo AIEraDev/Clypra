@@ -80,7 +80,8 @@ import kotlin.math.roundToInt
 private object RustFilmstripCache {
     private val cache = LruCache<String, Bitmap>(160)
     private val engine by lazy { ClypraEngine() }
-    private val executor = Executors.newFixedThreadPool(2) { r ->
+    private val inFlight = mutableMapOf<String, MutableList<(Bitmap) -> Unit>>()
+    private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "clypra-filmstrip").apply { isDaemon = true }
     }
 
@@ -91,17 +92,28 @@ private object RustFilmstripCache {
             onLoaded(it)
             return
         }
-        executor.execute {
-            cache.get(key)?.let {
-                onLoaded(it)
-                return@execute
+        synchronized(inFlight) {
+            val existing = inFlight[key]
+            if (existing != null) {
+                existing.add(onLoaded)
+                return
             }
-            val result = engine.extractThumbnailRgba(path, bucket.toDouble(), 96) ?: return@execute
-            val (w, h, rgba) = result
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bmp.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
-            cache.put(key, bmp)
-            onLoaded(bmp)
+            inFlight[key] = mutableListOf(onLoaded)
+        }
+        executor.execute {
+            val bmp = cache.get(key) ?: run {
+                val result = engine.extractThumbnailRgba(path, bucket.toDouble(), 96)
+                result?.let { (w, h, rgba) ->
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                        it.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
+                        cache.put(key, it)
+                    }
+                }
+            }
+            val callbacks = synchronized(inFlight) { inFlight.remove(key).orEmpty() }
+            if (bmp != null) {
+                callbacks.forEach { it(bmp) }
+            }
         }
     }
 }
