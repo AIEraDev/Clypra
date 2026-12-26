@@ -10,10 +10,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -155,7 +157,9 @@ internal fun MultiTrackTimeline(
     var trimMagnifierTime by remember { mutableDoubleStateOf(0.0) }
     var snapGuideSec by remember { mutableStateOf<Double?>(null) }
     var lastSnapSec by remember { mutableStateOf<Double?>(null) }
-    var scrubBaseSec by remember { mutableStateOf<Double?>(null) }
+    val latestPps by rememberUpdatedState(store.pixelsPerSecond)
+    val latestTotalDur by rememberUpdatedState(project.totalDurationSec)
+    val latestDensity by rememberUpdatedState(density.density)
 
     val labelPaint = remember(palette.textMuted) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -250,31 +254,56 @@ internal fun MultiTrackTimeline(
             }
 
             // Right lane viewport — Ruler Canvas and Tracks share exact `halfW + xOffsetDp`!
+            // Unified single pointerInput handles BOTH 1-finger horizontal scrub AND 2-finger pinch zoom
+            // without starving clip taps, trim handles, or vertical track scrolling.
             Box(
                 modifier = Modifier
                     .width(laneW)
                     .fillMaxHeight()
                     .clipToBounds()
-                    .pointerInput(pps, project.totalDurationSec) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                store.isPlaying = false
-                                scrubBaseSec = store.playheadSec
-                            },
-                            onDragEnd = { scrubBaseSec = null },
-                            onDragCancel = { scrubBaseSec = null },
-                            onHorizontalDrag = { _, dragAmount ->
-                                val next = (store.playheadSec - (dragAmount / density.density) / pps)
-                                    .coerceIn(0.0, max(0.0, project.totalDurationSec))
-                                store.playheadSec = next
-                            }
-                        )
-                    }
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, _, zoom, _ ->
-                            if (abs(zoom - 1f) > 0.005f) {
-                                store.pixelsPerSecond = (store.pixelsPerSecond * zoom)
-                                    .coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var lockedMode = 0 // 0 = undecided, 1 = scrub, 2 = zoom, 3 = vertical pass-through
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+
+                                if (pressed.size >= 2) {
+                                    lockedMode = 2
+                                    val zoom = event.calculateZoom()
+                                    if (abs(zoom - 1f) > 0.005f) {
+                                        store.pixelsPerSecond = (latestPps * zoom)
+                                            .coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else {
+                                    val change = pressed.first()
+                                    if (change.isConsumed) break
+                                    val dx = change.position.x - change.previousPosition.x
+                                    val dy = change.position.y - change.previousPosition.y
+                                    if (lockedMode == 0) {
+                                        totalDx += dx
+                                        totalDy += dy
+                                        if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.1f) {
+                                            lockedMode = 1
+                                            store.isPlaying = false
+                                        } else if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.1f) {
+                                            lockedMode = 3
+                                        }
+                                    }
+                                    if (lockedMode == 1) {
+                                        val deltaSec = (dx / latestDensity) / max(1f, latestPps)
+                                        val next = (store.playheadSec - deltaSec)
+                                            .coerceIn(0.0, max(0.0, latestTotalDur))
+                                        store.playheadSec = next
+                                        change.consume()
+                                    }
+                                }
                             }
                         }
                     }
