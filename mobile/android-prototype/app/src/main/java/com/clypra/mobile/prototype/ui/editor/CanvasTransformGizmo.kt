@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +49,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -76,7 +74,7 @@ internal data class CanvasSnapGuides(
 )
 
 private val SNAP_ANGLES = floatArrayOf(0f, 45f, -45f, 90f, -90f, 180f, -180f)
-private const val SNAP_CENTER_THRESHOLD = 0.038f
+private const val SNAP_CENTER_THRESHOLD = 0.020f
 
 private fun snapOffset(rawX: Float, rawY: Float): Triple<Float, Float, Pair<Boolean, Boolean>> {
     val cx = rawX.coerceIn(-0.48f, 0.48f)
@@ -204,13 +202,9 @@ internal fun BoxScope.CanvasTransformGizmo(
         modifier = Modifier
             .align(Alignment.Center)
             .zIndex(if (isSelected) 40f else 10f)
-            .offset {
-                IntOffset(
-                    with(density) { (liveX * cW).dp.toPx() }.roundToInt(),
-                    with(density) { (liveY * cH).dp.toPx() }.roundToInt()
-                )
-            }
             .graphicsLayer {
+                translationX = with(density) { (liveX * cW).dp.toPx() }
+                translationY = with(density) { (liveY * cH).dp.toPx() }
                 alpha = clip.opacity
                 rotationZ = liveRot
                 scaleX = liveScale
@@ -224,17 +218,13 @@ internal fun BoxScope.CanvasTransformGizmo(
                 if (isSelected) Modifier.border(1.dp, Color.White.copy(alpha = 0.92f))
                 else Modifier
             )
-            .pointerInput(clip.id, isSelected) {
-                detectTapGestures {
-                    if (isSelected && onEdit != null) onEdit() else onSelect()
-                }
-            }
+            // Single unified gesture loop handles tap, immediate 1-finger drag, AND 2-finger pinch/rotate
+            // with zero modifier restarts or pointer starvation.
             .pointerInput(clip.id) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var moved = false
-                    // Keep UNSNAPPED accumulators separate from snapped display coordinates
-                    // so small per-frame deltas never get trapped inside the center snap magnet!
+                    var totalMovePx = 0f
                     var rawX = liveX
                     var rawY = liveY
                     var rawRot = liveRot
@@ -246,53 +236,59 @@ internal fun BoxScope.CanvasTransformGizmo(
                             val pan = event.calculatePan()
                             val centroid = event.calculateCentroidSize(useCurrent = false)
                             val changed = event.changes.any { it.positionChanged() }
-                            if (changed && (abs(pan.x) > 0.5f || abs(pan.y) > 0.5f || abs(zoom - 1f) > 0.005f || abs(rot) > 0.2f)) {
-                                if (!moved) {
-                                    moved = true
-                                    if (!isSelected) onSelect()
-                                }
-                                val panXLocal = with(density) { pan.x.toDp().value }
-                                val panYLocal = with(density) { pan.y.toDp().value }
-                                // Rotate local pan back into unrotated canvas space so rotated elements follow finger 1:1
-                                val rad = liveRot * (PI.toFloat() / 180f)
-                                val cR = cos(rad)
-                                val sR = sin(rad)
-                                val panXDp = (panXLocal * cR - panYLocal * sR) * liveScale
-                                val panYDp = (panXLocal * sR + panYLocal * cR) * liveScale
-                                rawX = (rawX + panXDp / cW).coerceIn(-0.48f, 0.48f)
-                                rawY = (rawY + panYDp / cH).coerceIn(-0.48f, 0.48f)
-                                val (sx, sy, flags) = snapOffset(rawX, rawY)
-                                liveX = sx
-                                liveY = sy
-                                if (centroid > 0f && abs(zoom - 1f) > 0.002f) {
-                                    liveScale = (liveScale * zoom).coerceIn(0.35f, 2.8f)
-                                }
-                                val isRotating = event.changes.count { it.pressed } >= 2 && abs(rot) > 0.2f
-                                if (isRotating) {
-                                    rawRot += rot
-                                    val (sa, snapDeg) = snapAngle(rawRot, currentlySnapped = lastSnapAngle != null)
-                                    liveRot = sa
-                                    if (snapDeg != null && snapDeg != lastSnapAngle) {
+                            if (changed) {
+                                totalMovePx += hypot(pan.x, pan.y)
+                                val isPinchOrTwist = event.changes.count { it.pressed } >= 2 && (abs(zoom - 1f) > 0.004f || abs(rot) > 0.25f)
+                                if (moved || totalMovePx > 2f || isPinchOrTwist) {
+                                    if (!moved) {
+                                        moved = true
+                                        if (!isSelected) onSelect()
+                                    }
+                                    val panXLocal = with(density) { pan.x.toDp().value }
+                                    val panYLocal = with(density) { pan.y.toDp().value }
+                                    val rad = liveRot * (PI.toFloat() / 180f)
+                                    val cR = cos(rad)
+                                    val sR = sin(rad)
+                                    val panXDp = (panXLocal * cR - panYLocal * sR) * liveScale
+                                    val panYDp = (panXLocal * sR + panYLocal * cR) * liveScale
+                                    rawX = (rawX + panXDp / cW).coerceIn(-0.48f, 0.48f)
+                                    rawY = (rawY + panYDp / cH).coerceIn(-0.48f, 0.48f)
+                                    val (sx, sy, flags) = snapOffset(rawX, rawY)
+                                    liveX = sx
+                                    liveY = sy
+                                    if (centroid > 0f && abs(zoom - 1f) > 0.002f) {
+                                        liveScale = (liveScale * zoom).coerceIn(0.35f, 2.8f)
+                                    }
+                                    val isRotating = event.changes.count { it.pressed } >= 2 && abs(rot) > 0.25f
+                                    if (isRotating) {
+                                        rawRot += rot
+                                        val (sa, snapDeg) = snapAngle(rawRot, currentlySnapped = lastSnapAngle != null)
+                                        liveRot = sa
+                                        if (snapDeg != null && snapDeg != lastSnapAngle) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        lastSnapAngle = snapDeg
+                                    }
+                                    if ((flags.first && !lastSnapX) || (flags.second && !lastSnapY)) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    lastSnapAngle = snapDeg
-                                }
-                                if ((flags.first && !lastSnapX) || (flags.second && !lastSnapY)) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                lastSnapX = flags.first
-                                lastSnapY = flags.second
-                                onGuidesChanged(
-                                    CanvasSnapGuides(
-                                        isDragging = true,
-                                        snappedX = flags.first,
-                                        snappedY = flags.second,
-                                        angleDegrees = if (isRotating) liveRot else null
+                                    lastSnapX = flags.first
+                                    lastSnapY = flags.second
+                                    onGuidesChanged(
+                                        CanvasSnapGuides(
+                                            isDragging = true,
+                                            snappedX = flags.first,
+                                            snappedY = flags.second,
+                                            angleDegrees = if (isRotating) liveRot else null
+                                        )
                                     )
-                                )
-                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
                             }
                         } while (event.changes.any { it.pressed })
+                        if (!moved) {
+                            if (isSelected && onEdit != null) onEdit() else onSelect()
+                        }
                     } finally {
                         onGuidesChanged(CanvasSnapGuides())
                         lastSnapX = false

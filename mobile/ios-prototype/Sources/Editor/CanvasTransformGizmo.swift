@@ -104,7 +104,7 @@ struct CanvasTransformGizmo<Content: View>: View {
     @State private var lastSnapY: Bool = false
     @State private var lastSnapAngle: Int? = nil
 
-    private let snapCenterThreshold: Float = 0.038
+    private let snapCenterThreshold: Float = 0.020
     private let snapAngles: [Float] = [0, 45, -45, 90, -90, 180, -180]
 
     private var cW: CGFloat { max(120, canvasSize.width) }
@@ -302,7 +302,7 @@ struct CanvasTransformGizmo<Content: View>: View {
                 }
             }
             .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { val in
                         if !isSelected { onSelect() }
                         dragDelta = val.translation
