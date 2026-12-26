@@ -16,8 +16,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -162,9 +163,11 @@ internal fun MultiTrackTimeline(
     var trimMagnifierTime by remember { mutableDoubleStateOf(0.0) }
     var snapGuideSec by remember { mutableStateOf<Double?>(null) }
     var lastSnapSec by remember { mutableStateOf<Double?>(null) }
+    var isClipDragging by remember { mutableStateOf(false) }
     val latestPps by rememberUpdatedState(store.pixelsPerSecond)
     val latestTotalDur by rememberUpdatedState(project.totalDurationSec)
     val latestDensity by rememberUpdatedState(density.density)
+    val latestIsClipDragging by rememberUpdatedState(isClipDragging)
 
     val labelPaint = remember(palette.textMuted) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -288,7 +291,7 @@ internal fun MultiTrackTimeline(
                                     event.changes.forEach { it.consume() }
                                 } else {
                                     val change = pressed.first()
-                                    if (change.isConsumed) break
+                                    if (latestIsClipDragging || change.isConsumed) break
                                     val dx = change.position.x - change.previousPosition.x
                                     val dy = change.position.y - change.previousPosition.y
                                     if (lockedMode == 0) {
@@ -415,6 +418,14 @@ internal fun MultiTrackTimeline(
                                                     store.selectedClipId = if (store.selectedClipId == clip.id) null else clip.id
                                                     store.isOverlayToolbarOpen = false
                                                     triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                                },
+                                                onDragActiveChange = { active ->
+                                                    isClipDragging = active
+                                                    if (active) {
+                                                        store.isPlaying = false
+                                                        store.selectedClipId = clip.id
+                                                        triggerHaptic(HapticFeedbackType.LongPress)
+                                                    }
                                                 },
                                                 onMovePreview = { rawSec ->
                                                     val snapped = store.snapTime(rawSec, clip.id, project.clips)
@@ -590,6 +601,7 @@ private fun TimelineClipPill(
     viewportStartSec: Double,
     viewportEndSec: Double,
     onTap: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit,
     onMovePreview: (Double) -> Double,
     onMoveCommit: (Double, Int) -> Unit,
     onTrimLive: (Double) -> Unit,
@@ -614,8 +626,15 @@ private fun TimelineClipPill(
 
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isHeldDragging by remember { mutableStateOf(false) }
     var trimDeltaLeftSec by remember { mutableDoubleStateOf(0.0) }
     var trimDeltaRightSec by remember { mutableDoubleStateOf(0.0) }
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnDragActive by rememberUpdatedState(onDragActiveChange)
+    val latestOnMovePreview by rememberUpdatedState(onMovePreview)
+    val latestOnMoveCommit by rememberUpdatedState(onMoveCommit)
+    val latestClipStart by rememberUpdatedState(clip.startTimeSec)
+    val latestPps by rememberUpdatedState(pps)
     val widthDp = max(30.0, (clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec) * pps).dp
     val leftDp = max(0.0, (clip.startTimeSec + trimDeltaLeftSec) * pps).dp
     val pillShape = RoundedCornerShape(TimelineMetrics.ClipCornerRadius)
@@ -624,6 +643,13 @@ private fun TimelineClipPill(
         modifier = Modifier
             .offset(x = leftDp)
             .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
+            .zIndex(if (isHeldDragging) 10f else if (selected) 2f else 0f)
+            .graphicsLayer {
+                val lift = if (isHeldDragging) 1.04f else 1f
+                scaleX = lift
+                scaleY = lift
+                alpha = if (isHeldDragging) 0.94f else 1f
+            }
             .width(widthDp)
             .height(clipHeight)
             .clip(pillShape)
@@ -632,32 +658,72 @@ private fun TimelineClipPill(
                     colors = listOf(lerp(fill, Color.White, 0.08f), lerp(fill, Color.Black, 0.16f))
                 )
             )
-            .border(if (selected) 2.dp else 0.75.dp, borderColor.copy(alpha = if (selected) 1f else 0.75f), pillShape)
-            .clickable(onClick = onTap)
-            .pointerInput(clip.id, pps) {
-                detectDragGesturesAfterLongPress(
-                    onDragEnd = {
-                        val deltaSec = (dragOffsetX / density) / pps
+            .border(if (selected || isHeldDragging) 2.dp else 0.75.dp, borderColor.copy(alpha = if (selected || isHeldDragging) 1f else 0.75f), pillShape)
+            .pointerInput(clip.id) {
+                val holdSlop = viewConfiguration.touchSlop * 1.35f
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val holdTimeoutMs = 220L
+                    var cancelledBeforeHold = false
+
+                    // Wait up to 220ms for either: release (tap), large movement (timeline scroll), or hold!
+                    val outcome = withTimeoutOrNull(holdTimeoutMs) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull "up"
+                            if (change.isConsumed || event.changes.count { it.pressed } >= 2) {
+                                cancelledBeforeHold = true
+                                return@withTimeoutOrNull "yield"
+                            }
+                            if (!change.pressed) return@withTimeoutOrNull "up"
+                            val dist = (change.position - downPos).getDistance()
+                            if (dist > holdSlop) {
+                                cancelledBeforeHold = true
+                                return@withTimeoutOrNull "yield"
+                            }
+                        }
+                    }
+
+                    if (outcome == "up") {
+                        latestOnTap()
+                        return@awaitEachGesture
+                    }
+                    if (cancelledBeforeHold || outcome == "yield") {
+                        return@awaitEachGesture
+                    }
+
+                    // Hold threshold reached! Claim pointer exclusively and move clip freely.
+                    isHeldDragging = true
+                    latestOnDragActive(true)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - change.previousPosition.x
+                            val dy = change.position.y - change.previousPosition.y
+                            change.consume()
+                            dragOffsetX += dx
+                            dragOffsetY += dy
+                            latestOnMovePreview(max(0.0, latestClipStart + (dragOffsetX / density) / max(1f, latestPps)))
+                        }
+                        val deltaSec = (dragOffsetX / density) / max(1f, latestPps)
                         val rowDelta = ((dragOffsetY / density) / 44f).roundToInt()
-                        val rawStart = max(0.0, clip.startTimeSec + deltaSec)
-                        val snapped = onMovePreview(rawStart)
+                        val rawStart = max(0.0, latestClipStart + deltaSec)
+                        val snapped = latestOnMovePreview(rawStart)
                         val newTrack = max(0, trackIndex + rowDelta)
                         dragOffsetX = 0f
                         dragOffsetY = 0f
-                        onMoveCommit(snapped, newTrack)
-                    },
-                    onDragCancel = {
-                        dragOffsetX = 0f
-                        dragOffsetY = 0f
-                        onMovePreview(clip.startTimeSec)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        dragOffsetX += dragAmount.x
-                        dragOffsetY += dragAmount.y
-                        onMovePreview(max(0.0, clip.startTimeSec + (dragOffsetX / density) / pps))
+                        latestOnMoveCommit(snapped, newTrack)
+                    } finally {
+                        isHeldDragging = false
+                        latestOnDragActive(false)
                     }
-                )
+                }
             }
     ) {
         // True viewport-culled filmstrip tiles (never stalls inside offset containers!)

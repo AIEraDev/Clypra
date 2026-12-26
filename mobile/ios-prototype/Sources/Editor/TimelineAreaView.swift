@@ -76,6 +76,7 @@ struct TimelineAreaView: View {
     @State private var snapGuideSec: Double? = nil
     @State private var lastSnapSec: Double? = nil
     @State private var scrubBaseSec: Double? = nil
+    @State private var isClipDragging: Bool = false
 
     var body: some View {
         let p = store.palette
@@ -215,6 +216,14 @@ struct TimelineAreaView: View {
                                                         store.isOverlayToolbarOpen = false
                                                         store.haptic(0)
                                                     },
+                                                    onDragActiveChange: { active in
+                                                        isClipDragging = active
+                                                        if active {
+                                                            store.isPlaying = false
+                                                            store.selectedClipId = clip.id
+                                                            store.haptic(1)
+                                                        }
+                                                    },
                                                     onMovePreview: { rawSec in
                                                         let snapped = store.snapTime(rawSec, ignoreClipId: clip.id, clips: project.clips)
                                                         let didSnap = abs(snapped - rawSec) > 0.002
@@ -302,6 +311,7 @@ struct TimelineAreaView: View {
                     .gesture(
                         DragGesture(minimumDistance: 3)
                             .onChanged { val in
+                                guard !isClipDragging else { return }
                                 if scrubBaseSec == nil {
                                     store.isPlaying = false
                                     scrubBaseSec = store.playheadSec
@@ -367,6 +377,7 @@ struct IOSClipPillView: View {
     let viewportEndSec: Double
     let palette: ClypraPalette
     let onTap: () -> Void
+    let onDragActiveChange: (Bool) -> Void
     let onMovePreview: (Double) -> Double
     let onMoveCommit: (Double, Int) -> Void
     let onTrimLive: (Double) -> Void
@@ -374,6 +385,7 @@ struct IOSClipPillView: View {
 
     @State private var dragX: CGFloat = 0
     @State private var dragY: CGFloat = 0
+    @State private var isHeldDragging: Bool = false
     @State private var trimLeftDelta: Double = 0
     @State private var trimRightDelta: Double = 0
 
@@ -556,18 +568,32 @@ struct IOSClipPillView: View {
         .frame(width: w, height: h)
         .clipShape(shape)
         .overlay(shape.stroke(borderCol.opacity(selected ? 1.0 : 0.75), lineWidth: selected ? 2 : 0.75))
+        .scaleEffect(isHeldDragging ? 1.04 : 1.0)
+        .opacity(isHeldDragging ? 0.94 : 1.0)
+        .zIndex(isHeldDragging ? 10 : (selected ? 2 : 0))
         .onTapGesture(perform: onTap)
         .gesture(
             LongPressGesture(minimumDuration: 0.22)
                 .sequenced(before: DragGesture())
                 .onChanged { value in
-                    if case .second(true, let drag?) = value {
-                        dragX = drag.translation.width
-                        dragY = drag.translation.height
-                        let _ = onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
+                    switch value {
+                    case .second(true, let drag):
+                        if !isHeldDragging {
+                            isHeldDragging = true
+                            onDragActiveChange(true)
+                        }
+                        if let drag {
+                            dragX = drag.translation.width
+                            dragY = drag.translation.height
+                            let _ = onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
+                        }
+                    default:
+                        break
                     }
                 }
                 .onEnded { value in
+                    isHeldDragging = false
+                    onDragActiveChange(false)
                     if case .second(true, let drag?) = value {
                         let rawStart = max(0, clip.startTimeSec + Double(drag.translation.width / pps))
                         let ns = onMovePreview(rawStart)
