@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -56,13 +58,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -246,6 +252,20 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 
             when (tab) {
                 TextStudioTab.TEXT -> {
+                    LiveTextPreviewStage(
+                        text = text,
+                        subtitle = subtitle,
+                        colorHex = colorHex,
+                        bgEnabled = bgEnabled,
+                        fontSize = fontSize,
+                        align = align,
+                        effectStyle = effectStyle,
+                        isTemplate = selectedTemplateItem != null,
+                        badgeLabel = selectedTemplateItem?.title
+                            ?: selectedEffectItem?.title
+                            ?: (quickFx.firstOrNull { it.first == effectStyle.lowercase() }?.second ?: "Clean")
+                    )
+
                     // Text input
                     Box(
                         modifier = Modifier
@@ -502,6 +522,214 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 }
 
 private fun Color.opacity(alpha: Float): Color = this.copy(alpha = alpha)
+
+@Composable
+private fun LiveTextPreviewStage(
+    text: String,
+    subtitle: String,
+    colorHex: Long,
+    bgEnabled: Boolean,
+    fontSize: Float,
+    align: String,
+    effectStyle: String,
+    isTemplate: Boolean,
+    badgeLabel: String
+) {
+    val palette = LocalClypraPalette.current
+    val styleId = effectStyle.lowercase()
+    val isPlaceholder = text.isBlank()
+    val displayText = if (isPlaceholder) "Your Title" else text
+    val fgColor = if (styleId == "gold") Color(0xFFFCD34D) else Color(colorHex).copy(alpha = if (isPlaceholder) 0.55f else 1f)
+    val fontSp = (fontSize * 0.8f).coerceIn(12f, 32f).sp
+    val trackingSp = if (styleId == "cinema") 2.4.sp else 0.sp
+    val textAlign = when (align) {
+        "left" -> TextAlign.Start
+        "right" -> TextAlign.End
+        else -> TextAlign.Center
+    }
+    val horizAlign = when (align) {
+        "left" -> Alignment.Start
+        "right" -> Alignment.End
+        else -> Alignment.CenterHorizontally
+    }
+    val boxAlign = when (align) {
+        "left" -> Alignment.CenterStart
+        "right" -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
+    val useLightBackdrop = (colorHex == 0xFF0B0E12L && !bgEnabled && !isTemplate && styleId != "gold")
+    val shadow = when (styleId) {
+        "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 14f)
+        "gold" -> Shadow(color = Color(0xFFF59E0B).copy(alpha = 0.75f), offset = Offset(0f, 3f), blurRadius = 8f)
+        "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(3f, 3f), blurRadius = 0f)
+        "outline" -> Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 2f)
+        else -> Shadow(color = Color.Black.copy(alpha = if (useLightBackdrop) 0.16f else 0.55f), offset = Offset(0f, 2f), blurRadius = 4f)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.linearGradient(
+                    if (useLightBackdrop) listOf(Color(0xFFCBD5E1), Color(0xFF94A3B8))
+                    else listOf(Color(0xFF0B1220), Color(0xFF162234))
+                )
+            )
+            .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+    ) {
+        // Subtle guide crosshair
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .align(Alignment.Center)
+                .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
+        )
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(0.75.dp)
+                .align(Alignment.Center)
+                .background((if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.06f))
+        )
+
+        // Corner badges
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "LIVE PREVIEW",
+                color = (if (useLightBackdrop) Color.Black else Color.White).copy(alpha = 0.55f),
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background((if (useLightBackdrop) Color.Black else palette.accentPrimary).copy(alpha = 0.14f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    badgeLabel,
+                    color = if (useLightBackdrop) Color.Black.copy(alpha = 0.8f) else palette.accentPrimary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Styled preview content
+        val textBlock: @Composable () -> Unit = {
+            Column(horizontalAlignment = horizAlign) {
+                if (styleId == "glitch") {
+                    Box {
+                        Text(
+                            displayText,
+                            color = Color(0xFF22D3EE).copy(alpha = 0.85f),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = fontSp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = textAlign,
+                            modifier = Modifier.offset(x = (-2).dp, y = (-0.5).dp)
+                        )
+                        Text(
+                            displayText,
+                            color = Color(0xFFF43F5E).copy(alpha = 0.85f),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = fontSp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = textAlign,
+                            modifier = Modifier.offset(x = 2.dp, y = 0.5.dp)
+                        )
+                        Text(
+                            displayText,
+                            color = fgColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = fontSp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = textAlign
+                        )
+                    }
+                } else {
+                    Text(
+                        displayText,
+                        color = fgColor,
+                        fontWeight = if (styleId == "outline") FontWeight.ExtraBold else FontWeight.Bold,
+                        fontSize = fontSp,
+                        letterSpacing = trackingSp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = textAlign,
+                        style = TextStyle(shadow = shadow)
+                    )
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        color = if (useLightBackdrop) Color.Black.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.8f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = textAlign
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(boxAlign)
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp),
+            contentAlignment = boxAlign
+        ) {
+            if (isTemplate) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .widthIn(max = 280.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .height(if (subtitle.isNotBlank()) 32.dp else 20.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (styleId == "gold") Color(0xFFFBBF24) else palette.accentPrimary)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    textBlock()
+                }
+            } else if (bgEnabled) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) { textBlock() }
+            } else {
+                textBlock()
+            }
+        }
+    }
+}
 
 @Composable
 private fun TextApiStatusRow(isOnline: Boolean, label: String, isLoading: Boolean) {

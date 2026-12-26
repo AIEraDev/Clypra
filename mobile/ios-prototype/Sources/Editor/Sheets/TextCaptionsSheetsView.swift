@@ -201,6 +201,8 @@ struct TextSheetView: View {
 
     private func normalTextTab(p: ClypraPalette) -> some View {
         VStack(alignment: .leading, spacing: 11) {
+            liveTextPreviewStage(p: p)
+
             TextField("Type title or label…", text: $text)
                 .font(ClypraFont.sans(14, weight: .semibold))
                 .foregroundColor(p.textPrimary)
@@ -300,6 +302,153 @@ struct TextSheetView: View {
                 }
             }
         }
+    }
+
+    private func liveTextPreviewStage(p: ClypraPalette) -> some View {
+        let styleId = effectStyle.lowercased()
+        let isTemplate = selectedTemplateItem != nil
+        let isPlaceholder = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let displayText = isPlaceholder ? "Your Title" : text
+        let fgColor = styleId == "gold"
+            ? Color(hex: 0xFCD34D)
+            : Color(hex: colorHex).opacity(isPlaceholder ? 0.55 : 1.0)
+        let fontSz = CGFloat(max(12, min(32, fontSize * 0.8)))
+        let tracking: CGFloat = styleId == "cinema" ? 2.4 : 0
+        let hAlign: HorizontalAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
+        let mAlign: TextAlignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
+        let frameAlign: Alignment = align == "left" ? .leading : (align == "right" ? .trailing : .center)
+        let badgeLabel = selectedTemplateItem?.title
+            ?? selectedEffectItem?.title
+            ?? (quickFx.first(where: { $0.id == styleId })?.label ?? "Clean")
+        let useLightBackdrop = (colorHex == 0x0B0E12 && !bgEnabled && !isTemplate && styleId != "gold")
+
+        let content = VStack(alignment: hAlign, spacing: 2) {
+            if styleId == "glitch" {
+                ZStack {
+                    Text(displayText)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(Color(hex: 0x22D3EE).opacity(0.85))
+                        .offset(x: -2, y: -0.5)
+                    Text(displayText)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(Color(hex: 0xF43F5E).opacity(0.85))
+                        .offset(x: 2, y: 0.5)
+                    Text(displayText)
+                        .font(ClypraFont.sans(fontSz, weight: .heavy))
+                        .foregroundColor(fgColor)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .multilineTextAlignment(mAlign)
+            } else {
+                Text(displayText)
+                    .font(ClypraFont.sans(fontSz, weight: styleId == "outline" ? .heavy : .bold))
+                    .tracking(tracking)
+                    .foregroundColor(fgColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(mAlign)
+                    .shadow(
+                        color: styleId == "neon"
+                            ? Color(hex: 0x7CC4E8).opacity(0.95)
+                            : (styleId == "gold"
+                                ? Color(hex: 0xF59E0B).opacity(0.75)
+                                : (styleId == "retro"
+                                    ? Color(hex: 0xE11D48)
+                                    : (styleId == "outline" ? .black : Color.black.opacity(useLightBackdrop ? 0.16 : 0.55)))),
+                        radius: styleId == "neon" ? 10 : (styleId == "retro" ? 0 : (styleId == "gold" ? 5 : 2)),
+                        x: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : 0),
+                        y: styleId == "retro" ? 3 : (styleId == "outline" ? 1.5 : (styleId == "neon" ? 0 : 2))
+                    )
+                    .shadow(
+                        color: styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear,
+                        radius: styleId == "neon" ? 16 : 0
+                    )
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(ClypraFont.sans(10.5, weight: .medium))
+                    .foregroundColor(useLightBackdrop ? Color.black.opacity(0.68) : Color.white.opacity(0.8))
+                    .lineLimit(1)
+                    .multilineTextAlignment(mAlign)
+            }
+        }
+
+        return ZStack {
+            // Subtle studio stage backdrop (switches lighter when user selects dark ink without Pill BG)
+            LinearGradient(
+                colors: useLightBackdrop
+                    ? [Color(hex: 0xCBD5E1), Color(hex: 0x94A3B8)]
+                    : [Color(hex: 0x0B1220), Color(hex: 0x162234)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            // Subtle center guide crosshair
+            Rectangle()
+                .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
+                .frame(height: 0.75)
+            Rectangle()
+                .fill((useLightBackdrop ? Color.black : Color.white).opacity(0.06))
+                .frame(width: 0.75)
+
+            // Corner badges
+            VStack {
+                HStack {
+                    Text("LIVE PREVIEW")
+                        .font(ClypraFont.sans(8.5, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundColor((useLightBackdrop ? Color.black : Color.white).opacity(0.55))
+                    Spacer()
+                    Text(badgeLabel)
+                        .font(ClypraFont.sans(9.5, weight: .semibold))
+                        .foregroundColor(useLightBackdrop ? Color.black.opacity(0.8) : p.accentPrimary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background((useLightBackdrop ? Color.black : p.accentPrimary).opacity(0.14))
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 7)
+
+            // Styled preview element
+            Group {
+                if isTemplate {
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(styleId == "gold" ? Color(hex: 0xFBBF24) : p.accentPrimary)
+                            .frame(width: 3.5, height: subtitle.isEmpty ? 20 : 32)
+                        content
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.72))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+                } else if bgEnabled {
+                    content
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.68))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                } else {
+                    content
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: frameAlign)
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+        }
+        .frame(height: 88)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.1), lineWidth: 0.75)
+        )
+        .animation(.easeOut(duration: 0.14), value: styleId)
+        .animation(.easeOut(duration: 0.12), value: bgEnabled)
+        .animation(.easeOut(duration: 0.12), value: align)
     }
 
     private func effectsTab(p: ClypraPalette, isDark: Bool) -> some View {
