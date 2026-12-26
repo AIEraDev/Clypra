@@ -46,6 +46,9 @@ struct ClypraMobilePrototypeApp: App {
                 }
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
+            .sheet(item: $store.projectMenuTarget) { target in
+                ProjectActionsSheetView(store: store, project: target)
+            }
             .alert(
                 "Delete Project",
                 isPresented: Binding(

@@ -119,6 +119,81 @@ struct NewProjectSheetView: View {
     }
 }
 
+/// Matching Android `ProjectActionsSheet` bottom sheet for project item actions.
+struct ProjectActionsSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    let project: Project
+
+    var body: some View {
+        let p = store.palette
+        let isDark = p.isDark
+
+        VStack(alignment: .leading, spacing: 8) {
+            Capsule()
+                .fill(p.textMuted.opacity(0.35))
+                .frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+
+            Text(project.name)
+                .font(ClypraFont.sans(16, weight: .bold))
+                .foregroundColor(p.textPrimary)
+                .lineLimit(1)
+                .padding(.bottom, 4)
+
+            row(icon: .video, title: "Open", tint: p.textPrimary) {
+                store.projectMenuTarget = nil
+                store.openProject(project.id)
+            }
+            row(icon: .duplicate, title: "Duplicate", tint: p.textPrimary) {
+                store.projectMenuTarget = nil
+                store.duplicateProject(project)
+            }
+            row(icon: .launchPhoneTransfer, title: "Send to Desktop", tint: p.textPrimary) {
+                store.projectMenuTarget = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.activeSheet = .sendToDesktop
+                }
+            }
+            row(icon: .trash, title: "Delete Project", tint: p.danger) {
+                let target = project
+                store.projectMenuTarget = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.deleteProjectConfirmTarget = target
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 16)
+        .background(isDark ? p.surfaceCard : Color.white)
+        .presentationDetents([.height(292)])
+        .presentationDragIndicator(.hidden)
+    }
+
+    private func row(icon: ClypraIconName, title: String, tint: Color, action: @escaping () -> Void) -> some View {
+        let p = store.palette
+        return Button(action: action) {
+            HStack(spacing: 12) {
+                ClypraIcon(name: icon, size: 18)
+                    .foregroundColor(tint)
+                    .frame(width: 22, height: 22)
+                Text(title)
+                    .font(ClypraFont.sans(14.5, weight: .medium))
+                    .foregroundColor(tint)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 46)
+            .background(p.surfaceRaised.opacity(p.isDark ? 0.65 : 0.9))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct DebugScenarioSheetView: View {
     @ObservedObject var store: PrototypeStore
     var body: some View {

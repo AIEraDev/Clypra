@@ -295,7 +295,7 @@ private struct RecentStoryboardRail: View {
                                 onOpen: { store.openProject(proj.id) },
                                 onDuplicate: { store.duplicateProject(proj) },
                                 onSend: { store.activeSheet = .sendToDesktop },
-                                onDelete: { store.deleteProjectConfirmTarget = proj }
+                                onDelete: { store.projectMenuTarget = proj }
                             )
                         }
                     }
@@ -410,17 +410,13 @@ private struct StoryboardCard: View {
                 }
                 .onTapGesture(perform: onOpen)
                 Spacer(minLength: 0)
-                Menu {
-                    Button("Open", action: onOpen)
-                    Button("Duplicate", action: onDuplicate)
-                    Button("Send to Desktop", action: onSend)
-                    Button("Delete", role: .destructive, action: onDelete)
-                } label: {
+                Button(action: onDelete) {
                     ClypraIcon(name: .more, size: 15)
                         .foregroundColor(palette.textMuted)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             .padding(.leading, 2)
         }

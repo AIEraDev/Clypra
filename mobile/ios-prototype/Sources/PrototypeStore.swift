@@ -74,6 +74,7 @@ final class PrototypeStore: ObservableObject {
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
+    @Published var projectMenuTarget: Project? = nil
     @Published var deleteProjectConfirmTarget: Project? = nil
 
     @Published var history: [EditCommand] = []

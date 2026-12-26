@@ -142,13 +142,12 @@ struct ProjectsListView: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture { store.openProject(proj.id) }
                                     Spacer(minLength: 0)
-                                    Menu {
-                                        Button("Open") { store.openProject(proj.id) }
-                                        Button("Duplicate") { store.duplicateProject(proj) }
-                                        Button("Delete", role: .destructive) { store.deleteProjectConfirmTarget = proj }
+                                    Button {
+                                        store.projectMenuTarget = proj
                                     } label: {
                                         ClypraIcon(name: .more, size: 15).foregroundColor(p.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -185,14 +184,12 @@ struct ProjectsListView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                                 .onTapGesture { store.openProject(proj.id) }
-                                Menu {
-                                    Button("Open") { store.openProject(proj.id) }
-                                    Button("Duplicate") { store.duplicateProject(proj) }
-                                    Button("Send to Desktop") { store.activeSheet = .sendToDesktop }
-                                    Button("Delete", role: .destructive) { store.deleteProjectConfirmTarget = proj }
+                                Button {
+                                    store.projectMenuTarget = proj
                                 } label: {
                                     ClypraIcon(name: .more, size: 17).foregroundColor(p.textMuted).frame(width: 36, height: 36).contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
                             }
                             .padding(10)
                             .background(isDark ? p.surfaceCard : Color.white)
