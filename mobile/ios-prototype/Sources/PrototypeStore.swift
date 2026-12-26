@@ -1099,6 +1099,161 @@ final class PrototypeStore: ObservableObject {
         activeSheet = nil
     }
 
+    func importCaptionCues(
+        _ cues: [SubtitleCue],
+        styleLabel: String,
+        styleJson: String?,
+        revisionId: String? = nil,
+        contentHash: String? = nil,
+        replaceExisting: Bool = false
+    ) {
+        guard !cues.isEmpty else { return }
+        executeCommand(replaceExisting ? "Replace Captions" : "Import Captions") { tracks, clips in
+            var newTracks = tracks
+            var nextClips = replaceExisting ? clips.filter { $0.kind != .caption } : clips
+            let track: Track
+            if let existing = newTracks.first(where: { $0.type == .caption }) {
+                track = existing
+            } else {
+                seq += 1
+                track = Track(id: "t-cap-\(seq)", type: .caption, name: "Captions", index: newTracks.count)
+                newTracks.append(track)
+            }
+            var firstId: String? = nil
+            for cue in cues.sorted(by: { $0.startSec < $1.startSec }) {
+                let txt = cue.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !txt.isEmpty else { continue }
+                let dur = max(0.4, cue.endSec - cue.startSec)
+                seq += 1
+                let cid = "c-\(seq)"
+                if firstId == nil { firstId = cid }
+                let clip = Clip(
+                    id: cid, trackId: track.id, mediaAssetId: nil, kind: .caption,
+                    name: String(txt.prefix(24)), startTimeSec: max(0, cue.startSec),
+                    durationSec: dur, mediaDurationSec: dur,
+                    offsetY: 0.32,
+                    colorSeedHex: 0x3A2E5C,
+                    textContent: txt, textStyle: styleLabel,
+                    captionStyleJson: styleJson,
+                    catalogRevisionId: revisionId, catalogContentHash: contentHash
+                )
+                nextClips.append(clip)
+            }
+            if let fid = firstId { selectedClipId = fid }
+            return (newTracks, nextClips)
+        }
+        haptic(1)
+        showToast("Imported \(cues.count) caption\(cues.count == 1 ? "" : "s")")
+    }
+
+    func updateCaptionCue(
+        clipId: String?,
+        text: String?,
+        styleLabel: String?,
+        styleJson: String?,
+        applyStyleToAll: Bool,
+        revisionId: String? = nil,
+        contentHash: String? = nil
+    ) {
+        executeCommand(applyStyleToAll ? "Style All Captions" : "Edit Caption") { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.kind == .caption else { return c }
+                var copy = c
+                if c.id == clipId, let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+                    copy.textContent = t
+                    copy.name = String(t.prefix(24))
+                }
+                if c.id == clipId || applyStyleToAll {
+                    if let lbl = styleLabel { copy.textStyle = lbl }
+                    if let sj = styleJson { copy.captionStyleJson = sj }
+                    if let r = revisionId { copy.catalogRevisionId = r }
+                    if let h = contentHash { copy.catalogContentHash = h }
+                }
+                return copy
+            }
+            return (tracks, updated)
+        }
+        haptic(1)
+        showToast(applyStyleToAll ? "Updated all captions" : "Updated caption")
+    }
+
+    func splitCaptionCue(clipId: String) {
+        guard let target = activeProject?.clips.first(where: { $0.id == clipId && $0.kind == .caption }) else { return }
+        let words = target.textContent.split(separator: " ").map(String.init)
+        let midWord = max(1, words.count / 2)
+        let halfDur = max(0.4, target.durationSec * 0.5)
+        let firstText = words.count >= 2 ? words[0..<midWord].joined(separator: " ") : target.textContent
+        let secondText = words.count >= 2 ? words[midWord...].joined(separator: " ") : target.textContent
+        executeCommand("Split Caption") { tracks, clips in
+            var out: [Clip] = []
+            for c in clips {
+                if c.id == clipId {
+                    var left = c
+                    left.durationSec = halfDur
+                    left.mediaDurationSec = halfDur
+                    left.textContent = firstText
+                    left.name = String(firstText.prefix(24))
+                    seq += 1
+                    var right = c.copying(id: "c-\(seq)", name: String(secondText.prefix(24)), startTimeSec: c.startTimeSec + halfDur, durationSec: max(0.4, c.durationSec - halfDur))
+                    right.textContent = secondText
+                    out.append(left)
+                    out.append(right)
+                } else {
+                    out.append(c)
+                }
+            }
+            return (tracks, out)
+        }
+        haptic(0)
+    }
+
+    func mergeCaptionWithNext(clipId: String) {
+        guard let clips = activeProject?.clips else { return }
+        let sorted = clips.filter { $0.kind == .caption }.sorted { $0.startTimeSec < $1.startTimeSec }
+        guard let idx = sorted.firstIndex(where: { $0.id == clipId }), idx + 1 < sorted.count else { return }
+        let cur = sorted[idx]
+        let nxt = sorted[idx + 1]
+        let mergedText = "\(cur.textContent) \(nxt.textContent)".trimmingCharacters(in: .whitespacesAndNewlines)
+        let mergedEnd = max(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec)
+        executeCommand("Merge Captions") { tracks, all in
+            let nextClips = all.compactMap { c -> Clip? in
+                if c.id == nxt.id { return nil }
+                if c.id == cur.id {
+                    var copy = c
+                    copy.textContent = mergedText
+                    copy.name = String(mergedText.prefix(24))
+                    copy.durationSec = max(0.4, mergedEnd - cur.startTimeSec)
+                    copy.mediaDurationSec = copy.durationSec
+                    return copy
+                }
+                return c
+            }
+            return (tracks, nextClips)
+        }
+        haptic(0)
+    }
+
+    func shiftAllCaptions(deltaSec: Double) {
+        executeCommand("Shift Captions") { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.kind == .caption else { return c }
+                var copy = c
+                copy.startTimeSec = max(0.0, c.startTimeSec + deltaSec)
+                return copy
+            }
+            return (tracks, updated)
+        }
+        haptic(0)
+    }
+
+    func deleteCaptionCue(clipId: String) {
+        executeCommand("Delete Caption") { tracks, clips in
+            if selectedClipId == clipId { selectedClipId = nil }
+            return (tracks, clips.filter { $0.id != clipId })
+        }
+        haptic(0)
+    }
+
     func fetchCatalog(_ kind: CatalogKind) -> CatalogFetchResult {
         catalogRepo.fetch(kind, isOnline: scenario.isOnline)
     }

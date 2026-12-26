@@ -28,6 +28,7 @@ object StudioTextEffectRenderer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ramCache = LruCache<String, Bitmap>(64)
     private val tplRamCache = LruCache<String, Bitmap>(120)
+    private val capRamCache = LruCache<String, Bitmap>(160)
     private val inFlight = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
     private val pendingQueue = mutableListOf<PendingRender>()
     private val pendingCallbacks = ConcurrentHashMap<Int, PendingMeta>()
@@ -37,7 +38,7 @@ object StudioTextEffectRenderer {
     @Volatile private var isReady = false
     @Volatile private var appContext: Context? = null
 
-    private data class PendingMeta(val key: String, val diskFile: File?, val isTemplate: Boolean)
+    private data class PendingMeta(val key: String, val diskFile: File?, val kindTag: Int) // 0=fx, 1=tpl, 2=caption
 
     private sealed class PendingRender(val reqId: Int, val cacheKey: String) {
         class Effect(reqId: Int, cacheKey: String, val rawJson: String, val text: String, val width: Int, val height: Int) : PendingRender(reqId, cacheKey)
@@ -51,6 +52,84 @@ object StudioTextEffectRenderer {
             val maxW: Int,
             val maxH: Int
         ) : PendingRender(reqId, cacheKey)
+        class CaptionFrame(
+            reqId: Int,
+            cacheKey: String,
+            val text: String,
+            val styleJson: String,
+            val activeWordIdx: Int,
+            val durationMs: Double,
+            val maxW: Int,
+            val maxH: Int
+        ) : PendingRender(reqId, cacheKey)
+    }
+
+    private fun captionFrameKey(text: String, styleJson: String, activeWordIdx: Int, maxW: Int, maxH: Int): String {
+        val payload = "cap-v1||$activeWordIdx||${maxW}x${maxH}||$text||$styleJson"
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(payload.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    fun getCachedCaptionFrame(
+        context: Context,
+        text: String,
+        styleJson: String,
+        activeWordIdx: Int,
+        maxW: Int = 760,
+        maxH: Int = 240
+    ): Bitmap? {
+        val key = captionFrameKey(text, styleJson, activeWordIdx, maxW, maxH)
+        capRamCache.get(key)?.let { return it }
+        val file = File(cacheDir(context), "cap_$key.png")
+        if (file.exists()) {
+            val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            if (bmp != null) {
+                capRamCache.put(key, bmp)
+                return bmp
+            }
+        }
+        return null
+    }
+
+    fun renderCaptionFrame(
+        context: Context,
+        text: String,
+        styleJson: String,
+        activeWordIdx: Int,
+        durationMs: Double,
+        maxW: Int = 760,
+        maxH: Int = 240,
+        persistToDisk: Boolean = false,
+        onComplete: (Bitmap?) -> Unit
+    ) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val key = captionFrameKey(text, styleJson, activeWordIdx, maxW, maxH)
+        capRamCache.get(key)?.let {
+            mainHandler.post { onComplete(it) }
+            return
+        }
+        val diskFile = File(cacheDir(ctx), "cap_$key.png")
+        if (diskFile.exists()) {
+            val bmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
+            if (bmp != null) {
+                capRamCache.put(key, bmp)
+                mainHandler.post { onComplete(bmp) }
+                return
+            }
+        }
+        val list = inFlight.getOrPut(key) { mutableListOf() }
+        synchronized(list) {
+            list.add(onComplete)
+            if (list.size > 1) return
+        }
+        val reqId = reqSeq.getAndIncrement()
+        pendingCallbacks[reqId] = PendingMeta(key, if (persistToDisk) diskFile else null, kindTag = 2)
+        mainHandler.post {
+            ensureWebView(ctx)
+            val job = PendingRender.CaptionFrame(reqId, key, text, styleJson, activeWordIdx, durationMs.coerceAtLeast(300.0), maxW, maxH)
+            if (isReady) dispatchJs(job) else synchronized(pendingQueue) { pendingQueue.add(job) }
+        }
     }
 
     /** Quantizes clip-local template time to 20 fps (50 ms) buckets for smooth playback & cache hits. */
@@ -130,7 +209,7 @@ object StudioTextEffectRenderer {
         }
 
         val reqId = reqSeq.getAndIncrement()
-        pendingCallbacks[reqId] = PendingMeta(key, if (persistToDisk) diskFile else null, isTemplate = true)
+        pendingCallbacks[reqId] = PendingMeta(key, if (persistToDisk) diskFile else null, kindTag = 1)
 
         mainHandler.post {
             ensureWebView(ctx)
@@ -215,7 +294,7 @@ object StudioTextEffectRenderer {
 
         val reqId = reqSeq.getAndIncrement()
         val diskFile = File(cacheDir(ctx), "$key.png")
-        pendingCallbacks[reqId] = PendingMeta(key, diskFile, isTemplate = false)
+        pendingCallbacks[reqId] = PendingMeta(key, diskFile, kindTag = 0)
 
         mainHandler.post {
             ensureWebView(ctx)
@@ -261,6 +340,15 @@ object StudioTextEffectRenderer {
                     job.reqId, qJson, qCtrl, job.timeSec, job.clipDurationSec, job.maxW, job.maxH
                 )
             }
+            is PendingRender.CaptionFrame -> {
+                val qText = JSONObject.quote(job.text)
+                val qStyle = JSONObject.quote(job.styleJson)
+                String.format(
+                    java.util.Locale.US,
+                    "window.renderClypraCaptionFrame && window.renderClypraCaptionFrame(%d, %s, %s, %d, %.1f, %d, %d);",
+                    job.reqId, qText, qStyle, job.activeWordIdx, job.durationMs, job.maxW, job.maxH
+                )
+            }
         }
         wv.evaluateJavascript(script, null)
     }
@@ -291,7 +379,11 @@ object StudioTextEffectRenderer {
                         tmp.renameTo(diskFile)
                     }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
-                        if (meta.isTemplate) tplRamCache.put(meta.key, it) else ramCache.put(meta.key, it)
+                        when (meta.kindTag) {
+                            2 -> capRamCache.put(meta.key, it)
+                            1 -> tplRamCache.put(meta.key, it)
+                            else -> ramCache.put(meta.key, it)
+                        }
                     }
                 }.getOrNull()
             } else {

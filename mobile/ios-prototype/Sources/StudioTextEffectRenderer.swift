@@ -14,9 +14,10 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
 
     private let ramCache = NSCache<NSString, UIImage>()
     private let tplRamCache = NSCache<NSString, UIImage>()
+    private let capRamCache = NSCache<NSString, UIImage>()
     private var inFlight: [String: [(UIImage?) -> Void]] = [:]
     private var pendingQueue: [PendingRender] = []
-    private var pendingMeta: [Int: (String, URL?, Bool)] = [:]
+    private var pendingMeta: [Int: (String, URL?, Int)] = [:] // 0=effect, 1=template, 2=caption
     private var reqSeq: Int = 1
     private var webView: WKWebView? = nil
     private var isReady: Bool = false
@@ -24,6 +25,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
     private enum PendingKind {
         case effect(rawJson: String, text: String, width: Int, height: Int)
         case templateFrame(rawJson: String, controlsJson: String, timeSec: Double, clipDurationSec: Double, maxW: Int, maxH: Int)
+        case captionFrame(text: String, styleJson: String, activeWordIdx: Int, durationMs: Double, maxW: Int, maxH: Int)
     }
 
     private struct PendingRender {
@@ -36,6 +38,62 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         super.init()
         ramCache.countLimit = 64
         tplRamCache.countLimit = 120
+        capRamCache.countLimit = 160
+    }
+
+    private func captionFrameKey(text: String, styleJson: String, activeWordIdx: Int, maxW: Int, maxH: Int) -> String {
+        let payload = "cap-v1||\(activeWordIdx)||\(maxW)x\(maxH)||\(text)||\(styleJson)"
+        let digest = SHA256.hash(data: Data(payload.utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func cachedCaptionFrame(text: String, styleJson: String, activeWordIdx: Int, maxW: Int = 760, maxH: Int = 240) -> UIImage? {
+        let key = captionFrameKey(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, maxW: maxW, maxH: maxH)
+        if let hit = capRamCache.object(forKey: key as NSString) { return hit }
+        let file = cacheDirectory.appendingPathComponent("cap_\(key).png")
+        if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+            capRamCache.setObject(img, forKey: key as NSString)
+            return img
+        }
+        return nil
+    }
+
+    func renderCaptionFrame(
+        text: String,
+        styleJson: String,
+        activeWordIdx: Int,
+        durationMs: Double,
+        maxW: Int = 760,
+        maxH: Int = 240,
+        persistToDisk: Bool = false,
+        completion: @escaping (UIImage?) -> Void
+    ) {
+        let key = captionFrameKey(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, maxW: maxW, maxH: maxH)
+        if let hit = capRamCache.object(forKey: key as NSString) {
+            completion(hit)
+            return
+        }
+        let diskUrl = cacheDirectory.appendingPathComponent("cap_\(key).png")
+        if let data = try? Data(contentsOf: diskUrl), let img = UIImage(data: data) {
+            capRamCache.setObject(img, forKey: key as NSString)
+            completion(img)
+            return
+        }
+        if inFlight[key] != nil {
+            inFlight[key]?.append(completion)
+            return
+        }
+        inFlight[key] = [completion]
+        let reqId = reqSeq
+        reqSeq += 1
+        pendingMeta[reqId] = (key, persistToDisk ? diskUrl : nil, 2)
+        ensureWebView()
+        let job = PendingRender(
+            reqId: reqId,
+            cacheKey: key,
+            kind: .captionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, durationMs: max(300, durationMs), maxW: maxW, maxH: maxH)
+        )
+        if isReady { dispatchJs(job) } else { pendingQueue.append(job) }
     }
 
     /// Quantizes clip-local template time to 20 fps (50 ms) buckets for smooth playback & cache hits.
@@ -105,7 +163,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
 
         let reqId = reqSeq
         reqSeq += 1
-        pendingMeta[reqId] = (key, persistToDisk ? diskUrl : nil, true)
+        pendingMeta[reqId] = (key, persistToDisk ? diskUrl : nil, 1)
 
         ensureWebView()
         let job = PendingRender(
@@ -194,7 +252,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         let reqId = reqSeq
         reqSeq += 1
         let file = cacheDirectory.appendingPathComponent("\(key).png")
-        pendingMeta[reqId] = (key, file, false)
+        pendingMeta[reqId] = (key, file, 0)
 
         ensureWebView()
         let job = PendingRender(reqId: reqId, cacheKey: key, kind: .effect(rawJson: rawJson, text: text, width: width, height: height))
@@ -238,6 +296,10 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
             let qJson = jsQuote(rawJson)
             let qCtrl = jsQuote(controlsJson)
             script = String(format: "window.renderClypraTemplateFrame && window.renderClypraTemplateFrame(%d, %@, %@, %.4f, %.4f, %d, %d);", job.reqId, qJson, qCtrl, timeSec, clipDurationSec, maxW, maxH)
+        case let .captionFrame(text, styleJson, activeWordIdx, durationMs, maxW, maxH):
+            let qText = jsQuote(text)
+            let qStyle = jsQuote(styleJson)
+            script = String(format: "window.renderClypraCaptionFrame && window.renderClypraCaptionFrame(%d, %@, %@, %d, %.1f, %d, %d);", job.reqId, qText, qStyle, activeWordIdx, durationMs, maxW, maxH)
         }
         wv.evaluateJavaScript(script, completionHandler: nil)
     }
@@ -253,7 +315,7 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
         }
         guard let reqId = dict["id"] as? Int,
               let meta = pendingMeta.removeValue(forKey: reqId) else { return }
-        let (key, fileUrl, isTemplate) = meta
+        let (key, fileUrl, kindTag) = meta
         let dataUrl = (dict["dataUrl"] as? String) ?? ""
         let err = (dict["error"] as? String) ?? ""
 
@@ -265,7 +327,9 @@ final class StudioTextEffectRenderer: NSObject, WKScriptMessageHandler {
                     try? bytes.write(to: url, options: .atomic)
                 }
                 if let decoded = UIImage(data: bytes) {
-                    if isTemplate {
+                    if kindTag == 2 {
+                        capRamCache.setObject(decoded, forKey: key as NSString)
+                    } else if kindTag == 1 {
                         tplRamCache.setObject(decoded, forKey: key as NSString)
                     } else {
                         ramCache.setObject(decoded, forKey: key as NSString)

@@ -1945,39 +1945,7 @@ private fun mapCategoryToLocalEffect(cat: String): String = when (cat) {
     else -> "none"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CaptionsSheet(store: PrototypeStore) {
-    val palette = LocalClypraPalette.current
-    var text by remember { mutableStateOf("") }
-    ModalBottomSheet(
-        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
-        containerColor = palette.surfaceCard,
-        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
-    ) {
-        Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Captions", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = palette.textPrimary)
-            if (!store.scenario.isOnline) {
-                Text("Offline — Auto Captions unavailable. Add manual captions below.", color = palette.warning, fontSize = 12.sp)
-            } else {
-                Button(
-                    onClick = { store.addTextOrCaption("Auto-transcribed subtitle", "Caption Box", isCaption = true) },
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) { Text("Generate Auto Captions") }
-            }
-            Box(
-                modifier = Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(palette.surfaceRaised).padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (text.isEmpty()) Text("Manual caption…", color = palette.textMuted, fontSize = 13.sp)
-                BasicTextField(value = text, onValueChange = { text = it }, singleLine = true, textStyle = TextStyle(color = palette.textPrimary, fontSize = 13.5.sp), modifier = Modifier.fillMaxWidth())
-            }
-            Button(
-                onClick = { store.addTextOrCaption(text, "Caption Box", isCaption = true) },
-                enabled = text.trim().isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) { Text("Add Manual Caption") }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
+    CaptionsStudioSheet(store)
 }

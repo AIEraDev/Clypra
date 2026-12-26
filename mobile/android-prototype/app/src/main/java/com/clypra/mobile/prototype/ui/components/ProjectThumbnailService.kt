@@ -40,6 +40,7 @@ import com.clypra.mobile.prototype.engine.StudioTextEffectRenderer
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.TextEffectRenderSpec
 import com.clypra.mobile.prototype.model.TextTemplateMeta
 import com.clypra.mobile.prototype.state.PrototypeStore
@@ -163,6 +164,10 @@ object ProjectThumbnailService {
             val txt = c.textContent.ifBlank { spec.sampleText.ifBlank { "CLYPRA" } }
             StudioTextEffectRenderer.getCached(appCtx, raw, txt)?.let { fxBitmaps[c.id] = it }
         }
+        active.filter { it.kind == ClipKind.CAPTION }.forEach { c ->
+            val styleJson = c.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+            StudioTextEffectRenderer.getCachedCaptionFrame(appCtx, c.textContent, styleJson, 0)?.let { fxBitmaps[c.id] = it }
+        }
 
         executor.execute {
             val bmp = renderPoster(project, active, targetSec, fxBitmaps)
@@ -266,6 +271,22 @@ object ProjectThumbnailService {
 
         // Captions
         active.filter { it.kind == ClipKind.CAPTION }.forEach { cap ->
+            val capBmp = fxBitmaps[cap.id]
+            if (capBmp != null) {
+                val maxW = w * 0.88f
+                val maxH = max(48f, h * 0.28f)
+                val aspect = max(0.3f, capBmp.width.toFloat() / max(1, capBmp.height).toFloat())
+                val drawW = min(maxW, maxH * aspect)
+                val drawH = drawW / aspect
+                val sc = max(0.25f, cap.scale)
+                canvas.save()
+                canvas.translate(w * 0.5f + cap.offsetX * w, h * 0.5f + cap.offsetY * h)
+                canvas.rotate(cap.rotationDeg)
+                canvas.scale(sc, sc)
+                canvas.drawBitmap(capBmp, null, RectF(-drawW * 0.5f, -drawH * 0.5f, drawW * 0.5f, drawH * 0.5f), paint)
+                canvas.restore()
+                return@forEach
+            }
             val txt = cap.textContent.ifBlank { return@forEach }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE

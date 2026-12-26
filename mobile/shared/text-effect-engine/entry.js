@@ -6,6 +6,10 @@ import {
   resolveTextTemplateArtifact,
   resolveTemplateControlValues,
 } from "@clypra-studio/engine";
+import {
+  renderCaptionToCanvas,
+  getCaptionPreset,
+} from "@clypra-studio/engine/captions";
 
 const loadedFonts = new Set();
 
@@ -470,6 +474,185 @@ window.renderClypraTemplateFrame = async function (
 
     const dataUrl = tplCanvas.toDataURL("image/png");
     emitResult(reqId, dataUrl, outW, outH, "");
+  } catch (e) {
+    emitResult(reqId, "", 0, 0, String((e && e.message) || e));
+  }
+};
+
+// =========================================================================
+// Word-Timed Animated Captions — exact @clypra-studio/engine/captions parity
+// =========================================================================
+let capCanvas = null;
+let capCtx = null;
+
+function effectSpecToCaptionPreset(raw) {
+  if (!raw || typeof raw !== "object") {
+    return getCaptionPreset("karaoke-pop");
+  }
+  // Already a canonical CaptionPresetDefinition
+  if (raw.activeColor && raw.inactiveColor && raw.verticalAlign) {
+    return { ...getCaptionPreset("karaoke-pop"), ...raw };
+  }
+  // Desktop textEffectToCaptionTemplate() parity for live /captions/{id}/revisions/{rev}
+  const hasPill = Boolean(raw.panelEnabled);
+  const bgColor = hasPill ? (raw.panelColor || "rgba(0,0,0,0.75)") : undefined;
+  const bgRadius = hasPill ? (Number(raw.panelRadius) || 8) : 0;
+  const bgPadX = hasPill ? (Number(raw.panelPaddingX) || 14) : 10;
+  const bgPadY = hasPill ? (Number(raw.panelPaddingY) || 8) : 8;
+  const textColor = raw.fillColor || "#FFFFFF";
+  const tags = new Set(Array.isArray(raw.tags) ? raw.tags : []);
+  const firstGlow = Array.isArray(raw.glowLayers) ? raw.glowLayers.find((g) => g && g.enabled) : null;
+  const activeColor = raw.captionActiveColor
+    || raw.strokeColorSecondary
+    || (firstGlow && firstGlow.color)
+    || (tags.has("yellow") ? "#FACC15" : undefined)
+    || (tags.has("gold") ? "#FBBF24" : undefined)
+    || (tags.has("cyan") ? "#22D3EE" : undefined)
+    || (tags.has("lime") ? "#A3E635" : undefined)
+    || (tags.has("magenta") ? "#E879F9" : undefined)
+    || (tags.has("coral") ? "#FB7185" : undefined)
+    || (tags.has("rose") ? "#FDA4AF" : undefined)
+    || (tags.has("blue") ? "#60A5FA" : undefined)
+    || (tags.has("red") || tags.has("alert") ? "#F87171" : undefined)
+    || raw.fillColor
+    || "#FACC15";
+  const activeBackgroundColor = raw.captionActiveBackgroundColor
+    || (tags.has("broadcast") && tags.has("alert") ? "#EF4444" : undefined)
+    || (tags.has("broadcast") && tags.has("news") && !tags.has("alert") ? "#2563EB" : undefined);
+  const activeWordAnim = tags.has("neon")
+    ? "glow"
+    : (tags.has("kinetic") || tags.has("karaoke") || tags.has("creator") ? "pop" : "none");
+
+  return {
+    id: raw.id || "cloud-caption",
+    name: raw.name || "Caption Style",
+    fontFamily: raw.fontFamily || "Outfit Variable",
+    fontWeight: typeof raw.fontWeight === "number" ? raw.fontWeight : 800,
+    fontStyle: raw.fontStyle === "italic" ? "italic" : "normal",
+    fontSize: Math.max(36, Math.min(72, Number(raw.fontSize) || 54)),
+    letterSpacing: Number(raw.letterSpacing) || 0,
+    lineHeight: Number(raw.lineHeight) || 1.24,
+    textTransform: raw.textTransform === "none" ? "none" : (tags.has("minimal") || tags.has("clean") ? "none" : "uppercase"),
+    textAlign: "center",
+    verticalAlign: "middle",
+    inactiveColor: textColor,
+    inactiveOpacity: 0.88,
+    activeColor,
+    activeScale: tags.has("kinetic") || tags.has("creator") || tags.has("karaoke") || tags.has("neon") ? 1.1 : 1.04,
+    activeWordAnim,
+    ...(activeBackgroundColor ? {
+      activeBackgroundColor,
+      activeBackgroundPaddingX: 10,
+      activeBackgroundPaddingY: 4,
+      activeBackgroundBorderRadius: 6,
+    } : {}),
+    strokeEnabled: Boolean(raw.strokeEnabled),
+    strokeColor: raw.strokeColor || "#000000",
+    strokeWidth: Number(raw.strokeWidth) || 3,
+    shadowEnabled: raw.shadowEnabled !== undefined ? Boolean(raw.shadowEnabled) : true,
+    shadowColor: raw.shadowColor || "rgba(0,0,0,0.8)",
+    shadowBlur: Number(raw.shadowBlur) || 6,
+    shadowOffsetX: Number(raw.shadowOffsetX) || 0,
+    shadowOffsetY: Number(raw.shadowOffsetY) || 2,
+    backgroundEnabled: hasPill,
+    backgroundColor: bgColor,
+    backgroundPaddingX: bgPadX,
+    backgroundPaddingY: bgPadY,
+    backgroundBorderRadius: bgRadius,
+    glowEnabled: tags.has("neon") || Boolean(firstGlow),
+    glowColor: (firstGlow && firstGlow.color) || activeColor,
+    glowBlur: tags.has("neon") || firstGlow ? Math.max(12, Number(firstGlow && firstGlow.blur) || 16) : 0,
+  };
+}
+
+function buildAutoWords(text, durationMs) {
+  const tokens = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+  const totalWeight = tokens.reduce((sum, w) => sum + Math.max(2, w.length), 0);
+  const dur = Math.max(tokens.length * 140, Number(durationMs) || tokens.length * 360);
+  let cursor = 0;
+  return tokens.map((word, idx) => {
+    const share = (Math.max(2, word.length) / totalWeight) * dur;
+    const end = idx === tokens.length - 1 ? dur : cursor + share;
+    const out = { id: `w-${idx}`, text: word, startMs: Math.round(cursor), endMs: Math.round(end) };
+    cursor = end;
+    return out;
+  });
+}
+
+window.renderClypraCaptionFrame = async function (
+  reqId,
+  cueText,
+  styleJsonStr,
+  activeWordIndex,
+  durationMs,
+  targetMaxW,
+  targetMaxH
+) {
+  try {
+    let rawStyle = null;
+    if (styleJsonStr && String(styleJsonStr).trim().length > 0) {
+      rawStyle = typeof styleJsonStr === "string" ? JSON.parse(styleJsonStr) : styleJsonStr;
+    }
+    const basePreset = (typeof rawStyle === "string" || !rawStyle)
+      ? getCaptionPreset(rawStyle || "karaoke-pop")
+      : effectSpecToCaptionPreset(rawStyle);
+
+    // Force centered alignment inside our tight sub-canvas; mobile gizmo owns canvas placement.
+    const preset = {
+      ...basePreset,
+      verticalAlign: "middle",
+      textAlign: basePreset.textAlign || "center",
+    };
+
+    await ensureGoogleFont(preset.fontFamily, preset.fontWeight);
+
+    const w = Math.max(320, Math.min(1080, Number(targetMaxW) || 760));
+    const h = Math.max(120, Math.min(420, Number(targetMaxH) || 240));
+    if (!capCanvas) {
+      capCanvas = document.createElement("canvas");
+      capCtx = capCanvas.getContext("2d", { alpha: true });
+    }
+    if (capCanvas.width !== w || capCanvas.height !== h) {
+      capCanvas.width = w;
+      capCanvas.height = h;
+    }
+    capCtx.setTransform(1, 0, 0, 1, 0, 0);
+    capCtx.clearRect(0, 0, w, h);
+
+    const words = buildAutoWords(cueText, durationMs);
+    const cue = {
+      id: "mobile-cue",
+      text: String(cueText || ""),
+      words,
+      startMs: 0,
+      endMs: Math.max(300, Number(durationMs) || 2500),
+    };
+    const safeIdx = words.length === 0 ? -1 : Math.max(-1, Math.min(words.length - 1, Number(activeWordIndex)));
+    const activeTimeMs = safeIdx >= 0 && words[safeIdx]
+      ? Math.round((words[safeIdx].startMs + words[safeIdx].endMs) * 0.5)
+      : 0;
+
+    // Scale font nicely to fit mobile caption sub-canvas cleanly (1-2 lines).
+    const scaledPreset = {
+      ...preset,
+      fontSize: Math.max(26, Math.min(58, (Number(preset.fontSize) || 48) * 0.78)),
+    };
+
+    renderCaptionToCanvas(capCtx, {
+      cue,
+      activeWordIndex: safeIdx,
+      preset: scaledPreset,
+      canvasWidth: w,
+      canvasHeight: h,
+      scale: 1,
+      positionYRatio: 0.5,
+      timeMs: activeTimeMs,
+    });
+
+    const cropped = cropTransparentCanvas(capCanvas, 18);
+    const dataUrl = cropped.toDataURL("image/png");
+    emitResult(reqId, dataUrl, cropped.width, cropped.height, "");
   } catch (e) {
     emitResult(reqId, "", 0, 0, String((e && e.message) || e));
   }

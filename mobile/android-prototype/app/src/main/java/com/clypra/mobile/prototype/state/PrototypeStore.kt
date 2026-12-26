@@ -20,6 +20,7 @@ import com.clypra.mobile.prototype.model.Keyframe
 import com.clypra.mobile.prototype.model.MediaAsset
 import com.clypra.mobile.prototype.model.MediaKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.SubtitleCue
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.ui.editor.TimelineRules
@@ -1087,6 +1088,141 @@ class PrototypeStore {
             newTracks to (clips + created)
         }
         activeSheet = EditorSheet.NONE
+    }
+
+    fun importCaptionCues(
+        cues: List<SubtitleCue>,
+        styleLabel: String,
+        styleJson: String?,
+        revisionId: String? = null,
+        contentHash: String? = null,
+        replaceExisting: Boolean = false
+    ) {
+        if (cues.isEmpty()) return
+        executeCommand(if (replaceExisting) "Replace Captions" else "Import Captions") { tracks, clips ->
+            val newTracks = tracks.toMutableList()
+            val track = newTracks.firstOrNull { it.type == TrackType.CAPTION }
+                ?: Track(id = "t-cap-${++seq}", type = TrackType.CAPTION, name = "Captions", index = newTracks.size).also {
+                    newTracks.add(it)
+                }
+            val nextClips = (if (replaceExisting) clips.filter { it.kind != ClipKind.CAPTION } else clips).toMutableList()
+            var firstId: String? = null
+            cues.sortedBy { it.startSec }.forEach { cue ->
+                val txt = cue.text.trim()
+                if (txt.isEmpty()) return@forEach
+                val dur = (cue.endSec - cue.startSec).coerceAtLeast(0.4)
+                val cid = "c-${++seq}"
+                if (firstId == null) firstId = cid
+                nextClips.add(
+                    Clip(
+                        id = cid,
+                        trackId = track.id,
+                        mediaAssetId = null,
+                        kind = ClipKind.CAPTION,
+                        name = txt.take(24),
+                        startTimeSec = cue.startSec.coerceAtLeast(0.0),
+                        durationSec = dur,
+                        mediaDurationSec = dur,
+                        offsetY = 0.32f,
+                        colorSeedHex = 0xFF3A2E5C,
+                        textContent = txt,
+                        textStyle = styleLabel,
+                        captionStyleJson = styleJson,
+                        catalogRevisionId = revisionId,
+                        catalogContentHash = contentHash
+                    )
+                )
+            }
+            if (firstId != null) selectedClipId = firstId
+            newTracks to nextClips
+        }
+        showToast("Imported ${cues.size} caption${if (cues.size == 1) "" else "s"}")
+    }
+
+    fun updateCaptionCue(
+        clipId: String?,
+        text: String?,
+        styleLabel: String?,
+        styleJson: String?,
+        applyStyleToAll: Boolean,
+        revisionId: String? = null,
+        contentHash: String? = null
+    ) {
+        executeCommand(if (applyStyleToAll) "Style All Captions" else "Edit Caption") { tracks, clips ->
+            tracks to clips.map { c ->
+                if (c.kind != ClipKind.CAPTION) return@map c
+                var next = c
+                if (c.id == clipId && !text.isNullOrBlank()) {
+                    val t = text.trim()
+                    next = next.copy(textContent = t, name = t.take(24))
+                }
+                if (c.id == clipId || applyStyleToAll) {
+                    next = next.copy(
+                        textStyle = styleLabel ?: next.textStyle,
+                        captionStyleJson = styleJson ?: next.captionStyleJson,
+                        catalogRevisionId = revisionId ?: next.catalogRevisionId,
+                        catalogContentHash = contentHash ?: next.catalogContentHash
+                    )
+                }
+                next
+            }
+        }
+        showToast(if (applyStyleToAll) "Updated all captions" else "Updated caption")
+    }
+
+    fun splitCaptionCue(clipId: String) {
+        val target = activeProject?.clips?.firstOrNull { it.id == clipId && it.kind == ClipKind.CAPTION } ?: return
+        val words = target.textContent.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val mid = (words.size / 2).coerceAtLeast(1)
+        val halfDur = (target.durationSec * 0.5).coerceAtLeast(0.4)
+        val firstText = if (words.size >= 2) words.subList(0, mid).joinToString(" ") else target.textContent
+        val secondText = if (words.size >= 2) words.subList(mid, words.size).joinToString(" ") else target.textContent
+        executeCommand("Split Caption") { tracks, clips ->
+            val out = mutableListOf<Clip>()
+            clips.forEach { c ->
+                if (c.id == clipId) {
+                    out.add(c.copy(durationSec = halfDur, mediaDurationSec = halfDur, textContent = firstText, name = firstText.take(24)))
+                    val rem = (c.durationSec - halfDur).coerceAtLeast(0.4)
+                    out.add(c.copy(id = "c-${++seq}", startTimeSec = c.startTimeSec + halfDur, durationSec = rem, mediaDurationSec = rem, textContent = secondText, name = secondText.take(24)))
+                } else out.add(c)
+            }
+            tracks to out
+        }
+    }
+
+    fun mergeCaptionWithNext(clipId: String) {
+        val sorted = activeProject?.clips?.filter { it.kind == ClipKind.CAPTION }?.sortedBy { it.startTimeSec } ?: return
+        val idx = sorted.indexOfFirst { it.id == clipId }
+        if (idx < 0 || idx + 1 >= sorted.size) return
+        val cur = sorted[idx]
+        val nxt = sorted[idx + 1]
+        val mergedText = "${cur.textContent} ${nxt.textContent}".trim()
+        val mergedEnd = maxOf(cur.startTimeSec + cur.durationSec, nxt.startTimeSec + nxt.durationSec)
+        val newDur = (mergedEnd - cur.startTimeSec).coerceAtLeast(0.4)
+        executeCommand("Merge Captions") { tracks, clips ->
+            tracks to clips.mapNotNull { c ->
+                when (c.id) {
+                    nxt.id -> null
+                    cur.id -> c.copy(textContent = mergedText, name = mergedText.take(24), durationSec = newDur, mediaDurationSec = newDur)
+                    else -> c
+                }
+            }
+        }
+    }
+
+    fun shiftAllCaptions(deltaSec: Double) {
+        executeCommand("Shift Captions") { tracks, clips ->
+            tracks to clips.map { c ->
+                if (c.kind == ClipKind.CAPTION) c.copy(startTimeSec = (c.startTimeSec + deltaSec).coerceAtLeast(0.0)) else c
+            }
+        }
+    }
+
+    fun deleteCaptionCue(clipId: String) {
+        executeCommand("Delete Caption") { tracks, clips ->
+            if (selectedClipId == clipId) selectedClipId = null
+            tracks to clips.filterNot { it.id == clipId }
+        }
     }
 
     fun addVoiceOverClip(durationSec: Double) {

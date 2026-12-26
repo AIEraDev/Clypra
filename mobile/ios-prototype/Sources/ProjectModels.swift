@@ -82,6 +82,7 @@ struct Clip: Identifiable, Equatable, Codable {
     var textTemplateSpecJson: String? = nil
     var textTemplateControlsJson: String? = nil
     var textEffectSpecJson: String? = nil
+    var captionStyleJson: String? = nil
     var filterPreset: String = "None"
     var filterIntensity: Float? = nil
     var exposure: Float = 0.0
@@ -144,6 +145,7 @@ struct Clip: Identifiable, Equatable, Codable {
             textTemplateSpecJson: self.textTemplateSpecJson,
             textTemplateControlsJson: self.textTemplateControlsJson,
             textEffectSpecJson: self.textEffectSpecJson,
+            captionStyleJson: self.captionStyleJson,
             filterPreset: self.filterPreset,
             filterIntensity: self.filterIntensity,
             exposure: self.exposure,

@@ -125,6 +125,12 @@ final class ProjectThumbnailService {
                 }
             }
         }
+        for c in active where c.kind == .caption {
+            let styleJson = c.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
+            if let hit = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: c.textContent, styleJson: styleJson, activeWordIdx: 0) {
+                fxImages[c.id] = hit
+            }
+        }
 
         renderQueue.async { [weak self] in
             guard let self else { return }
@@ -240,6 +246,20 @@ final class ProjectThumbnailService {
 
             // Captions
             for cap in active where cap.kind == .caption {
+                if let capImg = fxImages[cap.id] {
+                    let maxW = w * 0.88
+                    let maxH = max(48, h * 0.28)
+                    let aspect = max(0.3, capImg.size.width / max(1, capImg.size.height))
+                    let drawW = min(maxW, maxH * aspect)
+                    let drawH = drawW / aspect
+                    cg.saveGState()
+                    cg.translateBy(x: w * 0.5 + CGFloat(cap.offsetX) * w, y: h * 0.5 + CGFloat(cap.offsetY) * h)
+                    cg.rotate(by: CGFloat(cap.rotationDeg) * .pi / 180.0)
+                    cg.scaleBy(x: CGFloat(max(0.25, cap.scale)), y: CGFloat(max(0.25, cap.scale)))
+                    capImg.draw(in: CGRect(x: -drawW * 0.5, y: -drawH * 0.5, width: drawW, height: drawH))
+                    cg.restoreGState()
+                    continue
+                }
                 let font = UIFont.systemFont(ofSize: max(12, h * 0.055), weight: .semibold)
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: font,

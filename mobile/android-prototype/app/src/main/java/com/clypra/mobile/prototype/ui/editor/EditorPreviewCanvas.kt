@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.TextTemplateMeta
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.model.Clip
@@ -434,20 +435,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             )
         }
 
-        // Captions (clipped inside the canvas frame)
-        captions.firstOrNull()?.let { cap ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp, start = 10.dp, end = 10.dp)
-                    .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Text(cap.textContent, color = Color(0xFFFACC15), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
-            }
-        }
-
-        // Clipped painted overlays & texts inside the canvas frame (matches desktop Program Monitor — zero off-canvas pixel bleed!)
+        // Clipped painted overlays, texts & word-timed captions inside the canvas frame (matches desktop Program Monitor!)
         overlays.forEach { ov ->
             val lt = liveTransforms[ov.id]
             val ox = lt?.offsetX ?: ov.offsetX
@@ -495,6 +483,38 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     accentColor = palette.accentPrimary,
                     playheadSec = store.playheadSec,
                     isPlaying = store.isPlaying
+                )
+            }
+        }
+
+        captions.forEach { cap ->
+            val lt = liveTransforms[cap.id]
+            val ox = lt?.offsetX ?: cap.offsetX
+            val oy = lt?.offsetY ?: cap.offsetY
+            val sc = lt?.scale ?: cap.scale
+            val rot = lt?.rotationDeg ?: cap.rotationDeg
+            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+            val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
+            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        translationX = with(rootDensity) { (ox * canvasWidthDp.floatValue).dp.toPx() }
+                        translationY = with(rootDensity) { (oy * canvasHeightDp.floatValue).dp.toPx() }
+                        alpha = cap.opacity
+                        rotationZ = rot
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                StudioCaptionFrame(
+                    text = cap.textContent,
+                    styleJson = styleJson,
+                    activeWordIdx = activeWordIdx,
+                    durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
+                    maxWidthDp = canvasWidthDp.floatValue * 0.88f,
+                    maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
                 )
             }
         }
@@ -577,6 +597,74 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     accentColor = palette.accentPrimary,
                     playheadSec = store.playheadSec,
                     isPlaying = store.isPlaying
+                )
+            }
+        }
+
+        captions.forEach { cap ->
+            val lt = liveTransforms[cap.id]
+            val ox = lt?.offsetX ?: cap.offsetX
+            val oy = lt?.offsetY ?: cap.offsetY
+            val sc = lt?.scale ?: cap.scale
+            val rot = lt?.rotationDeg ?: cap.rotationDeg
+            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+            val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
+            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        translationX = with(rootDensity) { (ox * canvasWidthDp.floatValue).dp.toPx() }
+                        translationY = with(rootDensity) { (oy * canvasHeightDp.floatValue).dp.toPx() }
+                        alpha = cap.opacity
+                        rotationZ = rot
+                        scaleX = sc
+                        scaleY = sc
+                    }
+            ) {
+                StudioCaptionFrame(
+                    text = cap.textContent,
+                    styleJson = styleJson,
+                    activeWordIdx = activeWordIdx,
+                    durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
+                    maxWidthDp = canvasWidthDp.floatValue * 0.88f,
+                    maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
+                )
+            }
+        }
+
+        captions.forEach { cap ->
+            val isCapSel = store.selectedClipId == cap.id
+            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
+            val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
+            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
+            CanvasTransformGizmo(
+                clip = cap,
+                isSelected = isCapSel,
+                canvasWidthDp = canvasWidthDp.floatValue,
+                canvasHeightDp = canvasHeightDp.floatValue,
+                accent = palette.accentPrimary,
+                onSelect = { store.selectedClipId = cap.id },
+                onEdit = { store.selectedClipId = cap.id; store.activeSheet = EditorSheet.CAPTIONS },
+                onDelete = { store.deleteCaptionCue(cap.id) },
+                onDuplicate = { store.selectedClipId = cap.id; store.duplicateSelectedClip(toOverlay = false) },
+                onCommitTransform = { nx, ny, ns, nr ->
+                    store.selectedClipId = cap.id
+                    store.updateSelectedTransform(offsetX = nx, offsetY = ny, scale = ns, rotationDeg = nr, label = "Move Caption")
+                },
+                onGuidesChanged = { snapGuides = it },
+                isChromeOnly = true,
+                onLiveTransform = { lt ->
+                    if (lt != null) liveTransforms[cap.id] = lt else liveTransforms.remove(cap.id)
+                }
+            ) {
+                StudioCaptionFrame(
+                    text = cap.textContent,
+                    styleJson = styleJson,
+                    activeWordIdx = activeWordIdx,
+                    durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
+                    maxWidthDp = canvasWidthDp.floatValue * 0.88f,
+                    maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
                 )
             }
         }
@@ -931,6 +1019,61 @@ internal fun StudioTextTemplateFrame(
                     Text(fallbackSubtitle, color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.Medium, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+    }
+}
+
+/** Renders a word-timed animated `@clypra-studio/engine/captions` frame on the editor canvas. */
+@Composable
+private fun StudioCaptionFrame(
+    text: String,
+    styleJson: String,
+    activeWordIdx: Int,
+    durationMs: Double,
+    maxWidthDp: Float,
+    maxHeightDp: Float
+) {
+    val ctx = LocalContext.current
+    val identity = remember(text, styleJson) { "${text.hashCode()}||${styleJson.hashCode()}" }
+    var lastBmp by remember(identity) {
+        mutableStateOf(StudioTextEffectRenderer.getCachedCaptionFrame(ctx, text, styleJson, activeWordIdx))
+    }
+    val exact = remember(identity, activeWordIdx) {
+        StudioTextEffectRenderer.getCachedCaptionFrame(ctx, text, styleJson, activeWordIdx)
+    }
+    val display = exact ?: lastBmp
+
+    LaunchedEffect(identity, activeWordIdx) {
+        val hit = StudioTextEffectRenderer.getCachedCaptionFrame(ctx, text, styleJson, activeWordIdx)
+        if (hit != null) {
+            lastBmp = hit
+            return@LaunchedEffect
+        }
+        StudioTextEffectRenderer.renderCaptionFrame(
+            ctx, text, styleJson, activeWordIdx, durationMs, persistToDisk = activeWordIdx == 0
+        ) { rendered ->
+            if (rendered != null) lastBmp = rendered
+        }
+    }
+
+    if (display != null) {
+        val aspect = (display.width.toFloat() / display.height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.3f)
+        val wDp = minOf(maxWidthDp, maxHeightDp * aspect)
+        val hDp = wDp / aspect
+        Image(
+            bitmap = display.asImageBitmap(),
+            contentDescription = text,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(width = wDp.dp, height = hDp.dp)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .widthIn(max = maxWidthDp.dp)
+                .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            Text(text, color = Color(0xFFFACC15), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
 }

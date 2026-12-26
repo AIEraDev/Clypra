@@ -471,6 +471,81 @@ object RemoteCatalogClient {
         return null
     }
 
+    private val captionSpecCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Blocking fetch for live Studio caption styles (`/api/v1/captions`). Call on Dispatchers.IO. */
+    fun fetchCaptionStylesBlocking(): List<CatalogItem>? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$BASE_URL/captions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(body)
+            val items = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                    val name = obj.optString("name", id)
+                    val thumb = obj.optString("thumbnail").ifEmpty { null }
+                    val rev = obj.optString("revisionId", "live-v1")
+                    val hash = obj.optString("contentHash", "api:$id")
+                    val tags = mutableListOf<String>()
+                    obj.optJSONArray("tags")?.let { tArr ->
+                        for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                    }
+                    add(
+                        CatalogItem(
+                            id = id, kind = CatalogKind.CAPTION_STYLE, category = "Studio",
+                            title = name, revisionId = rev, contentHash = hash,
+                            colorSeedHex = 0xFF1E293B, isBuiltIn = false, isFromApi = true,
+                            thumbnailUrl = thumb, renderer = obj.optString("fontFamily").ifEmpty { null }, tags = tags
+                        )
+                    )
+                }
+            }
+            if (items.isNotEmpty()) saveCache(CatalogKind.CAPTION_STYLE, items)
+            items
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** Blocking fetch for full caption style revision JSON (`/api/v1/captions/{id}/revisions/{rev}`). */
+    fun fetchCaptionStyleSpecBlocking(id: String, revisionId: String?): String? {
+        val key = "$id:${revisionId ?: "latest"}"
+        captionSpecCache[key]?.let { return it }
+        if (revisionId.isNullOrBlank() || revisionId == "live-v1") return null
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$BASE_URL/captions/$id/revisions/$revisionId").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+            }
+            if (conn.responseCode !in 200..299) return null
+            conn.inputStream.bufferedReader().use { it.readText() }.also {
+                captionSpecCache[key] = it
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun loadTextCache(isTemplate: Boolean, category: String): List<CatalogItem> {
         val file = textCacheFile(isTemplate, category) ?: return emptyList()
         if (!file.exists()) return emptyList()

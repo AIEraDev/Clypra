@@ -151,17 +151,6 @@ struct PreviewCanvasView: View {
                 .padding(8)
             }
 
-            if let cap = captions.first {
-                VStack {
-                    Spacer()
-                    Text(cap.textContent).font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(Color(hex: 0xFACC15))
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(Color.black.opacity(0.78))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .padding(.bottom, 14)
-                }
-            }
-
             if store.isComparingOriginal {
                 VStack {
                     Text("ORIGINAL")
@@ -229,6 +218,30 @@ struct PreviewCanvasView: View {
                     .opacity(Double(t.opacity))
                     .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
                     .allowsHitTesting(false)
+            }
+
+            ForEach(captions) { cap in
+                let lt = liveTransforms[cap.id]
+                let ox = lt?.offsetX ?? cap.offsetX
+                let oy = lt?.offsetY ?? cap.offsetY
+                let sc = CGFloat(lt?.scale ?? cap.scale)
+                let rot = Double(lt?.rotationDeg ?? cap.rotationDeg)
+                let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
+                let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
+                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
+                StudioCaptionFrameView(
+                    text: cap.textContent,
+                    styleJson: styleJson,
+                    activeWordIdx: activeWordIdx,
+                    durationMs: max(400.0, cap.durationSec * 1000.0),
+                    maxWidth: canvasSize.width * 0.88,
+                    maxHeight: max(44, canvasSize.height * 0.28)
+                )
+                .scaleEffect(sc)
+                .rotationEffect(.degrees(rot))
+                .opacity(Double(cap.opacity))
+                .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                .allowsHitTesting(false)
             }
 
             if store.isFullscreen {
@@ -328,6 +341,41 @@ struct PreviewCanvasView: View {
                     }
                 ) {
                     styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
+                }
+            }
+            ForEach(captions) { cap in
+                let isSel = store.selectedClipId == cap.id
+                let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
+                let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
+                let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
+                CanvasTransformGizmo(
+                    clip: cap,
+                    isSelected: isSel,
+                    canvasSize: canvasSize,
+                    accent: p.accentPrimary,
+                    onSelect: { store.selectedClipId = cap.id; store.haptic(0) },
+                    onEdit: { store.selectedClipId = cap.id; store.activeSheet = .captions },
+                    onDelete: { store.deleteCaptionCue(clipId: cap.id) },
+                    onDuplicate: { store.selectedClipId = cap.id; store.duplicateSelectedClip(toOverlay: false) },
+                    onCommitTransform: { nx, ny, ns, nr in
+                        store.selectedClipId = cap.id
+                        store.updateSelectedTransform(offsetX: nx, offsetY: ny, scale: ns, rotationDeg: nr, label: "Move Caption")
+                    },
+                    onGuidesChanged: { snapGuides = $0 },
+                    onSnapHaptic: { store.haptic(0) },
+                    isChromeOnly: true,
+                    onLiveTransform: { lt in
+                        if let lt { liveTransforms[cap.id] = lt } else { liveTransforms.removeValue(forKey: cap.id) }
+                    }
+                ) {
+                    StudioCaptionFrameView(
+                        text: cap.textContent,
+                        styleJson: styleJson,
+                        activeWordIdx: activeWordIdx,
+                        durationMs: max(400.0, cap.durationSec * 1000.0),
+                        maxWidth: canvasSize.width * 0.88,
+                        maxHeight: max(44, canvasSize.height * 0.28)
+                    )
                 }
             }
             // Topmost guide-line layer: sits above all overlays, texts, captions, and selection handles.
@@ -709,6 +757,63 @@ struct StudioTextTemplateFrameView: View {
                     stepSec: 0.05,
                     count: 5
                 )
+            }
+        }
+    }
+}
+
+/// Renders a word-timed animated `@clypra-studio/engine/captions` frame on the editor canvas.
+private struct StudioCaptionFrameView: View {
+    let text: String
+    let styleJson: String
+    let activeWordIdx: Int
+    let durationMs: Double
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
+
+    @State private var lastImg: UIImage? = nil
+    @State private var lastIdentity: String = ""
+
+    var body: some View {
+        let identity = "\(text.hashValue)||\(styleJson.hashValue)"
+        let exact = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx)
+        let display = exact ?? (lastIdentity == identity ? lastImg : nil)
+
+        Group {
+            if let img = display {
+                let aspect = max(0.3, img.size.width / max(1, img.size.height))
+                let w = min(maxWidth, maxHeight * aspect)
+                let h = w / aspect
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: h)
+            } else {
+                Text(text)
+                    .font(ClypraFont.sans(13, weight: .bold))
+                    .foregroundColor(Color(hex: 0xFACC15))
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(Color.black.opacity(0.76))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .frame(maxWidth: maxWidth)
+            }
+        }
+        .task(id: "\(identity)||\(activeWordIdx)") {
+            if let hit = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx) {
+                self.lastIdentity = identity
+                self.lastImg = hit
+                return
+            }
+            StudioTextEffectRenderer.shared.renderCaptionFrame(
+                text: text,
+                styleJson: styleJson,
+                activeWordIdx: activeWordIdx,
+                durationMs: durationMs,
+                persistToDisk: activeWordIdx == 0
+            ) { rendered in
+                guard let rendered else { return }
+                self.lastIdentity = identity
+                self.lastImg = rendered
             }
         }
     }

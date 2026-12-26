@@ -196,6 +196,7 @@ object ProjectPersistence {
         put("textTemplateSpecJson", c.textTemplateSpecJson ?: JSONObject.NULL)
         put("textTemplateControlsJson", c.textTemplateControlsJson ?: JSONObject.NULL)
         put("textEffectSpecJson", c.textEffectSpecJson ?: JSONObject.NULL)
+        put("captionStyleJson", c.captionStyleJson ?: JSONObject.NULL)
         put("filterPreset", c.filterPreset)
         put("filterIntensity", c.filterIntensity.toDouble())
         put("exposure", c.exposure.toDouble())
@@ -257,6 +258,7 @@ object ProjectPersistence {
             textTemplateSpecJson = if (o.isNull("textTemplateSpecJson")) null else o.optString("textTemplateSpecJson").ifBlank { null },
             textTemplateControlsJson = if (o.isNull("textTemplateControlsJson")) null else o.optString("textTemplateControlsJson").ifBlank { null },
             textEffectSpecJson = if (o.isNull("textEffectSpecJson")) null else o.optString("textEffectSpecJson").ifBlank { null },
+            captionStyleJson = if (o.isNull("captionStyleJson")) null else o.optString("captionStyleJson").ifBlank { null },
             filterPreset = o.optString("filterPreset", "None"),
             filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             exposure = o.optDouble("exposure", 0.0).toFloat(),

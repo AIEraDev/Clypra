@@ -400,6 +400,57 @@ enum RemoteCatalogClient {
         return nil
     }
 
+    private static var captionSpecCache: [String: String] = [:]
+
+    /// Fetches live Studio caption styles from `/api/v1/captions` with offline disk caching.
+    static func fetchCaptionStyles() async -> [CatalogItem]? {
+        guard let url = URL(string: "\(baseUrl)/captions") else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+        req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+            let items: [CatalogItem] = arr.compactMap { obj in
+                guard let id = obj["id"] as? String else { return nil }
+                let name = (obj["name"] as? String) ?? id
+                let thumb = obj["thumbnail"] as? String
+                let rev = (obj["revisionId"] as? String) ?? "live-v1"
+                let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
+                let tags = (obj["tags"] as? [String]) ?? []
+                return CatalogItem(
+                    id: id, kind: .captionStyle, category: "Studio",
+                    title: name, revisionId: rev, contentHash: hash,
+                    colorSeedHex: 0x1E293B, isBuiltIn: false, isFromApi: true,
+                    thumbnailUrl: thumb, renderer: obj["fontFamily"] as? String, tags: tags
+                )
+            }
+            if !items.isEmpty { saveCache(kind: .captionStyle, items: items) }
+            return items
+        } catch {
+            return nil
+        }
+    }
+
+    /// Fetches full caption style definition JSON from `/api/v1/captions/{id}/revisions/{rev}`.
+    static func fetchCaptionStyleSpec(id: String, revisionId: String?) async -> String? {
+        let key = "\(id):\(revisionId ?? "latest")"
+        if let hit = captionSpecCache[key] { return hit }
+        guard let rev = revisionId, !rev.isEmpty, rev != "live-v1",
+              let url = URL(string: "\(baseUrl)/captions/\(id)/revisions/\(rev)") else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8.0)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+        req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let jsonStr = String(data: data, encoding: .utf8) else { return nil }
+        captionSpecCache[key] = jsonStr
+        return jsonStr
+    }
+
     static func loadTextCache(isTemplate: Bool, category: String) -> [CatalogItem] {
         guard let url = textCacheFile(isTemplate: isTemplate, category: category),
               let data = try? Data(contentsOf: url),
