@@ -192,7 +192,7 @@ struct CanvasTransformGizmo<Content: View>: View {
         let liveScale = max(0.35, min(2.8, CGFloat(clip.scale) * pinchScale * handleScale))
         let rawAngle = Float(Double(clip.rotationDeg) + twistDeg + handleRotDeg)
         let snapAng = computeSnappedAngle(rawAngle)
-        let pad: CGFloat = isSelected ? 12 : 0
+        let pad: CGFloat = isSelected ? 10 : 0
         let boxW = max(32, boxSize.width * liveScale + pad)
         let boxH = max(24, boxSize.height * liveScale + pad)
 
@@ -243,13 +243,13 @@ struct CanvasTransformGizmo<Content: View>: View {
                     ZStack {
                         Circle().fill(Color.clear).frame(width: 38, height: 38)
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: 9.5, weight: .bold))
                             .foregroundColor(Color(hex: 0x0B0E12))
-                            .frame(width: 24, height: 24)
+                            .frame(width: 20, height: 20)
                             .background(Color.white)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.75))
-                            .shadow(color: .black.opacity(0.42), radius: 3, y: 1.5)
+                            .shadow(color: .black.opacity(0.4), radius: 2.5, y: 1)
                     }
                     .contentShape(Circle())
                     .frame(width: 0, height: 0)
@@ -385,13 +385,13 @@ struct CanvasTransformGizmo<Content: View>: View {
             ZStack {
                 Circle().fill(Color.clear).frame(width: 36, height: 36)
                 Image(systemName: systemIcon)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundColor(fg)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 20, height: 20)
                     .background(bg)
                     .clipShape(Circle())
                     .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.75))
-                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1.5)
+                    .shadow(color: .black.opacity(0.4), radius: 2.5, y: 1)
             }
         }
         .buttonStyle(.plain)

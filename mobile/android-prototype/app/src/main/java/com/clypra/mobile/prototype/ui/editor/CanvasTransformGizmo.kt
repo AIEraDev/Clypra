@@ -243,7 +243,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                 if (s.height > 8) boxHalfH = with(density) { (s.height / 2f).toDp().value }
             }
             .then(
-                if (isSelected) Modifier.border(1.dp, Color.White.copy(alpha = 0.92f))
+                if (isSelected) Modifier.border((1f / liveScale.coerceAtLeast(0.35f)).dp, Color.White.copy(alpha = 0.92f))
                 else Modifier
             )
             // Single unified gesture loop handles tap, immediate 1-finger drag, AND 2-finger pinch/rotate
@@ -332,17 +332,19 @@ internal fun BoxScope.CanvasTransformGizmo(
                 }
             }
     ) {
-        Box(modifier = if (isSelected) Modifier.padding(6.dp) else Modifier) {
+        val invScale = 1f / liveScale.coerceAtLeast(0.35f)
+        Box(modifier = if (isSelected) Modifier.padding((5f * invScale).dp) else Modifier) {
             content()
         }
 
         if (isSelected) {
-            // TL: Delete / Remove
+            // TL: Delete / Remove (counter-scaled so physical glass size stays crisp 20dp at ALL zooms!)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .size(0.dp)
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
+                    .graphicsLayer { scaleX = invScale; scaleY = invScale }
             ) {
                 VertexBadge(icon = Icons.Rounded.Close, contentDesc = "Delete") { onDelete() }
             }
@@ -354,6 +356,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                         .align(Alignment.TopEnd)
                         .size(0.dp)
                         .wrapContentSize(unbounded = true, align = Alignment.Center)
+                        .graphicsLayer { scaleX = invScale; scaleY = invScale }
                 ) {
                     VertexBadge(icon = Icons.Rounded.Edit, contentDesc = "Edit text") { onEdit() }
                 }
@@ -365,17 +368,19 @@ internal fun BoxScope.CanvasTransformGizmo(
                     .align(Alignment.BottomStart)
                     .size(0.dp)
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
+                    .graphicsLayer { scaleX = invScale; scaleY = invScale }
             ) {
                 VertexBadge(icon = Icons.Rounded.ContentCopy, contentDesc = "Duplicate") { onDuplicate() }
             }
 
             // BR: Intent-locked Resize OR Rotate handle in UNROTATED canvas space
-            // (eliminates the rotated-local feedback spin & simultaneous resize/rotate jitter!)
+            // (counter-scaled so badge & 36dp hit target stay constant at ANY scale!)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(0.dp)
                     .wrapContentSize(unbounded = true, align = Alignment.Center)
+                    .graphicsLayer { scaleX = invScale; scaleY = invScale }
             ) {
                 Box(
                     modifier = Modifier
@@ -413,12 +418,12 @@ internal fun BoxScope.CanvasTransformGizmo(
                                         if (c.positionChanged()) {
                                             val dxLocal = with(density) { (c.position.x - c.previousPosition.x).toDp().value }
                                             val dyLocal = with(density) { (c.position.y - c.previousPosition.y).toDp().value }
-                                            // Transform local delta back to UNROTATED canvas space using CURRENT scale & rotation!
+                                            // `BR` box is counter-scaled by `invScale`, so local delta is already 1:1 physical screen scale!
                                             val curRad = liveRot * (PI.toFloat() / 180f)
                                             val cR = cos(curRad)
                                             val sR = sin(curRad)
-                                            val dxCanvas = (dxLocal * cR - dyLocal * sR) * liveScale
-                                            val dyCanvas = (dxLocal * sR + dyLocal * cR) * liveScale
+                                            val dxCanvas = dxLocal * cR - dyLocal * sR
+                                            val dyCanvas = dxLocal * sR + dyLocal * cR
                                             accX += dxCanvas
                                             accY += dyCanvas
                                             changed = true
@@ -475,8 +480,8 @@ internal fun BoxScope.CanvasTransformGizmo(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
-                            .shadow(3.dp, CircleShape)
+                            .size(20.dp)
+                            .shadow(2.5.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color.White)
                             .border(0.75.dp, Color.Black.copy(alpha = 0.22f), CircleShape),
@@ -486,7 +491,7 @@ internal fun BoxScope.CanvasTransformGizmo(
                             imageVector = Icons.Rounded.OpenInFull,
                             contentDescription = "Resize or rotate",
                             tint = Color(0xFF0B0E12),
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(10.5.dp)
                         )
                     }
                 }
@@ -509,8 +514,8 @@ private fun VertexBadge(
     ) {
         Box(
             modifier = Modifier
-                .size(22.dp)
-                .shadow(3.dp, CircleShape)
+                .size(20.dp)
+                .shadow(2.5.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
                 .border(0.75.dp, Color.Black.copy(alpha = 0.22f), CircleShape),
@@ -520,7 +525,7 @@ private fun VertexBadge(
                 imageVector = icon,
                 contentDescription = contentDesc,
                 tint = Color(0xFF0B0E12),
-                modifier = Modifier.size(11.dp)
+                modifier = Modifier.size(10.dp)
             )
         }
     }
