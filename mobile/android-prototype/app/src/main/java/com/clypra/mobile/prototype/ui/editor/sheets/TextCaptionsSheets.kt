@@ -389,18 +389,26 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 
                     // Color swatches + Pill BG toggle
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
                             swatches.forEach { hex ->
                                 val active = colorHex == hex
                                 Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .scale(if (active) 1.1f else 1f)
-                                        .clip(CircleShape)
-                                        .background(Color(hex))
-                                        .border(if (active) 2.5.dp else 1.dp, if (active) palette.accentPrimary else Color.White.copy(alpha = 0.28f), CircleShape)
-                                        .clickable { colorHex = hex }
-                                )
+                                    modifier = Modifier.size(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .scale(if (active) 1.04f else 1f)
+                                            .clip(CircleShape)
+                                            .background(Color(hex))
+                                            .border(if (active) 1.75.dp else 0.75.dp, if (active) palette.accentPrimary else Color.White.copy(alpha = 0.28f), CircleShape)
+                                            .clickable { colorHex = hex }
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.weight(1f))

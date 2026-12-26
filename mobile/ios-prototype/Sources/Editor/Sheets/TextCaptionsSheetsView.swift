@@ -272,7 +272,7 @@ struct TextSheetView: View {
 
             // Color swatches + Pill BG toggle
             HStack(spacing: 8) {
-                HStack(spacing: 7) {
+                HStack(spacing: 4) {
                     ForEach(swatches, id: \.self) { hex in
                         let active = colorHex == hex
                         Button {
@@ -283,13 +283,15 @@ struct TextSheetView: View {
                                 .fill(Color(hex: hex))
                                 .frame(width: 24, height: 24)
                                 .overlay(
-                                    Circle().strokeBorder(active ? p.accentPrimary : Color.white.opacity(0.28), lineWidth: active ? 2.5 : 1)
+                                    Circle().strokeBorder(active ? p.accentPrimary : Color.white.opacity(0.28), lineWidth: active ? 1.75 : 0.75)
                                 )
-                                .scaleEffect(active ? 1.1 : 1.0)
+                                .scaleEffect(active ? 1.04 : 1.0)
+                                .frame(width: 28, height: 28)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.vertical, 2)
                 Spacer()
                 Button {
                     bgEnabled.toggle()
