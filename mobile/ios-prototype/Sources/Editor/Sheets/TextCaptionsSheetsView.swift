@@ -182,7 +182,7 @@ struct TextSheetView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(548), .large])
+        .presentationDetents([.height(588), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
@@ -565,7 +565,7 @@ struct TextSheetView: View {
                         if case .success(let img) = phase {
                             img.resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: .infinity, maxHeight: 62)
+                                .frame(maxWidth: .infinity, maxHeight: 96)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         } else {
                             ProgressView().scaleEffect(0.75)
@@ -603,15 +603,9 @@ struct TextSheetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.bottom, 8)
         }
-        .frame(height: 112)
+        .frame(height: 148)
         .background(
-            LinearGradient(
-                colors: useLightBackdrop
-                    ? [Color(hex: 0xCBD5E1), Color(hex: 0x94A3B8)]
-                    : [Color(hex: 0x0B1220), Color(hex: 0x162234)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            PreviewCheckerboardBackground(isLight: useLightBackdrop)
         )
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
@@ -792,6 +786,28 @@ struct TextSheetView: View {
         case "metallic", "gradient", "3d": return "gold"
         case "cinematic": return "cinema"
         default: return "none"
+        }
+    }
+}
+
+/// Hardware-accelerated transparency checkerboard matching NLE preview stages.
+private struct PreviewCheckerboardBackground: View {
+    let isLight: Bool
+    var tileSize: CGFloat = 10
+
+    var body: some View {
+        Canvas { ctx, size in
+            let c1 = isLight ? Color(hex: 0xE2E8F0) : Color(hex: 0x0F1620)
+            let c2 = isLight ? Color(hex: 0xCBD5E1) : Color(hex: 0x192330)
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(c1))
+            let cols = Int(ceil(size.width / tileSize))
+            let rows = Int(ceil(size.height / tileSize))
+            for r in 0..<rows {
+                for c in 0..<cols where (r + c) % 2 == 1 {
+                    let rect = CGRect(x: CGFloat(c) * tileSize, y: CGFloat(r) * tileSize, width: tileSize, height: tileSize)
+                    ctx.fill(Path(rect), with: .color(c2))
+                }
+            }
         }
     }
 }

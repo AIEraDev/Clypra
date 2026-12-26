@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -757,19 +759,34 @@ private fun LiveTextPreviewStage(
         else -> Shadow(color = Color.Black.copy(alpha = if (useLightBackdrop) 0.16f else 0.55f), offset = Offset(0f, 2f), blurRadius = 4f)
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(148.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.linearGradient(
-                    if (useLightBackdrop) listOf(Color(0xFFCBD5E1), Color(0xFF94A3B8))
-                    else listOf(Color(0xFF0B1220), Color(0xFF162234))
-                )
-            )
             .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
     ) {
+        // Hardware-accelerated transparency checkerboard matching NLE preview stages
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c1 = if (useLightBackdrop) Color(0xFFE2E8F0) else Color(0xFF0F1620)
+            val c2 = if (useLightBackdrop) Color(0xFFCBD5E1) else Color(0xFF192330)
+            drawRect(color = c1)
+            val tile = 10.dp.toPx()
+            val cols = kotlin.math.ceil(size.width / tile).toInt()
+            val rows = kotlin.math.ceil(size.height / tile).toInt()
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    if ((r + c) % 2 == 1) {
+                        drawRect(
+                            color = c2,
+                            topLeft = Offset(c * tile, r * tile),
+                            size = Size(tile, tile)
+                        )
+                    }
+                }
+            }
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
         // Dedicated header strip so badges never collide with preview content
         Row(
             modifier = Modifier
@@ -839,7 +856,7 @@ private fun LiveTextPreviewStage(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = remoteItem.title,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(62.dp).clip(RoundedCornerShape(6.dp))
+                            modifier = Modifier.height(96.dp).clip(RoundedCornerShape(6.dp))
                         )
                     } else {
                         CircularProgressIndicator(strokeWidth = 2.dp, color = palette.accentPrimary, modifier = Modifier.size(18.dp))
@@ -986,6 +1003,7 @@ private fun LiveTextPreviewStage(
                     }
                 }
             }
+        }
         }
     }
 }
