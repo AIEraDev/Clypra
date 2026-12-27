@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var imageCache = ImageRgbaCache.shared
     let project: Project
     @State private var lastRenderKey: String = ""
     @State private var snapGuides: CanvasSnapGuides = CanvasSnapGuides()
@@ -388,6 +389,7 @@ struct PreviewCanvasView: View {
         .clipped()
         .onAppear {
             ProxyManager.shared.ensureProxies(for: project, proxyEnabled: store.proxyEditingEnabled)
+            imageCache.ensureCached(for: project)
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
         .onChange(of: store.proxyEditingEnabled) { _, enabled in
@@ -397,7 +399,11 @@ struct PreviewCanvasView: View {
         .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
             if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
         }
+        .onChange(of: imageCache.revision) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
         .onChange(of: project.clips) { _, _ in
+            imageCache.ensureCached(for: project)
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
         .onChange(of: project.aspectRatio) { _, _ in
@@ -597,12 +603,13 @@ struct PreviewCanvasView: View {
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
         guard hasRealMedia, store.engineBridge.isSurfaceReady else { return }
+        guard SceneJsonBuilder.hasRenderableVisual(project: project, timeSec: timeSec) else { return }
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
         let activeSig = project.clips
             .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
             .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(

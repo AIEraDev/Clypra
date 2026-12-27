@@ -60,6 +60,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withTimeoutOrNull
+import com.clypra.mobile.prototype.engine.ImageRgbaCache
 import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.engine.SceneJsonBuilder
 import androidx.compose.ui.text.TextStyle
@@ -104,17 +105,26 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val lastRenderKey = remember(project.id) { mutableStateOf("") }
     val proxyCtx = LocalContext.current
     val proxyRev = ProxyManager.revision
+    val imageCacheRev = ImageRgbaCache.revision
+    val imageClipSig = project.clips
+        .filter { it.kind == ClipKind.IMAGE }
+        .joinToString(",") { "${it.id}:${it.mediaAssetId}" }
+    ImageRgbaCache.init(proxyCtx)
     LaunchedEffect(project.id, project.clips.size, store.proxyEditingEnabled) {
         ProxyManager.ensureProxiesForProject(proxyCtx, project, store.proxyEditingEnabled)
     }
+    LaunchedEffect(project.id, imageClipSig) {
+        ImageRgbaCache.ensureCachedForProject(proxyCtx, project)
+    }
+    val hasRenderableVisual = SceneJsonBuilder.hasRenderableVisual(project, store.playheadSec)
     val activeSig = active
         .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
         .joinToString(",") {
             "${it.id}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
-    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$activeSig"
-    LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRealMedia) {
-        if (hasRealMedia && store.engineSession.isSurfaceReady && renderKey != lastRenderKey.value) {
+    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
+    LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRenderableVisual) {
+        if (hasRenderableVisual && store.engineSession.isSurfaceReady && renderKey != lastRenderKey.value) {
             lastRenderKey.value = renderKey
             val json = SceneJsonBuilder.buildFrameRequestJson(
                 project = project,

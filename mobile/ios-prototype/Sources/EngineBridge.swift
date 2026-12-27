@@ -22,19 +22,44 @@ enum SceneJsonBuilder {
                 (project.totalDurationSec > 0 && abs(timeSec - project.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))
         }.sorted { (trackOrder[$0.trackId] ?? 0) < (trackOrder[$1.trackId] ?? 0) }
 
-        let layers = activeVisuals.map { clip -> String in
+        let layers = activeVisuals.compactMap { clip -> String? in
             let z = trackOrder[clip.trackId] ?? 0
             let localSec = clip.kind == .image ? 0.0 : max(0, timeSec - clip.startTimeSec + clip.trimStartSec)
             let clipTicks = Int64(localSec * 1_000_000.0)
             let clipFrame = Int(localSec * Double(project.fps))
-            let w = Float(project.width) * clip.scale
-            let h = Float(project.height) * clip.scale
-            let x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
-            let y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
             let rawPath = clip.mediaAssetId ?? clip.name
-            let playbackPath = clip.kind == .video
-                ? ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
-                : rawPath
+            let playbackPath: String
+            let x: Float
+            let y: Float
+            let w: Float
+            let h: Float
+
+            if clip.kind == .image && ImageRgbaCache.isSupportedImagePath(rawPath) {
+                guard let cached = ImageRgbaCache.getCached(rawPath) else { return nil }
+                playbackPath = cached.rgbaPath
+                let rect = ImageRgbaCache.resolveConformRect(
+                    fitMode: clip.fitMode,
+                    srcWidth: Float(cached.width),
+                    srcHeight: Float(cached.height),
+                    canvasWidth: Float(project.width),
+                    canvasHeight: Float(project.height),
+                    userScale: clip.scale,
+                    offsetXNorm: clip.offsetX,
+                    offsetYNorm: clip.offsetY
+                )
+                x = rect.x
+                y = rect.y
+                w = rect.w
+                h = rect.h
+            } else {
+                w = Float(project.width) * clip.scale
+                h = Float(project.height) * clip.scale
+                x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
+                y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
+                playbackPath = clip.kind == .video
+                    ? ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
+                    : rawPath
+            }
             let safePath = playbackPath.replacingOccurrences(of: "\"", with: "\\\"")
             let colorJson = bypassGrades
                 ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
@@ -48,6 +73,20 @@ enum SceneJsonBuilder {
         return """
         {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]},"outputWidth":\(project.width),"outputHeight":\(project.height),"quality":"full","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
         """
+    }
+
+    static func hasRenderableVisual(project: Project, timeSec: Double) -> Bool {
+        project.clips.contains { c in
+            let active = (c.kind == .video || c.kind == .image) &&
+                timeSec >= c.startTimeSec &&
+                (timeSec < c.startTimeSec + c.durationSec ||
+                    (project.totalDurationSec > 0 && abs(timeSec - project.totalDurationSec) < 0.05 && abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))
+            guard active, let rawPath = c.mediaAssetId, rawPath.hasPrefix("/") else { return false }
+            if c.kind == .image && ImageRgbaCache.isSupportedImagePath(rawPath) {
+                return ImageRgbaCache.getCached(rawPath) != nil
+            }
+            return true
+        }
     }
 
     private static func colorGradeJson(for clip: Clip, catalogRepo: CatalogRepository?) -> String {

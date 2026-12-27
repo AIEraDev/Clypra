@@ -40,9 +40,14 @@ object SceneJsonBuilder {
 
         val layersJson = buildString {
             append("[")
-            activeVisuals.forEachIndexed { idx, clip ->
-                if (idx > 0) append(",")
-                append(serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy))
+            var emitted = 0
+            activeVisuals.forEach { clip ->
+                val serialized = serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy)
+                if (serialized != null) {
+                    if (emitted > 0) append(",")
+                    append(serialized)
+                    emitted++
+                }
             }
             append("]")
         }
@@ -75,6 +80,25 @@ object SceneJsonBuilder {
         }""".trimIndent()
     }
 
+    fun hasRenderableVisual(project: Project, timeSec: Double): Boolean {
+        return project.clips.any { c ->
+            val active = (c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) &&
+                timeSec >= c.startTimeSec &&
+                (timeSec < c.startTimeSec + c.durationSec ||
+                    (project.totalDurationSec > 0 &&
+                        abs(timeSec - project.totalDurationSec) < 0.05 &&
+                        abs(c.startTimeSec + c.durationSec - project.totalDurationSec) < 0.05))
+            if (!active) return@any false
+            val rawPath = c.mediaAssetId ?: return@any false
+            if (!rawPath.startsWith("/")) return@any false
+            if (c.kind == ClipKind.IMAGE && ImageRgbaCache.isSupportedImagePath(rawPath)) {
+                ImageRgbaCache.getCached(rawPath) != null
+            } else {
+                true
+            }
+        }
+    }
+
     private fun serializeVideoLayer(
         clip: Clip,
         project: Project,
@@ -83,16 +107,41 @@ object SceneJsonBuilder {
         catalogRepo: CatalogRepository?,
         bypassGrades: Boolean,
         useProxy: Boolean
-    ): String {
+    ): String? {
         val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
-        val w = project.width * clip.scale
-        val h = project.height * clip.scale
-        val x = project.width * (0.5f + clip.offsetX) - w * 0.5f
-        val y = project.height * (0.5f + clip.offsetY) - h * 0.5f
         val rawPath = clip.mediaAssetId ?: clip.name
-        val playbackPath = if (clip.kind == ClipKind.VIDEO) ProxyManager.resolvePlaybackPath(rawPath, useProxy) else rawPath
+        val playbackPath: String
+        val x: Float
+        val y: Float
+        val w: Float
+        val h: Float
+
+        if (clip.kind == ClipKind.IMAGE && ImageRgbaCache.isSupportedImagePath(rawPath)) {
+            val cached = ImageRgbaCache.getCached(rawPath) ?: return null
+            playbackPath = cached.rgbaPath
+            val rect = ImageRgbaCache.resolveConformRect(
+                fitMode = clip.fitMode,
+                srcWidth = cached.width.toFloat(),
+                srcHeight = cached.height.toFloat(),
+                canvasWidth = project.width.toFloat(),
+                canvasHeight = project.height.toFloat(),
+                userScale = clip.scale,
+                offsetXNorm = clip.offsetX,
+                offsetYNorm = clip.offsetY
+            )
+            x = rect[0]
+            y = rect[1]
+            w = rect[2]
+            h = rect[3]
+        } else {
+            w = project.width * clip.scale
+            h = project.height * clip.scale
+            x = project.width * (0.5f + clip.offsetX) - w * 0.5f
+            y = project.height * (0.5f + clip.offsetY) - h * 0.5f
+            playbackPath = if (clip.kind == ClipKind.VIDEO) ProxyManager.resolvePlaybackPath(rawPath, useProxy) else rawPath
+        }
         val safePath = playbackPath.replace("\\", "\\\\").replace("\"", "\\\"")
         val colorJson = if (bypassGrades) {
             """{"exposure":0,"contrast":1,"saturation":1,"temperature":0,"tint":0,"brightness":0,"sepia":0,"grayscale":0,"hueRotate":0,"vignette":0,"grainIntensity":0,"blurStrength":0,"blurRadius":0,"glowStrength":0}"""
