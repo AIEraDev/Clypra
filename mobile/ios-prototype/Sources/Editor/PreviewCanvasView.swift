@@ -227,11 +227,12 @@ struct PreviewCanvasView: View {
                     let sc = CGFloat(lt?.scale ?? ov.scale)
                     let rot = Double(lt?.rotationDeg ?? ov.rotationDeg)
                     let ovColor = Color(hex: ov.colorSeedHex)
+                    let anim = ClipAnimationCatalog.shared.evaluate(clip: ov, playheadSec: store.playheadSec)
                     pipOverlayContent(ov: ov, ovColor: ovColor)
-                        .scaleEffect(sc)
-                        .rotationEffect(.degrees(rot))
-                        .opacity(Double(ov.opacity))
-                        .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                        .scaleEffect(sc * CGFloat(anim.scaleMul))
+                        .rotationEffect(.degrees(rot + anim.rotationDeltaDeg))
+                        .opacity(Double(ov.opacity) * max(0, min(1, anim.opacityMul)))
+                        .offset(x: CGFloat(ox) * canvasSize.width + CGFloat(anim.translateX), y: CGFloat(oy) * canvasSize.height + CGFloat(anim.translateY))
                         .allowsHitTesting(false)
                 }
             }
@@ -239,25 +240,27 @@ struct PreviewCanvasView: View {
             ForEach(texts) { t in
                 let lt = liveTransforms[t.id]
                 let kf = TimelineRules.evaluateClipTransform(clip: t, localSec: max(0, store.playheadSec - t.startTimeSec))
+                let anim = ClipAnimationCatalog.shared.evaluate(clip: t, playheadSec: store.playheadSec)
                 let ox = lt?.offsetX ?? kf.offsetX
                 let oy = lt?.offsetY ?? kf.offsetY
-                let sc = CGFloat(lt?.scale ?? kf.scale)
-                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg)
+                let sc = CGFloat(lt?.scale ?? kf.scale) * CGFloat(anim.scaleMul)
+                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg) + anim.rotationDeltaDeg
                 styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
                     .scaleEffect(sc)
                     .rotationEffect(.degrees(rot))
-                    .opacity(Double(kf.opacity))
-                    .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                    .opacity(Double(kf.opacity) * max(0, min(1, anim.opacityMul)))
+                    .offset(x: CGFloat(ox) * canvasSize.width + CGFloat(anim.translateX), y: CGFloat(oy) * canvasSize.height + CGFloat(anim.translateY))
                     .allowsHitTesting(false)
             }
 
             ForEach(captions) { cap in
                 let lt = liveTransforms[cap.id]
                 let kf = TimelineRules.evaluateClipTransform(clip: cap, localSec: max(0, store.playheadSec - cap.startTimeSec))
+                let anim = ClipAnimationCatalog.shared.evaluate(clip: cap, playheadSec: store.playheadSec)
                 let ox = lt?.offsetX ?? kf.offsetX
                 let oy = lt?.offsetY ?? kf.offsetY
-                let sc = CGFloat(lt?.scale ?? kf.scale)
-                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg)
+                let sc = CGFloat(lt?.scale ?? kf.scale) * CGFloat(anim.scaleMul)
+                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg) + anim.rotationDeltaDeg
                 let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
                 let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
@@ -271,8 +274,8 @@ struct PreviewCanvasView: View {
                 )
                 .scaleEffect(sc)
                 .rotationEffect(.degrees(rot))
-                .opacity(Double(kf.opacity))
-                .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                .opacity(Double(kf.opacity) * max(0, min(1, anim.opacityMul)))
+                .offset(x: CGFloat(ox) * canvasSize.width + CGFloat(anim.translateX), y: CGFloat(oy) * canvasSize.height + CGFloat(anim.translateY))
                 .allowsHitTesting(false)
             }
 

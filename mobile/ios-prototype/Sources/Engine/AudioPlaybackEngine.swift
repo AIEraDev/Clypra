@@ -172,14 +172,33 @@ final class AudioPlaybackEngine {
                     channels: UInt16(channels)
                 )
                 if !decoded.isEmpty {
-                    let gain = min(1.0, max(0.0, clip.volume))
-                    if abs(gain - 1.0) < 0.001 {
+                    let baseGain = min(1.0, max(0.0, clip.volume))
+                    let fadeIn = Double(max(0, clip.fadeInSec ?? 0))
+                    let fadeOut = Double(max(0, clip.fadeOutSec ?? 0))
+                    let pan = max(-1.0, min(1.0, clip.pan ?? 0))
+                    let hasSimple = abs(baseGain - 1.0) < 0.001 && fadeIn < 0.005 && fadeOut < 0.005 && abs(pan) < 0.005
+                    if hasSimple {
                         return decoded
                     }
-                    var scaled = [Float](repeating: 0, count: decoded.count)
-                    var g = gain
-                    vDSP_vsmul(decoded, 1, &g, &scaled, 1, vDSP_Length(decoded.count))
-                    return scaled
+                    let lPan = pan > 0 ? (1.0 - pan) : 1.0
+                    let rPan = pan < 0 ? (1.0 + pan) : 1.0
+                    let frames = decoded.count / ch
+                    var out = decoded
+                    for f in 0..<frames {
+                        let t = (chunkStart - clip.startTimeSec) + Double(f) / sampleRate
+                        let rem = clip.durationSec - t
+                        var env: Float = baseGain
+                        if fadeIn > 0.005 && t < fadeIn {
+                            env *= Float(max(0, min(1, t / fadeIn)))
+                        }
+                        if fadeOut > 0.005 && rem < fadeOut {
+                            env *= Float(max(0, min(1, rem / fadeOut)))
+                        }
+                        let idx = f * ch
+                        out[idx] = decoded[idx] * env * lPan
+                        if ch > 1 { out[idx + 1] = decoded[idx + 1] * env * rPan }
+                    }
+                    return out
                 }
             }
         }
@@ -207,9 +226,21 @@ final class AudioPlaybackEngine {
             let dstSampleOffset = dstFrameOffset * ch
             if dstSampleOffset >= totalSamples { continue }
             let count = min(decoded.count, totalSamples - dstSampleOffset)
-            let gain = min(1.0, max(0.0, clip.volume))
+            let baseGain = min(1.0, max(0.0, clip.volume))
+            let fadeIn = Double(max(0, clip.fadeInSec ?? 0))
+            let fadeOut = Double(max(0, clip.fadeOutSec ?? 0))
+            let pan = max(-1.0, min(1.0, clip.pan ?? 0))
+            let lPan = pan > 0 ? (1.0 - pan) : 1.0
+            let rPan = pan < 0 ? (1.0 + pan) : 1.0
             for i in 0..<count {
-                mix[dstSampleOffset + i] = max(-1.0, min(1.0, mix[dstSampleOffset + i] + decoded[i] * gain))
+                let f = i / ch
+                let t = (ovStart - clip.startTimeSec) + Double(f) / sampleRate
+                let rem = clip.durationSec - t
+                var env: Float = baseGain
+                if fadeIn > 0.005 && t < fadeIn { env *= Float(max(0, min(1, t / fadeIn))) }
+                if fadeOut > 0.005 && rem < fadeOut { env *= Float(max(0, min(1, rem / fadeOut))) }
+                let panGain = (i % ch == 0) ? lPan : rPan
+                mix[dstSampleOffset + i] = max(-1.0, min(1.0, mix[dstSampleOffset + i] + decoded[i] * env * panGain))
             }
         }
         return mix

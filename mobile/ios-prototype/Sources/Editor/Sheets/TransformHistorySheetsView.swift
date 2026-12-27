@@ -55,6 +55,31 @@ struct TransformBlendSheetView: View {
                     }
                 }
 
+                // Numeric Position / Scale / Rotation Readout Strip
+                HStack(spacing: 0) {
+                    VStack(spacing: 2) {
+                        Text("POS X / Y").font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(p.textMuted)
+                        Text(String(format: "%.0f%%, %.0f%%", target.offsetX * 100, target.offsetY * 100))
+                            .font(ClypraFont.mono(11.5, weight: .bold)).foregroundColor(p.textPrimary)
+                    }.frame(maxWidth: .infinity)
+                    Rectangle().fill(p.borderDefault.opacity(0.6)).frame(width: 0.7, height: 22)
+                    VStack(spacing: 2) {
+                        Text("SCALE").font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(p.textMuted)
+                        Text(String(format: "%.0f%%", target.scale * 100))
+                            .font(ClypraFont.mono(11.5, weight: .bold)).foregroundColor(p.accentPrimary)
+                    }.frame(maxWidth: .infinity)
+                    Rectangle().fill(p.borderDefault.opacity(0.6)).frame(width: 0.7, height: 22)
+                    VStack(spacing: 2) {
+                        Text("ROTATE").font(ClypraFont.sans(9.5, weight: .semibold)).foregroundColor(p.textMuted)
+                        Text(String(format: "%.0f°", target.rotationDeg))
+                            .font(ClypraFont.mono(11.5, weight: .bold)).foregroundColor(p.textPrimary)
+                    }.frame(maxWidth: .infinity)
+                }
+                .padding(.vertical, 9)
+                .background(cardBg)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.borderDefault.opacity(0.5), lineWidth: 0.75))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
                 // Canvas Fit & Flip card
                 VStack(alignment: .leading, spacing: 10) {
                     Text("CANVAS FIT")
@@ -191,7 +216,7 @@ struct TransformBlendSheetView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .background(p.surfaceCard)
-            .presentationDetents([.height(430)])
+            .presentationDetents([.height(486)])
             .presentationCornerRadius(ClypraRadius.sheet)
             .presentationDragIndicator(.hidden)
         } else {

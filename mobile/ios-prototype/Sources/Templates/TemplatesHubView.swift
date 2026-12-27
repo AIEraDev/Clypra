@@ -109,7 +109,7 @@ struct TemplatesHubView: View {
                                                 .tracking(-0.4)
                                                 .foregroundColor(.white)
                                                 .lineLimit(1)
-                                            Text("\(featured.category) · \(featured.revisionId)")
+                                            Text(featured.isFromApi ? "\(featured.category) · Live API" : "\(featured.category) · Built-in")
                                                 .font(ClypraFont.sans(11.5))
                                                 .foregroundColor(.white.opacity(0.78))
                                         }
@@ -236,7 +236,7 @@ private struct TemplateGridCardView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(ClypraFont.sans(12.5, weight: .semibold)).foregroundColor(palette.textPrimary).lineLimit(1)
-                        Text("\(item.category) · \(item.revisionId)").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
+                        Text(item.isFromApi ? "\(item.category) · Live" : "\(item.category) · Built-in").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
                     }
                     Spacer()
                     Text("Use")

@@ -200,7 +200,55 @@ struct AudioSheetView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
-            // Section 3: Project Audio Assets (only real imported/recorded clips)
+            // Section 3: Selected Clip Audio Mix (Volume, Fade In, Fade Out, Pan)
+            if let sel = store.selectedClip, sel.kind == .audio || sel.kind == .video {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("CLIP AUDIO MIX")
+                            .font(ClypraFont.sans(10.5, weight: .semibold))
+                            .tracking(0.6)
+                            .foregroundColor(p.textMuted)
+                        Spacer()
+                        Button("Reset") {
+                            store.updateSelectedAudioProps(volume: 1.0, fadeInSec: 0, fadeOutSec: 0, pan: 0)
+                        }
+                        .font(ClypraFont.sans(11.5, weight: .semibold))
+                        .foregroundColor(p.accentPrimary)
+                    }
+                    audioMixRow(label: "Volume", value: "\(Int((sel.volume * 100).rounded()))%", p: p) {
+                        Slider(value: Binding(
+                            get: { Double(sel.volume) },
+                            set: { store.updateSelectedAudioProps(volume: Float($0), recordHistory: false) }
+                        ), in: 0...1.5).tint(p.accentPrimary)
+                    }
+                    audioMixRow(label: "Fade In", value: String(format: "%.1fs", sel.fadeInSec ?? 0), p: p) {
+                        Slider(value: Binding(
+                            get: { Double(sel.fadeInSec ?? 0) },
+                            set: { store.updateSelectedAudioProps(fadeInSec: Float($0), recordHistory: false) }
+                        ), in: 0...min(5.0, max(0.5, sel.durationSec))).tint(p.accentPrimary)
+                    }
+                    audioMixRow(label: "Fade Out", value: String(format: "%.1fs", sel.fadeOutSec ?? 0), p: p) {
+                        Slider(value: Binding(
+                            get: { Double(sel.fadeOutSec ?? 0) },
+                            set: { store.updateSelectedAudioProps(fadeOutSec: Float($0), recordHistory: false) }
+                        ), in: 0...min(5.0, max(0.5, sel.durationSec))).tint(p.accentPrimary)
+                    }
+                    let panVal = sel.pan ?? 0
+                    let panLbl = abs(panVal) < 0.05 ? "Center" : (panVal < 0 ? String(format: "L %d%%", Int(abs(panVal) * 100)) : String(format: "R %d%%", Int(panVal * 100)))
+                    audioMixRow(label: "Pan", value: panLbl, p: p) {
+                        Slider(value: Binding(
+                            get: { Double(panVal) },
+                            set: { store.updateSelectedAudioProps(pan: Float($0), recordHistory: false) }
+                        ), in: -1...1).tint(p.accentPrimary)
+                    }
+                }
+                .padding(14)
+                .background(p.surfaceRaised)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.borderDefault.opacity(0.6), lineWidth: 0.75))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+
+            // Section 4: Project Audio Assets (only real imported/recorded clips)
             if !binAudio.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
@@ -245,7 +293,7 @@ struct AudioSheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(p.surfaceCard)
-        .presentationDetents([.height(binAudio.isEmpty ? 340 : 460)])
+        .presentationDetents([.height((store.selectedClip?.kind == .audio || store.selectedClip?.kind == .video) ? 620 : (binAudio.isEmpty ? 340 : 460)), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear { recorder.refreshPermissionState() }
@@ -299,6 +347,17 @@ struct AudioSheetView: View {
             } else {
                 store.showToast("Unsupported audio file")
             }
+        }
+    }
+
+    private func audioMixRow<C: View>(label: String, value: String, p: ClypraPalette, @ViewBuilder slider: () -> C) -> some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text(label).font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.textPrimary)
+                Spacer()
+                Text(value).font(ClypraFont.mono(11)).foregroundColor(p.accentPrimary)
+            }
+            slider()
         }
     }
 

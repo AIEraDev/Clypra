@@ -36,7 +36,7 @@ import kotlin.math.min
 
 enum class HomeTab { EDIT, TEMPLATES, PROJECTS, CAPTURE, SETTINGS }
 enum class EditorSheet {
-    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS, FILTERS_EFFECTS, TRANSFORM, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
+    NONE, MEDIA_PICKER, TEXT, CAPTIONS, AUDIO, FILTERS, FILTERS_EFFECTS, TRANSFORM, ANIMATION, CATALOG, HISTORY, EXPORT_SETTINGS, SEND_TO_DESKTOP
 }
 enum class ExportStage { IDLE, RUNNING, COMPLETE, FAILED }
 enum class TransferStage { IDLE, SCANNING, WAITING_APPROVAL, TRANSFERRING, COMPLETE, OFFLINE, DECLINED }
@@ -1507,6 +1507,71 @@ class PrototypeStore {
         val next = if (id in favoriteFilterIds) favoriteFilterIds - id else favoriteFilterIds + id
         favoriteFilterIds = next
         favPrefs?.edit()?.putStringSet("fav_filters", next)?.apply()
+    }
+
+    fun updateSelectedAnimation(
+        phase: String,
+        presetId: String?,
+        duration: Float? = null,
+        loopSpeed: Float? = null,
+        recordHistory: Boolean = true
+    ) {
+        val target = selectedClip ?: return
+        val mapper: (Clip) -> Clip = { c ->
+            if (c.id != target.id) c else when (phase) {
+                "in" -> c.copy(
+                    animInId = presetId,
+                    animInDuration = duration?.coerceIn(0.1f, 3.0f) ?: c.animInDuration
+                )
+                "out" -> c.copy(
+                    animOutId = presetId,
+                    animOutDuration = duration?.coerceIn(0.1f, 3.0f) ?: c.animOutDuration
+                )
+                else -> c.copy(
+                    animLoopId = presetId,
+                    animLoopSpeed = loopSpeed?.coerceIn(0.25f, 3.0f) ?: c.animLoopSpeed
+                )
+            }
+        }
+        if (recordHistory) {
+            executeCommand("Animate Clip", flashClipId = target.id) { tracks, clips ->
+                tracks to clips.map(mapper)
+            }
+        } else {
+            val pid = activeProjectId ?: return
+            projects = projects.map { p ->
+                if (p.id != pid) p else p.copy(clips = p.clips.map(mapper))
+            }
+        }
+    }
+
+    fun updateSelectedAudioProps(
+        volume: Float? = null,
+        fadeInSec: Float? = null,
+        fadeOutSec: Float? = null,
+        pan: Float? = null,
+        recordHistory: Boolean = true
+    ) {
+        val target = selectedClip ?: return
+        if (target.kind != ClipKind.AUDIO && target.kind != ClipKind.VIDEO) return
+        val mapper: (Clip) -> Clip = { c ->
+            if (c.id != target.id) c else c.copy(
+                volume = volume?.coerceIn(0f, 2f) ?: c.volume,
+                fadeInSec = fadeInSec?.coerceIn(0f, c.durationSec.toFloat()) ?: c.fadeInSec,
+                fadeOutSec = fadeOutSec?.coerceIn(0f, c.durationSec.toFloat()) ?: c.fadeOutSec,
+                pan = pan?.coerceIn(-1f, 1f) ?: c.pan
+            )
+        }
+        if (recordHistory) {
+            executeCommand("Adjust Audio", flashClipId = target.id) { tracks, clips ->
+                tracks to clips.map(mapper)
+            }
+        } else {
+            val pid = activeProjectId ?: return
+            projects = projects.map { p ->
+                if (p.id != pid) p else p.copy(clips = p.clips.map(mapper))
+            }
+        }
     }
 
     fun updateSelectedColorAndEffect(

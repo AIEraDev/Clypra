@@ -259,6 +259,8 @@ object RemoteCatalogClient {
         CatalogKind.STICKER -> "$BASE_URL/stickers"
         CatalogKind.VIDEO_EFFECT -> "$BASE_URL/video-effects/manifest"
         CatalogKind.AUDIO -> "$BASE_URL/audio/music"
+        CatalogKind.TEXT_TEMPLATE -> "$BASE_URL/text-templates/lower-third"
+        CatalogKind.TEXT_EFFECT -> "$BASE_URL/text-effects/neon"
         else -> null
     }
 
@@ -653,6 +655,26 @@ object RemoteCatalogClient {
 
     /** Blocking HTTP fetch — call from Dispatchers.IO. */
     fun fetchRemoteBlocking(kind: CatalogKind): List<CatalogItem>? {
+        if (kind == CatalogKind.TEXT_TEMPLATE || kind == CatalogKind.TEXT_EFFECT) {
+            val isTemplate = kind == CatalogKind.TEXT_TEMPLATE
+            val cats = if (isTemplate) {
+                listOf("lower-third", "title-card", "cta", "callout", "social")
+            } else {
+                listOf("neon", "cinematic", "outline", "retro", "glitch")
+            }
+            val merged = mutableListOf<CatalogItem>()
+            val seen = mutableSetOf<String>()
+            cats.forEach { cat ->
+                fetchTextCatalogBlocking(isTemplate, cat)?.forEach { item ->
+                    if (seen.add(item.id)) merged.add(item)
+                }
+            }
+            if (merged.isNotEmpty()) {
+                saveCache(kind, merged)
+                return merged
+            }
+            return null
+        }
         val urlStr = endpoint(kind) ?: return null
         val startMs = System.nanoTime()
         var conn: HttpURLConnection? = null

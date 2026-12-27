@@ -197,6 +197,21 @@ object ProjectPersistence {
         put("textTemplateControlsJson", c.textTemplateControlsJson ?: JSONObject.NULL)
         put("textEffectSpecJson", c.textEffectSpecJson ?: JSONObject.NULL)
         put("captionStyleJson", c.captionStyleJson ?: JSONObject.NULL)
+        put("textValign", c.textValign)
+        put("textLetterSpacing", c.textLetterSpacing.toDouble())
+        put("textStrokeWidth", c.textStrokeWidth.toDouble())
+        put("textStrokeColorHex", c.textStrokeColorHex)
+        put("textBgOpacity", c.textBgOpacity.toDouble())
+        put("textBgRadius", c.textBgRadius.toDouble())
+        put("animInId", c.animInId ?: JSONObject.NULL)
+        put("animInDuration", c.animInDuration?.toDouble() ?: JSONObject.NULL)
+        put("animOutId", c.animOutId ?: JSONObject.NULL)
+        put("animOutDuration", c.animOutDuration?.toDouble() ?: JSONObject.NULL)
+        put("animLoopId", c.animLoopId ?: JSONObject.NULL)
+        put("animLoopSpeed", c.animLoopSpeed?.toDouble() ?: JSONObject.NULL)
+        put("fadeInSec", c.fadeInSec.toDouble())
+        put("fadeOutSec", c.fadeOutSec.toDouble())
+        put("pan", c.pan.toDouble())
         put("filterPreset", c.filterPreset)
         put("filterIntensity", c.filterIntensity.toDouble())
         put("exposure", c.exposure.toDouble())
@@ -259,6 +274,21 @@ object ProjectPersistence {
             textTemplateControlsJson = if (o.isNull("textTemplateControlsJson")) null else o.optString("textTemplateControlsJson").ifBlank { null },
             textEffectSpecJson = if (o.isNull("textEffectSpecJson")) null else o.optString("textEffectSpecJson").ifBlank { null },
             captionStyleJson = if (o.isNull("captionStyleJson")) null else o.optString("captionStyleJson").ifBlank { null },
+            textValign = o.optString("textValign", "center"),
+            textLetterSpacing = o.optDouble("textLetterSpacing", 0.0).toFloat(),
+            textStrokeWidth = o.optDouble("textStrokeWidth", 0.0).toFloat(),
+            textStrokeColorHex = o.optLong("textStrokeColorHex", 0xFF000000),
+            textBgOpacity = o.optDouble("textBgOpacity", 0.78).toFloat().coerceIn(0f, 1f),
+            textBgRadius = o.optDouble("textBgRadius", 8.0).toFloat().coerceIn(0f, 24f),
+            animInId = if (o.isNull("animInId")) null else o.optString("animInId").ifBlank { null },
+            animInDuration = if (o.isNull("animInDuration")) null else o.optDouble("animInDuration", 0.55).toFloat(),
+            animOutId = if (o.isNull("animOutId")) null else o.optString("animOutId").ifBlank { null },
+            animOutDuration = if (o.isNull("animOutDuration")) null else o.optDouble("animOutDuration", 0.5).toFloat(),
+            animLoopId = if (o.isNull("animLoopId")) null else o.optString("animLoopId").ifBlank { null },
+            animLoopSpeed = if (o.isNull("animLoopSpeed")) null else o.optDouble("animLoopSpeed", 1.0).toFloat(),
+            fadeInSec = o.optDouble("fadeInSec", 0.0).toFloat().coerceAtLeast(0f),
+            fadeOutSec = o.optDouble("fadeOutSec", 0.0).toFloat().coerceAtLeast(0f),
+            pan = o.optDouble("pan", 0.0).toFloat().coerceIn(-1f, 1f),
             filterPreset = o.optString("filterPreset", "None"),
             filterIntensity = o.optDouble("filterIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             exposure = o.optDouble("exposure", 0.0).toFloat(),

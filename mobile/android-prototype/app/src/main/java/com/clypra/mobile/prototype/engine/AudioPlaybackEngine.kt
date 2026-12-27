@@ -217,9 +217,25 @@ object AudioPlaybackEngine {
                 val srcStart = (clip.trimStartSec + (chunkStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
                 val decoded = engine.decodeAudioF32(path, srcStart, chunkDur, SAMPLE_RATE, CHANNELS)
                 if (decoded != null && decoded.isNotEmpty()) {
-                    val gain = clip.volume.coerceIn(0f, 1f)
-                    if (gain != 1f) {
-                        for (i in decoded.indices) decoded[i] = (decoded[i] * gain).coerceIn(-1f, 1f)
+                    val baseGain = clip.volume.coerceIn(0f, 1f)
+                    val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
+                    val fadeOut = clip.fadeOutSec.toDouble().coerceAtLeast(0.0)
+                    val pan = clip.pan.coerceIn(-1f, 1f)
+                    val isSimple = baseGain == 1f && fadeIn < 0.005 && fadeOut < 0.005 && kotlin.math.abs(pan) < 0.005f
+                    if (!isSimple) {
+                        val lPan = if (pan > 0f) 1f - pan else 1f
+                        val rPan = if (pan < 0f) 1f + pan else 1f
+                        val frames = decoded.size / CHANNELS
+                        for (f in 0 until frames) {
+                            val t = (chunkStart - clip.startTimeSec) + f.toDouble() / SAMPLE_RATE
+                            val rem = clip.durationSec - t
+                            var env = baseGain
+                            if (fadeIn > 0.005 && t < fadeIn) env *= (t / fadeIn).toFloat().coerceIn(0f, 1f)
+                            if (fadeOut > 0.005 && rem < fadeOut) env *= (rem / fadeOut).toFloat().coerceIn(0f, 1f)
+                            val idx = f * CHANNELS
+                            decoded[idx] = (decoded[idx] * env * lPan).coerceIn(-1f, 1f)
+                            if (idx + 1 < decoded.size) decoded[idx + 1] = (decoded[idx + 1] * env * rPan).coerceIn(-1f, 1f)
+                        }
                     }
                     return decoded
                 }
@@ -243,9 +259,21 @@ object AudioPlaybackEngine {
             val dstSampleOffset = dstFrameOffset * CHANNELS
             if (dstSampleOffset >= totalSamples) continue
             val count = minOf(decoded.size, totalSamples - dstSampleOffset)
-            val gain = clip.volume.coerceIn(0f, 1f)
+            val baseGain = clip.volume.coerceIn(0f, 1f)
+            val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
+            val fadeOut = clip.fadeOutSec.toDouble().coerceAtLeast(0.0)
+            val pan = clip.pan.coerceIn(-1f, 1f)
+            val lPan = if (pan > 0f) 1f - pan else 1f
+            val rPan = if (pan < 0f) 1f + pan else 1f
             for (i in 0 until count) {
-                mix[dstSampleOffset + i] = (mix[dstSampleOffset + i] + decoded[i] * gain).coerceIn(-1f, 1f)
+                val f = i / CHANNELS
+                val t = (ovStart - clip.startTimeSec) + f.toDouble() / SAMPLE_RATE
+                val rem = clip.durationSec - t
+                var env = baseGain
+                if (fadeIn > 0.005 && t < fadeIn) env *= (t / fadeIn).toFloat().coerceIn(0f, 1f)
+                if (fadeOut > 0.005 && rem < fadeOut) env *= (rem / fadeOut).toFloat().coerceIn(0f, 1f)
+                val panGain = if (i % CHANNELS == 0) lPan else rPan
+                mix[dstSampleOffset + i] = (mix[dstSampleOffset + i] + decoded[i] * env * panGain).coerceIn(-1f, 1f)
             }
         }
         return mix

@@ -338,7 +338,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    "${featured.category} · ${featured.revisionId}",
+                                    if (featured.isFromApi) "${featured.category} · Live API" else "${featured.category} · Built-in",
                                     color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 11.5.sp
                                 )
@@ -514,12 +514,13 @@ private fun TemplatePreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "${item.category} · ${item.revisionId}",
+                        if (item.isFromApi) "${item.category} · Live" else "${item.category} · Built-in",
                         color = palette.textMuted,
                         fontSize = 10.5.sp,
                         maxLines = 1
                     )
                 }
+                Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
                         .background(palette.accentPrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))

@@ -404,7 +404,60 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                 }
             }
 
-            // Section 3: Project Audio Assets (only real imported/recorded clips)
+            // Section 3: Selected Clip Audio Mix (Volume, Fade In, Fade Out, Pan)
+            val selAudioClip = store.selectedClip?.takeIf {
+                it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO
+            }
+            if (selAudioClip != null) {
+                Surface(
+                    color = palette.surfaceRaised,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "CLIP AUDIO MIX",
+                                color = palette.textMuted,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.6.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "Reset",
+                                color = palette.accentPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    store.updateSelectedAudioProps(volume = 1f, fadeInSec = 0f, fadeOutSec = 0f, pan = 0f)
+                                }
+                            )
+                        }
+                        val maxFade = selAudioClip.durationSec.toFloat().coerceIn(0.5f, 5f)
+                        AudioMixSliderRow("Volume", "${(selAudioClip.volume * 100).toInt()}%", selAudioClip.volume, 0f..1.5f) {
+                            store.updateSelectedAudioProps(volume = it, recordHistory = false)
+                        }
+                        AudioMixSliderRow("Fade In", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeInSec), selAudioClip.fadeInSec, 0f..maxFade) {
+                            store.updateSelectedAudioProps(fadeInSec = it, recordHistory = false)
+                        }
+                        AudioMixSliderRow("Fade Out", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeOutSec), selAudioClip.fadeOutSec, 0f..maxFade) {
+                            store.updateSelectedAudioProps(fadeOutSec = it, recordHistory = false)
+                        }
+                        val panLbl = when {
+                            kotlin.math.abs(selAudioClip.pan) < 0.05f -> "Center"
+                            selAudioClip.pan < 0f -> "L ${(kotlin.math.abs(selAudioClip.pan) * 100).toInt()}%"
+                            else -> "R ${(selAudioClip.pan * 100).toInt()}%"
+                        }
+                        AudioMixSliderRow("Pan", panLbl, selAudioClip.pan, -1f..1f) {
+                            store.updateSelectedAudioProps(pan = it, recordHistory = false)
+                        }
+                    }
+                }
+            }
+
+            // Section 4: Project Audio Assets (only real imported/recorded clips)
             if (binAudio.isNotEmpty()) {
                 Text(
                     "Project Audio (${binAudio.size})",
@@ -443,6 +496,32 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AudioMixSliderRow(
+    label: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(valueLabel, color = palette.accentPrimary, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        }
+        androidx.compose.material3.Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = palette.accentPrimary,
+                activeTrackColor = palette.accentPrimary
+            )
+        )
     }
 }
 

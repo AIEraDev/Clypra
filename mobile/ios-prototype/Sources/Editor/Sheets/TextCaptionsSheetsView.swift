@@ -84,6 +84,22 @@ struct TextSheetView: View {
                     .font(ClypraFont.sans(18, weight: .bold))
                     .foregroundColor(p.textPrimary)
                 Spacer()
+                if editingClip != nil {
+                    Button {
+                        store.activeSheet = .animation
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles").font(.system(size: 11, weight: .bold))
+                            Text("Animate").font(ClypraFont.sans(12, weight: .semibold))
+                        }
+                        .foregroundColor(p.accentPrimary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(p.accentPrimary.opacity(0.14))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
                 Button { store.activeSheet = nil } label: {
                     ClypraIcon(name: .close, size: 16)
                         .foregroundColor(p.textPrimary)

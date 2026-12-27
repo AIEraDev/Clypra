@@ -193,11 +193,33 @@ enum RemoteCatalogClient {
         case .sticker: return "\(baseUrl)/stickers"
         case .videoEffect: return "\(baseUrl)/video-effects/manifest"
         case .audio: return "\(baseUrl)/audio/music"
+        case .textTemplate: return "\(baseUrl)/text-templates/lower-third"
+        case .textEffect: return "\(baseUrl)/text-effects/neon"
         default: return nil
         }
     }
 
     static func fetchRemote(kind: CatalogKind) async -> [CatalogItem]? {
+        if kind == .textTemplate || kind == .textEffect {
+            let isTemplate = kind == .textTemplate
+            let cats = isTemplate
+                ? ["lower-third", "title-card", "cta", "callout", "social"]
+                : ["neon", "cinematic", "outline", "retro", "glitch"]
+            var merged: [CatalogItem] = []
+            var seen = Set<String>()
+            for cat in cats {
+                if let batch = await fetchTextCatalog(isTemplate: isTemplate, category: cat) {
+                    for item in batch where seen.insert(item.id).inserted {
+                        merged.append(item)
+                    }
+                }
+            }
+            if !merged.isEmpty {
+                saveCache(kind: kind, items: merged)
+                return merged
+            }
+            return nil
+        }
         guard let urlStr = endpoint(for: kind), let url = URL(string: urlStr) else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
         req.setValue("application/json", forHTTPHeaderField: "Accept")

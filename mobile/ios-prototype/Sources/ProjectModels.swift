@@ -83,6 +83,21 @@ struct Clip: Identifiable, Equatable, Codable {
     var textTemplateControlsJson: String? = nil
     var textEffectSpecJson: String? = nil
     var captionStyleJson: String? = nil
+    var textValign: String? = nil
+    var textLetterSpacing: Float? = nil
+    var textStrokeWidth: Float? = nil
+    var textStrokeColorHex: UInt32? = nil
+    var textBgOpacity: Float? = nil
+    var textBgRadius: Float? = nil
+    var animInId: String? = nil
+    var animInDuration: Float? = nil
+    var animOutId: String? = nil
+    var animOutDuration: Float? = nil
+    var animLoopId: String? = nil
+    var animLoopSpeed: Float? = nil
+    var fadeInSec: Float? = nil
+    var fadeOutSec: Float? = nil
+    var pan: Float? = nil
     var filterPreset: String = "None"
     var filterIntensity: Float? = nil
     var exposure: Float = 0.0
@@ -146,6 +161,21 @@ struct Clip: Identifiable, Equatable, Codable {
             textTemplateControlsJson: self.textTemplateControlsJson,
             textEffectSpecJson: self.textEffectSpecJson,
             captionStyleJson: self.captionStyleJson,
+            textValign: self.textValign,
+            textLetterSpacing: self.textLetterSpacing,
+            textStrokeWidth: self.textStrokeWidth,
+            textStrokeColorHex: self.textStrokeColorHex,
+            textBgOpacity: self.textBgOpacity,
+            textBgRadius: self.textBgRadius,
+            animInId: self.animInId,
+            animInDuration: self.animInDuration,
+            animOutId: self.animOutId,
+            animOutDuration: self.animOutDuration,
+            animLoopId: self.animLoopId,
+            animLoopSpeed: self.animLoopSpeed,
+            fadeInSec: self.fadeInSec,
+            fadeOutSec: self.fadeOutSec,
+            pan: self.pan,
             filterPreset: self.filterPreset,
             filterIntensity: self.filterIntensity,
             exposure: self.exposure,

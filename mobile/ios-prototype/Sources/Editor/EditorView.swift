@@ -216,6 +216,7 @@ struct EditorView: View {
                 case .filters: FiltersStripSheetView(store: store)
                 case .filtersEffects: FiltersEffectsSheetView(store: store)
                 case .transform: TransformBlendSheetView(store: store)
+                case .animation: AnimationSheetView(store: store)
                 case .catalog: CatalogBrowserSheetView(store: store)
                 case .history: HistorySheetView(store: store)
                 case .exportSettings: ExportSettingsSheetView(store: store)

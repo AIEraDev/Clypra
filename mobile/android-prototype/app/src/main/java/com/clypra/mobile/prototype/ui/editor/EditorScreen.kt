@@ -258,6 +258,7 @@ fun EditorScreen(store: PrototypeStore) {
             EditorSheet.FILTERS -> FiltersStripModalSheet(store)
             EditorSheet.FILTERS_EFFECTS -> FiltersEffectsSheet(store)
             EditorSheet.TRANSFORM -> TransformBlendSheet(store)
+            EditorSheet.ANIMATION -> com.clypra.mobile.prototype.ui.editor.sheets.AnimationModalSheet(store)
             EditorSheet.CATALOG -> CatalogBrowserModalSheet(store)
             EditorSheet.HISTORY -> HistoryModalSheet(store)
             EditorSheet.EXPORT_SETTINGS -> ExportSettingsModalSheet(store)

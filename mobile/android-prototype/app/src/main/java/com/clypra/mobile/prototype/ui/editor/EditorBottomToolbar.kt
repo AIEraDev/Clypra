@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.LastPage
 import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.Link
@@ -309,6 +310,9 @@ internal fun EditorBottomToolbar(
                         ClypraToolButton(ClypraIcons.Fullscreen, "Transform", palette.textPrimary) {
                             store.activeSheet = EditorSheet.TRANSFORM
                         }
+                        VectorToolButton(Icons.Outlined.AutoAwesome, "Animate", palette.accentPrimary) {
+                            store.activeSheet = EditorSheet.ANIMATION
+                        }
                         ClypraToolButton(ClypraIcons.Duplicate, "Duplicate", palette.textPrimary) {
                             store.duplicateSelectedClip(false)
                         }
@@ -333,6 +337,9 @@ internal fun EditorBottomToolbar(
                         }
                         ClypraToolButton(ClypraIcons.Fullscreen, "Transform", palette.textPrimary) {
                             store.activeSheet = EditorSheet.TRANSFORM
+                        }
+                        VectorToolButton(Icons.Outlined.AutoAwesome, "Animate", palette.accentPrimary) {
+                            store.activeSheet = EditorSheet.ANIMATION
                         }
                         VectorToolButton(Icons.Outlined.Diamond, "Keyframe", palette.accentPrimary) {
                             store.toggleKeyframeAtPlayhead()
@@ -401,6 +408,9 @@ internal fun EditorBottomToolbar(
                         ClypraToolButton(ClypraIcons.EffectsTab, "Adjust", palette.textPrimary) {
                             store.activeSheet = EditorSheet.FILTERS_EFFECTS
                         }
+                        VectorToolButton(Icons.Outlined.AutoAwesome, "Animate", palette.accentPrimary) {
+                            store.activeSheet = EditorSheet.ANIMATION
+                        }
                         VectorToolButton(Icons.Outlined.Diamond, "Keyframe", palette.accentPrimary) {
                             store.toggleKeyframeAtPlayhead()
                         }
@@ -436,6 +446,9 @@ internal fun EditorBottomToolbar(
                             if (clip.volume == 0f) "Unmute" else "Mute",
                             palette.textPrimary
                         ) { store.toggleSelectedMute() }
+                        ClypraToolButton(ClypraIcons.AudioTab, "Audio", palette.textPrimary) {
+                            store.activeSheet = EditorSheet.AUDIO
+                        }
                         ClypraToolButton(ClypraIcons.FiltersTab, "Filters", palette.textPrimary) {
                             store.activeCatalogKind = CatalogKind.FILTER
                             store.activeSheet = EditorSheet.FILTERS
@@ -445,6 +458,9 @@ internal fun EditorBottomToolbar(
                         }
                         ClypraToolButton(ClypraIcons.Fullscreen, "Transform", palette.textPrimary) {
                             store.activeSheet = EditorSheet.TRANSFORM
+                        }
+                        VectorToolButton(Icons.Outlined.AutoAwesome, "Animate", palette.accentPrimary) {
+                            store.activeSheet = EditorSheet.ANIMATION
                         }
                         VectorToolButton(Icons.Outlined.Diamond, "Keyframe", palette.accentPrimary) {
                             store.toggleKeyframeAtPlayhead()

@@ -118,6 +118,40 @@ fun TransformBlendSheet(store: PrototypeStore) {
                 }
             }
 
+            // Numeric Position / Scale / Rotation Readout Strip
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("POS X / Y", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            String.format(java.util.Locale.US, "%.0f%%, %.0f%%", target.offsetX * 100f, target.offsetY * 100f),
+                            color = palette.textPrimary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(Modifier.width(0.7.dp).height(22.dp).background(palette.borderDefault.copy(alpha = 0.6f)))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("SCALE", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            String.format(java.util.Locale.US, "%.0f%%", target.scale * 100f),
+                            color = palette.accentPrimary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(Modifier.width(0.7.dp).height(22.dp).background(palette.borderDefault.copy(alpha = 0.6f)))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("ROTATE", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            String.format(java.util.Locale.US, "%.0f°", target.rotationDeg),
+                            color = palette.textPrimary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             // Canvas Fit & Flip card
             Surface(
                 color = cardBg,

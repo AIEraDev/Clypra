@@ -172,6 +172,7 @@ struct ContextualToolbarView: View {
                 withAnimation(.easeInOut(duration: 0.16)) { subMode = .captionTiming }
             }
             clypraTool(.fullscreen, "Transform", p.textPrimary) { store.activeSheet = .transform }
+            sfTool("sparkles", "Animate", p.accentPrimary) { store.activeSheet = .animation }
             clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
             clypraTool(.trash, "Delete", p.danger) { store.deleteCaptionCue(clipId: clip.id) }
         }
@@ -184,6 +185,7 @@ struct ContextualToolbarView: View {
                 withAnimation(.easeInOut(duration: 0.16)) { subMode = .trim }
             }
             clypraTool(.fullscreen, "Transform", p.textPrimary) { store.activeSheet = .transform }
+            sfTool("sparkles", "Animate", p.accentPrimary) { store.activeSheet = .animation }
             sfTool("diamond", "Keyframe", p.accentPrimary) { store.toggleKeyframeAtPlayhead() }
             clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
             clypraTool(.trash, "Delete", p.danger) { store.deleteSelectedClip() }
@@ -216,6 +218,7 @@ struct ContextualToolbarView: View {
                 store.activeCatalogKind = .filter; store.activeSheet = .filters
             }
             clypraTool(.effectsTab, "Adjust", p.textPrimary) { store.activeSheet = .filtersEffects }
+            sfTool("sparkles", "Animate", p.accentPrimary) { store.activeSheet = .animation }
             sfTool("diamond", "Keyframe", p.accentPrimary) { store.toggleKeyframeAtPlayhead() }
             clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
             clypraTool(.layers, "Stack", p.textPrimary) { store.duplicateSelectedClip(toOverlay: true) }
@@ -232,11 +235,13 @@ struct ContextualToolbarView: View {
             clypraTool(clip.volume == 0 ? .volumeMute : .volume, clip.volume == 0 ? "Unmute" : "Mute", p.textPrimary) {
                 store.toggleSelectedMute()
             }
+            clypraTool(.audioTab, "Audio", p.textPrimary) { store.activeSheet = .audio }
             clypraTool(.filtersTab, "Filters", p.textPrimary) {
                 store.activeCatalogKind = .filter; store.activeSheet = .filters
             }
             clypraTool(.effectsTab, "Adjust", p.textPrimary) { store.activeSheet = .filtersEffects }
             clypraTool(.fullscreen, "Transform", p.textPrimary) { store.activeSheet = .transform }
+            sfTool("sparkles", "Animate", p.accentPrimary) { store.activeSheet = .animation }
             sfTool("diamond", "Keyframe", p.accentPrimary) { store.toggleKeyframeAtPlayhead() }
             clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
             clypraTool(.layers, "Overlay", p.textPrimary) { store.duplicateSelectedClip(toOverlay: true) }

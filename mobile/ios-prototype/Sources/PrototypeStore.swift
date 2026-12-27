@@ -5,7 +5,7 @@ import UIKit
 
 enum HomeTab: String, CaseIterable { case edit, templates, projects, capture, settings }
 enum EditorSheet: String, Identifiable {
-    case mediaPicker, text, captions, audio, filters, filtersEffects, transform, catalog, history, exportSettings, sendToDesktop
+    case mediaPicker, text, captions, audio, filters, filtersEffects, transform, animation, catalog, history, exportSettings, sendToDesktop
     var id: String { rawValue }
 }
 enum ExportStage { case idle, running, complete, failed }
@@ -1420,6 +1420,81 @@ final class PrototypeStore: ObservableObject {
         }
         UserDefaults.standard.set(Array(favoriteFilterIds), forKey: "clypra.favFilters")
         haptic(0)
+    }
+
+    func updateSelectedAnimation(
+        phase: String,
+        presetId: String?,
+        duration: Float? = nil,
+        loopSpeed: Float? = nil,
+        recordHistory: Bool = true
+    ) {
+        guard let target = selectedClip else { return }
+        let applyBlock: ([Track], [Clip]) -> ([Track], [Clip]) = { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.id == target.id else { return c }
+                var copy = c
+                switch phase {
+                case "in":
+                    copy.animInId = presetId
+                    if let d = duration { copy.animInDuration = max(0.1, min(3.0, d)) }
+                case "out":
+                    copy.animOutId = presetId
+                    if let d = duration { copy.animOutDuration = max(0.1, min(3.0, d)) }
+                default:
+                    copy.animLoopId = presetId
+                    if let s = loopSpeed { copy.animLoopSpeed = max(0.25, min(3.0, s)) }
+                }
+                return copy
+            }
+            return (tracks, updated)
+        }
+        if recordHistory {
+            executeCommand("Animate Clip", mutate: applyBlock)
+        } else {
+            guard let pid = activeProjectId else { return }
+            projects = projects.map { p in
+                guard p.id == pid else { return p }
+                var next = p
+                let res = applyBlock(p.tracks, p.clips)
+                next.clips = res.1
+                return next
+            }
+        }
+    }
+
+    func updateSelectedAudioProps(
+        volume: Float? = nil,
+        fadeInSec: Float? = nil,
+        fadeOutSec: Float? = nil,
+        pan: Float? = nil,
+        recordHistory: Bool = true
+    ) {
+        guard let target = selectedClip, target.kind == .audio || target.kind == .video else { return }
+        let applyBlock: ([Track], [Clip]) -> ([Track], [Clip]) = { tracks, clips in
+            let updated = clips.map { c -> Clip in
+                guard c.id == target.id else { return c }
+                var copy = c
+                if let v = volume { copy.volume = max(0, min(2, v)) }
+                if let f = fadeInSec { copy.fadeInSec = max(0, min(Float(c.durationSec), f)) }
+                if let f = fadeOutSec { copy.fadeOutSec = max(0, min(Float(c.durationSec), f)) }
+                if let p = pan { copy.pan = max(-1, min(1, p)) }
+                return copy
+            }
+            return (tracks, updated)
+        }
+        if recordHistory {
+            executeCommand("Adjust Audio", mutate: applyBlock)
+        } else {
+            guard let pid = activeProjectId else { return }
+            projects = projects.map { p in
+                guard p.id == pid else { return p }
+                var next = p
+                let res = applyBlock(p.tracks, p.clips)
+                next.clips = res.1
+                return next
+            }
+        }
     }
 
     func updateSelectedColorAndEffect(
