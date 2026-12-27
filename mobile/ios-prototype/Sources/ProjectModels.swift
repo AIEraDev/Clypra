@@ -277,7 +277,7 @@ enum DummyFixtures {
                 Clip(id: "c3", trackId: "t-txt", mediaAssetId: nil, kind: .text, name: "Sunday Ritual", startTimeSec: 1.0, durationSec: 4.0, mediaDurationSec: 4.0, colorSeedHex: 0x5C3D1E, textContent: "Sunday Ritual", textStyle: "Bold Title"),
                 Clip(id: "c4", trackId: "t-aud", mediaAssetId: "m7", kind: .audio, name: "LoFi_Warm_Beat.mp3", startTimeSec: 0.0, durationSec: 10.0, mediaDurationSec: 45.0, volume: 0.7, colorSeedHex: 0x194D42)
             ],
-            updatedAtLabel: "12m ago", hasCrashDraft: true
+            updatedAtLabel: "12m ago", hasCrashDraft: false
         )
     }
 

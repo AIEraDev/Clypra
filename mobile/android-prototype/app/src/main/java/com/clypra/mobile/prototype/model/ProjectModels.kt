@@ -230,7 +230,7 @@ object DummyFixtures {
             Clip("c4", "t-aud", "m7", ClipKind.AUDIO, "LoFi_Warm_Beat.mp3", 0.0, 10.0, 0.0, 45.0, volume = 0.7f, colorSeedHex = 0xFF194D42)
         ),
         updatedAtLabel = "12m ago",
-        hasCrashDraft = true
+        hasCrashDraft = false
     )
 
     fun longMultitrackProject(): Project = Project(

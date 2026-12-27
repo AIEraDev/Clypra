@@ -38,8 +38,8 @@ final class PrototypeStore: ObservableObject {
     @Published var homeTab: HomeTab = .edit
     @Published var showSpotlightSearch: Bool = false
     var spotlightOrigin: CGPoint = .zero
-    @Published var recentSearches: [String] = ["Glow", "Captions", "Weekend"]
-    @Published var projects: [Project] = DummyFixtures.initialProjects()
+    @Published var recentSearches: [String] = []
+    @Published var projects: [Project] = []
     @Published var searchQuery: String = ""
     @Published var crashDraftDismissed: Bool = false
 
