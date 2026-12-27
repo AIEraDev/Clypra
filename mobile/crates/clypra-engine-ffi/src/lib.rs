@@ -585,6 +585,64 @@ unsafe fn read_cstr(ptr: *const c_char, field: &str) -> Result<String, EngineErr
         })
 }
 
+/// Transcribes a media file window using a local GGML Whisper model and writes JSON segments
+/// (`[{"startSec":0.0,"endSec":1.5,"text":"..."}]`) to `out_json`.
+/// Free `out_json` and `out_error` with `clypra_engine_free_string`.
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_transcribe_json(
+    model_path: *const c_char,
+    media_path: *const c_char,
+    source_start_secs: f64,
+    duration_secs: f64,
+    language: *const c_char,
+    out_json: *mut *mut c_char,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    clear_out_ptr(out_json);
+    clear_out_ptr(out_error);
+    if model_path.is_null() || media_path.is_null() || out_json.is_null() {
+        write_error(out_error, "model_path, media_path, and out_json must be non-null");
+        return EngineErrorCode::InvalidContract as i32;
+    }
+
+    let res = panic::catch_unwind(AssertUnwindSafe(|| {
+        let model = read_cstr(model_path, "model_path")?;
+        let media = read_cstr(media_path, "media_path")?;
+        let lang = if language.is_null() {
+            None
+        } else {
+            let s = read_cstr(language, "language")?;
+            if s.trim().is_empty() { None } else { Some(s) }
+        };
+        let segs = clypra_engine::transcribe::transcribe_media_file(
+            &model,
+            &media,
+            source_start_secs,
+            duration_secs,
+            lang.as_deref(),
+        )?;
+        let json = serde_json::to_string(&segs).map_err(|e| {
+            EngineError::new(
+                EngineErrorCode::InvalidContract,
+                format!("Failed to serialize whisper segments: {e}"),
+            )
+        })?;
+        write_cstr(out_json, &json)
+    }));
+
+    match res {
+        Ok(Ok(())) => 0,
+        Ok(Err(err)) => {
+            write_error(out_error, &err.to_string());
+            err.code as i32
+        }
+        Err(_) => {
+            write_error(out_error, "Panic in clypra_engine_transcribe_json");
+            EngineErrorCode::InternalPanic as i32
+        }
+    }
+}
+
 unsafe fn write_cstr(out: *mut *mut c_char, text: &str) -> Result<(), EngineError> {
     if out.is_null() {
         return Err(EngineError::new(

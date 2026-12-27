@@ -199,6 +199,41 @@ public final class ClypraEngineHost: @unchecked Sendable {
         return samples
     }
 
+    /// Calls shared Rust on-device Whisper transcription (`clypra_engine_transcribe_json`).
+    static func transcribeJson(
+        modelPath: String,
+        mediaPath: String,
+        sourceStartSecs: Double,
+        durationSecs: Double,
+        language: String? = nil
+    ) -> Result<String, ClypraBridgeError> {
+        guard !modelPath.isEmpty, !mediaPath.isEmpty else {
+            return .failure(.message("Missing model or media path."))
+        }
+        var outJson: UnsafeMutablePointer<CChar>? = nil
+        var outErr: UnsafeMutablePointer<CChar>? = nil
+        let rc: Int32 = modelPath.withCString { cModel in
+            mediaPath.withCString { cMedia in
+                if let lang = language, !lang.isEmpty {
+                    return lang.withCString { cLang in
+                        clypra_engine_transcribe_json(cModel, cMedia, sourceStartSecs, durationSecs, cLang, &outJson, &outErr)
+                    }
+                } else {
+                    return clypra_engine_transcribe_json(cModel, cMedia, sourceStartSecs, durationSecs, nil, &outJson, &outErr)
+                }
+            }
+        }
+        defer {
+            if let outJson { clypra_engine_free_string(outJson) }
+            if let outErr { clypra_engine_free_string(outErr) }
+        }
+        if rc == 0, let outJson {
+            return .success(String(cString: outJson))
+        }
+        let msg = outErr.map { String(cString: $0) } ?? "Whisper transcription failed (code \(rc))."
+        return .failure(.message(msg))
+    }
+
     private static let cCallback: ClypraEventCallback = { eventPtr, userData in
         guard let eventPtr, let userData else { return }
         let json = String(cString: eventPtr)

@@ -36,6 +36,13 @@ class ClypraEngine {
         sampleRate: Int,
         channels: Int
     ): FloatArray?
+    private external fun nativeTranscribeJson(
+        modelPath: String,
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        language: String?
+    ): String?
 
     private var handle: Long = 0L
 
@@ -102,6 +109,21 @@ class ClypraEngine {
     ): FloatArray? {
         if (!isLoaded) return null
         return nativeDecodeAudioF32(mediaPath, startSecs, durationSecs, sampleRate, channels)
+    }
+
+    /**
+     * Runs on-device Whisper transcription via the shared Rust engine.
+     * Returns JSON array `[{"startSec":...,"endSec":...,"text":"..."}]` or an error message string.
+     */
+    fun transcribeJson(
+        modelPath: String,
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        language: String? = null
+    ): String? {
+        if (!isLoaded) return null
+        return nativeTranscribeJson(modelPath, mediaPath, startSecs, durationSecs, language)
     }
 
     fun destroy() {

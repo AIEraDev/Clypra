@@ -149,6 +149,21 @@ int32_t clypra_engine_decode_audio_f32(
     char **out_error
 );
 
+/**
+ * Transcribes a media file window using a local GGML Whisper model and writes JSON segments
+ * (`[{"startSec":0.0,"endSec":1.5,"text":"..."}]`) to `out_json`.
+ * Free `out_json` and `out_error` via `clypra_engine_free_string`.
+ */
+int32_t clypra_engine_transcribe_json(
+    const char *model_path,
+    const char *media_path,
+    double source_start_secs,
+    double duration_secs,
+    const char *language,
+    char **out_json,
+    char **out_error
+);
+
 /** Frees a byte buffer allocated by this library (`out_rgba`). Safe for NULL. */
 void clypra_engine_free_buffer(uint8_t *ptr, uint32_t len);
 

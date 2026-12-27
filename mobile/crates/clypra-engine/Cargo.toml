@@ -12,12 +12,14 @@ dxgi = []
 vulkan = []
 software = []
 ffmpeg = ["dep:ffmpeg-next", "dep:ffmpeg-sys-next"]
+whisper = ["dep:whisper-rs"]
 
 [dependencies]
 clypra-engine-api = { path = "../clypra-engine-api" }
 bytemuck = { workspace = true }
 ffmpeg-next = { workspace = true, optional = true }
 ffmpeg-sys-next = { workspace = true, optional = true }
+whisper-rs = { version = "0.16.0", optional = true }
 log = { workspace = true }
 parking_lot = { workspace = true }
 serde = { workspace = true }

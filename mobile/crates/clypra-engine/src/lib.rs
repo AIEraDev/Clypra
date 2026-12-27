@@ -9,6 +9,7 @@ pub mod runtime;
 pub mod scheduler;
 pub mod session;
 pub mod telemetry;
+pub mod transcribe;
 
 pub use clypra_engine_api as api;
 pub use engine::Engine;

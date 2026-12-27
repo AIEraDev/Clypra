@@ -44,6 +44,7 @@ struct CaptionsStudioSheetView: View {
     @State private var showFileImporter: Bool = false
     @State private var statusBanner: String? = nil
     @State private var didInit: Bool = false
+    @ObservedObject private var whisper = WhisperModelManager.shared
 
     private let activeSwatches = ["#FACC15", "#A3E635", "#22D3EE", "#F43F5E", "#7CC4E8", "#FBBF24", "#C084FC", "#FFFFFF"]
     private let baseSwatches = ["#FFFFFF", "#F8FAFC", "#FEF3C7", "#E2E8F0", "#0B0E12"]
@@ -692,23 +693,158 @@ struct CaptionsStudioSheetView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
-            // Honest Auto-Captions readiness card (zero fake stub)
-            HStack(spacing: 10) {
-                Image(systemName: "waveform.badge.magnifyingglass")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(p.textMuted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Auto-Transcribe (On-Device Whisper)")
-                        .font(ClypraFont.sans(12, weight: .bold)).foregroundColor(p.textPrimary)
-                    Text(hasAudioOrVideo ? "Whisper model isn't bundled in mobile prototype yet — import .SRT/.VTT or paste a script above." : "Add a video or audio clip first, or paste a script above to generate timed cues.")
-                        .font(ClypraFont.sans(10.5)).foregroundColor(p.textMuted).lineLimit(2)
+            // Real On-Device Whisper Auto-Transcribe Card (downloadable model, zero app bloat)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform.badge.magnifyingglass")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(p.accentPrimary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Auto-Transcribe (On-Device Whisper)")
+                            .font(ClypraFont.sans(12, weight: .bold)).foregroundColor(p.textPrimary)
+                        Text(whisper.isInstalled(whisper.selectedModelId)
+                             ? "Model ready locally (\(whisper.installedBytesLabel(for: whisper.selectedModelId) ?? "GGML")) · works offline."
+                             : "Downloads once from Hugging Face · runs 100% on device.")
+                            .font(ClypraFont.sans(10.5)).foregroundColor(p.textMuted)
+                    }
+                    Spacer()
+                    if whisper.isInstalled(whisper.selectedModelId) {
+                        Button {
+                            whisper.deleteModel(id: whisper.selectedModelId)
+                        } label: {
+                            Image(systemName: "trash").font(.system(size: 12)).foregroundColor(p.textMuted)
+                                .frame(width: 28, height: 28)
+                                .background(p.surfaceRaised.opacity(0.6))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Model tier pills (Tiny 75 MB vs Base 142 MB)
+                HStack(spacing: 6) {
+                    ForEach(WhisperModelCatalog.models) { spec in
+                        whisperModelPill(spec: spec, p: p)
+                    }
+                    Spacer()
+                }
+
+                if whisper.isDownloading {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ProgressView(value: whisper.downloadProgress)
+                            .tint(p.accentPrimary)
+                        HStack {
+                            Text(whisper.downloadStatus.isEmpty ? "Downloading model…" : whisper.downloadStatus)
+                                .font(ClypraFont.mono(10)).foregroundColor(p.textMuted)
+                            Spacer()
+                            Button("Cancel") { whisper.cancelDownload() }
+                                .font(ClypraFont.sans(10.5, weight: .semibold)).foregroundColor(p.danger)
+                                .buttonStyle(.plain)
+                        }
+                    }
+                } else if whisper.isTranscribing {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.75)
+                        Text("Transcribing audio on device…")
+                            .font(ClypraFont.sans(11.5, weight: .medium)).foregroundColor(p.textPrimary.opacity(0.8))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                } else if whisper.isInstalled(whisper.selectedModelId) {
+                    Button {
+                        guard let target = (store.selectedClip.flatMap { ($0.kind == .video || $0.kind == .audio) ? $0 : nil })
+                            ?? store.activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .audio }) else {
+                            statusBanner = "Add a video or audio clip first."
+                            return
+                        }
+                        Task {
+                            let res = await whisper.transcribe(clip: target)
+                            switch res {
+                            case .success(let cues):
+                                store.importCaptionCues(
+                                    cues,
+                                    styleLabel: resolvedStyleLabel,
+                                    styleJson: resolvedStyleJson,
+                                    revisionId: selectedApiItem?.revisionId,
+                                    contentHash: selectedApiItem?.contentHash,
+                                    replaceExisting: replaceExisting
+                                )
+                                statusBanner = "Generated \(cues.count) cues from \(target.name)."
+                                tab = .cues
+                            case .failure(let err):
+                                statusBanner = err.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                            Text(hasAudioOrVideo ? "Auto-Transcribe Clip" : "Add Video or Audio First")
+                                .font(ClypraFont.sans(12, weight: .bold))
+                        }
+                        .foregroundColor(hasAudioOrVideo ? p.accentOnPrimary : p.textMuted)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .background(hasAudioOrVideo ? p.accentPrimary : p.surfaceRaised.opacity(0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!hasAudioOrVideo)
+                } else {
+                    Button {
+                        whisper.startDownload(modelId: whisper.selectedModelId)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.down.circle.fill").font(.system(size: 13))
+                            Text("Download \(whisper.selectedModelId.capitalized) Model (~\(WhisperModelCatalog.spec(for: whisper.selectedModelId)?.approxMB ?? 75) MB)")
+                                .font(ClypraFont.sans(12, weight: .bold))
+                        }
+                        .foregroundColor(p.accentOnPrimary)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .background(p.accentPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let err = whisper.lastError, !err.isEmpty {
+                    Text(err).font(ClypraFont.sans(10.5)).foregroundColor(p.danger).lineLimit(2)
                 }
             }
-            .padding(10)
+            .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(p.surfaceRaised.opacity(0.6))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .background(p.surfaceRaised.opacity(0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.borderDefault.opacity(0.4), lineWidth: 0.7))
         }
+    }
+
+    private func whisperModelPill(spec: WhisperModelSpec, p: ClypraPalette) -> some View {
+        let sel = whisper.selectedModelId == spec.id
+        let ok = whisper.isInstalled(spec.id)
+        let titleText = spec.id.capitalized + " · " + String(spec.approxMB) + " MB"
+        let fg: Color = sel ? p.accentOnPrimary : p.textPrimary.opacity(0.8)
+        let bg: Color = sel ? p.accentPrimary : p.surfaceRaised.opacity(0.65)
+        let iconColor: Color = sel ? p.accentOnPrimary : Color(hex: 0x22C55E)
+        return Button {
+            whisper.selectedModelId = spec.id
+            store.haptic(0)
+        } label: {
+            HStack(spacing: 4) {
+                if ok {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(iconColor)
+                }
+                Text(titleText)
+                    .font(ClypraFont.sans(10.5, weight: sel ? .bold : .medium))
+            }
+            .foregroundColor(fg)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(bg)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(whisper.isDownloading || whisper.isTranscribing)
     }
 
     // MARK: - Tab 3: Cues Manager

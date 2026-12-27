@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.engine.StudioTextEffectRenderer
+import com.clypra.mobile.prototype.engine.WhisperModelCatalog
+import com.clypra.mobile.prototype.engine.WhisperModelManager
 import com.clypra.mobile.prototype.model.*
 import com.clypra.mobile.prototype.state.BundledTextFonts
 import com.clypra.mobile.prototype.state.EditorSheet
@@ -109,6 +111,13 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
     var scriptInput by remember { mutableStateOf("") }
     var replaceExisting by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    var whisperModelId by remember { mutableStateOf("tiny") }
+    var whisperInstalled by remember(whisperModelId) { mutableStateOf(WhisperModelManager.isInstalled(ctx, whisperModelId)) }
+    var whisperDownloading by remember { mutableStateOf(false) }
+    var whisperProgress by remember { mutableStateOf(0f) }
+    var whisperDlStatus by remember { mutableStateOf("") }
+    var whisperTranscribing by remember { mutableStateOf(false) }
+    var whisperError by remember { mutableStateOf<String?>(null) }
 
     val activeSwatches = listOf(
         "#FACC15" to 0xFFFACC15L, "#A3E635" to 0xFFA3E635L, "#22D3EE" to 0xFF22D3EEL,
@@ -579,16 +588,153 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
                         }
 
                         Column(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .background(palette.surfaceRaised.copy(alpha = 0.6f)).padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(palette.surfaceRaised.copy(alpha = 0.75f))
+                                .border(0.7.dp, palette.borderDefault.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Auto-Transcribe (On-Device Whisper)", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (hasAudioOrVideo) "Whisper model isn't bundled in mobile prototype yet — import .SRT/.VTT or paste a script above."
-                                else "Add a video or audio clip first, or paste a script above to generate timed cues.",
-                                color = palette.textMuted, fontSize = 10.5.sp
-                            )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("Auto-Transcribe (On-Device Whisper)", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (whisperInstalled) "Model ready locally (${WhisperModelManager.installedBytesLabel(ctx, whisperModelId) ?: "GGML"}) · works offline."
+                                        else "Downloads once from Hugging Face · runs 100% on device.",
+                                        color = palette.textMuted, fontSize = 10.5.sp
+                                    )
+                                }
+                                if (whisperInstalled && !whisperTranscribing) {
+                                    Text(
+                                        "Delete",
+                                        color = palette.textMuted,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                                            WhisperModelManager.deleteModel(ctx, whisperModelId)
+                                            whisperInstalled = false
+                                        }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                WhisperModelCatalog.models.forEach { spec ->
+                                    val sel = whisperModelId == spec.id
+                                    val ok = WhisperModelManager.isInstalled(ctx, spec.id)
+                                    Surface(
+                                        color = if (sel) palette.accentPrimary else glassBg,
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(26.dp).clip(CircleShape).clickable(enabled = !whisperDownloading && !whisperTranscribing) {
+                                            whisperModelId = spec.id
+                                            whisperInstalled = WhisperModelManager.isInstalled(ctx, spec.id)
+                                            whisperError = null
+                                        }
+                                    ) {
+                                        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                (if (ok) "✓ " else "") + "${spec.id.replaceFirstChar { it.uppercase() }} · ${spec.approxMB} MB",
+                                                color = if (sel) palette.accentOnPrimary else palette.textPrimary.copy(alpha = 0.8f),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            when {
+                                whisperDownloading -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(glassBg)) {
+                                            Box(Modifier.fillMaxWidth(whisperProgress.coerceIn(0.02f, 1f)).height(5.dp).clip(CircleShape).background(palette.accentPrimary))
+                                        }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(whisperDlStatus.ifEmpty { "Downloading model…" }, color = palette.textMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                            Text("Cancel", color = palette.danger, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                                                WhisperModelManager.cancelDownload()
+                                                whisperDownloading = false
+                                                whisperDlStatus = ""
+                                            })
+                                        }
+                                    }
+                                }
+                                whisperTranscribing -> {
+                                    Text("Transcribing audio on device…", color = palette.textPrimary.copy(alpha = 0.85f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                                }
+                                whisperInstalled -> {
+                                    Surface(
+                                        color = if (hasAudioOrVideo) palette.accentPrimary else glassBg,
+                                        shape = RoundedCornerShape(9.dp),
+                                        modifier = Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).clickable(enabled = hasAudioOrVideo) {
+                                            val target = store.selectedClip?.takeIf { it.kind == ClipKind.VIDEO || it.kind == ClipKind.AUDIO }
+                                                ?: store.activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.AUDIO }
+                                            if (target == null) {
+                                                statusBanner = "Add a video or audio clip first."
+                                                return@clickable
+                                            }
+                                            whisperTranscribing = true
+                                            whisperError = null
+                                            scope.launch {
+                                                val res = WhisperModelManager.transcribe(ctx, whisperModelId, target)
+                                                whisperTranscribing = false
+                                                res.onSuccess { cues ->
+                                                    store.importCaptionCues(cues, resolvedStyleLabel, resolvedStyleJson, selectedApiItem?.revisionId, selectedApiItem?.contentHash, replaceExisting)
+                                                    statusBanner = "Generated ${cues.size} cues from ${target.name}."
+                                                    tab = CaptionStudioTab.CUES
+                                                }.onFailure { err ->
+                                                    whisperError = err.message ?: "Transcription failed."
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                if (hasAudioOrVideo) "Auto-Transcribe Clip" else "Add Video or Audio First",
+                                                color = if (hasAudioOrVideo) palette.accentOnPrimary else palette.textMuted,
+                                                fontSize = 12.sp, fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    val spec = WhisperModelCatalog.spec(whisperModelId)
+                                    Surface(
+                                        color = palette.accentPrimary,
+                                        shape = RoundedCornerShape(9.dp),
+                                        modifier = Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).clickable {
+                                            whisperDownloading = true
+                                            whisperProgress = 0f
+                                            whisperDlStatus = "Connecting…"
+                                            whisperError = null
+                                            scope.launch {
+                                                val res = WhisperModelManager.downloadModel(ctx, whisperModelId) { pct, lbl ->
+                                                    whisperProgress = pct
+                                                    whisperDlStatus = lbl
+                                                }
+                                                whisperDownloading = false
+                                                res.onSuccess {
+                                                    whisperInstalled = true
+                                                    whisperDlStatus = ""
+                                                }.onFailure { err ->
+                                                    whisperDlStatus = ""
+                                                    if (err.message != "Download cancelled") whisperError = err.message ?: "Download failed."
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                "Download ${whisperModelId.replaceFirstChar { it.uppercase() }} Model (~${spec?.approxMB ?: 75} MB)",
+                                                color = palette.accentOnPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            whisperError?.takeIf { it.isNotBlank() }?.let { err ->
+                                Text(err, color = palette.danger, fontSize = 10.5.sp)
+                            }
                         }
                     }
 

@@ -295,3 +295,37 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeDecodeAudioF32(
     clypra_engine_free_buffer((uint8_t *)pcm, count * 4);
     return out;
 }
+
+JNIEXPORT jstring JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeTranscribeJson(
+    JNIEnv *env, jobject thiz, jstring model_path, jstring media_path,
+    jdouble start_secs, jdouble duration_secs, jstring language
+) {
+    (void)thiz;
+    if (model_path == NULL || media_path == NULL) return NULL;
+    const char *c_model = (*env)->GetStringUTFChars(env, model_path, NULL);
+    const char *c_media = (*env)->GetStringUTFChars(env, media_path, NULL);
+    const char *c_lang = language ? (*env)->GetStringUTFChars(env, language, NULL) : NULL;
+    char *json = NULL;
+    char *err = NULL;
+    int32_t rc = clypra_engine_transcribe_json(
+        c_model, c_media, (double)start_secs, (double)duration_secs, c_lang, &json, &err
+    );
+    if (c_model) (*env)->ReleaseStringUTFChars(env, model_path, c_model);
+    if (c_media) (*env)->ReleaseStringUTFChars(env, media_path, c_media);
+    if (c_lang) (*env)->ReleaseStringUTFChars(env, language, c_lang);
+    if (rc != 0 || json == NULL) {
+        if (json != NULL) clypra_engine_free_string(json);
+        if (err != NULL) {
+            // Return diagnostic error text directly; Kotlin checks `!raw.startsWith("[")`.
+            jstring prefix_err = (*env)->NewStringUTF(env, err);
+            clypra_engine_free_string(err);
+            return prefix_err;
+        }
+        return NULL;
+    }
+    if (err != NULL) clypra_engine_free_string(err);
+    jstring out = (*env)->NewStringUTF(env, json);
+    clypra_engine_free_string(json);
+    return out;
+}

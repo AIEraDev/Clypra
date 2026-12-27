@@ -8,6 +8,10 @@ license.workspace = true
 [lib]
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = []
+whisper = ["clypra-engine/whisper"]
+
 [dependencies]
 clypra-engine = { path = "../clypra-engine" }
 clypra-engine-api = { path = "../clypra-engine-api" }
