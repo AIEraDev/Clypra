@@ -2,6 +2,7 @@ package com.clypra.mobile.prototype.tests
 
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.ui.editor.TimelineRules
@@ -164,6 +165,30 @@ fun main() {
     val moved = makeClip("M", "t-v0", start = 4.0, dur = 4.0, trimStart = 3.0, mediaDur = 10.0, mediaAssetId = "/a.mp4")
     expect(TimelineRules.findJoinableNextClip(left, listOf(left, right))?.id == "R", "adjacent split clips are joinable")
     expect(TimelineRules.findJoinableNextClip(left, listOf(left, moved)) == null, "gapped clips are not joinable")
+
+    // 9. SubtitleTools: parse/format/round-trip/word index
+    expectNear(SubtitleTools.parseTime("00:01:02,500"), 62.5, 0.001, "parseTime SRT comma")
+    expectNear(SubtitleTools.parseTime("00:01:02.500"), 62.5, 0.001, "parseTime VTT dot")
+    expect(SubtitleTools.formatTime(62.5, vtt = false) == "00:01:02,500", "formatTime SRT")
+    expect(SubtitleTools.formatTime(62.5, vtt = true) == "00:01:02.500", "formatTime VTT")
+
+    val srtSample = "1\n00:00:00,000 --> 00:00:02,000\nHello world\n\n2\n00:00:02,500 --> 00:00:04,000\nSecond cue"
+    val cues = SubtitleTools.parseSubtitles(srtSample)
+    expect(cues.size == 2, "parseSubtitles parses 2 SRT cues", "got ${cues.size}")
+    if (cues.size == 2) {
+        expect(cues[0].text == "Hello world", "first cue text")
+        expectNear(cues[1].startSec, 2.5, 0.001, "second cue start")
+    }
+    val vttSample = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nLine one\n"
+    val vttCues = SubtitleTools.parseSubtitles(vttSample)
+    expect(vttCues.size == 1 && vttCues[0].text == "Line one", "parseSubtitles parses VTT")
+
+    val scriptCues = SubtitleTools.splitScriptIntoCues("First sentence here. Second short one!", startSec = 0.0, wordsPerCue = 4, wordsPerSecond = 2.0)
+    expect(scriptCues.size >= 2, "splitScriptIntoCues splits script into multiple cues")
+
+    expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 0.0, durationSec = 4.0) == 0, "active word at start")
+    expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 2.5, durationSec = 4.0) == 2, "active word at mid")
+    expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 9.0, durationSec = 4.0) == 3, "active word clamped at EOF")
 
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

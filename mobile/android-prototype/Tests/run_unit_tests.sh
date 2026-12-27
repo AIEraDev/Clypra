@@ -20,7 +20,10 @@ OUT_JAR="/tmp/clypra-android-unit-tests.jar"
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -cp "$STDLIB_JAR" \
   -d "$OUT_JAR" \
+  "$SCRIPT_DIR/JsonObjectStub.kt" \
+  "$SCRIPT_DIR/CatalogItemStub.kt" \
   "$APP_JAVA/model/ProjectModels.kt" \
+  "$APP_JAVA/model/SubtitleTools.kt" \
   "$APP_JAVA/ui/editor/TimelineRules.kt" \
   "$SCRIPT_DIR/UnitTests.kt"
 java -cp "$OUT_JAR:$STDLIB_JAR" com.clypra.mobile.prototype.tests.UnitTestsKt

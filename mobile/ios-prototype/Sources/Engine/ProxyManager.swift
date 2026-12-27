@@ -121,10 +121,11 @@ final class ProxyManager: ObservableObject {
             }
         }
 
-        session.exportAsynchronously {
+        nonisolated(unsafe) let expSession = session
+        expSession.exportAsynchronously {
             pollTask.cancel()
-            let status = session.status
-            let errMsg = session.error?.localizedDescription ?? ""
+            let status = expSession.status
+            let errMsg = expSession.error?.localizedDescription ?? ""
             Task { @MainActor in
                 if status == .completed {
                     try? FileManager.default.removeItem(at: dest)

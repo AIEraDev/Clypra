@@ -92,7 +92,7 @@ struct TransformBlendSheetView: View {
                             store.haptic(0)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+                                Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
                                     .font(.system(size: 13, weight: .semibold))
                                 Text("Flip H").font(ClypraFont.sans(12.5, weight: fx ? .bold : .medium))
                             }
@@ -113,7 +113,7 @@ struct TransformBlendSheetView: View {
                             store.haptic(0)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                                Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
                                     .font(.system(size: 13, weight: .semibold))
                                 Text("Flip V").font(ClypraFont.sans(12.5, weight: fy ? .bold : .medium))
                             }

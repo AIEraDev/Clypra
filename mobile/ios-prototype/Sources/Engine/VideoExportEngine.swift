@@ -118,145 +118,140 @@ final class VideoExportEngine: ObservableObject {
             .filter { ($0.kind == .video || $0.kind == .image) && !mutedTracks.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
-        // Ensure timeline has at least one frame range for export even on text/image-only projects.
-        var layerInstructions: [AVMutableVideoCompositionLayerInstruction] = []
-        var audioMixParams: [AVMutableAudioMixInputParameters] = []
-        var insertedAnyVideo = false
-
-        // Track 1: Main sequential video clips (ALWAYS original path — never proxy!)
-        for clip in baseVideoClips {
-            guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
-            guard let srcVideo = asset.tracks(withMediaType: .video).first else { continue }
-
-            let speed = max(0.25, min(4.0, Double(clip.speed)))
-            let targetDur = max(0.1, clip.durationSec)
-            let rawSrcDur = targetDur * speed
-            let maxSrcDur = max(0.1, CMTimeGetSeconds(asset.duration) - clip.trimStartSec)
-            let clampedSrcDur = min(rawSrcDur, maxSrcDur)
-            if clampedSrcDur <= 0.05 { continue }
-
-            let srcRange = CMTimeRange(
-                start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
-                duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
-            )
-            let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
-            do {
-                try compVideoTrack.insertTimeRange(srcRange, of: srcVideo, at: insertAt)
-                if abs(speed - 1.0) > 0.01 {
-                    let insertedRange = CMTimeRange(start: insertAt, duration: srcRange.duration)
-                    compVideoTrack.scaleTimeRange(insertedRange, toDuration: CMTime(seconds: targetDur, preferredTimescale: 600))
-                }
-                insertedAnyVideo = true
-
-                // Insert original clip audio into its own mixable track if audible.
-                if !mutedTracks.contains(clip.trackId), clip.volume > 0.001,
-                   let srcAudio = asset.tracks(withMediaType: .audio).first,
-                   let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                    try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
-                    if abs(speed - 1.0) > 0.01 {
-                        compAudioTrack.scaleTimeRange(
-                            CMTimeRange(start: insertAt, duration: srcRange.duration),
-                            toDuration: CMTime(seconds: targetDur, preferredTimescale: 600)
-                        )
-                    }
-                    let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
-                    params.setVolume(max(0, min(1, clip.volume)), at: .zero)
-                    audioMixParams.append(params)
-                }
-            } catch {
-                continue
-            }
-        }
-
-        // Dedicated audio / voiceover clips
         let audioClips = project.clips
             .filter { $0.kind == .audio && !mutedTracks.contains($0.trackId) && $0.volume > 0.001 && $0.mediaAssetId?.hasPrefix("/") == true }
             .sorted { $0.startTimeSec < $1.startTimeSec }
 
-        for clip in audioClips {
-            guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
-            guard let srcAudio = asset.tracks(withMediaType: .audio).first,
-                  let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
-            let speed = max(0.25, min(4.0, Double(clip.speed)))
-            let maxSrcDur = max(0.1, CMTimeGetSeconds(asset.duration) - clip.trimStartSec)
-            let clampedSrcDur = min(clip.durationSec * speed, maxSrcDur)
-            guard clampedSrcDur > 0.05 else { continue }
-            let srcRange = CMTimeRange(
-                start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
-                duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
-            )
-            let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
-            try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
-            if abs(speed - 1.0) > 0.01 {
-                compAudioTrack.scaleTimeRange(
-                    CMTimeRange(start: insertAt, duration: srcRange.duration),
-                    toDuration: CMTime(seconds: clip.durationSec, preferredTimescale: 600)
-                )
-            }
-            let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
-            params.setVolume(max(0, min(1, clip.volume)), at: .zero)
-            audioMixParams.append(params)
-        }
-
-        // If project has zero base video tracks (e.g., text/caption/image-only project), bail clearly if truly empty.
-        if !insertedAnyVideo {
-            if allVisualClips.isEmpty && !project.clips.contains(where: { $0.kind == .text || $0.kind == .caption }) {
-                onFailure("Nothing to export — add a video, image, or text clip first.")
-                return
-            }
-            // Empty canvas fallback requires a blank video track or image-to-video; use a clean synthetic black track.
-            guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: totalDur, fps: fps) else {
-                onFailure("Could not prepare canvas background for export.")
-                return
-            }
-            let blankAsset = AVURLAsset(url: blackUrl)
-            if let src = blankAsset.tracks(withMediaType: .video).first {
-                let dur = min(totalCm, blankAsset.duration)
-                try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: src, at: .zero)
-                insertedAnyVideo = true
-            }
-        }
-
-        guard insertedAnyVideo else {
-            onFailure("No readable source video files found for export.")
-            return
-        }
-
-        // Preserve source video orientation metadata so CoreImage receives upright frames.
-        if let firstBase = baseVideoClips.first,
-           let p = firstBase.mediaAssetId,
-           FileManager.default.fileExists(atPath: p),
-           let srcTrack = AVURLAsset(url: URL(fileURLWithPath: p)).tracks(withMediaType: .video).first {
-            compVideoTrack.preferredTransform = srcTrack.preferredTransform
-        }
-        _ = layerInstructions
-
-        // Wait asynchronously on @MainActor to pre-rasterize ALL Studio text effects, animated templates,
-        // word-timed captions, built-in text styles, lower-thirds, and image overlays with 1:1 Preview Canvas math!
-        let baseVideoIds = Set(baseVideoClips.map { $0.id })
-        let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
-            BaseVideoWindow(
-                startSec: c.startTimeSec,
-                endSec: c.startTimeSec + c.durationSec,
-                fitFill: c.fitMode == "Fill",
-                scale: CGFloat(max(0.1, c.scale)),
-                offsetX: CGFloat(c.offsetX),
-                offsetY: CGFloat(c.offsetY),
-                rotationDeg: CGFloat(c.rotationDeg),
-                flipX: c.flipX,
-                flipY: c.flipY,
-                opacity: CGFloat(max(0.0, min(1.0, c.opacity))),
-                exposure: Double(c.exposure),
-                contrast: Double(c.contrast),
-                saturation: Double(c.saturation)
-            )
-        }
-        onProgress(0.04, "Preparing text & effects…")
-
         Task { @MainActor [weak self] in
             guard let self, !self.cancelled else { return }
+            var audioMixParams: [AVMutableAudioMixInputParameters] = []
+            var insertedAnyVideo = false
+
+            // Track 1: Main sequential video clips (ALWAYS original path — never proxy!)
+            for clip in baseVideoClips {
+                guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
+                let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
+                guard let srcVideo = (try? await asset.loadTracks(withMediaType: .video))?.first else { continue }
+
+                let speed = max(0.25, min(4.0, Double(clip.speed)))
+                let targetDur = max(0.1, clip.durationSec)
+                let rawSrcDur = targetDur * speed
+                let assetDur = (try? await asset.load(.duration)) ?? .zero
+                let maxSrcDur = max(0.1, CMTimeGetSeconds(assetDur) - clip.trimStartSec)
+                let clampedSrcDur = min(rawSrcDur, maxSrcDur)
+                if clampedSrcDur <= 0.05 { continue }
+
+                let srcRange = CMTimeRange(
+                    start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
+                    duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
+                )
+                let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
+                do {
+                    try compVideoTrack.insertTimeRange(srcRange, of: srcVideo, at: insertAt)
+                    if abs(speed - 1.0) > 0.01 {
+                        let insertedRange = CMTimeRange(start: insertAt, duration: srcRange.duration)
+                        compVideoTrack.scaleTimeRange(insertedRange, toDuration: CMTime(seconds: targetDur, preferredTimescale: 600))
+                    }
+                    insertedAnyVideo = true
+
+                    if !mutedTracks.contains(clip.trackId), clip.volume > 0.001,
+                       let srcAudio = (try? await asset.loadTracks(withMediaType: .audio))?.first,
+                       let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                        try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
+                        if abs(speed - 1.0) > 0.01 {
+                            compAudioTrack.scaleTimeRange(
+                                CMTimeRange(start: insertAt, duration: srcRange.duration),
+                                toDuration: CMTime(seconds: targetDur, preferredTimescale: 600)
+                            )
+                        }
+                        let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
+                        params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+                        audioMixParams.append(params)
+                    }
+                } catch {
+                    continue
+                }
+            }
+
+            // Dedicated audio / voiceover clips
+            for clip in audioClips {
+                guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
+                let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
+                guard let srcAudio = (try? await asset.loadTracks(withMediaType: .audio))?.first,
+                      let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+                let speed = max(0.25, min(4.0, Double(clip.speed)))
+                let assetDur = (try? await asset.load(.duration)) ?? .zero
+                let maxSrcDur = max(0.1, CMTimeGetSeconds(assetDur) - clip.trimStartSec)
+                let clampedSrcDur = min(clip.durationSec * speed, maxSrcDur)
+                guard clampedSrcDur > 0.05 else { continue }
+                let srcRange = CMTimeRange(
+                    start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
+                    duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
+                )
+                let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
+                try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
+                if abs(speed - 1.0) > 0.01 {
+                    compAudioTrack.scaleTimeRange(
+                        CMTimeRange(start: insertAt, duration: srcRange.duration),
+                        toDuration: CMTime(seconds: clip.durationSec, preferredTimescale: 600)
+                    )
+                }
+                let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
+                params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+                audioMixParams.append(params)
+            }
+
+            if !insertedAnyVideo {
+                if allVisualClips.isEmpty && !project.clips.contains(where: { $0.kind == .text || $0.kind == .caption }) {
+                    onFailure("Nothing to export — add a video, image, or text clip first.")
+                    return
+                }
+                guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: totalDur, fps: fps) else {
+                    onFailure("Could not prepare canvas background for export.")
+                    return
+                }
+                let blankAsset = AVURLAsset(url: blackUrl)
+                if let src = (try? await blankAsset.loadTracks(withMediaType: .video))?.first {
+                    let blankDur = (try? await blankAsset.load(.duration)) ?? totalCm
+                    let dur = min(totalCm, blankDur)
+                    try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: src, at: .zero)
+                    insertedAnyVideo = true
+                }
+            }
+
+            guard insertedAnyVideo else {
+                onFailure("No readable source video files found for export.")
+                return
+            }
+
+            if let firstBase = baseVideoClips.first,
+               let p = firstBase.mediaAssetId,
+               FileManager.default.fileExists(atPath: p),
+               let srcTrack = (try? await AVURLAsset(url: URL(fileURLWithPath: p)).loadTracks(withMediaType: .video))?.first,
+               let pref = try? await srcTrack.load(.preferredTransform) {
+                compVideoTrack.preferredTransform = pref
+            }
+
+            let baseVideoIds = Set(baseVideoClips.map { $0.id })
+            let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
+                BaseVideoWindow(
+                    startSec: c.startTimeSec,
+                    endSec: c.startTimeSec + c.durationSec,
+                    fitFill: c.fitMode == "Fill",
+                    scale: CGFloat(max(0.1, c.scale)),
+                    offsetX: CGFloat(c.offsetX),
+                    offsetY: CGFloat(c.offsetY),
+                    rotationDeg: CGFloat(c.rotationDeg),
+                    flipX: c.flipX,
+                    flipY: c.flipY,
+                    opacity: CGFloat(max(0.0, min(1.0, c.opacity))),
+                    exposure: Double(c.exposure),
+                    contrast: Double(c.contrast),
+                    saturation: Double(c.saturation)
+                )
+            }
+            onProgress(0.04, "Preparing text & effects…")
+            guard !self.cancelled else { return }
             let immutableOverlays = await ExportOverlayComposer.prepareOverlays(
                 clips: project.clips,
                 mutedTracks: mutedTracks,
@@ -425,9 +420,10 @@ final class VideoExportEngine: ObservableObject {
         _ session: AVAssetExportSession,
         completion: @escaping @Sendable (AVAssetExportSession.Status, String) -> Void
     ) {
-        session.exportAsynchronously {
-            let status = session.status
-            let errText = session.error?.localizedDescription ?? "Export stopped unexpectedly."
+        nonisolated(unsafe) let expSession = session
+        expSession.exportAsynchronously {
+            let status = expSession.status
+            let errText = expSession.error?.localizedDescription ?? "Export stopped unexpectedly."
             completion(status, errText)
         }
     }
@@ -447,24 +443,6 @@ final class VideoExportEngine: ObservableObject {
                 }
             }
         }
-    }
-
-    private static func fitTransform(srcTrack: AVAssetTrack, renderSize: CGSize, fitMode: String) -> CGAffineTransform {
-        let natural = srcTrack.naturalSize
-        let pref = srcTrack.preferredTransform
-        let transformed = natural.applying(pref)
-        let srcW = max(1, abs(transformed.width))
-        let srcH = max(1, abs(transformed.height))
-        let sx = renderSize.width / srcW
-        let sy = renderSize.height / srcH
-        let scale = fitMode == "Fill" ? max(sx, sy) : min(sx, sy)
-        let scaledW = srcW * scale
-        let scaledH = srcH * scale
-        let tx = (renderSize.width - scaledW) / 2.0
-        let ty = (renderSize.height - scaledH) / 2.0
-        return pref
-            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
-            .concatenating(CGAffineTransform(translationX: tx, y: ty))
     }
 
     /// Renders an image/PIP clip into a full-canvas upright `CIImage` on `@MainActor`.
