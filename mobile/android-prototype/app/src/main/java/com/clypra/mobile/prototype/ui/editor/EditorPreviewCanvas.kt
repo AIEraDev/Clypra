@@ -130,6 +130,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
     val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
+    if (!store.engineSession.isSurfaceReady) {
+        lastRenderKey.value = ""
+    }
     LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRenderableVisual) {
         if (hasRenderableVisual && store.engineSession.isSurfaceReady && renderKey != lastRenderKey.value) {
             lastRenderKey.value = renderKey
@@ -444,6 +447,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                         setZOrderMediaOverlay(true)
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
+                                lastRenderKey.value = ""
                                 store.engineSession.attachSurface(holder.surface, width.coerceAtLeast(1), height.coerceAtLeast(1))
                             }
                             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {

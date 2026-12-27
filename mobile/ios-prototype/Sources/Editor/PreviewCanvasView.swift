@@ -2,12 +2,20 @@ import SwiftUI
 
 struct PreviewCanvasView: View {
     @ObservedObject var store: PrototypeStore
+    @ObservedObject private var engineBridge: ClypraEngineBridge
     @ObservedObject private var imageCache = ImageRgbaCache.shared
+    @ObservedObject private var proxyManager = ProxyManager.shared
     let project: Project
     @State private var lastRenderKey: String = ""
     @State private var snapGuides: CanvasSnapGuides = CanvasSnapGuides()
     @State private var canvasSize: CGSize = CGSize(width: 240, height: 320)
     @State private var liveTransforms: [String: LiveElementTransform] = [:]
+
+    init(store: PrototypeStore, project: Project) {
+        self.store = store
+        self._engineBridge = ObservedObject(wrappedValue: store.engineBridge)
+        self.project = project
+    }
 
     var body: some View {
         let p = store.palette
@@ -397,6 +405,7 @@ struct PreviewCanvasView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .onAppear {
+            lastRenderKey = ""
             ProxyManager.shared.ensureProxies(for: project, proxyEnabled: store.proxyEditingEnabled)
             imageCache.ensureCached(for: project)
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
@@ -405,8 +414,21 @@ struct PreviewCanvasView: View {
             ProxyManager.shared.ensureProxies(for: project, proxyEnabled: enabled)
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
-        .onChange(of: store.engineBridge.isSurfaceReady) { _, ready in
-            if ready { renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia) }
+        .onChange(of: engineBridge.isSurfaceReady) { _, ready in
+            if ready {
+                lastRenderKey = ""
+                renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+            } else {
+                lastRenderKey = ""
+            }
+        }
+        .onChange(of: engineBridge.attachRevision) { _, _ in
+            lastRenderKey = ""
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
+        .onChange(of: proxyManager.revision) { _, _ in
+            lastRenderKey = ""
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
         .onChange(of: imageCache.revision) { _, _ in
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
@@ -635,7 +657,7 @@ struct PreviewCanvasView: View {
     }
 
     private func renderCurrentFrame(at timeSec: Double, hasRealMedia: Bool) {
-        guard hasRealMedia, store.engineBridge.isSurfaceReady else { return }
+        guard hasRealMedia, engineBridge.isSurfaceReady else { return }
         guard SceneJsonBuilder.hasRenderableVisual(project: project, timeSec: timeSec) else { return }
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
         let layerZMap = TimelineRules.layerZIndexMap(tracks: project.tracks)

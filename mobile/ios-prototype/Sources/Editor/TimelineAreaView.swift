@@ -779,8 +779,8 @@ struct IOSClipPillView: View {
 
             // Sticky inline clip label + micro-badges pinned cleanly inside the visible leading edge
             let effStartForLbl = clip.startTimeSec + trimLeftDelta
-            let visLeadSec = viewportStartSec + 2.0
-            let stickyOffset = max(0, min(max(0, w - 72), CGFloat(visLeadSec - effStartForLbl) * pps))
+            let visibleLeftSec = max(0.0, playheadSec - Double((laneWidthPt * 0.5) / max(1, pps)))
+            let stickyOffset = max(0, min(max(0, w - 72), CGFloat(visibleLeftSec - effStartForLbl) * pps))
             let leadPad: CGFloat = (selected && !isLocked && stickyOffset < 1.0) ? 15 : 6
             let trailPad: CGFloat = (selected && !isLocked) ? 15 : 6
             VStack {

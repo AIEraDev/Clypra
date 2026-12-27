@@ -55,7 +55,7 @@ struct AudioSheetView: View {
                         Text("Import Audio")
                             .font(ClypraFont.sans(14, weight: .semibold))
                             .foregroundColor(p.textPrimary)
-                        Text("MP3, WAV, M4A, AAC or FLAC from Files")
+                        Text("MP3, WAV, M4A, AAC or FLAC")
                             .font(ClypraFont.sans(11.5))
                             .foregroundColor(p.textMuted)
                     }

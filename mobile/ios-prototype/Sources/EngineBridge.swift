@@ -184,6 +184,7 @@ final class ClypraEngineBridge: ObservableObject {
 
     @Published var isEngineReady: Bool = false
     @Published var isSurfaceReady: Bool = false
+    @Published var attachRevision: Int = 0
     @Published var apiMajorVersion: Int = -1
     @Published var statusMessage: String = "Initializing Rust engine…"
     @Published var lastError: String? = nil
@@ -219,19 +220,26 @@ final class ClypraEngineBridge: ObservableObject {
     }
 
     func attach(metalLayer: CAMetalLayer, width: UInt32, height: UInt32) {
-        guard let engine = host else { return }
+        guard let engine = host else {
+            ClypraEngineHost.devLog(category: "render", level: "warn", msg: "surface_attach_skipped", fieldsJson: "{\"reason\":\"no_host\"}")
+            return
+        }
         nonisolated(unsafe) let layer = metalLayer
         queue.async { [weak self] in
             do {
                 try engine.attach(metalLayer: layer, width: width, height: height)
+                ClypraEngineHost.devLog(category: "render", msg: "surface_attached", fieldsJson: "{\"w\":\(width),\"h\":\(height)}")
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.surfaceAttached = true
                     self.isSurfaceReady = true
+                    self.attachRevision += 1
                     self.lastError = nil
                     self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
                 }
             } catch {
+                let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+                ClypraEngineHost.devLog(category: "render", level: "error", msg: "surface_attach_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.surfaceAttached = false
@@ -252,6 +260,8 @@ final class ClypraEngineBridge: ObservableObject {
                     self.statusMessage = "Rust v\(self.apiMajorVersion) · Metal \(width)×\(height)"
                 }
             } catch {
+                let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+                ClypraEngineHost.devLog(category: "render", level: "error", msg: "surface_resize_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
                 DispatchQueue.main.async { self?.lastError = error.localizedDescription }
             }
         }
@@ -282,6 +292,8 @@ final class ClypraEngineBridge: ObservableObject {
                     }
                 }
             } catch {
+                let safe = error.localizedDescription.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+                ClypraEngineHost.devLog(category: "render", level: "error", msg: "render_frame_failed", fieldsJson: "{\"err\":\"\(safe)\"}")
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.renderInFlight = false
