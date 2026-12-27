@@ -24,6 +24,7 @@ class NativeEngineSession {
     private val initialized = AtomicBoolean(false)
     private val surfaceAttached = AtomicBoolean(false)
     private val renderInFlight = AtomicBoolean(false)
+    @Volatile private var pendingSceneJson: String? = null
     private val generationCounter = AtomicLong(0L)
 
     var isLibraryLoaded by mutableStateOf(bridge.isNativeAvailable)
@@ -114,21 +115,34 @@ class NativeEngineSession {
 
     fun renderSceneAsync(sceneJson: String) {
         if (!isEngineReady || !surfaceAttached.get()) return
+        // Coalesce rapid live drag/resize updates so the newest transform always renders next.
+        pendingSceneJson = sceneJson
         if (!renderInFlight.compareAndSet(false, true)) return
         executor.execute {
             try {
-                val res = bridge.loadAndRender(sceneJson)
-                if (res == "OK") {
-                    framesSubmitted++
-                    lastError = null
-                    val tel = bridge.telemetryJson()
-                    lastTelemetryJson = tel
-                    parseTelemetrySummary(tel)
-                } else if (!res.startsWith("FALLBACK")) {
-                    lastError = res
+                while (surfaceAttached.get()) {
+                    val nextJson = pendingSceneJson ?: break
+                    pendingSceneJson = null
+                    val res = bridge.loadAndRender(nextJson)
+                    if (res == "OK") {
+                        framesSubmitted++
+                        lastError = null
+                        if (pendingSceneJson == null) {
+                            val tel = bridge.telemetryJson()
+                            lastTelemetryJson = tel
+                            parseTelemetrySummary(tel)
+                        }
+                    } else if (!res.startsWith("FALLBACK")) {
+                        lastError = res
+                    }
                 }
             } finally {
                 renderInFlight.set(false)
+                // Guard against a write racing right after the loop exited and before flag reset.
+                val leftover = pendingSceneJson
+                if (leftover != null && surfaceAttached.get()) {
+                    renderSceneAsync(leftover)
+                }
             }
         }
     }

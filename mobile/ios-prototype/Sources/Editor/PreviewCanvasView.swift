@@ -427,6 +427,9 @@ struct PreviewCanvasView: View {
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
+        .onChange(of: liveTransforms) { _, _ in
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
     }
 
     /// Unscaled (`userScale = 1`) conform bounding box in pt so gizmo handles match the Rust GPU layer.
@@ -638,7 +641,14 @@ struct PreviewCanvasView: View {
         let layerZMap = TimelineRules.layerZIndexMap(tracks: project.tracks)
         let activeSig = project.clips
             .filter { ($0.kind == .video || $0.kind == .image) && timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
-            .map { "\($0.id):\($0.trackId):\(layerZMap[$0.trackId] ?? 0):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
+            .map { c in
+                let lt = liveTransforms[c.id]
+                let effS = lt?.scale ?? c.scale
+                let effX = lt?.offsetX ?? c.offsetX
+                let effY = lt?.offsetY ?? c.offsetY
+                let effR = lt?.rotationDeg ?? c.rotationDeg
+                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)):\(c.opacity):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
+            }
             .joined(separator: ",")
         let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
         guard key != lastRenderKey else { return }
@@ -649,7 +659,8 @@ struct PreviewCanvasView: View {
             generation: store.engineBridge.nextGeneration(),
             catalogRepo: store.catalogRepo,
             bypassGrades: store.isComparingOriginal,
-            useProxy: store.proxyEditingEnabled
+            useProxy: store.proxyEditingEnabled,
+            liveTransforms: liveTransforms
         )
         store.engineBridge.renderSceneAsync(sceneJson: json)
     }

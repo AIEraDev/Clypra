@@ -64,7 +64,7 @@ import kotlin.math.sin
  * Live magnetic snap & safe-zone state emitted during an active canvas gesture.
  * Ported from desktop `nativeEditorOverlay.ts` (`resolveSnapGuidePositions`).
  */
-internal data class LiveElementTransform(
+data class LiveElementTransform(
     val offsetX: Float,
     val offsetY: Float,
     val scale: Float,

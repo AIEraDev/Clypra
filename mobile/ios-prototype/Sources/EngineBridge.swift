@@ -10,7 +10,8 @@ enum SceneJsonBuilder {
         generation: UInt64,
         catalogRepo: CatalogRepository? = nil,
         bypassGrades: Bool = false,
-        useProxy: Bool = false
+        useProxy: Bool = false,
+        liveTransforms: [String: LiveElementTransform] = [:]
     ) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
@@ -27,6 +28,11 @@ enum SceneJsonBuilder {
             let localSec = clip.kind == .image ? 0.0 : max(0, timeSec - clip.startTimeSec + clip.trimStartSec)
             let clipTicks = Int64(localSec * 1_000_000.0)
             let clipFrame = Int(localSec * Double(project.fps))
+            let lt = liveTransforms[clip.id]
+            let effScale = lt?.scale ?? clip.scale
+            let effOffsetX = lt?.offsetX ?? clip.offsetX
+            let effOffsetY = lt?.offsetY ?? clip.offsetY
+            let effRotation = lt?.rotationDeg ?? clip.rotationDeg
             let rawPath = clip.mediaAssetId ?? clip.name
             let playbackPath: String
             let x: Float
@@ -43,19 +49,19 @@ enum SceneJsonBuilder {
                     srcHeight: Float(cached.height),
                     canvasWidth: Float(project.width),
                     canvasHeight: Float(project.height),
-                    userScale: clip.scale,
-                    offsetXNorm: clip.offsetX,
-                    offsetYNorm: clip.offsetY
+                    userScale: effScale,
+                    offsetXNorm: effOffsetX,
+                    offsetYNorm: effOffsetY
                 )
                 x = rect.x
                 y = rect.y
                 w = rect.w
                 h = rect.h
             } else {
-                w = Float(project.width) * clip.scale
-                h = Float(project.height) * clip.scale
-                x = Float(project.width) * (0.5 + clip.offsetX) - w * 0.5
-                y = Float(project.height) * (0.5 + clip.offsetY) - h * 0.5
+                w = Float(project.width) * effScale
+                h = Float(project.height) * effScale
+                x = Float(project.width) * (0.5 + effOffsetX) - w * 0.5
+                y = Float(project.height) * (0.5 + effOffsetY) - h * 0.5
                 playbackPath = clip.kind == .video
                     ? ProxyManager.resolvePlaybackPath(rawPath, proxyEnabled: useProxy)
                     : rawPath
@@ -66,7 +72,7 @@ enum SceneJsonBuilder {
                 : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
             return String(
                 format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
+                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
             )
         }.joined(separator: ",")
 
@@ -174,6 +180,7 @@ final class ClypraEngineBridge: ObservableObject {
     private var generation: UInt64 = 0
     private var surfaceAttached = false
     private var renderInFlight = false
+    private var pendingSceneJson: String? = nil
 
     @Published var isEngineReady: Bool = false
     @Published var isSurfaceReady: Bool = false
@@ -251,24 +258,41 @@ final class ClypraEngineBridge: ObservableObject {
     }
 
     func renderSceneAsync(sceneJson: String) {
-        guard surfaceAttached, let engine = host, !renderInFlight else { return }
+        guard surfaceAttached, let engine = host else { return }
+        // Coalesce rapid live drag/resize updates so the newest transform always renders next.
+        pendingSceneJson = sceneJson
+        guard !renderInFlight else { return }
         renderInFlight = true
         queue.async { [weak self] in
-            defer {
-                DispatchQueue.main.async { self?.renderInFlight = false }
-            }
             do {
                 try engine.loadScene(json: sceneJson)
                 try engine.renderFrame()
                 let tel = (try? engine.telemetryJson()) ?? "{}"
                 DispatchQueue.main.async {
                     guard let self else { return }
+                    self.renderInFlight = false
                     self.framesSubmitted += 1
                     self.lastError = nil
                     self.lastTelemetryJson = tel
+                    if let next = self.pendingSceneJson, next != sceneJson {
+                        self.pendingSceneJson = nil
+                        self.renderSceneAsync(sceneJson: next)
+                    } else {
+                        self.pendingSceneJson = nil
+                    }
                 }
             } catch {
-                DispatchQueue.main.async { self?.lastError = error.localizedDescription }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.renderInFlight = false
+                    self.lastError = error.localizedDescription
+                    if let next = self.pendingSceneJson, next != sceneJson {
+                        self.pendingSceneJson = nil
+                        self.renderSceneAsync(sceneJson: next)
+                    } else {
+                        self.pendingSceneJson = nil
+                    }
+                }
             }
         }
     }

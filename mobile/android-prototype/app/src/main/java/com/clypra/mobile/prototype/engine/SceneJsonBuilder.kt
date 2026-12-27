@@ -5,6 +5,7 @@ import com.clypra.mobile.prototype.model.CatalogRepository
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.ui.editor.LiveElementTransform
 import com.clypra.mobile.prototype.ui.editor.TimelineRules
 import java.util.Locale
 import kotlin.math.abs
@@ -22,7 +23,8 @@ object SceneJsonBuilder {
         generation: Long,
         catalogRepo: CatalogRepository? = null,
         bypassGrades: Boolean = false,
-        useProxy: Boolean = false
+        useProxy: Boolean = false,
+        liveTransforms: Map<String, LiveElementTransform> = emptyMap()
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
@@ -43,7 +45,7 @@ object SceneJsonBuilder {
             append("[")
             var emitted = 0
             activeVisuals.forEach { clip ->
-                val serialized = serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy)
+                val serialized = serializeVideoLayer(clip, project, timeSec, trackOrder[clip.trackId] ?: 0, catalogRepo, bypassGrades, useProxy, liveTransforms[clip.id])
                 if (serialized != null) {
                     if (emitted > 0) append(",")
                     append(serialized)
@@ -107,11 +109,16 @@ object SceneJsonBuilder {
         zIndex: Int,
         catalogRepo: CatalogRepository?,
         bypassGrades: Boolean,
-        useProxy: Boolean
+        useProxy: Boolean,
+        liveTransform: LiveElementTransform? = null
     ): String? {
         val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
+        val effScale = liveTransform?.scale ?: clip.scale
+        val effOffsetX = liveTransform?.offsetX ?: clip.offsetX
+        val effOffsetY = liveTransform?.offsetY ?: clip.offsetY
+        val effRotation = liveTransform?.rotationDeg ?: clip.rotationDeg
         val rawPath = clip.mediaAssetId ?: clip.name
         val playbackPath: String
         val x: Float
@@ -128,19 +135,19 @@ object SceneJsonBuilder {
                 srcHeight = cached.height.toFloat(),
                 canvasWidth = project.width.toFloat(),
                 canvasHeight = project.height.toFloat(),
-                userScale = clip.scale,
-                offsetXNorm = clip.offsetX,
-                offsetYNorm = clip.offsetY
+                userScale = effScale,
+                offsetXNorm = effOffsetX,
+                offsetYNorm = effOffsetY
             )
             x = rect[0]
             y = rect[1]
             w = rect[2]
             h = rect[3]
         } else {
-            w = project.width * clip.scale
-            h = project.height * clip.scale
-            x = project.width * (0.5f + clip.offsetX) - w * 0.5f
-            y = project.height * (0.5f + clip.offsetY) - h * 0.5f
+            w = project.width * effScale
+            h = project.height * effScale
+            x = project.width * (0.5f + effOffsetX) - w * 0.5f
+            y = project.height * (0.5f + effOffsetY) - h * 0.5f
             playbackPath = if (clip.kind == ClipKind.VIDEO) ProxyManager.resolvePlaybackPath(rawPath, useProxy) else rawPath
         }
         val safePath = playbackPath.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -152,7 +159,7 @@ object SceneJsonBuilder {
         return String.format(
             Locale.US,
             """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s","colorGrade":%s}""",
-            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, clip.rotationDeg, clip.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US), colorJson
+            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US), colorJson
         )
     }
 

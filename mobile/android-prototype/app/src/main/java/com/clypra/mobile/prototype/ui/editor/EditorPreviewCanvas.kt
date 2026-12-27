@@ -117,11 +117,17 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         ImageRgbaCache.ensureCachedForProject(proxyCtx, project)
     }
     val hasRenderableVisual = SceneJsonBuilder.hasRenderableVisual(project, store.playheadSec)
+    val liveTransforms = remember { androidx.compose.runtime.mutableStateMapOf<String, LiveElementTransform>() }
     val layerZMap = TimelineRules.layerZIndexMap(project.tracks)
     val activeSig = active
         .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
         .joinToString(",") {
-            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
+            val lt = liveTransforms[it.id]
+            val effS = lt?.scale ?: it.scale
+            val effX = lt?.offsetX ?: it.offsetX
+            val effY = lt?.offsetY ?: it.offsetY
+            val effR = lt?.rotationDeg ?: it.rotationDeg
+            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
     val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
     LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRenderableVisual) {
@@ -133,7 +139,8 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 generation = store.engineSession.nextGeneration(),
                 catalogRepo = store.catalogRepo,
                 bypassGrades = store.isComparingOriginal,
-                useProxy = store.proxyEditingEnabled
+                useProxy = store.proxyEditingEnabled,
+                liveTransforms = liveTransforms.toMap()
             )
             store.engineSession.renderSceneAsync(json)
         }
@@ -142,7 +149,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
     val canvasWidthDp = remember { mutableFloatStateOf(240f) }
     val canvasHeightDp = remember { mutableFloatStateOf(320f) }
     var snapGuides by remember { mutableStateOf(CanvasSnapGuides()) }
-    val liveTransforms = remember { androidx.compose.runtime.mutableStateMapOf<String, LiveElementTransform>() }
     val rootDensity = androidx.compose.ui.platform.LocalDensity.current
     // Outer full-stage container hosts interactive gizmos unclipped beyond the canvas frame
     // (mirrors desktop NativeInteractionOverlay margin layer so off-edge elements stay visible & grabbable).
