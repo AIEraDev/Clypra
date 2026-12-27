@@ -17,6 +17,20 @@ struct PreviewCanvasView: View {
         self.project = project
     }
 
+    private static func displayFilterLabel(_ raw: String) -> String {
+        switch raw {
+        case "builtin:teal-orange": return "Teal & Orange"
+        case "builtin:warm-film": return "Warm Film"
+        case "builtin:moody-fade": return "Moody Fade"
+        case "builtin:noir": return "Noir B&W"
+        default:
+            if raw.lowercased().hasSuffix(".cube") {
+                return URL(fileURLWithPath: raw).deletingPathExtension().lastPathComponent
+            }
+            return raw
+        }
+    }
+
     var body: some View {
         let p = store.palette
         let ratio: CGFloat = project.aspectRatio == "16:9" ? 16.0/9.0 : (project.aspectRatio == "21:9" ? 21.0/9.0 : (project.aspectRatio == "1:1" ? 1.0 : 9.0/16.0))
@@ -102,7 +116,7 @@ struct PreviewCanvasView: View {
                 // Bottom-right FX / speed pill
                 let badges = [
                     b.speed != 1.0 ? String(format: "%.1fx", b.speed) : nil,
-                    b.filterPreset != "None" ? b.filterPreset : nil,
+                    b.filterPreset != "None" ? Self.displayFilterLabel(b.filterPreset) : nil,
                     b.effectKind != "None" ? b.effectKind : nil
                 ].compactMap { $0 }
                 if !badges.isEmpty {
@@ -176,24 +190,27 @@ struct PreviewCanvasView: View {
                 .allowsHitTesting(false)
             } else if store.activeSheet == .filters, let b = base, b.filterPreset != "None" {
                 VStack {
-                    HStack {
-                        Text("\(b.filterPreset) · \(Int((b.effectiveFilterIntensity * 100).rounded()))%")
+                    HStack(spacing: 6) {
+                        Text("\(Self.displayFilterLabel(b.filterPreset)) · \(Int((b.effectiveFilterIntensity * 100).rounded()))%")
                             .font(ClypraFont.sans(10.5, weight: .semibold))
                             .foregroundColor(.white)
+                            .lineLimit(1)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(Color.black.opacity(0.62))
                             .clipShape(Capsule())
                         Spacer()
-                        Text("Hold to compare")
+                        Text("Compare")
                             .font(ClypraFont.sans(10, weight: .medium))
-                            .foregroundColor(.white.opacity(0.8))
+                            .foregroundColor(.white.opacity(0.85))
+                            .lineLimit(1)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Color.black.opacity(0.5))
                             .clipShape(Capsule())
                     }
-                    .padding(10)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 32)
                     Spacer()
                 }
                 .allowsHitTesting(false)

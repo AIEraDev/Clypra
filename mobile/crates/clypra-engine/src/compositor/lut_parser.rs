@@ -45,6 +45,78 @@ impl ParsedLut3D {
         }
     }
 
+    /// Generates a built-in cinematic 17³ 3D LUT without requiring external `.cube` files.
+    /// Supported ids: `"teal-orange"`, `"warm-film"`, `"moody-fade"`, `"noir"`.
+    pub fn builtin(id: &str) -> Option<Self> {
+        let key = id.trim().to_ascii_lowercase();
+        let size: u32 = 17;
+        let div = (size - 1) as f32;
+        let title = match key.as_str() {
+            "teal-orange" => "Teal & Orange",
+            "warm-film" => "Warm Film",
+            "moody-fade" => "Moody Fade",
+            "noir" => "Noir B&W",
+            _ => return None,
+        };
+        let mut rgba8_data = Vec::with_capacity((size * size * size * 4) as usize);
+        let smooth = |x: f32| {
+            let t = x.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        for b in 0..size {
+            for g in 0..size {
+                for r in 0..size {
+                    let (mut rf, mut gf, mut bf) = (r as f32 / div, g as f32 / div, b as f32 / div);
+                    let luma = 0.2126 * rf + 0.7152 * gf + 0.0722 * bf;
+                    match key.as_str() {
+                        "teal-orange" => {
+                            let sh = (1.0 - smooth(luma * 1.4)).clamp(0.0, 1.0);
+                            let hi = smooth((luma - 0.35) * 1.5).clamp(0.0, 1.0);
+                            // Push shadows teal, highlights golden-orange, mild S-curve
+                            rf = smooth(rf) * 0.96 - sh * 0.10 + hi * 0.14;
+                            gf = smooth(gf) * 0.97 + sh * 0.04 + hi * 0.04;
+                            bf = smooth(bf) * 0.96 + sh * 0.13 - hi * 0.14;
+                        }
+                        "warm-film" => {
+                            // Golden lifted matte film curve
+                            rf = 0.04 + (rf.powf(0.92)) * 0.95 + 0.04 * luma;
+                            gf = 0.03 + (gf.powf(0.96)) * 0.92;
+                            bf = 0.02 + (bf.powf(1.08)) * 0.80;
+                        }
+                        "moody-fade" => {
+                            // Cool matte shadow lift + desaturated cinema contrast
+                            let desat = 0.68;
+                            rf = luma + (rf - luma) * desat;
+                            gf = luma + (gf - luma) * desat;
+                            bf = luma + (bf - luma) * desat;
+                            rf = 0.07 + smooth(rf) * 0.84 - 0.03 * (1.0 - luma);
+                            gf = 0.08 + smooth(gf) * 0.85;
+                            bf = 0.11 + smooth(bf) * 0.86 + 0.03 * (1.0 - luma);
+                        }
+                        "noir" => {
+                            let c = smooth((luma - 0.04).max(0.0) * 1.08);
+                            rf = c * 0.99;
+                            gf = c * 0.99;
+                            bf = c * 1.02;
+                        }
+                        _ => unreachable!(),
+                    }
+                    rgba8_data.push((rf.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    rgba8_data.push((gf.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    rgba8_data.push((bf.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    rgba8_data.push(255u8);
+                }
+            }
+        }
+        Some(Self {
+            title: title.into(),
+            size,
+            domain_min: [0.0, 0.0, 0.0],
+            domain_max: [1.0, 1.0, 1.0],
+            rgba8_data,
+        })
+    }
+
     /// Parses an Adobe .cube formatted string
     pub fn parse_cube_str(content: &str) -> Result<Self, String> {
         let mut title = String::from("Custom LUT");
@@ -311,5 +383,17 @@ DOMAIN_MAX 1.0 1.0 1.0
         assert_eq!(parsed.title, "Warm Golden");
         assert_eq!(parsed.size, 2);
         assert_eq!(parsed.rgba8_data.len(), 32);
+    }
+
+    #[test]
+    fn test_builtin_luts_differ_from_identity() {
+        let identity = ParsedLut3D::create_identity(17);
+        for id in ["teal-orange", "warm-film", "moody-fade", "noir"] {
+            let lut = ParsedLut3D::builtin(id).expect("builtin LUT should exist");
+            assert_eq!(lut.size, 17);
+            assert_eq!(lut.rgba8_data.len(), 17 * 17 * 17 * 4);
+            assert_ne!(lut.rgba8_data, identity.rgba8_data, "{id} must transform colors");
+        }
+        assert!(ParsedLut3D::builtin("nonexistent").is_none());
     }
 }

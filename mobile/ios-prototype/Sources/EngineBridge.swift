@@ -168,9 +168,20 @@ enum SceneJsonBuilder {
             }
         }
 
+        // Real 3D .cube LUT path (either "builtin:<id>" or absolute imported .cube file path).
+        let fp = clip.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isLut = fp.hasPrefix("builtin:") || fp.lowercased().hasSuffix(".cube")
+        let lutJson: String
+        if isLut {
+            let esc = fp.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            lutJson = String(format: ",\"lutPath\":\"%@\",\"lutIntensity\":%.3f", esc, t)
+        } else {
+            lutJson = ""
+        }
+
         return String(
-            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":0,\"brightness\":0,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f}",
-            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow
+            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":0,\"brightness\":0,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f%@}",
+            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
         )
     }
 }

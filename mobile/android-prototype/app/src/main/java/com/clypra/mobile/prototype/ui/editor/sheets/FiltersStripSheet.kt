@@ -1,6 +1,11 @@
 package com.clypra.mobile.prototype.ui.editor.sheets
 
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
+import java.util.UUID
 import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -107,6 +112,29 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
     var selectedCategory by remember { mutableStateOf("All") }
     var frameBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var lastSnapBucket by remember { mutableIntStateOf(-1) }
+    val ctx = LocalContext.current
+    val builtinLuts = remember {
+        listOf(
+            "builtin:teal-orange" to "Teal & Orange",
+            "builtin:warm-film" to "Warm Film",
+            "builtin:moody-fade" to "Moody Fade",
+            "builtin:noir" to "Noir B&W"
+        )
+    }
+    val cubePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val lutDir = File(ctx.filesDir, "luts").apply { mkdirs() }
+            val dest = File(lutDir, "${UUID.randomUUID().toString().take(8)}.cube")
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("empty")
+            if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) error("size")
+            dest.writeBytes(bytes)
+            store.updateSelectedColorAndEffect(filterPreset = dest.absolutePath, filterIntensity = 1f, recordHistory = false)
+            store.showToast("Applied custom .cube LUT")
+        }.onFailure {
+            store.showToast("Could not import .cube file")
+        }
+    }
 
     val result = remember(store.scenario.isOnline, store.catalogRevision) { store.fetchCatalog(CatalogKind.FILTER) }
     val orderedItems = remember(result.items) {
@@ -224,6 +252,52 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.width(38.dp)
                 )
+            }
+
+            // Real 3D .cube LUT chips + custom .cube importer (GPU trilinear WGSL)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                builtinLuts.forEach { (id, label) ->
+                    val active = currentFilterName == id
+                    Surface(
+                        color = if (active) palette.accentPrimary else palette.accentPrimary.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                store.updateSelectedColorAndEffect(
+                                    filterPreset = id,
+                                    filterIntensity = if (active) currentIntensity else 1f,
+                                    recordHistory = false
+                                )
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                    ) {
+                        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                color = if (active) palette.accentOnPrimary else palette.accentPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    color = palette.surfaceRaised,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { cubePicker.launch(arrayOf("*/*")) }
+                ) {
+                    Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        Text("+ .cube LUT", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             // Category chips

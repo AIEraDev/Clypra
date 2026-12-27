@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -19,6 +20,14 @@ struct FiltersStripSheetView: View {
     @State private var didApply: Bool = false
     @State private var didSnapshot: Bool = false
     @State private var lastSnapBucket: Int = -1
+    @State private var showCubeImporter: Bool = false
+
+    private let builtinLuts: [(id: String, label: String)] = [
+        ("builtin:teal-orange", "Teal & Orange"),
+        ("builtin:warm-film", "Warm Film"),
+        ("builtin:moody-fade", "Moody Fade"),
+        ("builtin:noir", "Noir B&W"),
+    ]
 
     private var targetClip: Clip? {
         store.selectedClip ?? store.activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image })
@@ -98,6 +107,72 @@ struct FiltersStripSheetView: View {
                     .frame(width: 38, alignment: .trailing)
             }
             .opacity(isNeutral ? 0.38 : 1.0)
+
+            // Real 3D .cube LUT chips + custom .cube importer (GPU trilinear WGSL)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(builtinLuts, id: \.id) { lut in
+                        let active = currentFilterName == lut.id
+                        Button {
+                            store.updateSelectedColorAndEffect(filterPreset: lut.id, filterIntensity: active ? currentIntensity : 1.0, recordHistory: false)
+                            store.haptic(0)
+                        } label: {
+                            Text(lut.label)
+                                .font(ClypraFont.sans(11, weight: active ? .bold : .semibold))
+                                .foregroundColor(active ? p.accentOnPrimary : p.accentPrimary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(active ? p.accentPrimary : p.accentPrimary.opacity(0.14))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button {
+                        showCubeImporter = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus").font(.system(size: 10, weight: .bold))
+                            Text(".cube LUT").font(ClypraFont.sans(11, weight: .semibold))
+                        }
+                        .foregroundColor(p.textPrimary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(p.surfaceRaised)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .fileImporter(
+                isPresented: $showCubeImporter,
+                allowedContentTypes: [UTType.data, UTType.plainText],
+                allowsMultipleSelection: false
+            ) { res in
+                guard case .success(let urls) = res, let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard url.pathExtension.lowercased() == "cube" else {
+                    store.toast = ToastMessage(text: "Select a valid .cube LUT file.", canUndo: false)
+                    return
+                }
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let lutDir = docs.appendingPathComponent("luts", isDirectory: true)
+                try? FileManager.default.createDirectory(at: lutDir, withIntermediateDirectories: true)
+                let dest = lutDir.appendingPathComponent("\(UUID().uuidString.prefix(8))_\(url.lastPathComponent)")
+                do {
+                    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+                    let sz = (attrs[.size] as? Int64) ?? 0
+                    guard sz > 0 && sz <= 8 * 1024 * 1024 else {
+                        store.toast = ToastMessage(text: "LUT file must be under 8 MB.", canUndo: false)
+                        return
+                    }
+                    try FileManager.default.copyItem(at: url, to: dest)
+                    store.updateSelectedColorAndEffect(filterPreset: dest.path, filterIntensity: 1.0, recordHistory: false)
+                    store.toast = ToastMessage(text: "Applied \(url.deletingPathExtension().lastPathComponent)", canUndo: false)
+                } catch {
+                    store.toast = ToastMessage(text: "Could not import .cube file.", canUndo: false)
+                }
+            }
 
             // Category chips (All, ★ Saved, live API categories)
             ScrollView(.horizontal, showsIndicators: false) {

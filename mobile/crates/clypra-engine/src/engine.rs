@@ -47,6 +47,8 @@ struct EngineInner {
     image_texture_cache: Mutex<Vec<(String, wgpu::TextureView)>>,
     #[cfg(feature = "ffmpeg")]
     last_video_layer_cache: Mutex<Vec<(String, i64, u32, u32, u32, RenderPathKind, wgpu::TextureView)>>,
+    #[cfg(feature = "ffmpeg")]
+    lut_cache: Mutex<Vec<(String, Arc<crate::compositor::GpuLut3D>)>>,
 }
 
 /// Primary instance-based engine handle (ADR-0005).
@@ -65,6 +67,7 @@ struct DecodedLayerView {
     crop: CropMargins,
     blend_mode: BlendMode,
     color_grade: ColorGradeUniforms,
+    lut: Option<Arc<crate::compositor::GpuLut3D>>,
 }
 
 impl Engine {
@@ -110,8 +113,77 @@ impl Engine {
                 image_texture_cache: Mutex::new(Vec::new()),
                 #[cfg(feature = "ffmpeg")]
                 last_video_layer_cache: Mutex::new(Vec::new()),
+                #[cfg(feature = "ffmpeg")]
+                lut_cache: Mutex::new(Vec::new()),
             }),
         })
+    }
+
+    #[cfg(feature = "ffmpeg")]
+    fn resolve_gpu_lut(
+        &self,
+        gpu: &GpuContext,
+        lut_key: &str,
+    ) -> Option<Arc<crate::compositor::GpuLut3D>> {
+        // LRU cache hit (max 8 GPU 3D textures)
+        {
+            let mut cache = self.inner.lut_cache.lock();
+            if let Some(pos) = cache.iter().position(|(k, _)| k == lut_key) {
+                let item = cache.remove(pos);
+                let out = Arc::clone(&item.1);
+                cache.push(item);
+                return Some(out);
+            }
+        }
+        let parsed = if let Some(id) = lut_key.strip_prefix("builtin:") {
+            crate::compositor::ParsedLut3D::builtin(id)
+        } else {
+            // Restrict custom .cube file reads to <= 8 MB
+            let meta = std::fs::metadata(lut_key).ok()?;
+            if meta.len() == 0 || meta.len() > 8 * 1024 * 1024 {
+                crate::devlog::log_json(
+                    "render",
+                    "warn",
+                    "lut_rejected_size",
+                    &format!("{{\"bytes\":{}}}", meta.len()),
+                );
+                return None;
+            }
+            match std::fs::read_to_string(lut_key)
+                .map_err(|e| e.to_string())
+                .and_then(|txt| crate::compositor::ParsedLut3D::parse_cube_str(&txt))
+            {
+                Ok(lut) => Some(lut),
+                Err(err) => {
+                    crate::devlog::log_json(
+                        "render",
+                        "warn",
+                        "lut_parse_error",
+                        &format!("{{\"err\":{:?}}}", err),
+                    );
+                    None
+                }
+            }
+        }?;
+        let gpu_lut = Arc::new(crate::compositor::GpuLut3D::from_parsed(
+            &gpu.device,
+            &gpu.queue,
+            &parsed,
+        ));
+        {
+            let mut cache = self.inner.lut_cache.lock();
+            if cache.len() >= 8 {
+                cache.remove(0);
+            }
+            cache.push((lut_key.to_string(), Arc::clone(&gpu_lut)));
+        }
+        crate::devlog::log_json(
+            "render",
+            "info",
+            "lut_loaded",
+            &format!("{{\"size\":{},\"title\":{:?}}}", parsed.size, parsed.title),
+        );
+        Some(gpu_lut)
     }
 
     pub const fn api_version(&self) -> EngineApiVersion {
@@ -505,7 +577,7 @@ impl Engine {
                 color_grade: ColorGradeUniforms::default(),
                 chroma_key: ChromaKeyUniforms::default(),
                 body_effect: BodyEffectUniforms::default(),
-                lut: None,
+                lut: layer.lut.as_deref(),
                 mask_view: None,
                 is_premultiplied: false,
             })
@@ -729,7 +801,7 @@ impl Engine {
                 color_grade: layer.color_grade,
                 chroma_key: ChromaKeyUniforms::default(),
                 body_effect: BodyEffectUniforms::default(),
-                lut: None,
+                lut: layer.lut.as_deref(),
                 mask_view: None,
                 is_premultiplied: false,
             })
@@ -844,6 +916,13 @@ impl Engine {
                 .unwrap_or_default();
             let layer_blend = parse_blend_mode(&layer.blend_mode);
             let layer_color_grade = color_grade_from_snapshot(layer.color_grade.as_ref());
+            let layer_lut = layer
+                .color_grade
+                .as_ref()
+                .and_then(|g| g.lut_path.as_deref())
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .and_then(|p| self.resolve_gpu_lut(gpu, p));
 
             let lower_path = resolved_path.to_ascii_lowercase();
             let is_raw_rgba = lower_path.ends_with(".rgba");
@@ -870,6 +949,7 @@ impl Engine {
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
+                        lut: layer_lut.clone(),
                     });
                     continue;
                 }
@@ -931,6 +1011,7 @@ impl Engine {
                     crop: layer_crop,
                     blend_mode: layer_blend,
                     color_grade: layer_color_grade,
+                    lut: layer_lut.clone(),
                 });
                 continue;
             }
@@ -1003,6 +1084,7 @@ impl Engine {
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
+                        lut: layer_lut.clone(),
                     });
                     continue;
                 }
@@ -1100,6 +1182,7 @@ impl Engine {
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
+                        lut: layer_lut.clone(),
                     });
                 }
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -1244,6 +1327,7 @@ impl Engine {
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
+                        lut: layer_lut.clone(),
                     });
                 }
             }
@@ -1373,6 +1457,7 @@ fn color_grade_from_snapshot(
         out.grain_intensity = g.grain_intensity;
         out.grain_size = if g.grain_intensity > 0.0 { 1.5 } else { 1.0 };
         out.blur_strength = g.blur_strength;
+        out.lut_intensity = g.lut_intensity.clamp(0.0, 1.0);
         out.blur_radius = g.blur_radius;
         if g.glow_strength > 0.0 {
             out.glow_color_strength = [1.0, 0.96, 0.88, g.glow_strength];
@@ -1555,6 +1640,8 @@ mod transform_tests {
             blur_strength: 1.0,
             blur_radius: 10.0,
             glow_strength: 0.55,
+            lut_path: Some("builtin:teal-orange".to_string()),
+            lut_intensity: 0.72,
         };
         let u = color_grade_from_snapshot(Some(&snap));
         assert!((u.exposure - 0.5).abs() < 1e-6);
@@ -1562,6 +1649,7 @@ mod transform_tests {
         assert!((u.saturation - 0.8).abs() < 1e-6);
         assert!((u.vignette - 0.35).abs() < 1e-6);
         assert!((u.grain_intensity - 0.22).abs() < 1e-6);
+        assert!((u.lut_intensity - 0.72).abs() < 1e-6);
         assert!((u.blur_radius - 10.0).abs() < 1e-6);
         assert!((u.glow_color_strength[3] - 0.55).abs() < 1e-6);
     }

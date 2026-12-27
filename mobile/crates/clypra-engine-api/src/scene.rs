@@ -94,6 +94,10 @@ pub struct ColorGradeSnapshot {
     pub blur_radius: f32,
     #[serde(default)]
     pub glow_strength: f32,
+    #[serde(default)]
+    pub lut_path: Option<String>,
+    #[serde(default = "default_one")]
+    pub lut_intensity: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
