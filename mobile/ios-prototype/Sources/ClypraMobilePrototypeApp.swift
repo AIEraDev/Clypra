@@ -1,0 +1,177 @@
+import SwiftUI
+import QuartzCore
+#if canImport(UIKit)
+import UIKit
+
+final class ClypraPortraitAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        .portrait
+    }
+}
+#endif
+
+@main
+struct ClypraMobilePrototypeApp: App {
+    #if canImport(UIKit)
+    @UIApplicationDelegateAdaptor(ClypraPortraitAppDelegate.self) private var appDelegate
+    #endif
+    @StateObject private var store = PrototypeStore()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        ClypraFont.registerIfNeeded()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ThemeTransitionHost(store: store) {
+                ZStack {
+                    HomeShellView(store: store)
+                        .allowsHitTesting(store.activeProjectId == nil)
+
+                    if store.activeProjectId != nil {
+                        EditorView(store: store)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing),
+                                removal: .move(edge: .bottom)
+                            ))
+                            .zIndex(2)
+                    }
+
+                    if let toast = store.toast {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 8) {
+                                Text(toast.text)
+                                    .font(ClypraFont.sans(13, weight: .medium))
+                                    .foregroundColor(store.palette.textPrimary)
+                                if toast.canUndo && store.canUndo {
+                                    Button("Undo") { store.undo(); store.toast = nil }
+                                        .font(ClypraFont.sans(13, weight: .bold))
+                                        .foregroundColor(store.palette.accentPrimary)
+                                }
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(store.palette.surfaceFloating)
+                            .clipShape(Capsule())
+                            .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                            .padding(.bottom, 94)
+                        }
+                        .allowsHitTesting(true)
+                    }
+
+                    // Option A — Cinema Frame Splice launch splash overlay
+                    CinemaFrameSpliceSplash(store: store)
+                        .zIndex(10)
+                }
+                .animation(.spring(response: 0.34, dampingFraction: 0.9), value: store.activeProjectId != nil)
+            }
+            .preferredColorScheme(store.darkTheme ? .dark : .light)
+            .sheet(item: $store.projectMenuTarget) { target in
+                ProjectActionsSheetView(store: store, project: target)
+            }
+            .sheet(item: $store.deleteProjectConfirmTarget) { target in
+                DeleteProjectSheetView(store: store, project: target)
+            }
+            .onAppear {
+                if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    ClypraEngineHost.initDevLog(rootDir: docs.path)
+                    ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"0.1.0\"}")
+                }
+                if let saved = ProjectPersistence.load() {
+                    store.darkTheme = saved.darkTheme
+                    store.defaultAspect = saved.defaultAspect
+                    store.defaultFps = saved.defaultFps
+                    store.previewQuality = saved.previewQuality
+                    store.proxyEditingEnabled = saved.proxyEditingEnabled
+                    store.autoSaveEnabled = saved.autoSaveEnabled
+                    store.projects = saved.projects
+                    store.syncSeqWithLoadedProjects(saved.projects)
+                }
+                store.engineBridge.initializeAsync()
+            }
+            .onChange(of: store.projects) { _, _ in persistState() }
+            .onChange(of: store.darkTheme) { _, _ in persistState() }
+            .onChange(of: store.defaultAspect) { _, _ in persistState() }
+            .onChange(of: store.defaultFps) { _, _ in persistState() }
+            .onChange(of: store.previewQuality) { _, _ in persistState() }
+            .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background || phase == .inactive {
+                    if let proj = store.activeProject {
+                        let t = store.playheadSec
+                        ProjectThumbnailService.shared.captureAndSave(project: proj, preferredTimeSec: t, force: true) { _ in
+                            store.thumbnailVersion &+= 1
+                        }
+                    }
+                    persistState()
+                }
+            }
+            .task(id: store.isPlaying) {
+                guard store.isPlaying else {
+                    AudioPlaybackEngine.shared.stop()
+                    return
+                }
+                let startWall = CACurrentMediaTime()
+                let startPlayhead = store.playheadSec
+                var lastTick = startWall
+                if let project = store.activeProject {
+                    AudioPlaybackEngine.shared.start(
+                        project: project,
+                        at: startPlayhead,
+                        currentPlayhead: { store.playheadSec }
+                    )
+                }
+                ClypraEngineHost.devLog(category: "playback", msg: "play_start", fieldsJson: String(format: "{\"t\":%.3f}", startPlayhead))
+                while store.isPlaying && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 16_000_000)
+                    guard store.isPlaying && !Task.isCancelled else { break }
+                    let now = CACurrentMediaTime()
+                    let dt = now - lastTick
+                    lastTick = now
+                    if dt > 0.05 {
+                        ClypraEngineHost.devLog(category: "playback", level: "warn", msg: "late_tick", fieldsJson: String(format: "{\"dt_ms\":%.1f}", dt * 1000.0))
+                    }
+                    // Audio-hardware-locked master clock when audible clip is playing;
+                    // seamless monotonic wall-clock fallback for silent videos.
+                    let next = AudioPlaybackEngine.shared.currentTimelineTimeSec()
+                        ?? (startPlayhead + (now - startWall))
+                    let maxDur = store.activeProject?.totalDurationSec ?? 0
+                    if next >= maxDur {
+                        AudioPlaybackEngine.shared.stop()
+                        store.playheadSec = maxDur
+                        store.isPlaying = false
+                        ClypraEngineHost.devLog(category: "playback", msg: "play_eof", fieldsJson: String(format: "{\"t\":%.3f}", maxDur))
+                    } else {
+                        store.playheadSec = next
+                    }
+                }
+                AudioPlaybackEngine.shared.stop()
+            }
+            .task(id: store.toast?.id) {
+                if store.toast != nil {
+                    try? await Task.sleep(nanoseconds: 2_400_000_000)
+                    store.toast = nil
+                }
+            }
+        }
+    }
+
+    private func persistState() {
+        guard store.autoSaveEnabled else { return }
+        ProjectPersistence.save(
+            PersistedAppState(
+                darkTheme: store.darkTheme,
+                defaultAspect: store.defaultAspect,
+                defaultFps: store.defaultFps,
+                previewQuality: store.previewQuality,
+                proxyEditingEnabled: store.proxyEditingEnabled,
+                autoSaveEnabled: store.autoSaveEnabled,
+                projects: store.projects
+            )
+        )
+    }
+}

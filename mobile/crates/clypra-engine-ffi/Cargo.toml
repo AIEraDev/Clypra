@@ -1,0 +1,15 @@
+[package]
+name = "clypra-engine-ffi"
+description = "C ABI / Swift / Kotlin FFI bindings for clypra-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+clypra-engine = { path = "../clypra-engine" }
+clypra-engine-api = { path = "../clypra-engine-api" }
+parking_lot = { workspace = true }
+serde_json = { workspace = true }

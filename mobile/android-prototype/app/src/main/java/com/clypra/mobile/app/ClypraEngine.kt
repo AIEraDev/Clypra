@@ -1,0 +1,113 @@
+package com.clypra.mobile.app
+
+import android.view.Surface
+
+/**
+ * Direct JNI binding matching exported symbols in mobile/android-app/jni/clypra_android_jni.c
+ * (Java_com_clypra_mobile_app_ClypraEngine_*).
+ */
+class ClypraEngine {
+    val isLoaded: Boolean = try {
+        System.loadLibrary("clypra_engine_ffi")
+        System.loadLibrary("clypra_android_jni")
+        true
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
+    private external fun nativeApiVersion(): Int
+    private external fun nativeCreate(configJson: String?): Long
+    private external fun nativeDestroy(handle: Long)
+    private external fun nativeAttachSurface(handle: Long, surface: Surface, width: Int, height: Int): String
+    private external fun nativeResizeSurface(handle: Long, width: Int, height: Int): String
+    private external fun nativeSurfaceLost(handle: Long): String
+    private external fun nativeLoadScene(handle: Long, sceneJson: String): String
+    private external fun nativeRenderToSurface(handle: Long): String
+    private external fun nativeSuspend(handle: Long): String
+    private external fun nativeResume(handle: Long): String
+    private external fun nativeTelemetryJson(handle: Long): String
+    private external fun nativeExtractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int): ByteArray?
+    private external fun nativeDevLogInit(rootDir: String): Int
+    private external fun nativeDevLogWrite(cat: String, lvl: String, msg: String, fieldsJson: String)
+    private external fun nativeDecodeAudioF32(
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        sampleRate: Int,
+        channels: Int
+    ): FloatArray?
+
+    private var handle: Long = 0L
+
+    fun apiVersion(): Int = if (isLoaded) nativeApiVersion() else -1
+
+    fun create(): Boolean {
+        if (!isLoaded) return false
+        if (handle == 0L) handle = nativeCreate(null)
+        return handle != 0L
+    }
+
+    fun attachSurface(surface: Surface, width: Int, height: Int): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeAttachSurface(handle, surface, width, height)
+
+    fun resizeSurface(width: Int, height: Int): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeResizeSurface(handle, width, height)
+
+    fun surfaceLost(): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeSurfaceLost(handle)
+
+    fun loadScene(sceneJson: String): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeLoadScene(handle, sceneJson)
+
+    fun renderToSurface(): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeRenderToSurface(handle)
+
+    fun suspend(): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeSuspend(handle)
+
+    fun resume(): String =
+        if (!isLoaded || handle == 0L) "ERR: unavailable" else nativeResume(handle)
+
+    fun telemetryJson(): String =
+        if (!isLoaded || handle == 0L) "{}" else nativeTelemetryJson(handle)
+
+    fun extractThumbnailRgba(videoPath: String, timeSecs: Double, maxHeight: Int = 96): Triple<Int, Int, ByteArray>? {
+        if (!isLoaded) return null
+        val raw = nativeExtractThumbnailRgba(videoPath, timeSecs, maxHeight) ?: return null
+        if (raw.size <= 8) return null
+        val w = (raw[0].toInt() and 0xFF) or
+            ((raw[1].toInt() and 0xFF) shl 8) or
+            ((raw[2].toInt() and 0xFF) shl 16) or
+            ((raw[3].toInt() and 0xFF) shl 24)
+        val h = (raw[4].toInt() and 0xFF) or
+            ((raw[5].toInt() and 0xFF) shl 8) or
+            ((raw[6].toInt() and 0xFF) shl 16) or
+            ((raw[7].toInt() and 0xFF) shl 24)
+        if (w <= 0 || h <= 0 || raw.size < 8 + w * h * 4) return null
+        return Triple(w, h, raw.copyOfRange(8, 8 + w * h * 4))
+    }
+
+    fun initDevLog(rootDir: String): Boolean = if (isLoaded) nativeDevLogInit(rootDir) == 0 else false
+
+    fun devLog(cat: String, lvl: String, msg: String, fieldsJson: String = "{}") {
+        if (isLoaded) nativeDevLogWrite(cat, lvl, msg, fieldsJson)
+    }
+
+    fun decodeAudioF32(
+        mediaPath: String,
+        startSecs: Double,
+        durationSecs: Double,
+        sampleRate: Int = 48_000,
+        channels: Int = 2
+    ): FloatArray? {
+        if (!isLoaded) return null
+        return nativeDecodeAudioF32(mediaPath, startSecs, durationSecs, sampleRate, channels)
+    }
+
+    fun destroy() {
+        if (isLoaded && handle != 0L) {
+            nativeDestroy(handle)
+            handle = 0L
+        }
+    }
+}

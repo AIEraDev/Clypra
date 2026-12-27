@@ -1,0 +1,504 @@
+package com.clypra.mobile.prototype.ui.editor.sheets
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.clypra.mobile.app.ClypraEngine
+import com.clypra.mobile.prototype.engine.VoiceOverRecorder
+import com.clypra.mobile.prototype.platform.RealMediaImporter
+import com.clypra.mobile.prototype.model.DummyFixtures
+import com.clypra.mobile.prototype.model.MediaAsset
+import com.clypra.mobile.prototype.model.MediaKind
+import com.clypra.mobile.prototype.state.EditorSheet
+import com.clypra.mobile.prototype.state.ExportStage
+import com.clypra.mobile.prototype.state.PrototypeStore
+import com.clypra.mobile.prototype.state.TransferStage
+import com.clypra.mobile.prototype.theme.ClypraRadius
+import com.clypra.mobile.prototype.theme.ClypraSpacing
+import com.clypra.mobile.prototype.theme.LocalClypraPalette
+import kotlinx.coroutines.delay
+
+
+import com.clypra.mobile.prototype.ui.ClypraIcons
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AudioVoiceOverSheet(store: PrototypeStore) {
+    val palette = LocalClypraPalette.current
+    val context = LocalContext.current
+    val devLog = remember { ClypraEngine() }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val levels = remember { mutableStateListOf<Float>().apply { repeat(16) { add(0.12f) } } }
+    var elapsedSec by remember { mutableStateOf(0.0) }
+    var hasMicPerm by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var micDenied by remember { mutableStateOf(false) }
+
+    val startRecording = {
+        store.isPlaying = false
+        val started = VoiceOverRecorder.start(context)
+        if (started) {
+            store.isRecordingVoiceOver = true
+            elapsedSec = 0.0
+            for (i in levels.indices) levels[i] = 0.12f
+        } else {
+            store.showToast("Couldn't start microphone recording")
+        }
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMicPerm = granted
+        micDenied = !granted
+        devLog.devLog("audio", "info", "mic_permission", "{\"granted\":$granted}")
+        if (granted) {
+            startRecording()
+        } else {
+            store.showToast("Microphone permission required")
+        }
+    }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val imported = RealMediaImporter.importUris(context, uris)
+            devLog.devLog("audio", "info", "audio_import", "{\"requested\":${uris.size},\"imported\":${imported.size}}")
+            if (imported.isNotEmpty()) {
+                store.importMediaAssets(imported, asOverlay = false)
+                store.showToast("Added ${imported.size} audio clip(s)")
+                store.activeSheet = EditorSheet.NONE
+            } else {
+                store.showToast("Unsupported audio file")
+            }
+        }
+    }
+
+    LaunchedEffect(store.isRecordingVoiceOver) {
+        while (store.isRecordingVoiceOver && VoiceOverRecorder.isRecording) {
+            delay(80L)
+            elapsedSec = VoiceOverRecorder.elapsedSeconds()
+            store.voiceOverSeconds = elapsedSec
+            val lvl = VoiceOverRecorder.sampleLevel().coerceIn(0.08f, 1f)
+            if (levels.size >= 16) levels.removeAt(0)
+            levels.add(lvl)
+        }
+    }
+
+    val binAudio = store.activeProject?.resolvedBinAssets?.filter { it.kind == MediaKind.AUDIO }.orEmpty()
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            if (store.isRecordingVoiceOver) {
+                VoiceOverRecorder.stopAndDiscard()
+                store.isRecordingVoiceOver = false
+                store.voiceOverSeconds = 0.0
+            }
+            store.activeSheet = EditorSheet.NONE
+        },
+        sheetState = sheetState,
+        containerColor = palette.surfaceCard,
+        dragHandle = { SheetDragHandlePill() },
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Audio & Voice-Over",
+                    color = palette.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(palette.surfaceRaised)
+                        .clickable {
+                            if (store.isRecordingVoiceOver) {
+                                VoiceOverRecorder.stopAndDiscard()
+                                store.isRecordingVoiceOver = false
+                                store.voiceOverSeconds = 0.0
+                            }
+                            store.activeSheet = EditorSheet.NONE
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("×", color = palette.textMuted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Section 1: Real Audio File Importer
+            Surface(
+                color = palette.surfaceRaised,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !store.isRecordingVoiceOver) {
+                        audioPickerLauncher.launch(arrayOf("audio/*"))
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(palette.accentPrimary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(ClypraIcons.AudioTab),
+                            contentDescription = null,
+                            tint = palette.accentPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Import Audio", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("MP3, WAV, M4A, AAC or FLAC", color = palette.textMuted, fontSize = 11.5.sp)
+                    }
+                    Text("Browse", color = palette.accentPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                }
+            }
+
+            // Section 2: Real Microphone Voice-Over Studio
+            Surface(
+                color = palette.surfaceRaised,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(
+                    width = if (store.isRecordingVoiceOver) 1.25.dp else 0.75.dp,
+                    color = if (store.isRecordingVoiceOver) palette.danger.copy(alpha = 0.7f) else palette.borderDefault.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (store.isRecordingVoiceOver) palette.danger else palette.textMuted.copy(alpha = 0.45f))
+                        )
+                        Text(
+                            if (store.isRecordingVoiceOver) "Recording Voice-Over" else "Voice-Over Recorder",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val mins = (elapsedSec / 60).toInt()
+                        val secs = (elapsedSec % 60).toInt()
+                        val tenths = ((elapsedSec * 10) % 10).toInt()
+                        Text(
+                            String.format(java.util.Locale.US, "%02d:%02d.%d", mins, secs, tenths),
+                            color = if (store.isRecordingVoiceOver) palette.danger else palette.textMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Live 16-bar microphone level meter
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.22f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        levels.forEach { lvl ->
+                            val animFrac by animateFloatAsState(
+                                targetValue = if (store.isRecordingVoiceOver) lvl.coerceIn(0.14f, 1f) else 0.16f,
+                                animationSpec = tween(durationMillis = 70),
+                                label = "micBar"
+                            )
+                            Box(
+                                Modifier
+                                    .width(4.dp)
+                                    .fillMaxHeight(animFrac)
+                                    .clip(CircleShape)
+                                    .background(if (store.isRecordingVoiceOver) palette.danger else palette.textMuted.copy(alpha = 0.35f))
+                            )
+                        }
+                    }
+
+                    if (!hasMicPerm && micDenied) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Mic, contentDescription = null, tint = palette.warning, modifier = Modifier.size(16.dp))
+                            Text(
+                                "Microphone access denied. Enable it in Settings.",
+                                color = palette.warning,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            }) { Text("Settings", fontSize = 12.sp) }
+                        }
+                    }
+
+                    if (store.isRecordingVoiceOver) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    VoiceOverRecorder.stopAndDiscard()
+                                    store.isRecordingVoiceOver = false
+                                    store.voiceOverSeconds = 0.0
+                                    elapsedSec = 0.0
+                                },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, palette.borderDefault)
+                            ) {
+                                Text("Discard", color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = {
+                                    store.isRecordingVoiceOver = false
+                                    val saved = VoiceOverRecorder.stopAndSave()
+                                    store.voiceOverSeconds = 0.0
+                                    elapsedSec = 0.0
+                                    if (saved != null) {
+                                        store.addVoiceOverClip(
+                                            durationSec = saved.durationSec,
+                                            filePath = saved.filePath,
+                                            label = "Voice-Over ${store.formatTimecode(saved.durationSec)}"
+                                        )
+                                        store.showToast("Added voice-over (${store.formatTimecode(saved.durationSec)})")
+                                        store.activeSheet = EditorSheet.NONE
+                                    } else {
+                                        store.showToast("Recording too short — hold longer")
+                                    }
+                                },
+                                modifier = Modifier.weight(1.4f).height(46.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = palette.onDanger)
+                            ) {
+                                Text("Stop & Add", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val grantedNow = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (grantedNow) {
+                                    hasMicPerm = true
+                                    startRecording()
+                                } else {
+                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                        ) {
+                            Icon(Icons.Outlined.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Record Voice-Over", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Section 3: Project Audio Assets (only real imported/recorded clips)
+            if (binAudio.isNotEmpty()) {
+                Text(
+                    "Project Audio (${binAudio.size})",
+                    color = palette.textMuted,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                binAudio.forEach { item ->
+                    Surface(
+                        color = palette.surfaceRaised,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(store.formatTimecode(item.durationSec), color = palette.textMuted, fontSize = 11.sp)
+                            }
+                            Button(
+                                onClick = {
+                                    store.importMediaAssets(
+                                        listOf(MediaAsset(item.id, item.name, MediaKind.AUDIO, item.durationSec, "Audio", item.colorSeedHex)),
+                                        asOverlay = false
+                                    )
+                                    store.activeSheet = EditorSheet.NONE
+                                },
+                                shape = RoundedCornerShape(9.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                            ) { Text("Add", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FiltersEffectsSheet(store: PrototypeStore) {
+    val palette = LocalClypraPalette.current
+    val target = store.selectedClip ?: store.activeProject?.clips?.firstOrNull()
+    var exposure by remember(target?.id, target?.exposure) { mutableStateOf(target?.exposure ?: 0f) }
+    var contrast by remember(target?.id, target?.contrast) { mutableStateOf(target?.contrast ?: 1f) }
+    var saturation by remember(target?.id, target?.saturation) { mutableStateOf(target?.saturation ?: 1f) }
+    val presets = listOf("None", "Cinematic", "Warm", "Cool", "B&W")
+    val effects = listOf("None", "Blur", "Glow", "Grain")
+
+    ModalBottomSheet(
+        onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        containerColor = palette.surfaceCard,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+    ) {
+        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Filters, Color & Effects", color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    exposure = 0f; contrast = 1f; saturation = 1f
+                    store.updateSelectedColorAndEffect(
+                        filterPreset = "None",
+                        exposure = 0f,
+                        contrast = 1f,
+                        saturation = 1f,
+                        effectKind = "None"
+                    )
+                }) { Text("Reset") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+                presets.forEach { p ->
+                    StyleChip(p, target?.filterPreset == p, Modifier.weight(1f)) {
+                        store.updateSelectedColorAndEffect(filterPreset = p)
+                    }
+                }
+            }
+            Text("Exposure (${String.format("%.2f EV", exposure)})", color = palette.textMuted, fontSize = 12.sp)
+            Slider(value = exposure, onValueChange = {
+                exposure = it
+                store.updateSelectedColorAndEffect(exposure = it)
+            }, valueRange = -1.5f..1.5f)
+            Text("Contrast (${String.format("%.2f", contrast)})", color = palette.textMuted, fontSize = 12.sp)
+            Slider(value = contrast, onValueChange = {
+                contrast = it
+                store.updateSelectedColorAndEffect(contrast = it)
+            }, valueRange = 0.4f..1.8f)
+            Text("Saturation (${String.format("%.2f", saturation)})", color = palette.textMuted, fontSize = 12.sp)
+            Slider(value = saturation, onValueChange = {
+                saturation = it
+                store.updateSelectedColorAndEffect(saturation = it)
+            }, valueRange = 0f..2f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+                effects.forEach { e ->
+                    StyleChip(e, target?.effectKind == e, Modifier.weight(1f)) {
+                        store.updateSelectedColorAndEffect(effectKind = e)
+                    }
+                }
+            }
+            Spacer(Modifier.height(ClypraSpacing.md))
+        }
+    }
+}

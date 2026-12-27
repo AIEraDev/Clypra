@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+IOS_SRC="$SCRIPT_DIR/../Sources"
+OUT="/tmp/clypra-ios-unit-tests"
+swiftc \
+  "$IOS_SRC/ProjectModels.swift" \
+  "$IOS_SRC/Editor/TimelineRules.swift" \
+  "$IOS_SRC/SubtitleTools.swift" \
+  "$IOS_SRC/Persistence/ProjectPersistence.swift" \
+  "$SCRIPT_DIR/UnitTests.swift" \
+  -parse-as-library \
+  -o "$OUT"
+"$OUT"

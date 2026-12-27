@@ -1,0 +1,4 @@
+module ClypraEngineFFI {
+    header "clypra_engine.h"
+    export *
+}

@@ -1,0 +1,6 @@
+# Mobile workspace build outputs and cross-compiled caches (never share with src-tauri/)
+target/
+.ffmpeg-cache/
+*.xcarchive
+.gradle/
+build/

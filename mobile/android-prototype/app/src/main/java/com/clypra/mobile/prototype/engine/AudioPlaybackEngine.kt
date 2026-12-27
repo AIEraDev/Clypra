@@ -1,0 +1,298 @@
+package com.clypra.mobile.prototype.engine
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import com.clypra.mobile.app.ClypraEngine
+import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.Project
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Native Android PCM audio engine backed by Rust FFmpeg decode and [AudioTrack].
+ *
+ * Reliability invariants for instant Play / Pause / Resume:
+ * - Each playback session gets its own lightweight daemon task (cached pool) so a new
+ *   `start()` NEVER stalls behind a cancelled session's in-flight `decodeAudioF32` or `write()`.
+ * - Fast chunks (`1.5s` initial, `4.0s` lookahead) + small `2048`-float write blocks keep
+ *   cancellation latency < ~25 ms.
+ * - All `AudioTrack` operations (`play`, `write`, `pause`, `flush`, `release`) serialize on
+ *   `trackLock` to eliminate use-after-release crashes on rapid Play/Pause toggles.
+ * - Hardware-locked master clock (`playbackHeadPosition`) is strictly monotonic within a session.
+ */
+object AudioPlaybackEngine {
+    private const val SAMPLE_RATE = 48_000
+    private const val CHANNELS = 2
+    private const val INITIAL_CHUNK_SEC = 1.5
+    private const val NEXT_CHUNK_SEC = 4.0
+    private const val WRITE_BLOCK_FLOATS = 2048
+
+    private val engine by lazy { ClypraEngine() }
+    private val workerPool = Executors.newCachedThreadPool { r ->
+        Thread(r, "clypra-audio-worker").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY + 1
+        }
+    }
+    private val releaseExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "clypra-audio-release").apply { isDaemon = true }
+    }
+
+    private val trackLock = Any()
+    private val sessionSeq = AtomicLong(0L)
+    private val active = AtomicBoolean(false)
+
+    @Volatile private var track: AudioTrack? = null
+    @Volatile private var activeTrackSessionId: Long = -1L
+    @Volatile private var baseTimelineSec: Double = 0.0
+    @Volatile private var lastReportedSec: Double = 0.0
+
+    fun start(
+        project: Project,
+        atTimelineSec: Double,
+        currentPlayhead: () -> Double = { atTimelineSec }
+    ) {
+        stop()
+        val sid = sessionSeq.incrementAndGet()
+        val mutedTracks = project.tracks.filter { it.muted }.map { it.id }.toSet()
+        val audibleClips = project.clips
+            .filter { c ->
+                (c.kind == ClipKind.VIDEO || c.kind == ClipKind.AUDIO) &&
+                    c.trackId !in mutedTracks &&
+                    c.volume > 0.001f &&
+                    c.mediaAssetId?.startsWith("/") == true &&
+                    c.durationSec > 0.005
+            }
+            .sortedBy { it.startTimeSec }
+        val timelineEnd = audibleClips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+        if (timelineEnd <= atTimelineSec + 0.01) return
+
+        val firstDur = minOf(INITIAL_CHUNK_SEC, (timelineEnd - atTimelineSec).coerceAtLeast(0.1))
+
+        workerPool.execute {
+            if (sessionSeq.get() != sid) return@execute
+            val firstPcm = mixTimelineChunk(audibleClips, atTimelineSec, firstDur)
+            if (sessionSeq.get() != sid || firstPcm.isEmpty()) return@execute
+
+            val minBuf = AudioTrack.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_OUT_STEREO,
+                AudioFormat.ENCODING_PCM_FLOAT
+            ).coerceAtLeast((SAMPLE_RATE / 4) * 4 * CHANNELS) // >= 250ms hardware buffer to absorb spikes
+
+            val audioTrack = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(minBuf)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            }.getOrNull() ?: return@execute
+
+            val liveNow = runCatching { currentPlayhead() }.getOrDefault(atTimelineSec)
+            val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (firstDur - 0.05).coerceAtLeast(0.0))
+            val skipFrames = (elapsedSec * SAMPLE_RATE).toInt()
+            val startFloatOffset = (skipFrames * CHANNELS).coerceIn(0, firstPcm.size)
+            val anchorTimelineSec = atTimelineSec + skipFrames.toDouble() / SAMPLE_RATE.toDouble()
+
+            val startedOk = synchronized(trackLock) {
+                if (sessionSeq.get() != sid) {
+                    runCatching { audioTrack.release() }
+                    false
+                } else {
+                    track = audioTrack
+                    activeTrackSessionId = sid
+                    baseTimelineSec = anchorTimelineSec
+                    lastReportedSec = anchorTimelineSec
+                    active.set(true)
+                    runCatching { audioTrack.play() }.isSuccess
+                }
+            }
+            if (!startedOk) {
+                synchronized(trackLock) {
+                    if (activeTrackSessionId == sid) {
+                        track = null
+                        activeTrackSessionId = -1L
+                        active.set(false)
+                    }
+                }
+                runCatching { audioTrack.release() }
+                return@execute
+            }
+
+            engine.devLog(
+                "audio",
+                "info",
+                "audio_clock_started",
+                String.format(
+                    Locale.US,
+                    "{\"t\":%.3f,\"frames\":%d,\"sr\":%d,\"chunked\":true}",
+                    anchorTimelineSec, (firstPcm.size - startFloatOffset) / CHANNELS, SAMPLE_RATE
+                )
+            )
+
+            // Non-blocking writes prevent holding `trackLock` while waiting for hardware buffer drain,
+            // so the main UI thread's `currentTimelineTimeSec()` and `stop()` NEVER stall behind audio writes!
+            fun writeChunkSafely(pcm: FloatArray, fromOffset: Int): Boolean {
+                var offset = fromOffset
+                while (sessionSeq.get() == sid && offset < pcm.size) {
+                    val count = (pcm.size - offset).coerceAtMost(WRITE_BLOCK_FLOATS)
+                    val written = synchronized(trackLock) {
+                        if (sessionSeq.get() != sid || track !== audioTrack || activeTrackSessionId != sid) {
+                            return false
+                        }
+                        runCatching {
+                            audioTrack.write(pcm, offset, count, AudioTrack.WRITE_NON_BLOCKING)
+                        }.getOrDefault(-1)
+                    }
+                    when {
+                        written > 0 -> offset += written
+                        written == 0 -> {
+                            // Hardware buffer full — sleep briefly OUTSIDE trackLock so UI clock & stop() stay 0ms.
+                            try {
+                                Thread.sleep(6L)
+                            } catch (_: InterruptedException) {
+                                return false
+                            }
+                        }
+                        else -> return false
+                    }
+                }
+                return sessionSeq.get() == sid
+            }
+
+            if (!writeChunkSafely(firstPcm, startFloatOffset)) return@execute
+
+            var cursorTimeline = atTimelineSec + firstDur
+            while (sessionSeq.get() == sid && cursorTimeline < timelineEnd - 0.01) {
+                val nextDur = minOf(NEXT_CHUNK_SEC, timelineEnd - cursorTimeline)
+                if (nextDur <= 0.005) break
+                val pcm = mixTimelineChunk(audibleClips, cursorTimeline, nextDur)
+                if (sessionSeq.get() != sid || pcm.isEmpty()) break
+                if (!writeChunkSafely(pcm, 0)) break
+                cursorTimeline += nextDur
+            }
+        }
+    }
+
+    /**
+     * Mixes all audible clips overlapping `[chunkStart, chunkStart + chunkDur)` into interleaved stereo F32.
+     * Emits silence across gaps and seamlessly bridges consecutive split/cut boundaries.
+     */
+    private fun mixTimelineChunk(
+        clips: List<com.clypra.mobile.prototype.model.Clip>,
+        chunkStart: Double,
+        chunkDur: Double
+    ): FloatArray {
+        val totalFrames = (chunkDur * SAMPLE_RATE).toInt().coerceAtLeast(1)
+        val totalSamples = totalFrames * CHANNELS
+        val chunkEnd = chunkStart + chunkDur
+
+        val overlapping = clips.filter { c ->
+            c.startTimeSec < chunkEnd && (c.startTimeSec + c.durationSec) > chunkStart
+        }
+        if (overlapping.isEmpty()) return FloatArray(totalSamples)
+
+        // Fast path when a single clip covers the entire chunk.
+        if (overlapping.size == 1) {
+            val clip = overlapping[0]
+            val clipEnd = clip.startTimeSec + clip.durationSec
+            val path = clip.mediaAssetId
+            if (clip.startTimeSec <= chunkStart + 0.001 && clipEnd >= chunkEnd - 0.001 && path != null) {
+                val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+                val srcStart = (clip.trimStartSec + (chunkStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
+                val decoded = engine.decodeAudioF32(path, srcStart, chunkDur, SAMPLE_RATE, CHANNELS)
+                if (decoded != null && decoded.isNotEmpty()) {
+                    val gain = clip.volume.coerceIn(0f, 1f)
+                    if (gain != 1f) {
+                        for (i in decoded.indices) decoded[i] = (decoded[i] * gain).coerceIn(-1f, 1f)
+                    }
+                    return decoded
+                }
+            }
+        }
+
+        val mix = FloatArray(totalSamples)
+        for (clip in overlapping) {
+            val path = clip.mediaAssetId ?: continue
+            val ovStart = maxOf(chunkStart, clip.startTimeSec)
+            val ovEnd = minOf(chunkEnd, clip.startTimeSec + clip.durationSec)
+            val ovDur = ovEnd - ovStart
+            if (ovDur <= 0.002) continue
+
+            val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+            val srcStart = (clip.trimStartSec + (ovStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
+            val decoded = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+            if (decoded.isEmpty()) continue
+
+            val dstFrameOffset = ((ovStart - chunkStart) * SAMPLE_RATE).toInt().coerceAtLeast(0)
+            val dstSampleOffset = dstFrameOffset * CHANNELS
+            if (dstSampleOffset >= totalSamples) continue
+            val count = minOf(decoded.size, totalSamples - dstSampleOffset)
+            val gain = clip.volume.coerceIn(0f, 1f)
+            for (i in 0 until count) {
+                mix[dstSampleOffset + i] = (mix[dstSampleOffset + i] + decoded[i] * gain).coerceIn(-1f, 1f)
+            }
+        }
+        return mix
+    }
+
+    /** Hardware-locked monotonic audio timeline timestamp, or `null` to use wall clock fallback. */
+    fun currentTimelineTimeSec(): Double? {
+        if (!active.get()) return null
+        return synchronized(trackLock) {
+            val t = track ?: return null
+            if (!active.get()) return null
+            runCatching {
+                val frames = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                if (frames == 0L) null else {
+                    val candidate = baseTimelineSec + frames.toDouble() / SAMPLE_RATE.toDouble()
+                    if (candidate >= lastReportedSec) {
+                        lastReportedSec = candidate
+                        candidate
+                    } else {
+                        lastReportedSec
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * Immediate 0ms silence on the calling thread (`pause()`), followed by safe off-thread
+     * `flush() + release()` so Play/Pause never stalls the UI or races with `write()`.
+     */
+    fun stop() {
+        sessionSeq.incrementAndGet()
+        active.set(false)
+        val stale: AudioTrack?
+        synchronized(trackLock) {
+            stale = track
+            track = null
+            activeTrackSessionId = -1L
+            stale?.let { runCatching { it.pause() } }
+        }
+        if (stale != null) {
+            releaseExecutor.execute {
+                runCatching {
+                    stale.flush()
+                    stale.release()
+                }
+            }
+        }
+    }
+}

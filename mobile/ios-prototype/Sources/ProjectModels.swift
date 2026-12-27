@@ -1,0 +1,308 @@
+import Foundation
+
+enum TrackType: String, CaseIterable, Codable { case video, overlay, audio, text, caption }
+enum MediaKind: String, CaseIterable, Codable { case video, image, audio }
+enum ClipKind: String, Codable { case video, image, audio, text, caption }
+
+struct Keyframe: Identifiable, Equatable, Codable {
+    let id: String
+    var timeOffsetSec: Double
+    var property: String
+    var value: Float
+}
+
+struct MediaAsset: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let kind: MediaKind
+    let durationSec: Double
+    let aspectLabel: String
+    let colorSeedHex: UInt32
+    var isCorrupt: Bool = false
+}
+
+/// Persistent per-project media bin entry mirroring desktop `MediaAsset` (`MediaTab.tsx`).
+/// Stored separately from timeline clips so users can cut multiple ranges, inspect usage,
+/// rename, or relink missing files without bloating the timeline.
+struct ProjectMediaAsset: Identifiable, Equatable, Codable {
+    let id: String
+    var name: String
+    var kind: MediaKind
+    var durationSec: Double
+    var aspectLabel: String = "9:16"
+    var colorSeedHex: UInt32 = 0x28477F
+    var isMissing: Bool = false
+}
+
+struct Track: Identifiable, Equatable, Codable {
+    let id: String
+    let type: TrackType
+    var name: String
+    var index: Int
+    var muted: Bool = false
+    var locked: Bool = false
+    /// Optional so legacy saved projects decode cleanly without losing data.
+    var hidden: Bool? = nil
+
+    var isHidden: Bool { hidden ?? false }
+}
+
+struct Clip: Identifiable, Equatable, Codable {
+    let id: String
+    var trackId: String
+    var mediaAssetId: String?
+    var kind: ClipKind
+    var name: String
+    var startTimeSec: Double
+    var durationSec: Double
+    var trimStartSec: Double = 0.0
+    var mediaDurationSec: Double
+    var speed: Float = 1.0
+    var volume: Float = 1.0
+    var opacity: Float = 1.0
+    var scale: Float = 1.0
+    var offsetX: Float = 0.0
+    var offsetY: Float = 0.0
+    var rotationDeg: Float = 0.0
+    var flipX: Bool = false
+    var flipY: Bool = false
+    var blendMode: String = "Normal"
+    var fitMode: String = "Fit"
+    var colorSeedHex: UInt32 = 0x28477F
+    var aspectLabel: String = "9:16"
+    var textContent: String = ""
+    var textStyle: String = "Plain"
+    var textColorHex: UInt32? = nil
+    var textBgEnabled: Bool? = nil
+    var textFontSize: Float? = nil
+    var textAlign: String? = nil
+    var textEffectStyle: String? = nil
+    var textSubtitle: String? = nil
+    var textTemplateId: String? = nil
+    var textTemplateSpecJson: String? = nil
+    var textTemplateControlsJson: String? = nil
+    var textEffectSpecJson: String? = nil
+    var captionStyleJson: String? = nil
+    var filterPreset: String = "None"
+    var filterIntensity: Float? = nil
+    var exposure: Float = 0.0
+    var contrast: Float = 1.0
+    var saturation: Float = 1.0
+    var effectKind: String = "None"
+    var transitionAfter: String? = nil
+    var catalogRevisionId: String? = nil
+    var catalogContentHash: String? = nil
+    var keyframes: [Keyframe] = []
+    var isMissing: Bool = false
+
+    var effectiveFilterIntensity: Float {
+        max(0.0, min(1.0, filterIntensity ?? 1.0))
+    }
+
+    /// Lossless copy helper preserving ALL clip properties across split, duplicate, and follow edits.
+    func copying(
+        id: String? = nil,
+        trackId: String? = nil,
+        name: String? = nil,
+        startTimeSec: Double? = nil,
+        durationSec: Double? = nil,
+        trimStartSec: Double? = nil,
+        scale: Float? = nil,
+        keyframes: [Keyframe]? = nil
+    ) -> Clip {
+        return Clip(
+            id: id ?? self.id,
+            trackId: trackId ?? self.trackId,
+            mediaAssetId: self.mediaAssetId,
+            kind: self.kind,
+            name: name ?? self.name,
+            startTimeSec: startTimeSec ?? self.startTimeSec,
+            durationSec: durationSec ?? self.durationSec,
+            trimStartSec: trimStartSec ?? self.trimStartSec,
+            mediaDurationSec: self.mediaDurationSec,
+            speed: self.speed,
+            volume: self.volume,
+            opacity: self.opacity,
+            scale: scale ?? self.scale,
+            offsetX: self.offsetX,
+            offsetY: self.offsetY,
+            rotationDeg: self.rotationDeg,
+            flipX: self.flipX,
+            flipY: self.flipY,
+            blendMode: self.blendMode,
+            fitMode: self.fitMode,
+            colorSeedHex: self.colorSeedHex,
+            aspectLabel: self.aspectLabel,
+            textContent: self.textContent,
+            textStyle: self.textStyle,
+            textColorHex: self.textColorHex,
+            textBgEnabled: self.textBgEnabled,
+            textFontSize: self.textFontSize,
+            textAlign: self.textAlign,
+            textEffectStyle: self.textEffectStyle,
+            textSubtitle: self.textSubtitle,
+            textTemplateId: self.textTemplateId,
+            textTemplateSpecJson: self.textTemplateSpecJson,
+            textTemplateControlsJson: self.textTemplateControlsJson,
+            textEffectSpecJson: self.textEffectSpecJson,
+            captionStyleJson: self.captionStyleJson,
+            filterPreset: self.filterPreset,
+            filterIntensity: self.filterIntensity,
+            exposure: self.exposure,
+            contrast: self.contrast,
+            saturation: self.saturation,
+            effectKind: self.effectKind,
+            transitionAfter: self.transitionAfter,
+            catalogRevisionId: self.catalogRevisionId,
+            catalogContentHash: self.catalogContentHash,
+            keyframes: keyframes ?? self.keyframes,
+            isMissing: self.isMissing
+        )
+    }
+}
+
+struct Project: Identifiable, Equatable, Codable {
+    let id: String
+    var name: String
+    var aspectRatio: String
+    var width: Int
+    var height: Int
+    var fps: Int = 30
+    var tracks: [Track]
+    var clips: [Clip]
+    var updatedAtLabel: String
+    var hasCrashDraft: Bool = false
+    /// Optional so legacy `clypra_state.json` payloads decode cleanly without data loss.
+    var mediaAssets: [ProjectMediaAsset]? = nil
+
+    var totalDurationSec: Double {
+        clips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0.0
+    }
+
+    var missingAssetCount: Int {
+        clips.filter { $0.isMissing }.count
+    }
+
+    /// Unified project bin combining explicit bin entries with any legacy clips' source media.
+    var resolvedBinAssets: [ProjectMediaAsset] {
+        var result = mediaAssets ?? []
+        var seen = Set(result.map { $0.id })
+        for clip in clips {
+            guard let id = clip.mediaAssetId, !id.isEmpty, !seen.contains(id) else { continue }
+            guard clip.kind == .video || clip.kind == .image || clip.kind == .audio else { continue }
+            seen.insert(id)
+            let mKind: MediaKind = clip.kind == .audio ? .audio : (clip.kind == .image ? .image : .video)
+            result.append(
+                ProjectMediaAsset(
+                    id: id,
+                    name: clip.name,
+                    kind: mKind,
+                    durationSec: max(0.3, clip.mediaDurationSec),
+                    aspectLabel: clip.aspectLabel,
+                    colorSeedHex: clip.colorSeedHex,
+                    isMissing: clip.isMissing
+                )
+            )
+        }
+        return result
+    }
+}
+
+struct EditCommand: Identifiable {
+    let id: String
+    let label: String
+    let timestampLabel: String
+    let beforeTracks: [Track]
+    let beforeClips: [Clip]
+    let afterTracks: [Track]
+    let afterClips: [Clip]
+}
+
+struct ExportConfig {
+    var resolution: String = "1080p"
+    var fps: Int = 30
+    var quality: String = "High"
+    var estimatedSizeMb: Int {
+        let base = resolution == "4K" ? 186 : (resolution == "1080p" ? 64 : 28)
+        return base * (fps == 60 ? 2 : 1)
+    }
+}
+
+struct DebugScenario {
+    var exportShouldFail: Bool = false
+    var permissionsGranted: Bool = true
+    var limitedPhotoAccess: Bool = false
+    var isOnline: Bool = true
+    var lowBattery: Bool = false
+    var slowLoad: Bool = false
+    var showFrameHud: Bool = false
+    var reduceMotion: Bool = false
+    var hapticsEnabled: Bool = true
+    var magneticSnapEnabled: Bool = true
+}
+
+enum DummyFixtures {
+    static let mediaLibrary: [MediaAsset] = [
+        MediaAsset(id: "m1", name: "Morning_Espresso_9x16.mp4", kind: .video, durationSec: 8.0, aspectLabel: "9:16", colorSeedHex: 0x335B8E),
+        MediaAsset(id: "m2", name: "City_Walk_Drone_16x9.mp4", kind: .video, durationSec: 12.0, aspectLabel: "16:9", colorSeedHex: 0x2E6E65),
+        MediaAsset(id: "m3", name: "Portrait_Studio_Photo.jpg", kind: .image, durationSec: 3.0, aspectLabel: "9:16", colorSeedHex: 0x7A4B7E),
+        MediaAsset(id: "m4", name: "Product_Unboxing_9x16.mp4", kind: .video, durationSec: 10.0, aspectLabel: "9:16", colorSeedHex: 0x3C6E91),
+        MediaAsset(id: "m5", name: "Studio_Broll_Overlay.mp4", kind: .video, durationSec: 6.0, aspectLabel: "16:9", colorSeedHex: 0x56428A),
+        MediaAsset(id: "m6", name: "Logo_Badge_Transparent.png", kind: .image, durationSec: 4.0, aspectLabel: "1:1", colorSeedHex: 0x2B6F84),
+        MediaAsset(id: "m7", name: "LoFi_Warm_Beat.mp3", kind: .audio, durationSec: 45.0, aspectLabel: "Audio", colorSeedHex: 0x1F6A59),
+        MediaAsset(id: "m8", name: "Upbeat_Synth_Intro.wav", kind: .audio, durationSec: 28.0, aspectLabel: "Audio", colorSeedHex: 0x235C4F),
+        MediaAsset(id: "m9", name: "Whoosh_Transition_SFX.mp3", kind: .audio, durationSec: 2.0, aspectLabel: "Audio", colorSeedHex: 0x194D42),
+        MediaAsset(id: "m10", name: "Corrupted_Camera_Clip.mov", kind: .video, durationSec: 0.0, aspectLabel: "9:16", colorSeedHex: 0x7A2E2E, isCorrupt: true)
+    ]
+
+    static func emptyProject() -> Project {
+        Project(
+            id: "proj-empty", name: "Untitled Draft", aspectRatio: "9:16", width: 1080, height: 1920,
+            tracks: [Track(id: "t-v0", type: .video, name: "Main Video", index: 0)],
+            clips: [], updatedAtLabel: "Just now"
+        )
+    }
+
+    static func shortProject() -> Project {
+        Project(
+            id: "proj-short", name: "Weekend Coffee Vlog", aspectRatio: "9:16", width: 1080, height: 1920,
+            tracks: [
+                Track(id: "t-v0", type: .video, name: "Main Video", index: 0),
+                Track(id: "t-txt", type: .text, name: "Text", index: 1),
+                Track(id: "t-aud", type: .audio, name: "Audio", index: 2)
+            ],
+            clips: [
+                Clip(id: "c1", trackId: "t-v0", mediaAssetId: "m1", kind: .video, name: "Morning_Espresso_9x16.mp4", startTimeSec: 0, durationSec: 6.5, mediaDurationSec: 8.0, colorSeedHex: 0x335B8E, aspectLabel: "9:16"),
+                Clip(id: "c2", trackId: "t-v0", mediaAssetId: "m3", kind: .image, name: "Portrait_Studio_Photo.jpg", startTimeSec: 6.5, durationSec: 3.5, mediaDurationSec: 3.5, colorSeedHex: 0x7A4B7E, aspectLabel: "9:16"),
+                Clip(id: "c3", trackId: "t-txt", mediaAssetId: nil, kind: .text, name: "Sunday Ritual", startTimeSec: 1.0, durationSec: 4.0, mediaDurationSec: 4.0, colorSeedHex: 0x5C3D1E, textContent: "Sunday Ritual", textStyle: "Bold Title"),
+                Clip(id: "c4", trackId: "t-aud", mediaAssetId: "m7", kind: .audio, name: "LoFi_Warm_Beat.mp3", startTimeSec: 0.0, durationSec: 10.0, mediaDurationSec: 45.0, volume: 0.7, colorSeedHex: 0x194D42)
+            ],
+            updatedAtLabel: "12m ago", hasCrashDraft: false
+        )
+    }
+
+    static func longMultitrackProject() -> Project {
+        Project(
+            id: "proj-long", name: "Product Launch Cut (Multi-Track)", aspectRatio: "16:9", width: 1920, height: 1080,
+            tracks: [
+                Track(id: "t-v0", type: .video, name: "Main Video", index: 0),
+                Track(id: "t-ov1", type: .overlay, name: "Overlay 1", index: 1),
+                Track(id: "t-txt", type: .text, name: "Titles", index: 2),
+                Track(id: "t-cap", type: .caption, name: "Captions", index: 3),
+                Track(id: "t-aud", type: .audio, name: "Music & VO", index: 4)
+            ],
+            clips: [
+                Clip(id: "l1", trackId: "t-v0", mediaAssetId: "m2", kind: .video, name: "City_Walk_Drone_16x9.mp4", startTimeSec: 0, durationSec: 12, mediaDurationSec: 12, colorSeedHex: 0x2E6E65, aspectLabel: "16:9", filterPreset: "Cinematic"),
+                Clip(id: "l2", trackId: "t-v0", mediaAssetId: "m4", kind: .video, name: "Product_Unboxing_9x16.mp4", startTimeSec: 12, durationSec: 10, mediaDurationSec: 10, colorSeedHex: 0x3C6E91, aspectLabel: "9:16"),
+                Clip(id: "l5", trackId: "t-ov1", mediaAssetId: "m5", kind: .video, name: "Studio_Broll_Overlay.mp4", startTimeSec: 3, durationSec: 6, mediaDurationSec: 6, scale: 0.55, colorSeedHex: 0x56428A, aspectLabel: "16:9", keyframes: [Keyframe(id: "kf1", timeOffsetSec: 0, property: "scale", value: 0.45)]),
+                Clip(id: "l7", trackId: "t-txt", mediaAssetId: nil, kind: .text, name: "Meet Clypra Mobile", startTimeSec: 0.5, durationSec: 4.5, mediaDurationSec: 4.5, colorSeedHex: 0x5C3D1E, textContent: "Meet Clypra Mobile", textStyle: "Bold Title"),
+                Clip(id: "l9", trackId: "t-cap", mediaAssetId: nil, kind: .caption, name: "Welcome to the launch.", startTimeSec: 1.0, durationSec: 3.5, mediaDurationSec: 3.5, colorSeedHex: 0x4B2E4D, textContent: "Welcome to the launch."),
+                Clip(id: "l12", trackId: "t-aud", mediaAssetId: "m8", kind: .audio, name: "Upbeat_Synth_Intro.wav", startTimeSec: 0, durationSec: 22, mediaDurationSec: 28, volume: 0.8, colorSeedHex: 0x194D42),
+                Clip(id: "l14", trackId: "t-v0", mediaAssetId: "m10", kind: .video, name: "Missing_External_Card.mov", startTimeSec: 22, durationSec: 4, mediaDurationSec: 4, colorSeedHex: 0x7A2E2E, isMissing: true)
+            ],
+            updatedAtLabel: "Yesterday"
+        )
+    }
+
+    static func initialProjects() -> [Project] { [shortProject(), longMultitrackProject(), emptyProject()] }
+}

@@ -1,0 +1,479 @@
+import UIKit
+import CoreImage
+
+/// Pre-rasterizes EVERY visual overlay clip (Studio API text effects, animated text templates,
+/// word-timed Studio captions, built-in styled text effects, lower-third template cards, and
+/// image/PIP overlays) into trimmed upright bitmaps sized with the **EXACT** proportional math
+/// of `PreviewCanvasView.swift` so exported video is 1:1 WYSIWYG with the live editor preview.
+@MainActor
+enum ExportOverlayComposer {
+    struct PreparedOverlay: @unchecked Sendable {
+        let startSec: Double
+        let endSec: Double
+        let image: CIImage // Positioned & transformed in full canvas coordinates (bottom-left CoreImage space)
+    }
+
+    static func prepareOverlays(
+        clips: [Clip],
+        mutedTracks: Set<String>,
+        baseVideoIds: Set<String>,
+        renderSize: CGSize
+    ) async -> [PreparedOverlay] {
+        var result: [PreparedOverlay] = []
+        let ordered = clips
+            .filter { !mutedTracks.contains($0.trackId) && !baseVideoIds.contains($0.id) }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+
+        for clip in ordered {
+            let start = clip.startTimeSec
+            let end = clip.startTimeSec + clip.durationSec
+            switch clip.kind {
+            case .image:
+                guard let path = clip.mediaAssetId, let uiImg = UIImage(contentsOfFile: path) else { continue }
+                if let ci = placeInCanvas(
+                    image: uiImg,
+                    targetSize: computePipSize(imgSize: uiImg.size, renderSize: renderSize),
+                    clip: clip,
+                    renderSize: renderSize
+                ) {
+                    result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                }
+
+            case .caption:
+                let raw = clip.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !raw.isEmpty else { continue }
+                let styleJson = clip.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
+                let dur = max(0.4, clip.durationSec)
+                let words = raw.split { $0.isWhitespace }.map(String.init)
+                let wordCount = max(1, words.count)
+                let stepSec = dur / Double(wordCount)
+
+                // Pre-render each unique active-word frame via the EXACT Studio JS caption engine.
+                var renderedAny = false
+                for idx in 0..<wordCount {
+                    let segStart = start + Double(idx) * stepSec
+                    let segEnd = idx == wordCount - 1 ? end : (start + Double(idx + 1) * stepSec)
+                    let bmp = await awaitCaptionFrame(
+                        text: raw,
+                        styleJson: styleJson,
+                        activeWordIdx: idx,
+                        durationMs: dur * 1000.0
+                    )
+                    if let bmp {
+                        renderedAny = true
+                        let fitSize = aspectFit(
+                            src: bmp.size,
+                            maxW: renderSize.width * 0.88,
+                            maxH: max(44.0, renderSize.height * 0.28)
+                        )
+                        if let ci = placeInCanvas(image: bmp, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                            result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci))
+                        }
+                    }
+                }
+                if !renderedAny, let fallback = renderFallbackCaption(text: raw, renderSize: renderSize) {
+                    if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
+                        result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                    }
+                }
+
+            case .text:
+                let styleId = (clip.textEffectStyle ?? "none").lowercased()
+                let tplRaw = (clip.textTemplateSpecJson ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+                if !tplRaw.isEmpty {
+                    // Animated Studio Text Template: sample frame windows across clip duration.
+                    let dur = max(0.5, clip.durationSec)
+                    let ctrl = clip.textTemplateControlsJson ?? "{}"
+                    let sampleFps: Double = dur <= 6.0 ? 12.0 : (dur <= 12.0 ? 8.0 : 5.0)
+                    let step = 1.0 / sampleFps
+                    let count = max(1, Int(ceil(dur * sampleFps)))
+                    var lastImg: UIImage? = nil
+                    for i in 0..<count {
+                        let localT = min(dur, Double(i) * step)
+                        let qTime = StudioTextEffectRenderer.quantizeTemplateTime(localT, durationSec: dur)
+                        let img = await awaitTemplateFrame(
+                            rawJson: tplRaw,
+                            controlsJson: ctrl,
+                            timeSec: qTime,
+                            durationSec: dur
+                        ) ?? lastImg
+                        if let img {
+                            lastImg = img
+                            let fitSize = aspectFit(
+                                src: img.size,
+                                maxW: renderSize.width * 0.94,
+                                maxH: max(72.0, renderSize.height * 0.62)
+                            )
+                            let segStart = start + Double(i) * step
+                            let segEnd = i == count - 1 ? end : min(end, start + Double(i + 1) * step)
+                            if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                                result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci))
+                            }
+                        }
+                    }
+                    if lastImg == nil, let card = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
+                        if let ci = placeInCanvas(image: card, targetSize: card.size, clip: clip, renderSize: renderSize) {
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                        }
+                    }
+                } else if styleId == "api-spec",
+                          let spec = TextEffectRenderSpec.fromJsonString(clip.textEffectSpecJson),
+                          let rawJson = spec.rawJson, !rawJson.isEmpty {
+                    let headline = clip.textContent.isEmpty ? "Title" : clip.textContent
+                    if let img = await awaitTextEffect(rawJson: rawJson, text: headline) {
+                        let fitSize = aspectFit(
+                            src: img.size,
+                            maxW: renderSize.width * 0.86,
+                            maxH: max(60.0, renderSize.height * 0.46)
+                        )
+                        if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                        }
+                    } else if let fallback = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
+                        if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                        }
+                    }
+                } else {
+                    if let img = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
+                        if let ci = placeInCanvas(image: img, targetSize: img.size, clip: clip, renderSize: renderSize) {
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                        }
+                    }
+                }
+
+            default:
+                continue
+            }
+        }
+        return result
+    }
+
+    /// Exact Preview Canvas proportional formula for `text` + built-in effects + lower-third cards.
+    private static func renderStyledTextBitmap(clip: Clip, renderSize: CGSize) -> UIImage? {
+        let cW = max(120.0, renderSize.width)
+        let safeW = cW * 0.86
+        let styleId = (clip.textEffectStyle ?? "none").lowercased()
+        let sizeNorm = CGFloat(max(0.0, min(1.0, ((clip.textFontSize ?? 22.0) - 14.0) / 26.0)))
+        let fontPx = cW * (0.052 + sizeNorm * 0.036)
+        let strokeW = max(2.0, fontPx * 0.095)
+        let tracking: CGFloat = styleId == "cinema" ? fontPx * 0.14 : 0.0
+        let rawHeadline = clip.textContent.isEmpty ? "Title" : clip.textContent
+        let headline = styleId == "cinema" ? rawHeadline.uppercased() : rawHeadline
+        let subtitle = clip.textSubtitle ?? ""
+        let isTemplateCard = !(clip.textTemplateId ?? "").isEmpty
+        let padH = fontPx * 0.52
+        let padV = fontPx * 0.26
+        let pillRadius = fontPx * 0.34
+        let accentBarW = max(3.0, cW * 0.0083)
+        let barGap = fontPx * 0.42
+        let subGap = fontPx * 0.12
+
+        let nsAlign: NSTextAlignment = {
+            switch clip.textAlign {
+            case "left": return .left
+            case "right": return .right
+            default: return .center
+            }
+        }()
+        let fgColor: UIColor = {
+            if styleId == "gold" { return UIColor(hex: 0xFCD34D) }
+            if styleId == "pill-yellow" { return UIColor(hex: 0x0B0E12) }
+            return UIColor(hex: clip.textColorHex ?? 0xFFFFFF)
+        }()
+
+        let isHeavy = ["glitch", "outline", "outline-light", "gold"].contains(styleId)
+        let headFont = UIFont.systemFont(ofSize: fontPx, weight: isHeavy ? .heavy : .bold)
+        let subFont = UIFont.systemFont(ofSize: fontPx * 0.60, weight: .medium)
+        let para = NSMutableParagraphStyle()
+        para.alignment = nsAlign
+        para.lineBreakMode = .byWordWrapping
+
+        let hasBox = isTemplateCard || clip.textBgEnabled == true || styleId == "pill-dark" || styleId == "pill-yellow"
+        let innerMaxW = max(40.0, safeW - (hasBox ? padH * 2 : fontPx * 0.3) - (isTemplateCard ? (accentBarW + barGap) : 0))
+
+        let headMeasure = NSAttributedString(
+            string: headline,
+            attributes: [.font: headFont, .kern: tracking, .paragraphStyle: para]
+        ).boundingRect(
+            with: CGSize(width: innerMaxW, height: renderSize.height * 0.65),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+        let subMeasure: CGRect = subtitle.isEmpty ? .zero : NSAttributedString(
+            string: subtitle,
+            attributes: [.font: subFont, .paragraphStyle: para]
+        ).boundingRect(
+            with: CGSize(width: innerMaxW, height: renderSize.height * 0.25),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+
+        let textW = max(ceil(headMeasure.width), ceil(subMeasure.width))
+        let textH = ceil(headMeasure.height) + (subtitle.isEmpty ? 0 : (subGap + ceil(subMeasure.height)))
+        let bleed = ceil(fontPx * 0.32) // room for neon glow, glitch offset, and thick strokes
+        let contentW = textW + (isTemplateCard ? (accentBarW + barGap) : 0)
+        let boxW = contentW + (hasBox ? padH * 2 : 0)
+        let boxH = textH + (hasBox ? padV * 2 : 0)
+        let totalW = ceil(boxW + bleed * 2)
+        let totalH = ceil(boxH + bleed * 2)
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: totalW, height: totalH), format: fmt)
+        return renderer.image { ctx in
+            let gc = ctx.cgContext
+            let boxRect = CGRect(x: bleed, y: bleed, width: boxW, height: boxH)
+
+            if isTemplateCard {
+                let path = UIBezierPath(roundedRect: boxRect, cornerRadius: pillRadius)
+                UIColor.black.withAlphaComponent(0.72).setFill()
+                path.fill()
+                UIColor.white.withAlphaComponent(0.16).setStroke()
+                path.lineWidth = max(1.0, cW * 0.002)
+                path.stroke()
+
+                let barH = subtitle.isEmpty ? fontPx * 1.1 : fontPx * 1.9
+                let barRect = CGRect(
+                    x: boxRect.minX + padH,
+                    y: boxRect.midY - barH / 2,
+                    width: accentBarW,
+                    height: barH
+                )
+                let barPath = UIBezierPath(roundedRect: barRect, cornerRadius: accentBarW / 2)
+                (styleId == "gold" ? UIColor(hex: 0xFBBF24) : UIColor(hex: 0x7CC4E8)).setFill()
+                barPath.fill()
+            } else if hasBox {
+                let path = UIBezierPath(roundedRect: boxRect, cornerRadius: pillRadius)
+                let bg = styleId == "pill-yellow"
+                    ? UIColor(hex: 0xFACC15)
+                    : UIColor.black.withAlphaComponent(0.74)
+                bg.setFill()
+                path.fill()
+            }
+
+            let textOriginX = boxRect.minX + (hasBox ? padH : 0) + (isTemplateCard ? (accentBarW + barGap) : 0)
+            let textOriginY = boxRect.minY + (hasBox ? padV : 0)
+            let headRect = CGRect(x: textOriginX, y: textOriginY, width: textW, height: ceil(headMeasure.height) + 4)
+
+            func drawText(_ text: String, rect: CGRect, color: UIColor, strokeColor: UIColor? = nil, strokeWidth: CGFloat = 0, offset: CGPoint = .zero) {
+                var a: [NSAttributedString.Key: Any] = [
+                    .font: headFont,
+                    .kern: tracking,
+                    .foregroundColor: color,
+                    .paragraphStyle: para
+                ]
+                if let sc = strokeColor, strokeWidth > 0 {
+                    a[.strokeColor] = sc
+                    a[.strokeWidth] = NSNumber(value: Float(strokeWidth / max(1, fontPx) * 100.0))
+                }
+                let r = rect.offsetBy(dx: offset.x, dy: offset.y)
+                NSAttributedString(string: text, attributes: a).draw(in: r)
+            }
+
+            switch styleId {
+            case "glitch":
+                let off = max(2.0, fontPx * 0.068)
+                drawText(headline, rect: headRect, color: UIColor(hex: 0x22D3EE).withAlphaComponent(0.85), offset: CGPoint(x: -off, y: -off * 0.25))
+                drawText(headline, rect: headRect, color: UIColor(hex: 0xF43F5E).withAlphaComponent(0.85), offset: CGPoint(x: off, y: off * 0.25))
+                drawText(headline, rect: headRect, color: fgColor)
+            case "outline":
+                drawText(headline, rect: headRect, color: .black, strokeColor: .black, strokeWidth: strokeW * 1.9)
+                drawText(headline, rect: headRect, color: fgColor)
+            case "outline-light":
+                drawText(headline, rect: headRect, color: .white, strokeColor: .white, strokeWidth: strokeW * 1.9)
+                drawText(headline, rect: headRect, color: fgColor)
+            case "gold":
+                gc.saveGState()
+                gc.setShadow(offset: CGSize(width: 0, height: fontPx * 0.06), blur: fontPx * 0.18, color: UIColor(hex: 0xF59E0B).withAlphaComponent(0.55).cgColor)
+                drawText(headline, rect: headRect, color: UIColor(hex: 0xB45309), strokeColor: UIColor(hex: 0xB45309), strokeWidth: strokeW * 1.4)
+                gc.restoreGState()
+                drawText(headline, rect: headRect, color: UIColor(hex: 0xFCD34D))
+            case "neon":
+                gc.saveGState()
+                gc.setShadow(offset: .zero, blur: fontPx * 0.55, color: UIColor(hex: 0xA855F7).withAlphaComponent(0.75).cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+                gc.saveGState()
+                gc.setShadow(offset: .zero, blur: fontPx * 0.32, color: UIColor(hex: 0x7CC4E8).withAlphaComponent(0.95).cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+            case "retro":
+                gc.saveGState()
+                gc.setShadow(offset: CGSize(width: fontPx * 0.1, height: fontPx * 0.1), blur: 0, color: UIColor(hex: 0xE11D48).cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+            case "shadow-hard":
+                gc.saveGState()
+                gc.setShadow(offset: CGSize(width: fontPx * 0.1, height: fontPx * 0.1), blur: 0, color: UIColor.black.cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+            case "shadow-soft":
+                gc.saveGState()
+                gc.setShadow(offset: .zero, blur: fontPx * 0.28, color: UIColor.white.withAlphaComponent(0.72).cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+            case "pill-yellow", "pill-dark":
+                drawText(headline, rect: headRect, color: fgColor)
+            default:
+                gc.saveGState()
+                gc.setShadow(offset: CGSize(width: 0, height: fontPx * 0.05), blur: fontPx * 0.12, color: UIColor.black.withAlphaComponent(0.45).cgColor)
+                drawText(headline, rect: headRect, color: fgColor)
+                gc.restoreGState()
+            }
+
+            if !subtitle.isEmpty {
+                let subRect = CGRect(x: textOriginX, y: textOriginY + ceil(headMeasure.height) + subGap, width: textW, height: ceil(subMeasure.height) + 4)
+                let subAttrs: [NSAttributedString.Key: Any] = [
+                    .font: subFont,
+                    .foregroundColor: UIColor.white.withAlphaComponent(0.80),
+                    .paragraphStyle: para
+                ]
+                NSAttributedString(string: subtitle, attributes: subAttrs).draw(in: subRect)
+            }
+        }
+    }
+
+    private static func renderFallbackCaption(text: String, renderSize: CGSize) -> UIImage? {
+        let fontPx = max(24.0, renderSize.width * 0.048)
+        let font = UIFont.systemFont(ofSize: fontPx, weight: .heavy)
+        let maxW = renderSize.width * 0.88
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor(hex: 0xFACC15),
+            .paragraphStyle: para
+        ]
+        let str = NSAttributedString(string: text.uppercased(), attributes: attrs)
+        let bounds = str.boundingRect(with: CGSize(width: maxW, height: renderSize.height * 0.28), options: [.usesLineFragmentOrigin], context: nil)
+        let padX = fontPx * 0.55
+        let padY = fontPx * 0.28
+        let size = CGSize(width: ceil(bounds.width + padX * 2), height: ceil(bounds.height + padY * 2))
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1.0; fmt.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            UIColor.black.withAlphaComponent(0.76).setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: fontPx * 0.26).fill()
+            str.draw(in: CGRect(x: padX, y: padY, width: ceil(bounds.width), height: ceil(bounds.height) + 4))
+        }
+    }
+
+    /// Places a trimmed upright `UIImage` into **CoreImage bottom-left canvas space** applying exact
+    /// Preview Canvas `scale`, `flipX`, `flipY`, `rotationDeg`, `offsetX`, `offsetY`, and `opacity`.
+    private static func placeInCanvas(
+        image: UIImage,
+        targetSize: CGSize,
+        clip: Clip,
+        renderSize: CGSize
+    ) -> CIImage? {
+        guard let cg = image.cgImage else { return nil }
+        var ci = CIImage(cgImage: cg)
+        let srcW = max(1.0, ci.extent.width)
+        let srcH = max(1.0, ci.extent.height)
+        let sxBase = targetSize.width / srcW
+        let syBase = targetSize.height / srcH
+        let sc = CGFloat(max(0.1, clip.scale))
+        let fx: CGFloat = clip.flipX ? -1.0 : 1.0
+        let fy: CGFloat = clip.flipY ? -1.0 : 1.0
+        // Preview Canvas positive rotationDeg is clockwise on screen; CoreImage Y-up positive is CCW.
+        let rad = -CGFloat(clip.rotationDeg) * .pi / 180.0
+        let cx = renderSize.width * (0.5 + CGFloat(clip.offsetX))
+        let cy = renderSize.height * (0.5 - CGFloat(clip.offsetY))
+
+        let tx = CGAffineTransform(translationX: -ci.extent.midX, y: -ci.extent.midY)
+            .concatenating(CGAffineTransform(scaleX: sxBase * sc * fx, y: syBase * sc * fy))
+            .concatenating(CGAffineTransform(rotationAngle: rad))
+            .concatenating(CGAffineTransform(translationX: cx, y: cy))
+        ci = ci.transformed(by: tx)
+
+        let alpha = CGFloat(max(0.0, min(1.0, clip.opacity)))
+        if alpha < 0.999 {
+            ci = ci.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)
+            ])
+        }
+        return ci
+    }
+
+    private static func computePipSize(imgSize: CGSize, renderSize: CGSize) -> CGSize {
+        let maxW = renderSize.width * 0.65
+        let maxH = renderSize.height * 0.35
+        return aspectFit(src: imgSize, maxW: maxW, maxH: maxH)
+    }
+
+    private static func aspectFit(src: CGSize, maxW: CGFloat, maxH: CGFloat) -> CGSize {
+        let aspect = max(0.15, src.width / max(1.0, src.height))
+        let w = min(maxW, maxH * aspect)
+        return CGSize(width: w, height: w / aspect)
+    }
+
+    private static func awaitTextEffect(rawJson: String, text: String) async -> UIImage? {
+        if let hit = StudioTextEffectRenderer.shared.cached(rawJson: rawJson, text: text) { return hit }
+        return await withCheckedContinuation { cont in
+            let resumed = LockedFlag()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if resumed.trySet() { cont.resume(returning: nil) }
+            }
+            StudioTextEffectRenderer.shared.render(rawJson: rawJson, text: text) { img in
+                if resumed.trySet() { cont.resume(returning: img) }
+            }
+        }
+    }
+
+    private static func awaitTemplateFrame(rawJson: String, controlsJson: String, timeSec: Double, durationSec: Double) async -> UIImage? {
+        if let hit = StudioTextEffectRenderer.shared.cachedTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: timeSec, durationSec: durationSec) {
+            return hit
+        }
+        return await withCheckedContinuation { cont in
+            let resumed = LockedFlag()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                if resumed.trySet() { cont.resume(returning: nil) }
+            }
+            StudioTextEffectRenderer.shared.renderTemplateFrame(rawJson: rawJson, controlsJson: controlsJson, timeSec: timeSec, durationSec: durationSec) { img in
+                if resumed.trySet() { cont.resume(returning: img) }
+            }
+        }
+    }
+
+    private static func awaitCaptionFrame(text: String, styleJson: String, activeWordIdx: Int, durationMs: Double) async -> UIImage? {
+        if let hit = StudioTextEffectRenderer.shared.cachedCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx) {
+            return hit
+        }
+        return await withCheckedContinuation { cont in
+            let resumed = LockedFlag()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                if resumed.trySet() { cont.resume(returning: nil) }
+            }
+            StudioTextEffectRenderer.shared.renderCaptionFrame(text: text, styleJson: styleJson, activeWordIdx: activeWordIdx, durationMs: durationMs) { img in
+                if resumed.trySet() { cont.resume(returning: img) }
+            }
+        }
+    }
+
+    private final class LockedFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func trySet() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if done { return false }
+            done = true
+            return true
+        }
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+            green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(hex & 0xFF) / 255.0,
+            alpha: 1.0
+        )
+    }
+}
