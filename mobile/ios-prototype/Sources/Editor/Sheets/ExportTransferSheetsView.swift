@@ -250,14 +250,33 @@ struct ExportOverlayView: View {
 
 struct SendToDesktopSheetView: View {
     @ObservedObject var store: PrototypeStore
+    @StateObject private var client = LocalSendClient()
+    @State private var sendMode: String = "project" // "project" | "export"
+    @State private var manualHost: String = ""
+    @State private var didScan: Bool = false
+
+    private var payloadFiles: [LocalSendFileSpec] {
+        if sendMode == "export" {
+            return LocalSendClient.latestExportFile().map { [$0] } ?? []
+        }
+        guard let proj = store.activeProject else { return [] }
+        return LocalSendClient.collectProjectFiles(project: proj)
+    }
+
+    private var payloadSizeLabel: String {
+        let bytes = payloadFiles.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        if bytes <= 0 { return "0 MB" }
+        return String(format: "%.1f MB", Double(bytes) / 1_048_576.0)
+    }
 
     var body: some View {
         let p = store.palette
         let isDark = p.isDark
         let cardBg = isDark ? p.surfaceRaised : Color(hex: 0xF3F6FA)
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
+        let files = payloadFiles
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Capsule()
                 .fill(p.textMuted.opacity(0.35))
                 .frame(width: 36, height: 4)
@@ -267,10 +286,13 @@ struct SendToDesktopSheetView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Send to Desktop").font(ClypraFont.sans(20, weight: .bold)).tracking(-0.4).foregroundColor(p.textPrimary)
-                    Text("Local LAN handoff to Clypra Desktop").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                    Text("LocalSend v2 · Direct Wi-Fi handoff").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                 }
                 Spacer()
-                Button { store.activeSheet = nil } label: {
+                Button {
+                    client.cancel()
+                    store.activeSheet = nil
+                } label: {
                     ClypraIcon(name: .close, size: 16)
                         .foregroundColor(p.textPrimary)
                         .frame(width: 34, height: 34)
@@ -279,49 +301,197 @@ struct SendToDesktopSheetView: View {
                 }
             }
 
-            VStack(spacing: 10) {
-                ClypraIcon(name: .launchPhoneTransfer, size: 22)
-                    .foregroundColor(p.accentPrimary)
-                    .frame(width: 48, height: 48)
-                    .background(p.accentPrimary.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                Text("Coming soon")
-                    .font(ClypraFont.sans(15, weight: .bold))
-                    .foregroundColor(p.textPrimary)
-                Text("Direct Wi-Fi handoff to Clypra Desktop is planned for an upcoming release. Use Export to save your video now.")
-                    .font(ClypraFont.sans(12.5))
+            HStack(spacing: 8) {
+                payloadPill(id: "project", title: "Project Bundle", p: p, isDark: isDark)
+                payloadPill(id: "export", title: "Latest Export", p: p, isDark: isDark)
+            }
+
+            HStack {
+                Text(files.isEmpty
+                     ? (sendMode == "export" ? "No exported MP4 found yet." : "Project has no files.")
+                     : "\(files.count) file\(files.count == 1 ? "" : "s") · \(payloadSizeLabel)")
+                    .font(ClypraFont.sans(11, weight: .medium))
                     .foregroundColor(p.textMuted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if client.phase == .idle {
+                    Button {
+                        Task { await client.discoverPeers() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .bold))
+                            Text("Rescan").font(ClypraFont.sans(11, weight: .semibold))
+                        }
+                        .foregroundColor(p.accentPrimary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity)
-            .background(cardBg)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.borderDefault.opacity(0.5), lineWidth: 0.75))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
 
-            Button {
-                store.activeSheet = .exportSettings
-            } label: {
-                Text("Open Export")
-                    .font(ClypraFont.sans(13.5, weight: .bold))
-                    .foregroundColor(p.accentOnPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(p.accentPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            phaseCard(p: p, cardBg: cardBg)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 8) {
+                    if client.peers.isEmpty && client.phase == .idle {
+                        VStack(spacing: 6) {
+                            Text("No Clypra Desktop detected on LAN")
+                                .font(ClypraFont.sans(13, weight: .bold)).foregroundColor(p.textPrimary)
+                            Text("Open Clypra Desktop on the same Wi-Fi, or enter its IP below.")
+                                .font(ClypraFont.sans(11.5)).foregroundColor(p.textMuted).multilineTextAlignment(.center)
+                        }
+                        .padding(.vertical, 16)
+                        .frame(maxWidth: .infinity)
+                        .background(cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        ForEach(client.peers) { peer in
+                            peerRow(peer: peer, files: files, p: p, cardBg: cardBg)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .disabled((store.activeProject?.clips.isEmpty ?? true))
 
-            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                TextField("192.168.1.25:53317", text: $manualHost)
+                    .font(ClypraFont.mono(12))
+                    .foregroundColor(p.textPrimary)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .padding(.horizontal, 12).frame(height: 40)
+                    .background(cardBg)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.borderDefault.opacity(0.5), lineWidth: 0.7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                Button {
+                    let raw = manualHost
+                    Task { _ = await client.connectManual(raw) }
+                } label: {
+                    Text("Connect")
+                        .font(ClypraFont.sans(12, weight: .bold))
+                        .foregroundColor(p.accentOnPrimary)
+                        .padding(.horizontal, 14).frame(height: 40)
+                        .background(p.accentPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .disabled(manualHost.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(360)])
+        .presentationDetents([.height(500), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
+        .task {
+            if !didScan {
+                didScan = true
+                await client.discoverPeers()
+            }
+        }
+        .onDisappear { client.cancel() }
+    }
+
+    private func peerRow(peer: LocalSendPeer, files: [LocalSendFileSpec], p: ClypraPalette, cardBg: Color) -> some View {
+        Button {
+            let toSend = payloadFiles
+            Task { await client.sendFiles(toSend, to: peer) }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10).fill(p.accentPrimary.opacity(0.14)).frame(width: 38, height: 38)
+                    Image(systemName: "desktopcomputer").font(.system(size: 16, weight: .semibold)).foregroundColor(p.accentPrimary)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(peer.alias).font(ClypraFont.sans(13.5, weight: .bold)).foregroundColor(p.textPrimary)
+                    Text("\(peer.deviceModel ?? "Desktop") · \(peer.ip):\(String(peer.port))")
+                        .font(ClypraFont.mono(10.5)).foregroundColor(p.textMuted)
+                }
+                Spacer()
+                Text("Send")
+                    .font(ClypraFont.sans(12, weight: .bold))
+                    .foregroundColor(p.accentOnPrimary)
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(p.accentPrimary)
+                    .clipShape(Capsule())
+            }
+            .padding(10)
+            .background(cardBg)
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(p.borderDefault.opacity(0.5), lineWidth: 0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .disabled(files.isEmpty || client.phase == .waitingApproval)
+    }
+
+    private func payloadPill(id: String, title: String, p: ClypraPalette, isDark: Bool) -> some View {
+        let on = sendMode == id
+        let bg: Color = on ? p.accentPrimary : (isDark ? p.surfaceRaised : Color(hex: 0xF3F6FA))
+        let fg: Color = on ? p.accentOnPrimary : p.textPrimary
+        return Button {
+            sendMode = id
+            store.haptic(0)
+        } label: {
+            Text(title)
+                .font(ClypraFont.sans(12, weight: on ? .bold : .medium))
+                .foregroundColor(fg)
+                .frame(maxWidth: .infinity).frame(height: 36)
+                .background(bg)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func phaseCard(p: ClypraPalette, cardBg: Color) -> some View {
+        switch client.phase {
+        case .idle:
+            EmptyView()
+        case .scanning:
+            HStack(spacing: 10) {
+                ProgressView().scaleEffect(0.8)
+                Text("Scanning local Wi-Fi for Clypra Desktop…")
+                    .font(ClypraFont.sans(12, weight: .medium)).foregroundColor(p.textPrimary)
+                Spacer()
+                Button("Stop") { client.cancel() }
+                    .font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.textMuted)
+            }
+            .padding(10).background(cardBg).clipShape(RoundedRectangle(cornerRadius: 10))
+        case .waitingApproval:
+            HStack(spacing: 10) {
+                ProgressView().scaleEffect(0.8)
+                Text("Waiting for approval on Desktop…")
+                    .font(ClypraFont.sans(12, weight: .medium)).foregroundColor(p.textPrimary)
+                Spacer()
+                Button("Cancel") { client.cancel() }
+                    .font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.danger)
+            }
+            .padding(10).background(cardBg).clipShape(RoundedRectangle(cornerRadius: 10))
+        case .uploading(let progress, let fileName):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Sending \(fileName)…").font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                    Spacer()
+                    Text("\(Int((progress * 100).rounded()))%").font(ClypraFont.mono(11)).foregroundColor(p.accentPrimary)
+                }
+                ProgressView(value: progress).tint(p.accentPrimary)
+                Button("Cancel") { client.cancel() }
+                    .font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.danger)
+            }
+            .padding(10).background(cardBg).clipShape(RoundedRectangle(cornerRadius: 10))
+        case .complete(let count):
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(Color(hex: 0x22C55E))
+                Text("Sent \(count) file\(count == 1 ? "" : "s") to Clypra Desktop.")
+                    .font(ClypraFont.sans(12, weight: .bold)).foregroundColor(p.textPrimary)
+                Spacer()
+            }
+            .padding(10).background(cardBg).clipShape(RoundedRectangle(cornerRadius: 10))
+        case .failed(let msg):
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundColor(p.danger)
+                Text(msg).font(ClypraFont.sans(11.5)).foregroundColor(p.danger).lineLimit(2)
+                Spacer()
+            }
+            .padding(10).background(cardBg).clipShape(RoundedRectangle(cornerRadius: 10))
+        }
     }
 }

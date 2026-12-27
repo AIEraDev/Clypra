@@ -2,7 +2,12 @@ package com.clypra.mobile.prototype.ui.editor.sheets
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -428,77 +433,224 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
         dragHandle = { SheetDragHandlePill() }
     ) {
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var sendMode by remember { mutableStateOf("project") }
+        var manualHost by remember { mutableStateOf("") }
+        var peers by remember { mutableStateOf<List<com.clypra.mobile.prototype.engine.LocalSendPeer>>(emptyList()) }
+        var isScanning by remember { mutableStateOf(false) }
+        var isSending by remember { mutableStateOf(false) }
+        var statusText by remember { mutableStateOf<String?>(null) }
+        var errorText by remember { mutableStateOf<String?>(null) }
+        var doneText by remember { mutableStateOf<String?>(null) }
+        var uploadProgress by remember { mutableStateOf(0f) }
+
+        val files = remember(sendMode, store.activeProject?.id) {
+            if (sendMode == "export") {
+                listOfNotNull(com.clypra.mobile.prototype.engine.LocalSendClient.latestExportFile(ctx))
+            } else {
+                store.activeProject?.let { com.clypra.mobile.prototype.engine.LocalSendClient.collectProjectFiles(ctx, it) }.orEmpty()
+            }
+        }
+        val totalMB = files.sumOf { it.sizeBytes } / 1_048_576.0
+
+        LaunchedEffect(Unit) {
+            isScanning = true
+            peers = com.clypra.mobile.prototype.engine.LocalSendClient.discoverPeers()
+            isScanning = false
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Send to Desktop", color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                    Text("Local LAN handoff to Clypra Desktop", color = palette.textMuted, fontSize = 12.sp)
+                    Text("LocalSend v2 · Direct Wi-Fi handoff", color = palette.textMuted, fontSize = 12.sp)
                 }
                 Box(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(glassBg)
-                        .clickable { store.activeSheet = EditorSheet.NONE },
+                        .clickable {
+                            com.clypra.mobile.prototype.engine.LocalSendClient.cancel()
+                            store.activeSheet = EditorSheet.NONE
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(painterResource(ClypraIcons.Close), contentDescription = "Close", tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                 }
             }
 
-            Surface(
-                color = cardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.accentPrimary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("project" to "Project Bundle", "export" to "Latest Export").forEach { (id, lbl) ->
+                    val on = sendMode == id
+                    Surface(
+                        color = if (on) palette.accentPrimary else cardBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).clickable { sendMode = id }
                     ) {
-                        Icon(
-                            painterResource(ClypraIcons.LaunchPhoneTransfer),
-                            contentDescription = null,
-                            tint = palette.accentPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(lbl, color = if (on) palette.accentOnPrimary else palette.textPrimary, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
-                    Text("Coming soon", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (files.isEmpty()) (if (sendMode == "export") "No exported MP4 found yet." else "Project has no files.")
+                    else String.format(java.util.Locale.US, "%d file%s · %.1f MB", files.size, if (files.size == 1) "" else "s", totalMB),
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isScanning && !isSending) {
                     Text(
-                        "Direct Wi-Fi handoff to Clypra Desktop is planned for an upcoming release. Use Export to save your video now.",
-                        color = palette.textMuted,
-                        fontSize = 12.5.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        "Rescan",
+                        color = palette.accentPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            scope.launch {
+                                isScanning = true
+                                errorText = null
+                                peers = com.clypra.mobile.prototype.engine.LocalSendClient.discoverPeers()
+                                isScanning = false
+                            }
+                        }
                     )
                 }
             }
 
-            Button(
-                onClick = { store.activeSheet = EditorSheet.EXPORT_SETTINGS },
-                enabled = canExport,
-                shape = RoundedCornerShape(12.dp),
-                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentPrimary,
-                    contentColor = palette.accentOnPrimary
-                ),
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) {
-                Text("Open Export", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            if (isScanning || isSending || doneText != null || errorText != null) {
+                Surface(color = cardBg, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        when {
+                            isSending -> {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(statusText ?: "Sending…", color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text("${(uploadProgress * 100).toInt()}%", color = palette.accentPrimary, fontSize = 11.sp)
+                                }
+                                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(glassBg)) {
+                                    Box(Modifier.fillMaxWidth(uploadProgress.coerceIn(0.02f, 1f)).height(5.dp).clip(CircleShape).background(palette.accentPrimary))
+                                }
+                                Text("Cancel", color = palette.danger, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                                    com.clypra.mobile.prototype.engine.LocalSendClient.cancel()
+                                    isSending = false
+                                    statusText = null
+                                })
+                            }
+                            isScanning -> {
+                                Text("Scanning local Wi-Fi for Clypra Desktop…", color = palette.textPrimary, fontSize = 12.sp)
+                            }
+                            doneText != null -> {
+                                Text(doneText!!, color = Color(0xFF22C55E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            errorText != null -> {
+                                Text(errorText!!, color = palette.danger, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (peers.isEmpty() && !isScanning) {
+                Surface(color = cardBg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("No Clypra Desktop detected on LAN", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Open Clypra Desktop on the same Wi-Fi, or enter its IP below.", color = palette.textMuted, fontSize = 11.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            } else {
+                peers.forEach { peer ->
+                    Surface(
+                        color = cardBg,
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(0.7.dp, palette.borderDefault.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).clickable(enabled = !isSending && files.isNotEmpty()) {
+                            isSending = true
+                            errorText = null
+                            doneText = null
+                            uploadProgress = 0f
+                            scope.launch {
+                                val res = com.clypra.mobile.prototype.engine.LocalSendClient.sendFiles(
+                                    ctx, files, peer,
+                                    onStatus = { statusText = it },
+                                    onProgress = { pct, name ->
+                                        uploadProgress = pct
+                                        statusText = "Sending $name…"
+                                    }
+                                )
+                                isSending = false
+                                res.onSuccess { count ->
+                                    doneText = "Sent $count file${if (count == 1) "" else "s"} to ${peer.alias}."
+                                }.onFailure { err ->
+                                    if (err.message != "Cancelled") errorText = err.message ?: "Transfer failed."
+                                }
+                            }
+                        }
+                    ) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(palette.accentPrimary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(ClypraIcons.LaunchPhoneTransfer), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(18.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(peer.alias, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                Text("${peer.deviceModel ?: "Desktop"} · ${peer.ip}:${peer.port}", color = palette.textMuted, fontSize = 10.5.sp)
+                            }
+                            Surface(color = palette.accentPrimary, shape = CircleShape) {
+                                Text("Send", color = palette.accentOnPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
+                        .background(cardBg).border(0.7.dp, palette.borderDefault.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (manualHost.isEmpty()) Text("192.168.1.25:53317", color = palette.textMuted.copy(alpha = 0.55f), fontSize = 12.sp)
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = manualHost,
+                        onValueChange = { manualHost = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = palette.textPrimary, fontSize = 12.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.accentPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isScanning = true
+                            errorText = null
+                            val res = com.clypra.mobile.prototype.engine.LocalSendClient.probeManual(manualHost)
+                            isScanning = false
+                            res.onSuccess { p ->
+                                if (peers.none { it.id == p.id }) peers = listOf(p) + peers
+                            }.onFailure { err ->
+                                errorText = err.message ?: "Could not connect."
+                            }
+                        }
+                    },
+                    enabled = manualHost.isNotBlank() && !isScanning,
+                    shape = RoundedCornerShape(10.dp),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary),
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text("Connect", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

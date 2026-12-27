@@ -74,6 +74,13 @@ cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
   <string>Clypra uses your microphone to record voice-overs directly onto your timeline.</string>
   <key>NSCameraUsageDescription</key>
   <string>Clypra uses your camera to capture video clips directly into your projects.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Clypra discovers Clypra Desktop on your local Wi-Fi network so you can send projects and exports directly.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>MinimumOSVersion</key>
