@@ -143,7 +143,6 @@ class PrototypeStore {
     // Send to Desktop (LocalSend v2 mock)
     var transferStage by mutableStateOf(TransferStage.IDLE)
     var transferProgress by mutableFloatStateOf(0f)
-    var transferDeviceName by mutableStateOf("Clypra Desktop — MacBook Pro")
 
     // Capture & Voice-Over mocks
     var isRecordingVideo by mutableStateOf(false)
