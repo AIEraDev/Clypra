@@ -255,30 +255,7 @@ fun HomeShell(store: PrototypeStore) {
             ProjectActionsSheet(store, target)
         }
         store.deleteProjectConfirmTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { store.deleteProjectConfirmTarget = null },
-                title = { Text("Delete project?", fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-                text = {
-                    Text(
-                        "\"${target.name}\" and its timeline edits will be permanently removed.",
-                        fontSize = 13.5.sp
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { store.deleteProject(target) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.danger,
-                            contentColor = palette.onDanger
-                        )
-                    ) { Text("Delete", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { store.deleteProjectConfirmTarget = null }) {
-                        Text("Cancel", fontSize = 13.5.sp)
-                    }
-                }
-            )
+            com.clypra.mobile.prototype.ui.sheets.DeleteProjectSheet(store, target)
         }
         if (store.activeSheet == EditorSheet.SEND_TO_DESKTOP) {
             SendToDesktopModalSheet(store)

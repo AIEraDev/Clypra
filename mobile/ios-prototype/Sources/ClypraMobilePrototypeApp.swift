@@ -73,18 +73,8 @@ struct ClypraMobilePrototypeApp: App {
             .sheet(item: $store.projectMenuTarget) { target in
                 ProjectActionsSheetView(store: store, project: target)
             }
-            .alert(
-                "Delete Project",
-                isPresented: Binding(
-                    get: { store.deleteProjectConfirmTarget != nil },
-                    set: { if !$0 { store.deleteProjectConfirmTarget = nil } }
-                ),
-                presenting: store.deleteProjectConfirmTarget
-            ) { target in
-                Button("Delete", role: .destructive) { store.deleteProject(target) }
-                Button("Cancel", role: .cancel) { store.deleteProjectConfirmTarget = nil }
-            } message: { target in
-                Text("\"\(target.name)\" and its timeline edits will be permanently removed.")
+            .sheet(item: $store.deleteProjectConfirmTarget) { target in
+                DeleteProjectSheetView(store: store, project: target)
             }
             .onAppear {
                 if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {

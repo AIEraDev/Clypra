@@ -350,10 +350,14 @@ internal fun ProjectActionsSheet(store: PrototypeStore, project: Project) {
     val palette = LocalClypraPalette.current
     ModalBottomSheet(
         onDismissRequest = { store.projectMenuTarget = null },
-        containerColor = palette.surfaceCard,
-        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
+        containerColor = if (palette.isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.padding(horizontal = 18.dp).padding(top = 2.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(project.name, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
             ActionSheetRow(ClypraIcons.Video, "Open", palette.textPrimary) {
@@ -372,7 +376,170 @@ internal fun ProjectActionsSheet(store: PrototypeStore, project: Project) {
                 store.projectMenuTarget = null
                 store.deleteProjectConfirmTarget = project
             }
+        }
+    }
+}
+
+/**
+ * Flagship destructive confirmation sheet for deleting a project.
+ * Shows the real project thumbnail & metadata and reassures users original phone media stays safe.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DeleteProjectSheet(store: PrototypeStore, project: Project) {
+    val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
+    val controlBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9)
+    val cardBg = if (isDark) Color.White.copy(alpha = 0.04f) else Color(0xFFF8FAFC)
+    val hairline = if (isDark) Color.White.copy(alpha = 0.09f) else palette.borderDefault
+    val clipLabel = if (project.clips.size == 1) "1 clip" else "${project.clips.size} clips"
+
+    ModalBottomSheet(
+        onDismissRequest = { store.deleteProjectConfirmTarget = null },
+        containerColor = if (isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 6.dp, bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.danger.copy(alpha = 0.12f))
+                    .border(1.dp, palette.danger.copy(alpha = 0.24f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(ClypraIcons.Trash),
+                    contentDescription = null,
+                    tint = palette.danger,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
             Spacer(Modifier.height(16.dp))
+
+            Text(
+                "Delete project?",
+                color = palette.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "This permanently removes the project and its timeline edits. Your original phone videos and photos won’t be deleted.",
+                color = palette.textMuted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // Live project preview card
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.5.dp, hairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.clypra.mobile.prototype.ui.components.ProjectPosterImage(
+                        store = store,
+                        project = project,
+                        showPlayFallback = false,
+                        modifier = Modifier
+                            .size(width = 64.dp, height = 42.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(0.5.dp, hairline, RoundedCornerShape(8.dp))
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            project.name,
+                            color = palette.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${project.aspectRatio} · ${store.formatTimecode(project.totalDurationSec)} · $clipLabel",
+                            color = palette.textMuted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Uniform dual action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(controlBg)
+                        .border(0.5.dp, hairline, RoundedCornerShape(12.dp))
+                        .clickable { store.deleteProjectConfirmTarget = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Cancel",
+                        color = palette.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.danger)
+                        .clickable { store.deleteProject(project) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(ClypraIcons.Trash),
+                            contentDescription = null,
+                            tint = palette.onDanger,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            "Delete",
+                            color = palette.onDanger,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }
