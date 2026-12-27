@@ -72,6 +72,8 @@ cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
   <string>Clypra saves your exported videos directly to your Photos library.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Clypra uses your microphone to record voice-overs directly onto your timeline.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Clypra uses your camera to capture video clips directly into your projects.</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>MinimumOSVersion</key>

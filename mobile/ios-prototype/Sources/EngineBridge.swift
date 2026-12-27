@@ -11,11 +11,13 @@ enum SceneJsonBuilder {
         catalogRepo: CatalogRepository? = nil,
         bypassGrades: Bool = false,
         useProxy: Bool = false,
+        previewQuality: String = "Full",
         liveTransforms: [String: LiveElementTransform] = [:]
     ) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
         let trackOrder = TimelineRules.layerZIndexMap(tracks: project.tracks)
+        let outSpec = TimelineRules.previewOutputSize(canvasWidth: project.width, canvasHeight: project.height, quality: previewQuality)
         let activeVisuals = project.clips.filter { c in
             (c.kind == .video || c.kind == .image) &&
             timeSec >= c.startTimeSec &&
@@ -25,14 +27,16 @@ enum SceneJsonBuilder {
 
         let layers = activeVisuals.compactMap { clip -> String? in
             let z = trackOrder[clip.trackId] ?? 0
-            let localSec = clip.kind == .image ? 0.0 : max(0, timeSec - clip.startTimeSec + clip.trimStartSec)
+            let clipLocalSec = max(0, timeSec - clip.startTimeSec)
+            let localSec = clip.kind == .image ? 0.0 : max(0, clipLocalSec + clip.trimStartSec)
             let clipTicks = Int64(localSec * 1_000_000.0)
             let clipFrame = Int(localSec * Double(project.fps))
+            let kf = TimelineRules.evaluateClipTransform(clip: clip, localSec: clipLocalSec)
             let lt = liveTransforms[clip.id]
-            let effScale = lt?.scale ?? clip.scale
-            let effOffsetX = lt?.offsetX ?? clip.offsetX
-            let effOffsetY = lt?.offsetY ?? clip.offsetY
-            let effRotation = lt?.rotationDeg ?? clip.rotationDeg
+            let effScale = lt?.scale ?? kf.scale
+            let effOffsetX = lt?.offsetX ?? kf.offsetX
+            let effOffsetY = lt?.offsetY ?? kf.offsetY
+            let effRotation = lt?.rotationDeg ?? kf.rotationDeg
             let rawPath = clip.mediaAssetId ?? clip.name
             let playbackPath: String
             let x: Float
@@ -72,12 +76,12 @@ enum SceneJsonBuilder {
                 : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
             return String(
                 format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"flipX\":%@,\"flipY\":%@,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX ? "true" : "false", clip.flipY ? "true" : "false", clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
+                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX ? "true" : "false", clip.flipY ? "true" : "false", kf.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
             )
         }.joined(separator: ",")
 
         return """
-        {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]},"outputWidth":\(project.width),"outputHeight":\(project.height),"quality":"full","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
+        {"contractVersion":2,"requestId":"ios-\(generation)","frameTime":{"frameIndex":\(frameIndex),"ticks":\(ticks),"timescale":1000000},"project":{"schemaVersion":1,"projectRevision":"\(project.id)","frameRate":\(project.fps),"canvasWidth":\(project.width),"canvasHeight":\(project.height),"clearColor":[0.003,0.004,0.006,1.0],"videoLayers":[\(layers)]},"outputWidth":\(outSpec.width),"outputHeight":\(outSpec.height),"quality":"\(outSpec.tier)","colorPolicy":{"version":1,"workingSpace":"linear-rec709","outputFormat":"rgba8Srgb","toneMapHdrToSdr":true,"displayProfile":"srgb-reference"},"renderGraphVersion":1,"generation":\(generation)}
         """
     }
 

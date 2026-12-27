@@ -249,7 +249,7 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
     LaunchedEffect(store.exportStage) {
         if (store.exportStage == ExportStage.RUNNING) {
             gallerySavedMsg = null
-            if (store.scenario.exportShouldFail) {
+            if (com.clypra.mobile.prototype.BuildConfig.DEBUG && store.scenario.exportShouldFail) {
                 delay(400L)
                 store.exportFailureReason = "Simulated storage/encoder error (debug scenario)."
                 store.exportStage = ExportStage.FAILED

@@ -235,16 +235,13 @@ final class VideoExportEngine: ObservableObject {
             let baseVideoIds = Set(baseVideoClips.map { $0.id })
             let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
                 BaseVideoWindow(
+                    clip: c,
                     startSec: c.startTimeSec,
                     endSec: c.startTimeSec + c.durationSec,
                     fitFill: c.fitMode == "Fill",
-                    scale: CGFloat(max(0.1, c.scale)),
-                    offsetX: CGFloat(c.offsetX),
-                    offsetY: CGFloat(c.offsetY),
-                    rotationDeg: CGFloat(c.rotationDeg),
                     flipX: c.flipX,
                     flipY: c.flipY,
-                    opacity: CGFloat(max(0.0, min(1.0, c.opacity))),
+                    blendMode: c.blendMode,
                     exposure: Double(c.exposure),
                     contrast: Double(c.contrast),
                     saturation: Double(c.saturation)
@@ -272,12 +269,13 @@ final class VideoExportEngine: ObservableObject {
                     let sx = renderSize.width / srcExtent.width
                     let sy = renderSize.height / srcExtent.height
                     let fitScale = (win?.fitFill == true) ? max(sx, sy) : min(sx, sy)
-                    let userScale = win?.scale ?? 1.0
+                    let kf = win.map { TimelineRules.evaluateClipTransform(clip: $0.clip, localSec: max(0, tSec - $0.startSec)) }
+                    let userScale = CGFloat(kf?.scale ?? 1.0)
                     let fx: CGFloat = (win?.flipX == true) ? -1.0 : 1.0
                     let fy: CGFloat = (win?.flipY == true) ? -1.0 : 1.0
-                    let rad = -((win?.rotationDeg ?? 0.0) * .pi / 180.0)
-                    let cx = renderSize.width * (0.5 + (win?.offsetX ?? 0.0))
-                    let cy = renderSize.height * (0.5 - (win?.offsetY ?? 0.0))
+                    let rad = -(CGFloat(kf?.rotationDeg ?? 0.0) * .pi / 180.0)
+                    let cx = renderSize.width * (0.5 + CGFloat(kf?.offsetX ?? 0.0))
+                    let cy = renderSize.height * (0.5 - CGFloat(kf?.offsetY ?? 0.0))
 
                     var fitted = src.transformed(
                         by: CGAffineTransform(translationX: -srcExtent.midX, y: -srcExtent.midY)
@@ -295,13 +293,14 @@ final class VideoExportEngine: ObservableObject {
                                 kCIInputSaturationKey: w.saturation
                             ])
                         }
-                        if w.opacity < 0.999 {
+                        let effOpacity = CGFloat(kf?.opacity ?? 1.0)
+                        if effOpacity < 0.999 {
                             fitted = fitted.applyingFilter("CIColorMatrix", parameters: [
-                                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: w.opacity)
+                                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: effOpacity)
                             ])
                         }
                     }
-                    out = fitted.composited(over: out)
+                    out = Self.compositeCI(foreground: fitted, over: out, blendMode: win?.blendMode ?? "Normal")
                 }
                 for ov in immutableOverlays {
                     if tSec >= ov.startSec && tSec < ov.endSec {
@@ -399,19 +398,32 @@ final class VideoExportEngine: ObservableObject {
     }
 
     private struct BaseVideoWindow: Sendable {
+        let clip: Clip
         let startSec: Double
         let endSec: Double
         let fitFill: Bool
-        let scale: CGFloat
-        let offsetX: CGFloat
-        let offsetY: CGFloat
-        let rotationDeg: CGFloat
         let flipX: Bool
         let flipY: Bool
-        let opacity: CGFloat
+        let blendMode: String
         let exposure: Double
         let contrast: Double
         let saturation: Double
+    }
+
+    nonisolated private static func compositeCI(foreground: CIImage, over background: CIImage, blendMode: String) -> CIImage {
+        let filterName: String?
+        switch blendMode.lowercased() {
+        case "multiply": filterName = "CIMultiplyCompositing"
+        case "screen": filterName = "CIScreenBlendMode"
+        case "overlay": filterName = "CIOverlayBlendMode"
+        default: filterName = nil
+        }
+        if let name = filterName, let f = CIFilter(name: name) {
+            f.setValue(foreground, forKey: kCIInputImageKey)
+            f.setValue(background, forKey: kCIInputBackgroundImageKey)
+            if let out = f.outputImage { return out }
+        }
+        return foreground.composited(over: background)
     }
 
     /// Runs `AVAssetExportSession.exportAsynchronously` outside `@MainActor` isolation so
@@ -458,10 +470,18 @@ final class VideoExportEngine: ObservableObject {
         fmt.scale = 1.0
         fmt.opaque = false
         let renderer = UIGraphicsImageRenderer(size: renderSize, format: fmt)
+        let cgBlend: CGBlendMode = {
+            switch clip.blendMode.lowercased() {
+            case "multiply": return .multiply
+            case "screen": return .screen
+            case "overlay": return .overlay
+            default: return .normal
+            }
+        }()
         let rendered = renderer.image { ctx in
             ctx.cgContext.translateBy(x: cx, y: cy)
             ctx.cgContext.rotate(by: CGFloat(clip.rotationDeg) * .pi / 180.0)
-            uiImg.draw(in: CGRect(x: -maxW / 2, y: -h / 2, width: maxW, height: h), blendMode: .normal, alpha: alpha)
+            uiImg.draw(in: CGRect(x: -maxW / 2, y: -h / 2, width: maxW, height: h), blendMode: cgBlend, alpha: alpha)
         }
         guard let cg = rendered.cgImage else { return nil }
         return CIImage(cgImage: cg)

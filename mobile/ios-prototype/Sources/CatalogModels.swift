@@ -192,6 +192,7 @@ enum RemoteCatalogClient {
         case .transition: return "\(baseUrl)/transitions/manifest"
         case .sticker: return "\(baseUrl)/stickers"
         case .videoEffect: return "\(baseUrl)/video-effects/manifest"
+        case .audio: return "\(baseUrl)/audio/music"
         default: return nil
         }
     }
@@ -710,8 +711,6 @@ final class CatalogRepository {
         CatalogItem(id: "fx-glow", kind: .videoEffect, category: "Light", title: "Glow", revisionId: "rev-2", contentHash: "sha256:fx02", colorSeedHex: 0x4C3691, isBuiltIn: true, params: ["glowIntensity": 0.55]),
         CatalogItem(id: "fx-grain", kind: .videoEffect, category: "Retro", title: "Grain", revisionId: "rev-1", contentHash: "sha256:fx03", colorSeedHex: 0x4B4237, isBuiltIn: true, params: ["grain_intensity": 0.22]),
         CatalogItem(id: "tr-fade", kind: .transition, category: "Basic", title: "Fade", revisionId: "rev-1", contentHash: "sha256:tr01", colorSeedHex: 0x28477F, isBuiltIn: true, durationSec: 0.5, easing: "ease-in-out"),
-        CatalogItem(id: "tr-dissolve", kind: .transition, category: "Basic", title: "Dissolve", revisionId: "rev-1", contentHash: "sha256:tr02", colorSeedHex: 0x3B65B0, isBuiltIn: true, durationSec: 0.6, easing: "ease-in-out"),
-        CatalogItem(id: "aud-lofi", kind: .audio, category: "Music", title: "LoFi Warm Beat", revisionId: "rev-1", contentHash: "sha256:au01", colorSeedHex: 0x1F6A59, isBuiltIn: true, durationSec: 45.0),
-        CatalogItem(id: "sc-city", kind: .stockClip, category: "Urban", title: "City Skyline Dusk", revisionId: "rev-1", contentHash: "sha256:sc01", colorSeedHex: 0x2E6E65, durationSec: 8.0)
+        CatalogItem(id: "tr-dissolve", kind: .transition, category: "Basic", title: "Dissolve", revisionId: "rev-1", contentHash: "sha256:tr02", colorSeedHex: 0x3B65B0, isBuiltIn: true, durationSec: 0.6, easing: "ease-in-out")
     ]
 }

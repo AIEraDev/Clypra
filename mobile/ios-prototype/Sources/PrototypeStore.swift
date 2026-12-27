@@ -1304,13 +1304,49 @@ final class PrototypeStore: ObservableObject {
         case .textEffect, .textTemplate, .captionStyle:
             addTextOrCaption(item.title, style: item.category, isCaption: item.kind == .captionStyle)
         case .sticker:
-            addTextOrCaption("★ \(item.title)", style: "Sticker", isCaption: false)
+            if let urlStr = item.thumbnailUrl, urlStr.hasPrefix("https://"), let url = URL(string: urlStr) {
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                let dir = docs.appendingPathComponent("stickers_cache", isDirectory: true)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let safeId = item.id.replacingOccurrences(of: "[^a-zA-Z0-9_-]+", with: "_", options: .regularExpression)
+                let dst = dir.appendingPathComponent("\(safeId).png")
+                if FileManager.default.fileExists(atPath: dst.path) {
+                    importMediaAssets([MediaAsset(id: dst.path, name: item.title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: item.colorSeedHex)], asOverlay: true)
+                    showToast("Added sticker: \(item.title)")
+                } else {
+                    showToast("Downloading \(item.title)…")
+                    let title = item.title
+                    let seed = item.colorSeedHex
+                    Task {
+                        if let (data, resp) = try? await URLSession.shared.data(from: url),
+                           (resp as? HTTPURLResponse)?.statusCode == 200,
+                           data.count > 64 {
+                            try? data.write(to: dst, options: .atomic)
+                            await MainActor.run {
+                                self.importMediaAssets([MediaAsset(id: dst.path, name: title, kind: .image, durationSec: 3.0, aspectLabel: "Sticker", colorSeedHex: seed)], asOverlay: true)
+                                self.showToast("Added sticker: \(title)")
+                            }
+                        } else {
+                            await MainActor.run {
+                                self.showToast("Couldn't download sticker — check connection")
+                            }
+                        }
+                    }
+                }
+            } else {
+                showToast("Connect online to download sticker assets")
+            }
         case .audio:
-            importMediaAssets([MediaAsset(id: item.id, name: item.title, kind: .audio, durationSec: item.durationSec ?? 15, aspectLabel: "Audio", colorSeedHex: item.colorSeedHex)], asOverlay: false)
+            if item.id.hasPrefix("/") && FileManager.default.fileExists(atPath: item.id) {
+                importMediaAssets([MediaAsset(id: item.id, name: item.title, kind: .audio, durationSec: item.durationSec ?? 15, aspectLabel: "Audio", colorSeedHex: item.colorSeedHex)], asOverlay: false)
+            } else {
+                activeSheet = .audio
+                showToast("Import audio or record Voice-Over")
+            }
         case .stockClip:
-            importMediaAssets([MediaAsset(id: item.id, name: item.title, kind: .video, durationSec: item.durationSec ?? 6, aspectLabel: "16:9", colorSeedHex: item.colorSeedHex)], asOverlay: false)
+            showToast("Stock clips coming soon — import from Photos or Files")
         case .textAnimation, .mediaAnimation:
-            showToast("Applied animation: \(item.title) (\(item.revisionId))")
+            showToast("Animations coming soon — use Keyframes to animate clips")
         }
     }
 
@@ -1340,6 +1376,22 @@ final class PrototypeStore: ObservableObject {
                 if let v = flipY { copy.flipY = v }
                 if let v = blendMode { copy.blendMode = v }
                 if let v = fitMode { copy.fitMode = v }
+                // Auto-update / insert keyframes at playhead when clip already has keyframes enabled
+                if !copy.keyframes.isEmpty {
+                    let localOffset = max(0, min(copy.durationSec, playheadSec - copy.startTimeSec))
+                    func upsert(_ prop: String, _ val: Float) {
+                        if let idx = copy.keyframes.firstIndex(where: { $0.property == prop && abs($0.timeOffsetSec - localOffset) < 0.08 }) {
+                            copy.keyframes[idx].value = val
+                        } else if copy.keyframes.contains(where: { $0.property == prop }) || prop == "scale" {
+                            copy.keyframes.append(Keyframe(id: "kf-\(UUID().uuidString.prefix(8).lowercased())", timeOffsetSec: localOffset, property: prop, value: val))
+                        }
+                    }
+                    if let _ = scale { upsert("scale", copy.scale) }
+                    if let _ = offsetX { upsert("offsetX", copy.offsetX) }
+                    if let _ = offsetY { upsert("offsetY", copy.offsetY) }
+                    if let _ = rotationDeg { upsert("rotationDeg", copy.rotationDeg) }
+                    if let _ = opacity { upsert("opacity", copy.opacity) }
+                }
                 return copy
             }
             return (tracks, updated)

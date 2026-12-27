@@ -486,4 +486,71 @@ enum TimelineRules {
                 abs(next.startTimeSec - seam) < 0.08 && abs(next.speed - clip.speed) < 0.01
             }
     }
+
+    /// Evaluated per-frame clip properties after linear keyframe interpolation.
+    struct EvaluatedClipTransform: Equatable {
+        let scale: Float
+        let offsetX: Float
+        let offsetY: Float
+        let rotationDeg: Float
+        let opacity: Float
+        let volume: Float
+    }
+
+    /// Evaluates keyframed properties (`scale`, `offsetX`, `offsetY`, `rotationDeg`, `opacity`, `volume`)
+    /// at clip-local `localSec` with linear interpolation and endpoint clamping.
+    static func evaluateClipTransform(clip: Clip, localSec: Double) -> EvaluatedClipTransform {
+        guard !clip.keyframes.isEmpty else {
+            return EvaluatedClipTransform(
+                scale: clip.scale,
+                offsetX: clip.offsetX,
+                offsetY: clip.offsetY,
+                rotationDeg: clip.rotationDeg,
+                opacity: clip.opacity,
+                volume: clip.volume
+            )
+        }
+        func sample(_ prop: String, fallback: Float) -> Float {
+            let matching = clip.keyframes
+                .filter { $0.property == prop }
+                .sorted { $0.timeOffsetSec < $1.timeOffsetSec }
+            guard let first = matching.first else { return fallback }
+            guard let last = matching.last else { return first.value }
+            if localSec <= first.timeOffsetSec { return first.value }
+            if localSec >= last.timeOffsetSec { return last.value }
+            for i in 0..<(matching.count - 1) {
+                let a = matching[i]
+                let b = matching[i + 1]
+                if localSec >= a.timeOffsetSec && localSec <= b.timeOffsetSec {
+                    let span = b.timeOffsetSec - a.timeOffsetSec
+                    if span <= 1e-6 { return b.value }
+                    let t = Float((localSec - a.timeOffsetSec) / span)
+                    return a.value + (b.value - a.value) * t
+                }
+            }
+            return last.value
+        }
+        return EvaluatedClipTransform(
+            scale: max(0.05, sample("scale", fallback: clip.scale)),
+            offsetX: sample("offsetX", fallback: clip.offsetX),
+            offsetY: sample("offsetY", fallback: clip.offsetY),
+            rotationDeg: sample("rotationDeg", fallback: clip.rotationDeg),
+            opacity: max(0.0, min(1.0, sample("opacity", fallback: clip.opacity))),
+            volume: max(0.0, min(2.0, sample("volume", fallback: clip.volume)))
+        )
+    }
+
+    /// Maps the Settings `Preview Quality` label to an even-pixel Rust output size & tier string.
+    static func previewOutputSize(canvasWidth: Int, canvasHeight: Int, quality: String) -> (width: Int, height: Int, tier: String) {
+        let factor: Double
+        let tier: String
+        switch quality.lowercased() {
+        case "low": factor = 0.35; tier = "quarter"
+        case "med", "medium": factor = 0.50; tier = "half"
+        case "high": factor = 0.75; tier = "full"
+        default: factor = 1.00; tier = "full"
+        }
+        func even(_ v: Double) -> Int { max(128, (Int(v.rounded()) / 2) * 2) }
+        return (even(Double(max(128, canvasWidth)) * factor), even(Double(max(128, canvasHeight)) * factor), tier)
+    }
 }

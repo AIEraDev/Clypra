@@ -456,7 +456,9 @@ object VideoExportEngine {
                             videoTex.awaitFrame()
                             val tSec = nextEmitOutUs / 1_000_000.0
                             val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
-                            val key = activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
+                            val hasKf = activeOv.any { it.clip.keyframes.isNotEmpty() }
+                            val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
+                                else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
                             if (key != lastOverlayKey) {
                                 lastOverlayKey = key
                                 overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -470,7 +472,9 @@ object VideoExportEngine {
                                 srcH = videoTex.videoH,
                                 clip = clip,
                                 overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
-                                uploadOverlay = overlayDirty
+                                uploadOverlay = overlayDirty,
+                                localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
+                                overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal"
                             )
                             overlayDirty = false
                             eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
@@ -645,32 +649,42 @@ object VideoExportEngine {
         drain(eos = true)
     }
 
-    private fun drawOverlays(canvas: Canvas, clips: List<Clip>, imgCache: Map<String, Bitmap>, outW: Int, outH: Int) {
+    private fun drawOverlays(canvas: Canvas, clips: List<Clip>, imgCache: Map<String, Bitmap>, outW: Int, outH: Int, timeSec: Double = 0.0) {
         val scaleRef = outW / 360f
         for (c in clips) {
-            val cx = outW * (0.5f + c.offsetX)
-            val cy = outH * (0.5f + c.offsetY)
+            val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(c, (timeSec - c.startTimeSec).coerceAtLeast(0.0))
+            val cx = outW * (0.5f + kf.offsetX)
+            val cy = outH * (0.5f + kf.offsetY)
             canvas.save()
             canvas.translate(cx, cy)
-            canvas.rotate(c.rotationDeg)
+            canvas.rotate(kf.rotationDeg)
             if (c.kind == ClipKind.IMAGE) {
                 val bmp = c.mediaAssetId?.let { imgCache[it] }
                 if (bmp == null) { canvas.restore(); continue }
-                val targetW = outW * 0.72f * c.scale.coerceAtLeast(0.2f)
+                val targetW = outW * 0.72f * kf.scale.coerceAtLeast(0.2f)
                 val targetH = targetW * (bmp.height.toFloat() / max(1, bmp.width))
-                val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = (c.opacity.coerceIn(0f, 1f) * 255).toInt() }
+                val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (kf.opacity.coerceIn(0f, 1f) * 255).toInt()
+                    val mode = when (c.blendMode.lowercase(Locale.US)) {
+                        "multiply" -> android.graphics.PorterDuff.Mode.MULTIPLY
+                        "screen" -> android.graphics.PorterDuff.Mode.SCREEN
+                        "overlay" -> android.graphics.PorterDuff.Mode.OVERLAY
+                        else -> null
+                    }
+                    if (mode != null) xfermode = android.graphics.PorterDuffXfermode(mode)
+                }
                 canvas.drawBitmap(bmp, null, RectF(-targetW / 2f, -targetH / 2f, targetW / 2f, targetH / 2f), p)
             } else if (c.kind == ClipKind.TEXT || c.kind == ClipKind.CAPTION) {
                 val raw = c.textContent.trim()
                 if (raw.isEmpty()) { canvas.restore(); continue }
                 val text = if (c.kind == ClipKind.CAPTION) raw.uppercase(Locale.US) else raw
                 val basePt = c.textFontSize ?: if (c.kind == ClipKind.CAPTION) 22f else 26f
-                val fontPx = (basePt * scaleRef * 0.78f * c.scale.coerceAtLeast(0.35f)).coerceIn(18f, 140f)
+                val fontPx = (basePt * scaleRef * 0.78f * kf.scale.coerceAtLeast(0.35f)).coerceIn(18f, 140f)
                 val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     textSize = fontPx
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     color = (c.textColorHex?.toInt() ?: 0xFFFFFF) or 0xFF000000.toInt()
-                    alpha = (c.opacity.coerceIn(0f, 1f) * 255).toInt()
+                    alpha = (kf.opacity.coerceIn(0f, 1f) * 255).toInt()
                 }
                 val maxW = (outW * 0.86f).toInt().coerceAtLeast(100)
                 val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, maxW)
@@ -840,10 +854,21 @@ object VideoExportEngine {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }[0]
 
-        fun drawFrame(videoTexId: Int, stMatrix: FloatArray, srcW: Int, srcH: Int, clip: Clip, overlayBmp: Bitmap?, uploadOverlay: Boolean) {
+        fun drawFrame(
+            videoTexId: Int,
+            stMatrix: FloatArray,
+            srcW: Int,
+            srcH: Int,
+            clip: Clip,
+            overlayBmp: Bitmap?,
+            uploadOverlay: Boolean,
+            localSec: Double = 0.0,
+            overlayBlendMode: String = "Normal"
+        ) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             GLES20.glDisable(GLES20.GL_BLEND)
+            val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(clip, localSec)
             val srcAsp = srcW.toFloat() / max(1, srcH)
             val outAsp = outW.toFloat() / max(1, outH)
             val fitFill = clip.fitMode == "Fill"
@@ -851,14 +876,14 @@ object VideoExportEngine {
             val sy = if (fitFill) max(1f, outAsp / srcAsp) else min(1f, outAsp / srcAsp)
             val fx = if (clip.flipX) -1f else 1f
             val fy = if (clip.flipY) -1f else 1f
-            val sc = clip.scale.coerceAtLeast(0.1f)
+            val sc = kf.scale.coerceAtLeast(0.1f)
             quadBuf.put(0, -1f).put(1, -1f).put(4, 1f).put(5, -1f).put(8, -1f).put(9, 1f).put(12, 1f).put(13, 1f)
 
             android.opengl.Matrix.setIdentityM(mvp, 0)
             // Apply screen-normalized translation (offsetX, offsetY), clockwise rotation, user scale, flip, and fit ratio.
-            android.opengl.Matrix.translateM(mvp, 0, clip.offsetX * 2f, -clip.offsetY * 2f, 0f)
+            android.opengl.Matrix.translateM(mvp, 0, kf.offsetX * 2f, -kf.offsetY * 2f, 0f)
             android.opengl.Matrix.scaleM(mvp, 0, 1f / outAsp, 1f, 1f)
-            android.opengl.Matrix.rotateM(mvp, 0, -clip.rotationDeg, 0f, 0f, 1f)
+            android.opengl.Matrix.rotateM(mvp, 0, -kf.rotationDeg, 0f, 0f, 1f)
             android.opengl.Matrix.scaleM(mvp, 0, outAsp, 1f, 1f)
             android.opengl.Matrix.scaleM(mvp, 0, sx * sc * fx, sy * sc * fy, 1f)
 
@@ -874,21 +899,25 @@ object VideoExportEngine {
             quadBuf.position(2); GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aTex)
             GLES20.glUniformMatrix4fv(uST, 1, false, stMatrix, 0)
             GLES20.glUniformMatrix4fv(uMVP, 1, false, mvp, 0)
-            GLES20.glUniform1f(uAlpha, clip.opacity.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uAlpha, kf.opacity.coerceIn(0f, 1f))
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
-            if (overlayBmp != null) drawOverlayPass(overlayBmp, uploadOverlay)
+            if (overlayBmp != null) drawOverlayPass(overlayBmp, uploadOverlay, overlayBlendMode)
         }
 
         fun drawSolidOverlay(overlayBmp: Bitmap) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-            drawOverlayPass(overlayBmp, true)
+            drawOverlayPass(overlayBmp, true, "Normal")
         }
 
-        private fun drawOverlayPass(bmp: Bitmap, upload: Boolean) {
+        private fun drawOverlayPass(bmp: Bitmap, upload: Boolean, blendMode: String) {
             GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            when (blendMode.lowercase(Locale.US)) {
+                "multiply" -> GLES20.glBlendFunc(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                "screen" -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
+                else -> GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            }
             quadBuf.put(0, -1f).put(1, -1f).put(4, 1f).put(5, -1f).put(8, -1f).put(9, 1f).put(12, 1f).put(13, 1f)
             GLES20.glUseProgram(ovProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)

@@ -2,6 +2,7 @@ package com.clypra.mobile.prototype.tests
 
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.Keyframe
 import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
@@ -189,6 +190,31 @@ fun main() {
     expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 0.0, durationSec = 4.0) == 0, "active word at start")
     expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 2.5, durationSec = 4.0) == 2, "active word at mid")
     expect(SubtitleTools.resolveActiveWordIndex("one two three four", localSec = 9.0, durationSec = 4.0) == 3, "active word clamped at EOF")
+
+    // 10. Keyframe interpolation & endpoint clamping
+    val kfClip = makeClip("kf1", "t-v0", start = 0.0, dur = 4.0).copy(
+        keyframes = listOf(
+            Keyframe("k1", 1.0, "scale", 1.0f),
+            Keyframe("k2", 3.0, "scale", 2.0f),
+            Keyframe("k3", 0.0, "opacity", 0.0f),
+            Keyframe("k4", 2.0, "opacity", 1.0f)
+        )
+    )
+    expectNear(TimelineRules.evaluateClipTransform(kfClip, 0.0).scale.toDouble(), 1.0, 0.001, "kf scale clamped before first")
+    expectNear(TimelineRules.evaluateClipTransform(kfClip, 2.0).scale.toDouble(), 1.5, 0.001, "kf scale linear mid")
+    expectNear(TimelineRules.evaluateClipTransform(kfClip, 4.0).scale.toDouble(), 2.0, 0.001, "kf scale clamped after last")
+    expectNear(TimelineRules.evaluateClipTransform(kfClip, 1.0).opacity.toDouble(), 0.5, 0.001, "kf opacity linear mid")
+    expectNear(TimelineRules.evaluateClipTransform(kfClip, 3.0).opacity.toDouble(), 1.0, 0.001, "kf opacity clamped after last")
+
+    // 11. previewQuality output scaling (even dimensions, valid Rust QualityTier enum strings)
+    val qFull = TimelineRules.previewOutputSize(1080, 1920, "Full")
+    expect(qFull.width == 1080 && qFull.height == 1920 && qFull.tier == "full", "previewQuality Full")
+    val qHigh = TimelineRules.previewOutputSize(1080, 1920, "High")
+    expect(qHigh.width == 810 && qHigh.height == 1440 && qHigh.tier == "full", "previewQuality High")
+    val qMed = TimelineRules.previewOutputSize(1080, 1920, "Med")
+    expect(qMed.width == 540 && qMed.height == 960 && qMed.tier == "half", "previewQuality Med")
+    val qLow = TimelineRules.previewOutputSize(1080, 1920, "Low")
+    expect(qLow.width % 2 == 0 && qLow.height % 2 == 0 && qLow.tier == "quarter", "previewQuality Low even dims")
 
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)

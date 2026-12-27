@@ -468,4 +468,69 @@ object TimelineRules {
                 abs(next.speed - clip.speed) < 0.01f
         }
     }
+
+    data class EvaluatedClipTransform(
+        val scale: Float,
+        val offsetX: Float,
+        val offsetY: Float,
+        val rotationDeg: Float,
+        val opacity: Float,
+        val volume: Float
+    )
+
+    data class PreviewOutputSpec(val width: Int, val height: Int, val tier: String)
+
+    /** Linearly interpolates keyframed clip properties at clip-local `localSec` with endpoint clamping. */
+    fun evaluateClipTransform(clip: Clip, localSec: Double): EvaluatedClipTransform {
+        if (clip.keyframes.isEmpty()) {
+            return EvaluatedClipTransform(
+                clip.scale, clip.offsetX, clip.offsetY, clip.rotationDeg, clip.opacity, clip.volume
+            )
+        }
+        fun sample(prop: String, fallback: Float): Float {
+            val matching = clip.keyframes
+                .filter { it.property == prop }
+                .sortedBy { it.timeOffsetSec }
+            if (matching.isEmpty()) return fallback
+            val first = matching.first()
+            val last = matching.last()
+            if (localSec <= first.timeOffsetSec) return first.value
+            if (localSec >= last.timeOffsetSec) return last.value
+            for (i in 0 until matching.size - 1) {
+                val a = matching[i]
+                val b = matching[i + 1]
+                if (localSec in a.timeOffsetSec..b.timeOffsetSec) {
+                    val span = b.timeOffsetSec - a.timeOffsetSec
+                    if (span <= 1e-6) return b.value
+                    val t = ((localSec - a.timeOffsetSec) / span).toFloat()
+                    return a.value + (b.value - a.value) * t
+                }
+            }
+            return last.value
+        }
+        return EvaluatedClipTransform(
+            scale = max(0.05f, sample("scale", clip.scale)),
+            offsetX = sample("offsetX", clip.offsetX),
+            offsetY = sample("offsetY", clip.offsetY),
+            rotationDeg = sample("rotationDeg", clip.rotationDeg),
+            opacity = sample("opacity", clip.opacity).coerceIn(0f, 1f),
+            volume = sample("volume", clip.volume).coerceIn(0f, 2f)
+        )
+    }
+
+    /** Maps Settings `Preview Quality` label to even-pixel Rust output size & tier string. */
+    fun previewOutputSize(canvasWidth: Int, canvasHeight: Int, quality: String): PreviewOutputSpec {
+        val (factor, tier) = when (quality.lowercase()) {
+            "low" -> 0.35 to "quarter"
+            "med", "medium" -> 0.50 to "half"
+            "high" -> 0.75 to "full"
+            else -> 1.00 to "full"
+        }
+        fun even(v: Double): Int = max(128, (Math.round(v).toInt() / 2) * 2)
+        return PreviewOutputSpec(
+            width = even(max(128, canvasWidth) * factor),
+            height = even(max(128, canvasHeight) * factor),
+            tier = tier
+        )
+    }
 }

@@ -261,7 +261,9 @@ struct EditStudioHomeView: View {
                     ClypraBrandMarkView(tint: p.textPrimary, height: 28)
                         .frame(height: 36)
                         .contentShape(Rectangle())
+                        #if DEBUG
                         .onLongPressGesture { store.showDebugMenu = true }
+                        #endif
 
                     Spacer()
 

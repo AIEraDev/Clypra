@@ -138,22 +138,32 @@ object ExportOverlayComposer {
         return result
     }
 
-    /** Paints all layers active at `tSec` onto `canvas` using EXACT Preview Canvas transform math. */
+    /** Paints all layers active at `tSec` onto `canvas` using EXACT Preview Canvas transform math, keyframes, and blend modes. */
     fun drawActiveLayers(canvas: Canvas, layers: List<PreparedLayer>, tSec: Double, outW: Int, outH: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         for (layer in layers) {
             if (tSec < layer.startSec || tSec >= layer.endSec) continue
             val c = layer.clip
-            val cx = outW * (0.5f + c.offsetX)
-            val cy = outH * (0.5f + c.offsetY)
-            val sc = c.scale.coerceAtLeast(0.1f)
+            val kf = com.clypra.mobile.prototype.ui.editor.TimelineRules.evaluateClipTransform(
+                c,
+                (tSec - c.startTimeSec).coerceAtLeast(0.0)
+            )
+            val cx = outW * (0.5f + kf.offsetX)
+            val cy = outH * (0.5f + kf.offsetY)
+            val sc = kf.scale.coerceAtLeast(0.1f)
             val fx = if (c.flipX) -1f else 1f
             val fy = if (c.flipY) -1f else 1f
-            paint.alpha = (c.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
+            paint.alpha = (kf.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
+            paint.xfermode = when (c.blendMode.lowercase(Locale.US)) {
+                "multiply" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY)
+                "screen" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
+                "overlay" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.OVERLAY)
+                else -> null
+            }
 
             canvas.save()
             canvas.translate(cx, cy)
-            canvas.rotate(c.rotationDeg)
+            canvas.rotate(kf.rotationDeg)
             canvas.scale(sc * fx, sc * fy)
             canvas.drawBitmap(
                 layer.bitmap,
@@ -162,6 +172,7 @@ object ExportOverlayComposer {
                 paint
             )
             canvas.restore()
+            paint.xfermode = null
         }
     }
 

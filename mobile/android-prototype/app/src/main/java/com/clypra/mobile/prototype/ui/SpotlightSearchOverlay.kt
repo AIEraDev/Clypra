@@ -295,16 +295,6 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                 closeSpotlight()
             },
             SpotlightEntry.CommandHit(
-                id = "debug",
-                trigger = ">debug",
-                title = "Open Debug Scenario Menu",
-                subtitle = "Switch fixtures, battery, slow load & errors",
-                iconRes = ClypraIcons.Edit
-            ) {
-                closeSpotlight()
-                store.showDebugMenu = true
-            },
-            SpotlightEntry.CommandHit(
                 id = "settings",
                 trigger = ">settings",
                 title = "Open Settings",

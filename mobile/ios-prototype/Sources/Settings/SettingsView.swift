@@ -389,9 +389,12 @@ struct SettingsView: View {
                             }
                             .padding(.horizontal, 16).padding(.vertical, 12)
                             .contentShape(Rectangle())
-                            .onTapGesture { store.showToast("Clypra Mobile v0.1.0 · Pre-release build") }
+                            .onTapGesture { store.showToast("Clypra Mobile v0.1.0") }
+                            #if DEBUG
                             .onLongPressGesture { store.showDebugMenu = true }
+                            #endif
 
+                            #if DEBUG
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
 
                             Button { store.showDebugMenu = true } label: {
@@ -410,6 +413,7 @@ struct SettingsView: View {
                                 .padding(.horizontal, 16).padding(.vertical, 12)
                             }
                             .buttonStyle(.plain)
+                            #endif
                         }
                         .background(cardBg)
                         .clipShape(RoundedRectangle(cornerRadius: 14))

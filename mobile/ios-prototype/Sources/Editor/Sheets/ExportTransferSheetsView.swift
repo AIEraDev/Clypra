@@ -212,12 +212,14 @@ struct ExportOverlayView: View {
         .task(id: store.exportStage) {
             if store.exportStage == .running {
                 photosSavedMsg = nil
+                #if DEBUG
                 if store.scenario.exportShouldFail {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     store.exportFailureReason = "Simulated storage/encoder error (debug scenario)."
                     store.exportStage = .failed
                     return
                 }
+                #endif
                 guard let proj = store.activeProject else {
                     store.exportFailureReason = "No active project to export."
                     store.exportStage = .failed

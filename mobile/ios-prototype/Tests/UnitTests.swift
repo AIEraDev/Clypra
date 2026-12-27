@@ -209,6 +209,30 @@ struct MobileUnitTests {
         let resolved = ProjectPersistence.resolvePortablePath("documents://media/vo_123.m4a")
         expect(resolved.hasSuffix("/Documents/media/vo_123.m4a"), "resolvePortablePath expands documents:// URI", "got \(resolved)")
 
+        // 11. Keyframe interpolation & endpoint clamping
+        var kfClip = makeClip(id: "kf1", trackId: "t-v0", start: 0, dur: 4.0)
+        kfClip.keyframes = [
+            Keyframe(id: "k1", timeOffsetSec: 1.0, property: "scale", value: 1.0),
+            Keyframe(id: "k2", timeOffsetSec: 3.0, property: "scale", value: 2.0),
+            Keyframe(id: "k3", timeOffsetSec: 0.0, property: "opacity", value: 0.0),
+            Keyframe(id: "k4", timeOffsetSec: 2.0, property: "opacity", value: 1.0)
+        ]
+        expectNear(Double(TimelineRules.evaluateClipTransform(clip: kfClip, localSec: 0.0).scale), 1.0, 0.001, "kf scale clamped before first")
+        expectNear(Double(TimelineRules.evaluateClipTransform(clip: kfClip, localSec: 2.0).scale), 1.5, 0.001, "kf scale linear mid")
+        expectNear(Double(TimelineRules.evaluateClipTransform(clip: kfClip, localSec: 4.0).scale), 2.0, 0.001, "kf scale clamped after last")
+        expectNear(Double(TimelineRules.evaluateClipTransform(clip: kfClip, localSec: 1.0).opacity), 0.5, 0.001, "kf opacity linear mid")
+        expectNear(Double(TimelineRules.evaluateClipTransform(clip: kfClip, localSec: 3.0).opacity), 1.0, 0.001, "kf opacity clamped after last")
+
+        // 12. previewQuality output scaling (even dimensions, valid Rust QualityTier enum strings)
+        let qFull = TimelineRules.previewOutputSize(canvasWidth: 1080, canvasHeight: 1920, quality: "Full")
+        expect(qFull.width == 1080 && qFull.height == 1920 && qFull.tier == "full", "previewQuality Full")
+        let qHigh = TimelineRules.previewOutputSize(canvasWidth: 1080, canvasHeight: 1920, quality: "High")
+        expect(qHigh.width == 810 && qHigh.height == 1440 && qHigh.tier == "full", "previewQuality High")
+        let qMed = TimelineRules.previewOutputSize(canvasWidth: 1080, canvasHeight: 1920, quality: "Med")
+        expect(qMed.width == 540 && qMed.height == 960 && qMed.tier == "half", "previewQuality Med")
+        let qLow = TimelineRules.previewOutputSize(canvasWidth: 1080, canvasHeight: 1920, quality: "Low")
+        expect(qLow.width % 2 == 0 && qLow.height % 2 == 0 && qLow.tier == "quarter", "previewQuality Low even dims")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

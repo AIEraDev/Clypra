@@ -123,13 +123,14 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
         .joinToString(",") {
             val lt = liveTransforms[it.id]
-            val effS = lt?.scale ?: it.scale
-            val effX = lt?.offsetX ?: it.offsetX
-            val effY = lt?.offsetY ?: it.offsetY
-            val effR = lt?.rotationDeg ?: it.rotationDeg
-            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)}:${if (it.flipX) 1 else 0}${if (it.flipY) 1 else 0}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
+            val kf = TimelineRules.evaluateClipTransform(it, (store.playheadSec - it.startTimeSec).coerceAtLeast(0.0))
+            val effS = lt?.scale ?: kf.scale
+            val effX = lt?.offsetX ?: kf.offsetX
+            val effY = lt?.offsetY ?: kf.offsetY
+            val effR = lt?.rotationDeg ?: kf.rotationDeg
+            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)}:${if (it.flipX) 1 else 0}${if (it.flipY) 1 else 0}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
-    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
+    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.previewQuality}|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
     if (!store.engineSession.isSurfaceReady) {
         lastRenderKey.value = ""
     }
@@ -143,6 +144,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                 catalogRepo = store.catalogRepo,
                 bypassGrades = store.isComparingOriginal,
                 useProxy = store.proxyEditingEnabled,
+                previewQuality = store.previewQuality,
                 liveTransforms = liveTransforms.toMap()
             )
             store.engineSession.renderSceneAsync(json)

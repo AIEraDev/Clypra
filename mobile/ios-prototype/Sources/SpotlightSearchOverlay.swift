@@ -267,11 +267,8 @@ struct SpotlightSearchOverlay: View {
             SpotlightCommand(id: "camera", trigger: ">camera", title: "Open Camera Capture", subtitle: "Record clips directly into Clypra", icon: .launchCameraBooth) {
                 store.homeTab = .capture; dismiss()
             },
-            SpotlightCommand(id: "desktop", trigger: ">desktop", title: "Send to Desktop", subtitle: "LocalSend v2 transfer to Clypra Desktop", icon: .launchPhoneTransfer) {
+            SpotlightCommand(id: "desktop", trigger: ">desktop", title: "Send to Desktop", subtitle: "Local LAN handoff (Coming soon)", icon: .launchPhoneTransfer) {
                 store.activeSheet = .sendToDesktop; dismiss()
-            },
-            SpotlightCommand(id: "debug", trigger: ">debug", title: "Open Debug Scenario Menu", subtitle: "Switch fixtures, offline & error states", icon: .edit) {
-                dismiss(); store.showDebugMenu = true
             },
             SpotlightCommand(id: "settings", trigger: ">settings", title: "Open Settings", subtitle: "Theme transitions, splash, haptics & snap", icon: .settings) {
                 store.homeTab = .settings; dismiss()

@@ -24,11 +24,13 @@ object SceneJsonBuilder {
         catalogRepo: CatalogRepository? = null,
         bypassGrades: Boolean = false,
         useProxy: Boolean = false,
+        previewQuality: String = "Full",
         liveTransforms: Map<String, LiveElementTransform> = emptyMap()
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
         val trackOrder = TimelineRules.layerZIndexMap(project.tracks)
+        val outSpec = TimelineRules.previewOutputSize(project.width, project.height, previewQuality)
 
         val activeVisuals = project.clips
             .filter { c ->
@@ -68,9 +70,9 @@ object SceneJsonBuilder {
                 "clearColor":[0.003,0.004,0.006,1.0],
                 "videoLayers":$layersJson
             },
-            "outputWidth":${project.width},
-            "outputHeight":${project.height},
-            "quality":"full",
+            "outputWidth":${outSpec.width},
+            "outputHeight":${outSpec.height},
+            "quality":"${outSpec.tier}",
             "colorPolicy":{
                 "version":1,
                 "workingSpace":"linear-rec709",
@@ -112,13 +114,15 @@ object SceneJsonBuilder {
         useProxy: Boolean,
         liveTransform: LiveElementTransform? = null
     ): String? {
-        val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (timeSec - clip.startTimeSec + clip.trimStartSec).coerceAtLeast(0.0)
+        val clipLocalSec = (timeSec - clip.startTimeSec).coerceAtLeast(0.0)
+        val localSec = if (clip.kind == ClipKind.IMAGE) 0.0 else (clipLocalSec + clip.trimStartSec).coerceAtLeast(0.0)
         val clipTicks = (localSec * 1_000_000.0).toLong()
         val clipFrame = (localSec * project.fps).toInt()
-        val effScale = liveTransform?.scale ?: clip.scale
-        val effOffsetX = liveTransform?.offsetX ?: clip.offsetX
-        val effOffsetY = liveTransform?.offsetY ?: clip.offsetY
-        val effRotation = liveTransform?.rotationDeg ?: clip.rotationDeg
+        val kf = TimelineRules.evaluateClipTransform(clip, clipLocalSec)
+        val effScale = liveTransform?.scale ?: kf.scale
+        val effOffsetX = liveTransform?.offsetX ?: kf.offsetX
+        val effOffsetY = liveTransform?.offsetY ?: kf.offsetY
+        val effRotation = liveTransform?.rotationDeg ?: kf.rotationDeg
         val rawPath = clip.mediaAssetId ?: clip.name
         val playbackPath: String
         val x: Float
@@ -159,7 +163,7 @@ object SceneJsonBuilder {
         return String.format(
             Locale.US,
             """{"layerId":"%s","assetId":"%s","videoPath":"%s","sourceTime":{"frameIndex":%d,"ticks":%d,"timescale":1000000},"x":%.2f,"y":%.2f,"width":%.2f,"height":%.2f,"rotation":%.2f,"flipX":%s,"flipY":%s,"opacity":%.3f,"zIndex":%d,"blendMode":"%s","fitMode":"%s","colorGrade":%s}""",
-            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX, clip.flipY, clip.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US), colorJson
+            clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX, clip.flipY, kf.opacity, zIndex, clip.blendMode.lowercase(Locale.US), clip.fitMode.lowercase(Locale.US), colorJson
         )
     }
 

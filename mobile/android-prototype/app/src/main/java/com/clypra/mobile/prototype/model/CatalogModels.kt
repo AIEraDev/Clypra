@@ -258,6 +258,7 @@ object RemoteCatalogClient {
         CatalogKind.TRANSITION -> "$BASE_URL/transitions/manifest"
         CatalogKind.STICKER -> "$BASE_URL/stickers"
         CatalogKind.VIDEO_EFFECT -> "$BASE_URL/video-effects/manifest"
+        CatalogKind.AUDIO -> "$BASE_URL/audio/music"
         else -> null
     }
 
@@ -1072,14 +1073,7 @@ class CatalogRepository {
 
             // Transitions
             CatalogItem("tr-fade", CatalogKind.TRANSITION, "Basic", "Fade", "rev-1", "sha256:tr01", 0xFF28477F, isBuiltIn = true, durationSec = 0.5, easing = "ease-in-out"),
-            CatalogItem("tr-dissolve", CatalogKind.TRANSITION, "Basic", "Dissolve", "rev-1", "sha256:tr02", 0xFF3B65B0, isBuiltIn = true, durationSec = 0.6, easing = "ease-in-out"),
-
-            // Audio Library
-            CatalogItem("aud-lofi", CatalogKind.AUDIO, "Music", "LoFi Warm Beat", "rev-1", "sha256:au01", 0xFF1F6A59, isBuiltIn = true, durationSec = 45.0),
-            CatalogItem("aud-whoosh", CatalogKind.AUDIO, "SFX", "Whoosh Transition", "rev-1", "sha256:au03", 0xFF194D42, isBuiltIn = true, durationSec = 2.0),
-
-            // Stock Clips
-            CatalogItem("sc-city", CatalogKind.STOCK_CLIP, "Urban", "City Skyline Dusk", "rev-1", "sha256:sc01", 0xFF2E6E65, isBuiltIn = false, durationSec = 8.0)
+            CatalogItem("tr-dissolve", CatalogKind.TRANSITION, "Basic", "Dissolve", "rev-1", "sha256:tr02", 0xFF3B65B0, isBuiltIn = true, durationSec = 0.6, easing = "ease-in-out")
         )
     }
 }

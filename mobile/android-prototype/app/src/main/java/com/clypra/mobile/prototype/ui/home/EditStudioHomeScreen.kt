@@ -662,7 +662,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             onClick = {},
-                            onLongClick = { store.showDebugMenu = true }
+                            onLongClick = { if (com.clypra.mobile.prototype.BuildConfig.DEBUG) store.showDebugMenu = true }
                         )
                         .padding(horizontal = 2.dp)
                 ) {

@@ -764,8 +764,8 @@ internal fun SettingsScreen(store: PrototypeStore) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
-                                    onClick = { store.showToast("Clypra Mobile v0.1.0 · Pre-release build") },
-                                    onLongClick = { store.showDebugMenu = true }
+                                    onClick = { store.showToast("Clypra Mobile v0.1.0") },
+                                    onLongClick = { if (com.clypra.mobile.prototype.BuildConfig.DEBUG) store.showDebugMenu = true }
                                 )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -796,39 +796,41 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontFeatureSettings = "tnum")
                             )
                         }
-                        SettingsIndentedDivider(hairline)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { store.showDebugMenu = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
+                        if (com.clypra.mobile.prototype.BuildConfig.DEBUG) {
+                            SettingsIndentedDivider(hairline)
+                            Row(
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.textMuted.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clickable { store.showDebugMenu = true }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(palette.textMuted.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.BugReport,
+                                        contentDescription = null,
+                                        tint = palette.textMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("Debug Scenarios", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Fixtures, offline, errors & frame-time HUD", color = palette.textMuted, fontSize = 11.sp)
+                                }
                                 Icon(
-                                    Icons.Outlined.BugReport,
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                     contentDescription = null,
                                     tint = palette.textMuted,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text("Debug Scenarios", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Fixtures, offline, errors & frame-time HUD", color = palette.textMuted, fontSize = 11.sp)
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = palette.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }

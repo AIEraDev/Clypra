@@ -221,24 +221,26 @@ struct PreviewCanvasView: View {
 
             ForEach(texts) { t in
                 let lt = liveTransforms[t.id]
-                let ox = lt?.offsetX ?? t.offsetX
-                let oy = lt?.offsetY ?? t.offsetY
-                let sc = CGFloat(lt?.scale ?? t.scale)
-                let rot = Double(lt?.rotationDeg ?? t.rotationDeg)
+                let kf = TimelineRules.evaluateClipTransform(clip: t, localSec: max(0, store.playheadSec - t.startTimeSec))
+                let ox = lt?.offsetX ?? kf.offsetX
+                let oy = lt?.offsetY ?? kf.offsetY
+                let sc = CGFloat(lt?.scale ?? kf.scale)
+                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg)
                 styledTextOverlay(t, isSelected: false, accent: p.accentPrimary, playheadSec: store.playheadSec, isPlaying: store.isPlaying)
                     .scaleEffect(sc)
                     .rotationEffect(.degrees(rot))
-                    .opacity(Double(t.opacity))
+                    .opacity(Double(kf.opacity))
                     .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
                     .allowsHitTesting(false)
             }
 
             ForEach(captions) { cap in
                 let lt = liveTransforms[cap.id]
-                let ox = lt?.offsetX ?? cap.offsetX
-                let oy = lt?.offsetY ?? cap.offsetY
-                let sc = CGFloat(lt?.scale ?? cap.scale)
-                let rot = Double(lt?.rotationDeg ?? cap.rotationDeg)
+                let kf = TimelineRules.evaluateClipTransform(clip: cap, localSec: max(0, store.playheadSec - cap.startTimeSec))
+                let ox = lt?.offsetX ?? kf.offsetX
+                let oy = lt?.offsetY ?? kf.offsetY
+                let sc = CGFloat(lt?.scale ?? kf.scale)
+                let rot = Double(lt?.rotationDeg ?? kf.rotationDeg)
                 let styleJson = cap.captionStyleJson ?? SubtitleTools.builtInStyles[0].toPresetJson()
                 let localSec = max(0.0, store.playheadSec - cap.startTimeSec)
                 let activeWordIdx = SubtitleTools.resolveActiveWordIndex(text: cap.textContent, localSec: localSec, durationSec: max(0.4, cap.durationSec))
@@ -252,7 +254,7 @@ struct PreviewCanvasView: View {
                 )
                 .scaleEffect(sc)
                 .rotationEffect(.degrees(rot))
-                .opacity(Double(cap.opacity))
+                .opacity(Double(kf.opacity))
                 .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
                 .allowsHitTesting(false)
             }
@@ -412,6 +414,10 @@ struct PreviewCanvasView: View {
         }
         .onChange(of: store.proxyEditingEnabled) { _, enabled in
             ProxyManager.shared.ensureProxies(for: project, proxyEnabled: enabled)
+            renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
+        }
+        .onChange(of: store.previewQuality) { _, _ in
+            lastRenderKey = ""
             renderCurrentFrame(at: store.playheadSec, hasRealMedia: hasRealMedia)
         }
         .onChange(of: engineBridge.isSurfaceReady) { _, ready in
@@ -665,14 +671,15 @@ struct PreviewCanvasView: View {
             .filter { ($0.kind == .video || $0.kind == .image) && timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
             .map { c in
                 let lt = liveTransforms[c.id]
-                let effS = lt?.scale ?? c.scale
-                let effX = lt?.offsetX ?? c.offsetX
-                let effY = lt?.offsetY ?? c.offsetY
-                let effR = lt?.rotationDeg ?? c.rotationDeg
-                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.opacity):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
+                let kf = TimelineRules.evaluateClipTransform(clip: c, localSec: max(0, timeSec - c.startTimeSec))
+                let effS = lt?.scale ?? kf.scale
+                let effX = lt?.offsetX ?? kf.offsetX
+                let effY = lt?.offsetY ?? kf.offsetY
+                let effR = lt?.rotationDeg ?? kf.rotationDeg
+                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
             }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(
@@ -682,6 +689,7 @@ struct PreviewCanvasView: View {
             catalogRepo: store.catalogRepo,
             bypassGrades: store.isComparingOriginal,
             useProxy: store.proxyEditingEnabled,
+            previewQuality: store.previewQuality,
             liveTransforms: liveTransforms
         )
         store.engineBridge.renderSceneAsync(sceneJson: json)

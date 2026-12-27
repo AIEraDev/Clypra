@@ -1310,17 +1310,57 @@ class PrototypeStore {
                 showToast("Pinned ${item.title} (${item.revisionId})")
             }
             CatalogKind.STICKER -> {
-                addTextOrCaption("★ ${item.title}", "Sticker", isCaption = false)
-                showToast("Added sticker: ${item.title}")
+                val urlStr = item.thumbnailUrl
+                val ctx = appContext
+                if (ctx != null && !urlStr.isNullOrBlank() && urlStr.startsWith("https://")) {
+                    val cacheDir = java.io.File(ctx.filesDir, "stickers_cache").apply { mkdirs() }
+                    val safeId = item.id.replace(Regex("[^a-zA-Z0-9_-]+"), "_")
+                    val dst = java.io.File(cacheDir, "$safeId.png")
+                    if (dst.exists() && dst.length() > 64L) {
+                        importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
+                        showToast("Added sticker: ${item.title}")
+                    } else {
+                        showToast("Downloading ${item.title}…")
+                        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                        Thread {
+                            val ok = runCatching {
+                                val conn = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
+                                conn.connectTimeout = 8000
+                                conn.readTimeout = 8000
+                                val bytes = conn.inputStream.use { it.readBytes() }
+                                conn.disconnect()
+                                if (bytes.size > 64) {
+                                    dst.writeBytes(bytes)
+                                    true
+                                } else false
+                            }.getOrDefault(false)
+                            mainHandler.post {
+                                if (ok) {
+                                    importMediaAssets(listOf(MediaAsset(dst.absolutePath, item.title, MediaKind.IMAGE, 3.0, "Sticker", item.colorSeedHex)), asOverlay = true)
+                                    showToast("Added sticker: ${item.title}")
+                                } else {
+                                    showToast("Couldn't download sticker — check connection")
+                                }
+                            }
+                        }.start()
+                    }
+                } else {
+                    showToast("Connect online to download sticker assets")
+                }
             }
             CatalogKind.AUDIO -> {
-                importMediaAssets(listOf(MediaAsset(item.id, item.title, MediaKind.AUDIO, item.durationSec ?: 15.0, "Audio", item.colorSeedHex)), asOverlay = false)
+                if (item.id.startsWith("/") && java.io.File(item.id).exists()) {
+                    importMediaAssets(listOf(MediaAsset(item.id, item.title, MediaKind.AUDIO, item.durationSec ?: 15.0, "Audio", item.colorSeedHex)), asOverlay = false)
+                } else {
+                    activeSheet = EditorSheet.AUDIO
+                    showToast("Import audio or record Voice-Over")
+                }
             }
             CatalogKind.STOCK_CLIP -> {
-                importMediaAssets(listOf(MediaAsset(item.id, item.title, MediaKind.VIDEO, item.durationSec ?: 6.0, "16:9", item.colorSeedHex)), asOverlay = false)
+                showToast("Stock clips coming soon — import from Photos or Files")
             }
             CatalogKind.TEXT_ANIMATION, CatalogKind.MEDIA_ANIMATION -> {
-                showToast("Applied animation: ${item.title} (${item.revisionId})")
+                showToast("Animations coming soon — use Keyframes to animate clips")
             }
         }
     }
@@ -1340,17 +1380,42 @@ class PrototypeStore {
         val target = selectedClip ?: return
         executeCommand(label, flashClipId = target.id) { tracks, clips ->
             tracks to clips.map { c ->
-                if (c.id == target.id) c.copy(
-                    offsetX = (offsetX ?: c.offsetX).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetX },
-                    offsetY = (offsetY ?: c.offsetY).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetY },
-                    scale = (scale ?: c.scale).coerceIn(0.25f, 2.5f),
-                    rotationDeg = rotationDeg ?: c.rotationDeg,
-                    opacity = (opacity ?: c.opacity).coerceIn(0.0f, 1.0f),
-                    flipX = flipX ?: c.flipX,
-                    flipY = flipY ?: c.flipY,
-                    blendMode = blendMode ?: c.blendMode,
-                    fitMode = fitMode ?: c.fitMode
-                ) else c
+                if (c.id == target.id) {
+                    val nx = (offsetX ?: c.offsetX).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetX }
+                    val ny = (offsetY ?: c.offsetY).let { if (it.isFinite()) it.coerceIn(-4.0f, 4.0f) else c.offsetY }
+                    val ns = (scale ?: c.scale).coerceIn(0.25f, 2.5f)
+                    val nr = rotationDeg ?: c.rotationDeg
+                    val no = (opacity ?: c.opacity).coerceIn(0.0f, 1.0f)
+                    val updatedKfs = if (c.keyframes.isNotEmpty()) {
+                        val localOffset = (playheadSec - c.startTimeSec).coerceIn(0.0, c.durationSec)
+                        val mut = c.keyframes.toMutableList()
+                        fun upsert(prop: String, v: Float) {
+                            val idx = mut.indexOfFirst { it.property == prop && abs(it.timeOffsetSec - localOffset) < 0.08 }
+                            if (idx >= 0) mut[idx] = mut[idx].copy(value = v)
+                            else if (mut.any { it.property == prop } || prop == "scale") {
+                                mut.add(Keyframe("kf-${++seq}", localOffset, prop, v))
+                            }
+                        }
+                        if (scale != null) upsert("scale", ns)
+                        if (offsetX != null) upsert("offsetX", nx)
+                        if (offsetY != null) upsert("offsetY", ny)
+                        if (rotationDeg != null) upsert("rotationDeg", nr)
+                        if (opacity != null) upsert("opacity", no)
+                        mut
+                    } else c.keyframes
+                    c.copy(
+                        offsetX = nx,
+                        offsetY = ny,
+                        scale = ns,
+                        rotationDeg = nr,
+                        opacity = no,
+                        flipX = flipX ?: c.flipX,
+                        flipY = flipY ?: c.flipY,
+                        blendMode = blendMode ?: c.blendMode,
+                        fitMode = fitMode ?: c.fitMode,
+                        keyframes = updatedKfs
+                    )
+                } else c
             }
         }
     }
