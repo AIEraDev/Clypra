@@ -160,7 +160,7 @@ struct EditStudioHomeView: View {
                                     Text("No drafts yet")
                                         .font(ClypraFont.sans(13.5, weight: .semibold))
                                         .foregroundColor(p.textPrimary)
-                                    Text("Your edits appear here automatically.")
+                                    Text("Edits save here automatically.")
                                         .font(ClypraFont.sans(11.5))
                                         .foregroundColor(p.textMuted)
                                         .lineLimit(1)

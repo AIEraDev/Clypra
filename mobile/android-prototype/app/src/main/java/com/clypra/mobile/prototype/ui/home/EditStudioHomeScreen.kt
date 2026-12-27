@@ -450,7 +450,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Your edits appear here automatically.",
+                                "Edits save here automatically.",
                                 color = palette.textMuted,
                                 fontSize = 11.5.sp,
                                 maxLines = 1,
