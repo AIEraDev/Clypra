@@ -369,31 +369,35 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                 )
             }
 
-            // Cinema Storyboard Recent Projects Rail
-            if (store.projects.isNotEmpty()) {
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Recent",
-                            color = palette.textPrimary,
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.15).sp
-                        )
-                        Text(
-                            text = if (store.projects.size == 1) "1 draft" else "${store.projects.size} drafts",
-                            color = palette.textMuted,
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
+            // Cinema Storyboard Recent Projects Rail (with calm flagship empty card when no drafts exist yet)
+            Spacer(Modifier.height(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Recent",
+                        color = palette.textPrimary,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.15).sp
+                    )
+                    Text(
+                        text = when (store.projects.size) {
+                            0 -> "0 drafts"
+                            1 -> "1 draft"
+                            else -> "${store.projects.size} drafts"
+                        },
+                        color = palette.textMuted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                if (store.projects.isNotEmpty()) {
                     Text(
                         text = "All projects ›",
                         color = palette.accentPrimary,
@@ -406,7 +410,71 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            if (store.projects.isEmpty()) {
+                Surface(
+                    color = if (isDark) Color.White.copy(alpha = 0.04f) else Color.White,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else palette.borderDefault),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { store.showNewProjectSheet = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.accentPrimary.copy(alpha = 0.12f))
+                                .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.20f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(ClypraIcons.Folder),
+                                contentDescription = null,
+                                tint = palette.accentPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "No drafts yet",
+                                color = palette.textPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Your edits appear here automatically.",
+                                color = palette.textMuted,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentPrimary.copy(alpha = 0.14f))
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Start",
+                                color = palette.accentPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            } else {
                 val recentListState = rememberLazyListState()
                 val recentScope = rememberCoroutineScope()
                 val canScrollLeft by remember { derivedStateOf { recentListState.canScrollBackward } }

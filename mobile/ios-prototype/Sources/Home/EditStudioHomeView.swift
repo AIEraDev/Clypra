@@ -120,27 +120,71 @@ struct EditStudioHomeView: View {
                         )
                     }
 
-                    // Cinema Storyboard Recent Rail with Left + Right positioned scroll buttons
-                    if !store.projects.isEmpty {
-                        Spacer().frame(height: 22)
-                        HStack {
-                            HStack(spacing: 8) {
-                                Text("Recent")
-                                    .font(ClypraFont.sans(14, weight: .semibold))
-                                    .tracking(-0.15)
-                                    .foregroundColor(p.textPrimary)
-                                Text(store.projects.count == 1 ? "1 draft" : "\(store.projects.count) drafts")
-                                    .font(ClypraFont.sans(11.5))
-                                    .foregroundColor(p.textMuted)
-                            }
-                            Spacer()
+                    // Cinema Storyboard Recent Rail (with calm flagship empty card when no drafts exist yet)
+                    Spacer().frame(height: 22)
+                    HStack {
+                        HStack(spacing: 8) {
+                            Text("Recent")
+                                .font(ClypraFont.sans(14, weight: .semibold))
+                                .tracking(-0.15)
+                                .foregroundColor(p.textPrimary)
+                            Text(store.projects.isEmpty ? "0 drafts" : (store.projects.count == 1 ? "1 draft" : "\(store.projects.count) drafts"))
+                                .font(ClypraFont.sans(11.5))
+                                .foregroundColor(p.textMuted)
+                        }
+                        Spacer()
+                        if !store.projects.isEmpty {
                             Button { store.homeTab = .projects } label: {
                                 Text("All projects ›")
                                     .font(ClypraFont.sans(12, weight: .medium))
                                     .foregroundColor(p.accentPrimary)
                             }
                         }
-                        Spacer().frame(height: 10)
+                    }
+                    Spacer().frame(height: 10)
+                    if store.projects.isEmpty {
+                        Button { store.showNewProjectSheet = true } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(p.accentPrimary.opacity(0.12))
+                                        .frame(width: 44, height: 44)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .stroke(p.accentPrimary.opacity(0.20), lineWidth: 0.75)
+                                        )
+                                    ClypraIcon(name: .folder, size: 20)
+                                        .foregroundColor(p.accentPrimary)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("No drafts yet")
+                                        .font(ClypraFont.sans(13.5, weight: .semibold))
+                                        .foregroundColor(p.textPrimary)
+                                    Text("Your edits appear here automatically.")
+                                        .font(ClypraFont.sans(11.5))
+                                        .foregroundColor(p.textMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Text("Start")
+                                    .font(ClypraFont.sans(12, weight: .semibold))
+                                    .foregroundColor(p.accentPrimary)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 30)
+                                    .background(p.accentPrimary.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 14)
+                            .background(isDark ? Color.white.opacity(0.04) : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14)
+                                    .stroke(isDark ? Color.white.opacity(0.08) : p.borderDefault, lineWidth: 0.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    } else {
                         RecentStoryboardRail(store: store)
                     }
 
