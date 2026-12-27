@@ -95,7 +95,6 @@ final class PrototypeStore: ObservableObject {
     @Published var exportOutputUrl: URL? = nil
     @Published var exportActualBytes: Int64 = 0
     @Published var exportStageLabel: String = "Preparing…"
-    @Published var exportAutoSaveToLibrary: Bool = false
     @Published var preferredSendMode: String = "project"
 
     @Published var transferStage: TransferStage = .idle

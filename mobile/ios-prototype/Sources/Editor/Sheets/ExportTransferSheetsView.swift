@@ -282,31 +282,31 @@ struct ExportSettingsSheetView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.7))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                    // Auto-save to Photos toggle
+                    // Destination folder confirmation (always auto-saved)
                     HStack(spacing: 10) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(p.accentPrimary.opacity(0.14))
+                                .fill(p.success.opacity(0.14))
                                 .frame(width: 30, height: 30)
-                            Image(systemName: "photo.on.rectangle.angled")
+                            Image(systemName: "folder.fill")
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(p.accentPrimary)
+                                .foregroundColor(p.success)
                         }
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Save copy to Photos")
+                            Text("Auto-saved to Photos › Clypra")
                                 .font(ClypraFont.sans(13, weight: .semibold))
                                 .foregroundColor(p.textPrimary)
-                            Text("Automatically add MP4 when finished")
+                            Text("Saved automatically when export finishes")
                                 .font(ClypraFont.sans(10.5))
                                 .foregroundColor(p.textMuted)
                         }
                         Spacer()
-                        Toggle("", isOn: $store.exportAutoSaveToLibrary)
-                            .labelsHidden()
-                            .tint(p.accentPrimary)
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundColor(p.success)
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 10)
                     .background(cardBg)
                     .overlay(RoundedRectangle(cornerRadius: 13).stroke(hairline, lineWidth: 0.7))
                     .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -637,12 +637,39 @@ struct ExportOverlayView: View {
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(hairline, lineWidth: 0.7))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                        if let msg = photosSavedMsg {
+                        if savingToPhotos {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .scaleEffect(0.7)
+                                    .tint(p.accentPrimary)
+                                Text("Saving to Photos › Clypra…")
+                                    .font(ClypraFont.sans(11.5, weight: .semibold))
+                            }
+                            .foregroundColor(p.accentPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(p.accentPrimary.opacity(0.14))
+                            .clipShape(Capsule())
+                        } else if let msg = photosSavedMsg {
                             HStack(spacing: 6) {
                                 Image(systemName: photosSaved ? "checkmark.circle.fill" : "exclamationmark.circle")
                                     .font(.system(size: 12))
                                 Text(msg)
                                     .font(ClypraFont.sans(11.5, weight: .semibold))
+                                if !photosSaved, let url = store.exportOutputUrl {
+                                    Button("Retry") {
+                                        savingToPhotos = true
+                                        VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, retryMsg in
+                                            savingToPhotos = false
+                                            photosSaved = ok
+                                            photosSavedMsg = retryMsg
+                                            if ok { store.haptic(1) }
+                                        }
+                                    }
+                                    .font(ClypraFont.sans(11.5, weight: .bold))
+                                    .foregroundColor(p.accentPrimary)
+                                    .buttonStyle(.plain)
+                                }
                             }
                             .foregroundColor(photosSaved ? p.success : p.warning)
                             .padding(.horizontal, 12)
@@ -651,62 +678,29 @@ struct ExportOverlayView: View {
                             .clipShape(Capsule())
                         }
 
-                        // Primary Actions
-                        HStack(spacing: 10) {
-                            Button {
-                                store.haptic(0)
-                                if let url = store.exportOutputUrl {
-                                    PlatformShareHelper.shareItems([url])
-                                } else {
-                                    let title = proj?.name ?? "Clypra Export"
-                                    PlatformShareHelper.shareItems(["\(title) (\(store.exportConfig.resolution) \(store.exportConfig.fps)fps)"])
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .font(.system(size: 13.5, weight: .bold))
-                                    Text("Share MP4")
-                                        .font(ClypraFont.sans(13.5, weight: .bold))
-                                }
-                                .foregroundColor(p.accentOnPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 46)
-                                .background(p.accentPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                            .buttonStyle(.plain)
-
+                        // Primary Action (already auto-saved to Photos › Clypra)
+                        Button {
+                            store.haptic(0)
                             if let url = store.exportOutputUrl {
-                                Button {
-                                    guard !photosSaved && !savingToPhotos else { return }
-                                    savingToPhotos = true
-                                    VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, msg in
-                                        savingToPhotos = false
-                                        photosSaved = ok
-                                        photosSavedMsg = msg
-                                        if ok { store.haptic(1) } else { store.showToast(msg) }
-                                    }
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: photosSaved ? "checkmark" : "arrow.down.to.line")
-                                            .font(.system(size: 13, weight: .bold))
-                                        Text(photosSaved ? "Saved" : (savingToPhotos ? "Saving…" : "Save"))
-                                            .font(ClypraFont.sans(13.5, weight: .bold))
-                                    }
-                                    .foregroundColor(photosSaved ? p.success : p.textPrimary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 46)
-                                    .background(photosSaved ? p.success.opacity(0.16) : p.surfaceRaised)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .stroke(photosSaved ? p.success.opacity(0.5) : hairline, lineWidth: 1)
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(savingToPhotos)
+                                PlatformShareHelper.shareItems([url])
+                            } else {
+                                let title = proj?.name ?? "Clypra Export"
+                                PlatformShareHelper.shareItems(["\(title) (\(store.exportConfig.resolution) \(store.exportConfig.fps)fps)"])
                             }
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text("Share MP4")
+                                    .font(ClypraFont.sans(14, weight: .bold))
+                            }
+                            .foregroundColor(p.accentOnPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(p.accentPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
+                        .buttonStyle(.plain)
 
                         // Send to Desktop Direct Handoff (LocalSend v2)
                         Button {
@@ -891,13 +885,11 @@ struct ExportOverlayView: View {
                         store.exportProgress = 1.0
                         store.exportStage = .complete
                         store.haptic(1)
-                        if store.exportAutoSaveToLibrary {
-                            savingToPhotos = true
-                            VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, msg in
-                                savingToPhotos = false
-                                photosSaved = ok
-                                photosSavedMsg = msg
-                            }
+                        savingToPhotos = true
+                        VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, msg in
+                            savingToPhotos = false
+                            photosSaved = ok
+                            photosSavedMsg = msg
                         }
                     },
                     onFailure: { reason in

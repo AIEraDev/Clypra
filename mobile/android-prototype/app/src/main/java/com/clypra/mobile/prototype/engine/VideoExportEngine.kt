@@ -197,7 +197,7 @@ object VideoExportEngine {
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
                 }
-                "Saved to Gallery (Movies/Clypra)"
+                "Saved to Movies / Clypra"
             }
             mainHandler.post {
                 result.onSuccess { onDone(true, it) }

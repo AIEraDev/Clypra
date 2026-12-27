@@ -481,18 +481,58 @@ final class VideoExportEngine: ObservableObject {
         }
     }
 
-    /// Saves the exported `.mp4` directly into the iOS Photos Library.
+    /// Saves the exported `.mp4` directly into a dedicated `"Clypra"` album in iOS Photos Library.
+    /// Falls back cleanly to Recents if the user only grants add-only access.
     nonisolated static func saveToPhotosLibrary(fileUrl: URL, completion: @escaping @MainActor (Bool, String) -> Void) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
-                Task { @MainActor in completion(false, "Photos add permission denied.") }
+        let albumName = "Clypra"
+        PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+            if status == .authorized || status == .limited {
+                let fetchOptions = PHFetchOptions()
+                fetchOptions.predicate = NSPredicate(format: "title = %@", albumName)
+                let existingAlbum = PHAssetCollection.fetchAssetCollections(
+                    with: .album,
+                    subtype: .any,
+                    options: fetchOptions
+                ).firstObject
+
+                PHPhotoLibrary.shared().performChanges({
+                    guard let assetReq = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileUrl),
+                          let placeholder = assetReq.placeholderForCreatedAsset else {
+                        return
+                    }
+                    if let album = existingAlbum,
+                       let albumReq = PHAssetCollectionChangeRequest(for: album) {
+                        albumReq.addAssets([placeholder] as NSArray)
+                    } else if status == .authorized {
+                        let createReq = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
+                        createReq.addAssets([placeholder] as NSArray)
+                    }
+                }) { ok, err in
+                    let msg: String
+                    if ok {
+                        msg = (existingAlbum != nil || status == .authorized)
+                            ? "Saved to Photos › Clypra"
+                            : "Saved to Photos"
+                    } else {
+                        msg = err?.localizedDescription ?? "Could not save to Photos."
+                    }
+                    Task { @MainActor in completion(ok, msg) }
+                }
                 return
             }
-            PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileUrl)
-            }) { ok, err in
-                Task { @MainActor in
-                    completion(ok, ok ? "Saved to Photos" : (err?.localizedDescription ?? "Could not save to Photos."))
+
+            // Fallback: try add-only permission so the video still lands in Photos.
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { addStatus in
+                guard addStatus == .authorized || addStatus == .limited else {
+                    Task { @MainActor in completion(false, "Allow Photos access to save to Clypra.") }
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileUrl)
+                }) { ok, err in
+                    Task { @MainActor in
+                        completion(ok, ok ? "Saved to Photos" : (err?.localizedDescription ?? "Could not save to Photos."))
+                    }
                 }
             }
         }

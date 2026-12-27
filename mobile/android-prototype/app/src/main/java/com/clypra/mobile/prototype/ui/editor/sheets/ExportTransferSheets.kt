@@ -33,22 +33,20 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -486,7 +484,7 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
                     }
                 }
 
-                // Auto-save to Gallery toggle
+                // Destination folder confirmation (always auto-saved)
                 Surface(
                     color = cardBg,
                     shape = RoundedCornerShape(13.dp),
@@ -494,7 +492,7 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -502,27 +500,25 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(palette.accentPrimary.copy(alpha = 0.14f)),
+                                .background(palette.success.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Outlined.PhotoLibrary,
+                                Icons.Outlined.Folder,
                                 contentDescription = null,
-                                tint = palette.accentPrimary,
+                                tint = palette.success,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Save copy to Gallery", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Automatically add MP4 when finished", color = palette.textMuted, fontSize = 10.5.sp)
+                            Text("Auto-saved to Movies / Clypra", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Saved automatically when export finishes", color = palette.textMuted, fontSize = 10.5.sp)
                         }
-                        Switch(
-                            checked = store.exportAutoSaveToLibrary,
-                            onCheckedChange = { store.exportAutoSaveToLibrary = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = palette.accentOnPrimary,
-                                checkedTrackColor = palette.accentPrimary
-                            )
+                        Icon(
+                            Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = palette.success,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -734,13 +730,11 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
                     store.exportProgress = 1f
                     store.exportStage = ExportStage.COMPLETE
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (store.exportAutoSaveToLibrary) {
-                        savingToGallery = true
-                        VideoExportEngine.saveToGallery(context, outFile, proj.name) { ok, msg ->
-                            savingToGallery = false
-                            gallerySaved = ok
-                            gallerySavedMsg = msg
-                        }
+                    savingToGallery = true
+                    VideoExportEngine.saveToGallery(context, outFile, outFile.nameWithoutExtension) { ok, msg ->
+                        savingToGallery = false
+                        gallerySaved = ok
+                        gallerySavedMsg = msg
                     }
                 },
                 onFailure = { reason ->
@@ -1011,91 +1005,86 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
                             }
                         }
 
-                        gallerySavedMsg?.let { msg ->
-                            val tone = if (gallerySaved) palette.success else palette.warning
-                            Surface(color = tone.copy(alpha = 0.14f), shape = CircleShape) {
+                        if (savingToGallery) {
+                            Surface(color = palette.accentPrimary.copy(alpha = 0.14f), shape = CircleShape) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        if (gallerySaved) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = tone,
-                                        modifier = Modifier.size(13.dp)
+                                    CircularProgressIndicator(
+                                        color = palette.accentPrimary,
+                                        strokeWidth = 1.8.dp,
+                                        modifier = Modifier.size(12.dp)
                                     )
-                                    Text(msg, color = tone, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "Saving to Movies / Clypra…",
+                                        color = palette.accentPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        } else {
+                            gallerySavedMsg?.let { msg ->
+                                val tone = if (gallerySaved) palette.success else palette.warning
+                                Surface(color = tone.copy(alpha = 0.14f), shape = CircleShape) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            if (gallerySaved) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = tone,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(msg, color = tone, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                        if (!gallerySaved && outFile != null && outFile.exists()) {
+                                            Text(
+                                                "Retry",
+                                                color = palette.accentPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .padding(start = 4.dp)
+                                                    .clickable {
+                                                        savingToGallery = true
+                                                        VideoExportEngine.saveToGallery(context, outFile, outFile.nameWithoutExtension) { ok, retryMsg ->
+                                                            savingToGallery = false
+                                                            gallerySaved = ok
+                                                            gallerySavedMsg = retryMsg
+                                                        }
+                                                    }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                modifier = Modifier.weight(1f).height(46.dp),
-                                onClick = {
-                                    val title = proj?.name ?: "Clypra Export"
-                                    if (outFile != null && outFile.exists()) {
-                                        PlatformShareHelper.shareVideoFile(context, outFile, title)
-                                    } else {
-                                        PlatformShareHelper.openShareSheet(context, title, "$title (${store.exportConfig.resolution} ${store.exportConfig.fps}fps)")
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accentPrimary,
-                                    contentColor = palette.accentOnPrimary
-                                )
-                            ) {
-                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Share MP4", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                            }
-                            if (outFile != null && outFile.exists()) {
-                                Surface(
-                                    color = if (gallerySaved) palette.success.copy(alpha = 0.16f) else palette.surfaceRaised,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, if (gallerySaved) palette.success.copy(alpha = 0.5f) else hairline),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable(enabled = !gallerySaved && !savingToGallery) {
-                                            savingToGallery = true
-                                            VideoExportEngine.saveToGallery(context, outFile, proj?.name ?: "Clypra_Export") { ok, msg ->
-                                                savingToGallery = false
-                                                gallerySaved = ok
-                                                gallerySavedMsg = msg
-                                                if (ok) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                else store.showToast(msg)
-                                            }
-                                        }
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            if (gallerySaved) Icons.Outlined.Check else Icons.Outlined.Download,
-                                            contentDescription = null,
-                                            tint = if (gallerySaved) palette.success else palette.textPrimary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            when {
-                                                gallerySaved -> "Saved"
-                                                savingToGallery -> "Saving…"
-                                                else -> "Save"
-                                            },
-                                            color = if (gallerySaved) palette.success else palette.textPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.5.sp
-                                        )
-                                    }
+                        // Primary Action (already auto-saved to Movies / Clypra)
+                        Button(
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            onClick = {
+                                val title = proj?.name ?: "Clypra Export"
+                                if (outFile != null && outFile.exists()) {
+                                    PlatformShareHelper.shareVideoFile(context, outFile, title)
+                                } else {
+                                    PlatformShareHelper.openShareSheet(context, title, "$title (${store.exportConfig.resolution} ${store.exportConfig.fps}fps)")
                                 }
-                            }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accentPrimary,
+                                contentColor = palette.accentOnPrimary
+                            )
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Share MP4", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
 
                         // Send to Desktop Direct Handoff (LocalSend v2)

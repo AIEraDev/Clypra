@@ -139,7 +139,6 @@ class PrototypeStore {
     var exportOutputPath by mutableStateOf<String?>(null)
     var exportActualBytes by mutableStateOf(0L)
     var exportStageLabel by mutableStateOf("Preparing…")
-    var exportAutoSaveToLibrary by mutableStateOf(false)
     var preferredSendMode by mutableStateOf("project")
 
     // Send to Desktop (LocalSend v2 mock)
