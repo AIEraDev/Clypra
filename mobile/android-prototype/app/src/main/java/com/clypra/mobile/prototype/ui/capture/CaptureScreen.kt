@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -155,9 +156,12 @@ fun CaptureScreen(store: PrototypeStore) {
                     TextureView(ctx).apply {
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                applyPreviewAspectFill(this@apply, w, h, 1280, 720)
                                 holder.attachAndOpen(st, useFront, torchOn) { err -> statusError = err }
                             }
-                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                                applyPreviewAspectFill(this@apply, w, h, 1280, 720)
+                            }
                             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                                 holder.release()
                                 return true
@@ -397,6 +401,25 @@ private fun probeDuration(file: File, fallbackSec: Double): Double = runCatching
     mmr.release()
     if (ms > 200L) ms / 1000.0 else fallbackSec.coerceAtLeast(0.5)
 }.getOrElse { fallbackSec.coerceAtLeast(0.5) }
+
+/**
+ * Center-crops the 1280x720 Camera2 SurfaceTexture onto any screen aspect ratio (e.g. 9:20 S21)
+ * so the live viewfinder matches the unstretched 9:16 recorded clip with 1:1 sensor proportions.
+ */
+private fun applyPreviewAspectFill(tv: TextureView, viewW: Int, viewH: Int, bufW: Int, bufH: Int) {
+    if (viewW <= 0 || viewH <= 0 || bufW <= 0 || bufH <= 0) return
+    val isPortraitView = viewH >= viewW
+    val dispW = if (isPortraitView) minOf(bufW, bufH).toFloat() else maxOf(bufW, bufH).toFloat()
+    val dispH = if (isPortraitView) maxOf(bufW, bufH).toFloat() else minOf(bufW, bufH).toFloat()
+    val viewRatio = viewW.toFloat() / viewH.toFloat()
+    val dispRatio = dispW / dispH
+    val (scaleX, scaleY) = if (dispRatio > viewRatio) {
+        (dispRatio / viewRatio) to 1f
+    } else {
+        1f to (viewRatio / dispRatio)
+    }
+    tv.setTransform(Matrix().apply { setScale(scaleX, scaleY, viewW / 2f, viewH / 2f) })
+}
 
 private class Camera2BoothController(private val context: Context) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
