@@ -1382,7 +1382,7 @@ fn color_grade_from_snapshot(
     out
 }
 
-#[cfg(feature = "ffmpeg")]
+#[cfg(any(feature = "ffmpeg", test))]
 fn apply_layer_flip(mut transform: LayerTransform, flip_x: bool, flip_y: bool) -> LayerTransform {
     if flip_x {
         transform.scale_x = -transform.scale_x;
@@ -1564,5 +1564,27 @@ mod transform_tests {
         assert!((u.grain_intensity - 0.22).abs() < 1e-6);
         assert!((u.blur_radius - 10.0).abs() < 1e-6);
         assert!((u.glow_color_strength[3] - 0.55).abs() < 1e-6);
+    }
+
+    #[test]
+    fn flip_x_and_flip_y_mirror_around_center_without_moving_translation() {
+        let base = project_layer_transform_values(200.0, 100.0, 400.0, 300.0, 0.0, 1080.0, 1920.0);
+        let fx = apply_layer_flip(base, true, false);
+        assert_eq!(fx.scale_x, -base.scale_x);
+        assert_eq!(fx.scale_y, base.scale_y);
+        assert_eq!(fx.translate_x, base.translate_x);
+        assert_eq!(fx.translate_y, base.translate_y);
+
+        let fy = apply_layer_flip(base, false, true);
+        assert_eq!(fy.scale_x, base.scale_x);
+        assert_eq!(fy.scale_y, -base.scale_y);
+        assert_eq!(fy.translate_x, base.translate_x);
+        assert_eq!(fy.translate_y, base.translate_y);
+
+        let both = apply_layer_flip(base, true, true);
+        assert_eq!(both.scale_x, -base.scale_x);
+        assert_eq!(both.scale_y, -base.scale_y);
+        assert_eq!(both.translate_x, base.translate_x);
+        assert_eq!(both.translate_y, base.translate_y);
     }
 }

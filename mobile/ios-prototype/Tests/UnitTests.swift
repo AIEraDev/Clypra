@@ -1,0 +1,215 @@
+import Foundation
+
+// Minimal stubs so production pure-Foundation files compile standalone without the dylib or UI.
+struct CatalogItem { var tags: [String] = [] }
+enum ClypraEngineHost {
+    static func devLog(category: String, level: String = "info", msg: String, fieldsJson: String = "{}") {}
+}
+
+private var passed = 0
+private var failed = 0
+
+private func expect(_ cond: Bool, _ name: String, _ detail: String = "") {
+    if cond {
+        passed += 1
+    } else {
+        failed += 1
+        print("FAIL: \(name)\(detail.isEmpty ? "" : " — \(detail)")")
+    }
+}
+
+private func expectNear(_ a: Double, _ b: Double, _ tol: Double = 0.001, _ name: String) {
+    expect(abs(a - b) <= tol, name, "got \(a), expected \(b)")
+}
+
+private func makeClip(
+    id: String,
+    trackId: String,
+    kind: ClipKind = .video,
+    start: Double = 0,
+    dur: Double = 5,
+    trimStart: Double = 0,
+    mediaDur: Double = 10,
+    speed: Float = 1.0,
+    mediaAssetId: String? = "asset-1"
+) -> Clip {
+    Clip(
+        id: id,
+        trackId: trackId,
+        mediaAssetId: mediaAssetId,
+        kind: kind,
+        name: id,
+        startTimeSec: start,
+        durationSec: dur,
+        trimStartSec: trimStart,
+        mediaDurationSec: mediaDur,
+        speed: speed,
+        colorSeedHex: 0x123456,
+        aspectLabel: "16:9"
+    )
+}
+
+@main
+struct MobileUnitTests {
+    static func main() {
+        // 1. TimelineRules: minClipDuration (touch-safe 0.15s floor, frame-aligned below ~6.7fps)
+        expectNear(TimelineRules.minClipDuration(fps: 30), 0.15, 0.002, "minClipDuration 30fps touch floor")
+        expectNear(TimelineRules.minClipDuration(fps: 60), 0.15, 0.002, "minClipDuration 60fps touch floor")
+        expectNear(TimelineRules.minClipDuration(fps: 5), 0.20, 0.002, "minClipDuration 5fps frame duration")
+        expect(TimelineRules.minClipDuration(fps: 0) >= 0.15, "minClipDuration 0fps safe floor")
+
+        // 2. TimelineRules: track compatibility
+        expect(TimelineRules.isTrackCompatible(clipKind: .video, trackType: .video), "video on video track")
+        expect(TimelineRules.isTrackCompatible(clipKind: .image, trackType: .overlay), "image on overlay track")
+        expect(TimelineRules.isTrackCompatible(clipKind: .audio, trackType: .audio), "audio on audio track")
+        expect(!TimelineRules.isTrackCompatible(clipKind: .audio, trackType: .video), "audio rejected on video track")
+        expect(!TimelineRules.isTrackCompatible(clipKind: .text, trackType: .audio), "text rejected on audio track")
+        expect(TimelineRules.isTrackCompatible(clipKind: .caption, trackType: .caption), "caption on caption track")
+
+        // 3. TimelineRules: Option A layer z-index stacking
+        let tracks = [
+            Track(id: "t-v0", type: .video, name: "V1", index: 0),
+            Track(id: "t-ov", type: .overlay, name: "IMG", index: 1),
+            Track(id: "t-tx", type: .text, name: "TX", index: 2),
+            Track(id: "t-a1", type: .audio, name: "A1", index: 3)
+        ]
+        let zMap = TimelineRules.layerZIndexMap(tracks: tracks)
+        expect((zMap["t-v0"] ?? -1) < (zMap["t-ov"] ?? -1), "overlay renders above main video")
+        expect((zMap["t-ov"] ?? -1) < (zMap["t-tx"] ?? -1), "text renders above overlay")
+
+        // 4. TimelineRules: clampTrim (video finite bounds, speed-aware, still unlimited)
+        let vClip = makeClip(id: "c1", trackId: "t-v0", kind: .video, start: 0, dur: 5, trimStart: 2, mediaDur: 10, speed: 1.0)
+        let negLeft = TimelineRules.clampTrim(clip: vClip, newStartSec: -2, newDurationSec: 5, newTrimStartSec: -1, fps: 30)
+        expectNear(negLeft.start, 0, 0.0001, "clampTrim clamps negative start to 0")
+        expectNear(negLeft.trimStart, 0, 0.0001, "clampTrim clamps negative trimStart to 0")
+
+        let overEnd = TimelineRules.clampTrim(clip: vClip, newStartSec: 0, newDurationSec: 50, newTrimStartSec: 2, fps: 30)
+        expectNear(overEnd.duration, 8.0, 0.001, "clampTrim caps video duration at mediaDuration - trimStart")
+
+        let fastClip = makeClip(id: "c2", trackId: "t-v0", kind: .video, start: 0, dur: 2, trimStart: 2, mediaDur: 10, speed: 2.0)
+        let fastOver = TimelineRules.clampTrim(clip: fastClip, newStartSec: 0, newDurationSec: 20, newTrimStartSec: 2, fps: 30)
+        expectNear(fastOver.duration, 4.0, 0.001, "clampTrim respects 2x playback speed")
+
+        let imgClip = makeClip(id: "img1", trackId: "t-v0", kind: .image, start: 0, dur: 3, trimStart: 0, mediaDur: 3, speed: 1.0)
+        let imgExt = TimelineRules.clampTrim(clip: imgClip, newStartSec: 0, newDurationSec: 30, newTrimStartSec: 0, fps: 30)
+        expectNear(imgExt.duration, 30.0, 0.001, "still image extends beyond initial duration")
+
+        // 5. TimelineRules: overlap & non-overlapping resolution
+        let existing = [
+            makeClip(id: "a", trackId: "t-v0", start: 0, dur: 4),
+            makeClip(id: "b", trackId: "t-v0", start: 4, dur: 4)
+        ]
+        expect(!TimelineRules.hasOverlap(start: 4, duration: 2, trackId: "t-v0", ignoreClipId: "b", clips: existing), "touching edge is not overlap")
+        expect(TimelineRules.hasOverlap(start: 2, duration: 3, trackId: "t-v0", ignoreClipId: nil, clips: existing), "interior collision detected")
+        expect(!TimelineRules.hasOverlap(start: 8, duration: 2, trackId: "t-v0", ignoreClipId: nil, clips: existing), "appending at tail has no overlap")
+
+        // 6. TimelineRules: detectGaps
+        let gapped = [
+            makeClip(id: "g1", trackId: "t-v0", start: 1.5, dur: 2.0),
+            makeClip(id: "g2", trackId: "t-v0", start: 3.52, dur: 1.0), // tiny epsilon ignored
+            makeClip(id: "g3", trackId: "t-v0", start: 6.5, dur: 2.0)
+        ]
+        let gaps = TimelineRules.detectGaps(on: "t-v0", clips: gapped)
+        expect(gaps.count == 2, "detectGaps finds leading + interior gap (ignores 20ms epsilon)", "got \(gaps.count)")
+        if gaps.count == 2 {
+            expectNear(gaps[0].startTimeSec, 0.0, 0.001, "leading gap starts at 0")
+            expectNear(gaps[0].durationSec, 1.5, 0.001, "leading gap duration")
+            expectNear(gaps[1].startTimeSec, 4.52, 0.001, "interior gap starts at 4.52")
+            expectNear(gaps[1].durationSec, 1.98, 0.001, "interior gap duration")
+        }
+
+        // 7. TimelineRules: magnetic snap + escape hysteresis
+        let snapClips = [makeClip(id: "s1", trackId: "t-v0", start: 0, dur: 5)]
+        let snapped = TimelineRules.evaluateDragSnap(
+            candidateStartSec: 5.04,
+            clipDurationSec: 2.0,
+            ignoreClipId: "drag",
+            clips: snapClips,
+            tracks: tracks,
+            playheadSec: 12.0,
+            sequenceEndSec: 12.0,
+            pixelsPerSecond: 100.0,
+            snapEnabled: true,
+            currentAnchorSec: nil
+        )
+        expect(snapped.snapped, "head snaps inside 8dp threshold")
+        expectNear(snapped.startTimeSec, 5.0, 0.001, "snaps cleanly to 5.0s tail")
+
+        let escaped = TimelineRules.evaluateDragSnap(
+            candidateStartSec: 5.30,
+            clipDurationSec: 2.0,
+            ignoreClipId: "drag",
+            clips: snapClips,
+            tracks: tracks,
+            playheadSec: 12.0,
+            sequenceEndSec: 12.0,
+            pixelsPerSecond: 100.0,
+            snapEnabled: true,
+            currentAnchorSec: 5.0
+        )
+        expect(!escaped.snapped, "escapes hysteresis outside 18dp threshold")
+
+        let disabled = TimelineRules.evaluateDragSnap(
+            candidateStartSec: 5.01,
+            clipDurationSec: 2.0,
+            ignoreClipId: "drag",
+            clips: snapClips,
+            tracks: tracks,
+            playheadSec: 5.0,
+            sequenceEndSec: 10.0,
+            pixelsPerSecond: 100.0,
+            snapEnabled: false,
+            currentAnchorSec: nil
+        )
+        expect(!disabled.snapped, "snap disabled leaves position untouched")
+
+        // 8. TimelineRules: findJoinableNextClip
+        let left = makeClip(id: "L", trackId: "t-v0", start: 0, dur: 3.0, trimStart: 0.0, mediaDur: 10.0, mediaAssetId: "/a.mp4")
+        let right = makeClip(id: "R", trackId: "t-v0", start: 3.0, dur: 4.0, trimStart: 3.0, mediaDur: 10.0, mediaAssetId: "/a.mp4")
+        let moved = makeClip(id: "M", trackId: "t-v0", start: 4.0, dur: 4.0, trimStart: 3.0, mediaDur: 10.0, mediaAssetId: "/a.mp4")
+        expect(TimelineRules.findJoinableNextClip(for: left, clips: [left, right])?.id == "R", "adjacent split clips are joinable")
+        expect(TimelineRules.findJoinableNextClip(for: left, clips: [left, moved]) == nil, "gapped clips are not joinable")
+
+        // 9. SubtitleTools: parse/format/round-trip/word index
+        expectNear(SubtitleTools.parseTime("00:01:02,500"), 62.5, 0.001, "parseTime SRT comma")
+        expectNear(SubtitleTools.parseTime("00:01:02.500"), 62.5, 0.001, "parseTime VTT dot")
+        expect(SubtitleTools.formatTime(62.5, vtt: false) == "00:01:02,500", "formatTime SRT")
+        expect(SubtitleTools.formatTime(62.5, vtt: true) == "00:01:02.500", "formatTime VTT")
+
+        let srtSample = """
+        1
+        00:00:00,000 --> 00:00:02,000
+        Hello world
+
+        2
+        00:00:02,500 --> 00:00:04,000
+        Second cue
+        """
+        let cues = SubtitleTools.parseSubtitles(srtSample)
+        expect(cues.count == 2, "parseSubtitles parses 2 SRT cues", "got \(cues.count)")
+        if cues.count == 2 {
+            expect(cues[0].text == "Hello world", "first cue text")
+            expectNear(cues[1].startSec, 2.5, 0.001, "second cue start")
+        }
+        let vttSample = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nLine one\n"
+        let vttCues = SubtitleTools.parseSubtitles(vttSample)
+        expect(vttCues.count == 1 && vttCues[0].text == "Line one", "parseSubtitles parses VTT")
+
+        let scriptCues = SubtitleTools.splitScriptIntoCues("First sentence here. Second short one!", startSec: 0, wordsPerCue: 4, wordsPerSecond: 2.0)
+        expect(scriptCues.count >= 2, "splitScriptIntoCues splits script into multiple cues")
+
+        expect(SubtitleTools.resolveActiveWordIndex(text: "one two three four", localSec: 0.0, durationSec: 4.0) == 0, "active word at start")
+        expect(SubtitleTools.resolveActiveWordIndex(text: "one two three four", localSec: 2.5, durationSec: 4.0) == 2, "active word at mid")
+        expect(SubtitleTools.resolveActiveWordIndex(text: "one two three four", localSec: 9.0, durationSec: 4.0) == 3, "active word clamped at EOF")
+
+        // 10. ProjectPersistence: portable Documents:// URI handling
+        let rotated = "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/media/vo_123.m4a"
+        expect(ProjectPersistence.toPortablePath(rotated) == "documents://media/vo_123.m4a", "toPortablePath collapses rotated sandbox UUID")
+        expect(ProjectPersistence.toPortablePath("/other/path/clip.mp4") == "/other/path/clip.mp4", "toPortablePath leaves non-Documents paths intact")
+        let resolved = ProjectPersistence.resolvePortablePath("documents://media/vo_123.m4a")
+        expect(resolved.hasSuffix("/Documents/media/vo_123.m4a"), "resolvePortablePath expands documents:// URI", "got \(resolved)")
+
+        print("iOS Unit Tests: \(passed) passed, \(failed) failed")
+        if failed > 0 { exit(1) }
+    }
+}

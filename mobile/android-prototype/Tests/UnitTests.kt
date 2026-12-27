@@ -1,0 +1,170 @@
+package com.clypra.mobile.prototype.tests
+
+import com.clypra.mobile.prototype.model.Clip
+import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.Track
+import com.clypra.mobile.prototype.model.TrackType
+import com.clypra.mobile.prototype.ui.editor.TimelineRules
+import kotlin.math.abs
+import kotlin.system.exitProcess
+
+private var passed = 0
+private var failed = 0
+
+private fun expect(cond: Boolean, name: String, detail: String = "") {
+    if (cond) {
+        passed++
+    } else {
+        failed++
+        println("FAIL: $name${if (detail.isEmpty()) "" else " — $detail"}")
+    }
+}
+
+private fun expectNear(a: Double, b: Double, tol: Double = 0.001, name: String) {
+    expect(abs(a - b) <= tol, name, "got $a, expected $b")
+}
+
+private fun makeClip(
+    id: String,
+    trackId: String,
+    kind: ClipKind = ClipKind.VIDEO,
+    start: Double = 0.0,
+    dur: Double = 5.0,
+    trimStart: Double = 0.0,
+    mediaDur: Double = 10.0,
+    speed: Float = 1.0f,
+    mediaAssetId: String? = "asset-1"
+) = Clip(
+    id = id,
+    trackId = trackId,
+    mediaAssetId = mediaAssetId,
+    kind = kind,
+    name = id,
+    startTimeSec = start,
+    durationSec = dur,
+    trimStartSec = trimStart,
+    mediaDurationSec = mediaDur,
+    aspectLabel = "16:9",
+    colorSeedHex = 0xFF123456,
+    speed = speed
+)
+
+fun main() {
+    // 1. minClipDuration (touch-safe 0.15s floor, frame-aligned below ~6.7fps)
+    expectNear(TimelineRules.minClipDuration(30), 0.15, 0.002, "minClipDuration 30fps touch floor")
+    expectNear(TimelineRules.minClipDuration(60), 0.15, 0.002, "minClipDuration 60fps touch floor")
+    expectNear(TimelineRules.minClipDuration(5), 0.20, 0.002, "minClipDuration 5fps frame duration")
+    expect(TimelineRules.minClipDuration(0) >= 0.15, "minClipDuration 0fps safe floor")
+
+    // 2. track compatibility
+    expect(TimelineRules.isTrackCompatible(ClipKind.VIDEO, TrackType.VIDEO), "video on video track")
+    expect(TimelineRules.isTrackCompatible(ClipKind.IMAGE, TrackType.OVERLAY), "image on overlay track")
+    expect(TimelineRules.isTrackCompatible(ClipKind.AUDIO, TrackType.AUDIO), "audio on audio track")
+    expect(!TimelineRules.isTrackCompatible(ClipKind.AUDIO, TrackType.VIDEO), "audio rejected on video track")
+    expect(!TimelineRules.isTrackCompatible(ClipKind.TEXT, TrackType.AUDIO), "text rejected on audio track")
+    expect(TimelineRules.isTrackCompatible(ClipKind.CAPTION, TrackType.CAPTION), "caption on caption track")
+
+    // 3. Option A layer z-index stacking
+    val tracks = listOf(
+        Track("t-v0", TrackType.VIDEO, "V1", 0),
+        Track("t-ov", TrackType.OVERLAY, "IMG", 1),
+        Track("t-tx", TrackType.TEXT, "TX", 2),
+        Track("t-a1", TrackType.AUDIO, "A1", 3)
+    )
+    val zMap = TimelineRules.layerZIndexMap(tracks)
+    expect((zMap["t-v0"] ?: -1) < (zMap["t-ov"] ?: -1), "overlay renders above main video")
+    expect((zMap["t-ov"] ?: -1) < (zMap["t-tx"] ?: -1), "text renders above overlay")
+
+    // 4. clampTrim
+    val vClip = makeClip("c1", "t-v0", ClipKind.VIDEO, start = 0.0, dur = 5.0, trimStart = 2.0, mediaDur = 10.0, speed = 1.0f)
+    val negLeft = TimelineRules.clampTrim(vClip, newStartSec = -2.0, newDurationSec = 5.0, newTrimStartSec = -1.0, fps = 30)
+    expectNear(negLeft.startSec, 0.0, 0.0001, "clampTrim clamps negative start to 0")
+    expectNear(negLeft.trimStartSec, 0.0, 0.0001, "clampTrim clamps negative trimStart to 0")
+
+    val overEnd = TimelineRules.clampTrim(vClip, newStartSec = 0.0, newDurationSec = 50.0, newTrimStartSec = 2.0, fps = 30)
+    expectNear(overEnd.durationSec, 8.0, 0.001, "clampTrim caps video duration at mediaDuration - trimStart")
+
+    val fastClip = makeClip("c2", "t-v0", ClipKind.VIDEO, start = 0.0, dur = 2.0, trimStart = 2.0, mediaDur = 10.0, speed = 2.0f)
+    val fastOver = TimelineRules.clampTrim(fastClip, newStartSec = 0.0, newDurationSec = 20.0, newTrimStartSec = 2.0, fps = 30)
+    expectNear(fastOver.durationSec, 4.0, 0.001, "clampTrim respects 2x playback speed")
+
+    val imgClip = makeClip("img1", "t-v0", ClipKind.IMAGE, start = 0.0, dur = 3.0, trimStart = 0.0, mediaDur = 3.0, speed = 1.0f)
+    val imgExt = TimelineRules.clampTrim(imgClip, newStartSec = 0.0, newDurationSec = 30.0, newTrimStartSec = 0.0, fps = 30)
+    expectNear(imgExt.durationSec, 30.0, 0.001, "still image extends beyond initial duration")
+
+    // 5. overlap & non-overlapping resolution
+    val existing = listOf(makeClip("a", "t-v0", start = 0.0, dur = 4.0), makeClip("b", "t-v0", start = 4.0, dur = 4.0))
+    expect(!TimelineRules.hasOverlap(4.0, 2.0, "t-v0", "b", existing), "touching edge is not overlap")
+    expect(TimelineRules.hasOverlap(2.0, 3.0, "t-v0", null, existing), "interior collision detected")
+    expect(!TimelineRules.hasOverlap(8.0, 2.0, "t-v0", null, existing), "appending at tail has no overlap")
+
+    // 6. detectGaps
+    val gapped = listOf(
+        makeClip("g1", "t-v0", start = 1.5, dur = 2.0),
+        makeClip("g2", "t-v0", start = 3.52, dur = 1.0),
+        makeClip("g3", "t-v0", start = 6.5, dur = 2.0)
+    )
+    val gaps = TimelineRules.detectGaps("t-v0", gapped)
+    expect(gaps.size == 2, "detectGaps finds leading + interior gap (ignores 20ms epsilon)", "got ${gaps.size}")
+    if (gaps.size == 2) {
+        expectNear(gaps[0].startTimeSec, 0.0, 0.001, "leading gap starts at 0")
+        expectNear(gaps[0].durationSec, 1.5, 0.001, "leading gap duration")
+        expectNear(gaps[1].startTimeSec, 4.52, 0.001, "interior gap starts at 4.52")
+        expectNear(gaps[1].durationSec, 1.98, 0.001, "interior gap duration")
+    }
+
+    // 7. evaluateDragSnap
+    val snapClips = listOf(makeClip("s1", "t-v0", start = 0.0, dur = 5.0))
+    val snapped = TimelineRules.evaluateDragSnap(
+        candidateStartSec = 5.04,
+        clipDurationSec = 2.0,
+        ignoreClipId = "drag",
+        clips = snapClips,
+        tracks = tracks,
+        playheadSec = 12.0,
+        sequenceEndSec = 12.0,
+        pixelsPerSecond = 100.0f,
+        snapEnabled = true,
+        currentAnchorSec = null
+    )
+    expect(snapped.snapped, "head snaps inside 8dp threshold")
+    expectNear(snapped.startTimeSec, 5.0, 0.001, "snaps cleanly to 5.0s tail")
+
+    val escaped = TimelineRules.evaluateDragSnap(
+        candidateStartSec = 5.30,
+        clipDurationSec = 2.0,
+        ignoreClipId = "drag",
+        clips = snapClips,
+        tracks = tracks,
+        playheadSec = 12.0,
+        sequenceEndSec = 12.0,
+        pixelsPerSecond = 100.0f,
+        snapEnabled = true,
+        currentAnchorSec = 5.0
+    )
+    expect(!escaped.snapped, "escapes hysteresis outside 18dp threshold")
+
+    val disabled = TimelineRules.evaluateDragSnap(
+        candidateStartSec = 5.01,
+        clipDurationSec = 2.0,
+        ignoreClipId = "drag",
+        clips = snapClips,
+        tracks = tracks,
+        playheadSec = 5.0,
+        sequenceEndSec = 10.0,
+        pixelsPerSecond = 100.0f,
+        snapEnabled = false,
+        currentAnchorSec = null
+    )
+    expect(!disabled.snapped, "snap disabled leaves position untouched")
+
+    // 8. findJoinableNextClip
+    val left = makeClip("L", "t-v0", start = 0.0, dur = 3.0, trimStart = 0.0, mediaDur = 10.0, mediaAssetId = "/a.mp4")
+    val right = makeClip("R", "t-v0", start = 3.0, dur = 4.0, trimStart = 3.0, mediaDur = 10.0, mediaAssetId = "/a.mp4")
+    val moved = makeClip("M", "t-v0", start = 4.0, dur = 4.0, trimStart = 3.0, mediaDur = 10.0, mediaAssetId = "/a.mp4")
+    expect(TimelineRules.findJoinableNextClip(left, listOf(left, right))?.id == "R", "adjacent split clips are joinable")
+    expect(TimelineRules.findJoinableNextClip(left, listOf(left, moved)) == null, "gapped clips are not joinable")
+
+    println("Android Unit Tests: $passed passed, $failed failed")
+    if (failed > 0) exitProcess(1)
+}

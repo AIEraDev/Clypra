@@ -514,3 +514,31 @@ fn default_text_weight() -> String {
 fn default_text_style() -> String {
     "normal".to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn video_layer_flip_flags_default_false_and_roundtrip() {
+        let legacy_json = r#"{
+            "layerId":"c-1","assetId":"c-1","videoPath":"/tmp/a.mp4",
+            "sourceTime":{"frameIndex":0,"ticks":0,"timescale":1000000}
+        }"#;
+        let legacy: VideoLayerSnapshot = serde_json::from_str(legacy_json).unwrap();
+        assert!(!legacy.flip_x);
+        assert!(!legacy.flip_y);
+
+        let flipped_json = r#"{
+            "layerId":"c-2","assetId":"c-2","videoPath":"/tmp/b.mp4",
+            "sourceTime":{"frameIndex":0,"ticks":0,"timescale":1000000},
+            "flipX":true,"flipY":true
+        }"#;
+        let flipped: VideoLayerSnapshot = serde_json::from_str(flipped_json).unwrap();
+        assert!(flipped.flip_x);
+        assert!(flipped.flip_y);
+        let reencoded = serde_json::to_string(&flipped).unwrap();
+        assert!(reencoded.contains("\"flipX\":true"));
+        assert!(reencoded.contains("\"flipY\":true"));
+    }
+}
