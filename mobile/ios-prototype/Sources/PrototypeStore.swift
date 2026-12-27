@@ -913,8 +913,12 @@ final class PrototypeStore: ObservableObject {
         showToast(existing != nil ? "Keyframe removed" : "Keyframe added")
     }
 
-    func addVoiceOverClip(durationSec: Double) {
-        let dur = max(1.0, durationSec)
+    func addVoiceOverClip(durationSec: Double, filePath: String? = nil, label: String? = nil) {
+        let dur = max(0.4, durationSec)
+        let clipName = label ?? "Voice-Over \(formatTimecode(dur))"
+        if let filePath {
+            saveAssetsToBin([MediaAsset(id: filePath, name: clipName, kind: .audio, durationSec: dur, aspectLabel: "Audio", colorSeedHex: 0x194D42)], showConfirmation: false)
+        }
         executeCommand("Record Voice-Over") { tracks, clips in
             let resolved = TimelineRules.resolveInsertTrack(
                 trackType: .audio,
@@ -928,8 +932,8 @@ final class PrototypeStore: ObservableObject {
             let track = resolved.track
             seq += 1
             let clip = Clip(
-                id: "c-\(seq)", trackId: track.id, mediaAssetId: nil, kind: .audio,
-                name: "Voice-Over \(formatTimecode(dur))", startTimeSec: playheadSec,
+                id: "c-\(seq)", trackId: track.id, mediaAssetId: filePath, kind: .audio,
+                name: clipName, startTimeSec: playheadSec,
                 durationSec: dur, mediaDurationSec: dur, colorSeedHex: 0x194D42
             )
             selectedClipId = clip.id

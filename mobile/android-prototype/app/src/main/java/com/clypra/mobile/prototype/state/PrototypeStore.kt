@@ -1229,8 +1229,15 @@ class PrototypeStore {
         }
     }
 
-    fun addVoiceOverClip(durationSec: Double) {
-        val dur = max(1.0, durationSec)
+    fun addVoiceOverClip(durationSec: Double, filePath: String? = null, label: String? = null) {
+        val dur = max(0.4, durationSec)
+        val clipName = label ?: "Voice-Over ${formatTimecode(dur)}"
+        if (filePath != null) {
+            saveAssetsToBin(
+                listOf(MediaAsset(filePath, clipName, MediaKind.AUDIO, dur, "Audio", 0xFF194D42)),
+                showConfirmation = false
+            )
+        }
         executeCommand("Record Voice-Over") { tracks, clips ->
             val (track, newTracks) = TimelineRules.resolveInsertTrack(
                 trackType = TrackType.AUDIO,
@@ -1243,11 +1250,12 @@ class PrototypeStore {
             val created = Clip(
                 id = "c-${++seq}",
                 trackId = track.id,
-                mediaAssetId = null,
+                mediaAssetId = filePath,
                 kind = ClipKind.AUDIO,
-                name = "Voice-Over ${formatTimecode(dur)}",
+                name = clipName,
                 startTimeSec = playheadSec,
                 durationSec = dur,
+                mediaDurationSec = dur,
                 colorSeedHex = 0xFF194D42
             )
             selectedClipId = created.id
