@@ -262,6 +262,11 @@ final class VideoExportEngine: ObservableObject {
                     exposure: Double(c.exposure),
                     contrast: Double(c.contrast),
                     saturation: Double(c.saturation),
+                    temperature: Double(c.temperature ?? 0),
+                    tint: Double(c.tint ?? 0),
+                    brightness: Double(c.brightness ?? 0),
+                    vignette: Double(c.vignette ?? 0),
+                    grainIntensity: Double(c.grainIntensity ?? 0),
                     lutSize: lutSize,
                     lutFloatData: lutFloatData,
                     lutIntensity: c.effectiveFilterIntensity
@@ -307,11 +312,33 @@ final class VideoExportEngine: ObservableObject {
                         if abs(w.exposure) > 0.01 {
                             fitted = fitted.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: w.exposure])
                         }
-                        if abs(w.contrast - 1.0) > 0.01 || abs(w.saturation - 1.0) > 0.01 {
+                        if abs(w.contrast - 1.0) > 0.01 || abs(w.saturation - 1.0) > 0.01 || abs(w.brightness) > 0.01 {
                             fitted = fitted.applyingFilter("CIColorControls", parameters: [
                                 kCIInputContrastKey: w.contrast,
-                                kCIInputSaturationKey: w.saturation
+                                kCIInputSaturationKey: w.saturation,
+                                kCIInputBrightnessKey: w.brightness * 0.45
                             ])
+                        }
+                        if abs(w.temperature) > 0.01 || abs(w.tint) > 0.01 {
+                            // Map [-1, 1] to gentle warm/cool Kelvin & green/magenta tint shifts.
+                            fitted = fitted.applyingFilter("CITemperatureAndTint", parameters: [
+                                "inputNeutral": CIVector(x: 6500, y: 0),
+                                "inputTargetNeutral": CIVector(x: 6500.0 - w.temperature * 2200.0, y: w.tint * 45.0)
+                            ])
+                        }
+                        if w.vignette > 0.01 {
+                            fitted = fitted.applyingFilter("CIVignette", parameters: [
+                                kCIInputIntensityKey: w.vignette * 1.6,
+                                kCIInputRadiusKey: 1.8
+                            ])
+                        }
+                        if w.grainIntensity > 0.01, let noise = CIFilter(name: "CIRandomGenerator")?.outputImage {
+                            let mono = noise.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.0])
+                                .cropped(to: fitted.extent)
+                                .applyingFilter("CIColorMatrix", parameters: [
+                                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(min(0.45, w.grainIntensity * 0.55)))
+                                ])
+                            fitted = mono.applyingFilter("CIOverlayBlendMode", parameters: [kCIInputBackgroundImageKey: fitted])
                         }
                         if w.lutSize >= 2, let cubeData = w.lutFloatData, w.lutIntensity > 0.001 {
                             let srgb = CGColorSpace(name: CGColorSpace.sRGB)
@@ -448,6 +475,11 @@ final class VideoExportEngine: ObservableObject {
         let exposure: Double
         let contrast: Double
         let saturation: Double
+        let temperature: Double
+        let tint: Double
+        let brightness: Double
+        let vignette: Double
+        let grainIntensity: Double
         let lutSize: Int
         let lutFloatData: Data?
         let lutIntensity: Float

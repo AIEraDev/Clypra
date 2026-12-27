@@ -364,6 +364,9 @@ enum ExportOverlayComposer {
                     a[.strokeColor] = sc
                     a[.strokeWidth] = NSNumber(value: Float(strokeWidth / max(1, fontPx) * 100.0))
                 }
+                gc.setLineJoin(.round)
+                gc.setLineCap(.round)
+                gc.setMiterLimit(2.0)
                 let r = rect.offsetBy(dx: offset.x, dy: offset.y)
                 NSAttributedString(string: text, attributes: a).draw(in: r)
             }

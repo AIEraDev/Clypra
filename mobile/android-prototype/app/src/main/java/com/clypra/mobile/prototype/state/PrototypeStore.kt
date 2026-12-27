@@ -1630,6 +1630,11 @@ class PrototypeStore {
         exposure: Float? = null,
         contrast: Float? = null,
         saturation: Float? = null,
+        temperature: Float? = null,
+        tint: Float? = null,
+        brightness: Float? = null,
+        vignette: Float? = null,
+        grainIntensity: Float? = null,
         effectKind: String? = null,
         recordHistory: Boolean = true
     ) {
@@ -1643,6 +1648,11 @@ class PrototypeStore {
                         exposure = exposure ?: c.exposure,
                         contrast = contrast ?: c.contrast,
                         saturation = saturation ?: c.saturation,
+                        temperature = (temperature ?: c.temperature).coerceIn(-1f, 1f),
+                        tint = (tint ?: c.tint).coerceIn(-1f, 1f),
+                        brightness = (brightness ?: c.brightness).coerceIn(-1f, 1f),
+                        vignette = (vignette ?: c.vignette).coerceIn(0f, 1f),
+                        grainIntensity = (grainIntensity ?: c.grainIntensity).coerceIn(0f, 1f),
                         effectKind = effectKind ?: c.effectKind
                     ) else c
                 }
@@ -1658,6 +1668,11 @@ class PrototypeStore {
                             exposure = exposure ?: c.exposure,
                             contrast = contrast ?: c.contrast,
                             saturation = saturation ?: c.saturation,
+                            temperature = (temperature ?: c.temperature).coerceIn(-1f, 1f),
+                            tint = (tint ?: c.tint).coerceIn(-1f, 1f),
+                            brightness = (brightness ?: c.brightness).coerceIn(-1f, 1f),
+                            vignette = (vignette ?: c.vignette).coerceIn(0f, 1f),
+                            grainIntensity = (grainIntensity ?: c.grainIntensity).coerceIn(0f, 1f),
                             effectKind = effectKind ?: c.effectKind
                         ) else c
                     }

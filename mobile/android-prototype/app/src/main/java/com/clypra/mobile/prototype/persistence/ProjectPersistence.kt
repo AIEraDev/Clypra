@@ -217,6 +217,11 @@ object ProjectPersistence {
         put("exposure", c.exposure.toDouble())
         put("contrast", c.contrast.toDouble())
         put("saturation", c.saturation.toDouble())
+        put("temperature", c.temperature.toDouble())
+        put("tint", c.tint.toDouble())
+        put("brightness", c.brightness.toDouble())
+        put("vignette", c.vignette.toDouble())
+        put("grainIntensity", c.grainIntensity.toDouble())
         put("effectKind", c.effectKind)
         put("transitionAfter", c.transitionAfter ?: JSONObject.NULL)
         put("catalogRevisionId", c.catalogRevisionId ?: JSONObject.NULL)
@@ -294,6 +299,11 @@ object ProjectPersistence {
             exposure = o.optDouble("exposure", 0.0).toFloat(),
             contrast = o.optDouble("contrast", 1.0).toFloat(),
             saturation = o.optDouble("saturation", 1.0).toFloat(),
+            temperature = o.optDouble("temperature", 0.0).toFloat().coerceIn(-1f, 1f),
+            tint = o.optDouble("tint", 0.0).toFloat().coerceIn(-1f, 1f),
+            brightness = o.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
+            vignette = o.optDouble("vignette", 0.0).toFloat().coerceIn(0f, 1f),
+            grainIntensity = o.optDouble("grainIntensity", 0.0).toFloat().coerceIn(0f, 1f),
             effectKind = o.optString("effectKind", "None"),
             transitionAfter = if (o.isNull("transitionAfter")) null else o.optString("transitionAfter"),
             catalogRevisionId = if (o.isNull("catalogRevisionId")) null else o.optString("catalogRevisionId"),

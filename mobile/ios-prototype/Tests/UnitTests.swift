@@ -302,6 +302,19 @@ struct MobileUnitTests {
         let pr = panGains(1.0); expectNear(Double(pr.0), 0.0, 0.001, "pan right L=0"); expectNear(Double(pr.1), 1.0, 0.001, "pan right R=1")
         let pm = panGains(0.4); expectNear(Double(pm.0), 0.6, 0.001, "pan R40% L=0.6"); expectNear(Double(pm.1), 1.0, 0.001, "pan R40% R=1")
 
+        // 16. Extended color adjust fields Codable round-trip
+        var graded = baseClip
+        graded.temperature = 0.35; graded.tint = -0.2; graded.brightness = 0.15; graded.vignette = 0.4; graded.grainIntensity = 0.25
+        if let enc = try? JSONEncoder().encode(graded), let dec = try? JSONDecoder().decode(Clip.self, from: enc) {
+            expectNear(Double(dec.temperature ?? 0), 0.35, 0.001, "Codable preserves temperature")
+            expectNear(Double(dec.tint ?? 0), -0.2, 0.001, "Codable preserves tint")
+            expectNear(Double(dec.brightness ?? 0), 0.15, 0.001, "Codable preserves brightness")
+            expectNear(Double(dec.vignette ?? 0), 0.4, 0.001, "Codable preserves vignette")
+            expectNear(Double(dec.grainIntensity ?? 0), 0.25, 0.001, "Codable preserves grainIntensity")
+        } else {
+            expect(false, "Codable round-trip for color adjust fields")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

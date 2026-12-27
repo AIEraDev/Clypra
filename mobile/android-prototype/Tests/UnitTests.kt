@@ -272,6 +272,13 @@ fun main() {
     val pr = panGains(1f); expectNear(pr.first.toDouble(), 0.0, 0.001, "pan right L=0"); expectNear(pr.second.toDouble(), 1.0, 0.001, "pan right R=1")
     val pm = panGains(0.4f); expectNear(pm.first.toDouble(), 0.6, 0.001, "pan R40% L=0.6"); expectNear(pm.second.toDouble(), 1.0, 0.001, "pan R40% R=1")
 
+    // 15. Extended color adjust defaults
+    expectNear(baseClip.temperature.toDouble(), 0.0, 0.001, "default temperature 0")
+    expectNear(baseClip.tint.toDouble(), 0.0, 0.001, "default tint 0")
+    expectNear(baseClip.brightness.toDouble(), 0.0, 0.001, "default brightness 0")
+    expectNear(baseClip.vignette.toDouble(), 0.0, 0.001, "default vignette 0")
+    expectNear(baseClip.grainIntensity.toDouble(), 0.0, 0.001, "default grainIntensity 0")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

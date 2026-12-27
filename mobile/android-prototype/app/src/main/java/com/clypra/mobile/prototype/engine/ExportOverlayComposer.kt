@@ -231,7 +231,7 @@ object ExportOverlayComposer {
 
         val textW = max(headW, subW)
         val textH = headH + if (subLayout != null) (subGap + subH) else 0f
-        val bleed = ceil(fontPx * 0.32f)
+        val bleed = ceil(fontPx * 0.32f + customStrokePx * 2f)
         val contentW = textW + if (isTemplateCard) (accentBarW + barGap) else 0f
         val boxW = contentW + if (hasBox) padH * 2f else 0f
         val valign = clip.textValign.lowercase(Locale.US)

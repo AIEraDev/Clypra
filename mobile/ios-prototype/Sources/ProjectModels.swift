@@ -103,6 +103,11 @@ struct Clip: Identifiable, Equatable, Codable {
     var exposure: Float = 0.0
     var contrast: Float = 1.0
     var saturation: Float = 1.0
+    var temperature: Float? = nil
+    var tint: Float? = nil
+    var brightness: Float? = nil
+    var vignette: Float? = nil
+    var grainIntensity: Float? = nil
     var effectKind: String = "None"
     var transitionAfter: String? = nil
     var catalogRevisionId: String? = nil
@@ -181,6 +186,11 @@ struct Clip: Identifiable, Equatable, Codable {
             exposure: self.exposure,
             contrast: self.contrast,
             saturation: self.saturation,
+            temperature: self.temperature,
+            tint: self.tint,
+            brightness: self.brightness,
+            vignette: self.vignette,
+            grainIntensity: self.grainIntensity,
             effectKind: self.effectKind,
             transitionAfter: self.transitionAfter,
             catalogRevisionId: self.catalogRevisionId,

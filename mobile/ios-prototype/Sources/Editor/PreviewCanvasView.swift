@@ -726,7 +726,7 @@ struct PreviewCanvasView: View {
                 let effX = lt?.offsetX ?? kf.offsetX
                 let effY = lt?.offsetY ?? kf.offsetY
                 let effR = lt?.rotationDeg ?? kf.rotationDeg
-                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
+                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation, c.temperature ?? 0, c.tint ?? 0, c.brightness ?? 0, c.vignette ?? 0, c.grainIntensity ?? 0))"
             }
             .joined(separator: ",")
         let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"

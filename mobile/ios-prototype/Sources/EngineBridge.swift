@@ -103,11 +103,13 @@ enum SceneJsonBuilder {
         var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
-        var temp: Float = 0
+        var temp: Float = clip.temperature ?? 0
+        let tint: Float = clip.tint ?? 0
+        let bright: Float = clip.brightness ?? 0
         var sepia: Float = 0
         var gray: Float = 0
-        var vig: Float = 0
-        var grain: Float = 0
+        var vig: Float = clip.vignette ?? 0
+        var grain: Float = clip.grainIntensity ?? 0
         var blurStr: Float = 0
         var blurRad: Float = 0
         var glow: Float = 0
@@ -180,8 +182,8 @@ enum SceneJsonBuilder {
         }
 
         return String(
-            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":0,\"brightness\":0,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f%@}",
-            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
+            format: "{\"exposure\":%.3f,\"contrast\":%.3f,\"saturation\":%.3f,\"temperature\":%.3f,\"tint\":%.3f,\"brightness\":%.3f,\"sepia\":%.3f,\"grayscale\":%.3f,\"hueRotate\":0,\"vignette\":%.3f,\"grainIntensity\":%.3f,\"blurStrength\":%.3f,\"blurRadius\":%.3f,\"glowStrength\":%.3f%@}",
+            exp, con, sat, temp, tint, bright, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
         )
     }
 }

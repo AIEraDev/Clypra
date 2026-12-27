@@ -405,6 +405,11 @@ struct FiltersEffectsSheetView: View {
                         exposure: 0,
                         contrast: 1,
                         saturation: 1,
+                        temperature: 0,
+                        tint: 0,
+                        brightness: 0,
+                        vignette: 0,
+                        grainIntensity: 0,
                         effectKind: "None"
                     )
                 }
@@ -455,46 +460,18 @@ struct FiltersEffectsSheetView: View {
                 }
             }
 
-            // Live Exposure / Contrast / Saturation Sliders (zero FFmpeg decode!)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(String(format: "Exposure  %.2f EV", target?.exposure ?? 0))
-                    .font(ClypraFont.mono(11)).foregroundColor(p.textMuted)
-                Slider(
-                    value: Binding(
-                        get: { Double(target?.exposure ?? 0) },
-                        set: { store.updateSelectedColorAndEffect(exposure: Float($0), recordHistory: false) }
-                    ),
-                    in: -1.5...1.5,
-                    onEditingChanged: { editing in
-                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Exposure") }
-                    }
-                ).tint(p.accentPrimary)
-
-                Text(String(format: "Contrast  %.2f", target?.contrast ?? 1))
-                    .font(ClypraFont.mono(11)).foregroundColor(p.textMuted)
-                Slider(
-                    value: Binding(
-                        get: { Double(target?.contrast ?? 1) },
-                        set: { store.updateSelectedColorAndEffect(contrast: Float($0), recordHistory: false) }
-                    ),
-                    in: 0.4...1.8,
-                    onEditingChanged: { editing in
-                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Contrast") }
-                    }
-                ).tint(p.accentPrimary)
-
-                Text(String(format: "Saturation  %.2f", target?.saturation ?? 1))
-                    .font(ClypraFont.mono(11)).foregroundColor(p.textMuted)
-                Slider(
-                    value: Binding(
-                        get: { Double(target?.saturation ?? 1) },
-                        set: { store.updateSelectedColorAndEffect(saturation: Float($0), recordHistory: false) }
-                    ),
-                    in: 0.0...2.0,
-                    onEditingChanged: { editing in
-                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Saturation") }
-                    }
-                ).tint(p.accentPrimary)
+            // Live GPU Color Adjust Sliders (zero FFmpeg decode, single undo entry per drag!)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 6) {
+                    adjustSliderRow(label: "Exposure", valueText: String(format: "%.2f EV", target?.exposure ?? 0), value: Double(target?.exposure ?? 0), range: -1.5...1.5, p: p, onChange: { store.updateSelectedColorAndEffect(exposure: Float($0), recordHistory: false) }, commitLabel: "Adjust Exposure")
+                    adjustSliderRow(label: "Contrast", valueText: String(format: "%.2f", target?.contrast ?? 1), value: Double(target?.contrast ?? 1), range: 0.4...1.8, p: p, onChange: { store.updateSelectedColorAndEffect(contrast: Float($0), recordHistory: false) }, commitLabel: "Adjust Contrast")
+                    adjustSliderRow(label: "Saturation", valueText: String(format: "%.2f", target?.saturation ?? 1), value: Double(target?.saturation ?? 1), range: 0.0...2.0, p: p, onChange: { store.updateSelectedColorAndEffect(saturation: Float($0), recordHistory: false) }, commitLabel: "Adjust Saturation")
+                    adjustSliderRow(label: "Brightness", valueText: String(format: "%+.2f", target?.brightness ?? 0), value: Double(target?.brightness ?? 0), range: -1.0...1.0, p: p, onChange: { store.updateSelectedColorAndEffect(brightness: Float($0), recordHistory: false) }, commitLabel: "Adjust Brightness")
+                    adjustSliderRow(label: "Temperature", valueText: String(format: "%+.2f", target?.temperature ?? 0), value: Double(target?.temperature ?? 0), range: -1.0...1.0, p: p, onChange: { store.updateSelectedColorAndEffect(temperature: Float($0), recordHistory: false) }, commitLabel: "Adjust Temperature")
+                    adjustSliderRow(label: "Tint", valueText: String(format: "%+.2f", target?.tint ?? 0), value: Double(target?.tint ?? 0), range: -1.0...1.0, p: p, onChange: { store.updateSelectedColorAndEffect(tint: Float($0), recordHistory: false) }, commitLabel: "Adjust Tint")
+                    adjustSliderRow(label: "Vignette", valueText: String(format: "%d%%", Int(((target?.vignette ?? 0) * 100).rounded())), value: Double(target?.vignette ?? 0), range: 0.0...1.0, p: p, onChange: { store.updateSelectedColorAndEffect(vignette: Float($0), recordHistory: false) }, commitLabel: "Adjust Vignette")
+                    adjustSliderRow(label: "Grain", valueText: String(format: "%d%%", Int(((target?.grainIntensity ?? 0) * 100).rounded())), value: Double(target?.grainIntensity ?? 0), range: 0.0...1.0, p: p, onChange: { store.updateSelectedColorAndEffect(grainIntensity: Float($0), recordHistory: false) }, commitLabel: "Adjust Grain")
+                }
             }
 
             // GPU Effect Chips
@@ -515,14 +492,37 @@ struct FiltersEffectsSheetView: View {
                     .buttonStyle(.plain)
                 }
             }
-
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(p.surfaceCard)
-        .presentationDetents([.height(390)])
+        .presentationDetents([.height(500), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
+    }
+
+    private func adjustSliderRow(
+        label: String,
+        valueText: String,
+        value: Double,
+        range: ClosedRange<Double>,
+        p: ClypraPalette,
+        onChange: @escaping (Double) -> Void,
+        commitLabel: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(label).font(ClypraFont.sans(11.5, weight: .semibold)).foregroundColor(p.textMuted)
+                Spacer()
+                Text(valueText).font(ClypraFont.mono(11)).foregroundColor(p.accentPrimary)
+            }
+            Slider(
+                value: Binding(get: { value }, set: onChange),
+                in: range,
+                onEditingChanged: { editing in
+                    if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture(commitLabel) }
+                }
+            ).tint(p.accentPrimary)
+        }
     }
 }

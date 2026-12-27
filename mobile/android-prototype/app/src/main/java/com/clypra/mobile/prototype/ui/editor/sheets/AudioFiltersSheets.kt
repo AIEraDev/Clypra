@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -551,9 +552,30 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
         it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var exposure by remember(target?.id, target?.exposure) { mutableStateOf(target?.exposure ?: 0f) }
-    var contrast by remember(target?.id, target?.contrast) { mutableStateOf(target?.contrast ?: 1f) }
-    var saturation by remember(target?.id, target?.saturation) { mutableStateOf(target?.saturation ?: 1f) }
+    var adj by remember(
+        target?.id,
+        target?.exposure,
+        target?.contrast,
+        target?.saturation,
+        target?.brightness,
+        target?.temperature,
+        target?.tint,
+        target?.vignette,
+        target?.grainIntensity
+    ) {
+        mutableStateOf(
+            ColorAdjustState(
+                exposure = target?.exposure ?: 0f,
+                contrast = target?.contrast ?: 1f,
+                saturation = target?.saturation ?: 1f,
+                brightness = target?.brightness ?: 0f,
+                temperature = target?.temperature ?: 0f,
+                tint = target?.tint ?: 0f,
+                vignette = target?.vignette ?: 0f,
+                grainIntensity = target?.grainIntensity ?: 0f
+            )
+        )
+    }
     val presets = listOf("None", "Cinematic", "Warm", "Cool", "B&W")
     val effects = listOf("None", "Blur", "Glow", "Grain")
     val glassBg = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
@@ -586,12 +608,17 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                         .clip(CircleShape)
                         .background(palette.accentPrimary.copy(alpha = 0.14f))
                         .clickable {
-                            exposure = 0f; contrast = 1f; saturation = 1f
+                            adj = ColorAdjustState()
                             store.updateSelectedColorAndEffect(
                                 filterPreset = "None",
                                 exposure = 0f,
                                 contrast = 1f,
                                 saturation = 1f,
+                                temperature = 0f,
+                                tint = 0f,
+                                brightness = 0f,
+                                vignette = 0f,
+                                grainIntensity = 0f,
                                 effectKind = "None"
                             )
                         }
@@ -656,61 +683,37 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Exposure  ${String.format(java.util.Locale.US, "%.2f EV", exposure)}", color = palette.textMuted, fontSize = 11.sp)
-                androidx.compose.material3.Slider(
-                    value = exposure,
-                    onValueChange = {
-                        store.beginHistoryGesture()
-                        exposure = it
-                        store.updateSelectedColorAndEffect(exposure = it, recordHistory = false)
-                    },
-                    onValueChangeFinished = {
-                        store.commitHistoryGesture("Adjust Exposure")
-                    },
-                    enabled = target != null,
-                    valueRange = -1.5f..1.5f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accentPrimary,
-                        activeTrackColor = palette.accentPrimary
-                    )
-                )
-                Text("Contrast  ${String.format(java.util.Locale.US, "%.2f", contrast)}", color = palette.textMuted, fontSize = 11.sp)
-                androidx.compose.material3.Slider(
-                    value = contrast,
-                    onValueChange = {
-                        store.beginHistoryGesture()
-                        contrast = it
-                        store.updateSelectedColorAndEffect(contrast = it, recordHistory = false)
-                    },
-                    onValueChangeFinished = {
-                        store.commitHistoryGesture("Adjust Contrast")
-                    },
-                    enabled = target != null,
-                    valueRange = 0.4f..1.8f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accentPrimary,
-                        activeTrackColor = palette.accentPrimary
-                    )
-                )
-                Text("Saturation  ${String.format(java.util.Locale.US, "%.2f", saturation)}", color = palette.textMuted, fontSize = 11.sp)
-                androidx.compose.material3.Slider(
-                    value = saturation,
-                    onValueChange = {
-                        store.beginHistoryGesture()
-                        saturation = it
-                        store.updateSelectedColorAndEffect(saturation = it, recordHistory = false)
-                    },
-                    onValueChangeFinished = {
-                        store.commitHistoryGesture("Adjust Saturation")
-                    },
-                    enabled = target != null,
-                    valueRange = 0f..2f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accentPrimary,
-                        activeTrackColor = palette.accentPrimary
-                    )
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                ColorAdjustSliderRow("Exposure", String.format(java.util.Locale.US, "%.2f EV", adj.exposure), adj.exposure, -1.5f..1.5f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(exposure = it); store.updateSelectedColorAndEffect(exposure = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Exposure") })
+                ColorAdjustSliderRow("Contrast", String.format(java.util.Locale.US, "%.2f", adj.contrast), adj.contrast, 0.4f..1.8f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(contrast = it); store.updateSelectedColorAndEffect(contrast = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Contrast") })
+                ColorAdjustSliderRow("Saturation", String.format(java.util.Locale.US, "%.2f", adj.saturation), adj.saturation, 0f..2f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(saturation = it); store.updateSelectedColorAndEffect(saturation = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Saturation") })
+                ColorAdjustSliderRow("Brightness", String.format(java.util.Locale.US, "%+.2f", adj.brightness), adj.brightness, -1f..1f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(brightness = it); store.updateSelectedColorAndEffect(brightness = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Brightness") })
+                ColorAdjustSliderRow("Temperature", String.format(java.util.Locale.US, "%+.2f", adj.temperature), adj.temperature, -1f..1f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(temperature = it); store.updateSelectedColorAndEffect(temperature = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Temperature") })
+                ColorAdjustSliderRow("Tint", String.format(java.util.Locale.US, "%+.2f", adj.tint), adj.tint, -1f..1f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(tint = it); store.updateSelectedColorAndEffect(tint = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Tint") })
+                ColorAdjustSliderRow("Vignette", "${(adj.vignette * 100).toInt()}%", adj.vignette, 0f..1f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(vignette = it); store.updateSelectedColorAndEffect(vignette = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Vignette") })
+                ColorAdjustSliderRow("Grain", "${(adj.grainIntensity * 100).toInt()}%", adj.grainIntensity, 0f..1f, target != null,
+                    onChange = { store.beginHistoryGesture(); adj = adj.copy(grainIntensity = it); store.updateSelectedColorAndEffect(grainIntensity = it, recordHistory = false) },
+                    onFinished = { store.commitHistoryGesture("Adjust Grain") })
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 effects.forEach { e ->
@@ -739,5 +742,43 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                 }
             }
         }
+    }
+}
+
+private data class ColorAdjustState(
+    val exposure: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
+    val brightness: Float = 0f,
+    val temperature: Float = 0f,
+    val tint: Float = 0f,
+    val vignette: Float = 0f,
+    val grainIntensity: Float = 0f
+)
+
+@Composable
+private fun ColorAdjustSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(valueText, color = palette.accentPrimary, fontSize = 10.5.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        }
+        androidx.compose.material3.Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            onValueChangeFinished = onFinished,
+            enabled = enabled,
+            valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
+        )
     }
 }

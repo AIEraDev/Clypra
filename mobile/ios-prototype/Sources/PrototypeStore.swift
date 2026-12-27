@@ -1564,6 +1564,11 @@ final class PrototypeStore: ObservableObject {
         exposure: Float? = nil,
         contrast: Float? = nil,
         saturation: Float? = nil,
+        temperature: Float? = nil,
+        tint: Float? = nil,
+        brightness: Float? = nil,
+        vignette: Float? = nil,
+        grainIntensity: Float? = nil,
         effectKind: String? = nil,
         recordHistory: Bool = true
     ) {
@@ -1579,6 +1584,11 @@ final class PrototypeStore: ObservableObject {
                     if let v = exposure { copy.exposure = v }
                     if let v = contrast { copy.contrast = v }
                     if let v = saturation { copy.saturation = v }
+                    if let v = temperature { copy.temperature = max(-1, min(1, v)) }
+                    if let v = tint { copy.tint = max(-1, min(1, v)) }
+                    if let v = brightness { copy.brightness = max(-1, min(1, v)) }
+                    if let v = vignette { copy.vignette = max(0, min(1, v)) }
+                    if let v = grainIntensity { copy.grainIntensity = max(0, min(1, v)) }
                     if let v = effectKind { copy.effectKind = v }
                     return copy
                 }
@@ -1598,6 +1608,11 @@ final class PrototypeStore: ObservableObject {
                     if let v = exposure { copy.exposure = v }
                     if let v = contrast { copy.contrast = v }
                     if let v = saturation { copy.saturation = v }
+                    if let v = temperature { copy.temperature = max(-1, min(1, v)) }
+                    if let v = tint { copy.tint = max(-1, min(1, v)) }
+                    if let v = brightness { copy.brightness = max(-1, min(1, v)) }
+                    if let v = vignette { copy.vignette = max(0, min(1, v)) }
+                    if let v = grainIntensity { copy.grainIntensity = max(0, min(1, v)) }
                     if let v = effectKind { copy.effectKind = v }
                     return copy
                 }

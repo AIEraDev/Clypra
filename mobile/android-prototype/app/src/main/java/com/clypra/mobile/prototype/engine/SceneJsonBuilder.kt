@@ -171,11 +171,13 @@ object SceneJsonBuilder {
         var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
-        var temp = 0f
+        var temp = clip.temperature
+        var tint = clip.tint
+        var bright = clip.brightness
         var sepia = 0f
         var gray = 0f
-        var vig = 0f
-        var grain = 0f
+        var vig = clip.vignette
+        var grain = clip.grainIntensity
         var blurStr = 0f
         var blurRad = 0f
         var glow = 0f
@@ -234,8 +236,8 @@ object SceneJsonBuilder {
 
         return String.format(
             Locale.US,
-            """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":0,"brightness":0,"sepia":%.3f,"grayscale":%.3f,"hueRotate":0,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f%s}""",
-            exp, con, sat, temp, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
+            """{"exposure":%.3f,"contrast":%.3f,"saturation":%.3f,"temperature":%.3f,"tint":%.3f,"brightness":%.3f,"sepia":%.3f,"grayscale":%.3f,"hueRotate":0,"vignette":%.3f,"grainIntensity":%.3f,"blurStrength":%.3f,"blurRadius":%.3f,"glowStrength":%.3f%s}""",
+            exp, con, sat, temp, tint, bright, sepia, gray, vig, grain, blurStr, blurRad, glow, lutJson
         )
     }
 }

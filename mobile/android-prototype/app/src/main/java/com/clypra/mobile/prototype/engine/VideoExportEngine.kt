@@ -462,7 +462,13 @@ object VideoExportEngine {
                             videoTex.awaitFrame()
                             val tSec = nextEmitOutUs / 1_000_000.0
                             val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
-                            val hasKf = activeOv.any { it.clip.keyframes.isNotEmpty() }
+                            val hasKf = activeOv.any {
+                                val ac = it.clip
+                                ac.keyframes.isNotEmpty() ||
+                                    !ac.animInId.isNullOrBlank() ||
+                                    !ac.animOutId.isNullOrBlank() ||
+                                    !ac.animLoopId.isNullOrBlank()
+                            }
                             val key = if (hasKf) "kf:$tSec:" + activeOv.joinToString("|") { it.clip.id }
                                 else activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
                             if (key != lastOverlayKey) {
@@ -857,8 +863,8 @@ object VideoExportEngine {
             put(floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)).position(0)
         }
         private val extProg = makeProgram(
-            "uniform mat4 uST; uniform mat4 uMVP; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vUV; void main(){ gl_Position=uMVP*aPos; vUV=(uST*aTex).xy; }",
-            "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUV; uniform samplerExternalOES sTex; uniform sampler2D sLut; uniform float uLutSize; uniform float uLutIntensity; uniform float uAlpha; void main(){ vec4 c=texture2D(sTex,vUV); if (uLutIntensity > 0.001 && uLutSize >= 2.0) { float bs=clamp(c.b,0.0,1.0)*(uLutSize-1.0); float b0=floor(bs); float b1=min(b0+1.0,uLutSize-1.0); float bf=bs-b0; float invW=1.0/(uLutSize*uLutSize); float invH=1.0/uLutSize; float rx=clamp(c.r,0.0,1.0)*(uLutSize-1.0)+0.5; float gy=(clamp(c.g,0.0,1.0)*(uLutSize-1.0)+0.5)*invH; vec3 l0=texture2D(sLut,vec2((b0*uLutSize+rx)*invW,gy)).rgb; vec3 l1=texture2D(sLut,vec2((b1*uLutSize+rx)*invW,gy)).rgb; c.rgb=mix(c.rgb,mix(l0,l1,bf),uLutIntensity); } gl_FragColor=vec4(c.rgb*uAlpha, c.a*uAlpha); }"
+            "uniform mat4 uST; uniform mat4 uMVP; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vUV; varying vec2 vScreen; void main(){ gl_Position=uMVP*aPos; vScreen=aPos.xy*0.5+0.5; vUV=(uST*aTex).xy; }",
+            "#extension GL_OES_EGL_image_external : require\nprecision highp float; varying vec2 vUV; varying vec2 vScreen; uniform samplerExternalOES sTex; uniform sampler2D sLut; uniform float uLutSize; uniform float uLutIntensity; uniform float uAlpha; uniform float uExposure; uniform float uContrast; uniform float uSaturation; uniform float uBrightness; uniform float uTemperature; uniform float uTint; uniform float uVignette; uniform float uGrain; uniform float uTime; float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); } void main(){ vec4 c=texture2D(sTex,vUV); vec3 rgb=c.rgb * pow(2.0, uExposure); rgb=(rgb-0.5)*uContrast+0.5; rgb+=vec3(uBrightness*0.45); float luma=dot(rgb,vec3(0.2126,0.7152,0.0722)); rgb=mix(vec3(luma),rgb,uSaturation); rgb.r+=uTemperature*0.14; rgb.b-=uTemperature*0.14; rgb.g-=uTint*0.10; rgb=clamp(rgb,0.0,1.0); if (uLutIntensity > 0.001 && uLutSize >= 2.0) { float bs=rgb.b*(uLutSize-1.0); float b0=floor(bs); float b1=min(b0+1.0,uLutSize-1.0); float bf=bs-b0; float invW=1.0/(uLutSize*uLutSize); float invH=1.0/uLutSize; float rx=rgb.r*(uLutSize-1.0)+0.5; float gy=(rgb.g*(uLutSize-1.0)+0.5)*invH; vec3 l0=texture2D(sLut,vec2((b0*uLutSize+rx)*invW,gy)).rgb; vec3 l1=texture2D(sLut,vec2((b1*uLutSize+rx)*invW,gy)).rgb; rgb=mix(rgb,mix(l0,l1,bf),uLutIntensity); } if (uGrain > 0.001) { float n=hash12(floor(vScreen*vec2(720.0,1280.0))+vec2(floor(uTime*30.0)*17.0,floor(uTime*30.0)*31.0)); rgb=clamp(rgb+vec3((n-0.5)*uGrain*0.28),0.0,1.0); } if (uVignette > 0.001) { float d=length(vScreen-vec2(0.5))*1.414; float edge=smoothstep(0.45,1.05,d); rgb=mix(rgb,vec3(0.0),edge*uVignette); } gl_FragColor=vec4(rgb*uAlpha, c.a*uAlpha); }"
         )
         private val lutTexId = IntArray(1).also {
             GLES20.glGenTextures(1, it, 0)
@@ -970,6 +976,15 @@ object VideoExportEngine {
             GLES20.glUniform1i(sLut, 1)
             GLES20.glUniform1f(uLutSize, activeLutSize.toFloat())
             GLES20.glUniform1f(uLutIntensity, if (activeLutSize >= 2) clip.filterIntensity.coerceIn(0f, 1f) else 0f)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uExposure"), clip.exposure)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uContrast"), clip.contrast)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uSaturation"), clip.saturation)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uBrightness"), clip.brightness)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uTemperature"), clip.temperature)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uTint"), clip.tint)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uVignette"), clip.vignette)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uGrain"), clip.grainIntensity)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uTime"), localSec.toFloat())
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             quadBuf.position(0); GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aPos)
             quadBuf.position(2); GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aTex)
