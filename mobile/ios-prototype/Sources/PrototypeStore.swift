@@ -96,6 +96,7 @@ final class PrototypeStore: ObservableObject {
     @Published var exportActualBytes: Int64 = 0
     @Published var exportStageLabel: String = "Preparing…"
     @Published var preferredSendMode: String = "project"
+    @Published var preferredTextStudioTab: String? = nil
 
     @Published var transferStage: TransferStage = .idle
     @Published var transferProgress: Double = 0.0
@@ -1282,28 +1283,40 @@ final class PrototypeStore: ObservableObject {
         catalogRepo.markCached(item)
         switch item.kind {
         case .filter:
-            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) {
-                executeCommand("Filter \(item.title)") { tracks, clips in
-                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.filterPreset = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
-                }
+            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
+                showToast("Add a video or image clip first")
+                return
+            }
+            executeCommand("Filter \(item.title)") { tracks, clips in
+                (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.filterPreset = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
             showToast("Applied filter: \(item.title) (\(item.revisionId))")
         case .videoEffect:
-            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) {
-                executeCommand("Effect \(item.title)") { tracks, clips in
-                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.effectKind = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
-                }
+            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
+                showToast("Add a video or image clip first")
+                return
+            }
+            executeCommand("Effect \(item.title)") { tracks, clips in
+                (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.effectKind = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
             showToast("Applied effect: \(item.title) (\(item.revisionId))")
         case .transition:
-            if let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) {
-                executeCommand("Transition \(item.title)") { tracks, clips in
-                    (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.transitionAfter = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
-                }
+            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video }) else {
+                showToast("Add a video clip first")
+                return
+            }
+            executeCommand("Transition \(item.title)") { tracks, clips in
+                (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.transitionAfter = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
             }
             showToast("Transition: \(item.title)")
-        case .textEffect, .textTemplate, .captionStyle:
-            addTextOrCaption(item.title, style: item.category, isCaption: item.kind == .captionStyle)
+        case .textEffect:
+            preferredTextStudioTab = "effects"
+            activeSheet = .text
+        case .textTemplate:
+            preferredTextStudioTab = "templates"
+            activeSheet = .text
+        case .captionStyle:
+            activeSheet = .captions
         case .sticker:
             if let urlStr = item.thumbnailUrl, urlStr.hasPrefix("https://"), let url = URL(string: urlStr) {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!

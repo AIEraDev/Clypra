@@ -145,10 +145,17 @@ fun TextTemplatesSheet(store: PrototypeStore) {
         when {
             !editingClip?.textTemplateId.isNullOrBlank() -> TextStudioTab.TEMPLATES
             !editingClip?.textEffectSpecJson.isNullOrBlank() || editingClip?.textEffectStyle == "api-spec" -> TextStudioTab.EFFECTS
+            store.preferredTextStudioTab == "effects" -> TextStudioTab.EFFECTS
+            store.preferredTextStudioTab == "templates" -> TextStudioTab.TEMPLATES
             else -> TextStudioTab.TEXT
         }
     }
     var tab by remember(editingClip?.id) { mutableStateOf(initialTab) }
+    LaunchedEffect(Unit) {
+        if (store.preferredTextStudioTab != null) {
+            store.preferredTextStudioTab = null
+        }
+    }
     var text by remember(editingClip?.id) { mutableStateOf(editingClip?.textContent.orEmpty()) }
     var subtitle by remember(editingClip?.id) { mutableStateOf(editingClip?.textSubtitle.orEmpty()) }
     var colorHex by remember(editingClip?.id) { mutableLongStateOf(editingClip?.textColorHex ?: 0xFFFFFFFF) }

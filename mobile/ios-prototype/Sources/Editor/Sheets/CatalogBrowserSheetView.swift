@@ -12,6 +12,7 @@ struct CatalogBrowserSheetView: View {
         (.videoEffect, "Effects"),
         (.transition, "Transitions"),
         (.sticker, "Stickers"),
+        (.textEffect, "Text FX"),
         (.textTemplate, "Templates"),
         (.captionStyle, "Captions"),
         (.audio, "Audio")

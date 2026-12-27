@@ -209,6 +209,20 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Inline intensity slider
+            if (targetClip == null) {
+                Surface(
+                    color = palette.accentPrimary.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Import a video or image clip to preview & apply filters.",
+                        color = palette.textPrimary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().alpha(if (isNeutral) 0.38f else 1f),
                 verticalAlignment = Alignment.CenterVertically,

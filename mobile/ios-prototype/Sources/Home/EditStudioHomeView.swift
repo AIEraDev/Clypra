@@ -70,7 +70,7 @@ struct EditStudioHomeView: View {
                         }
                         .buttonStyle(.plain)
 
-                        let secondaryBg = isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.92)
+                        let secondaryBg = isDark ? Color.white.opacity(0.08) : Color.white
                         Button {
                             store.createProject(name: "Imported Edit", aspectRatio: store.defaultAspect, openPickerAfter: true)
                         } label: {
@@ -221,7 +221,10 @@ struct EditStudioHomeView: View {
                         }
                         HStack(spacing: 8) {
                             ToolBentoCard(icon: .audioTab, label: "Audio", subtitle: "Music & VO", accent: Color(hex: 0x2EA88C), palette: p) { openOrCreate(.audio, nil) }
-                            ToolBentoCard(icon: .textTab, label: "Text styles", subtitle: "Titles & FX", accent: Color(hex: 0x3B82F6), palette: p) { openOrCreate(.catalog, .textEffect) }
+                            ToolBentoCard(icon: .textTab, label: "Text styles", subtitle: "Titles & FX", accent: Color(hex: 0x3B82F6), palette: p) {
+                                openOrCreate(.text, nil)
+                                store.preferredTextStudioTab = "effects"
+                            }
                         }
                         ToolBentoCard(
                             icon: .launchPhoneTransfer,

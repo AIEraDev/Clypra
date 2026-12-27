@@ -140,6 +140,7 @@ class PrototypeStore {
     var exportActualBytes by mutableStateOf(0L)
     var exportStageLabel by mutableStateOf("Preparing…")
     var preferredSendMode by mutableStateOf("project")
+    var preferredTextStudioTab by mutableStateOf<String?>(null)
 
     // Send to Desktop (LocalSend v2 mock)
     var transferStage by mutableStateOf(TransferStage.IDLE)
@@ -1286,15 +1287,29 @@ class PrototypeStore {
         catalogRepo.markCached(item)
         when (item.kind) {
             CatalogKind.FILTER -> {
+                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
+                if (target == null) {
+                    showToast("Add a video or image clip first")
+                    return
+                }
                 updateSelectedColorAndEffect(filterPreset = item.title)
                 showToast("Applied filter: ${item.title} (${item.revisionId})")
             }
             CatalogKind.VIDEO_EFFECT -> {
+                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
+                if (target == null) {
+                    showToast("Add a video or image clip first")
+                    return
+                }
                 updateSelectedColorAndEffect(effectKind = item.title)
                 showToast("Applied effect: ${item.title} (${item.revisionId})")
             }
             CatalogKind.TRANSITION -> {
-                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO } ?: return
+                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO }
+                if (target == null) {
+                    showToast("Add a video clip first")
+                    return
+                }
                 executeCommand("Transition ${item.title}", flashClipId = target.id) { tracks, clips ->
                     tracks to clips.map {
                         if (it.id == target.id) it.copy(
@@ -1306,9 +1321,16 @@ class PrototypeStore {
                 }
                 showToast("Transition: ${item.title}")
             }
-            CatalogKind.TEXT_EFFECT, CatalogKind.TEXT_TEMPLATE, CatalogKind.CAPTION_STYLE -> {
-                addTextOrCaption(item.title, item.category, isCaption = item.kind == CatalogKind.CAPTION_STYLE)
-                showToast("Pinned ${item.title} (${item.revisionId})")
+            CatalogKind.TEXT_EFFECT -> {
+                preferredTextStudioTab = "effects"
+                activeSheet = EditorSheet.TEXT
+            }
+            CatalogKind.TEXT_TEMPLATE -> {
+                preferredTextStudioTab = "templates"
+                activeSheet = EditorSheet.TEXT
+            }
+            CatalogKind.CAPTION_STYLE -> {
+                activeSheet = EditorSheet.CAPTIONS
             }
             CatalogKind.STICKER -> {
                 val urlStr = item.thumbnailUrl

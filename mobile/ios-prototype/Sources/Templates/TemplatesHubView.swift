@@ -9,6 +9,7 @@ struct TemplatesHubView: View {
     @State private var searchBtnCenter: CGPoint = .zero
 
     var body: some View {
+        let _ = store.catalogRevision
         let p = store.palette
         let isDark = p.isDark
         let kinds: [(CatalogKind, String)] = [
@@ -146,6 +147,9 @@ struct TemplatesHubView: View {
         }
         .padding(.horizontal, 16)
         .background(p.bgCanvas.ignoresSafeArea())
+        .task(id: selectedKind) {
+            await store.refreshCatalog(selectedKind)
+        }
     }
 }
 

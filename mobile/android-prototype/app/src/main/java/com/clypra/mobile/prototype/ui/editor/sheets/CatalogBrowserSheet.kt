@@ -251,6 +251,7 @@ fun CatalogBrowserModalSheet(store: PrototypeStore) {
                     CatalogKind.VIDEO_EFFECT to "Effects",
                     CatalogKind.TRANSITION to "Transitions",
                     CatalogKind.STICKER to "Stickers",
+                    CatalogKind.TEXT_EFFECT to "Text FX",
                     CatalogKind.TEXT_TEMPLATE to "Templates",
                     CatalogKind.CAPTION_STYLE to "Captions",
                     CatalogKind.AUDIO to "Audio"

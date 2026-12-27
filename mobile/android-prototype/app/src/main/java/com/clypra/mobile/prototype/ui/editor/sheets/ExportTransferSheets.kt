@@ -1354,11 +1354,11 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
         var doneText by remember { mutableStateOf<String?>(null) }
         var uploadProgress by remember { mutableStateOf(0f) }
 
-        val files = remember(sendMode, store.activeProject?.id) {
+        val files = remember(sendMode, store.activeProject?.id, store.projects.firstOrNull()?.id) {
             if (sendMode == "export") {
                 listOfNotNull(com.clypra.mobile.prototype.engine.LocalSendClient.latestExportFile(ctx))
             } else {
-                store.activeProject?.let { com.clypra.mobile.prototype.engine.LocalSendClient.collectProjectFiles(ctx, it) }.orEmpty()
+                (store.activeProject ?: store.projects.firstOrNull())?.let { com.clypra.mobile.prototype.engine.LocalSendClient.collectProjectFiles(ctx, it) }.orEmpty()
             }
         }
         val totalMB = files.sumOf { it.sizeBytes } / 1_048_576.0

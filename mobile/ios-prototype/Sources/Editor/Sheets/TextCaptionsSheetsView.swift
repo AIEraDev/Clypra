@@ -344,6 +344,13 @@ struct TextSheetView: View {
                     } else {
                         tab = .text
                     }
+                } else if let pref = store.preferredTextStudioTab {
+                    switch pref {
+                    case "effects": tab = .effects
+                    case "templates": tab = .templates
+                    default: tab = .text
+                    }
+                    store.preferredTextStudioTab = nil
                 }
             }
         }

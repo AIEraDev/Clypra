@@ -257,7 +257,7 @@ fun HomeShell(store: PrototypeStore) {
         store.deleteProjectConfirmTarget?.let { target ->
             com.clypra.mobile.prototype.ui.sheets.DeleteProjectSheet(store, target)
         }
-        if (store.activeSheet == EditorSheet.SEND_TO_DESKTOP) {
+        if (store.activeProjectId == null && store.activeSheet == EditorSheet.SEND_TO_DESKTOP) {
             SendToDesktopModalSheet(store)
         }
         if (store.showDebugMenu) {

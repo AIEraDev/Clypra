@@ -44,7 +44,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +77,7 @@ import androidx.core.content.ContextCompat
 import com.clypra.mobile.app.ClypraEngine
 import com.clypra.mobile.prototype.engine.VoiceOverRecorder
 import com.clypra.mobile.prototype.platform.RealMediaImporter
+import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.MediaAsset
 import com.clypra.mobile.prototype.model.MediaKind
@@ -179,6 +180,7 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 22.dp),
@@ -195,9 +197,9 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                 )
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(palette.surfaceRaised)
+                        .background(if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f))
                         .clickable {
                             if (store.isRecordingVoiceOver) {
                                 VoiceOverRecorder.stopAndDiscard()
@@ -208,7 +210,12 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("×", color = palette.textMuted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(ClypraIcons.Close),
+                        contentDescription = "Close",
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
 
@@ -295,7 +302,7 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                             .fillMaxWidth()
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(alpha = 0.22f))
+                            .background(if (palette.isDark) Color.Black.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.06f))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -443,62 +450,194 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
 @Composable
 fun FiltersEffectsSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
-    val target = store.selectedClip ?: store.activeProject?.clips?.firstOrNull()
+    val target = store.selectedClip ?: store.activeProject?.clips?.firstOrNull {
+        it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var exposure by remember(target?.id, target?.exposure) { mutableStateOf(target?.exposure ?: 0f) }
     var contrast by remember(target?.id, target?.contrast) { mutableStateOf(target?.contrast ?: 1f) }
     var saturation by remember(target?.id, target?.saturation) { mutableStateOf(target?.saturation ?: 1f) }
     val presets = listOf("None", "Cinematic", "Warm", "Cool", "B&W")
     val effects = listOf("None", "Blur", "Glow", "Grain")
+    val glassBg = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
+        sheetState = sheetState,
         containerColor = palette.surfaceCard,
+        dragHandle = { SheetDragHandlePill() },
         shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet)
     ) {
-        Column(Modifier.padding(ClypraSpacing.lg), verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Filters, Color & Effects", color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
-                    exposure = 0f; contrast = 1f; saturation = 1f
-                    store.updateSelectedColorAndEffect(
-                        filterPreset = "None",
-                        exposure = 0f,
-                        contrast = 1f,
-                        saturation = 1f,
-                        effectKind = "None"
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Filters, Color & Effects",
+                    color = palette.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.accentPrimary.copy(alpha = 0.14f))
+                        .clickable {
+                            exposure = 0f; contrast = 1f; saturation = 1f
+                            store.updateSelectedColorAndEffect(
+                                filterPreset = "None",
+                                exposure = 0f,
+                                contrast = 1f,
+                                saturation = 1f,
+                                effectKind = "None"
+                            )
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Reset", color = palette.accentPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(glassBg)
+                        .clickable { store.activeSheet = EditorSheet.NONE },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(ClypraIcons.Close),
+                        contentDescription = "Close",
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
-                }) { Text("Reset") }
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+            if (target == null) {
+                Surface(
+                    color = palette.accentPrimary.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Import a video or image clip to adjust color & effects.",
+                        color = palette.textPrimary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 presets.forEach { p ->
-                    StyleChip(p, target?.filterPreset == p, Modifier.weight(1f)) {
-                        store.updateSelectedColorAndEffect(filterPreset = p)
+                    val active = (target?.filterPreset ?: "None") == p
+                    Surface(
+                        color = if (active) palette.accentPrimary else palette.surfaceRaised,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(enabled = target != null) {
+                                store.updateSelectedColorAndEffect(filterPreset = p)
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                p,
+                                color = if (active) palette.accentOnPrimary else palette.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
-            Text("Exposure (${String.format("%.2f EV", exposure)})", color = palette.textMuted, fontSize = 12.sp)
-            Slider(value = exposure, onValueChange = {
-                exposure = it
-                store.updateSelectedColorAndEffect(exposure = it)
-            }, valueRange = -1.5f..1.5f)
-            Text("Contrast (${String.format("%.2f", contrast)})", color = palette.textMuted, fontSize = 12.sp)
-            Slider(value = contrast, onValueChange = {
-                contrast = it
-                store.updateSelectedColorAndEffect(contrast = it)
-            }, valueRange = 0.4f..1.8f)
-            Text("Saturation (${String.format("%.2f", saturation)})", color = palette.textMuted, fontSize = 12.sp)
-            Slider(value = saturation, onValueChange = {
-                saturation = it
-                store.updateSelectedColorAndEffect(saturation = it)
-            }, valueRange = 0f..2f)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ClypraSpacing.xs)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Exposure  ${String.format(java.util.Locale.US, "%.2f EV", exposure)}", color = palette.textMuted, fontSize = 11.sp)
+                androidx.compose.material3.Slider(
+                    value = exposure,
+                    onValueChange = {
+                        exposure = it
+                        store.updateSelectedColorAndEffect(exposure = it, recordHistory = false)
+                    },
+                    onValueChangeFinished = {
+                        store.updateSelectedColorAndEffect(exposure = exposure, recordHistory = true)
+                    },
+                    enabled = target != null,
+                    valueRange = -1.5f..1.5f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accentPrimary,
+                        activeTrackColor = palette.accentPrimary
+                    )
+                )
+                Text("Contrast  ${String.format(java.util.Locale.US, "%.2f", contrast)}", color = palette.textMuted, fontSize = 11.sp)
+                androidx.compose.material3.Slider(
+                    value = contrast,
+                    onValueChange = {
+                        contrast = it
+                        store.updateSelectedColorAndEffect(contrast = it, recordHistory = false)
+                    },
+                    onValueChangeFinished = {
+                        store.updateSelectedColorAndEffect(contrast = contrast, recordHistory = true)
+                    },
+                    enabled = target != null,
+                    valueRange = 0.4f..1.8f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accentPrimary,
+                        activeTrackColor = palette.accentPrimary
+                    )
+                )
+                Text("Saturation  ${String.format(java.util.Locale.US, "%.2f", saturation)}", color = palette.textMuted, fontSize = 11.sp)
+                androidx.compose.material3.Slider(
+                    value = saturation,
+                    onValueChange = {
+                        saturation = it
+                        store.updateSelectedColorAndEffect(saturation = it, recordHistory = false)
+                    },
+                    onValueChangeFinished = {
+                        store.updateSelectedColorAndEffect(saturation = saturation, recordHistory = true)
+                    },
+                    enabled = target != null,
+                    valueRange = 0f..2f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accentPrimary,
+                        activeTrackColor = palette.accentPrimary
+                    )
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 effects.forEach { e ->
-                    StyleChip(e, target?.effectKind == e, Modifier.weight(1f)) {
-                        store.updateSelectedColorAndEffect(effectKind = e)
+                    val active = (target?.effectKind ?: "None") == e
+                    Surface(
+                        color = if (active) palette.accentPrimary else palette.surfaceRaised,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(enabled = target != null) {
+                                store.updateSelectedColorAndEffect(effectKind = e)
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                e,
+                                color = if (active) palette.accentOnPrimary else palette.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(ClypraSpacing.md))
         }
     }
 }

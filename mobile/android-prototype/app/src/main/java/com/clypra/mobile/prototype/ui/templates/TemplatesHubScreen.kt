@@ -172,8 +172,11 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
         CatalogKind.TRANSITION to "Transitions",
         CatalogKind.AUDIO to "Audio"
     )
-    val fetchResult = remember(selectedKind, store.scenario.isOnline) {
+    val fetchResult = remember(selectedKind, store.scenario.isOnline, store.catalogRevision) {
         store.catalogRepo.fetch(selectedKind, store.scenario.isOnline)
+    }
+    LaunchedEffect(selectedKind, store.scenario.isOnline) {
+        store.refreshCatalog(selectedKind)
     }
 
     val useItem: (CatalogItem) -> Unit = { item ->

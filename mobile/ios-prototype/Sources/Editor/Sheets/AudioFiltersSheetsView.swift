@@ -32,13 +32,13 @@ struct AudioSheetView: View {
                     }
                     store.activeSheet = nil
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(p.textMuted)
-                        .frame(width: 28, height: 28)
-                        .background(p.surfaceRaised)
+                    ClypraIcon(name: .close, size: 14)
+                        .foregroundColor(p.textPrimary)
+                        .frame(width: 32, height: 32)
+                        .background(p.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055))
                         .clipShape(Circle())
                 }
+                .buttonStyle(.plain)
             }
 
             // Section 1: Real Audio File Importer
@@ -99,7 +99,7 @@ struct AudioSheetView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 34)
-                .background(Color.black.opacity(0.22))
+                .background(p.isDark ? Color.black.opacity(0.22) : Color.black.opacity(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
                 if recorder.permissionState == .denied {
@@ -341,8 +341,32 @@ struct FiltersEffectsSheetView: View {
                         effectKind: "None"
                     )
                 }
-                .font(ClypraFont.sans(13, weight: .semibold))
+                .font(ClypraFont.sans(12.5, weight: .semibold))
                 .foregroundColor(p.accentPrimary)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(p.accentPrimary.opacity(0.14))
+                .clipShape(Capsule())
+                Button { store.activeSheet = nil } label: {
+                    ClypraIcon(name: .close, size: 14)
+                        .foregroundColor(p.textPrimary)
+                        .frame(width: 30, height: 30)
+                        .background(p.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if target == nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill").foregroundColor(p.accentPrimary)
+                    Text("Import a video or image clip to adjust color & effects.")
+                        .font(ClypraFont.sans(12)).foregroundColor(p.textPrimary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(p.accentPrimary.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
             // Filter Preset Chips (live GPU WGSL shader)

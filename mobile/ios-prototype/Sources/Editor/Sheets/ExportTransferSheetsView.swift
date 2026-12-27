@@ -949,7 +949,7 @@ struct SendToDesktopSheetView: View {
         if sendMode == "export" {
             return LocalSendClient.latestExportFile().map { [$0] } ?? []
         }
-        guard let proj = store.activeProject else { return [] }
+        guard let proj = store.activeProject ?? store.projects.first else { return [] }
         return LocalSendClient.collectProjectFiles(project: proj)
     }
 

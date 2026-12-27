@@ -283,11 +283,11 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                 }
 
                 // Secondary borderless glass bento tile: Import media
-                val secondaryBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.92f)
+                val secondaryBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White
                 Surface(
                     color = secondaryBg,
                     shape = RoundedCornerShape(12.dp),
-                    shadowElevation = if (isDark) 0.dp else 2.dp,
+                    shadowElevation = if (isDark) 0.dp else 4.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(112.dp)
@@ -341,7 +341,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                             Text(
                                 text = "Import",
                                 color = palette.textPrimary,
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = (-0.2).sp,
@@ -602,7 +602,8 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                         openOrCreateForTool(EditorSheet.AUDIO, null)
                     },
                     ToolBentoItem(ClypraIcons.TextTab, "Text styles", "Titles & FX", Color(0xFF3B82F6)) {
-                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.TEXT_EFFECT)
+                        openOrCreateForTool(EditorSheet.TEXT, null)
+                        store.preferredTextStudioTab = "effects"
                     }
                 )
             )

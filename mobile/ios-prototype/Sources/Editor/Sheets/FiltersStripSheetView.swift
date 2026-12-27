@@ -76,6 +76,17 @@ struct FiltersStripSheetView: View {
                 .padding(.top, 10)
 
             // Inline Intensity Slider (dimmed when Original)
+            if targetClip == nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill").foregroundColor(p.accentPrimary)
+                    Text("Import a video or image clip to preview & apply filters.")
+                        .font(ClypraFont.sans(12)).foregroundColor(p.textPrimary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(p.accentPrimary.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
             HStack(spacing: 10) {
                 Text("Intensity")
                     .font(ClypraFont.sans(11.5, weight: .semibold))
