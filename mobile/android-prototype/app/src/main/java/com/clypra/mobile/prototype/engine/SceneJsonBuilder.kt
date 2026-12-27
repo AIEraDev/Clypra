@@ -5,6 +5,7 @@ import com.clypra.mobile.prototype.model.CatalogRepository
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Project
+import com.clypra.mobile.prototype.ui.editor.TimelineRules
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -25,7 +26,7 @@ object SceneJsonBuilder {
     ): String {
         val frameIndex = (timeSec * project.fps).toInt().coerceAtLeast(0)
         val ticks = (timeSec * 1_000_000.0).toLong().coerceAtLeast(0L)
-        val trackOrder = project.tracks.associate { it.id to it.index }
+        val trackOrder = TimelineRules.layerZIndexMap(project.tracks)
 
         val activeVisuals = project.clips
             .filter { c ->

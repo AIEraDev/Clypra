@@ -79,6 +79,93 @@ enum TimelineRules {
         tracks.filter { $0.type == .video }.min(by: { $0.index < $1.index })?.id
     }
 
+    /// Canonical Option A (desktop `trackTypeConfig.ts`) visual row order top-to-bottom:
+    /// 1. Upper visual layers (`caption`, `text`, `overlay`) sorted highest `index` first (top = frontmost).
+    /// 2. Main video track(s) (`video`) sorted highest `index` first (A-roll sits below overlays, above audio).
+    /// 3. Audio lanes (`audio`) sorted lowest `index` first (`A1`, `A2`... at bottom).
+    static func displayOrder(tracks: [Track]) -> [Track] {
+        func groupRank(_ t: TrackType) -> Int {
+            switch t {
+            case .caption: return 0
+            case .text: return 1
+            case .overlay: return 2
+            case .video: return 3
+            case .audio: return 4
+            }
+        }
+        return tracks.sorted { a, b in
+            let ga = groupRank(a.type)
+            let gb = groupRank(b.type)
+            if ga != gb { return ga < gb }
+            return a.type == .audio ? (a.index < b.index) : (a.index > b.index)
+        }
+    }
+
+    /// Deterministic back-to-front compositor `zIndex` map (`video` always behind `overlay`,
+    /// ascending by `track.index`). Guarantees `OV` layers always render on top of main `V1`.
+    static func layerZIndexMap(tracks: [Track]) -> [String: Int] {
+        func rank(_ t: TrackType) -> Int {
+            switch t {
+            case .video: return 0
+            case .overlay: return 1
+            case .text: return 2
+            case .caption: return 3
+            case .audio: return 4
+            }
+        }
+        let sorted = tracks.sorted { a, b in
+            let ra = rank(a.type)
+            let rb = rank(b.type)
+            if ra != rb { return ra < rb }
+            return a.index < b.index
+        }
+        var out: [String: Int] = [:]
+        for (idx, t) in sorted.enumerated() { out[t.id] = idx }
+        return out
+    }
+
+    /// Hit-tests a vertical drag delta (`dragOffsetYPt`) against actual cumulative track row
+    /// heights (`rowHeightsPt` matching `displayTracks` order).
+    /// - Dragging a `.video`/`.image` clip above the topmost visual row creates a new `.overlay` lane
+    ///   at `maxVisualIndex + 1` (above `V1`).
+    /// - Dragging onto an incompatible lane (e.g., image onto `.audio`) returns `sourceTrack.index`.
+    static func resolveDropTrackIndex(
+        sourceTrack: Track,
+        clipKind: ClipKind,
+        dragOffsetYPt: CGFloat,
+        displayTracks: [Track],
+        rowHeightsPt: [CGFloat],
+        trackGapPt: CGFloat
+    ) -> Int {
+        guard let srcRow = displayTracks.firstIndex(where: { $0.id == sourceTrack.id }),
+              rowHeightsPt.count == displayTracks.count else {
+            return sourceTrack.index
+        }
+        var centers: [CGFloat] = []
+        centers.reserveCapacity(displayTracks.count)
+        var cursor: CGFloat = 0
+        for i in displayTracks.indices {
+            centers.append(cursor + rowHeightsPt[i] * 0.5)
+            cursor += rowHeightsPt[i] + trackGapPt
+        }
+        let targetY = centers[srcRow] + dragOffsetYPt
+
+        if (clipKind == .video || clipKind == .image), targetY < -rowHeightsPt[0] * 0.35 {
+            let maxVisualIdx = displayTracks
+                .filter { $0.type == .video || $0.type == .overlay }
+                .map(\.index)
+                .max() ?? 0
+            return maxVisualIdx + 1
+        }
+
+        let nearestIdx = centers.indices.min(by: { abs(centers[$0] - targetY) < abs(centers[$1] - targetY) }) ?? srcRow
+        let targetTrack = displayTracks[nearestIdx]
+        if !targetTrack.locked && isTrackCompatible(clipKind: clipKind, trackType: targetTrack.type) {
+            return targetTrack.index
+        }
+        return sourceTrack.index
+    }
+
     /// Auto-prunes empty non-primary tracks (`trackTypeConfig.ts`: `autoPrune: true`).
     static func pruneEmptySecondaryTracks(tracks: [Track], clips: [Clip]) -> [Track] {
         let primaryId = primaryVideoTrackId(tracks: tracks)

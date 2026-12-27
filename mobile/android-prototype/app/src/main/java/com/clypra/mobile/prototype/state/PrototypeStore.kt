@@ -709,7 +709,8 @@ class PrototypeStore {
             val targetTrack = when {
                 requested != null && !requested.locked && TimelineRules.isTrackCompatible(clip.kind, requested.type) -> requested
                 requested == null && TimelineRules.isTrackCompatible(clip.kind, TrackType.OVERLAY) -> {
-                    val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $targetTrackIndex", targetTrackIndex)
+                    val ovNum = newTracks.count { it.type == TrackType.OVERLAY } + 1
+                    val created = Track("t-ov-${++seq}", TrackType.OVERLAY, "Overlay $ovNum", targetTrackIndex)
                     newTracks.add(created)
                     created
                 }
@@ -1485,7 +1486,7 @@ class PrototypeStore {
 
     fun activeClipsAt(timeSec: Double): List<Clip> {
         val proj = activeProject ?: return emptyList()
-        val trackOrder = proj.tracks.associate { it.id to it.index }
+        val trackOrder = TimelineRules.layerZIndexMap(proj.tracks)
         val hiddenIds = proj.tracks.filter { it.hidden }.mapTo(HashSet()) { it.id }
         return proj.clips.filter { c ->
             c.trackId !in hiddenIds &&

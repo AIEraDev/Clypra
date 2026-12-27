@@ -14,7 +14,7 @@ enum SceneJsonBuilder {
     ) -> String {
         let frameIndex = max(0, Int(timeSec * Double(project.fps)))
         let ticks = max(0, Int64(timeSec * 1_000_000.0))
-        let trackOrder = Dictionary(uniqueKeysWithValues: project.tracks.map { ($0.id, $0.index) })
+        let trackOrder = TimelineRules.layerZIndexMap(tracks: project.tracks)
         let activeVisuals = project.clips.filter { c in
             (c.kind == .video || c.kind == .image) &&
             timeSec >= c.startTimeSec &&

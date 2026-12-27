@@ -86,6 +86,93 @@ object TimelineRules {
     fun primaryVideoTrackId(tracks: List<Track>): String? =
         tracks.filter { it.type == TrackType.VIDEO }.minByOrNull { it.index }?.id
 
+    /**
+     * Canonical Option A (desktop `trackTypeConfig.ts`) visual row order top-to-bottom:
+     * 1. Upper visual layers (`CAPTION`, `TEXT`, `OVERLAY`) sorted highest `index` first (top = frontmost).
+     * 2. Main video track(s) (`VIDEO`) sorted highest `index` first (A-roll sits below overlays, above audio).
+     * 3. Audio lanes (`AUDIO`) sorted lowest `index` first (`A1`, `A2`... at bottom).
+     */
+    fun displayOrder(tracks: List<Track>): List<Track> = tracks.sortedWith(
+        compareBy<Track>(
+            { t ->
+                when (t.type) {
+                    TrackType.CAPTION -> 0
+                    TrackType.TEXT -> 1
+                    TrackType.OVERLAY -> 2
+                    TrackType.VIDEO -> 3
+                    TrackType.AUDIO -> 4
+                }
+            },
+            { t -> if (t.type == TrackType.AUDIO) t.index else -t.index }
+        )
+    )
+
+    /**
+     * Deterministic back-to-front compositor `zIndex` map (`VIDEO` always behind `OVERLAY`,
+     * ascending by `track.index`). Guarantees `OV` layers always render on top of main `V1`.
+     */
+    fun layerZIndexMap(tracks: List<Track>): Map<String, Int> {
+        val sorted = tracks.sortedWith(
+            compareBy<Track>(
+                { t ->
+                    when (t.type) {
+                        TrackType.VIDEO -> 0
+                        TrackType.OVERLAY -> 1
+                        TrackType.TEXT -> 2
+                        TrackType.CAPTION -> 3
+                        TrackType.AUDIO -> 4
+                    }
+                },
+                { it.index }
+            )
+        )
+        return sorted.mapIndexed { idx, track -> track.id to idx }.toMap()
+    }
+
+    /**
+     * Hit-tests a vertical drag delta (`dragOffsetYDp`) against actual cumulative track row
+     * heights (`rowHeightsDp` matching `displayTracks` order).
+     * - Dragging a `VIDEO`/`IMAGE` clip above the topmost visual row creates a new `OVERLAY` lane
+     *   at `maxVisualIndex + 1` (above `V1`).
+     * - Dragging onto an incompatible lane (e.g., image onto `AUDIO`) returns `sourceTrack.index`.
+     */
+    fun resolveDropTrackIndex(
+        sourceTrack: Track,
+        clipKind: ClipKind,
+        dragOffsetYDp: Float,
+        displayTracks: List<Track>,
+        rowHeightsDp: List<Float>,
+        trackGapDp: Float
+    ): Int {
+        val srcRow = displayTracks.indexOfFirst { it.id == sourceTrack.id }
+        if (srcRow < 0 || rowHeightsDp.size != displayTracks.size) return sourceTrack.index
+
+        val centers = FloatArray(displayTracks.size)
+        var cursor = 0f
+        for (i in displayTracks.indices) {
+            centers[i] = cursor + rowHeightsDp[i] * 0.5f
+            cursor += rowHeightsDp[i] + trackGapDp
+        }
+        val targetY = centers[srcRow] + dragOffsetYDp
+
+        // Dragged above the top row -> spawn a new OVERLAY lane on top of the visual stack
+        if ((clipKind == ClipKind.VIDEO || clipKind == ClipKind.IMAGE) && targetY < -rowHeightsDp[0] * 0.35f) {
+            val maxVisualIdx = displayTracks
+                .filter { it.type == TrackType.VIDEO || it.type == TrackType.OVERLAY }
+                .maxOfOrNull { it.index } ?: 0
+            return maxVisualIdx + 1
+        }
+
+        // Nearest existing row center
+        val nearestIdx = centers.indices.minByOrNull { abs(centers[it] - targetY) } ?: srcRow
+        val targetTrack = displayTracks[nearestIdx]
+        return if (!targetTrack.locked && isTrackCompatible(clipKind, targetTrack.type)) {
+            targetTrack.index
+        } else {
+            sourceTrack.index
+        }
+    }
+
     /** Auto-prunes empty non-primary tracks (`trackTypeConfig.ts`: `autoPrune: true`). */
     fun pruneEmptySecondaryTracks(tracks: List<Track>, clips: List<Clip>): List<Track> {
         val primaryId = primaryVideoTrackId(tracks)

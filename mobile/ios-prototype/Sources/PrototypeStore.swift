@@ -626,7 +626,8 @@ final class PrototypeStore: ObservableObject {
                 targetTrack = existing
             } else if requestedTrack == nil && TimelineRules.isTrackCompatible(clipKind: clip.kind, trackType: .overlay) {
                 seq += 1
-                let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(targetTrackIndex)", index: targetTrackIndex)
+                let ovNum = newTracks.filter { $0.type == .overlay }.count + 1
+                let created = Track(id: "t-ov-\(seq)", type: .overlay, name: "Overlay \(ovNum)", index: targetTrackIndex)
                 newTracks.append(created)
                 targetTrack = created
             } else if let fallback = newTracks.first(where: { $0.id == clip.trackId && !$0.locked }) {
@@ -1460,7 +1461,7 @@ final class PrototypeStore: ObservableObject {
 
     func activeClipsAt(_ t: Double) -> [Clip] {
         guard let proj = activeProject else { return [] }
-        let order = Dictionary(uniqueKeysWithValues: proj.tracks.map { ($0.id, $0.index) })
+        let order = TimelineRules.layerZIndexMap(tracks: proj.tracks)
         let hiddenIds = Set(proj.tracks.filter { $0.isHidden }.map { $0.id })
         return proj.clips.filter { c in
             !hiddenIds.contains(c.trackId) &&

@@ -192,19 +192,23 @@ struct PreviewCanvasView: View {
             }
 
             // Clipped painted overlay & text layer (matches desktop Program Monitor — zero off-canvas pixel bleed!)
+            // Real local video/image overlays render natively in Rust Metal wgpu, so only draw the
+            // synthetic PIP placeholder card for dummy clips.
             ForEach(overlays) { ov in
-                let lt = liveTransforms[ov.id]
-                let ox = lt?.offsetX ?? ov.offsetX
-                let oy = lt?.offsetY ?? ov.offsetY
-                let sc = CGFloat(lt?.scale ?? ov.scale)
-                let rot = Double(lt?.rotationDeg ?? ov.rotationDeg)
-                let ovColor = Color(hex: ov.colorSeedHex)
-                pipOverlayContent(ov: ov, ovColor: ovColor)
-                    .scaleEffect(sc)
-                    .rotationEffect(.degrees(rot))
-                    .opacity(Double(ov.opacity))
-                    .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
-                    .allowsHitTesting(false)
+                if ov.mediaAssetId?.hasPrefix("/") != true {
+                    let lt = liveTransforms[ov.id]
+                    let ox = lt?.offsetX ?? ov.offsetX
+                    let oy = lt?.offsetY ?? ov.offsetY
+                    let sc = CGFloat(lt?.scale ?? ov.scale)
+                    let rot = Double(lt?.rotationDeg ?? ov.rotationDeg)
+                    let ovColor = Color(hex: ov.colorSeedHex)
+                    pipOverlayContent(ov: ov, ovColor: ovColor)
+                        .scaleEffect(sc)
+                        .rotationEffect(.degrees(rot))
+                        .opacity(Double(ov.opacity))
+                        .offset(x: CGFloat(ox) * canvasSize.width, y: CGFloat(oy) * canvasSize.height)
+                        .allowsHitTesting(false)
+                }
             }
 
             ForEach(texts) { t in
@@ -315,7 +319,12 @@ struct PreviewCanvasView: View {
                         if let lt { liveTransforms[ov.id] = lt } else { liveTransforms.removeValue(forKey: ov.id) }
                     }
                 ) {
-                    pipOverlayContent(ov: ov, ovColor: ovColor)
+                    if ov.mediaAssetId?.hasPrefix("/") == true {
+                        let baseSize = resolveRealOverlayBasePt(ov: ov)
+                        Color.clear.frame(width: baseSize.width, height: baseSize.height)
+                    } else {
+                        pipOverlayContent(ov: ov, ovColor: ovColor)
+                    }
                 }
             }
 
@@ -418,6 +427,27 @@ struct PreviewCanvasView: View {
         .onChange(of: store.playheadSec) { _, newSec in
             renderCurrentFrame(at: newSec, hasRealMedia: hasRealMedia)
         }
+    }
+
+    /// Unscaled (`userScale = 1`) conform bounding box in pt so gizmo handles match the Rust GPU layer.
+    private func resolveRealOverlayBasePt(ov: Clip) -> CGSize {
+        let cw = max(24, Float(canvasSize.width))
+        let ch = max(24, Float(canvasSize.height))
+        if ov.kind == .image, let rawPath = ov.mediaAssetId, ImageRgbaCache.isSupportedImagePath(rawPath),
+           let cached = ImageRgbaCache.getCached(rawPath) {
+            let rect = ImageRgbaCache.resolveConformRect(
+                fitMode: ov.fitMode,
+                srcWidth: Float(cached.width),
+                srcHeight: Float(cached.height),
+                canvasWidth: cw,
+                canvasHeight: ch,
+                userScale: 1.0,
+                offsetXNorm: 0.0,
+                offsetYNorm: 0.0
+            )
+            return CGSize(width: CGFloat(max(24, rect.w)), height: CGFloat(max(24, rect.h)))
+        }
+        return CGSize(width: CGFloat(cw), height: CGFloat(ch))
     }
 
     @ViewBuilder
@@ -605,9 +635,10 @@ struct PreviewCanvasView: View {
         guard hasRealMedia, store.engineBridge.isSurfaceReady else { return }
         guard SceneJsonBuilder.hasRenderableVisual(project: project, timeSec: timeSec) else { return }
         let frameIdx = max(0, Int(timeSec * Double(project.fps)))
+        let layerZMap = TimelineRules.layerZIndexMap(tracks: project.tracks)
         let activeSig = project.clips
-            .filter { timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
-            .map { "\($0.id):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
+            .filter { ($0.kind == .video || $0.kind == .image) && timeSec >= $0.startTimeSec && timeSec < $0.startTimeSec + $0.durationSec }
+            .map { "\($0.id):\($0.trackId):\(layerZMap[$0.trackId] ?? 0):\($0.fitMode):\($0.scale):\($0.offsetX):\($0.offsetY):\($0.rotationDeg):\($0.opacity):\($0.blendMode):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity)):\($0.effectKind):\(String(format: "%.2f,%.2f,%.2f", $0.exposure, $0.contrast, $0.saturation))" }
             .joined(separator: ",")
         let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
         guard key != lastRenderKey else { return }

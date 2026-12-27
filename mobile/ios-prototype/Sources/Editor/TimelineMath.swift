@@ -31,6 +31,7 @@ struct TrackVisualSpec {
     let rowHeight: CGFloat
     let clipHeight: CGFloat
     let icon: ClypraIconName
+    let systemIcon: String?
     let isAudio: Bool
 }
 
@@ -79,19 +80,24 @@ enum TimelineMath {
         return "\(frameInSec)f"
     }
 
-    /// Shared TrackVisualSpec heights & icons aligned with desktop `trackTypeConfig.ts`.
-    static func trackSpec(for track: Track) -> TrackVisualSpec {
+    /// Shared TrackVisualSpec heights, icons & content-aware badges aligned with desktop `trackTypeConfig.ts`.
+    static func trackSpec(for track: Track, allTracks: [Track] = [], trackClips: [Clip] = []) -> TrackVisualSpec {
+        let sameTypeAsc = allTracks.filter { $0.type == track.type }.sorted { $0.index < $1.index }
+        let rank = (sameTypeAsc.firstIndex(where: { $0.id == track.id }) ?? 0) + 1
+        let totalOfType = max(1, sameTypeAsc.count)
+        let isImageOnlyLane = !trackClips.isEmpty && trackClips.allSatisfy { $0.kind == .image }
         switch track.type {
         case .video:
-            return TrackVisualSpec(badge: "V\(track.index + 1)", rowHeight: 56, clipHeight: 50, icon: .video, isAudio: false)
+            return TrackVisualSpec(badge: "V\(rank)", rowHeight: 56, clipHeight: 50, icon: .video, systemIcon: isImageOnlyLane ? "photo" : nil, isAudio: false)
         case .overlay:
-            return TrackVisualSpec(badge: "OV", rowHeight: 40, clipHeight: 36, icon: .layers, isAudio: false)
+            let label = isImageOnlyLane ? (totalOfType > 1 ? "IMG\(rank)" : "IMG") : (totalOfType > 1 ? "OV\(rank)" : "OV1")
+            return TrackVisualSpec(badge: label, rowHeight: 40, clipHeight: 36, icon: .layers, systemIcon: isImageOnlyLane ? "photo" : nil, isAudio: false)
         case .audio:
-            return TrackVisualSpec(badge: "A1", rowHeight: 38, clipHeight: 34, icon: .audioTab, isAudio: true)
+            return TrackVisualSpec(badge: "A\(rank)", rowHeight: 38, clipHeight: 34, icon: .audioTab, systemIcon: nil, isAudio: true)
         case .text:
-            return TrackVisualSpec(badge: "TX", rowHeight: 32, clipHeight: 28, icon: .textTab, isAudio: false)
+            return TrackVisualSpec(badge: totalOfType > 1 ? "TX\(rank)" : "TX", rowHeight: 32, clipHeight: 28, icon: .textTab, systemIcon: nil, isAudio: false)
         case .caption:
-            return TrackVisualSpec(badge: "CC", rowHeight: 32, clipHeight: 28, icon: .captionsTab, isAudio: false)
+            return TrackVisualSpec(badge: totalOfType > 1 ? "CC\(rank)" : "CC", rowHeight: 32, clipHeight: 28, icon: .captionsTab, systemIcon: nil, isAudio: false)
         }
     }
 }

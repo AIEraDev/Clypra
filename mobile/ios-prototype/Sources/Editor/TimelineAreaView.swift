@@ -98,7 +98,10 @@ struct TimelineAreaView: View {
         let hairline = p.isDark ? Color.white.opacity(0.06) : p.borderDefault
         let totalDur = max(4.0, project.totalDurationSec + 2.0)
         let headerW = TimelineMetrics.headerWidth
-        let sortedTracks = project.tracks.sorted { $0.index < $1.index }
+        let sortedTracks = TimelineRules.displayOrder(tracks: project.tracks)
+        let rowHeightsPt: [CGFloat] = sortedTracks.map { t in
+            TimelineMath.trackSpec(for: t, allTracks: project.tracks, trackClips: project.clips.filter { $0.trackId == t.id }).rowHeight
+        }
         let pps = store.pixelsPerSecond
         let rulerScale = TimelineMath.rulerScale(pixelsPerSecond: pps, frameRate: project.fps)
         let pxPerFrame = pps / CGFloat(max(1, project.fps))
@@ -120,11 +123,18 @@ struct TimelineAreaView: View {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(spacing: TimelineMetrics.trackGap) {
                                 ForEach(sortedTracks) { track in
-                                    let spec = TimelineMath.trackSpec(for: track)
+                                    let headerClips = project.clips.filter { $0.trackId == track.id }
+                                    let spec = TimelineMath.trackSpec(for: track, allTracks: project.tracks, trackClips: headerClips)
                                     VStack(spacing: 1) {
                                         HStack(spacing: 2) {
-                                            ClypraIcon(name: spec.icon, size: 10)
-                                                .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
+                                            if let sys = spec.systemIcon {
+                                                Image(systemName: sys)
+                                                    .font(.system(size: 9, weight: .semibold))
+                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
+                                            } else {
+                                                ClypraIcon(name: spec.icon, size: 10)
+                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
+                                            }
                                             Text(spec.badge)
                                                 .font(ClypraFont.sans(8.5, weight: .bold))
                                                 .tracking(0.4)
@@ -219,10 +229,10 @@ struct TimelineAreaView: View {
                             ZStack(alignment: .leading) {
                                 VStack(alignment: .leading, spacing: TimelineMetrics.trackGap) {
                                     ForEach(sortedTracks) { track in
-                                        let spec = TimelineMath.trackSpec(for: track)
                                         let trackClips = project.clips
                                             .filter { $0.trackId == track.id }
                                             .sorted { $0.startTimeSec < $1.startTimeSec }
+                                        let spec = TimelineMath.trackSpec(for: track, allTracks: project.tracks, trackClips: trackClips)
                                         ZStack(alignment: .leading) {
                                             Color.clear.frame(width: contentW, height: spec.rowHeight)
                                             let halfSec = Double(halfW / max(1, pps))
@@ -256,8 +266,10 @@ struct TimelineAreaView: View {
                                             ForEach(trackClips) { clip in
                                                 IOSClipPillView(
                                                     clip: clip,
+                                                    sourceTrack: track,
+                                                    displayTracks: sortedTracks,
+                                                    rowHeightsPt: rowHeightsPt,
                                                     trackType: track.type,
-                                                    trackIndex: track.index,
                                                     clipHeight: spec.clipHeight,
                                                     selected: store.selectedClipId == clip.id,
                                                     isLocked: track.locked,
@@ -600,8 +612,10 @@ private struct ClipActionSheetView: View {
 
 struct IOSClipPillView: View {
     let clip: Clip
+    let sourceTrack: Track
+    let displayTracks: [Track]
+    let rowHeightsPt: [CGFloat]
     let trackType: TrackType
-    let trackIndex: Int
     let clipHeight: CGFloat
     let selected: Bool
     let isLocked: Bool
@@ -862,9 +876,16 @@ struct IOSClipPillView: View {
                     if case .second(true, let drag?) = value {
                         let rawStart = max(0, clip.startTimeSec + Double(drag.translation.width / pps))
                         let ns = onMovePreview(rawStart)
-                        let rowDelta = Int((drag.translation.height / 44.0).rounded())
+                        let newTrackIdx = TimelineRules.resolveDropTrackIndex(
+                            sourceTrack: sourceTrack,
+                            clipKind: clip.kind,
+                            dragOffsetYPt: drag.translation.height,
+                            displayTracks: displayTracks,
+                            rowHeightsPt: rowHeightsPt,
+                            trackGapPt: TimelineMetrics.trackGap
+                        )
                         dragX = 0; dragY = 0
-                        onMoveCommit(ns, max(0, trackIndex + rowDelta))
+                        onMoveCommit(ns, newTrackIdx)
                     } else {
                         dragX = 0; dragY = 0
                         let _ = onMovePreview(clip.startTimeSec)

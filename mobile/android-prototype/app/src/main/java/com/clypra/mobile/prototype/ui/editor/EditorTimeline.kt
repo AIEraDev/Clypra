@@ -203,7 +203,12 @@ internal fun MultiTrackTimeline(
     val vScroll = rememberScrollState()
     val density = LocalDensity.current
     val hairline = if (palette.isDark) Color.White.copy(alpha = 0.06f) else palette.borderDefault
-    val sortedTracks = remember(project.tracks) { project.tracks.sortedBy { it.index } }
+    val sortedTracks = remember(project.tracks) { TimelineRules.displayOrder(project.tracks) }
+    val rowHeightsDp = remember(sortedTracks, project.clips) {
+        sortedTracks.map { t ->
+            TimelineMath.trackSpec(t, project.tracks, project.clips.filter { it.trackId == t.id }).rowHeight.value
+        }
+    }
 
     var trimMagnifierVisible by remember { mutableStateOf(false) }
     var trimMagnifierTime by remember { mutableDoubleStateOf(0.0) }
@@ -257,7 +262,8 @@ internal fun MultiTrackTimeline(
                     verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
                 ) {
                     sortedTracks.forEach { track ->
-                        val spec = TimelineMath.trackSpec(track)
+                        val headerClips = project.clips.filter { it.trackId == track.id }
+                        val spec = TimelineMath.trackSpec(track, project.tracks, headerClips)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -463,10 +469,10 @@ internal fun MultiTrackTimeline(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)) {
                                 sortedTracks.forEach { track ->
-                                    val spec = TimelineMath.trackSpec(track)
                                     val trackClips = project.clips
                                         .filter { it.trackId == track.id }
                                         .sortedBy { it.startTimeSec }
+                                    val spec = TimelineMath.trackSpec(track, project.tracks, trackClips)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -516,8 +522,10 @@ internal fun MultiTrackTimeline(
                                             if (clip.startTimeSec > cullMaxSec && store.selectedClipId != clip.id) return@forEach
                                             TimelineClipPill(
                                                 clip = clip,
+                                                sourceTrack = track,
+                                                displayTracks = sortedTracks,
+                                                rowHeightsDp = rowHeightsDp,
                                                 trackType = track.type,
-                                                trackIndex = track.index,
                                                 clipHeight = spec.clipHeight,
                                                 selected = store.selectedClipId == clip.id,
                                                 isLocked = track.locked,
@@ -908,8 +916,10 @@ private fun TrackActionRow(
 @Composable
 private fun TimelineClipPill(
     clip: Clip,
+    sourceTrack: Track,
+    displayTracks: List<Track>,
+    rowHeightsDp: List<Float>,
     trackType: TrackType,
-    trackIndex: Int,
     clipHeight: androidx.compose.ui.unit.Dp,
     selected: Boolean,
     isLocked: Boolean,
@@ -958,6 +968,10 @@ private fun TimelineClipPill(
     val latestOnMoveCommit by rememberUpdatedState(onMoveCommit)
     val latestClipStart by rememberUpdatedState(clip.startTimeSec)
     val latestPps by rememberUpdatedState(pps)
+    val latestSourceTrack by rememberUpdatedState(sourceTrack)
+    val latestDisplayTracks by rememberUpdatedState(displayTracks)
+    val latestRowHeightsDp by rememberUpdatedState(rowHeightsDp)
+    val latestIsLocked by rememberUpdatedState(isLocked)
     val effStartSec = max(0.0, clip.startTimeSec + trimDeltaLeftSec)
     val effDurSec = max(0.3, clip.durationSec - trimDeltaLeftSec + trimDeltaRightSec)
     val effEndSec = effStartSec + effDurSec
@@ -1030,7 +1044,7 @@ private fun TimelineClipPill(
                     }
 
                     // Hold threshold reached! Claim pointer exclusively and move clip freely.
-                    if (isLocked) {
+                    if (latestIsLocked) {
                         onLockedFeedback()
                         return@awaitEachGesture
                     }
@@ -1052,10 +1066,17 @@ private fun TimelineClipPill(
                             latestOnMovePreview(max(0.0, latestClipStart + (dragOffsetX / density) / max(1f, latestPps)))
                         }
                         val deltaSec = (dragOffsetX / density) / max(1f, latestPps)
-                        val rowDelta = ((dragOffsetY / density) / 44f).roundToInt()
+                        val dragOffsetYDp = dragOffsetY / density
                         val rawStart = max(0.0, latestClipStart + deltaSec)
                         val snapped = latestOnMovePreview(rawStart)
-                        val newTrack = max(0, trackIndex + rowDelta)
+                        val newTrack = TimelineRules.resolveDropTrackIndex(
+                            sourceTrack = latestSourceTrack,
+                            clipKind = clip.kind,
+                            dragOffsetYDp = dragOffsetYDp,
+                            displayTracks = latestDisplayTracks,
+                            rowHeightsDp = latestRowHeightsDp,
+                            trackGapDp = TimelineMetrics.TrackGap.value
+                        )
                         dragOffsetX = 0f
                         dragOffsetY = 0f
                         latestOnMoveCommit(snapped, newTrack)

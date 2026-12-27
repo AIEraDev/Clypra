@@ -117,10 +117,11 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         ImageRgbaCache.ensureCachedForProject(proxyCtx, project)
     }
     val hasRenderableVisual = SceneJsonBuilder.hasRenderableVisual(project, store.playheadSec)
+    val layerZMap = TimelineRules.layerZIndexMap(project.tracks)
     val activeSig = active
         .filter { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
         .joinToString(",") {
-            "${it.id}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
+            "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${it.scale}:${it.offsetX}:${it.offsetY}:${it.rotationDeg}:${it.opacity}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation)}"
         }
     val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
     LaunchedEffect(renderKey, store.engineSession.isSurfaceReady, hasRenderableVisual) {
@@ -453,7 +454,10 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         }
 
         // Clipped painted overlays, texts & word-timed captions inside the canvas frame (matches desktop Program Monitor!)
+        // Real local video/image overlays are composited directly by Rust wgpu (`SurfaceView`), so never paint
+        // the synthetic placeholder PIP card on top of them.
         overlays.forEach { ov ->
+            if (ov.mediaAssetId?.startsWith("/") == true) return@forEach
             val lt = liveTransforms[ov.id]
             val ox = lt?.offsetX ?: ov.offsetX
             val oy = lt?.offsetY ?: ov.offsetY
@@ -581,7 +585,12 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                     if (lt != null) liveTransforms[ov.id] = lt else liveTransforms.remove(ov.id)
                 }
             ) {
-                PipOverlayVisual(ov = ov, canvasWidthDp = canvasWidthDp.floatValue, canvasHeightDp = canvasHeightDp.floatValue)
+                if (ov.mediaAssetId?.startsWith("/") == true) {
+                    val baseSize = resolveRealOverlayBaseDp(ov, canvasWidthDp.floatValue, canvasHeightDp.floatValue)
+                    Box(Modifier.size(width = baseSize.first.dp, height = baseSize.second.dp))
+                } else {
+                    PipOverlayVisual(ov = ov, canvasWidthDp = canvasWidthDp.floatValue, canvasHeightDp = canvasHeightDp.floatValue)
+                }
             }
         }
 
@@ -664,6 +673,28 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             CanvasSnapGuideOverlay(guides = snapGuides, accent = palette.accentPrimary)
         }
     }
+}
+
+/** Unscaled (`userScale = 1`) conform bounding box in dp so gizmo handles match the Rust GPU layer. */
+private fun resolveRealOverlayBaseDp(ov: Clip, canvasWidthDp: Float, canvasHeightDp: Float): Pair<Float, Float> {
+    val rawPath = ov.mediaAssetId ?: return canvasWidthDp to canvasHeightDp
+    if (ov.kind == ClipKind.IMAGE && ImageRgbaCache.isSupportedImagePath(rawPath)) {
+        val cached = ImageRgbaCache.getCached(rawPath)
+        if (cached != null) {
+            val rect = ImageRgbaCache.resolveConformRect(
+                fitMode = ov.fitMode,
+                srcWidth = cached.width.toFloat(),
+                srcHeight = cached.height.toFloat(),
+                canvasWidth = canvasWidthDp,
+                canvasHeight = canvasHeightDp,
+                userScale = 1f,
+                offsetXNorm = 0f,
+                offsetYNorm = 0f
+            )
+            return rect[2].coerceAtLeast(24f) to rect[3].coerceAtLeast(24f)
+        }
+    }
+    return canvasWidthDp.coerceAtLeast(24f) to canvasHeightDp.coerceAtLeast(24f)
 }
 
 @Composable

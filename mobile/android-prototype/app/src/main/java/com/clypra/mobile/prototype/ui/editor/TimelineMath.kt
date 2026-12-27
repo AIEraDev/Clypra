@@ -3,6 +3,8 @@ package com.clypra.mobile.prototype.ui.editor
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.clypra.mobile.prototype.model.Clip
+import com.clypra.mobile.prototype.model.ClipKind
 import com.clypra.mobile.prototype.model.Track
 import com.clypra.mobile.prototype.model.TrackType
 import com.clypra.mobile.prototype.ui.ClypraIcons
@@ -97,12 +99,59 @@ object TimelineMath {
         return "${frameInSec}f"
     }
 
-    /** Shared TrackVisualSpec heights & icons aligned with desktop `trackTypeConfig.ts`. */
-    fun trackSpec(track: Track): TrackVisualSpec = when (track.type) {
-        TrackType.VIDEO -> TrackVisualSpec("V${track.index + 1}", 56.dp, 50.dp, ClypraIcons.ClipsTab, false)
-        TrackType.OVERLAY -> TrackVisualSpec("OV", 40.dp, 36.dp, ClypraIcons.Layers, false)
-        TrackType.AUDIO -> TrackVisualSpec("A1", 38.dp, 34.dp, ClypraIcons.AudioTab, true)
-        TrackType.TEXT -> TrackVisualSpec("TX", 32.dp, 28.dp, ClypraIcons.TextTab, false)
-        TrackType.CAPTION -> TrackVisualSpec("CC", 32.dp, 28.dp, ClypraIcons.CaptionsTab, false)
+    /** Shared TrackVisualSpec heights, icons & content-aware badges aligned with desktop `trackTypeConfig.ts`. */
+    fun trackSpec(
+        track: Track,
+        allTracks: List<Track> = emptyList(),
+        trackClips: List<Clip> = emptyList()
+    ): TrackVisualSpec {
+        val sameTypeAsc = allTracks.filter { it.type == track.type }.sortedBy { it.index }
+        val rank = (sameTypeAsc.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0) + 1
+        val totalOfType = sameTypeAsc.size.coerceAtLeast(1)
+        val isImageOnlyLane = trackClips.isNotEmpty() && trackClips.all { it.kind == ClipKind.IMAGE }
+        return when (track.type) {
+            TrackType.VIDEO -> TrackVisualSpec(
+                badge = "V$rank",
+                rowHeight = 56.dp,
+                clipHeight = 50.dp,
+                iconRes = if (isImageOnlyLane) ClypraIcons.Image else ClypraIcons.ClipsTab,
+                isAudio = false
+            )
+            TrackType.OVERLAY -> {
+                val label = when {
+                    isImageOnlyLane -> if (totalOfType > 1) "IMG$rank" else "IMG"
+                    totalOfType > 1 -> "OV$rank"
+                    else -> "OV1"
+                }
+                TrackVisualSpec(
+                    badge = label,
+                    rowHeight = 40.dp,
+                    clipHeight = 36.dp,
+                    iconRes = if (isImageOnlyLane) ClypraIcons.Image else ClypraIcons.Layers,
+                    isAudio = false
+                )
+            }
+            TrackType.AUDIO -> TrackVisualSpec(
+                badge = "A$rank",
+                rowHeight = 38.dp,
+                clipHeight = 34.dp,
+                iconRes = ClypraIcons.AudioTab,
+                isAudio = true
+            )
+            TrackType.TEXT -> TrackVisualSpec(
+                badge = if (totalOfType > 1) "TX$rank" else "TX",
+                rowHeight = 32.dp,
+                clipHeight = 28.dp,
+                iconRes = ClypraIcons.TextTab,
+                isAudio = false
+            )
+            TrackType.CAPTION -> TrackVisualSpec(
+                badge = if (totalOfType > 1) "CC$rank" else "CC",
+                rowHeight = 32.dp,
+                clipHeight = 28.dp,
+                iconRes = ClypraIcons.CaptionsTab,
+                isAudio = false
+            )
+        }
     }
 }
