@@ -416,28 +416,10 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
 fun SendToDesktopModalSheet(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
+    val cardBg = if (isDark) palette.surfaceRaised else Color(0xFFF3F6FA)
     val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    LaunchedEffect(store.activeSheet, store.scenario.isOnline) {
-        if (store.activeSheet == EditorSheet.SEND_TO_DESKTOP) {
-            store.transferStage = if (store.scenario.isOnline) TransferStage.SCANNING else TransferStage.OFFLINE
-            store.transferProgress = 0f
-        }
-    }
-    LaunchedEffect(store.transferStage) {
-        if (store.transferStage == TransferStage.WAITING_APPROVAL) {
-            delay(850L)
-            store.transferStage = TransferStage.TRANSFERRING
-        }
-        if (store.transferStage == TransferStage.TRANSFERRING) {
-            while (store.transferProgress < 1f) {
-                delay(110L)
-                store.transferProgress = (store.transferProgress + 0.1f).coerceAtMost(1f)
-            }
-            store.transferStage = TransferStage.COMPLETE
-        }
-    }
+    val canExport = store.activeProject?.clips?.isNotEmpty() == true
 
     ModalBottomSheet(
         onDismissRequest = { store.activeSheet = EditorSheet.NONE },
@@ -456,7 +438,7 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Send to Desktop", color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                    Text("LocalSend v2 · encrypted LAN transfer", color = palette.textMuted, fontSize = 12.sp)
+                    Text("Local LAN handoff to Clypra Desktop", color = palette.textMuted, fontSize = 12.sp)
                 }
                 Box(
                     modifier = Modifier
@@ -470,106 +452,53 @@ fun SendToDesktopModalSheet(store: PrototypeStore) {
                 }
             }
 
-            when (store.transferStage) {
-                TransferStage.OFFLINE -> {
-                    Surface(color = palette.warning.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = palette.warning, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Connect phone and desktop to the same Wi-Fi network.", color = palette.textPrimary, fontSize = 13.sp)
-                            }
-                            Button(
-                                onClick = {
-                                    store.scenario = store.scenario.copy(isOnline = true)
-                                    store.transferStage = TransferStage.SCANNING
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
-                            ) { Text("Reconnect & Scan", fontWeight = FontWeight.SemiBold) }
-                        }
-                    }
-                }
-                TransferStage.SCANNING, TransferStage.IDLE -> {
-                    Surface(color = if (isDark) palette.surfaceRaised else Color(0xFFF3F6FA), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(palette.accentPrimary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(painterResource(ClypraIcons.LaunchPhoneTransfer), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(store.transferDeviceName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text("LAN 192.168.1.42:53317", color = palette.textMuted, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp))
-                            }
-                            Button(
-                                shape = RoundedCornerShape(10.dp),
-                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                onClick = { store.transferStage = TransferStage.WAITING_APPROVAL },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
-                            ) { Text("Send", fontWeight = FontWeight.Bold) }
-                        }
-                    }
-                    Surface(
-                        color = if (isDark) palette.surfaceRaised else Color(0xFFF3F6FA),
-                        shape = RoundedCornerShape(12.dp),
+            Surface(
+                color = cardBg,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(0.75.dp, palette.borderDefault.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { store.transferStage = TransferStage.WAITING_APPROVAL }
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.accentPrimary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Pair via QR Code", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-                TransferStage.WAITING_APPROVAL -> {
-                    Surface(color = if (isDark) palette.surfaceRaised else Color(0xFFF3F6FA), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(strokeWidth = 2.5.dp, color = palette.accentPrimary, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text("Waiting for approval on ${store.transferDeviceName}…", color = palette.textPrimary, fontSize = 13.sp)
-                        }
-                    }
-                }
-                TransferStage.TRANSFERRING -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Sending project bundle…", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(
-                                "${(store.transferProgress * 100).toInt()}%",
-                                color = palette.accentPrimary,
-                                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { store.transferProgress },
-                            color = palette.accentPrimary,
-                            trackColor = palette.surfaceRaised,
-                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
+                        Icon(
+                            painterResource(ClypraIcons.LaunchPhoneTransfer),
+                            contentDescription = null,
+                            tint = palette.accentPrimary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
+                    Text("Coming soon", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Direct Wi-Fi handoff to Clypra Desktop is planned for an upcoming release. Use Export to save your video now.",
+                        color = palette.textMuted,
+                        fontSize = 12.5.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
-                TransferStage.COMPLETE -> {
-                    Surface(color = palette.success.copy(alpha = 0.14f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = palette.success, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text("Sent! Open Clypra Desktop to continue editing.", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
-                }
-                TransferStage.DECLINED -> {
-                    Text("Desktop declined the transfer.", color = palette.danger, fontSize = 13.sp)
-                }
+            }
+
+            Button(
+                onClick = { store.activeSheet = EditorSheet.EXPORT_SETTINGS },
+                enabled = canExport,
+                shape = RoundedCornerShape(12.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accentPrimary,
+                    contentColor = palette.accentOnPrimary
+                ),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) {
+                Text("Open Export", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

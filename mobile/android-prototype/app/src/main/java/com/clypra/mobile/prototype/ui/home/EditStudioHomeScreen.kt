@@ -598,8 +598,8 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
                     }
                 ),
                 listOf(
-                    ToolBentoItem(ClypraIcons.AudioTab, "Audio", "Music & SFX", Color(0xFF2EA88C)) {
-                        openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.AUDIO)
+                    ToolBentoItem(ClypraIcons.AudioTab, "Audio", "Music & VO", Color(0xFF2EA88C)) {
+                        openOrCreateForTool(EditorSheet.AUDIO, null)
                     },
                     ToolBentoItem(ClypraIcons.TextTab, "Text styles", "Titles & FX", Color(0xFF3B82F6)) {
                         openOrCreateForTool(EditorSheet.CATALOG, CatalogKind.TEXT_EFFECT)

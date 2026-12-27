@@ -129,6 +129,10 @@ pub struct VideoLayerSnapshot {
     pub height: f32,
     #[serde(default)]
     pub rotation: f32,
+    #[serde(default)]
+    pub flip_x: bool,
+    #[serde(default)]
+    pub flip_y: bool,
     #[serde(default = "default_one")]
     pub opacity: f32,
     #[serde(default)]

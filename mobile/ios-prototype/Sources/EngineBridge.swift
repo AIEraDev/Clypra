@@ -71,8 +71,8 @@ enum SceneJsonBuilder {
                 ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
                 : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
             return String(
-                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
-                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
+                format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"flipX\":%@,\"flipY\":%@,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
+                clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX ? "true" : "false", clip.flipY ? "true" : "false", clip.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
             )
         }.joined(separator: ",")
 

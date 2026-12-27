@@ -525,7 +525,7 @@ private fun ClypraToolButton(
     val palette = LocalClypraPalette.current
     Box(
         modifier = Modifier
-            .size(width = 60.dp, height = 54.dp)
+            .size(width = 56.dp, height = 54.dp)
             .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
     ) {
@@ -533,7 +533,7 @@ private fun ClypraToolButton(
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-7).dp, y = 7.dp)
+                    .offset(x = (-6).dp, y = 7.dp)
                     .size(5.dp)
                     .clip(CircleShape)
                     .background(palette.accentPrimary)
@@ -573,7 +573,7 @@ private fun VectorToolButton(
     val palette = LocalClypraPalette.current
     Box(
         modifier = Modifier
-            .size(width = 60.dp, height = 54.dp)
+            .size(width = 56.dp, height = 54.dp)
             .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
     ) {
@@ -581,7 +581,7 @@ private fun VectorToolButton(
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-7).dp, y = 7.dp)
+                    .offset(x = (-6).dp, y = 7.dp)
                     .size(5.dp)
                     .clip(CircleShape)
                     .background(palette.accentPrimary)

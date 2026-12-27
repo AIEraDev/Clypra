@@ -265,7 +265,7 @@ struct SendToDesktopSheetView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Send to Desktop").font(ClypraFont.sans(20, weight: .bold)).tracking(-0.4).foregroundColor(p.textPrimary)
-                    Text("LocalSend v2 · encrypted LAN transfer").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                    Text("Local LAN handoff to Clypra Desktop").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                 }
                 Spacer()
                 Button { store.activeSheet = nil } label: {
@@ -277,109 +277,49 @@ struct SendToDesktopSheetView: View {
                 }
             }
 
-            switch store.transferStage {
-            case .offline:
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Connect phone and desktop to the same Wi-Fi network.")
-                        .font(ClypraFont.sans(13)).foregroundColor(p.textPrimary)
-                    Button("Reconnect & Scan") {
-                        store.scenario.isOnline = true
-                        store.transferStage = .scanning
-                    }
-                    .buttonStyle(.borderedProminent).tint(p.accentPrimary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.warning.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            case .scanning, .idle:
-                HStack(spacing: 12) {
-                    ClypraIcon(name: .launchPhoneTransfer, size: 20)
-                        .foregroundColor(p.accentPrimary)
-                        .frame(width: 40, height: 40)
-                        .background(p.accentPrimary.opacity(0.16))
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Clypra Desktop — MacBook Pro").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Text("LAN 192.168.1.42:53317").font(ClypraFont.mono(11)).foregroundColor(p.textMuted)
-                    }
-                    Spacer()
-                    Button { store.transferStage = .waitingApproval } label: {
-                        Text("Send").font(ClypraFont.sans(13, weight: .bold))
-                            .foregroundColor(p.accentOnPrimary)
-                            .padding(.horizontal, 14).frame(height: 36)
-                            .background(p.accentPrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                }
-                .padding(14)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-
-                Button { store.transferStage = .waitingApproval } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "qrcode.viewfinder")
-                        Text("Pair via QR Code").font(ClypraFont.sans(13.5, weight: .semibold))
-                    }
+            VStack(spacing: 10) {
+                ClypraIcon(name: .launchPhoneTransfer, size: 22)
+                    .foregroundColor(p.accentPrimary)
+                    .frame(width: 48, height: 48)
+                    .background(p.accentPrimary.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                Text("Coming soon")
+                    .font(ClypraFont.sans(15, weight: .bold))
                     .foregroundColor(p.textPrimary)
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(cardBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-            case .waitingApproval:
-                HStack(spacing: 12) {
-                    ProgressView().tint(p.accentPrimary)
-                    Text("Waiting for approval on MacBook Pro…").font(ClypraFont.sans(13)).foregroundColor(p.textPrimary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            case .transferring:
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Sending project bundle…").font(ClypraFont.sans(13.5, weight: .semibold)).foregroundColor(p.textPrimary)
-                        Spacer()
-                        Text("\(Int(store.transferProgress * 100))%").font(ClypraFont.mono(12.5)).foregroundColor(p.accentPrimary)
-                    }
-                    ProgressView(value: store.transferProgress).tint(p.accentPrimary)
-                }
-            case .complete:
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill").foregroundColor(p.success)
-                    Text("Sent! Open Clypra Desktop to continue editing.").font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textPrimary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.success.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                Text("Direct Wi-Fi handoff to Clypra Desktop is planned for an upcoming release. Use Export to save your video now.")
+                    .font(ClypraFont.sans(12.5))
+                    .foregroundColor(p.textMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 22)
+            .frame(maxWidth: .infinity)
+            .background(cardBg)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.borderDefault.opacity(0.5), lineWidth: 0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            Button {
+                store.activeSheet = .exportSettings
+            } label: {
+                Text("Open Export")
+                    .font(ClypraFont.sans(13.5, weight: .bold))
+                    .foregroundColor(p.accentOnPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(p.accentPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .disabled((store.activeProject?.clips.isEmpty ?? true))
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(276)])
+        .presentationDetents([.height(360)])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
-        .onAppear {
-            store.transferStage = store.scenario.isOnline ? .scanning : .offline
-            store.transferProgress = 0
-        }
-        .task(id: store.transferStage) {
-            if store.transferStage == .waitingApproval {
-                try? await Task.sleep(nanoseconds: 850_000_000)
-                store.transferStage = .transferring
-            }
-            if store.transferStage == .transferring {
-                while store.transferProgress < 1.0 {
-                    try? await Task.sleep(nanoseconds: 110_000_000)
-                    store.transferProgress = min(1.0, store.transferProgress + 0.1)
-                }
-                store.transferStage = .complete
-            }
-        }
     }
 }

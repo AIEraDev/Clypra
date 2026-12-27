@@ -866,7 +866,7 @@ impl Engine {
                         view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        transform: layer_transform,
+                        transform: apply_layer_flip(layer_transform, layer.flip_x, layer.flip_y),
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
@@ -927,7 +927,7 @@ impl Engine {
                     view: tex_view,
                     opacity: layer.opacity,
                     z_index: layer.z_index,
-                    transform: layer_transform,
+                    transform: apply_layer_flip(layer_transform, layer.flip_x, layer.flip_y),
                     crop: layer_crop,
                     blend_mode: layer_blend,
                     color_grade: layer_color_grade,
@@ -999,7 +999,7 @@ impl Engine {
                         view: cached_view.clone(),
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        transform,
+                        transform: apply_layer_flip(transform, layer.flip_x, layer.flip_y),
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
@@ -1096,7 +1096,7 @@ impl Engine {
                         view: tex_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        transform: final_transform,
+                        transform: apply_layer_flip(final_transform, layer.flip_x, layer.flip_y),
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
@@ -1240,7 +1240,7 @@ impl Engine {
                         view: rgba_view,
                         opacity: layer.opacity,
                         z_index: layer.z_index,
-                        transform: metal_transform,
+                        transform: apply_layer_flip(metal_transform, layer.flip_x, layer.flip_y),
                         crop: layer_crop,
                         blend_mode: layer_blend,
                         color_grade: layer_color_grade,
@@ -1380,6 +1380,17 @@ fn color_grade_from_snapshot(
         }
     }
     out
+}
+
+#[cfg(feature = "ffmpeg")]
+fn apply_layer_flip(mut transform: LayerTransform, flip_x: bool, flip_y: bool) -> LayerTransform {
+    if flip_x {
+        transform.scale_x = -transform.scale_x;
+    }
+    if flip_y {
+        transform.scale_y = -transform.scale_y;
+    }
+    transform
 }
 
 /// Port of desktop `project_layer_transform_values`

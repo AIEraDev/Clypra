@@ -114,6 +114,8 @@ fn end_to_end_decodes_fixture_and_renders_offscreen_from_std_thread() {
                     width: 320.0,
                     height: 180.0,
                     rotation: 0.0,
+                    flip_x: false,
+                    flip_y: false,
                     opacity: 1.0,
                     z_index: 0,
                     blend_mode: "normal".to_string(),

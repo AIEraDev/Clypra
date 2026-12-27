@@ -149,7 +149,10 @@ final class VoiceOverRecorder: ObservableObject {
             return nil
         }
 
-        let probed = CMTimeGetSeconds(AVURLAsset(url: url).duration)
+        let probed: Double = {
+            guard let f = try? AVAudioFile(forReading: url), f.processingFormat.sampleRate > 0 else { return 0 }
+            return Double(f.length) / f.processingFormat.sampleRate
+        }()
         let dur = (probed.isFinite && probed > 0.2) ? probed : elapsed
         ClypraEngineHost.devLog(category: "audio", msg: "voiceover_saved", fieldsJson: String(format: "{\"file\":\"%@\",\"dur\":%.3f,\"bytes\":%lld}", url.lastPathComponent, dur, bytes))
         return RecordingResult(filePath: url.path, fileName: url.lastPathComponent, durationSec: dur)

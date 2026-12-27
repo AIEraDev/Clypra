@@ -350,11 +350,13 @@ struct SourceRangeSheetView: View {
             return
         }
         if isVideo {
+            let dur = safeDuration
+            let path = asset.id
             loadVideoFrame(at: 0)
             Task.detached(priority: .utility) {
                 for idx in 0..<8 {
-                    let t = (safeDuration * (Double(idx) + 0.5)) / 8.0
-                    if let ui = Self.decodeUiImage(path: asset.id, timeSec: t, maxHeight: 96) {
+                    let t = (dur * (Double(idx) + 0.5)) / 8.0
+                    if let ui = Self.decodeUiImage(path: path, timeSec: t, maxHeight: 96) {
                         await MainActor.run { stripImages[idx] = ui }
                     }
                 }
@@ -371,7 +373,7 @@ struct SourceRangeSheetView: View {
         }
     }
 
-    private static func decodeUiImage(path: String, timeSec: Double, maxHeight: UInt32) -> UIImage? {
+    nonisolated private static func decodeUiImage(path: String, timeSec: Double, maxHeight: UInt32) -> UIImage? {
         guard let raw = ClypraEngineHost.extractThumbnailRgba(path: path, timeSecs: timeSec, maxHeight: maxHeight),
               let provider = CGDataProvider(data: raw.data as CFData),
               let cg = CGImage(

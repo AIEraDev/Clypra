@@ -88,6 +88,8 @@ fn sample_request(frame_index: u64, generation: u64) -> FrameRequest {
                 width: 1920.0,
                 height: 1080.0,
                 rotation: 0.0,
+                flip_x: false,
+                flip_y: false,
                 opacity: 1.0,
                 z_index: 0,
                 blend_mode: "normal".to_string(),

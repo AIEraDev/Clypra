@@ -273,12 +273,16 @@ struct AudioSheetView: View {
                 let dstURL = mediaDir.appendingPathComponent("\(UUID().uuidString.prefix(12).lowercased()).\(ext)")
                 do {
                     try FileManager.default.copyItem(at: srcURL, to: dstURL)
-                    let dur = max(0.5, CMTimeGetSeconds(AVURLAsset(url: dstURL).duration))
+                    let dur: Double = {
+                        guard let f = try? AVAudioFile(forReading: dstURL), f.processingFormat.sampleRate > 0 else { return 5.0 }
+                        let secs = Double(f.length) / f.processingFormat.sampleRate
+                        return (secs.isFinite && secs > 0.5) ? secs : 5.0
+                    }()
                     imported.append(MediaAsset(
                         id: dstURL.path,
                         name: srcURL.lastPathComponent,
                         kind: .audio,
-                        durationSec: dur.isFinite ? dur : 5.0,
+                        durationSec: dur,
                         aspectLabel: "Audio",
                         colorSeedHex: 0x194D42
                     ))

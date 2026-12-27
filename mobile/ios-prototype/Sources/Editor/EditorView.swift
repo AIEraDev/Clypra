@@ -93,7 +93,7 @@ struct EditorView: View {
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                             }
-                            .foregroundColor(p.accentOnPrimary)
+                            .foregroundColor(proj.clips.isEmpty ? p.textMuted : p.accentOnPrimary)
                             .padding(.horizontal, 10)
                             .frame(height: 32)
                             .background(proj.clips.isEmpty ? p.surfaceRaised : p.accentPrimary)

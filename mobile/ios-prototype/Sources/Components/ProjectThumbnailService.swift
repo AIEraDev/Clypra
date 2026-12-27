@@ -5,7 +5,7 @@ import UIKit
 /// Renders the composited preview look (video/image frames, overlays, `@clypra-studio/engine`
 /// text effect PNGs, template cards, and styled text/captions) to an atomic JPEG at
 /// `Documents/project_thumbs/<projectId>.jpg` so Home & Projects cards sync immediately on close/save.
-final class ProjectThumbnailService {
+final class ProjectThumbnailService: @unchecked Sendable {
     static let shared = ProjectThumbnailService()
 
     private let memoryCache = NSCache<NSString, UIImage>()

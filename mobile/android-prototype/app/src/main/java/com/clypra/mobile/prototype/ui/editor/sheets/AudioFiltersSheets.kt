@@ -244,7 +244,7 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Import Audio", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text("MP3, WAV, M4A, AAC or FLAC from device", color = palette.textMuted, fontSize = 11.5.sp)
+                        Text("MP3, WAV, M4A, AAC or FLAC", color = palette.textMuted, fontSize = 11.5.sp)
                     }
                     Text("Browse", color = palette.accentPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                 }

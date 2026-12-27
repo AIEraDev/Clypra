@@ -669,7 +669,7 @@ struct PreviewCanvasView: View {
                 let effX = lt?.offsetX ?? c.offsetX
                 let effY = lt?.offsetY ?? c.offsetY
                 let effR = lt?.rotationDeg ?? c.rotationDeg
-                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)):\(c.opacity):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
+                return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f", effS, effX, effY, effR)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.opacity):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation))"
             }
             .joined(separator: ",")
         let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"

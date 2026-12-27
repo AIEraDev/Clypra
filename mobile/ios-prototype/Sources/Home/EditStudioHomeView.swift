@@ -220,7 +220,7 @@ struct EditStudioHomeView: View {
                             ToolBentoCard(icon: .stickersTab, label: "Stickers", subtitle: "Badges & icons", accent: Color(hex: 0x4FB39A), palette: p) { openOrCreate(.catalog, .sticker) }
                         }
                         HStack(spacing: 8) {
-                            ToolBentoCard(icon: .audioTab, label: "Audio", subtitle: "Music & SFX", accent: Color(hex: 0x2EA88C), palette: p) { openOrCreate(.catalog, .audio) }
+                            ToolBentoCard(icon: .audioTab, label: "Audio", subtitle: "Music & VO", accent: Color(hex: 0x2EA88C), palette: p) { openOrCreate(.audio, nil) }
                             ToolBentoCard(icon: .textTab, label: "Text styles", subtitle: "Titles & FX", accent: Color(hex: 0x3B82F6), palette: p) { openOrCreate(.catalog, .textEffect) }
                         }
                         ToolBentoCard(
