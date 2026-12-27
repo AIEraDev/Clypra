@@ -20,6 +20,13 @@ struct TextSheetView: View {
     @State private var bgEnabled: Bool = false
     @State private var fontSize: Float = 22
     @State private var align: String = "center"
+    @State private var valign: String = "center"
+    @State private var letterSpacing: Float = 0
+    @State private var strokeWidth: Float = 0
+    @State private var strokeColorHex: UInt32 = 0x000000
+    @State private var bgOpacity: Float = 0.74
+    @State private var bgRadius: Float = 8
+    @State private var showMoreStyle: Bool = false
     @State private var effectStyle: String = "none"
     @State private var isUpper: Bool = false
     @State private var selectedEffectItem: CatalogItem? = nil
@@ -302,6 +309,12 @@ struct TextSheetView: View {
                         bgEnabled: bgEnabled,
                         fontSize: fontSize,
                         align: align,
+                        valign: valign,
+                        letterSpacing: letterSpacing,
+                        strokeWidth: strokeWidth,
+                        strokeColorHex: strokeColorHex,
+                        bgOpacity: bgOpacity,
+                        bgRadius: bgRadius,
                         effectStyle: effectStyle,
                         templateId: nil,
                         textEffectSpecJson: nil,
@@ -323,7 +336,7 @@ struct TextSheetView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(588), .large])
+        .presentationDetents([.height(660), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear {
@@ -337,6 +350,13 @@ struct TextSheetView: View {
                     bgEnabled = c.textBgEnabled ?? false
                     fontSize = c.textFontSize ?? 22
                     align = c.textAlign ?? "center"
+                    valign = c.textValign ?? "center"
+                    letterSpacing = c.textLetterSpacing ?? 0
+                    strokeWidth = c.textStrokeWidth ?? 0
+                    strokeColorHex = c.textStrokeColorHex ?? 0x000000
+                    bgOpacity = c.textBgOpacity ?? 0.74
+                    bgRadius = c.textBgRadius ?? 8
+                    if (letterSpacing != 0 || strokeWidth > 0 || bgEnabled) { showMoreStyle = true }
                     effectStyle = c.textEffectStyle ?? "none"
                     if let spec = TextEffectRenderSpec.fromJsonString(c.textEffectSpecJson) {
                         selectedEffectSpec = spec
@@ -406,7 +426,8 @@ struct TextSheetView: View {
     }
 
     private func normalTextTab(p: ClypraPalette) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
+        ScrollView(showsIndicators: false) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 TextField("Type title or label…", text: $text)
                     .font(ClypraFont.sans(14, weight: .semibold))
@@ -525,6 +546,88 @@ struct TextSheetView: View {
                 }
             }
 
+            // Expandable Desktop Style Properties (Spacing, Stroke, BG Opacity/Radius, Vertical Align)
+            VStack(alignment: .leading, spacing: 7) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { showMoreStyle.toggle() }
+                    store.haptic(0)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("STYLE & OUTLINE")
+                            .font(ClypraFont.sans(10, weight: .bold))
+                            .tracking(0.8)
+                            .foregroundColor(p.textMuted)
+                        Spacer()
+                        Text(showMoreStyle ? "Hide" : "Spacing · Stroke · BG")
+                            .font(ClypraFont.sans(10.5, weight: .semibold))
+                            .foregroundColor(p.accentPrimary)
+                        Image(systemName: showMoreStyle ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(p.accentPrimary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if showMoreStyle {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("Track").font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.textMuted).frame(width: 44, alignment: .leading)
+                            Slider(value: Binding(get: { Double(letterSpacing) }, set: { letterSpacing = Float($0) }), in: -2...12)
+                                .tint(p.accentPrimary)
+                            Text(String(format: "%.1f", letterSpacing)).font(ClypraFont.mono(10.5)).foregroundColor(p.textMuted).frame(width: 34, alignment: .trailing)
+                        }
+                        HStack(spacing: 8) {
+                            Text("Stroke").font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.textMuted).frame(width: 44, alignment: .leading)
+                            Slider(value: Binding(get: { Double(strokeWidth) }, set: { strokeWidth = Float($0) }), in: 0...8)
+                                .tint(p.accentPrimary)
+                            HStack(spacing: 4) {
+                                ForEach([UInt32(0x000000), 0xFFFFFF, 0x7CC4E8, 0xF43F5E], id: \.self) { sh in
+                                    Circle()
+                                        .fill(Color(hex: sh))
+                                        .frame(width: 16, height: 16)
+                                        .overlay(Circle().strokeBorder(strokeColorHex == sh ? p.accentPrimary : Color.white.opacity(0.3), lineWidth: strokeColorHex == sh ? 1.8 : 0.75))
+                                        .onTapGesture { strokeColorHex = sh; store.haptic(0) }
+                                }
+                            }
+                        }
+                        if bgEnabled {
+                            HStack(spacing: 8) {
+                                Text("BG α").font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.textMuted).frame(width: 44, alignment: .leading)
+                                Slider(value: Binding(get: { Double(bgOpacity) }, set: { bgOpacity = Float($0) }), in: 0.1...1.0)
+                                    .tint(p.accentPrimary)
+                                Text("\(Int((bgOpacity * 100).rounded()))%").font(ClypraFont.mono(10.5)).foregroundColor(p.textMuted).frame(width: 34, alignment: .trailing)
+                            }
+                            HStack(spacing: 8) {
+                                Text("Radius").font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.textMuted).frame(width: 44, alignment: .leading)
+                                Slider(value: Binding(get: { Double(bgRadius) }, set: { bgRadius = Float($0) }), in: 0...24)
+                                    .tint(p.accentPrimary)
+                                Text("\(Int(bgRadius.rounded()))").font(ClypraFont.mono(10.5)).foregroundColor(p.textMuted).frame(width: 34, alignment: .trailing)
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            Text("V-Align").font(ClypraFont.sans(11, weight: .semibold)).foregroundColor(p.textMuted).frame(width: 44, alignment: .leading)
+                            HStack(spacing: 4) {
+                                ForEach([("top", "Top"), ("center", "Mid"), ("bottom", "Bot")], id: \.0) { vid, label in
+                                    let on = valign == vid
+                                    Button { valign = vid; store.haptic(0) } label: {
+                                        Text(label)
+                                            .font(ClypraFont.sans(11, weight: on ? .semibold : .medium))
+                                            .foregroundColor(on ? p.accentPrimary : p.textMuted)
+                                            .frame(maxWidth: .infinity).frame(height: 26)
+                                            .background(on ? p.accentPrimary.opacity(0.16) : p.bgCanvas.opacity(0.5))
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(p.surfaceRaised)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+            }
+
             // Desktop-parity Preset Style 6×2 Visual "Aa" Gallery
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
@@ -581,6 +684,7 @@ struct TextSheetView: View {
                 }
             }
             .padding(.top, 2)
+        }
         }
     }
 

@@ -308,6 +308,10 @@ struct HistorySheetView: View {
                                     .stroke(isCurrent ? p.accentPrimary : p.borderDefault.opacity(0.5), lineWidth: isCurrent ? 1.25 : 0.75)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                store.jumpToHistory(idx)
+                            }
                         }
                     }
                 }

@@ -219,19 +219,25 @@ struct AudioSheetView: View {
                         Slider(value: Binding(
                             get: { Double(sel.volume) },
                             set: { store.updateSelectedAudioProps(volume: Float($0), recordHistory: false) }
-                        ), in: 0...1.5).tint(p.accentPrimary)
+                        ), in: 0...1.5, onEditingChanged: { editing in
+                            if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Audio Volume") }
+                        }).tint(p.accentPrimary)
                     }
                     audioMixRow(label: "Fade In", value: String(format: "%.1fs", sel.fadeInSec ?? 0), p: p) {
                         Slider(value: Binding(
                             get: { Double(sel.fadeInSec ?? 0) },
                             set: { store.updateSelectedAudioProps(fadeInSec: Float($0), recordHistory: false) }
-                        ), in: 0...min(5.0, max(0.5, sel.durationSec))).tint(p.accentPrimary)
+                        ), in: 0...min(5.0, max(0.5, sel.durationSec)), onEditingChanged: { editing in
+                            if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Audio Fade In") }
+                        }).tint(p.accentPrimary)
                     }
                     audioMixRow(label: "Fade Out", value: String(format: "%.1fs", sel.fadeOutSec ?? 0), p: p) {
                         Slider(value: Binding(
                             get: { Double(sel.fadeOutSec ?? 0) },
                             set: { store.updateSelectedAudioProps(fadeOutSec: Float($0), recordHistory: false) }
-                        ), in: 0...min(5.0, max(0.5, sel.durationSec))).tint(p.accentPrimary)
+                        ), in: 0...min(5.0, max(0.5, sel.durationSec)), onEditingChanged: { editing in
+                            if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Audio Fade Out") }
+                        }).tint(p.accentPrimary)
                     }
                     let panVal = sel.pan ?? 0
                     let panLbl = abs(panVal) < 0.05 ? "Center" : (panVal < 0 ? String(format: "L %d%%", Int(abs(panVal) * 100)) : String(format: "R %d%%", Int(panVal * 100)))
@@ -239,7 +245,9 @@ struct AudioSheetView: View {
                         Slider(value: Binding(
                             get: { Double(panVal) },
                             set: { store.updateSelectedAudioProps(pan: Float($0), recordHistory: false) }
-                        ), in: -1...1).tint(p.accentPrimary)
+                        ), in: -1...1, onEditingChanged: { editing in
+                            if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Audio Pan") }
+                        }).tint(p.accentPrimary)
                     }
                 }
                 .padding(14)
@@ -456,7 +464,10 @@ struct FiltersEffectsSheetView: View {
                         get: { Double(target?.exposure ?? 0) },
                         set: { store.updateSelectedColorAndEffect(exposure: Float($0), recordHistory: false) }
                     ),
-                    in: -1.5...1.5
+                    in: -1.5...1.5,
+                    onEditingChanged: { editing in
+                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Exposure") }
+                    }
                 ).tint(p.accentPrimary)
 
                 Text(String(format: "Contrast  %.2f", target?.contrast ?? 1))
@@ -466,7 +477,10 @@ struct FiltersEffectsSheetView: View {
                         get: { Double(target?.contrast ?? 1) },
                         set: { store.updateSelectedColorAndEffect(contrast: Float($0), recordHistory: false) }
                     ),
-                    in: 0.4...1.8
+                    in: 0.4...1.8,
+                    onEditingChanged: { editing in
+                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Contrast") }
+                    }
                 ).tint(p.accentPrimary)
 
                 Text(String(format: "Saturation  %.2f", target?.saturation ?? 1))
@@ -476,7 +490,10 @@ struct FiltersEffectsSheetView: View {
                         get: { Double(target?.saturation ?? 1) },
                         set: { store.updateSelectedColorAndEffect(saturation: Float($0), recordHistory: false) }
                     ),
-                    in: 0.0...2.0
+                    in: 0.0...2.0,
+                    onEditingChanged: { editing in
+                        if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Adjust Saturation") }
+                    }
                 ).tint(p.accentPrimary)
             }
 

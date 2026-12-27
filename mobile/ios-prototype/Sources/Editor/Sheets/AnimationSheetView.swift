@@ -239,7 +239,9 @@ struct AnimationSheetView: View {
                             Slider(value: Binding(
                                 get: { loopSpeed },
                                 set: { store.updateSelectedAnimation(phase: "loop", presetId: selectedId, loopSpeed: Float($0), recordHistory: false) }
-                            ), in: 0.4...2.5)
+                            ), in: 0.4...2.5, onEditingChanged: { editing in
+                                if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Animation Speed") }
+                            })
                             .tint(p.accentPrimary)
                         } else {
                             HStack {
@@ -250,7 +252,9 @@ struct AnimationSheetView: View {
                             Slider(value: Binding(
                                 get: { inOutDur },
                                 set: { store.updateSelectedAnimation(phase: phase, presetId: selectedId, duration: Float($0), recordHistory: false) }
-                            ), in: 0.15...min(3.0, max(0.3, clip.durationSec)))
+                            ), in: 0.15...min(3.0, max(0.3, clip.durationSec)), onEditingChanged: { editing in
+                                if editing { store.beginHistoryGesture() } else { store.commitHistoryGesture("Animation Duration") }
+                            })
                             .tint(p.accentPrimary)
                         }
                     }

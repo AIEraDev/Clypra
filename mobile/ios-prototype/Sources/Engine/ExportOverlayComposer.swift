@@ -10,8 +10,86 @@ enum ExportOverlayComposer {
     struct PreparedOverlay: @unchecked Sendable {
         let startSec: Double
         let endSec: Double
-        let image: CIImage // Positioned & transformed in full canvas coordinates (bottom-left CoreImage space)
+        let image: CIImage // Pre-placed static image when not animated
         let blendMode: String
+        let baseCGImage: CGImage?
+        let targetSize: CGSize
+        let clip: Clip?
+        let inPreset: ClipMotionPreset?
+        let outPreset: ClipMotionPreset?
+        let loopPreset: ClipMotionPreset?
+        let hasAnimation: Bool
+
+        func imageAt(timeSec: Double, renderSize: CGSize) -> CIImage {
+            guard hasAnimation, let cg = baseCGImage, let c = clip else { return image }
+            let anim = ClipAnimationCatalog.evaluatePresets(
+                inPreset: inPreset,
+                outPreset: outPreset,
+                loopPreset: loopPreset,
+                animInDuration: c.animInDuration,
+                animOutDuration: c.animOutDuration,
+                animLoopSpeed: c.animLoopSpeed,
+                startTimeSec: c.startTimeSec,
+                durationSec: c.durationSec,
+                playheadSec: timeSec
+            )
+            var ci = CIImage(cgImage: cg)
+            let srcW = max(1.0, ci.extent.width)
+            let srcH = max(1.0, ci.extent.height)
+            let sxBase = targetSize.width / srcW
+            let syBase = targetSize.height / srcH
+            let sc = CGFloat(max(0.05, Double(c.scale) * anim.scaleMul))
+            let fx: CGFloat = c.flipX ? -1.0 : 1.0
+            let fy: CGFloat = c.flipY ? -1.0 : 1.0
+            let rad = -CGFloat(Double(c.rotationDeg) + anim.rotationDeltaDeg) * .pi / 180.0
+            // Match PreviewCanvasView dp-scaled translation proportionally to renderSize (360dp ref).
+            let txScale = renderSize.width / 360.0
+            let cx = renderSize.width * (0.5 + CGFloat(c.offsetX)) + CGFloat(anim.translateX) * txScale
+            let cy = renderSize.height * (0.5 - CGFloat(c.offsetY)) - CGFloat(anim.translateY) * txScale
+            let tx = CGAffineTransform(translationX: -ci.extent.midX, y: -ci.extent.midY)
+                .concatenating(CGAffineTransform(scaleX: sxBase * sc * fx, y: syBase * sc * fy))
+                .concatenating(CGAffineTransform(rotationAngle: rad))
+                .concatenating(CGAffineTransform(translationX: cx, y: cy))
+            ci = ci.transformed(by: tx)
+            let alpha = CGFloat(max(0.0, min(1.0, Double(c.opacity) * anim.opacityMul)))
+            if alpha < 0.999 {
+                ci = ci.applyingFilter("CIColorMatrix", parameters: [
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)
+                ])
+            }
+            return ci
+        }
+    }
+
+    private static func makePrepared(
+        startSec: Double,
+        endSec: Double,
+        image: UIImage,
+        targetSize: CGSize,
+        clip: Clip,
+        renderSize: CGSize
+    ) -> PreparedOverlay? {
+        guard let ci = placeInCanvas(image: image, targetSize: targetSize, clip: clip, renderSize: renderSize) else {
+            return nil
+        }
+        let cat = ClipAnimationCatalog.shared
+        let pIn = cat.preset(id: clip.animInId)
+        let pOut = cat.preset(id: clip.animOutId)
+        let pLoop = cat.preset(id: clip.animLoopId)
+        let animated = (pIn != nil || pOut != nil || pLoop != nil)
+        return PreparedOverlay(
+            startSec: startSec,
+            endSec: endSec,
+            image: ci,
+            blendMode: clip.blendMode,
+            baseCGImage: animated ? image.cgImage : nil,
+            targetSize: targetSize,
+            clip: animated ? clip : nil,
+            inPreset: pIn,
+            outPreset: pOut,
+            loopPreset: pLoop,
+            hasAnimation: animated
+        )
     }
 
     static func prepareOverlays(
@@ -31,13 +109,8 @@ enum ExportOverlayComposer {
             switch clip.kind {
             case .image:
                 guard let path = clip.mediaAssetId, let uiImg = UIImage(contentsOfFile: path) else { continue }
-                if let ci = placeInCanvas(
-                    image: uiImg,
-                    targetSize: computePipSize(imgSize: uiImg.size, renderSize: renderSize),
-                    clip: clip,
-                    renderSize: renderSize
-                ) {
-                    result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                if let ov = makePrepared(startSec: start, endSec: end, image: uiImg, targetSize: computePipSize(imgSize: uiImg.size, renderSize: renderSize), clip: clip, renderSize: renderSize) {
+                    result.append(ov)
                 }
 
             case .caption:
@@ -67,14 +140,14 @@ enum ExportOverlayComposer {
                             maxW: renderSize.width * 0.88,
                             maxH: max(44.0, renderSize.height * 0.28)
                         )
-                        if let ci = placeInCanvas(image: bmp, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci, blendMode: clip.blendMode))
+                        if let ov = makePrepared(startSec: segStart, endSec: segEnd, image: bmp, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                            result.append(ov)
                         }
                     }
                 }
                 if !renderedAny, let fallback = renderFallbackCaption(text: raw, renderSize: renderSize) {
-                    if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
-                        result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                    if let ov = makePrepared(startSec: start, endSec: end, image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
+                        result.append(ov)
                     }
                 }
 
@@ -108,14 +181,14 @@ enum ExportOverlayComposer {
                             )
                             let segStart = start + Double(i) * step
                             let segEnd = i == count - 1 ? end : min(end, start + Double(i + 1) * step)
-                            if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                                result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci, blendMode: clip.blendMode))
+                            if let ov = makePrepared(startSec: segStart, endSec: segEnd, image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                                result.append(ov)
                             }
                         }
                     }
                     if lastImg == nil, let card = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
-                        if let ci = placeInCanvas(image: card, targetSize: card.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                        if let ov = makePrepared(startSec: start, endSec: end, image: card, targetSize: card.size, clip: clip, renderSize: renderSize) {
+                            result.append(ov)
                         }
                     }
                 } else if styleId == "api-spec",
@@ -128,18 +201,18 @@ enum ExportOverlayComposer {
                             maxW: renderSize.width * 0.86,
                             maxH: max(60.0, renderSize.height * 0.46)
                         )
-                        if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                        if let ov = makePrepared(startSec: start, endSec: end, image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
+                            result.append(ov)
                         }
                     } else if let fallback = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
-                        if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                        if let ov = makePrepared(startSec: start, endSec: end, image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
+                            result.append(ov)
                         }
                     }
                 } else {
                     if let img = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
-                        if let ci = placeInCanvas(image: img, targetSize: img.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
+                        if let ov = makePrepared(startSec: start, endSec: end, image: img, targetSize: img.size, clip: clip, renderSize: renderSize) {
+                            result.append(ov)
                         }
                     }
                 }
@@ -159,14 +232,22 @@ enum ExportOverlayComposer {
         let sizeNorm = CGFloat(max(0.0, min(1.0, ((clip.textFontSize ?? 22.0) - 14.0) / 26.0)))
         let fontPx = cW * (0.052 + sizeNorm * 0.036)
         let strokeW = max(2.0, fontPx * 0.095)
-        let tracking: CGFloat = styleId == "cinema" ? fontPx * 0.14 : 0.0
+        let customLetterSpacing = CGFloat(clip.textLetterSpacing ?? 0.0) * (cW / 360.0)
+        let tracking: CGFloat = (styleId == "cinema" ? fontPx * 0.14 : 0.0) + customLetterSpacing
+        let customStrokeW = CGFloat(max(0.0, clip.textStrokeWidth ?? 0.0)) * (cW / 360.0)
+        let customStrokeColor = UIColor(hex: clip.textStrokeColorHex ?? 0x000000)
+        let customBgOpacity = CGFloat(max(0.0, min(1.0, clip.textBgOpacity ?? 0.74)))
+        let customBgRadius: CGFloat = {
+            if let r = clip.textBgRadius { return max(0.0, CGFloat(r) * (cW / 360.0)) }
+            return fontPx * 0.34
+        }()
         let rawHeadline = clip.textContent.isEmpty ? "Title" : clip.textContent
         let headline = styleId == "cinema" ? rawHeadline.uppercased() : rawHeadline
         let subtitle = clip.textSubtitle ?? ""
         let isTemplateCard = !(clip.textTemplateId ?? "").isEmpty
         let padH = fontPx * 0.52
         let padV = fontPx * 0.26
-        let pillRadius = fontPx * 0.34
+        let pillRadius = customBgRadius
         let accentBarW = max(3.0, cW * 0.0083)
         let barGap = fontPx * 0.42
         let subGap = fontPx * 0.12
@@ -249,8 +330,8 @@ enum ExportOverlayComposer {
             } else if hasBox {
                 let path = UIBezierPath(roundedRect: boxRect, cornerRadius: pillRadius)
                 let bg = styleId == "pill-yellow"
-                    ? UIColor(hex: 0xFACC15)
-                    : UIColor.black.withAlphaComponent(0.74)
+                    ? UIColor(hex: 0xFACC15).withAlphaComponent(customBgOpacity)
+                    : UIColor.black.withAlphaComponent(customBgOpacity)
                 bg.setFill()
                 path.fill()
             }
@@ -321,6 +402,9 @@ enum ExportOverlayComposer {
             default:
                 gc.saveGState()
                 gc.setShadow(offset: CGSize(width: 0, height: fontPx * 0.05), blur: fontPx * 0.12, color: UIColor.black.withAlphaComponent(0.45).cgColor)
+                if customStrokeW > 0.25 {
+                    drawText(headline, rect: headRect, color: customStrokeColor, strokeColor: customStrokeColor, strokeWidth: customStrokeW * 2.0)
+                }
                 drawText(headline, rect: headRect, color: fgColor)
                 gc.restoreGState()
             }

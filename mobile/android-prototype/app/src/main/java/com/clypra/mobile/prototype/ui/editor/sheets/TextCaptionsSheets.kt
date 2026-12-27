@@ -163,6 +163,21 @@ fun TextTemplatesSheet(store: PrototypeStore) {
     var bgEnabled by remember(editingClip?.id) { mutableStateOf(editingClip?.textBgEnabled ?: false) }
     var fontSize by remember(editingClip?.id) { mutableFloatStateOf(editingClip?.textFontSize ?: 22f) }
     var align by remember(editingClip?.id) { mutableStateOf(editingClip?.textAlign ?: "center") }
+    var styleTuning by remember(editingClip?.id) {
+        mutableStateOf(
+            TextStyleTuningState(
+                valign = editingClip?.textValign ?: "center",
+                letterSpacing = editingClip?.textLetterSpacing ?: 0f,
+                strokeWidth = editingClip?.textStrokeWidth ?: 0f,
+                strokeColorHex = editingClip?.textStrokeColorHex ?: 0xFF000000,
+                bgOpacity = editingClip?.textBgOpacity ?: 0.78f,
+                bgRadius = editingClip?.textBgRadius ?: 8f,
+                expanded = (editingClip?.textLetterSpacing ?: 0f) != 0f ||
+                    (editingClip?.textStrokeWidth ?: 0f) > 0f ||
+                    (editingClip?.textBgEnabled ?: false)
+            )
+        )
+    }
     var effectStyle by remember(editingClip?.id) { mutableStateOf(editingClip?.textEffectStyle ?: "none") }
     var isUpper by remember(editingClip?.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -534,6 +549,13 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             }
                         }
                     }
+
+                    // Expandable Desktop Style Properties (Spacing, Stroke, BG Opacity/Radius, Vertical Align)
+                    TextStyleTuningSection(
+                        state = styleTuning,
+                        bgEnabled = bgEnabled,
+                        onChange = { styleTuning = it }
+                    )
 
                     // Desktop-parity Preset Style 6x2 Visual "Aa" Gallery
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 2.dp)) {
@@ -1007,6 +1029,12 @@ fun TextTemplatesSheet(store: PrototypeStore) {
                             bgEnabled = bgEnabled,
                             fontSize = fontSize,
                             align = align,
+                            valign = styleTuning.valign,
+                            letterSpacing = styleTuning.letterSpacing,
+                            strokeWidth = styleTuning.strokeWidth,
+                            strokeColorHex = styleTuning.strokeColorHex,
+                            bgOpacity = styleTuning.bgOpacity,
+                            bgRadius = styleTuning.bgRadius,
                             effectStyle = effectStyle,
                             templateId = null,
                             textEffectSpecJson = null,
@@ -1027,6 +1055,141 @@ fun TextTemplatesSheet(store: PrototypeStore) {
 }
 
 private fun Color.opacity(alpha: Float): Color = this.copy(alpha = alpha)
+
+private data class TextStyleTuningState(
+    val valign: String = "center",
+    val letterSpacing: Float = 0f,
+    val strokeWidth: Float = 0f,
+    val strokeColorHex: Long = 0xFF000000,
+    val bgOpacity: Float = 0.78f,
+    val bgRadius: Float = 8f,
+    val expanded: Boolean = false
+)
+
+@Composable
+private fun TextStyleTuningSection(
+    state: TextStyleTuningState,
+    bgEnabled: Boolean,
+    onChange: (TextStyleTuningState) -> Unit
+) {
+    val palette = LocalClypraPalette.current
+    val showMoreStyle = state.expanded
+    val letterSpacing = state.letterSpacing
+    val strokeWidth = state.strokeWidth
+    val strokeColorHex = state.strokeColorHex
+    val bgOpacity = state.bgOpacity
+    val bgRadius = state.bgRadius
+    val valign = state.valign
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onChange(state.copy(expanded = !state.expanded)) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "STYLE & OUTLINE",
+                color = palette.textMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (showMoreStyle) "Hide" else "Spacing · Stroke · BG",
+                color = palette.accentPrimary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (showMoreStyle) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.surfaceRaised)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Track", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                    Slider(
+                        value = letterSpacing,
+                        onValueChange = { onChange(state.copy(letterSpacing = it)) },
+                        valueRange = -2f..12f,
+                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                        modifier = Modifier.weight(1f).height(24.dp)
+                    )
+                    Text(String.format(Locale.US, "%.1f", letterSpacing), color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Stroke", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                    Slider(
+                        value = strokeWidth,
+                        onValueChange = { onChange(state.copy(strokeWidth = it)) },
+                        valueRange = 0f..8f,
+                        colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                        modifier = Modifier.weight(1f).height(24.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(0xFF000000L, 0xFFFFFFFFL, 0xFF7CC4E8L, 0xFFF43F5EL).forEach { sh ->
+                            val sel = strokeColorHex == sh
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(sh))
+                                    .border(if (sel) 1.8.dp else 0.75.dp, if (sel) palette.accentPrimary else Color.White.copy(alpha = 0.3f), CircleShape)
+                                    .clickable { onChange(state.copy(strokeColorHex = sh)) }
+                            )
+                        }
+                    }
+                }
+                if (bgEnabled) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("BG α", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                        Slider(
+                            value = bgOpacity,
+                            onValueChange = { onChange(state.copy(bgOpacity = it)) },
+                            valueRange = 0.1f..1f,
+                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                            modifier = Modifier.weight(1f).height(24.dp)
+                        )
+                        Text("${(bgOpacity * 100).toInt()}%", color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Radius", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                        Slider(
+                            value = bgRadius,
+                            onValueChange = { onChange(state.copy(bgRadius = it)) },
+                            valueRange = 0f..24f,
+                            colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary),
+                            modifier = Modifier.weight(1f).height(24.dp)
+                        )
+                        Text("${bgRadius.toInt()}", color = palette.textMuted, fontSize = 10.5.sp, modifier = Modifier.width(34.dp), textAlign = TextAlign.End)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("V-Align", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("top" to "Top", "center" to "Mid", "bottom" to "Bot").forEach { (vid, lbl) ->
+                            val on = valign == vid
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (on) palette.accentPrimary.copy(alpha = 0.16f) else palette.bgCanvas.copy(alpha = 0.5f))
+                                    .clickable { onChange(state.copy(valign = vid)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (on) palette.accentPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun TemplateControlsEditor(

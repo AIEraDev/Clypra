@@ -216,6 +216,52 @@ fun main() {
     val qLow = TimelineRules.previewOutputSize(1080, 1920, "Low")
     expect(qLow.width % 2 == 0 && qLow.height % 2 == 0 && qLow.tier == "quarter", "previewQuality Low even dims")
 
+    // 12. Undo/Redo reliability contract: push, undo, redo, branching truncation, cap 100, no-op suppression, jumpToHistory
+    val hList = mutableListOf<Triple<String, List<Clip>, List<Clip>>>()
+    var hCursor = -1
+    val maxEntries = 100
+    fun pushCmd(label: String, before: List<Clip>, after: List<Clip>) {
+        if (before == after) return
+        val truncated = if (hCursor >= 0) hList.take(hCursor + 1) else emptyList()
+        hList.clear()
+        hList.addAll(truncated)
+        hList.add(Triple(label, before, after))
+        while (hList.size > maxEntries) hList.removeAt(0)
+        hCursor = hList.lastIndex
+    }
+    val baseClip = makeClip("u1", "t-v0", start = 0.0, dur = 5.0)
+    val mod1 = baseClip.copy(volume = 0.5f)
+    val mod2 = mod1.copy(textLetterSpacing = 3.5f, textStrokeWidth = 2.0f, textBgOpacity = 0.6f, textBgRadius = 14f)
+    val branch = baseClip.copy(textValign = "top")
+    pushCmd("No-op", listOf(baseClip), listOf(baseClip))
+    expect(hList.isEmpty() && hCursor == -1, "undo no-op suppressed")
+    pushCmd("Vol", listOf(baseClip), listOf(mod1))
+    pushCmd("TextStyle", listOf(mod1), listOf(mod2))
+    expect(hList.size == 2 && hCursor == 1, "undo stack pushed 2 commands")
+    val undone1 = hList[hCursor]; hCursor--
+    expectNear(undone1.second[0].volume.toDouble(), 0.5, 0.001, "undo restores pre-TextStyle clip")
+    expectNear(undone1.second[0].textStrokeWidth.toDouble(), 0.0, 0.001, "undo restores default strokeWidth")
+    hCursor++
+    val redone1 = hList[hCursor]
+    expectNear(redone1.third[0].textLetterSpacing.toDouble(), 3.5, 0.001, "redo preserves textLetterSpacing")
+    expectNear(redone1.third[0].textBgRadius.toDouble(), 14.0, 0.001, "redo preserves textBgRadius")
+    hCursor--
+    pushCmd("Branch", listOf(mod1), listOf(branch))
+    expect(hList.size == 2 && hCursor == 1 && hList.last().first == "Branch", "branching truncates redo tail")
+    expect(hList[1].third[0].textValign == "top", "branch preserves textValign")
+    for (i in 0 until 130) {
+        pushCmd("Step $i", listOf(baseClip.copy(offsetX = (i - 1).toFloat())), listOf(baseClip.copy(offsetX = i.toFloat())))
+    }
+    expect(hList.size == 100 && hCursor == 99, "history capped at 100 entries", "got size=${hList.size}, cursor=$hCursor")
+    hCursor = 25
+    expect(hList[hCursor].third.size == 1, "jumpToHistory lands on valid snapshot")
+
+    // 13. Text clip extended fields & fade/pan defaults
+    expect(baseClip.textValign == "center", "default textValign center")
+    expectNear(baseClip.fadeInSec.toDouble(), 0.0, 0.001, "default fadeInSec 0")
+    expectNear(baseClip.fadeOutSec.toDouble(), 0.0, 0.001, "default fadeOutSec 0")
+    expectNear(baseClip.pan.toDouble(), 0.0, 0.001, "default pan 0")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

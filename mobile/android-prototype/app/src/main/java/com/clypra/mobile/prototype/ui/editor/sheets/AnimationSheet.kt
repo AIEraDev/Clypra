@@ -358,8 +358,11 @@ fun AnimationModalSheet(store: PrototypeStore) {
                             }
                             Slider(
                                 value = loopSpeed,
-                                onValueChange = { store.updateSelectedAnimation("loop", selectedId, loopSpeed = it, recordHistory = false) },
-                                onValueChangeFinished = { store.updateSelectedAnimation("loop", selectedId, loopSpeed = loopSpeed, recordHistory = true) },
+                                onValueChange = {
+                                    store.beginHistoryGesture()
+                                    store.updateSelectedAnimation("loop", selectedId, loopSpeed = it, recordHistory = false)
+                                },
+                                onValueChangeFinished = { store.commitHistoryGesture("Animation Speed") },
                                 valueRange = 0.4f..2.5f,
                                 colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
                             )
@@ -370,8 +373,11 @@ fun AnimationModalSheet(store: PrototypeStore) {
                             }
                             Slider(
                                 value = inOutDur,
-                                onValueChange = { store.updateSelectedAnimation(phase, selectedId, duration = it, recordHistory = false) },
-                                onValueChangeFinished = { store.updateSelectedAnimation(phase, selectedId, duration = inOutDur, recordHistory = true) },
+                                onValueChange = {
+                                    store.beginHistoryGesture()
+                                    store.updateSelectedAnimation(phase, selectedId, duration = it, recordHistory = false)
+                                },
+                                onValueChangeFinished = { store.commitHistoryGesture("Animation Duration") },
                                 valueRange = 0.15f..clip.durationSec.toFloat().coerceIn(0.3f, 3.0f),
                                 colors = SliderDefaults.colors(thumbColor = palette.accentPrimary, activeTrackColor = palette.accentPrimary)
                             )

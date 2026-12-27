@@ -83,15 +83,32 @@ struct TemplatesHubView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 10) {
-                    // Featured hero template banner
+                    // Featured hero template banner with live remote preview
                     if let featured = res.items.first {
                         let base = Color(hex: featured.colorSeedHex)
                         Button { useItem(featured) } label: {
                             ZStack(alignment: .bottomLeading) {
                                 LinearGradient(
-                                    colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.48)],
+                                    colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.56)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
+                                )
+                                if let thumb = featured.thumbnailUrl, !thumb.isEmpty {
+                                    StudioRemoteImage(
+                                        urlString: thumb,
+                                        contentMode: .fit,
+                                        placeholder: { Color.clear },
+                                        failure: { Color.clear }
+                                    )
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .padding(.horizontal, 16)
+                                    .padding(.top, 30)
+                                    .padding(.bottom, 54)
+                                }
+                                LinearGradient(
+                                    colors: [Color.black.opacity(0.06), Color.black.opacity(0.20), Color.black.opacity(0.84)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
                                 VStack(alignment: .leading) {
                                     Text("FEATURED · \(featured.kind.rawValue.uppercased())")
@@ -99,7 +116,7 @@ struct TemplatesHubView: View {
                                         .tracking(0.6)
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 7).padding(.vertical, 2)
-                                        .background(Color.white.opacity(0.18))
+                                        .background(Color.black.opacity(0.45))
                                         .clipShape(RoundedRectangle(cornerRadius: 6))
                                     Spacer()
                                     HStack(alignment: .bottom) {
@@ -111,7 +128,7 @@ struct TemplatesHubView: View {
                                                 .lineLimit(1)
                                             Text(featured.isFromApi ? "\(featured.category) · Live API" : "\(featured.category) · Built-in")
                                                 .font(ClypraFont.sans(11.5))
-                                                .foregroundColor(.white.opacity(0.78))
+                                                .foregroundColor(.white.opacity(0.82))
                                         }
                                         Spacer()
                                         Text("Use")
@@ -124,7 +141,7 @@ struct TemplatesHubView: View {
                                 }
                                 .padding(16)
                             }
-                            .frame(height: 138)
+                            .frame(height: 176)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
@@ -162,50 +179,38 @@ private struct TemplateGridCardView: View {
     var body: some View {
         let isDark = palette.isDark
         let base = Color(hex: item.colorSeedHex)
+        let hasThumb = !(item.thumbnailUrl?.isEmpty ?? true)
         Button(action: action) {
             VStack(spacing: 0) {
                 ZStack {
-                    LinearGradient(
-                        colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-
-                    switch item.kind {
-                    case .captionStyle:
-                        Text("Hello world")
-                            .font(ClypraFont.sans(13, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Color.black.opacity(0.65))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    case .audio:
-                        HStack(spacing: 4) {
-                            ForEach([14, 28, 20, 38, 24, 32, 16], id: \.self) { h in
-                                Capsule().fill(Color.white.opacity(0.88)).frame(width: 4, height: CGFloat(h))
+                    if hasThumb {
+                        LinearGradient(
+                            colors: [
+                                Color(hex: 0x0F151D).blended(with: base, fraction: 0.14),
+                                Color(hex: 0x0A0E14)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        StudioRemoteImage(
+                            urlString: item.thumbnailUrl,
+                            contentMode: .fit,
+                            placeholder: {
+                                fallbackArtwork(base: base)
+                                    .opacity(0.42)
+                            },
+                            failure: {
+                                fallbackArtwork(base: base)
                             }
-                        }
-                    case .filter:
-                        ZStack {
-                            HStack(spacing: 0) {
-                                base.blended(with: .gray, fraction: 0.45)
-                                base.blended(with: Color(hex: 0x5AB8D4), fraction: 0.25)
-                            }
-                            Rectangle().fill(Color.white.opacity(0.85)).frame(width: 1.5)
-                        }
-                    case .sticker, .videoEffect, .transition:
-                        let icon: ClypraIconName = item.kind == .sticker ? .stickersTab : (item.kind == .transition ? .transitionsTab : .effectsTab)
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color.white.opacity(0.16))
-                            .frame(width: 48, height: 48)
-                            .overlay(ClypraIcon(name: icon, size: 22).foregroundColor(.white))
-                    default:
-                        Text(item.title)
-                            .font(ClypraFont.sans(15, weight: .bold))
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .padding(10)
+                        )
+                        .padding(8)
+                    } else {
+                        LinearGradient(
+                            colors: [base.blended(with: .white, fraction: 0.14), base.blended(with: .black, fraction: 0.44)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        fallbackArtwork(base: base)
                     }
 
                     VStack {
@@ -253,5 +258,45 @@ private struct TemplateGridCardView: View {
             .shadow(color: .black.opacity(isDark ? 0 : 0.04), radius: 3, y: 1)
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func fallbackArtwork(base: Color) -> some View {
+        switch item.kind {
+        case .captionStyle:
+            Text("Hello world")
+                .font(ClypraFont.sans(13, weight: .bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Color.black.opacity(0.65))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        case .audio:
+            HStack(spacing: 4) {
+                ForEach([14, 28, 20, 38, 24, 32, 16], id: \.self) { h in
+                    Capsule().fill(Color.white.opacity(0.88)).frame(width: 4, height: CGFloat(h))
+                }
+            }
+        case .filter:
+            ZStack {
+                HStack(spacing: 0) {
+                    base.blended(with: .gray, fraction: 0.45)
+                    base.blended(with: Color(hex: 0x5AB8D4), fraction: 0.25)
+                }
+                Rectangle().fill(Color.white.opacity(0.85)).frame(width: 1.5)
+            }
+        case .sticker, .videoEffect, .transition:
+            let icon: ClypraIconName = item.kind == .sticker ? .stickersTab : (item.kind == .transition ? .transitionsTab : .effectsTab)
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.white.opacity(0.16))
+                .frame(width: 48, height: 48)
+                .overlay(ClypraIcon(name: icon, size: 22).foregroundColor(.white))
+        default:
+            Text(item.title)
+                .font(ClypraFont.sans(15, weight: .bold))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(10)
+        }
     }
 }

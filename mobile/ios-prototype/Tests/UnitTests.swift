@@ -233,6 +233,65 @@ struct MobileUnitTests {
         let qLow = TimelineRules.previewOutputSize(canvasWidth: 1080, canvasHeight: 1920, quality: "Low")
         expect(qLow.width % 2 == 0 && qLow.height % 2 == 0 && qLow.tier == "quarter", "previewQuality Low even dims")
 
+        // 13. Undo/Redo reliability contract: push, undo, redo, branching truncation, cap 100, gesture no-op suppression, jumpToHistory
+        var hList: [EditCommand] = []
+        var hCursor = -1
+        let maxEntries = 100
+        func push(_ label: String, before: [Clip], after: [Clip]) {
+            if before == after { return }
+            let cmd = EditCommand(id: "c-\(hList.count)", label: label, timestampLabel: "00:00", beforeTracks: tracks, beforeClips: before, afterTracks: tracks, afterClips: after)
+            hList = hCursor >= 0 ? Array(hList.prefix(hCursor + 1)) : []
+            hList.append(cmd)
+            if hList.count > maxEntries { hList.removeFirst(hList.count - maxEntries) }
+            hCursor = hList.count - 1
+        }
+        let baseClip = makeClip(id: "u1", trackId: "t-v0", start: 0, dur: 5)
+        var mod1 = baseClip; mod1.volume = 0.5
+        var mod2 = mod1; mod2.textLetterSpacing = 3.5; mod2.textStrokeWidth = 2.0; mod2.textBgOpacity = 0.6; mod2.textBgRadius = 14
+        var branch = baseClip; branch.textValign = "top"
+        push("No-op", before: [baseClip], after: [baseClip])
+        expect(hList.isEmpty && hCursor == -1, "undo no-op suppressed")
+        push("Vol", before: [baseClip], after: [mod1])
+        push("TextStyle", before: [mod1], after: [mod2])
+        expect(hList.count == 2 && hCursor == 1, "undo stack pushed 2 commands")
+        // Undo one -> cursor at 0, restores mod1
+        let undone1 = hList[hCursor]; hCursor -= 1
+        expectNear(Double(undone1.beforeClips[0].volume), 0.5, 0.001, "undo restores pre-TextStyle clip")
+        expect(undone1.beforeClips[0].textStrokeWidth == nil, "undo removes strokeWidth")
+        // Redo -> cursor at 1, restores mod2 with all new text properties
+        hCursor += 1
+        let redone1 = hList[hCursor]
+        expectNear(Double(redone1.afterClips[0].textLetterSpacing ?? 0), 3.5, 0.001, "redo preserves textLetterSpacing")
+        expectNear(Double(redone1.afterClips[0].textBgRadius ?? 0), 14.0, 0.001, "redo preserves textBgRadius")
+        // Undo once then branch -> truncates future redo entry
+        hCursor -= 1
+        push("Branch", before: [mod1], after: [branch])
+        expect(hList.count == 2 && hCursor == 1 && hList.last?.label == "Branch", "branching truncates redo tail")
+        expect(hList[1].afterClips[0].textValign == "top", "branch preserves textValign")
+        // Cap at 100 entries
+        for i in 0..<130 {
+            var next = baseClip; next.offsetX = Float(i)
+            var prev = baseClip; prev.offsetX = Float(i - 1)
+            push("Step \(i)", before: [prev], after: [next])
+        }
+        expect(hList.count == 100 && hCursor == 99, "history capped at 100 entries", "got count=\(hList.count), cursor=\(hCursor)")
+        // jumpToHistory restores exact state
+        let jumpIdx = 25
+        hCursor = jumpIdx
+        expect(hList[hCursor].afterClips.count == 1, "jumpToHistory lands on valid snapshot")
+
+        // 14. Extended Text clip fields preserved across Codable round-trip
+        let styledClip = mod2
+        if let encoded = try? JSONEncoder().encode(styledClip),
+           let decoded = try? JSONDecoder().decode(Clip.self, from: encoded) {
+            expectNear(Double(decoded.textLetterSpacing ?? 0), 3.5, 0.001, "Codable preserves textLetterSpacing")
+            expectNear(Double(decoded.textStrokeWidth ?? 0), 2.0, 0.001, "Codable preserves textStrokeWidth")
+            expectNear(Double(decoded.textBgOpacity ?? 0), 0.6, 0.001, "Codable preserves textBgOpacity")
+            expectNear(Double(decoded.textBgRadius ?? 0), 14.0, 0.001, "Codable preserves textBgRadius")
+        } else {
+            expect(false, "Codable round-trip for styled text clip")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

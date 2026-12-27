@@ -148,18 +148,20 @@ object ExportOverlayComposer {
                 c,
                 (tSec - c.startTimeSec).coerceAtLeast(0.0)
             )
-            val cx = outW * (0.5f + kf.offsetX)
-            val cy = outH * (0.5f + kf.offsetY)
-            val sc = kf.scale.coerceAtLeast(0.1f)
+            val anim = ClipAnimationCatalog.evaluate(c, tSec)
+            val txScale = outW / 360f
+            val cx = outW * (0.5f + kf.offsetX) + anim.translateX.toFloat() * txScale
+            val cy = outH * (0.5f + kf.offsetY) + anim.translateY.toFloat() * txScale
+            val sc = (kf.scale * anim.scaleMul.toFloat()).coerceAtLeast(0.05f)
             val fx = if (c.flipX) -1f else 1f
             val fy = if (c.flipY) -1f else 1f
-            paint.alpha = (kf.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
+            paint.alpha = ((kf.opacity * anim.opacityMul.toFloat()).coerceIn(0f, 1f) * 255f).roundToInt()
             // Keep overlay RGB+alpha intact; VideoExportEngine blends against the actual base video frame in GLES20.
             paint.xfermode = null
 
             canvas.save()
             canvas.translate(cx, cy)
-            canvas.rotate(kf.rotationDeg)
+            canvas.rotate(kf.rotationDeg + anim.rotationDeltaDeg.toFloat())
             canvas.scale(sc * fx, sc * fy)
             canvas.drawBitmap(
                 layer.bitmap,
@@ -180,14 +182,17 @@ object ExportOverlayComposer {
         val sizeNorm = ((clip.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
         val fontPx = cW * (0.052f + sizeNorm * 0.036f)
         val strokeW = (fontPx * 0.095f).coerceAtLeast(2f)
-        val letterSpacing = if (styleId == "cinema") 0.14f else 0f
+        val customStrokePx = clip.textStrokeWidth.coerceAtLeast(0f) * (cW / 360f)
+        val customStrokeColor = (clip.textStrokeColorHex.toInt()) or 0xFF000000.toInt()
+        val customBgAlpha = (clip.textBgOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
+        val letterSpacing = (if (styleId == "cinema") 0.14f else 0f) + (clip.textLetterSpacing / fontPx.coerceAtLeast(1f)) * (cW / 360f)
         val rawHeadline = clip.textContent.ifBlank { "Title" }
         val headline = if (styleId == "cinema") rawHeadline.uppercase(Locale.US) else rawHeadline
         val subtitle = clip.textSubtitle
         val isTemplateCard = !clip.textTemplateId.isNullOrBlank()
         val padH = fontPx * 0.52f
         val padV = fontPx * 0.26f
-        val pillRadius = fontPx * 0.34f
+        val pillRadius = (clip.textBgRadius.coerceIn(0f, 24f) * (cW / 360f))
         val accentBarW = max(3f, cW * 0.0083f)
         val barGap = fontPx * 0.42f
         val subGap = fontPx * 0.12f
@@ -258,7 +263,7 @@ object ExportOverlayComposer {
             )
         } else if (hasBox) {
             canvas.drawRoundRect(boxRect, pillRadius, pillRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (styleId == "pill-yellow") 0xFFFACC15.toInt() else Color.argb(189, 0, 0, 0)
+                color = if (styleId == "pill-yellow") Color.argb(customBgAlpha, 250, 204, 21) else Color.argb(customBgAlpha, 0, 0, 0)
             })
         }
 
@@ -320,6 +325,16 @@ object ExportOverlayComposer {
             "pill-yellow", "pill-dark" -> headLayout.draw(canvas)
             else -> {
                 headPaint.setShadowLayer(fontPx * 0.12f, 0f, fontPx * 0.05f, Color.argb(115, 0, 0, 0))
+                if (customStrokePx > 0.25f) {
+                    val sp = TextPaint(headPaint).apply {
+                        style = Paint.Style.STROKE
+                        this.strokeWidth = customStrokePx * 2f
+                        strokeJoin = Paint.Join.ROUND
+                        color = customStrokeColor
+                        clearShadowLayer()
+                    }
+                    buildLayout(headline, sp, innerMaxW, align).draw(canvas)
+                }
                 headLayout.draw(canvas)
             }
         }

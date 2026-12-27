@@ -291,15 +291,30 @@ class PrototypeStore {
         showToast("Deleted \"${project.name}\"")
     }
 
-    fun executeCommand(
-        label: String,
-        flashClipId: String? = null,
-        mutate: (List<Track>, List<Clip>) -> Pair<List<Track>, List<Clip>>
-    ) {
+    private val maxHistoryEntries = 100
+    private var pendingGestureSnapshot: Pair<List<Track>, List<Clip>>? = null
+
+    fun beginHistoryGesture() {
+        if (pendingGestureSnapshot != null) return
         val proj = activeProject ?: return
-        val beforeTracks = proj.tracks
-        val beforeClips = proj.clips
-        val (afterTracks, afterClips) = mutate(beforeTracks, beforeClips)
+        pendingGestureSnapshot = proj.tracks to proj.clips
+    }
+
+    fun commitHistoryGesture(label: String) {
+        val (beforeTracks, beforeClips) = pendingGestureSnapshot ?: return
+        pendingGestureSnapshot = null
+        val proj = activeProject ?: return
+        if (beforeTracks == proj.tracks && beforeClips == proj.clips) return
+        pushHistoryCommand(label, beforeTracks, beforeClips, proj.tracks, proj.clips)
+    }
+
+    private fun pushHistoryCommand(
+        label: String,
+        beforeTracks: List<Track>,
+        beforeClips: List<Clip>,
+        afterTracks: List<Track>,
+        afterClips: List<Clip>
+    ) {
         val cmd = EditCommand(
             id = "cmd-${++seq}",
             label = label,
@@ -310,14 +325,29 @@ class PrototypeStore {
             afterClips = afterClips
         )
         val truncated = if (historyCursor >= 0) history.take(historyCursor + 1) else emptyList()
-        history = truncated + cmd
+        val next = truncated + cmd
+        history = if (next.size > maxHistoryEntries) next.takeLast(maxHistoryEntries) else next
         historyCursor = history.lastIndex
+    }
+
+    fun executeCommand(
+        label: String,
+        flashClipId: String? = null,
+        mutate: (List<Track>, List<Clip>) -> Pair<List<Track>, List<Clip>>
+    ) {
+        val proj = activeProject ?: return
+        val beforeTracks = proj.tracks
+        val beforeClips = proj.clips
+        val (afterTracks, afterClips) = mutate(beforeTracks, beforeClips)
+        pendingGestureSnapshot = null
+        pushHistoryCommand(label, beforeTracks, beforeClips, afterTracks, afterClips)
         lastFlashClipId = flashClipId
         updateActiveProject(afterTracks, afterClips)
     }
 
     fun undo() {
         if (!canUndo) return
+        pendingGestureSnapshot = null
         val cmd = history[historyCursor]
         historyCursor--
         updateActiveProject(cmd.beforeTracks, cmd.beforeClips)
@@ -326,6 +356,7 @@ class PrototypeStore {
 
     fun redo() {
         if (!canRedo) return
+        pendingGestureSnapshot = null
         historyCursor++
         val cmd = history[historyCursor]
         updateActiveProject(cmd.afterTracks, cmd.afterClips)
@@ -334,6 +365,7 @@ class PrototypeStore {
 
     fun jumpToHistory(index: Int) {
         if (index !in history.indices) return
+        pendingGestureSnapshot = null
         historyCursor = index
         val cmd = history[index]
         updateActiveProject(cmd.afterTracks, cmd.afterClips)
@@ -984,6 +1016,12 @@ class PrototypeStore {
         bgEnabled: Boolean = false,
         fontSize: Float = 22f,
         align: String = "center",
+        valign: String = "center",
+        letterSpacing: Float = 0f,
+        strokeWidth: Float = 0f,
+        strokeColorHex: Long = 0xFF000000,
+        bgOpacity: Float = 0.78f,
+        bgRadius: Float = 8f,
         effectStyle: String = "none",
         templateId: String? = null,
         textTemplateSpecJson: String? = null,
@@ -1007,6 +1045,12 @@ class PrototypeStore {
                         textBgEnabled = bgEnabled,
                         textFontSize = fontSize,
                         textAlign = align,
+                        textValign = valign,
+                        textLetterSpacing = letterSpacing,
+                        textStrokeWidth = strokeWidth,
+                        textStrokeColorHex = strokeColorHex,
+                        textBgOpacity = bgOpacity,
+                        textBgRadius = bgRadius,
                         textEffectStyle = effectStyle,
                         textTemplateId = templateId,
                         textTemplateSpecJson = textTemplateSpecJson,
@@ -1046,6 +1090,12 @@ class PrototypeStore {
                 textBgEnabled = bgEnabled,
                 textFontSize = fontSize,
                 textAlign = align,
+                textValign = valign,
+                textLetterSpacing = letterSpacing,
+                textStrokeWidth = strokeWidth,
+                textStrokeColorHex = strokeColorHex,
+                textBgOpacity = bgOpacity,
+                textBgRadius = bgRadius,
                 textEffectStyle = effectStyle,
                 textSubtitle = subtitle,
                 textTemplateId = templateId,

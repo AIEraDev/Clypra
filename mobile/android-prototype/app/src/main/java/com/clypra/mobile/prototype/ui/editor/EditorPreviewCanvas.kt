@@ -789,10 +789,13 @@ private fun StyledTextVisual(
     val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceIn(9f, 32f)
     val fontSp = fontSizeVal.sp
     val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(1.0f)
-    val trackingSp = if (styleId == "cinema") (fontSizeVal * 0.14f).sp else 0.sp
+    val customStrokeDp = t.textStrokeWidth.coerceAtLeast(0f)
+    val customStrokeColor = Color(t.textStrokeColorHex)
+    val trackingSp = ((if (styleId == "cinema") fontSizeVal * 0.14f else 0f) + t.textLetterSpacing).sp
     val padHDp = (fontSizeVal * 0.52f).coerceAtLeast(6f).dp
     val padVDp = (fontSizeVal * 0.26f).coerceAtLeast(3f).dp
-    val pillRadiusDp = (fontSizeVal * 0.34f).coerceAtLeast(4f).dp
+    val pillRadiusDp = t.textBgRadius.coerceIn(0f, 24f).dp
+    val bgAlpha = t.textBgOpacity.coerceIn(0f, 1f)
     val textShadow = when (styleId) {
         "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 12f)
         "retro" -> Shadow(color = Color(0xFFE11D48), offset = Offset(fontSizeVal * 0.1f, fontSizeVal * 0.1f), blurRadius = 0f)
@@ -868,7 +871,7 @@ private fun StyledTextVisual(
                 .then(
                     if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
                         .clip(RoundedCornerShape(pillRadiusDp))
-                        .background(if (styleId == "pill-yellow") Color(0xFFFACC15) else Color.Black.copy(alpha = 0.74f))
+                        .background(if (styleId == "pill-yellow") Color(0xFFFACC15).copy(alpha = bgAlpha) else Color.Black.copy(alpha = bgAlpha))
                         .padding(horizontal = padHDp, vertical = padVDp)
                     else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
@@ -925,6 +928,17 @@ private fun StyledTextVisual(
                     MultiPassStrokedText(t.textContent.ifBlank { "Text" }, fgColor, Color.White, strokeDp = strokeVal, fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
                 } else if (styleId == "gold") {
                     MultiPassStrokedText(t.textContent.ifBlank { "Text" }, Color(0xFFFCD34D), Color(0xFFB45309), strokeDp = (strokeVal * 0.8f).coerceAtLeast(0.8f), fontSizeSp = fontSp.value, letterSpacingSp = trackingSp.value, textAlign = alignEnum, maxLines = 4)
+                } else if (customStrokeDp > 0.25f && styleId != "pill-yellow") {
+                    MultiPassStrokedText(
+                        if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
+                        fgColor,
+                        customStrokeColor,
+                        strokeDp = customStrokeDp,
+                        fontSizeSp = fontSp.value,
+                        letterSpacingSp = trackingSp.value,
+                        textAlign = alignEnum,
+                        maxLines = 4
+                    )
                 } else {
                     Text(
                         if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },

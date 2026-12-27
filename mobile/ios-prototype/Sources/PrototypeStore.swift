@@ -212,13 +212,33 @@ final class PrototypeStore: ObservableObject {
         }
     }
 
-    func executeCommand(_ label: String, mutate: ([Track], [Clip]) -> ([Track], [Clip])) {
+    private static let maxHistoryEntries = 100
+    private var pendingGestureSnapshot: ([Track], [Clip])? = nil
+
+    func beginHistoryGesture() {
+        guard pendingGestureSnapshot == nil, let proj = activeProject else { return }
+        pendingGestureSnapshot = (proj.tracks, proj.clips)
+    }
+
+    func commitHistoryGesture(_ label: String) {
+        guard let (beforeTracks, beforeClips) = pendingGestureSnapshot else { return }
+        pendingGestureSnapshot = nil
         guard let proj = activeProject else { return }
-        let (afterTracks, afterClips) = mutate(proj.tracks, proj.clips)
+        if beforeTracks == proj.tracks && beforeClips == proj.clips { return }
+        pushHistoryCommand(label, beforeTracks: beforeTracks, beforeClips: beforeClips, afterTracks: proj.tracks, afterClips: proj.clips)
+    }
+
+    private func pushHistoryCommand(
+        _ label: String,
+        beforeTracks: [Track],
+        beforeClips: [Clip],
+        afterTracks: [Track],
+        afterClips: [Clip]
+    ) {
         seq += 1
         let cmd = EditCommand(
             id: "cmd-\(seq)", label: label, timestampLabel: formatTimecode(playheadSec),
-            beforeTracks: proj.tracks, beforeClips: proj.clips,
+            beforeTracks: beforeTracks, beforeClips: beforeClips,
             afterTracks: afterTracks, afterClips: afterClips
         )
         if historyCursor >= 0 {
@@ -227,12 +247,26 @@ final class PrototypeStore: ObservableObject {
             history = []
         }
         history.append(cmd)
+        if history.count > Self.maxHistoryEntries {
+            let overflow = history.count - Self.maxHistoryEntries
+            history.removeFirst(overflow)
+        }
         historyCursor = history.count - 1
+    }
+
+    func executeCommand(_ label: String, mutate: ([Track], [Clip]) -> ([Track], [Clip])) {
+        guard let proj = activeProject else { return }
+        let beforeTracks = proj.tracks
+        let beforeClips = proj.clips
+        let (afterTracks, afterClips) = mutate(beforeTracks, beforeClips)
+        pendingGestureSnapshot = nil
+        pushHistoryCommand(label, beforeTracks: beforeTracks, beforeClips: beforeClips, afterTracks: afterTracks, afterClips: afterClips)
         updateActiveProject(tracks: afterTracks, clips: afterClips)
     }
 
     func undo() {
         guard canUndo else { return }
+        pendingGestureSnapshot = nil
         let cmd = history[historyCursor]
         historyCursor -= 1
         updateActiveProject(tracks: cmd.beforeTracks, clips: cmd.beforeClips)
@@ -241,10 +275,21 @@ final class PrototypeStore: ObservableObject {
 
     func redo() {
         guard canRedo else { return }
+        pendingGestureSnapshot = nil
         historyCursor += 1
         let cmd = history[historyCursor]
         updateActiveProject(tracks: cmd.afterTracks, clips: cmd.afterClips)
         showToast("Redid \(cmd.label)")
+    }
+
+    func jumpToHistory(_ index: Int) {
+        guard history.indices.contains(index) else { return }
+        pendingGestureSnapshot = nil
+        historyCursor = index
+        let cmd = history[index]
+        updateActiveProject(tracks: cmd.afterTracks, clips: cmd.afterClips)
+        activeSheet = nil
+        showToast("Restored \"\(cmd.label)\"")
     }
 
     private func updateActiveProject(tracks: [Track], clips: [Clip]) {
@@ -1010,6 +1055,12 @@ final class PrototypeStore: ObservableObject {
         bgEnabled: Bool = false,
         fontSize: Float = 22,
         align: String = "center",
+        valign: String = "center",
+        letterSpacing: Float = 0,
+        strokeWidth: Float = 0,
+        strokeColorHex: UInt32 = 0x000000,
+        bgOpacity: Float = 0.74,
+        bgRadius: Float = 8,
         effectStyle: String = "none",
         templateId: String? = nil,
         textTemplateSpecJson: String? = nil,
@@ -1034,6 +1085,12 @@ final class PrototypeStore: ObservableObject {
                     copy.textBgEnabled = bgEnabled
                     copy.textFontSize = fontSize
                     copy.textAlign = align
+                    copy.textValign = valign
+                    copy.textLetterSpacing = letterSpacing
+                    copy.textStrokeWidth = strokeWidth
+                    copy.textStrokeColorHex = strokeColorHex
+                    copy.textBgOpacity = bgOpacity
+                    copy.textBgRadius = bgRadius
                     copy.textEffectStyle = effectStyle
                     copy.textTemplateId = templateId
                     copy.textTemplateSpecJson = textTemplateSpecJson
@@ -1072,7 +1129,11 @@ final class PrototypeStore: ObservableObject {
                 textAlign: align, textEffectStyle: effectStyle, textSubtitle: subtitle,
                 textTemplateId: templateId, textTemplateSpecJson: textTemplateSpecJson,
                 textTemplateControlsJson: textTemplateControlsJson,
-                textEffectSpecJson: textEffectSpecJson, catalogRevisionId: revisionId, catalogContentHash: contentHash
+                textEffectSpecJson: textEffectSpecJson,
+                textValign: valign, textLetterSpacing: letterSpacing,
+                textStrokeWidth: strokeWidth, textStrokeColorHex: strokeColorHex,
+                textBgOpacity: bgOpacity, textBgRadius: bgRadius,
+                catalogRevisionId: revisionId, catalogContentHash: contentHash
             )
             selectedClipId = clip.id
             return (newTracks, clips + [clip])

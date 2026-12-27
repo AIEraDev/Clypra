@@ -539,7 +539,9 @@ struct PreviewCanvasView: View {
         let sizeNorm = CGFloat(max(0, min(1, ((t.textFontSize ?? 22) - 14) / 26.0)))
         let fontSz = max(9.0, min(32.0, cW * (0.052 + sizeNorm * 0.036)))
         let strokeW = max(1.0, fontSz * 0.095)
-        let tracking: CGFloat = styleId == "cinema" ? fontSz * 0.14 : 0
+        let customStrokeW = CGFloat(max(0, t.textStrokeWidth ?? 0))
+        let customStrokeColor = Color(hex: t.textStrokeColorHex ?? 0x000000)
+        let tracking: CGFloat = (styleId == "cinema" ? fontSz * 0.14 : 0) + CGFloat(t.textLetterSpacing ?? 0)
         let hAlign: HorizontalAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let mAlign: TextAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let rawHeadline = t.textContent.isEmpty ? "Title" : t.textContent
@@ -548,7 +550,8 @@ struct PreviewCanvasView: View {
         let isTemplateCard = !(t.textTemplateId ?? "").isEmpty
         let padH = max(6, fontSz * 0.52)
         let padV = max(3, fontSz * 0.26)
-        let pillRadius = max(4, fontSz * 0.34)
+        let pillRadius = CGFloat(max(0, min(24, t.textBgRadius ?? Float(max(4, fontSz * 0.34)))))
+        let bgOpacity = Double(max(0, min(1, t.textBgOpacity ?? 0.74)))
 
         if let tplRaw = t.textTemplateSpecJson, !tplRaw.isEmpty {
             let localTime = max(0.0, min(t.durationSec, playheadSec - t.startTimeSec))
@@ -629,16 +632,26 @@ struct PreviewCanvasView: View {
                 let sY: CGFloat = (styleId == "retro" || styleId == "shadow-hard") ? max(1.5, fontSz * 0.1) : ((styleId == "neon" || styleId == "shadow-soft") ? 0 : 1.5)
                 let glowColor: Color = styleId == "neon" ? Color(hex: 0xA855F7).opacity(0.7) : .clear
                 let glowRadius: CGFloat = styleId == "neon" ? 12 : 0
-                Text(headline)
-                    .font(ClypraFont.sans(fontSz, weight: .bold))
-                    .tracking(tracking)
-                    .foregroundColor(fgColor)
-                    .multilineTextAlignment(mAlign)
-                    .lineLimit(4)
-                    .minimumScaleFactor(0.72)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
-                    .shadow(color: glowColor, radius: glowRadius)
+                if customStrokeW > 0.25 && styleId != "pill-yellow" {
+                    MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .bold), fill: fgColor, strokeColor: customStrokeColor, width: customStrokeW, tracking: tracking)
+                        .multilineTextAlignment(mAlign)
+                        .lineLimit(4)
+                        .minimumScaleFactor(0.72)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
+                        .shadow(color: glowColor, radius: glowRadius)
+                } else {
+                    Text(headline)
+                        .font(ClypraFont.sans(fontSz, weight: .bold))
+                        .tracking(tracking)
+                        .foregroundColor(fgColor)
+                        .multilineTextAlignment(mAlign)
+                        .lineLimit(4)
+                        .minimumScaleFactor(0.72)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
+                        .shadow(color: glowColor, radius: glowRadius)
+                }
             }
             if !subtitle.isEmpty {
                 Text(subtitle)
@@ -666,7 +679,7 @@ struct PreviewCanvasView: View {
                 content
                     .padding(.horizontal, padH)
                     .padding(.vertical, padV)
-                    .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15) : Color.black.opacity(0.74))
+                    .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15).opacity(bgOpacity) : Color.black.opacity(bgOpacity))
                     .clipShape(RoundedRectangle(cornerRadius: pillRadius))
             } else {
                 content

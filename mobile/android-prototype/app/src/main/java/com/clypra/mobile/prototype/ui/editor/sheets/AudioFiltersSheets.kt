@@ -436,23 +436,39 @@ fun AudioVoiceOverSheet(store: PrototypeStore) {
                             )
                         }
                         val maxFade = selAudioClip.durationSec.toFloat().coerceIn(0.5f, 5f)
-                        AudioMixSliderRow("Volume", "${(selAudioClip.volume * 100).toInt()}%", selAudioClip.volume, 0f..1.5f) {
-                            store.updateSelectedAudioProps(volume = it, recordHistory = false)
-                        }
-                        AudioMixSliderRow("Fade In", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeInSec), selAudioClip.fadeInSec, 0f..maxFade) {
-                            store.updateSelectedAudioProps(fadeInSec = it, recordHistory = false)
-                        }
-                        AudioMixSliderRow("Fade Out", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeOutSec), selAudioClip.fadeOutSec, 0f..maxFade) {
-                            store.updateSelectedAudioProps(fadeOutSec = it, recordHistory = false)
-                        }
+                        AudioMixSliderRow("Volume", "${(selAudioClip.volume * 100).toInt()}%", selAudioClip.volume, 0f..1.5f,
+                            onChange = {
+                                store.beginHistoryGesture()
+                                store.updateSelectedAudioProps(volume = it, recordHistory = false)
+                            },
+                            onFinished = { store.commitHistoryGesture("Audio Volume") }
+                        )
+                        AudioMixSliderRow("Fade In", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeInSec), selAudioClip.fadeInSec, 0f..maxFade,
+                            onChange = {
+                                store.beginHistoryGesture()
+                                store.updateSelectedAudioProps(fadeInSec = it, recordHistory = false)
+                            },
+                            onFinished = { store.commitHistoryGesture("Audio Fade In") }
+                        )
+                        AudioMixSliderRow("Fade Out", String.format(java.util.Locale.US, "%.1fs", selAudioClip.fadeOutSec), selAudioClip.fadeOutSec, 0f..maxFade,
+                            onChange = {
+                                store.beginHistoryGesture()
+                                store.updateSelectedAudioProps(fadeOutSec = it, recordHistory = false)
+                            },
+                            onFinished = { store.commitHistoryGesture("Audio Fade Out") }
+                        )
                         val panLbl = when {
                             kotlin.math.abs(selAudioClip.pan) < 0.05f -> "Center"
                             selAudioClip.pan < 0f -> "L ${(kotlin.math.abs(selAudioClip.pan) * 100).toInt()}%"
                             else -> "R ${(selAudioClip.pan * 100).toInt()}%"
                         }
-                        AudioMixSliderRow("Pan", panLbl, selAudioClip.pan, -1f..1f) {
-                            store.updateSelectedAudioProps(pan = it, recordHistory = false)
-                        }
+                        AudioMixSliderRow("Pan", panLbl, selAudioClip.pan, -1f..1f,
+                            onChange = {
+                                store.beginHistoryGesture()
+                                store.updateSelectedAudioProps(pan = it, recordHistory = false)
+                            },
+                            onFinished = { store.commitHistoryGesture("Audio Pan") }
+                        )
                     }
                 }
             }
@@ -505,7 +521,8 @@ private fun AudioMixSliderRow(
     valueLabel: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit = {}
 ) {
     val palette = LocalClypraPalette.current
     Column {
@@ -516,6 +533,7 @@ private fun AudioMixSliderRow(
         androidx.compose.material3.Slider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onChange,
+            onValueChangeFinished = onFinished,
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = palette.accentPrimary,
@@ -643,11 +661,12 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                 androidx.compose.material3.Slider(
                     value = exposure,
                     onValueChange = {
+                        store.beginHistoryGesture()
                         exposure = it
                         store.updateSelectedColorAndEffect(exposure = it, recordHistory = false)
                     },
                     onValueChangeFinished = {
-                        store.updateSelectedColorAndEffect(exposure = exposure, recordHistory = true)
+                        store.commitHistoryGesture("Adjust Exposure")
                     },
                     enabled = target != null,
                     valueRange = -1.5f..1.5f,
@@ -660,11 +679,12 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                 androidx.compose.material3.Slider(
                     value = contrast,
                     onValueChange = {
+                        store.beginHistoryGesture()
                         contrast = it
                         store.updateSelectedColorAndEffect(contrast = it, recordHistory = false)
                     },
                     onValueChangeFinished = {
-                        store.updateSelectedColorAndEffect(contrast = contrast, recordHistory = true)
+                        store.commitHistoryGesture("Adjust Contrast")
                     },
                     enabled = target != null,
                     valueRange = 0.4f..1.8f,
@@ -677,11 +697,12 @@ fun FiltersEffectsSheet(store: PrototypeStore) {
                 androidx.compose.material3.Slider(
                     value = saturation,
                     onValueChange = {
+                        store.beginHistoryGesture()
                         saturation = it
                         store.updateSelectedColorAndEffect(saturation = it, recordHistory = false)
                     },
                     onValueChangeFinished = {
-                        store.updateSelectedColorAndEffect(saturation = saturation, recordHistory = true)
+                        store.commitHistoryGesture("Adjust Saturation")
                     },
                     enabled = target != null,
                     valueRange = 0f..2f,

@@ -625,9 +625,23 @@ object VideoExportEngine {
                 val path = clip.mediaAssetId ?: continue
                 val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
                 val dstOffsetFloats = (((ovStart - cursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
-                val gain = clip.volume.coerceIn(0f, 1f)
+                val baseGain = clip.volume.coerceIn(0f, 1f)
+                val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
+                val fadeOut = clip.fadeOutSec.toDouble().coerceAtLeast(0.0)
+                val pan = clip.pan.coerceIn(-1f, 1f)
+                val lPan = if (pan > 0f) 1f - pan else 1f
+                val rPan = if (pan < 0f) 1f + pan else 1f
                 val n = min(pcm.size, mix.size - dstOffsetFloats)
-                for (i in 0 until n) mix[dstOffsetFloats + i] = (mix[dstOffsetFloats + i] + pcm[i] * gain).coerceIn(-1f, 1f)
+                for (i in 0 until n) {
+                    val f = i / CHANNELS
+                    val t = (ovStart - cStart) + f.toDouble() / SAMPLE_RATE
+                    val rem = clip.durationSec - t
+                    var env = baseGain
+                    if (fadeIn > 0.005 && t < fadeIn) env *= (t / fadeIn).toFloat().coerceIn(0f, 1f)
+                    if (fadeOut > 0.005 && rem < fadeOut) env *= (rem / fadeOut).toFloat().coerceIn(0f, 1f)
+                    val panGain = if (i % CHANNELS == 0) lPan else rPan
+                    mix[dstOffsetFloats + i] = (mix[dstOffsetFloats + i] + pcm[i] * env * panGain).coerceIn(-1f, 1f)
+                }
             }
 
             // Convert float32 -> PCM16 bytes for universal AAC encoder compatibility.

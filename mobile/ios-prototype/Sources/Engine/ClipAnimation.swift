@@ -200,38 +200,62 @@ final class ClipAnimationCatalog: ObservableObject {
     }
 
     func evaluate(clip: Clip, playheadSec: Double) -> ClipMotionSample {
-        let localSec = playheadSec - clip.startTimeSec
-        let dur = max(0.05, clip.durationSec)
+        Self.evaluatePresets(
+            inPreset: preset(id: clip.animInId),
+            outPreset: preset(id: clip.animOutId),
+            loopPreset: preset(id: clip.animLoopId),
+            animInDuration: clip.animInDuration,
+            animOutDuration: clip.animOutDuration,
+            animLoopSpeed: clip.animLoopSpeed,
+            startTimeSec: clip.startTimeSec,
+            durationSec: clip.durationSec,
+            playheadSec: playheadSec
+        )
+    }
+
+    nonisolated static func evaluatePresets(
+        inPreset: ClipMotionPreset?,
+        outPreset: ClipMotionPreset?,
+        loopPreset: ClipMotionPreset?,
+        animInDuration: Float?,
+        animOutDuration: Float?,
+        animLoopSpeed: Float?,
+        startTimeSec: Double,
+        durationSec: Double,
+        playheadSec: Double
+    ) -> ClipMotionSample {
+        let localSec = playheadSec - startTimeSec
+        let dur = max(0.05, durationSec)
         if localSec < 0 || localSec > dur { return .identity }
 
         var sample = ClipMotionSample.identity
-        if let pIn = preset(id: clip.animInId) {
-            let inDur = max(0.1, min(dur, Double(clip.animInDuration ?? Float(pIn.defaultDuration))))
+        if let pIn = inPreset {
+            let inDur = max(0.1, min(dur, Double(animInDuration ?? Float(pIn.defaultDuration))))
             if localSec < inDur {
                 let prog = max(0, min(1, localSec / inDur))
-                apply(preset: pIn, progress: prog, into: &sample)
+                applyPreset(pIn, progress: prog, into: &sample)
             }
         }
-        if let pOut = preset(id: clip.animOutId) {
-            let outDur = max(0.1, min(dur, Double(clip.animOutDuration ?? Float(pOut.defaultDuration))))
+        if let pOut = outPreset {
+            let outDur = max(0.1, min(dur, Double(animOutDuration ?? Float(pOut.defaultDuration))))
             let remaining = dur - localSec
             if remaining < outDur {
                 let prog = max(0, min(1, 1.0 - (remaining / outDur)))
-                apply(preset: pOut, progress: prog, into: &sample)
+                applyPreset(pOut, progress: prog, into: &sample)
             }
         }
-        if let pLoop = preset(id: clip.animLoopId) {
-            let speed = max(0.25, min(3.0, Double(clip.animLoopSpeed ?? 1.0)))
+        if let pLoop = loopPreset {
+            let speed = max(0.25, min(3.0, Double(animLoopSpeed ?? 1.0)))
             let period = max(0.3, pLoop.defaultDuration / speed)
             let prog = (localSec.truncatingRemainder(dividingBy: period)) / period
-            apply(preset: pLoop, progress: max(0, min(1, prog)), into: &sample)
+            applyPreset(pLoop, progress: max(0, min(1, prog)), into: &sample)
         }
         return sample
     }
 
-    private func apply(preset: ClipMotionPreset, progress: Double, into sample: inout ClipMotionSample) {
+    nonisolated private static func applyPreset(_ preset: ClipMotionPreset, progress: Double, into sample: inout ClipMotionSample) {
         for track in preset.tracks {
-            let v = interpolate(keyframes: track.keyframes, progress: progress)
+            let v = interpolateStatic(keyframes: track.keyframes, progress: progress)
             switch track.property {
             case "opacity": sample.opacityMul *= max(0, min(1.5, v))
             case "scale": sample.scaleMul *= max(0.05, v)
@@ -243,7 +267,7 @@ final class ClipAnimationCatalog: ObservableObject {
         }
     }
 
-    private func interpolate(keyframes: [ClipAnimKeyframe], progress: Double) -> Double {
+    nonisolated private static func interpolateStatic(keyframes: [ClipAnimKeyframe], progress: Double) -> Double {
         guard let first = keyframes.first else { return 0 }
         if progress <= first.progress { return first.value }
         guard let last = keyframes.last else { return first.value }
@@ -253,14 +277,14 @@ final class ClipAnimationCatalog: ObservableObject {
             if progress >= a.progress && progress <= b.progress {
                 let span = max(0.0001, b.progress - a.progress)
                 let t = (progress - a.progress) / span
-                let eased = applyEasing(t, name: b.easing ?? a.easing)
+                let eased = applyEasingStatic(t, name: b.easing ?? a.easing)
                 return a.value + (b.value - a.value) * eased
             }
         }
         return last.value
     }
 
-    private func applyEasing(_ t: Double, name: String?) -> Double {
+    nonisolated private static func applyEasingStatic(_ t: Double, name: String?) -> Double {
         let x = max(0, min(1, t))
         switch name {
         case "easeOutQuad": return 1 - (1 - x) * (1 - x)

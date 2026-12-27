@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var searchBtnCenter: CGPoint = .zero
     @State private var cachedCount: Int = 0
     @State private var scrollOffset: CGFloat = 0
+    @State private var showFeedbackSheet: Bool = false
 
     var body: some View {
         let p = store.palette
@@ -394,6 +395,25 @@ struct SettingsView: View {
                             .onLongPressGesture { store.showDebugMenu = true }
                             #endif
 
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            Button { showFeedbackSheet = true } label: {
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 8).fill(p.accentPrimary.opacity(0.14)).frame(width: 30, height: 30)
+                                        Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 13.5)).foregroundColor(p.accentPrimary)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Send Feedback").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                                        Text("Report a bug, request a feature, or share thoughts").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
+
                             #if DEBUG
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
 
@@ -473,6 +493,9 @@ struct SettingsView: View {
         }
         .background(p.bgCanvas.ignoresSafeArea())
         .onAppear { cachedCount = store.catalogRepo.cachedCount }
+        .sheet(isPresented: $showFeedbackSheet) {
+            FeedbackSheetView(store: store)
+        }
     }
 
     private func sectionLabel(_ text: String, _ p: ClypraPalette) -> some View {

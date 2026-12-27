@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -165,6 +166,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
     var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
     var cachedCount by remember { mutableStateOf(store.catalogRepo.cachedCount) }
     var transitionBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
+    var showFeedbackSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     ProxyManager.init(context)
@@ -796,6 +798,40 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontFeatureSettings = "tnum")
                             )
                         }
+                        SettingsIndentedDivider(hairline)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showFeedbackSheet = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.accentPrimary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    tint = palette.accentPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("Send Feedback", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Report a bug, request a feature, or share thoughts", color = palette.textMuted, fontSize = 11.sp)
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         if (com.clypra.mobile.prototype.BuildConfig.DEBUG) {
                             SettingsIndentedDivider(hairline)
                             Row(
@@ -879,5 +915,8 @@ internal fun SettingsScreen(store: PrototypeStore) {
                 HorizontalDivider(thickness = 0.5.dp, color = hairline)
             }
         }
+    }
+    if (showFeedbackSheet) {
+        FeedbackModalSheet(store = store, onDismiss = { showFeedbackSheet = false })
     }
 }

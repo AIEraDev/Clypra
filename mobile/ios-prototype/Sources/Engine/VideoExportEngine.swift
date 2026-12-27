@@ -165,7 +165,7 @@ final class VideoExportEngine: ObservableObject {
                             )
                         }
                         let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
-                        params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+                        Self.applyAudioFadeRamps(params: params, clip: clip, insertAt: insertAt, targetDur: targetDur)
                         audioMixParams.append(params)
                     }
                 } catch {
@@ -197,7 +197,7 @@ final class VideoExportEngine: ObservableObject {
                     )
                 }
                 let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
-                params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+                Self.applyAudioFadeRamps(params: params, clip: clip, insertAt: insertAt, targetDur: clip.durationSec)
                 audioMixParams.append(params)
             }
 
@@ -342,7 +342,8 @@ final class VideoExportEngine: ObservableObject {
                 }
                 for ov in immutableOverlays {
                     if tSec >= ov.startSec && tSec < ov.endSec {
-                        out = Self.compositeCI(foreground: ov.image, over: out, blendMode: ov.blendMode)
+                        let frameImg = ov.imageAt(timeSec: tSec, renderSize: renderSize)
+                        out = Self.compositeCI(foreground: frameImg, over: out, blendMode: ov.blendMode)
                     }
                 }
                 request.finish(with: out.cropped(to: canvasRect), context: nil)
@@ -535,6 +536,35 @@ final class VideoExportEngine: ObservableObject {
                     }
                 }
             }
+        }
+    }
+
+    /// Applies per-clip volume plus fade-in/fade-out ramps to an AVFoundation audio mix input.
+    private static func applyAudioFadeRamps(
+        params: AVMutableAudioMixInputParameters,
+        clip: Clip,
+        insertAt: CMTime,
+        targetDur: Double
+    ) {
+        let baseVol = max(Float(0), min(Float(1), clip.volume))
+        let dur = max(0.05, targetDur)
+        let fadeIn = max(0.0, min(dur * 0.9, Double(clip.fadeInSec ?? 0)))
+        let fadeOut = max(0.0, min(dur - fadeIn, Double(clip.fadeOutSec ?? 0)))
+        params.setVolume(baseVol, at: insertAt)
+        if fadeIn > 0.01 {
+            let fiRange = CMTimeRange(
+                start: insertAt,
+                duration: CMTime(seconds: fadeIn, preferredTimescale: 600)
+            )
+            params.setVolumeRamp(fromStartVolume: 0, toEndVolume: baseVol, timeRange: fiRange)
+        }
+        if fadeOut > 0.01 {
+            let outStart = CMTime(seconds: CMTimeGetSeconds(insertAt) + dur - fadeOut, preferredTimescale: 600)
+            let foRange = CMTimeRange(
+                start: outStart,
+                duration: CMTime(seconds: fadeOut, preferredTimescale: 600)
+            )
+            params.setVolumeRamp(fromStartVolume: baseVol, toEndVolume: 0, timeRange: foRange)
         }
     }
 

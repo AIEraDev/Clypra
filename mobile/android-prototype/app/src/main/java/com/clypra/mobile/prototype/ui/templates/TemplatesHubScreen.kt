@@ -88,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -293,67 +294,103 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
             if (featured != null) {
                 item(key = "featured-hero", span = { GridItemSpan(maxLineSpan) }) {
                     val base = Color(featured.colorSeedHex)
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    var heroBmp by remember(featured.thumbnailUrl) {
+                        mutableStateOf<android.graphics.Bitmap?>(featured.thumbnailUrl?.let { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.getCached(it) })
+                    }
+                    LaunchedEffect(featured.thumbnailUrl) {
+                        val url = featured.thumbnailUrl
+                        if (!url.isNullOrBlank()) {
+                            heroBmp = com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.load(url, ctx)
+                        } else {
+                            heroBmp = null
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(138.dp)
+                            .height(176.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(lerp(base, palette.accentPrimary, 0.25f), lerp(base, Color.Black, 0.48f))
+                                    colors = listOf(lerp(base, palette.accentPrimary, 0.25f), lerp(base, Color.Black, 0.56f))
                                 )
                             )
                             .clickable { useItem(featured) }
-                            .padding(16.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                "FEATURED · ${featured.kind.displayName.uppercase()}",
-                                color = Color.White,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp
+                        heroBmp?.let { bmp ->
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = featured.title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(start = 16.dp, end = 16.dp, top = 30.dp, bottom = 54.dp)
                             )
                         }
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    featured.title,
-                                    color = Color.White,
-                                    fontSize = 20.sp,
-                                    lineHeight = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.4).sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.08f),
+                                            Color.Black.copy(alpha = 0.28f),
+                                            Color.Black.copy(alpha = 0.80f)
+                                        )
+                                    )
                                 )
-                                Text(
-                                    if (featured.isFromApi) "${featured.category} · Live API" else "${featured.category} · Built-in",
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    fontSize = 11.5.sp
-                                )
-                            }
-                            Surface(
-                                color = Color.White,
-                                shape = RoundedCornerShape(9.dp)
+                        )
+                        Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    "Use",
-                                    color = Color(0xFF0B0E12),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    "FEATURED · ${featured.kind.displayName.uppercase()}",
+                                    color = Color.White,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp
                                 )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        featured.title,
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        lineHeight = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.4).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        if (featured.isFromApi) "${featured.category} · Live API" else "${featured.category} · Built-in",
+                                        color = Color.White.copy(alpha = 0.82f),
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(9.dp)
+                                ) {
+                                    Text(
+                                        "Use",
+                                        color = Color(0xFF0B0E12),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -380,6 +417,24 @@ private fun TemplatePreviewCard(
     val palette = LocalClypraPalette.current
     val isDark = palette.isDark
     val base = Color(item.colorSeedHex)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val hasThumbUrl = !item.thumbnailUrl.isNullOrBlank()
+    var thumbBmp by remember(item.thumbnailUrl) {
+        mutableStateOf<android.graphics.Bitmap?>(item.thumbnailUrl?.let { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.getCached(it) })
+    }
+    var thumbFailed by remember(item.thumbnailUrl) { mutableStateOf(false) }
+    LaunchedEffect(item.thumbnailUrl) {
+        val url = item.thumbnailUrl
+        if (!url.isNullOrBlank()) {
+            thumbFailed = false
+            val loaded = com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.load(url, ctx)
+            thumbBmp = loaded
+            thumbFailed = (loaded == null)
+        } else {
+            thumbBmp = null
+            thumbFailed = true
+        }
+    }
     Surface(
         color = if (isDark) palette.surfaceCard else Color.White,
         shape = RoundedCornerShape(12.dp),
@@ -395,79 +450,98 @@ private fun TemplatePreviewCard(
                     .fillMaxWidth()
                     .height(106.dp)
                     .background(
-                        Brush.linearGradient(
-                            colors = listOf(lerp(base, Color.White, 0.14f), lerp(base, Color.Black, 0.44f))
-                        )
+                        if (hasThumbUrl && !thumbFailed) {
+                            Brush.linearGradient(
+                                colors = listOf(lerp(Color(0xFF0F151D), base, 0.14f), Color(0xFF0A0E14))
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                colors = listOf(lerp(base, Color.White, 0.14f), lerp(base, Color.Black, 0.44f))
+                            )
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                // Tailored visual preview per catalog kind
-                when (item.kind) {
-                    CatalogKind.CAPTION_STYLE -> {
-                        Box(
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text("Hello world", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    CatalogKind.AUDIO -> {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf(14, 28, 20, 38, 24, 32, 16).forEach { h ->
+                if (thumbBmp != null) {
+                    Image(
+                        bitmap = thumbBmp!!.asImageBitmap(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
+                    )
+                } else {
+                    // Fallback tailored visual preview per catalog kind (muted while remote image loads)
+                    Box(modifier = Modifier.graphicsLayer { alpha = if (hasThumbUrl && !thumbFailed) 0.42f else 1f }, contentAlignment = Alignment.Center) {
+                        when (item.kind) {
+                            CatalogKind.CAPTION_STYLE -> {
                                 Box(
                                     modifier = Modifier
-                                        .width(4.dp)
-                                        .height(h.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.88f))
+                                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("Hello world", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            CatalogKind.AUDIO -> {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(14, 28, 20, 38, 24, 32, 16).forEach { h ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(h.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.88f))
+                                        )
+                                    }
+                                }
+                            }
+                            CatalogKind.FILTER -> {
+                                Row(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color.Gray, 0.45f)))
+                                    Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color(0xFF5AB8D4), 0.25f)))
+                                }
+                                Box(
+                                    Modifier
+                                        .width(1.5.dp)
+                                        .fillMaxHeight()
+                                        .background(Color.White.copy(alpha = 0.85f))
+                                )
+                            }
+                            CatalogKind.STICKER, CatalogKind.VIDEO_EFFECT, CatalogKind.TRANSITION -> {
+                                val iconRes = when (item.kind) {
+                                    CatalogKind.STICKER -> ClypraIcons.StickersTab
+                                    CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
+                                    else -> ClypraIcons.EffectsTab
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                }
+                            }
+                            else -> {
+                                Text(
+                                    text = item.title,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
                                 )
                             }
                         }
-                    }
-                    CatalogKind.FILTER -> {
-                        Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color.Gray, 0.45f)))
-                            Box(Modifier.weight(1f).fillMaxHeight().background(lerp(base, Color(0xFF5AB8D4), 0.25f)))
-                        }
-                        Box(
-                            Modifier
-                                .width(1.5.dp)
-                                .fillMaxHeight()
-                                .background(Color.White.copy(alpha = 0.85f))
-                        )
-                    }
-                    CatalogKind.STICKER, CatalogKind.VIDEO_EFFECT, CatalogKind.TRANSITION -> {
-                        val iconRes = when (item.kind) {
-                            CatalogKind.STICKER -> ClypraIcons.StickersTab
-                            CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
-                            else -> ClypraIcons.EffectsTab
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                    else -> {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
                     }
                 }
 
