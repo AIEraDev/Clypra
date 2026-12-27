@@ -304,7 +304,7 @@ final class VideoExportEngine: ObservableObject {
                 }
                 for ov in immutableOverlays {
                     if tSec >= ov.startSec && tSec < ov.endSec {
-                        out = ov.image.composited(over: out)
+                        out = Self.compositeCI(foreground: ov.image, over: out, blendMode: ov.blendMode)
                     }
                 }
                 request.finish(with: out.cropped(to: canvasRect), context: nil)
@@ -413,7 +413,7 @@ final class VideoExportEngine: ObservableObject {
     nonisolated private static func compositeCI(foreground: CIImage, over background: CIImage, blendMode: String) -> CIImage {
         let filterName: String?
         switch blendMode.lowercased() {
-        case "multiply": filterName = "CIMultiplyCompositing"
+        case "multiply": filterName = "CIMultiplyBlendMode"
         case "screen": filterName = "CIScreenBlendMode"
         case "overlay": filterName = "CIOverlayBlendMode"
         default: filterName = nil
@@ -470,18 +470,10 @@ final class VideoExportEngine: ObservableObject {
         fmt.scale = 1.0
         fmt.opaque = false
         let renderer = UIGraphicsImageRenderer(size: renderSize, format: fmt)
-        let cgBlend: CGBlendMode = {
-            switch clip.blendMode.lowercased() {
-            case "multiply": return .multiply
-            case "screen": return .screen
-            case "overlay": return .overlay
-            default: return .normal
-            }
-        }()
         let rendered = renderer.image { ctx in
             ctx.cgContext.translateBy(x: cx, y: cy)
             ctx.cgContext.rotate(by: CGFloat(clip.rotationDeg) * .pi / 180.0)
-            uiImg.draw(in: CGRect(x: -maxW / 2, y: -h / 2, width: maxW, height: h), blendMode: cgBlend, alpha: alpha)
+            uiImg.draw(in: CGRect(x: -maxW / 2, y: -h / 2, width: maxW, height: h), blendMode: .normal, alpha: alpha)
         }
         guard let cg = rendered.cgImage else { return nil }
         return CIImage(cgImage: cg)

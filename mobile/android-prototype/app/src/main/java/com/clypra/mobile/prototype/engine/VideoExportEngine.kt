@@ -845,6 +845,10 @@ object VideoExportEngine {
             "attribute vec4 aPos; attribute vec2 aTex; varying vec2 vUV; void main(){ gl_Position=aPos; vUV=vec2(aTex.x, 1.0-aTex.y); }",
             "precision mediump float; varying vec2 vUV; uniform sampler2D sTex; void main(){ gl_FragColor=texture2D(sTex,vUV); }"
         )
+        private val ovOverlayProg = makeProgram(
+            "attribute vec4 aPos; attribute vec2 aTex; varying vec2 vUV; varying vec2 vBgUV; void main(){ gl_Position=aPos; vUV=vec2(aTex.x, 1.0-aTex.y); vBgUV=aTex; }",
+            "precision mediump float; varying vec2 vUV; varying vec2 vBgUV; uniform sampler2D sTex; uniform sampler2D sBg; void main(){ vec4 sc=texture2D(sTex,vUV); vec3 b=texture2D(sBg,vBgUV).rgb; vec3 s=sc.a>0.0001 ? clamp(sc.rgb/sc.a, 0.0, 1.0) : vec3(0.0); vec3 ov=vec3(b.r<0.5 ? 2.0*b.r*s.r : 1.0-2.0*(1.0-b.r)*(1.0-s.r), b.g<0.5 ? 2.0*b.g*s.g : 1.0-2.0*(1.0-b.g)*(1.0-s.g), b.b<0.5 ? 2.0*b.b*s.b : 1.0-2.0*(1.0-b.b)*(1.0-s.b)); gl_FragColor=vec4(mix(b, ov, sc.a), 1.0); }"
+        )
         private val ovTexId = IntArray(1).also {
             GLES20.glGenTextures(1, it, 0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it[0])
@@ -852,6 +856,15 @@ object VideoExportEngine {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }[0]
+        private val bgTexId = IntArray(1).also {
+            GLES20.glGenTextures(1, it, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it[0])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, outW, outH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
         }[0]
 
         fun drawFrame(
@@ -912,13 +925,33 @@ object VideoExportEngine {
         }
 
         private fun drawOverlayPass(bmp: Bitmap, upload: Boolean, blendMode: String) {
+            val bm = blendMode.lowercase(Locale.US)
+            quadBuf.put(0, -1f).put(1, -1f).put(4, 1f).put(5, -1f).put(8, -1f).put(9, 1f).put(12, 1f).put(13, 1f)
+            if (bm == "overlay") {
+                // Capture the already-rendered video frame into bgTexId and blend via exact W3C Overlay math.
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bgTexId)
+                GLES20.glCopyTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, 0, 0, outW, outH)
+                GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glUseProgram(ovOverlayProg)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ovTexId)
+                if (upload) GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(ovOverlayProg, "sTex"), 0)
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(ovOverlayProg, "sBg"), 1)
+                val aPos = GLES20.glGetAttribLocation(ovOverlayProg, "aPos")
+                val aTex = GLES20.glGetAttribLocation(ovOverlayProg, "aTex")
+                quadBuf.position(0); GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aPos)
+                quadBuf.position(2); GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aTex)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                return
+            }
             GLES20.glEnable(GLES20.GL_BLEND)
-            when (blendMode.lowercase(Locale.US)) {
+            when (bm) {
                 "multiply" -> GLES20.glBlendFunc(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 "screen" -> GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
                 else -> GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             }
-            quadBuf.put(0, -1f).put(1, -1f).put(4, 1f).put(5, -1f).put(8, -1f).put(9, 1f).put(12, 1f).put(13, 1f)
             GLES20.glUseProgram(ovProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ovTexId)
@@ -934,7 +967,8 @@ object VideoExportEngine {
         fun release() {
             GLES20.glDeleteProgram(extProg)
             GLES20.glDeleteProgram(ovProg)
-            GLES20.glDeleteTextures(1, intArrayOf(ovTexId), 0)
+            GLES20.glDeleteProgram(ovOverlayProg)
+            GLES20.glDeleteTextures(2, intArrayOf(ovTexId, bgTexId), 0)
         }
 
         private fun makeProgram(vs: String, fs: String): Int {

@@ -154,12 +154,8 @@ object ExportOverlayComposer {
             val fx = if (c.flipX) -1f else 1f
             val fy = if (c.flipY) -1f else 1f
             paint.alpha = (kf.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
-            paint.xfermode = when (c.blendMode.lowercase(Locale.US)) {
-                "multiply" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY)
-                "screen" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
-                "overlay" -> android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.OVERLAY)
-                else -> null
-            }
+            // Keep overlay RGB+alpha intact; VideoExportEngine blends against the actual base video frame in GLES20.
+            paint.xfermode = null
 
             canvas.save()
             canvas.translate(cx, cy)

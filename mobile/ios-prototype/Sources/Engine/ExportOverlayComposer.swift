@@ -11,6 +11,7 @@ enum ExportOverlayComposer {
         let startSec: Double
         let endSec: Double
         let image: CIImage // Positioned & transformed in full canvas coordinates (bottom-left CoreImage space)
+        let blendMode: String
     }
 
     static func prepareOverlays(
@@ -36,7 +37,7 @@ enum ExportOverlayComposer {
                     clip: clip,
                     renderSize: renderSize
                 ) {
-                    result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                    result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                 }
 
             case .caption:
@@ -67,13 +68,13 @@ enum ExportOverlayComposer {
                             maxH: max(44.0, renderSize.height * 0.28)
                         )
                         if let ci = placeInCanvas(image: bmp, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci))
+                            result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci, blendMode: clip.blendMode))
                         }
                     }
                 }
                 if !renderedAny, let fallback = renderFallbackCaption(text: raw, renderSize: renderSize) {
                     if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
-                        result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                        result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                     }
                 }
 
@@ -108,13 +109,13 @@ enum ExportOverlayComposer {
                             let segStart = start + Double(i) * step
                             let segEnd = i == count - 1 ? end : min(end, start + Double(i + 1) * step)
                             if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                                result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci))
+                                result.append(PreparedOverlay(startSec: segStart, endSec: segEnd, image: ci, blendMode: clip.blendMode))
                             }
                         }
                     }
                     if lastImg == nil, let card = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
                         if let ci = placeInCanvas(image: card, targetSize: card.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                         }
                     }
                 } else if styleId == "api-spec",
@@ -128,17 +129,17 @@ enum ExportOverlayComposer {
                             maxH: max(60.0, renderSize.height * 0.46)
                         )
                         if let ci = placeInCanvas(image: img, targetSize: fitSize, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                         }
                     } else if let fallback = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
                         if let ci = placeInCanvas(image: fallback, targetSize: fallback.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                         }
                     }
                 } else {
                     if let img = renderStyledTextBitmap(clip: clip, renderSize: renderSize) {
                         if let ci = placeInCanvas(image: img, targetSize: img.size, clip: clip, renderSize: renderSize) {
-                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci))
+                            result.append(PreparedOverlay(startSec: start, endSec: end, image: ci, blendMode: clip.blendMode))
                         }
                     }
                 }
