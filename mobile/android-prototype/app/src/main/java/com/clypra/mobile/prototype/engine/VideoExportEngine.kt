@@ -133,6 +133,7 @@ object VideoExportEngine {
         executor.execute {
             try {
                 val errMsg = renderProjectMp4(
+                    context = appCtx,
                     project = snapshot,
                     outW = outW,
                     outH = outH,
@@ -206,6 +207,7 @@ object VideoExportEngine {
     }
 
     private fun renderProjectMp4(
+        context: Context,
         project: Project,
         outW: Int,
         outH: Int,
@@ -314,21 +316,25 @@ object VideoExportEngine {
                 }
             }
 
-            onProgress(0.05f, "Rendering ${outW}×${outH} · $fps fps…")
+            onProgress(0.05f, "Preparing text & effects…")
+            val baseVideoIds = baseVideoClips.map { it.id }.toSet()
+            val preparedOverlays = ExportOverlayComposer.prepareLayers(
+                context = context,
+                clips = project.clips,
+                mutedTracks = mutedTracks,
+                baseVideoIds = baseVideoIds,
+                outW = outW,
+                outH = outH
+            )
+            onProgress(0.07f, "Rendering ${outW}×${outH} · $fps fps…")
 
-            // Simple, rock-solid frame-accurate composite loop:
+            // Frame-accurate composite loop:
             // Reads ORIGINAL video frame from MediaExtractor/MediaCodec sequentially per clip,
-            // draws fit/fill video texture + alpha-blended Canvas overlay (text/captions/images)
+            // draws full per-clip transformed video texture + 1:1 WYSIWYG overlay bitmap
+            // (Studio effects, animated templates, word-timed captions, built-in text styles, images)
             // directly into the H.264 encoder surface with exact presentationTimeNs!
             val overlayBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val overlayCanvas = Canvas(overlayBmp)
-            val imgCache = mutableMapOf<String, Bitmap>()
-            overlayClips.filter { it.kind == ClipKind.IMAGE }.forEach { c ->
-                val p = c.mediaAssetId ?: return@forEach
-                if (p !in imgCache) {
-                    runCatching { BitmapFactory.decodeFile(p) }.getOrNull()?.let { imgCache[p] = it }
-                }
-            }
 
             val frameStepUs = (1_000_000.0 / fps).toLong()
             val videoTex = VideoDecoderSurface()
@@ -449,12 +455,12 @@ object VideoExportEngine {
                         if (render) {
                             videoTex.awaitFrame()
                             val tSec = nextEmitOutUs / 1_000_000.0
-                            val activeOv = overlayClips.filter { tSec >= it.startTimeSec && tSec < it.startTimeSec + it.durationSec }
-                            val key = activeOv.joinToString("|") { "${it.id}:${it.textContent}:${it.offsetX}:${it.offsetY}:${it.scale}:${it.rotationDeg}:${it.opacity}" }
+                            val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
+                            val key = activeOv.joinToString("|") { "${it.clip.id}:${it.startSec}:${it.bitmap.hashCode()}" }
                             if (key != lastOverlayKey) {
                                 lastOverlayKey = key
                                 overlayCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                                drawOverlays(overlayCanvas, activeOv, imgCache, outW, outH)
+                                ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
                                 overlayDirty = true
                             }
                             overlayRenderer.drawFrame(
@@ -462,7 +468,7 @@ object VideoExportEngine {
                                 stMatrix = videoTex.stMatrix,
                                 srcW = videoTex.videoW,
                                 srcH = videoTex.videoH,
-                                fitFill = clip.fitMode == "Fill",
+                                clip = clip,
                                 overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
                                 uploadOverlay = overlayDirty
                             )
@@ -487,13 +493,13 @@ object VideoExportEngine {
             }
 
             // Text/image-only project fallback (no base video clip)
-            if (activeClipId == null && overlayClips.isNotEmpty()) {
+            if (activeClipId == null && preparedOverlays.isNotEmpty()) {
                 var tUs = 0L
                 while (!cancelFlag.get() && tUs < totalUs) {
                     val tSec = tUs / 1_000_000.0
-                    val activeOv = overlayClips.filter { tSec >= it.startTimeSec && tSec < it.startTimeSec + it.durationSec }
+                    val activeOv = preparedOverlays.filter { tSec >= it.startSec && tSec < it.endSec }
                     overlayCanvas.drawColor(Color.BLACK)
-                    drawOverlays(overlayCanvas, activeOv, imgCache, outW, outH)
+                    ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
                     overlayRenderer.drawSolidOverlay(overlayBmp)
                     eglSurface.setPresentationTime(tUs * 1000L)
                     eglSurface.swapBuffers()
@@ -532,7 +538,6 @@ object VideoExportEngine {
                 "{\"muxerStarted\":$muxerStarted,\"vTrackIdx\":$vTrackIdx,\"aTrackIdx\":$aTrackIdx,\"renderedFrames\":$renderedFrames,\"hasAudio\":$hasAudio}"
             )
 
-            imgCache.values.forEach { it.recycle() }
             overlayBmp.recycle()
             if (!muxerStarted) {
                 return "Encoder did not emit track format (v=$vTrackIdx, a=$aTrackIdx, frames=$renderedFrames, hasAudio=$hasAudio)."
@@ -818,9 +823,10 @@ object VideoExportEngine {
             put(floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)).position(0)
         }
         private val extProg = makeProgram(
-            "uniform mat4 uST; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vUV; void main(){ gl_Position=aPos; vUV=(uST*aTex).xy; }",
-            "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUV; uniform samplerExternalOES sTex; void main(){ gl_FragColor=texture2D(sTex,vUV); }"
+            "uniform mat4 uST; uniform mat4 uMVP; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vUV; void main(){ gl_Position=uMVP*aPos; vUV=(uST*aTex).xy; }",
+            "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUV; uniform samplerExternalOES sTex; uniform float uAlpha; void main(){ vec4 c=texture2D(sTex,vUV); gl_FragColor=vec4(c.rgb*uAlpha, c.a*uAlpha); }"
         )
+        private val mvp = FloatArray(16)
         private val ovProg = makeProgram(
             "attribute vec4 aPos; attribute vec2 aTex; varying vec2 vUV; void main(){ gl_Position=aPos; vUV=vec2(aTex.x, 1.0-aTex.y); }",
             "precision mediump float; varying vec2 vUV; uniform sampler2D sTex; void main(){ gl_FragColor=texture2D(sTex,vUV); }"
@@ -834,15 +840,27 @@ object VideoExportEngine {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }[0]
 
-        fun drawFrame(videoTexId: Int, stMatrix: FloatArray, srcW: Int, srcH: Int, fitFill: Boolean, overlayBmp: Bitmap?, uploadOverlay: Boolean) {
+        fun drawFrame(videoTexId: Int, stMatrix: FloatArray, srcW: Int, srcH: Int, clip: Clip, overlayBmp: Bitmap?, uploadOverlay: Boolean) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             GLES20.glDisable(GLES20.GL_BLEND)
             val srcAsp = srcW.toFloat() / max(1, srcH)
             val outAsp = outW.toFloat() / max(1, outH)
+            val fitFill = clip.fitMode == "Fill"
             val sx = if (fitFill) max(1f, srcAsp / outAsp) else min(1f, srcAsp / outAsp)
             val sy = if (fitFill) max(1f, outAsp / srcAsp) else min(1f, outAsp / srcAsp)
-            quadBuf.put(0, -sx).put(1, -sy).put(4, sx).put(5, -sy).put(8, -sx).put(9, sy).put(12, sx).put(13, sy)
+            val fx = if (clip.flipX) -1f else 1f
+            val fy = if (clip.flipY) -1f else 1f
+            val sc = clip.scale.coerceAtLeast(0.1f)
+            quadBuf.put(0, -1f).put(1, -1f).put(4, 1f).put(5, -1f).put(8, -1f).put(9, 1f).put(12, 1f).put(13, 1f)
+
+            android.opengl.Matrix.setIdentityM(mvp, 0)
+            // Apply screen-normalized translation (offsetX, offsetY), clockwise rotation, user scale, flip, and fit ratio.
+            android.opengl.Matrix.translateM(mvp, 0, clip.offsetX * 2f, -clip.offsetY * 2f, 0f)
+            android.opengl.Matrix.scaleM(mvp, 0, 1f / outAsp, 1f, 1f)
+            android.opengl.Matrix.rotateM(mvp, 0, -clip.rotationDeg, 0f, 0f, 1f)
+            android.opengl.Matrix.scaleM(mvp, 0, outAsp, 1f, 1f)
+            android.opengl.Matrix.scaleM(mvp, 0, sx * sc * fx, sy * sc * fy, 1f)
 
             GLES20.glUseProgram(extProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -850,9 +868,13 @@ object VideoExportEngine {
             val aPos = GLES20.glGetAttribLocation(extProg, "aPos")
             val aTex = GLES20.glGetAttribLocation(extProg, "aTex")
             val uST = GLES20.glGetUniformLocation(extProg, "uST")
+            val uMVP = GLES20.glGetUniformLocation(extProg, "uMVP")
+            val uAlpha = GLES20.glGetUniformLocation(extProg, "uAlpha")
             quadBuf.position(0); GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aPos)
             quadBuf.position(2); GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aTex)
             GLES20.glUniformMatrix4fv(uST, 1, false, stMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMVP, 1, false, mvp, 0)
+            GLES20.glUniform1f(uAlpha, clip.opacity.coerceIn(0f, 1f))
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
             if (overlayBmp != null) drawOverlayPass(overlayBmp, uploadOverlay)

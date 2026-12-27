@@ -233,149 +233,190 @@ final class VideoExportEngine: ObservableObject {
         }
         _ = layerInstructions
 
-        // Build immutable CoreImage overlay list on @MainActor.
-        // Using `AVMutableVideoComposition(asset:applyingCIFiltersWithHandler:)` avoids the
-        // iOS 18 `AVVideoCompositionCoreAnimationTool` -> `IOSurface` -> `_xpc_api_misuse` SIGTRAP
-        // while keeping crisp hardware-accelerated Metal/CoreImage compositing on both Simulator & device.
+        // Wait asynchronously on @MainActor to pre-rasterize ALL Studio text effects, animated templates,
+        // word-timed captions, built-in text styles, lower-thirds, and image overlays with 1:1 Preview Canvas math!
         let baseVideoIds = Set(baseVideoClips.map { $0.id })
-        var overlays: [PreparedOverlay] = []
-        for clip in project.clips.sorted(by: { $0.startTimeSec < $1.startTimeSec }) {
-            if mutedTracks.contains(clip.trackId) || baseVideoIds.contains(clip.id) { continue }
-            if clip.kind == .image, let path = clip.mediaAssetId, let uiImg = UIImage(contentsOfFile: path) {
-                if let ci = Self.buildImageOverlayCI(uiImg: uiImg, clip: clip, renderSize: renderSize) {
-                    overlays.append(PreparedOverlay(
-                        startSec: clip.startTimeSec,
-                        endSec: clip.startTimeSec + clip.durationSec,
-                        image: ci
-                    ))
-                }
-            } else if clip.kind == .text || clip.kind == .caption {
-                if let ci = Self.buildTextOverlayCI(clip: clip, renderSize: renderSize) {
-                    overlays.append(PreparedOverlay(
-                        startSec: clip.startTimeSec,
-                        endSec: clip.startTimeSec + clip.durationSec,
-                        image: ci
-                    ))
-                }
-            }
+        let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
+            BaseVideoWindow(
+                startSec: c.startTimeSec,
+                endSec: c.startTimeSec + c.durationSec,
+                fitFill: c.fitMode == "Fill",
+                scale: CGFloat(max(0.1, c.scale)),
+                offsetX: CGFloat(c.offsetX),
+                offsetY: CGFloat(c.offsetY),
+                rotationDeg: CGFloat(c.rotationDeg),
+                flipX: c.flipX,
+                flipY: c.flipY,
+                opacity: CGFloat(max(0.0, min(1.0, c.opacity))),
+                exposure: Double(c.exposure),
+                contrast: Double(c.contrast),
+                saturation: Double(c.saturation)
+            )
         }
+        onProgress(0.04, "Preparing text & effects…")
 
-        let firstFitFill = baseVideoClips.first?.fitMode == "Fill"
-        let immutableOverlays = overlays
-        let canvasRect = CGRect(origin: .zero, size: renderSize)
-        let blackBG = CIImage(color: .black).cropped(to: canvasRect)
+        Task { @MainActor [weak self] in
+            guard let self, !self.cancelled else { return }
+            let immutableOverlays = await ExportOverlayComposer.prepareOverlays(
+                clips: project.clips,
+                mutedTracks: mutedTracks,
+                baseVideoIds: baseVideoIds,
+                renderSize: renderSize
+            )
+            guard !self.cancelled else { return }
 
-        let videoComp = AVMutableVideoComposition(asset: composition) { request in
-            let tSec = CMTimeGetSeconds(request.compositionTime)
-            let src = request.sourceImage
-            let srcExtent = src.extent
-            var out = blackBG
-            if srcExtent.width > 1 && srcExtent.height > 1 {
-                let sx = renderSize.width / srcExtent.width
-                let sy = renderSize.height / srcExtent.height
-                let scale = firstFitFill ? max(sx, sy) : min(sx, sy)
-                let scaledW = srcExtent.width * scale
-                let scaledH = srcExtent.height * scale
-                let tx = (renderSize.width - scaledW) / 2.0 - srcExtent.origin.x * scale
-                let ty = (renderSize.height - scaledH) / 2.0 - srcExtent.origin.y * scale
-                let fitted = src.transformed(
-                    by: CGAffineTransform(scaleX: scale, y: scale)
-                        .concatenating(CGAffineTransform(translationX: tx, y: ty))
-                )
-                out = fitted.composited(over: out)
-            }
-            for ov in immutableOverlays {
-                if tSec >= ov.startSec && tSec < ov.endSec {
-                    out = ov.image.composited(over: out)
-                }
-            }
-            request.finish(with: out.cropped(to: canvasRect), context: nil)
-        }
-        videoComp.renderSize = renderSize
-        videoComp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+            let canvasRect = CGRect(origin: .zero, size: renderSize)
+            let blackBG = CIImage(color: .black).cropped(to: canvasRect)
+            let videoComp = AVMutableVideoComposition(asset: composition) { request in
+                let tSec = CMTimeGetSeconds(request.compositionTime)
+                let src = request.sourceImage
+                let srcExtent = src.extent
+                var out = blackBG
+                let win = baseVideoTransforms.first { tSec >= $0.startSec && tSec < $0.endSec } ?? baseVideoTransforms.first
+                if srcExtent.width > 1 && srcExtent.height > 1 {
+                    let sx = renderSize.width / srcExtent.width
+                    let sy = renderSize.height / srcExtent.height
+                    let fitScale = (win?.fitFill == true) ? max(sx, sy) : min(sx, sy)
+                    let userScale = win?.scale ?? 1.0
+                    let fx: CGFloat = (win?.flipX == true) ? -1.0 : 1.0
+                    let fy: CGFloat = (win?.flipY == true) ? -1.0 : 1.0
+                    let rad = -((win?.rotationDeg ?? 0.0) * .pi / 180.0)
+                    let cx = renderSize.width * (0.5 + (win?.offsetX ?? 0.0))
+                    let cy = renderSize.height * (0.5 - (win?.offsetY ?? 0.0))
 
-        let presetName: String
-        switch config.resolution {
-        case "4K": presetName = AVAssetExportPreset3840x2160
-        case "720p": presetName = AVAssetExportPreset1280x720
-        default: presetName = AVAssetExportPresetHighestQuality
-        }
-        guard let session = AVAssetExportSession(asset: composition, presetName: presetName)
-            ?? AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
-            onFailure("Hardware H.264 encoder is unavailable for \(config.resolution).")
-            return
-        }
-
-        session.outputURL = tmpUrl
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        session.videoComposition = videoComp
-        if !audioMixParams.isEmpty {
-            let mix = AVMutableAudioMix()
-            mix.inputParameters = audioMixParams
-            session.audioMix = mix
-        }
-
-        activeSession = session
-        onProgress(0.05, "Rendering \(config.resolution) · \(fps) fps…")
-
-        ClypraEngineHost.devLog(
-            category: "export",
-            msg: "export_started",
-            fieldsJson: "{\"res\":\"\(config.resolution)\",\"fps\":\(fps),\"dur\":\(String(format: "%.2f", CMTimeGetSeconds(composition.duration))),\"overlays\":\(immutableOverlays.count),\"src_clips\":\(baseVideoClips.count)}"
-        )
-
-        pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                let st = session.status
-                if st == .completed || st == .failed || st == .cancelled { break }
-                let prog = max(0.05, min(0.99, session.progress))
-                await MainActor.run {
-                    onProgress(prog, "Rendering \(config.resolution) · \(fps) fps…")
-                }
-                try? await Task.sleep(nanoseconds: 120_000_000)
-            }
-            _ = self
-        }
-
-        Self.runExportSessionNonIsolated(session) { [weak self] status, errText in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.pollTask?.cancel()
-                self.pollTask = nil
-                self.activeSession = nil
-
-                if self.cancelled || status == .cancelled {
-                    try? FileManager.default.removeItem(at: tmpUrl)
-                    ClypraEngineHost.devLog(category: "export", msg: "export_cancelled", fieldsJson: "{}")
-                    return
-                }
-                if status == .completed {
-                    do {
-                        try? FileManager.default.removeItem(at: finalUrl)
-                        try FileManager.default.moveItem(at: tmpUrl, to: finalUrl)
-                        let attrs = try FileManager.default.attributesOfItem(atPath: finalUrl.path)
-                        let bytes = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                        ClypraEngineHost.devLog(
-                            category: "export",
-                            msg: "export_completed",
-                            fieldsJson: "{\"bytes\":\(bytes),\"res\":\"\(config.resolution)\",\"fps\":\(fps)}"
-                        )
-                        onProgress(1.0, "Complete")
-                        onComplete(finalUrl, bytes)
-                    } catch {
-                        try? FileManager.default.removeItem(at: tmpUrl)
-                        let msg = "Could not finalize exported MP4: \(error.localizedDescription)"
-                        ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(msg.replacingOccurrences(of: "\"", with: "'"))\"}")
-                        onFailure(msg)
+                    var fitted = src.transformed(
+                        by: CGAffineTransform(translationX: -srcExtent.midX, y: -srcExtent.midY)
+                            .concatenating(CGAffineTransform(scaleX: fitScale * userScale * fx, y: fitScale * userScale * fy))
+                            .concatenating(CGAffineTransform(rotationAngle: rad))
+                            .concatenating(CGAffineTransform(translationX: cx, y: cy))
+                    )
+                    if let w = win {
+                        if abs(w.exposure) > 0.01 {
+                            fitted = fitted.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: w.exposure])
+                        }
+                        if abs(w.contrast - 1.0) > 0.01 || abs(w.saturation - 1.0) > 0.01 {
+                            fitted = fitted.applyingFilter("CIColorControls", parameters: [
+                                kCIInputContrastKey: w.contrast,
+                                kCIInputSaturationKey: w.saturation
+                            ])
+                        }
+                        if w.opacity < 0.999 {
+                            fitted = fitted.applyingFilter("CIColorMatrix", parameters: [
+                                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: w.opacity)
+                            ])
+                        }
                     }
-                } else {
-                    try? FileManager.default.removeItem(at: tmpUrl)
-                    ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(errText.replacingOccurrences(of: "\"", with: "'"))\"}")
-                    onFailure(errText)
+                    out = fitted.composited(over: out)
+                }
+                for ov in immutableOverlays {
+                    if tSec >= ov.startSec && tSec < ov.endSec {
+                        out = ov.image.composited(over: out)
+                    }
+                }
+                request.finish(with: out.cropped(to: canvasRect), context: nil)
+            }
+            videoComp.renderSize = renderSize
+            videoComp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+
+            let presetName: String
+            switch config.resolution {
+            case "4K": presetName = AVAssetExportPreset3840x2160
+            case "720p": presetName = AVAssetExportPreset1280x720
+            default: presetName = AVAssetExportPresetHighestQuality
+            }
+            guard let session = AVAssetExportSession(asset: composition, presetName: presetName)
+                ?? AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
+                onFailure("Hardware H.264 encoder is unavailable for \(config.resolution).")
+                return
+            }
+
+            session.outputURL = tmpUrl
+            session.outputFileType = .mp4
+            session.shouldOptimizeForNetworkUse = true
+            session.videoComposition = videoComp
+            if !audioMixParams.isEmpty {
+                let mix = AVMutableAudioMix()
+                mix.inputParameters = audioMixParams
+                session.audioMix = mix
+            }
+
+            self.activeSession = session
+            onProgress(0.08, "Rendering \(config.resolution) · \(fps) fps…")
+
+            ClypraEngineHost.devLog(
+                category: "export",
+                msg: "export_started",
+                fieldsJson: "{\"res\":\"\(config.resolution)\",\"fps\":\(fps),\"dur\":\(String(format: "%.2f", CMTimeGetSeconds(composition.duration))),\"overlays\":\(immutableOverlays.count),\"src_clips\":\(baseVideoClips.count)}"
+            )
+
+            self.pollTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    let st = session.status
+                    if st == .completed || st == .failed || st == .cancelled { break }
+                    let prog = max(0.08, min(0.99, session.progress))
+                    await MainActor.run {
+                        onProgress(prog, "Rendering \(config.resolution) · \(fps) fps…")
+                    }
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                }
+                _ = self
+            }
+
+            Self.runExportSessionNonIsolated(session) { [weak self] status, errText in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.pollTask?.cancel()
+                    self.pollTask = nil
+                    self.activeSession = nil
+
+                    if self.cancelled || status == .cancelled {
+                        try? FileManager.default.removeItem(at: tmpUrl)
+                        ClypraEngineHost.devLog(category: "export", msg: "export_cancelled", fieldsJson: "{}")
+                        return
+                    }
+                    if status == .completed {
+                        do {
+                            try? FileManager.default.removeItem(at: finalUrl)
+                            try FileManager.default.moveItem(at: tmpUrl, to: finalUrl)
+                            let attrs = try FileManager.default.attributesOfItem(atPath: finalUrl.path)
+                            let bytes = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+                            ClypraEngineHost.devLog(
+                                category: "export",
+                                msg: "export_completed",
+                                fieldsJson: "{\"bytes\":\(bytes),\"res\":\"\(config.resolution)\",\"fps\":\(fps)}"
+                            )
+                            onProgress(1.0, "Complete")
+                            onComplete(finalUrl, bytes)
+                        } catch {
+                            try? FileManager.default.removeItem(at: tmpUrl)
+                            let msg = "Could not finalize exported MP4: \(error.localizedDescription)"
+                            ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(msg.replacingOccurrences(of: "\"", with: "'"))\"}")
+                            onFailure(msg)
+                        }
+                    } else {
+                        try? FileManager.default.removeItem(at: tmpUrl)
+                        ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(errText.replacingOccurrences(of: "\"", with: "'"))\"}")
+                        onFailure(errText)
+                    }
                 }
             }
         }
+    }
+
+    private struct BaseVideoWindow: Sendable {
+        let startSec: Double
+        let endSec: Double
+        let fitFill: Bool
+        let scale: CGFloat
+        let offsetX: CGFloat
+        let offsetY: CGFloat
+        let rotationDeg: CGFloat
+        let flipX: Bool
+        let flipY: Bool
+        let opacity: CGFloat
+        let exposure: Double
+        let contrast: Double
+        let saturation: Double
     }
 
     /// Runs `AVAssetExportSession.exportAsynchronously` outside `@MainActor` isolation so

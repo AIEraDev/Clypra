@@ -609,38 +609,6 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
         }
 
         captions.forEach { cap ->
-            val lt = liveTransforms[cap.id]
-            val ox = lt?.offsetX ?: cap.offsetX
-            val oy = lt?.offsetY ?: cap.offsetY
-            val sc = lt?.scale ?: cap.scale
-            val rot = lt?.rotationDeg ?: cap.rotationDeg
-            val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
-            val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
-            val activeWordIdx = SubtitleTools.resolveActiveWordIndex(cap.textContent, localSec, cap.durationSec.coerceAtLeast(0.4))
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer {
-                        translationX = with(rootDensity) { (ox * canvasWidthDp.floatValue).dp.toPx() }
-                        translationY = with(rootDensity) { (oy * canvasHeightDp.floatValue).dp.toPx() }
-                        alpha = cap.opacity
-                        rotationZ = rot
-                        scaleX = sc
-                        scaleY = sc
-                    }
-            ) {
-                StudioCaptionFrame(
-                    text = cap.textContent,
-                    styleJson = styleJson,
-                    activeWordIdx = activeWordIdx,
-                    durationMs = (cap.durationSec * 1000.0).coerceAtLeast(400.0),
-                    maxWidthDp = canvasWidthDp.floatValue * 0.88f,
-                    maxHeightDp = (canvasHeightDp.floatValue * 0.28f).coerceAtLeast(44f)
-                )
-            }
-        }
-
-        captions.forEach { cap ->
             val isCapSel = store.selectedClipId == cap.id
             val styleJson = cap.captionStyleJson ?: SubtitleTools.builtInStyles[0].toPresetJson()
             val localSec = (store.playheadSec - cap.startTimeSec).coerceAtLeast(0.0)
