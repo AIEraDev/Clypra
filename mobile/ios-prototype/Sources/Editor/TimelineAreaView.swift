@@ -89,9 +89,12 @@ struct TimelineAreaView: View {
     @State private var lastSnapSec: Double? = nil
     @State private var scrubBaseSec: Double? = nil
     @State private var isClipDragging: Bool = false
+    @State private var isTrimmingAny: Bool = false
+    @State private var autoScrollVelPt: CGFloat = 0
     @State private var actionTrack: Track? = nil
     @State private var actionClip: Clip? = nil
     @State private var renameDraft: String = ""
+    private let autoScrollTimer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let p = store.palette
@@ -276,6 +279,8 @@ struct TimelineAreaView: View {
                                                     fps: project.fps,
                                                     isPlaying: store.isPlaying,
                                                     pps: pps,
+                                                    laneWidthPt: laneW,
+                                                    playheadSec: store.playheadSec,
                                                     viewportStartSec: visStartSec,
                                                     viewportEndSec: visEndSec,
                                                     palette: p,
@@ -286,12 +291,19 @@ struct TimelineAreaView: View {
                                                     },
                                                     onDragActiveChange: { active in
                                                         isClipDragging = active
+                                                        if !active { autoScrollVelPt = 0 }
                                                         if active {
                                                             store.isPlaying = false
                                                             store.selectedClipId = clip.id
                                                             store.haptic(1)
                                                         }
                                                     },
+                                                    onTrimActiveChange: { active in
+                                                        isTrimmingAny = active
+                                                        if !active { autoScrollVelPt = 0 }
+                                                        if active { store.isPlaying = false }
+                                                    },
+                                                    onAutoScrollVelocity: { vel in autoScrollVelPt = vel },
                                                     onMovePreview: { rawSec in
                                                         let res = TimelineRules.evaluateDragSnap(
                                                             candidateStartSec: rawSec,
@@ -388,12 +400,13 @@ struct TimelineAreaView: View {
                         }
                     }
                     .frame(width: laneW, height: geo.size.height, alignment: .topLeading)
+                    .coordinateSpace(name: "timelineLane")
                     .clipped()
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 3)
                             .onChanged { val in
-                                guard !isClipDragging else { return }
+                                guard !isClipDragging && !isTrimmingAny else { return }
                                 if scrubBaseSec == nil {
                                     store.isPlaying = false
                                     scrubBaseSec = store.playheadSec
@@ -461,6 +474,13 @@ struct TimelineAreaView: View {
                     actionClip = sel
                     store.showClipActions = false
                 }
+            }
+            .onReceive(autoScrollTimer) { _ in
+                guard (isClipDragging || isTrimmingAny), abs(autoScrollVelPt) > 0.5 else { return }
+                let dt = 1.0 / 60.0
+                let deltaSec = (Double(autoScrollVelPt) * dt) / max(1.0, Double(pps))
+                let maxSec = max(project.totalDurationSec + 10.0, store.playheadSec + 6.0)
+                store.playheadSec = max(0.0, min(maxSec, store.playheadSec + deltaSec))
             }
         }
     }
@@ -622,22 +642,48 @@ struct IOSClipPillView: View {
     let fps: Int
     let isPlaying: Bool
     let pps: CGFloat
+    let laneWidthPt: CGFloat
+    let playheadSec: Double
     let viewportStartSec: Double
     let viewportEndSec: Double
     let palette: ClypraPalette
     let onTap: () -> Void
     let onDragActiveChange: (Bool) -> Void
+    let onTrimActiveChange: (Bool) -> Void
+    let onAutoScrollVelocity: (CGFloat) -> Void
     let onMovePreview: (Double) -> Double
     let onMoveCommit: (Double, Int) -> Void
     let onTrimLive: (Double) -> Void
     let onTrimCommit: (Double, Double, Double) -> Void
     let onLockedFeedback: () -> Void
 
-    @State private var dragX: CGFloat = 0
     @State private var dragY: CGFloat = 0
     @State private var isHeldDragging: Bool = false
+    @State private var isTrimmingLeft: Bool = false
+    @State private var isTrimmingRight: Bool = false
+    @State private var liveMoveStartSec: Double? = nil
     @State private var trimLeftDelta: Double = 0
     @State private var trimRightDelta: Double = 0
+    @State private var anchorFingerX: CGFloat = 0
+    @State private var latestFingerX: CGFloat = 0
+    @State private var anchorPlayheadSec: Double = 0
+    @State private var anchorClipStartSec: Double = 0
+    @State private var anchorClipDurSec: Double = 0
+    @State private var anchorClipTrimSec: Double = 0
+
+    private func edgeScrollVelocityPt(_ laneX: CGFloat) -> CGFloat {
+        let edge: CGFloat = 44
+        guard laneWidthPt > edge * 2 else { return 0 }
+        if laneX < edge {
+            let t = max(0, min(1, (edge - laneX) / edge))
+            return -(36 + 290 * t * t)
+        }
+        if laneX > laneWidthPt - edge {
+            let t = max(0, min(1, (laneX - (laneWidthPt - edge)) / edge))
+            return 36 + 290 * t * t
+        }
+        return 0
+    }
 
     var body: some View {
         let fill: Color = {
@@ -651,8 +697,8 @@ struct IOSClipPillView: View {
         }()
         let borderCol: Color = selected ? .white : (clip.isMissing ? palette.danger : fill.blended(with: .white, fraction: 0.25))
         let h = clipHeight
-        let w = max(30, CGFloat(clip.durationSec - trimLeftDelta + trimRightDelta) * pps)
-        let x = max(0, CGFloat(clip.startTimeSec + trimLeftDelta) * pps)
+        let w = max(30, CGFloat((liveMoveStartSec != nil ? clip.durationSec : (clip.durationSec - trimLeftDelta + trimRightDelta))) * pps)
+        let x = max(0, CGFloat((liveMoveStartSec ?? (clip.startTimeSec + trimLeftDelta))) * pps)
         let shape = RoundedRectangle(cornerRadius: TimelineMetrics.clipCornerRadius)
 
         ZStack {
@@ -804,21 +850,37 @@ struct IOSClipPillView: View {
                     }
                     .frame(width: TimelineMetrics.trimHandleHitWidth)
                     .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture().onChanged { val in
-                            let d = Double(val.translation.width / pps)
-                            let maxExtendLeft = clip.trimStartSec / speed
-                            trimLeftDelta = max(-maxExtendLeft, min(clip.durationSec - minDur, d))
-                            onTrimLive(max(0, clip.startTimeSec + trimLeftDelta))
-                        }.onEnded { _ in
-                            let applied = trimLeftDelta
-                            trimLeftDelta = 0
-                            onTrimCommit(
-                                max(0, clip.startTimeSec + applied),
-                                max(minDur, clip.durationSec - applied),
-                                max(0, clip.trimStartSec + applied * speed)
-                            )
-                        }
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineLane"))
+                            .onChanged { val in
+                                if !isTrimmingLeft {
+                                    isTrimmingLeft = true
+                                    anchorFingerX = val.startLocation.x
+                                    anchorPlayheadSec = playheadSec
+                                    anchorClipStartSec = clip.startTimeSec
+                                    anchorClipDurSec = clip.durationSec
+                                    anchorClipTrimSec = clip.trimStartSec
+                                    onTrimActiveChange(true)
+                                }
+                                latestFingerX = val.location.x
+                                onAutoScrollVelocity(edgeScrollVelocityPt(val.location.x))
+                                let totalDelta = Double((val.location.x - anchorFingerX) / max(1, pps)) + (playheadSec - anchorPlayheadSec)
+                                let maxExtendLeft = anchorClipTrimSec / speed
+                                trimLeftDelta = max(-maxExtendLeft, min(anchorClipDurSec - minDur, totalDelta))
+                                onTrimLive(max(0, anchorClipStartSec + trimLeftDelta))
+                            }
+                            .onEnded { _ in
+                                let applied = trimLeftDelta
+                                trimLeftDelta = 0
+                                isTrimmingLeft = false
+                                onAutoScrollVelocity(0)
+                                onTrimActiveChange(false)
+                                onTrimCommit(
+                                    max(0, anchorClipStartSec + applied),
+                                    max(minDur, anchorClipDurSec - applied),
+                                    max(0, anchorClipTrimSec + applied * speed)
+                                )
+                            }
                     )
                     Spacer()
                     ZStack(alignment: .trailing) {
@@ -835,23 +897,39 @@ struct IOSClipPillView: View {
                     }
                     .frame(width: TimelineMetrics.trimHandleHitWidth)
                     .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture().onChanged { val in
-                            let d = Double(val.translation.width / pps)
-                            let clamped = TimelineRules.clampTrim(
-                                clip: clip,
-                                newStartSec: clip.startTimeSec,
-                                newDurationSec: clip.durationSec + d,
-                                newTrimStartSec: clip.trimStartSec,
-                                fps: fps
-                            )
-                            trimRightDelta = clamped.duration - clip.durationSec
-                            onTrimLive(max(minDur, clip.startTimeSec + clamped.duration))
-                        }.onEnded { _ in
-                            let d = trimRightDelta
-                            trimRightDelta = 0
-                            onTrimCommit(clip.startTimeSec, max(minDur, clip.durationSec + d), clip.trimStartSec)
-                        }
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineLane"))
+                            .onChanged { val in
+                                if !isTrimmingRight {
+                                    isTrimmingRight = true
+                                    anchorFingerX = val.startLocation.x
+                                    anchorPlayheadSec = playheadSec
+                                    anchorClipStartSec = clip.startTimeSec
+                                    anchorClipDurSec = clip.durationSec
+                                    anchorClipTrimSec = clip.trimStartSec
+                                    onTrimActiveChange(true)
+                                }
+                                latestFingerX = val.location.x
+                                onAutoScrollVelocity(edgeScrollVelocityPt(val.location.x))
+                                let totalDelta = Double((val.location.x - anchorFingerX) / max(1, pps)) + (playheadSec - anchorPlayheadSec)
+                                let clamped = TimelineRules.clampTrim(
+                                    clip: clip.copying(startTimeSec: anchorClipStartSec, durationSec: anchorClipDurSec, trimStartSec: anchorClipTrimSec),
+                                    newStartSec: anchorClipStartSec,
+                                    newDurationSec: anchorClipDurSec + totalDelta,
+                                    newTrimStartSec: anchorClipTrimSec,
+                                    fps: fps
+                                )
+                                trimRightDelta = clamped.duration - anchorClipDurSec
+                                onTrimLive(max(minDur, anchorClipStartSec + clamped.duration))
+                            }
+                            .onEnded { _ in
+                                let d = trimRightDelta
+                                trimRightDelta = 0
+                                isTrimmingRight = false
+                                onAutoScrollVelocity(0)
+                                onTrimActiveChange(false)
+                                onTrimCommit(anchorClipStartSec, max(minDur, anchorClipDurSec + d), anchorClipTrimSec)
+                            }
                     )
                 }
             }
@@ -861,11 +939,35 @@ struct IOSClipPillView: View {
         .overlay(shape.stroke(borderCol.opacity(selected ? 1.0 : 0.75), lineWidth: selected ? 2 : 0.75))
         .scaleEffect(isHeldDragging ? 1.04 : 1.0)
         .opacity(isHeldDragging ? 0.94 : 1.0)
-        .zIndex(isHeldDragging ? 10 : (selected ? 2 : 0))
+        .zIndex((isHeldDragging || isTrimmingLeft || isTrimmingRight) ? 10 : (selected ? 2 : 0))
+        .onChange(of: playheadSec) { _, nextPh in
+            guard isHeldDragging || isTrimmingLeft || isTrimmingRight else { return }
+            let totalDelta = Double((latestFingerX - anchorFingerX) / max(1, pps)) + (nextPh - anchorPlayheadSec)
+            let speed = Double(max(0.1, clip.speed))
+            let minDur = TimelineRules.minClipDuration(fps: fps)
+            if isHeldDragging {
+                let raw = max(0, anchorClipStartSec + totalDelta)
+                liveMoveStartSec = onMovePreview(raw)
+            } else if isTrimmingLeft {
+                let maxExtendLeft = anchorClipTrimSec / speed
+                trimLeftDelta = max(-maxExtendLeft, min(anchorClipDurSec - minDur, totalDelta))
+                onTrimLive(max(0, anchorClipStartSec + trimLeftDelta))
+            } else if isTrimmingRight {
+                let clamped = TimelineRules.clampTrim(
+                    clip: clip.copying(startTimeSec: anchorClipStartSec, durationSec: anchorClipDurSec, trimStartSec: anchorClipTrimSec),
+                    newStartSec: anchorClipStartSec,
+                    newDurationSec: anchorClipDurSec + totalDelta,
+                    newTrimStartSec: anchorClipTrimSec,
+                    fps: fps
+                )
+                trimRightDelta = clamped.duration - anchorClipDurSec
+                onTrimLive(max(minDur, anchorClipStartSec + clamped.duration))
+            }
+        }
         .onTapGesture(perform: onTap)
         .gesture(
             LongPressGesture(minimumDuration: 0.22)
-                .sequenced(before: DragGesture())
+                .sequenced(before: DragGesture(coordinateSpace: .named("timelineLane")))
                 .onChanged { value in
                     switch value {
                     case .second(true, let drag):
@@ -873,14 +975,24 @@ struct IOSClipPillView: View {
                             onLockedFeedback()
                             return
                         }
+                        if isTrimmingLeft || isTrimmingRight { return }
                         if !isHeldDragging {
                             isHeldDragging = true
+                            anchorFingerX = drag?.startLocation.x ?? latestFingerX
+                            anchorPlayheadSec = playheadSec
+                            anchorClipStartSec = clip.startTimeSec
+                            anchorClipDurSec = clip.durationSec
+                            anchorClipTrimSec = clip.trimStartSec
+                            liveMoveStartSec = clip.startTimeSec
                             onDragActiveChange(true)
                         }
                         if let drag {
-                            dragX = drag.translation.width
+                            latestFingerX = drag.location.x
                             dragY = drag.translation.height
-                            let _ = onMovePreview(max(0, clip.startTimeSec + Double(dragX / pps)))
+                            onAutoScrollVelocity(edgeScrollVelocityPt(drag.location.x))
+                            let totalDelta = Double((drag.location.x - anchorFingerX) / max(1, pps)) + (playheadSec - anchorPlayheadSec)
+                            let rawStart = max(0, anchorClipStartSec + totalDelta)
+                            liveMoveStartSec = onMovePreview(rawStart)
                         }
                     default:
                         break
@@ -888,10 +1000,13 @@ struct IOSClipPillView: View {
                 }
                 .onEnded { value in
                     guard !isLocked else { return }
+                    let wasDragging = isHeldDragging
                     isHeldDragging = false
+                    onAutoScrollVelocity(0)
                     onDragActiveChange(false)
-                    if case .second(true, let drag?) = value {
-                        let rawStart = max(0, clip.startTimeSec + Double(drag.translation.width / pps))
+                    if wasDragging, case .second(true, let drag?) = value {
+                        let totalDelta = Double((drag.location.x - anchorFingerX) / max(1, pps)) + (playheadSec - anchorPlayheadSec)
+                        let rawStart = max(0, anchorClipStartSec + totalDelta)
                         let ns = onMovePreview(rawStart)
                         let newTrackIdx = TimelineRules.resolveDropTrackIndex(
                             sourceTrack: sourceTrack,
@@ -901,15 +1016,15 @@ struct IOSClipPillView: View {
                             rowHeightsPt: rowHeightsPt,
                             trackGapPt: TimelineMetrics.trackGap
                         )
-                        dragX = 0; dragY = 0
+                        liveMoveStartSec = nil; dragY = 0
                         onMoveCommit(ns, newTrackIdx)
                     } else {
-                        dragX = 0; dragY = 0
+                        liveMoveStartSec = nil; dragY = 0
                         let _ = onMovePreview(clip.startTimeSec)
                     }
                 }
         )
-        .offset(x: x + dragX, y: dragY)
+        .offset(x: x, y: dragY)
     }
 }
 
