@@ -164,6 +164,19 @@ int32_t clypra_engine_transcribe_json(
     char **out_error
 );
 
+/**
+ * Resolves a `"builtin:<id>"` preset or custom `.cube` file path (<= 8 MB) into packed
+ * RGBA8 3D LUT bytes (`size * size * size * 4`, R-fastest, G-mid, B-slowest).
+ * Free `out_rgba` via `clypra_engine_free_buffer(ptr, len)`.
+ */
+int32_t clypra_engine_lut_rgba8(
+    const char *lut_key,
+    uint8_t **out_rgba,
+    uint32_t *out_len,
+    uint32_t *out_size,
+    char **out_error
+);
+
 /** Frees a byte buffer allocated by this library (`out_rgba`). Safe for NULL. */
 void clypra_engine_free_buffer(uint8_t *ptr, uint32_t len);
 

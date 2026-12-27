@@ -234,7 +234,23 @@ final class VideoExportEngine: ObservableObject {
 
             let baseVideoIds = Set(baseVideoClips.map { $0.id })
             let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
-                BaseVideoWindow(
+                let fp = c.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
+                let isLut = fp.hasPrefix("builtin:") || fp.lowercased().hasSuffix(".cube")
+                var lutSize = 0
+                var lutFloatData: Data? = nil
+                if isLut, let loaded = ClypraEngineHost.loadLutRgba8(lutKey: fp) {
+                    lutSize = loaded.size
+                    let count = loaded.rgba8.count
+                    var floats = [Float](repeating: 0, count: count)
+                    loaded.rgba8.withUnsafeBytes { raw in
+                        let bytes = raw.bindMemory(to: UInt8.self)
+                        for i in 0..<count {
+                            floats[i] = Float(bytes[i]) / 255.0
+                        }
+                    }
+                    lutFloatData = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+                }
+                return BaseVideoWindow(
                     clip: c,
                     startSec: c.startTimeSec,
                     endSec: c.startTimeSec + c.durationSec,
@@ -244,7 +260,10 @@ final class VideoExportEngine: ObservableObject {
                     blendMode: c.blendMode,
                     exposure: Double(c.exposure),
                     contrast: Double(c.contrast),
-                    saturation: Double(c.saturation)
+                    saturation: Double(c.saturation),
+                    lutSize: lutSize,
+                    lutFloatData: lutFloatData,
+                    lutIntensity: c.effectiveFilterIntensity
                 )
             }
             onProgress(0.04, "Preparing text & effects…")
@@ -292,6 +311,25 @@ final class VideoExportEngine: ObservableObject {
                                 kCIInputContrastKey: w.contrast,
                                 kCIInputSaturationKey: w.saturation
                             ])
+                        }
+                        if w.lutSize >= 2, let cubeData = w.lutFloatData, w.lutIntensity > 0.001 {
+                            let srgb = CGColorSpace(name: CGColorSpace.sRGB)
+                            if let f = CIFilter(name: "CIColorCubeWithColorSpace") {
+                                f.setValue(fitted, forKey: kCIInputImageKey)
+                                f.setValue(w.lutSize, forKey: "inputCubeDimension")
+                                f.setValue(cubeData, forKey: "inputCubeData")
+                                if let srgb { f.setValue(srgb, forKey: "inputColorSpace") }
+                                if let graded = f.outputImage {
+                                    if w.lutIntensity >= 0.999 {
+                                        fitted = graded
+                                    } else {
+                                        let partial = graded.applyingFilter("CIColorMatrix", parameters: [
+                                            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(w.lutIntensity))
+                                        ])
+                                        fitted = partial.composited(over: fitted)
+                                    }
+                                }
+                            }
                         }
                         let effOpacity = CGFloat(kf?.opacity ?? 1.0)
                         if effOpacity < 0.999 {
@@ -408,6 +446,9 @@ final class VideoExportEngine: ObservableObject {
         let exposure: Double
         let contrast: Double
         let saturation: Double
+        let lutSize: Int
+        let lutFloatData: Data?
+        let lutIntensity: Float
     }
 
     nonisolated private static func compositeCI(foreground: CIImage, over background: CIImage, blendMode: String) -> CIImage {

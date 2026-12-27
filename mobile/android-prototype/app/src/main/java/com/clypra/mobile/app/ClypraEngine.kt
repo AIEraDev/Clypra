@@ -43,6 +43,7 @@ class ClypraEngine {
         durationSecs: Double,
         language: String?
     ): String?
+    private external fun nativeLoadLutRgba8(lutKey: String): ByteArray?
 
     private var handle: Long = 0L
 
@@ -124,6 +125,22 @@ class ClypraEngine {
     ): String? {
         if (!isLoaded) return null
         return nativeTranscribeJson(modelPath, mediaPath, startSecs, durationSecs, language)
+    }
+
+    /**
+     * Resolves a `"builtin:<id>"` preset or `.cube` file path via Rust `ParsedLut3D`.
+     * Returns `(size, rgba8Bytes)` where `rgba8Bytes.size == size * size * size * 4`.
+     */
+    fun loadLutRgba8(lutKey: String): Pair<Int, ByteArray>? {
+        if (!isLoaded || lutKey.isBlank()) return null
+        val packed = nativeLoadLutRgba8(lutKey) ?: return null
+        if (packed.size < 8) return null
+        val size = (packed[0].toInt() and 0xFF) or
+            ((packed[1].toInt() and 0xFF) shl 8) or
+            ((packed[2].toInt() and 0xFF) shl 16) or
+            ((packed[3].toInt() and 0xFF) shl 24)
+        if (size < 2 || packed.size != 4 + size * size * size * 4) return null
+        return size to packed.copyOfRange(4, packed.size)
     }
 
     fun destroy() {

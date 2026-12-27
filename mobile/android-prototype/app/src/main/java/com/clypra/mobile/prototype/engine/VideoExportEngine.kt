@@ -409,8 +409,14 @@ object VideoExportEngine {
             }
 
             var lastPct = -1
+            val lutCache = mutableMapOf<String, Pair<Int, ByteArray>>()
             for (clip in baseVideoClips) {
                 if (cancelFlag.get()) break
+                val fp = clip.filterPreset.trim()
+                val clipLut = if (fp.startsWith("builtin:") || fp.lowercase(Locale.US).endsWith(".cube")) {
+                    lutCache.getOrPut(fp) { engine.loadLutRgba8(fp) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
+                } else null
+                overlayRenderer.setLut(clipLut)
                 val srcPath = clip.mediaAssetId ?: continue
                 val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
                 val clipStartUs = (clip.startTimeSec * 1_000_000.0).toLong()
@@ -838,8 +844,42 @@ object VideoExportEngine {
         }
         private val extProg = makeProgram(
             "uniform mat4 uST; uniform mat4 uMVP; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vUV; void main(){ gl_Position=uMVP*aPos; vUV=(uST*aTex).xy; }",
-            "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUV; uniform samplerExternalOES sTex; uniform float uAlpha; void main(){ vec4 c=texture2D(sTex,vUV); gl_FragColor=vec4(c.rgb*uAlpha, c.a*uAlpha); }"
+            "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUV; uniform samplerExternalOES sTex; uniform sampler2D sLut; uniform float uLutSize; uniform float uLutIntensity; uniform float uAlpha; void main(){ vec4 c=texture2D(sTex,vUV); if (uLutIntensity > 0.001 && uLutSize >= 2.0) { float bs=clamp(c.b,0.0,1.0)*(uLutSize-1.0); float b0=floor(bs); float b1=min(b0+1.0,uLutSize-1.0); float bf=bs-b0; float invW=1.0/(uLutSize*uLutSize); float invH=1.0/uLutSize; float rx=clamp(c.r,0.0,1.0)*(uLutSize-1.0)+0.5; float gy=(clamp(c.g,0.0,1.0)*(uLutSize-1.0)+0.5)*invH; vec3 l0=texture2D(sLut,vec2((b0*uLutSize+rx)*invW,gy)).rgb; vec3 l1=texture2D(sLut,vec2((b1*uLutSize+rx)*invW,gy)).rgb; c.rgb=mix(c.rgb,mix(l0,l1,bf),uLutIntensity); } gl_FragColor=vec4(c.rgb*uAlpha, c.a*uAlpha); }"
         )
+        private val lutTexId = IntArray(1).also {
+            GLES20.glGenTextures(1, it, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it[0])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }[0]
+        private var activeLutSize: Int = 0
+        private var uploadedLutRef: ByteArray? = null
+
+        fun setLut(lut: Pair<Int, ByteArray>?) {
+            if (lut == null || lut.first < 2) {
+                activeLutSize = 0
+                uploadedLutRef = null
+                return
+            }
+            val (sz, src) = lut
+            activeLutSize = sz
+            if (uploadedLutRef === src) return
+            uploadedLutRef = src
+            // Pack size^3 RGBA8 into a (size*size) x size 2D strip: col = b*size + r, row = g.
+            val stripW = sz * sz
+            val buf = ByteBuffer.allocateDirect(stripW * sz * 4)
+            for (g in 0 until sz) {
+                for (b in 0 until sz) {
+                    val srcOff = ((b * sz + g) * sz) * 4
+                    buf.put(src, srcOff, sz * 4)
+                }
+            }
+            buf.flip()
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, stripW, sz, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+        }
         private val mvp = FloatArray(16)
         private val ovProg = makeProgram(
             "attribute vec4 aPos; attribute vec2 aTex; varying vec2 vUV; void main(){ gl_Position=aPos; vUV=vec2(aTex.x, 1.0-aTex.y); }",
@@ -908,6 +948,15 @@ object VideoExportEngine {
             val uST = GLES20.glGetUniformLocation(extProg, "uST")
             val uMVP = GLES20.glGetUniformLocation(extProg, "uMVP")
             val uAlpha = GLES20.glGetUniformLocation(extProg, "uAlpha")
+            val uLutSize = GLES20.glGetUniformLocation(extProg, "uLutSize")
+            val uLutIntensity = GLES20.glGetUniformLocation(extProg, "uLutIntensity")
+            val sLut = GLES20.glGetUniformLocation(extProg, "sLut")
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
+            GLES20.glUniform1i(sLut, 1)
+            GLES20.glUniform1f(uLutSize, activeLutSize.toFloat())
+            GLES20.glUniform1f(uLutIntensity, if (activeLutSize >= 2) clip.filterIntensity.coerceIn(0f, 1f) else 0f)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             quadBuf.position(0); GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aPos)
             quadBuf.position(2); GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, quadBuf); GLES20.glEnableVertexAttribArray(aTex)
             GLES20.glUniformMatrix4fv(uST, 1, false, stMatrix, 0)
@@ -968,7 +1017,7 @@ object VideoExportEngine {
             GLES20.glDeleteProgram(extProg)
             GLES20.glDeleteProgram(ovProg)
             GLES20.glDeleteProgram(ovOverlayProg)
-            GLES20.glDeleteTextures(2, intArrayOf(ovTexId, bgTexId), 0)
+            GLES20.glDeleteTextures(3, intArrayOf(ovTexId, bgTexId, lutTexId), 0)
         }
 
         private fun makeProgram(vs: String, fs: String): Int {

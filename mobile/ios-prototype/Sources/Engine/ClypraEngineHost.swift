@@ -234,6 +234,27 @@ public final class ClypraEngineHost: @unchecked Sendable {
         return .failure(.message(msg))
     }
 
+    /// Resolves a `"builtin:<id>"` preset or `.cube` file path via Rust `ParsedLut3D`
+    /// for bit-exact CoreImage `CIColorCube` export parity.
+    static func loadLutRgba8(lutKey: String) -> (size: Int, rgba8: Data)? {
+        guard !lutKey.isEmpty else { return nil }
+        var outPtr: UnsafeMutablePointer<UInt8>? = nil
+        var outLen: UInt32 = 0
+        var outSize: UInt32 = 0
+        var outErr: UnsafeMutablePointer<CChar>? = nil
+        let rc = lutKey.withCString { cKey in
+            clypra_engine_lut_rgba8(cKey, &outPtr, &outLen, &outSize, &outErr)
+        }
+        if let outErr { clypra_engine_free_string(outErr) }
+        guard rc == 0, let ptr = outPtr, outLen > 0, outSize >= 2 else {
+            if let outPtr, outLen > 0 { clypra_engine_free_buffer(outPtr, outLen) }
+            return nil
+        }
+        let data = Data(bytes: ptr, count: Int(outLen))
+        clypra_engine_free_buffer(ptr, outLen)
+        return (Int(outSize), data)
+    }
+
     private static let cCallback: ClypraEventCallback = { eventPtr, userData in
         guard let eventPtr, let userData else { return }
         let json = String(cString: eventPtr)

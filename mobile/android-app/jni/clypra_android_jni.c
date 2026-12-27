@@ -329,3 +329,38 @@ Java_com_clypra_mobile_app_ClypraEngine_nativeTranscribeJson(
     clypra_engine_free_string(json);
     return out;
 }
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_clypra_mobile_app_ClypraEngine_nativeLoadLutRgba8(
+    JNIEnv *env, jobject thiz, jstring lut_key
+) {
+    (void)thiz;
+    if (lut_key == NULL) return NULL;
+    const char *c_key = (*env)->GetStringUTFChars(env, lut_key, NULL);
+    if (c_key == NULL) return NULL;
+    uint8_t *rgba = NULL;
+    uint32_t len = 0;
+    uint32_t size = 0;
+    char *err = NULL;
+    int32_t rc = clypra_engine_lut_rgba8(c_key, &rgba, &len, &size, &err);
+    (*env)->ReleaseStringUTFChars(env, lut_key, c_key);
+    if (err != NULL) clypra_engine_free_string(err);
+    if (rc != 0 || rgba == NULL || len == 0 || size < 2) {
+        if (rgba != NULL && len > 0) clypra_engine_free_buffer(rgba, len);
+        return NULL;
+    }
+    // Prepend 4-byte LE cube size so Kotlin receives (size, rgba8) atomically in one JNI call.
+    jbyteArray out = (*env)->NewByteArray(env, (jsize)(len + 4));
+    if (out != NULL) {
+        jbyte hdr[4] = {
+            (jbyte)(size & 0xFF),
+            (jbyte)((size >> 8) & 0xFF),
+            (jbyte)((size >> 16) & 0xFF),
+            (jbyte)((size >> 24) & 0xFF)
+        };
+        (*env)->SetByteArrayRegion(env, out, 0, 4, hdr);
+        (*env)->SetByteArrayRegion(env, out, 4, (jsize)len, (const jbyte *)rgba);
+    }
+    clypra_engine_free_buffer(rgba, len);
+    return out;
+}

@@ -643,6 +643,88 @@ pub unsafe extern "C" fn clypra_engine_transcribe_json(
     }
 }
 
+/// Resolves a `"builtin:<id>"` preset or custom `.cube` file path (<= 8 MB) into packed
+/// RGBA8 3D LUT bytes (`size * size * size * 4`, R-fastest, G-mid, B-slowest) so iOS CoreImage
+/// and Android GLES20 exporters achieve bit-exact 1:1 parity with the live wgpu preview.
+/// Free `out_rgba` via `clypra_engine_free_buffer(ptr, len)`.
+#[no_mangle]
+pub unsafe extern "C" fn clypra_engine_lut_rgba8(
+    lut_key: *const c_char,
+    out_rgba: *mut *mut u8,
+    out_len: *mut u32,
+    out_size: *mut u32,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    if !out_rgba.is_null() {
+        *out_rgba = ptr::null_mut();
+    }
+    if !out_len.is_null() {
+        *out_len = 0;
+    }
+    if !out_size.is_null() {
+        *out_size = 0;
+    }
+    clear_out_ptr(out_error);
+    if lut_key.is_null() || out_rgba.is_null() || out_len.is_null() || out_size.is_null() {
+        write_error(out_error, "lut_key and output pointers must be non-null");
+        return EngineErrorCode::InvalidContract as i32;
+    }
+
+    let res = panic::catch_unwind(AssertUnwindSafe(|| {
+        let key = read_cstr(lut_key, "lut_key")?;
+        let trimmed = key.trim();
+        let parsed = if let Some(id) = trimmed.strip_prefix("builtin:") {
+            clypra_engine::compositor::ParsedLut3D::builtin(id).ok_or_else(|| {
+                EngineError::new(
+                    EngineErrorCode::InvalidContract,
+                    format!("Unknown built-in LUT id: {id}"),
+                )
+            })?
+        } else {
+            let meta = std::fs::metadata(trimmed).map_err(|e| {
+                EngineError::new(
+                    EngineErrorCode::InvalidContract,
+                    format!("Cannot access LUT file: {e}"),
+                )
+            })?;
+            if meta.len() == 0 || meta.len() > 8 * 1024 * 1024 {
+                return Err(EngineError::new(
+                    EngineErrorCode::InvalidContract,
+                    "LUT file must be between 1 byte and 8 MB",
+                ));
+            }
+            let text = std::fs::read_to_string(trimmed).map_err(|e| {
+                EngineError::new(
+                    EngineErrorCode::InvalidContract,
+                    format!("Failed to read LUT file: {e}"),
+                )
+            })?;
+            clypra_engine::compositor::ParsedLut3D::parse_cube_str(&text)
+                .map_err(|e| EngineError::new(EngineErrorCode::InvalidContract, e))?
+        };
+        let mut bytes = parsed.rgba8_data.into_boxed_slice();
+        let len = bytes.len() as u32;
+        let ptr = bytes.as_mut_ptr();
+        std::mem::forget(bytes);
+        *out_rgba = ptr;
+        *out_len = len;
+        *out_size = parsed.size;
+        Ok(())
+    }));
+
+    match res {
+        Ok(Ok(())) => 0,
+        Ok(Err(err)) => {
+            write_error(out_error, &err.to_string());
+            err.code as i32
+        }
+        Err(_) => {
+            write_error(out_error, "Panic in clypra_engine_lut_rgba8");
+            EngineErrorCode::InternalPanic as i32
+        }
+    }
+}
+
 unsafe fn write_cstr(out: *mut *mut c_char, text: &str) -> Result<(), EngineError> {
     if out.is_null() {
         return Err(EngineError::new(
