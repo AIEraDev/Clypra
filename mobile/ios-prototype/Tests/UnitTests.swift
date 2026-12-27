@@ -292,6 +292,16 @@ struct MobileUnitTests {
             expect(false, "Codable round-trip for styled text clip")
         }
 
+        // 15. Stereo pan gain curve parity (center, hard left, hard right, mid)
+        func panGains(_ pan: Float) -> (Float, Float) {
+            let p = max(Float(-1), min(Float(1), pan))
+            return (p > 0 ? 1 - p : 1, p < 0 ? 1 + p : 1)
+        }
+        let pc = panGains(0.0); expectNear(Double(pc.0), 1.0, 0.001, "pan center L=1"); expectNear(Double(pc.1), 1.0, 0.001, "pan center R=1")
+        let pl = panGains(-1.0); expectNear(Double(pl.0), 1.0, 0.001, "pan left L=1"); expectNear(Double(pl.1), 0.0, 0.001, "pan left R=0")
+        let pr = panGains(1.0); expectNear(Double(pr.0), 0.0, 0.001, "pan right L=0"); expectNear(Double(pr.1), 1.0, 0.001, "pan right R=1")
+        let pm = panGains(0.4); expectNear(Double(pm.0), 0.6, 0.001, "pan R40% L=0.6"); expectNear(Double(pm.1), 1.0, 0.001, "pan R40% R=1")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

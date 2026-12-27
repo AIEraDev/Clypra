@@ -262,6 +262,16 @@ fun main() {
     expectNear(baseClip.fadeOutSec.toDouble(), 0.0, 0.001, "default fadeOutSec 0")
     expectNear(baseClip.pan.toDouble(), 0.0, 0.001, "default pan 0")
 
+    // 14. Stereo pan gain curve parity (center, hard left, hard right, mid)
+    fun panGains(pan: Float): Pair<Float, Float> {
+        val p = pan.coerceIn(-1f, 1f)
+        return (if (p > 0f) 1f - p else 1f) to (if (p < 0f) 1f + p else 1f)
+    }
+    val pc = panGains(0f); expectNear(pc.first.toDouble(), 1.0, 0.001, "pan center L=1"); expectNear(pc.second.toDouble(), 1.0, 0.001, "pan center R=1")
+    val pl = panGains(-1f); expectNear(pl.first.toDouble(), 1.0, 0.001, "pan left L=1"); expectNear(pl.second.toDouble(), 0.0, 0.001, "pan left R=0")
+    val pr = panGains(1f); expectNear(pr.first.toDouble(), 0.0, 0.001, "pan right L=0"); expectNear(pr.second.toDouble(), 1.0, 0.001, "pan right R=1")
+    val pm = panGains(0.4f); expectNear(pm.first.toDouble(), 0.6, 0.001, "pan R40% L=0.6"); expectNear(pm.second.toDouble(), 1.0, 0.001, "pan R40% R=1")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

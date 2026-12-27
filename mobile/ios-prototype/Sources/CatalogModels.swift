@@ -715,8 +715,6 @@ final class CatalogRepository {
     static let allCatalogItems: [CatalogItem] = [
         CatalogItem(id: "tx-plain", kind: .textEffect, category: "Basic", title: "Plain Clean", revisionId: "rev-1", contentHash: "sha256:tx01", colorSeedHex: 0x5C3D1E, isBuiltIn: true),
         CatalogItem(id: "tx-neon", kind: .textEffect, category: "Glow", title: "Neon Cyan Glow", revisionId: "rev-3", contentHash: "sha256:tx02", colorSeedHex: 0x2B6F84),
-        CatalogItem(id: "tt-lower", kind: .textTemplate, category: "Broadcast", title: "Lower Third Bar", revisionId: "rev-4", contentHash: "sha256:tt01", colorSeedHex: 0x354A6E, isBuiltIn: true),
-        CatalogItem(id: "tt-title", kind: .textTemplate, category: "Opener", title: "Bold Launch Title", revisionId: "rev-2", contentHash: "sha256:tt02", colorSeedHex: 0x5C3D1E),
         CatalogItem(id: "cap-box", kind: .captionStyle, category: "Social", title: "High-Contrast Box", revisionId: "rev-1", contentHash: "sha256:cp01", colorSeedHex: 0x4B2E4D, isBuiltIn: true),
         CatalogItem(id: "cap-karaoke", kind: .captionStyle, category: "Dynamic", title: "Pop Highlight", revisionId: "rev-5", contentHash: "sha256:cp02", colorSeedHex: 0x6B3570),
         CatalogItem(id: "ta-pop", kind: .textAnimation, category: "In", title: "Pop Bounce", revisionId: "rev-1", contentHash: "sha256:ta01", colorSeedHex: 0x3B65B0, isBuiltIn: true),

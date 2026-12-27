@@ -234,7 +234,9 @@ object ExportOverlayComposer {
         val bleed = ceil(fontPx * 0.32f)
         val contentW = textW + if (isTemplateCard) (accentBarW + barGap) else 0f
         val boxW = contentW + if (hasBox) padH * 2f else 0f
-        val boxH = textH + if (hasBox) padV * 2f else 0f
+        val valign = clip.textValign.lowercase(Locale.US)
+        val rawBoxH = textH + if (hasBox) padV * 2f else 0f
+        val boxH = if (hasBox && valign != "center") max(rawBoxH, fontPx * 2.8f) else rawBoxH
         val bmpW = max(16, ceil(boxW + bleed * 2f).toInt())
         val bmpH = max(16, ceil(boxH + bleed * 2f).toInt())
 
@@ -268,7 +270,13 @@ object ExportOverlayComposer {
         }
 
         val textX = boxRect.left + (if (hasBox) padH else 0f) + (if (isTemplateCard) accentBarW + barGap else 0f)
-        val textY = boxRect.top + (if (hasBox) padV else 0f)
+        val extraH = (boxH - (textH + if (hasBox) padV * 2f else 0f)).coerceAtLeast(0f)
+        val valignShiftY = when (valign) {
+            "top" -> 0f
+            "bottom" -> extraH
+            else -> extraH / 2f
+        }
+        val textY = boxRect.top + (if (hasBox) padV else 0f) + valignShiftY
         val layoutShiftX = textX - (innerMaxW - textW) / 2f * when (align) {
             Layout.Alignment.ALIGN_NORMAL -> 0f
             Layout.Alignment.ALIGN_OPPOSITE -> 2f

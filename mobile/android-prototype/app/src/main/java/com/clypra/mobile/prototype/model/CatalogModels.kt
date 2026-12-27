@@ -1062,8 +1062,6 @@ class CatalogRepository {
             CatalogItem("tx-plain", CatalogKind.TEXT_EFFECT, "Basic", "Plain Clean", "rev-1", "sha256:tx01", 0xFF5C3D1E, isBuiltIn = true),
             CatalogItem("tx-neon", CatalogKind.TEXT_EFFECT, "Glow", "Neon Cyan Glow", "rev-3", "sha256:tx02", 0xFF2B6F84),
             CatalogItem("tx-gold", CatalogKind.TEXT_EFFECT, "Luxury", "Gold Foil", "rev-2", "sha256:tx03", 0xFF8C6B28),
-            CatalogItem("tt-lower", CatalogKind.TEXT_TEMPLATE, "Broadcast", "Lower Third Bar", "rev-4", "sha256:tt01", 0xFF354A6E, isBuiltIn = true),
-            CatalogItem("tt-title", CatalogKind.TEXT_TEMPLATE, "Opener", "Bold Launch Title", "rev-2", "sha256:tt02", 0xFF5C3D1E),
 
             // Caption Styles
             CatalogItem("cap-box", CatalogKind.CAPTION_STYLE, "Social", "High-Contrast Box", "rev-1", "sha256:cp01", 0xFF4B2E4D, isBuiltIn = true),

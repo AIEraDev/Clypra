@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -865,15 +866,34 @@ private fun StyledTextVisual(
             }
         }
     } else {
+        val hasBox = t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow"
+        val valignStr = t.textValign.lowercase()
+        val boxContentAlign = when (valignStr) {
+            "top" -> Alignment.TopCenter
+            "bottom" -> Alignment.BottomCenter
+            else -> Alignment.Center
+        }
+        val minBoxHDp = if (hasBox && valignStr != "center") (fontSizeVal * 2.8f).dp else 0.dp
+        val unboxedOffsetY = if (!hasBox) {
+            when (valignStr) {
+                "top" -> (-fontSizeVal * 0.28f).dp
+                "bottom" -> (fontSizeVal * 0.28f).dp
+                else -> 0.dp
+            }
+        } else 0.dp
         Box(
+            contentAlignment = boxContentAlign,
             modifier = Modifier
                 .widthIn(max = safeWDp)
                 .then(
-                    if (t.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow") Modifier
+                    if (hasBox) Modifier
+                        .heightIn(min = minBoxHDp)
                         .clip(RoundedCornerShape(pillRadiusDp))
                         .background(if (styleId == "pill-yellow") Color(0xFFFACC15).copy(alpha = bgAlpha) else Color.Black.copy(alpha = bgAlpha))
                         .padding(horizontal = padHDp, vertical = padVDp)
-                    else Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    else Modifier
+                        .offset(y = unboxedOffsetY)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
         ) {
             Column(horizontalAlignment = horizAlign) {

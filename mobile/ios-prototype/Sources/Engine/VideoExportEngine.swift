@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreImage
+import MediaToolbox
 import QuartzCore
 import UIKit
 import Photos
@@ -539,7 +540,8 @@ final class VideoExportEngine: ObservableObject {
         }
     }
 
-    /// Applies per-clip volume plus fade-in/fade-out ramps to an AVFoundation audio mix input.
+    /// Applies per-clip volume, fade-in/fade-out ramps, and stereo pan (`MTAudioProcessingTap`)
+    /// to an AVFoundation audio mix input.
     private static func applyAudioFadeRamps(
         params: AVMutableAudioMixInputParameters,
         clip: Clip,
@@ -566,6 +568,107 @@ final class VideoExportEngine: ObservableObject {
             )
             params.setVolumeRamp(fromStartVolume: baseVol, toEndVolume: 0, timeRange: foRange)
         }
+        let pan = max(Float(-1), min(Float(1), clip.pan ?? 0))
+        if abs(pan) > 0.01, let tap = makeStereoPanTap(pan: pan) {
+            params.audioTapProcessor = tap
+        }
+    }
+
+    private final class PanTapState {
+        let leftGain: Float
+        let rightGain: Float
+        var channels: UInt32 = 2
+        var isNonInterleaved: Bool = true
+        var isFloat: Bool = true
+
+        init(pan: Float) {
+            let p = max(Float(-1), min(Float(1), pan))
+            self.leftGain = p > 0 ? 1.0 - p : 1.0
+            self.rightGain = p < 0 ? 1.0 + p : 1.0
+        }
+    }
+
+    private static func makeStereoPanTap(pan: Float) -> MTAudioProcessingTap? {
+        let state = PanTapState(pan: pan)
+        let clientInfo = UnsafeMutableRawPointer(Unmanaged.passRetained(state).toOpaque())
+
+        let tapInit: MTAudioProcessingTapInitCallback = { _, info, tapStorageOut in
+            tapStorageOut.pointee = info
+        }
+        let tapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
+            let storage = MTAudioProcessingTapGetStorage(tap)
+            Unmanaged<PanTapState>.fromOpaque(storage).release()
+        }
+        let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, processingFormat in
+            let storage = MTAudioProcessingTapGetStorage(tap)
+            let ctx = Unmanaged<PanTapState>.fromOpaque(storage).takeUnretainedValue()
+            let asbd = processingFormat.pointee
+            ctx.channels = max(1, asbd.mChannelsPerFrame)
+            ctx.isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+            ctx.isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+        }
+        let tapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
+        let tapProcess: MTAudioProcessingTapProcessCallback = { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+            let status = MTAudioProcessingTapGetSourceAudio(
+                tap,
+                numberFrames,
+                bufferListInOut,
+                flagsOut,
+                nil,
+                numberFramesOut
+            )
+            guard status == noErr else { return }
+            let storage = MTAudioProcessingTapGetStorage(tap)
+            let ctx = Unmanaged<PanTapState>.fromOpaque(storage).takeUnretainedValue()
+            guard ctx.isFloat, ctx.channels >= 2 else { return }
+            let nFrames = Int(numberFramesOut.pointee)
+            guard nFrames > 0 else { return }
+
+            let abl = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+            if ctx.isNonInterleaved && abl.count >= 2 {
+                if let leftRaw = abl[0].mData {
+                    let leftPtr = leftRaw.bindMemory(to: Float.self, capacity: nFrames)
+                    let g = ctx.leftGain
+                    if abs(g - 1.0) > 0.0001 {
+                        for i in 0..<nFrames { leftPtr[i] *= g }
+                    }
+                }
+                if let rightRaw = abl[1].mData {
+                    let rightPtr = rightRaw.bindMemory(to: Float.self, capacity: nFrames)
+                    let g = ctx.rightGain
+                    if abs(g - 1.0) > 0.0001 {
+                        for i in 0..<nFrames { rightPtr[i] *= g }
+                    }
+                }
+            } else if !ctx.isNonInterleaved, let dataRaw = abl.first?.mData {
+                let ch = Int(ctx.channels)
+                let ptr = dataRaw.bindMemory(to: Float.self, capacity: nFrames * ch)
+                let lg = ctx.leftGain
+                let rg = ctx.rightGain
+                for i in 0..<nFrames {
+                    let base = i * ch
+                    ptr[base] *= lg
+                    ptr[base + 1] *= rg
+                }
+            }
+        }
+
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: clientInfo,
+            init: tapInit,
+            finalize: tapFinalize,
+            prepare: tapPrepare,
+            unprepare: tapUnprepare,
+            process: tapProcess
+        )
+        var tapOut: MTAudioProcessingTap?
+        let err = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapOut)
+        guard err == noErr, let created = tapOut else {
+            Unmanaged<PanTapState>.fromOpaque(clientInfo).release()
+            return nil
+        }
+        return created
     }
 
     /// Renders an image/PIP clip into a full-canvas upright `CIImage` on `@MainActor`.

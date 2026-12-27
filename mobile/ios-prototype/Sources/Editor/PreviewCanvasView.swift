@@ -676,15 +676,32 @@ struct PreviewCanvasView: View {
                 .clipShape(RoundedRectangle(cornerRadius: pillRadius))
                 .overlay(RoundedRectangle(cornerRadius: pillRadius).stroke(Color.white.opacity(0.16), lineWidth: 0.75))
             } else if t.textBgEnabled == true || styleId == "pill-dark" || styleId == "pill-yellow" {
+                let vAlign: Alignment = {
+                    switch (t.textValign ?? "center").lowercased() {
+                    case "top": return .top
+                    case "bottom": return .bottom
+                    default: return .center
+                    }
+                }()
+                let minBoxH: CGFloat = (t.textValign ?? "center").lowercased() != "center" ? fontSz * 2.8 : 0
                 content
                     .padding(.horizontal, padH)
                     .padding(.vertical, padV)
+                    .frame(minHeight: minBoxH, alignment: vAlign)
                     .background(styleId == "pill-yellow" ? Color(hex: 0xFACC15).opacity(bgOpacity) : Color.black.opacity(bgOpacity))
                     .clipShape(RoundedRectangle(cornerRadius: pillRadius))
             } else {
+                let vOffset: CGFloat = {
+                    switch (t.textValign ?? "center").lowercased() {
+                    case "top": return -fontSz * 0.28
+                    case "bottom": return fontSz * 0.28
+                    default: return 0
+                    }
+                }()
                 content
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
+                    .offset(y: vOffset)
             }
         }
         .frame(maxWidth: safeW)

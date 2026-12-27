@@ -292,12 +292,17 @@ enum ExportOverlayComposer {
             context: nil
         )
 
-        let textW = max(ceil(headMeasure.width), ceil(subMeasure.width))
-        let textH = ceil(headMeasure.height) + (subtitle.isEmpty ? 0 : (subGap + ceil(subMeasure.height)))
-        let bleed = ceil(fontPx * 0.32) // room for neon glow, glitch offset, and thick strokes
+        let strokePad = customStrokeW * 2.0
+        let textW = max(ceil(headMeasure.width) + strokePad + 4.0, ceil(subMeasure.width) + 2.0)
+        let headDrawH = ceil(headMeasure.height) + strokePad + 4.0
+        let subDrawH = subtitle.isEmpty ? 0.0 : (ceil(subMeasure.height) + 4.0)
+        let textH = headDrawH + (subtitle.isEmpty ? 0 : (subGap + subDrawH))
+        let bleed = ceil(fontPx * 0.32 + strokePad) // room for neon glow, glitch offset, and thick strokes
         let contentW = textW + (isTemplateCard ? (accentBarW + barGap) : 0)
         let boxW = contentW + (hasBox ? padH * 2 : 0)
-        let boxH = textH + (hasBox ? padV * 2 : 0)
+        let valign = (clip.textValign ?? "center").lowercased()
+        let rawBoxH = textH + (hasBox ? padV * 2 : 0)
+        let boxH = (hasBox && valign != "center") ? max(rawBoxH, fontPx * 2.8) : rawBoxH
         let totalW = ceil(boxW + bleed * 2)
         let totalH = ceil(boxH + bleed * 2)
 
@@ -337,8 +342,16 @@ enum ExportOverlayComposer {
             }
 
             let textOriginX = boxRect.minX + (hasBox ? padH : 0) + (isTemplateCard ? (accentBarW + barGap) : 0)
-            let textOriginY = boxRect.minY + (hasBox ? padV : 0)
-            let headRect = CGRect(x: textOriginX, y: textOriginY, width: textW, height: ceil(headMeasure.height) + 4)
+            let extraH = max(0, boxH - (textH + (hasBox ? padV * 2 : 0)))
+            let valignShiftY: CGFloat = {
+                switch valign {
+                case "top": return 0
+                case "bottom": return extraH
+                default: return extraH / 2.0
+                }
+            }()
+            let textOriginY = boxRect.minY + (hasBox ? padV : 0) + valignShiftY
+            let headRect = CGRect(x: textOriginX, y: textOriginY, width: textW, height: headDrawH)
 
             func drawText(_ text: String, rect: CGRect, color: UIColor, strokeColor: UIColor? = nil, strokeWidth: CGFloat = 0, offset: CGPoint = .zero) {
                 var a: [NSAttributedString.Key: Any] = [
@@ -410,7 +423,7 @@ enum ExportOverlayComposer {
             }
 
             if !subtitle.isEmpty {
-                let subRect = CGRect(x: textOriginX, y: textOriginY + ceil(headMeasure.height) + subGap, width: textW, height: ceil(subMeasure.height) + 4)
+                let subRect = CGRect(x: textOriginX, y: textOriginY + headDrawH + subGap, width: textW, height: subDrawH)
                 let subAttrs: [NSAttributedString.Key: Any] = [
                     .font: subFont,
                     .foregroundColor: UIColor.white.withAlphaComponent(0.80),
