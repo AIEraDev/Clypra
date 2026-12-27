@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -286,6 +287,14 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bgCanvas.copy(alpha = 0.97f))
+            // Consume all touches, drags, pinches, and scrolls so nothing leaks to the editor underneath.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
             .padding(28.dp),
         contentAlignment = Alignment.Center
     ) {

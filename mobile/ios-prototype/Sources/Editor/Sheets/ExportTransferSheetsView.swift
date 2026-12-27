@@ -129,7 +129,11 @@ struct ExportOverlayView: View {
     var body: some View {
         let p = store.palette
         ZStack {
-            p.bgCanvas.opacity(0.97).ignoresSafeArea()
+            p.bgCanvas.opacity(0.97)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .highPriorityGesture(DragGesture(minimumDistance: 0))
             VStack(spacing: 14) {
                 switch store.exportStage {
                 case .running:
@@ -168,7 +172,9 @@ struct ExportOverlayView: View {
                                 PlatformShareHelper.shareItems(["\(title) (\(store.exportConfig.resolution) \(store.exportConfig.fps)fps)"])
                             }
                         }
-                        .buttonStyle(.borderedProminent).tint(p.accentPrimary)
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.accentPrimary)
+                        .foregroundColor(p.accentOnPrimary)
                         if let url = store.exportOutputUrl {
                             Button("Save to Photos") {
                                 VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, msg in
@@ -177,6 +183,7 @@ struct ExportOverlayView: View {
                                 }
                             }
                             .buttonStyle(.bordered)
+                            .foregroundColor(p.textPrimary)
                         }
                     }
                     Button("Done") { store.exportStage = .idle }.font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textMuted)
@@ -200,6 +207,8 @@ struct ExportOverlayView: View {
             }
             .padding(28)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .zIndex(999)
         .task(id: store.exportStage) {
             if store.exportStage == .running {
                 photosSavedMsg = nil
