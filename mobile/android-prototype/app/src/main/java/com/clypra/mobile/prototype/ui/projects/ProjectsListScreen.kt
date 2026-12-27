@@ -192,29 +192,32 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
             )
             Spacer(Modifier.weight(1f))
             val glassBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f)
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    projSearchCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+            val hasAnyProjects = store.projects.isNotEmpty()
+            if (hasAnyProjects) {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        projSearchCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                    }
+                ) {
+                    HeaderCircleButton(
+                        iconRes = ClypraIcons.Search,
+                        contentDescription = "Search projects, effects, commands",
+                        bg = glassBg,
+                        tint = palette.textPrimary,
+                        onClick = { store.openSpotlight(projSearchCenter) }
+                    )
                 }
-            ) {
+                Spacer(Modifier.width(7.dp))
                 HeaderCircleButton(
-                    iconRes = ClypraIcons.Search,
-                    contentDescription = "Search projects, effects, commands",
+                    iconRes = if (isGridView) ClypraIcons.ViewList else ClypraIcons.ViewGrid,
+                    contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
                     bg = glassBg,
                     tint = palette.textPrimary,
-                    onClick = { store.openSpotlight(projSearchCenter) }
+                    onClick = { isGridView = !isGridView }
                 )
+                Spacer(Modifier.width(7.dp))
             }
-            Spacer(Modifier.width(7.dp))
-            HeaderCircleButton(
-                iconRes = if (isGridView) ClypraIcons.ViewList else ClypraIcons.ViewGrid,
-                contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
-                bg = glassBg,
-                tint = palette.textPrimary,
-                onClick = { isGridView = !isGridView }
-            )
-            Spacer(Modifier.width(7.dp))
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -232,64 +235,66 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
             }
         }
 
-        // Summary metrics micro-bar
-        val summaryParts = formatProjectSummaryLine(stats, store.formatTimecode(stats.totalDurationSec))
-        Text(
-            summaryParts,
-            color = palette.textMuted,
-            fontSize = 11.5.sp,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
+        if (store.projects.isNotEmpty()) {
+            // Summary metrics micro-bar
+            val summaryParts = formatProjectSummaryLine(stats, store.formatTimecode(stats.totalDurationSec))
+            Text(
+                summaryParts,
+                color = palette.textMuted,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
 
-        // Filter pills + sort toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProjectFilter.entries.forEach { f ->
-                val active = activeFilter == f
+            // Filter pills + sort toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ProjectFilter.entries.forEach { f ->
+                    val active = activeFilter == f
+                    Surface(
+                        color = if (active) palette.textPrimary else palette.surfaceRaised,
+                        shape = RoundedCornerShape(ClypraRadius.pill),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(ClypraRadius.pill))
+                            .clickable { activeFilter = f }
+                    ) {
+                        Box(Modifier.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                f.label,
+                                color = if (active) palette.bgCanvas else palette.textMuted,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(2.dp))
                 Surface(
-                    color = if (active) palette.textPrimary else palette.surfaceRaised,
+                    color = palette.surfaceRaised,
                     shape = RoundedCornerShape(ClypraRadius.pill),
                     modifier = Modifier
                         .height(32.dp)
                         .clip(RoundedCornerShape(ClypraRadius.pill))
-                        .clickable { activeFilter = f }
+                        .clickable { sortByName = !sortByName }
                 ) {
-                    Box(Modifier.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            f.label,
-                            color = if (active) palette.bgCanvas else palette.textMuted,
-                            fontSize = 12.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            if (sortByName) "A–Z" else "Recent",
+                            color = palette.accentPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
-            Spacer(Modifier.width(2.dp))
-            Surface(
-                color = palette.surfaceRaised,
-                shape = RoundedCornerShape(ClypraRadius.pill),
-                modifier = Modifier
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(ClypraRadius.pill))
-                    .clickable { sortByName = !sortByName }
-            ) {
-                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (sortByName) "A–Z" else "Recent",
-                        color = palette.accentPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+        }
 
         if (store.isHomeLoading) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,49 +309,156 @@ internal fun ProjectsListScreen(store: PrototypeStore, columns: Int) {
                 }
             }
         } else if (filtered.isEmpty()) {
-            Surface(
-                color = palette.surfaceCard,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            val isDark = palette.isDark
+            val controlBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9)
+            val hairlineStrong = if (isDark) Color.White.copy(alpha = 0.09f) else palette.borderDefault
+            val isTrulyEmpty = store.projects.isEmpty()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = if (isTrulyEmpty) 96.dp else 0.dp),
+                contentAlignment = if (isTrulyEmpty) Alignment.Center else Alignment.TopCenter
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        painter = painterResource(ClypraIcons.Folder),
-                        contentDescription = null,
-                        tint = palette.textMuted,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (activeFilter == ProjectFilter.ALL) "No projects yet" else "No matching projects",
-                        color = palette.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (activeFilter == ProjectFilter.ALL) "Create a blank timeline or import clips from your phone."
-                        else "Try clearing your filter or starting a new edit.",
-                        color = palette.textMuted,
-                        fontSize = 12.5.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = {
-                            if (activeFilter != ProjectFilter.ALL) activeFilter = ProjectFilter.ALL
-                            else store.showNewProjectSheet = true
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        color = if (isDark) Color.White.copy(alpha = 0.04f) else Color.White,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(0.5.dp, hairlineStrong),
+                        modifier = Modifier.fillMaxWidth().padding(top = if (isTrulyEmpty) 0.dp else 12.dp)
                     ) {
+                        Column(
+                            modifier = Modifier.padding(
+                                horizontal = 24.dp,
+                                vertical = if (isTrulyEmpty) 32.dp else 28.dp
+                            ),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val iconBoxSize = if (isTrulyEmpty) 64.dp else 56.dp
+                            val iconRadius = if (isTrulyEmpty) 18.dp else 16.dp
+                            Box(
+                                modifier = Modifier
+                                    .size(iconBoxSize)
+                                    .clip(RoundedCornerShape(iconRadius))
+                                    .background(palette.accentPrimary.copy(alpha = 0.12f))
+                                    .border(1.dp, palette.accentPrimary.copy(alpha = 0.22f), RoundedCornerShape(iconRadius)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(ClypraIcons.Folder),
+                                    contentDescription = null,
+                                    tint = palette.accentPrimary,
+                                    modifier = Modifier.size(if (isTrulyEmpty) 28.dp else 24.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(if (isTrulyEmpty) 20.dp else 16.dp))
+                            Text(
+                                if (isTrulyEmpty) "No projects yet" else "No matching projects",
+                                color = palette.textPrimary,
+                                fontSize = if (isTrulyEmpty) 18.sp else 16.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.25).sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                if (isTrulyEmpty) "Start with a blank timeline or import videos and photos from your device."
+                                else "Try another filter or show all drafts.",
+                                color = palette.textMuted,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(if (isTrulyEmpty) 24.dp else 20.dp))
+                            if (isTrulyEmpty) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.accentPrimary)
+                                            .clickable { store.showNewProjectSheet = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(ClypraIcons.LaunchPlus),
+                                                contentDescription = null,
+                                                tint = palette.accentOnPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                "New project",
+                                                color = palette.accentOnPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(controlBg)
+                                            .border(0.5.dp, hairlineStrong, RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                store.createProject("Imported Edit", store.defaultAspect, openPickerAfter = true)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(ClypraIcons.LaunchImportMedia),
+                                                contentDescription = null,
+                                                tint = palette.accentPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                "Import",
+                                                color = palette.textPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.accentPrimary)
+                                        .clickable { activeFilter = ProjectFilter.ALL }
+                                        .padding(horizontal = 20.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "Show all",
+                                        color = palette.accentOnPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (isTrulyEmpty) {
+                        Spacer(Modifier.height(16.dp))
                         Text(
-                            if (activeFilter != ProjectFilter.ALL) "Show all" else "New Project",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            "Saved locally · Up to 4K export · Auto-saved",
+                            color = palette.textMuted.copy(alpha = 0.75f),
+                            fontSize = 11.5.sp
                         )
                     }
                 }
