@@ -942,7 +942,9 @@ struct IOSClipPillView: View {
         .zIndex((isHeldDragging || isTrimmingLeft || isTrimmingRight) ? 10 : (selected ? 2 : 0))
         .onChange(of: playheadSec) { _, nextPh in
             guard isHeldDragging || isTrimmingLeft || isTrimmingRight else { return }
-            let totalDelta = Double((latestFingerX - anchorFingerX) / max(1, pps)) + (nextPh - anchorPlayheadSec)
+            let scrollSec = nextPh - anchorPlayheadSec
+            guard abs(scrollSec) > 0.0005 else { return }
+            let totalDelta = Double((latestFingerX - anchorFingerX) / max(1, pps)) + scrollSec
             let speed = Double(max(0.1, clip.speed))
             let minDur = TimelineRules.minClipDuration(fps: fps)
             if isHeldDragging {

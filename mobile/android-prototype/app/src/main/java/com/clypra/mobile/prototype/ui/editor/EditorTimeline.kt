@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -126,6 +127,10 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private class LanePointerRef(@Volatile var x: Float = 0f)
+
+private val timelineDevLog by lazy { ClypraEngine() }
 
 internal object RustFilmstripCache {
     private val cache = LruCache<String, Bitmap>(360)
@@ -222,7 +227,7 @@ internal fun MultiTrackTimeline(
     var lastSnapSec by remember { mutableStateOf<Double?>(null) }
     var isClipDragging by remember { mutableStateOf(false) }
     var isTrimmingAny by remember { mutableStateOf(false) }
-    var activeLanePointerX by remember { mutableFloatStateOf(0f) }
+    val lanePointerRef = remember { LanePointerRef() }
     var autoScrollVelPx by remember { mutableFloatStateOf(0f) }
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val latestPps by rememberUpdatedState(store.pixelsPerSecond)
@@ -378,11 +383,11 @@ internal fun MultiTrackTimeline(
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            activeLanePointerX = down.position.x
+                            lanePointerRef.x = down.position.x
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                                activeLanePointerX = ch.position.x
+                                lanePointerRef.x = ch.position.x
                                 if (!ch.pressed) break
                             }
                         }
@@ -583,7 +588,7 @@ internal fun MultiTrackTimeline(
                                                 pps = pps,
                                                 halfW = halfW,
                                                 laneWidthDp = laneW.value,
-                                                lanePointerX = activeLanePointerX,
+                                                lanePointerRef = lanePointerRef,
                                                 playheadSec = store.playheadSec,
                                                 cullMinSec = cullMinSec,
                                                 cullMaxSec = cullMaxSec,
@@ -990,7 +995,7 @@ private fun TimelineClipPill(
     pps: Float,
     halfW: androidx.compose.ui.unit.Dp,
     laneWidthDp: Float,
-    lanePointerX: Float,
+    lanePointerRef: LanePointerRef,
     playheadSec: Double,
     cullMinSec: Double,
     cullMaxSec: Double,
@@ -1039,7 +1044,6 @@ private fun TimelineClipPill(
     var anchorClipDurSec by remember { mutableDoubleStateOf(0.0) }
     var anchorClipTrimSec by remember { mutableDoubleStateOf(0.0) }
 
-    val latestLanePointerX by rememberUpdatedState(lanePointerX)
     val latestLaneWidthDp by rememberUpdatedState(laneWidthDp)
     val latestDensity by rememberUpdatedState(density)
     val latestPlayheadSec by rememberUpdatedState(playheadSec)
@@ -1080,11 +1084,12 @@ private fun TimelineClipPill(
         }
     }
 
-    // Recompute live move / trim position whenever auto-scroll advances `playheadSec`.
+    // Recompute live move / trim position ONLY when auto-scroll actually moves `playheadSec`.
     LaunchedEffect(playheadSec, isHeldDragging, isTrimmingLeft, isTrimmingRight) {
         if (!isHeldDragging && !isTrimmingLeft && !isTrimmingRight) return@LaunchedEffect
-        val fingerSec = ((latestLanePointerX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
         val scrollSec = playheadSec - anchorPlayheadSec
+        if (abs(scrollSec) < 0.0005) return@LaunchedEffect
+        val fingerSec = ((lanePointerRef.x - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
         val totalDeltaSec = fingerSec + scrollSec
         val baseClip = latestClip
         val spd = max(0.1, baseClip.speed.toDouble())
@@ -1146,6 +1151,9 @@ private fun TimelineClipPill(
                 scaleY = lift
                 alpha = if (isHeldDragging) 0.94f else 1f
             }
+            // Allow `widthDp` (up to `laneW + 96dp`) to exceed `laneW` without Compose clamping it
+            // and leaving a `48dp` gap on the right edge when `leftDp < 0`.
+            .wrapContentWidth(align = Alignment.Start, unbounded = true)
             .width(widthDp)
             .height(clipHeight)
             .clip(pillShape)
@@ -1225,7 +1233,7 @@ private fun TimelineClipPill(
                         onLockedFeedback()
                         return@awaitEachGesture
                     }
-                    anchorFingerLaneX = latestLanePointerX
+                    anchorFingerLaneX = lanePointerRef.x
                     anchorPlayheadSec = latestPlayheadSec
                     anchorClipStartSec = latestClip.startTimeSec
                     anchorClipDurSec = latestClip.durationSec
@@ -1233,6 +1241,12 @@ private fun TimelineClipPill(
                     liveMoveStartSec = latestClip.startTimeSec
                     isHeldDragging = true
                     latestOnDragActive(true)
+                    runCatching {
+                        timelineDevLog.devLog(
+                            "timeline", "info", "move_start",
+                            String.format(Locale.US, "{\"clip\":\"%s\",\"laneX\":%.1f,\"ph\":%.3f,\"start\":%.3f}", latestClip.id, anchorFingerLaneX, anchorPlayheadSec, anchorClipStartSec)
+                        )
+                    }
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -1244,14 +1258,14 @@ private fun TimelineClipPill(
                             val dy = change.position.y - change.previousPosition.y
                             change.consume()
                             dragOffsetY += dy
-                            val curLaneX = latestLanePointerX
+                            val curLaneX = lanePointerRef.x
                             latestOnAutoScroll(edgeScrollVelocityPx(curLaneX))
                             val fingerSec = ((curLaneX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
                             val scrollSec = latestPlayheadSec - anchorPlayheadSec
                             val rawStart = max(0.0, anchorClipStartSec + fingerSec + scrollSec)
                             liveMoveStartSec = latestOnMovePreview(rawStart)
                         }
-                        val finalFingerSec = ((latestLanePointerX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
+                        val finalFingerSec = ((lanePointerRef.x - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
                         val finalScrollSec = latestPlayheadSec - anchorPlayheadSec
                         val rawStart = max(0.0, anchorClipStartSec + finalFingerSec + finalScrollSec)
                         val snapped = latestOnMovePreview(rawStart)
@@ -1264,6 +1278,12 @@ private fun TimelineClipPill(
                             rowHeightsDp = latestRowHeightsDp,
                             trackGapDp = TimelineMetrics.TrackGap.value
                         )
+                        runCatching {
+                            timelineDevLog.devLog(
+                                "timeline", "info", "move_end",
+                                String.format(Locale.US, "{\"clip\":\"%s\",\"start\":%.3f,\"trackIdx\":%d,\"fingerSec\":%.3f,\"scrollSec\":%.3f}", latestClip.id, snapped, newTrack, finalFingerSec, finalScrollSec)
+                            )
+                        }
                         dragOffsetY = 0f
                         liveMoveStartSec = null
                         latestOnAutoScroll(0f)
@@ -1469,13 +1489,21 @@ private fun TimelineClipPill(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            anchorFingerLaneX = latestLanePointerX
+                            anchorFingerLaneX = lanePointerRef.x
                             anchorPlayheadSec = latestPlayheadSec
                             anchorClipStartSec = latestClip.startTimeSec
                             anchorClipDurSec = latestClip.durationSec
                             anchorClipTrimSec = latestClip.trimStartSec
                             isTrimmingLeft = true
                             latestOnTrimActive(true)
+                            var lastLogMs = 0L
+                            var moveCount = 0
+                            runCatching {
+                                timelineDevLog.devLog(
+                                    "timeline", "info", "trim_start",
+                                    String.format(Locale.US, "{\"side\":\"left\",\"clip\":\"%s\",\"laneX\":%.1f,\"ph\":%.3f,\"start\":%.3f,\"dur\":%.3f,\"trim\":%.3f,\"pps\":%.1f}", latestClip.id, anchorFingerLaneX, anchorPlayheadSec, anchorClipStartSec, anchorClipDurSec, anchorClipTrimSec, latestPps)
+                                )
+                            }
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -1485,23 +1513,42 @@ private fun TimelineClipPill(
                                         break
                                     }
                                     change.consume()
-                                    val curLaneX = latestLanePointerX
-                                    latestOnAutoScroll(edgeScrollVelocityPx(curLaneX))
+                                    val curLaneX = lanePointerRef.x
+                                    val vel = edgeScrollVelocityPx(curLaneX)
+                                    latestOnAutoScroll(vel)
                                     val baseClip = latestClip
                                     val spd = max(0.1, baseClip.speed.toDouble())
                                     val minD = TimelineRules.minClipDuration(latestFps)
                                     val maxExtendLeft = anchorClipTrimSec / spd
-                                    val totalDelta = ((curLaneX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps) +
-                                        (latestPlayheadSec - anchorPlayheadSec)
+                                    val fingerSec = ((curLaneX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
+                                    val scrollSec = latestPlayheadSec - anchorPlayheadSec
+                                    val totalDelta = fingerSec + scrollSec
                                     val applied = totalDelta.coerceIn(-maxExtendLeft, anchorClipDurSec - minD)
                                     trimDeltaLeftSec = applied
                                     latestOnTrimLive(max(0.0, anchorClipStartSec + applied))
+                                    moveCount++
+                                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                                    if (nowMs - lastLogMs >= 120L) {
+                                        lastLogMs = nowMs
+                                        runCatching {
+                                            timelineDevLog.devLog(
+                                                "timeline", "info", "trim_tick",
+                                                String.format(Locale.US, "{\"side\":\"left\",\"n\":%d,\"laneX\":%.1f,\"dxPx\":%.1f,\"scrollSec\":%.3f,\"applied\":%.3f,\"vel\":%.1f}", moveCount, curLaneX, curLaneX - anchorFingerLaneX, scrollSec, applied, vel)
+                                            )
+                                        }
+                                    }
                                 }
                                 val baseClip = latestClip
                                 val spd = max(0.1, baseClip.speed.toDouble())
                                 val minD = TimelineRules.minClipDuration(latestFps)
                                 val maxExtendLeft = anchorClipTrimSec / spd
                                 val applied = trimDeltaLeftSec.coerceIn(-maxExtendLeft, anchorClipDurSec - minD)
+                                runCatching {
+                                    timelineDevLog.devLog(
+                                        "timeline", "info", "trim_end",
+                                        String.format(Locale.US, "{\"side\":\"left\",\"clip\":\"%s\",\"moves\":%d,\"applied\":%.3f,\"newStart\":%.3f,\"newDur\":%.3f}", latestClip.id, moveCount, applied, max(0.0, anchorClipStartSec + applied), max(minD, anchorClipDurSec - applied))
+                                    )
+                                }
                                 trimDeltaLeftSec = 0.0
                                 latestOnAutoScroll(0f)
                                 latestOnTrimCommit(
@@ -1528,13 +1575,21 @@ private fun TimelineClipPill(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            anchorFingerLaneX = latestLanePointerX
+                            anchorFingerLaneX = lanePointerRef.x
                             anchorPlayheadSec = latestPlayheadSec
                             anchorClipStartSec = latestClip.startTimeSec
                             anchorClipDurSec = latestClip.durationSec
                             anchorClipTrimSec = latestClip.trimStartSec
                             isTrimmingRight = true
                             latestOnTrimActive(true)
+                            var lastLogMs = 0L
+                            var moveCount = 0
+                            runCatching {
+                                timelineDevLog.devLog(
+                                    "timeline", "info", "trim_start",
+                                    String.format(Locale.US, "{\"side\":\"right\",\"clip\":\"%s\",\"laneX\":%.1f,\"ph\":%.3f,\"start\":%.3f,\"dur\":%.3f,\"mediaDur\":%.3f,\"pps\":%.1f}", latestClip.id, anchorFingerLaneX, anchorPlayheadSec, anchorClipStartSec, anchorClipDurSec, latestClip.mediaDurationSec, latestPps)
+                                )
+                            }
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -1544,12 +1599,14 @@ private fun TimelineClipPill(
                                         break
                                     }
                                     change.consume()
-                                    val curLaneX = latestLanePointerX
-                                    latestOnAutoScroll(edgeScrollVelocityPx(curLaneX))
+                                    val curLaneX = lanePointerRef.x
+                                    val vel = edgeScrollVelocityPx(curLaneX)
+                                    latestOnAutoScroll(vel)
                                     val baseClip = latestClip
                                     val minD = TimelineRules.minClipDuration(latestFps)
-                                    val totalDelta = ((curLaneX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps) +
-                                        (latestPlayheadSec - anchorPlayheadSec)
+                                    val fingerSec = ((curLaneX - anchorFingerLaneX) / max(1f, latestDensity)) / max(1f, latestPps)
+                                    val scrollSec = latestPlayheadSec - anchorPlayheadSec
+                                    val totalDelta = fingerSec + scrollSec
                                     val clamped = TimelineRules.clampTrim(
                                         clip = baseClip.copy(
                                             startTimeSec = anchorClipStartSec,
@@ -1563,9 +1620,26 @@ private fun TimelineClipPill(
                                     )
                                     trimDeltaRightSec = clamped.durationSec - anchorClipDurSec
                                     latestOnTrimLive(max(minD, anchorClipStartSec + clamped.durationSec))
+                                    moveCount++
+                                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                                    if (nowMs - lastLogMs >= 120L) {
+                                        lastLogMs = nowMs
+                                        runCatching {
+                                            timelineDevLog.devLog(
+                                                "timeline", "info", "trim_tick",
+                                                String.format(Locale.US, "{\"side\":\"right\",\"n\":%d,\"laneX\":%.1f,\"dxPx\":%.1f,\"scrollSec\":%.3f,\"newDur\":%.3f,\"vel\":%.1f}", moveCount, curLaneX, curLaneX - anchorFingerLaneX, scrollSec, clamped.durationSec, vel)
+                                            )
+                                        }
+                                    }
                                 }
                                 val minD = TimelineRules.minClipDuration(latestFps)
                                 val finalDur = max(minD, anchorClipDurSec + trimDeltaRightSec)
+                                runCatching {
+                                    timelineDevLog.devLog(
+                                        "timeline", "info", "trim_end",
+                                        String.format(Locale.US, "{\"side\":\"right\",\"clip\":\"%s\",\"moves\":%d,\"newDur\":%.3f}", latestClip.id, moveCount, finalDur)
+                                    )
+                                }
                                 trimDeltaRightSec = 0.0
                                 latestOnAutoScroll(0f)
                                 latestOnTrimCommit(anchorClipStartSec, finalDur, anchorClipTrimSec)
