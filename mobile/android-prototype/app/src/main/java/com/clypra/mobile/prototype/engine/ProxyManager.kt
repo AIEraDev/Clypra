@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object ProxyManager {
     private const val MAX_PROXY_LONG_EDGE = 960
-    private const val PROXY_BITRATE = 2_400_000 // ~2.4 Mbps crisp 540p editing proxy
+    private const val PROXY_BITRATE = 1_200_000 // ~1.2 Mbps crisp 540p editing proxy
     private const val HEAVY_FILE_BYTES = 50L * 1024L * 1024L
 
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -219,6 +219,7 @@ object ProxyManager {
             val encFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, outW, outH).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, PROXY_BITRATE)
+                setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // 1s keyframes = instant scrubbing
             }

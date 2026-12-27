@@ -145,7 +145,8 @@ object AudioPlaybackEngine {
                 )
             )
 
-            // Helper safely writing blocks without racing with `stop()` releasing the track.
+            // Non-blocking writes prevent holding `trackLock` while waiting for hardware buffer drain,
+            // so the main UI thread's `currentTimelineTimeSec()` and `stop()` NEVER stall behind audio writes!
             fun writeChunkSafely(pcm: FloatArray, fromOffset: Int): Boolean {
                 var offset = fromOffset
                 while (sessionSeq.get() == sid && offset < pcm.size) {
@@ -155,11 +156,21 @@ object AudioPlaybackEngine {
                             return false
                         }
                         runCatching {
-                            audioTrack.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                            audioTrack.write(pcm, offset, count, AudioTrack.WRITE_NON_BLOCKING)
                         }.getOrDefault(-1)
                     }
-                    if (written <= 0) return false
-                    offset += written
+                    when {
+                        written > 0 -> offset += written
+                        written == 0 -> {
+                            // Hardware buffer full — sleep briefly OUTSIDE trackLock so UI clock & stop() stay 0ms.
+                            try {
+                                Thread.sleep(6L)
+                            } catch (_: InterruptedException) {
+                                return false
+                            }
+                        }
+                        else -> return false
+                    }
                 }
                 return sessionSeq.get() == sid
             }
