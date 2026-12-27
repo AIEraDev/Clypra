@@ -1,0 +1,563 @@
+import Foundation
+import AVFoundation
+import CoreImage
+import QuartzCore
+import UIKit
+import Photos
+
+/// Native hardware-accelerated iOS video exporter (`AVMutableComposition` +
+/// `AVMutableVideoComposition` + `AVMutableAudioMix` + `AVVideoCompositionCoreAnimationTool`).
+///
+/// Non-negotiable invariants:
+/// - Export ALWAYS reads original source paths (`clip.mediaAssetId`), NEVER proxy files.
+/// - Never mutates `PrototypeStore` timeline state.
+/// - Writes atomically (`*.tmp.mp4` -> `*.mp4`) under `Documents/exports/`.
+@MainActor
+final class VideoExportEngine: ObservableObject {
+    static let shared = VideoExportEngine()
+
+    private var activeSession: AVAssetExportSession?
+    private var pollTask: Task<Void, Never>?
+    private var cancelled = false
+
+    private init() {}
+
+    static func exportsDirectory() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("exports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func resolveRenderSize(aspectRatio: String, resolution: String) -> CGSize {
+        let shortSide: CGFloat
+        switch resolution {
+        case "4K": shortSide = 2160
+        case "720p": shortSide = 720
+        default: shortSide = 1080
+        }
+        func even(_ v: CGFloat) -> CGFloat {
+            let n = max(16, Int(v.rounded()))
+            return CGFloat(n - (n % 2))
+        }
+        switch aspectRatio {
+        case "9:16":
+            return CGSize(width: even(shortSide), height: even(shortSide * 16.0 / 9.0))
+        case "1:1":
+            return CGSize(width: even(shortSide), height: even(shortSide))
+        case "4:5":
+            return CGSize(width: even(shortSide), height: even(shortSide * 5.0 / 4.0))
+        case "21:9":
+            return CGSize(width: even(shortSide * 21.0 / 9.0), height: even(shortSide))
+        default: // 16:9
+            return CGSize(width: even(shortSide * 16.0 / 9.0), height: even(shortSide))
+        }
+    }
+
+    static func estimateSizeMb(project: Project?, config: ExportConfig) -> Double {
+        let dur = max(1.0, project?.totalDurationSec ?? 1.0)
+        let baseMbps: Double = config.resolution == "4K" ? 32.0 : (config.resolution == "1080p" ? 12.0 : 5.5)
+        let fpsMult: Double = config.fps == 60 ? 1.45 : (config.fps == 24 ? 0.9 : 1.0)
+        let qMult: Double = config.quality == "Master" ? 1.5 : (config.quality == "Balanced" ? 0.72 : 1.0)
+        let mb = (dur * baseMbps * fpsMult * qMult) / 8.0
+        return max(0.2, mb)
+    }
+
+    func cancel() {
+        cancelled = true
+        pollTask?.cancel()
+        pollTask = nil
+        activeSession?.cancelExport()
+        activeSession = nil
+    }
+
+    func exportProject(
+        _ project: Project,
+        config: ExportConfig,
+        onProgress: @escaping @MainActor (Float, String) -> Void,
+        onComplete: @escaping @MainActor (URL, Int64) -> Void,
+        onFailure: @escaping @MainActor (String) -> Void
+    ) {
+        cancel()
+        cancelled = false
+
+        let totalDur = max(0.5, project.totalDurationSec)
+        let renderSize = Self.resolveRenderSize(aspectRatio: project.aspectRatio, resolution: config.resolution)
+        let fps = max(15, min(60, config.fps))
+        let mutedTracks = Set(project.tracks.filter { $0.muted }.map { $0.id })
+
+        let safeName = project.name
+            .replacingOccurrences(of: "[^a-zA-Z0-9_-]+", with: "_", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        let stem = safeName.isEmpty ? "Clypra_Export" : safeName
+        let stamp = Int(Date().timeIntervalSince1970)
+        let outDir = Self.exportsDirectory()
+        let finalUrl = outDir.appendingPathComponent("\(stem)_\(config.resolution)_\(stamp).mp4")
+        let tmpUrl = outDir.appendingPathComponent("\(stem)_\(stamp).tmp.mp4")
+        try? FileManager.default.removeItem(at: tmpUrl)
+
+        onProgress(0.02, "Preparing timeline…")
+
+        let composition = AVMutableComposition()
+        let totalCm = CMTime(seconds: totalDur, preferredTimescale: 600)
+
+        guard let compVideoTrack = composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            onFailure("Could not allocate video composition track.")
+            return
+        }
+
+        let videoTrackIds = Set(project.tracks.filter { $0.type == .video }.map { $0.id })
+        let baseVideoClips = project.clips
+            .filter { $0.kind == .video && videoTrackIds.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+
+        let allVisualClips = project.clips
+            .filter { ($0.kind == .video || $0.kind == .image) && !mutedTracks.contains($0.trackId) && $0.mediaAssetId?.hasPrefix("/") == true }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+
+        // Ensure timeline has at least one frame range for export even on text/image-only projects.
+        var layerInstructions: [AVMutableVideoCompositionLayerInstruction] = []
+        var audioMixParams: [AVMutableAudioMixInputParameters] = []
+        var insertedAnyVideo = false
+
+        // Track 1: Main sequential video clips (ALWAYS original path — never proxy!)
+        for clip in baseVideoClips {
+            guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
+            let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
+            guard let srcVideo = asset.tracks(withMediaType: .video).first else { continue }
+
+            let speed = max(0.25, min(4.0, Double(clip.speed)))
+            let targetDur = max(0.1, clip.durationSec)
+            let rawSrcDur = targetDur * speed
+            let maxSrcDur = max(0.1, CMTimeGetSeconds(asset.duration) - clip.trimStartSec)
+            let clampedSrcDur = min(rawSrcDur, maxSrcDur)
+            if clampedSrcDur <= 0.05 { continue }
+
+            let srcRange = CMTimeRange(
+                start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
+                duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
+            )
+            let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
+            do {
+                try compVideoTrack.insertTimeRange(srcRange, of: srcVideo, at: insertAt)
+                if abs(speed - 1.0) > 0.01 {
+                    let insertedRange = CMTimeRange(start: insertAt, duration: srcRange.duration)
+                    compVideoTrack.scaleTimeRange(insertedRange, toDuration: CMTime(seconds: targetDur, preferredTimescale: 600))
+                }
+                insertedAnyVideo = true
+
+                // Insert original clip audio into its own mixable track if audible.
+                if !mutedTracks.contains(clip.trackId), clip.volume > 0.001,
+                   let srcAudio = asset.tracks(withMediaType: .audio).first,
+                   let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                    try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
+                    if abs(speed - 1.0) > 0.01 {
+                        compAudioTrack.scaleTimeRange(
+                            CMTimeRange(start: insertAt, duration: srcRange.duration),
+                            toDuration: CMTime(seconds: targetDur, preferredTimescale: 600)
+                        )
+                    }
+                    let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
+                    params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+                    audioMixParams.append(params)
+                }
+            } catch {
+                continue
+            }
+        }
+
+        // Dedicated audio / voiceover clips
+        let audioClips = project.clips
+            .filter { $0.kind == .audio && !mutedTracks.contains($0.trackId) && $0.volume > 0.001 && $0.mediaAssetId?.hasPrefix("/") == true }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+
+        for clip in audioClips {
+            guard let srcPath = clip.mediaAssetId, FileManager.default.fileExists(atPath: srcPath) else { continue }
+            let asset = AVURLAsset(url: URL(fileURLWithPath: srcPath))
+            guard let srcAudio = asset.tracks(withMediaType: .audio).first,
+                  let compAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            let speed = max(0.25, min(4.0, Double(clip.speed)))
+            let maxSrcDur = max(0.1, CMTimeGetSeconds(asset.duration) - clip.trimStartSec)
+            let clampedSrcDur = min(clip.durationSec * speed, maxSrcDur)
+            guard clampedSrcDur > 0.05 else { continue }
+            let srcRange = CMTimeRange(
+                start: CMTime(seconds: max(0, clip.trimStartSec), preferredTimescale: 600),
+                duration: CMTime(seconds: clampedSrcDur, preferredTimescale: 600)
+            )
+            let insertAt = CMTime(seconds: max(0, clip.startTimeSec), preferredTimescale: 600)
+            try? compAudioTrack.insertTimeRange(srcRange, of: srcAudio, at: insertAt)
+            if abs(speed - 1.0) > 0.01 {
+                compAudioTrack.scaleTimeRange(
+                    CMTimeRange(start: insertAt, duration: srcRange.duration),
+                    toDuration: CMTime(seconds: clip.durationSec, preferredTimescale: 600)
+                )
+            }
+            let params = AVMutableAudioMixInputParameters(track: compAudioTrack)
+            params.setVolume(max(0, min(1, clip.volume)), at: .zero)
+            audioMixParams.append(params)
+        }
+
+        // If project has zero base video tracks (e.g., text/caption/image-only project), bail clearly if truly empty.
+        if !insertedAnyVideo {
+            if allVisualClips.isEmpty && !project.clips.contains(where: { $0.kind == .text || $0.kind == .caption }) {
+                onFailure("Nothing to export — add a video, image, or text clip first.")
+                return
+            }
+            // Empty canvas fallback requires a blank video track or image-to-video; use a clean synthetic black track.
+            guard let blackUrl = Self.createBlankClipIfNeeded(size: renderSize, durationSec: totalDur, fps: fps) else {
+                onFailure("Could not prepare canvas background for export.")
+                return
+            }
+            let blankAsset = AVURLAsset(url: blackUrl)
+            if let src = blankAsset.tracks(withMediaType: .video).first {
+                let dur = min(totalCm, blankAsset.duration)
+                try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: src, at: .zero)
+                insertedAnyVideo = true
+            }
+        }
+
+        guard insertedAnyVideo else {
+            onFailure("No readable source video files found for export.")
+            return
+        }
+
+        // Preserve source video orientation metadata so CoreImage receives upright frames.
+        if let firstBase = baseVideoClips.first,
+           let p = firstBase.mediaAssetId,
+           FileManager.default.fileExists(atPath: p),
+           let srcTrack = AVURLAsset(url: URL(fileURLWithPath: p)).tracks(withMediaType: .video).first {
+            compVideoTrack.preferredTransform = srcTrack.preferredTransform
+        }
+        _ = layerInstructions
+
+        // Build immutable CoreImage overlay list on @MainActor.
+        // Using `AVMutableVideoComposition(asset:applyingCIFiltersWithHandler:)` avoids the
+        // iOS 18 `AVVideoCompositionCoreAnimationTool` -> `IOSurface` -> `_xpc_api_misuse` SIGTRAP
+        // while keeping crisp hardware-accelerated Metal/CoreImage compositing on both Simulator & device.
+        let baseVideoIds = Set(baseVideoClips.map { $0.id })
+        var overlays: [PreparedOverlay] = []
+        for clip in project.clips.sorted(by: { $0.startTimeSec < $1.startTimeSec }) {
+            if mutedTracks.contains(clip.trackId) || baseVideoIds.contains(clip.id) { continue }
+            if clip.kind == .image, let path = clip.mediaAssetId, let uiImg = UIImage(contentsOfFile: path) {
+                if let ci = Self.buildImageOverlayCI(uiImg: uiImg, clip: clip, renderSize: renderSize) {
+                    overlays.append(PreparedOverlay(
+                        startSec: clip.startTimeSec,
+                        endSec: clip.startTimeSec + clip.durationSec,
+                        image: ci
+                    ))
+                }
+            } else if clip.kind == .text || clip.kind == .caption {
+                if let ci = Self.buildTextOverlayCI(clip: clip, renderSize: renderSize) {
+                    overlays.append(PreparedOverlay(
+                        startSec: clip.startTimeSec,
+                        endSec: clip.startTimeSec + clip.durationSec,
+                        image: ci
+                    ))
+                }
+            }
+        }
+
+        let firstFitFill = baseVideoClips.first?.fitMode == "Fill"
+        let immutableOverlays = overlays
+        let canvasRect = CGRect(origin: .zero, size: renderSize)
+        let blackBG = CIImage(color: .black).cropped(to: canvasRect)
+
+        let videoComp = AVMutableVideoComposition(asset: composition) { request in
+            let tSec = CMTimeGetSeconds(request.compositionTime)
+            let src = request.sourceImage
+            let srcExtent = src.extent
+            var out = blackBG
+            if srcExtent.width > 1 && srcExtent.height > 1 {
+                let sx = renderSize.width / srcExtent.width
+                let sy = renderSize.height / srcExtent.height
+                let scale = firstFitFill ? max(sx, sy) : min(sx, sy)
+                let scaledW = srcExtent.width * scale
+                let scaledH = srcExtent.height * scale
+                let tx = (renderSize.width - scaledW) / 2.0 - srcExtent.origin.x * scale
+                let ty = (renderSize.height - scaledH) / 2.0 - srcExtent.origin.y * scale
+                let fitted = src.transformed(
+                    by: CGAffineTransform(scaleX: scale, y: scale)
+                        .concatenating(CGAffineTransform(translationX: tx, y: ty))
+                )
+                out = fitted.composited(over: out)
+            }
+            for ov in immutableOverlays {
+                if tSec >= ov.startSec && tSec < ov.endSec {
+                    out = ov.image.composited(over: out)
+                }
+            }
+            request.finish(with: out.cropped(to: canvasRect), context: nil)
+        }
+        videoComp.renderSize = renderSize
+        videoComp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+
+        let presetName: String
+        switch config.resolution {
+        case "4K": presetName = AVAssetExportPreset3840x2160
+        case "720p": presetName = AVAssetExportPreset1280x720
+        default: presetName = AVAssetExportPresetHighestQuality
+        }
+        guard let session = AVAssetExportSession(asset: composition, presetName: presetName)
+            ?? AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
+            onFailure("Hardware H.264 encoder is unavailable for \(config.resolution).")
+            return
+        }
+
+        session.outputURL = tmpUrl
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = true
+        session.videoComposition = videoComp
+        if !audioMixParams.isEmpty {
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = audioMixParams
+            session.audioMix = mix
+        }
+
+        activeSession = session
+        onProgress(0.05, "Rendering \(config.resolution) · \(fps) fps…")
+
+        ClypraEngineHost.devLog(
+            category: "export",
+            msg: "export_started",
+            fieldsJson: "{\"res\":\"\(config.resolution)\",\"fps\":\(fps),\"dur\":\(String(format: "%.2f", CMTimeGetSeconds(composition.duration))),\"overlays\":\(immutableOverlays.count),\"src_clips\":\(baseVideoClips.count)}"
+        )
+
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let st = session.status
+                if st == .completed || st == .failed || st == .cancelled { break }
+                let prog = max(0.05, min(0.99, session.progress))
+                await MainActor.run {
+                    onProgress(prog, "Rendering \(config.resolution) · \(fps) fps…")
+                }
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            _ = self
+        }
+
+        Self.runExportSessionNonIsolated(session) { [weak self] status, errText in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.pollTask?.cancel()
+                self.pollTask = nil
+                self.activeSession = nil
+
+                if self.cancelled || status == .cancelled {
+                    try? FileManager.default.removeItem(at: tmpUrl)
+                    ClypraEngineHost.devLog(category: "export", msg: "export_cancelled", fieldsJson: "{}")
+                    return
+                }
+                if status == .completed {
+                    do {
+                        try? FileManager.default.removeItem(at: finalUrl)
+                        try FileManager.default.moveItem(at: tmpUrl, to: finalUrl)
+                        let attrs = try FileManager.default.attributesOfItem(atPath: finalUrl.path)
+                        let bytes = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+                        ClypraEngineHost.devLog(
+                            category: "export",
+                            msg: "export_completed",
+                            fieldsJson: "{\"bytes\":\(bytes),\"res\":\"\(config.resolution)\",\"fps\":\(fps)}"
+                        )
+                        onProgress(1.0, "Complete")
+                        onComplete(finalUrl, bytes)
+                    } catch {
+                        try? FileManager.default.removeItem(at: tmpUrl)
+                        let msg = "Could not finalize exported MP4: \(error.localizedDescription)"
+                        ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(msg.replacingOccurrences(of: "\"", with: "'"))\"}")
+                        onFailure(msg)
+                    }
+                } else {
+                    try? FileManager.default.removeItem(at: tmpUrl)
+                    ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(errText.replacingOccurrences(of: "\"", with: "'"))\"}")
+                    onFailure(errText)
+                }
+            }
+        }
+    }
+
+    /// Runs `AVAssetExportSession.exportAsynchronously` outside `@MainActor` isolation so
+    /// AVFoundation's background callback queue never trips Swift runtime actor assertions.
+    nonisolated private static func runExportSessionNonIsolated(
+        _ session: AVAssetExportSession,
+        completion: @escaping @Sendable (AVAssetExportSession.Status, String) -> Void
+    ) {
+        session.exportAsynchronously {
+            let status = session.status
+            let errText = session.error?.localizedDescription ?? "Export stopped unexpectedly."
+            completion(status, errText)
+        }
+    }
+
+    /// Saves the exported `.mp4` directly into the iOS Photos Library.
+    nonisolated static func saveToPhotosLibrary(fileUrl: URL, completion: @escaping @MainActor (Bool, String) -> Void) {
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                Task { @MainActor in completion(false, "Photos add permission denied.") }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileUrl)
+            }) { ok, err in
+                Task { @MainActor in
+                    completion(ok, ok ? "Saved to Photos" : (err?.localizedDescription ?? "Could not save to Photos."))
+                }
+            }
+        }
+    }
+
+    private static func fitTransform(srcTrack: AVAssetTrack, renderSize: CGSize, fitMode: String) -> CGAffineTransform {
+        let natural = srcTrack.naturalSize
+        let pref = srcTrack.preferredTransform
+        let transformed = natural.applying(pref)
+        let srcW = max(1, abs(transformed.width))
+        let srcH = max(1, abs(transformed.height))
+        let sx = renderSize.width / srcW
+        let sy = renderSize.height / srcH
+        let scale = fitMode == "Fill" ? max(sx, sy) : min(sx, sy)
+        let scaledW = srcW * scale
+        let scaledH = srcH * scale
+        let tx = (renderSize.width - scaledW) / 2.0
+        let ty = (renderSize.height - scaledH) / 2.0
+        return pref
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: tx, y: ty))
+    }
+
+    /// Renders an image/PIP clip into a full-canvas upright `CIImage` on `@MainActor`.
+    private static func buildImageOverlayCI(uiImg: UIImage, clip: Clip, renderSize: CGSize) -> CIImage? {
+        let maxW = renderSize.width * 0.72 * CGFloat(max(0.2, clip.scale))
+        let ratio = uiImg.size.height / max(1, uiImg.size.width)
+        let h = maxW * ratio
+        let cx = renderSize.width * (0.5 + CGFloat(clip.offsetX))
+        let cy = renderSize.height * (0.5 + CGFloat(clip.offsetY))
+        let alpha = CGFloat(max(0, min(1, clip.opacity)))
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: renderSize, format: fmt)
+        let rendered = renderer.image { ctx in
+            ctx.cgContext.translateBy(x: cx, y: cy)
+            ctx.cgContext.rotate(by: CGFloat(clip.rotationDeg) * .pi / 180.0)
+            uiImg.draw(in: CGRect(x: -maxW / 2, y: -h / 2, width: maxW, height: h), blendMode: .normal, alpha: alpha)
+        }
+        guard let cg = rendered.cgImage else { return nil }
+        return CIImage(cgImage: cg)
+    }
+
+    /// Rasterizes a text or caption clip into an upright transparent full-canvas `CIImage` on `@MainActor`
+    /// with crisp pill background, stroke, rotation, and opacity — zero `CALayer` / `IOSurface` XPC involvement.
+    private static func buildTextOverlayCI(clip: Clip, renderSize: CGSize) -> CIImage? {
+        let rawText = clip.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawText.isEmpty else { return nil }
+
+        let scaleFactor = renderSize.width / 360.0
+        let basePt = CGFloat(clip.textFontSize ?? (clip.kind == .caption ? 22 : 26))
+        let fontPx = max(18, min(140, basePt * scaleFactor * 0.78 * CGFloat(max(0.35, clip.scale))))
+        let text = clip.kind == .caption ? rawText.uppercased() : rawText
+        let alpha = CGFloat(max(0, min(1, clip.opacity)))
+
+        let maxW = renderSize.width * 0.88
+        let font = UIFont.systemFont(ofSize: fontPx, weight: clip.kind == .caption ? .heavy : .bold)
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.lineBreakMode = .byWordWrapping
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor(hex: clip.textColorHex ?? 0xFFFFFF).withAlphaComponent(alpha),
+            .strokeColor: UIColor.black.withAlphaComponent(0.92 * alpha),
+            .strokeWidth: NSNumber(value: clip.kind == .caption ? -3.0 : -1.5),
+            .paragraphStyle: para
+        ]
+        let attrStr = NSAttributedString(string: text, attributes: attrs)
+        let bounds = attrStr.boundingRect(
+            with: CGSize(width: maxW, height: renderSize.height * 0.45),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+        let padX = fontPx * (clip.textBgEnabled == true ? 0.55 : 0.25)
+        let padY = fontPx * (clip.textBgEnabled == true ? 0.28 : 0.14)
+        let w = max(44, ceil(bounds.width + padX * 2))
+        let h = max(28, ceil(bounds.height + padY * 2))
+        let cx = renderSize.width * (0.5 + CGFloat(clip.offsetX))
+        let cy = renderSize.height * (0.5 + CGFloat(clip.offsetY))
+
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: renderSize, format: fmt)
+        let rendered = renderer.image { ctx in
+            ctx.cgContext.translateBy(x: cx, y: cy)
+            ctx.cgContext.rotate(by: CGFloat(clip.rotationDeg) * .pi / 180.0)
+            let box = CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
+            if clip.textBgEnabled == true {
+                let bgPath = UIBezierPath(roundedRect: box, cornerRadius: fontPx * 0.26)
+                UIColor.black.withAlphaComponent(0.76 * alpha).setFill()
+                bgPath.fill()
+            }
+            let textRect = CGRect(x: box.minX + padX, y: box.minY + padY, width: max(10, w - padX * 2), height: max(10, h - padY * 2))
+            attrStr.draw(in: textRect)
+        }
+        guard let cg = rendered.cgImage else { return nil }
+        return CIImage(cgImage: cg)
+    }
+
+    private struct PreparedOverlay: @unchecked Sendable {
+        let startSec: Double
+        let endSec: Double
+        let image: CIImage
+    }
+
+    private static func createBlankClipIfNeeded(size: CGSize, durationSec: Double, fps: Int) -> URL? {
+        let out = exportsDirectory().appendingPathComponent(".blank_\(Int(size.width))x\(Int(size.height)).mp4")
+        try? FileManager.default.removeItem(at: out)
+        guard let writer = try? AVAssetWriter(outputURL: out, fileType: .mp4) else { return nil }
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(size.width),
+            AVVideoHeightKey: Int(size.height)
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: Int(size.width),
+                kCVPixelBufferHeightKey as String: Int(size.height)
+            ]
+        )
+        guard writer.canAdd(input) else { return nil }
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        let frameDur = CMTime(value: 1, timescale: CMTimeScale(max(15, fps)))
+        var px: CVPixelBuffer?
+        CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, nil, &px)
+        if let px {
+            let totalFrames = max(2, Int(durationSec * Double(fps)))
+            var t: CMTime = .zero
+            for _ in 0..<min(totalFrames, 600) {
+                while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+                adaptor.append(px, withPresentationTime: t)
+                t = CMTimeAdd(t, frameDur)
+            }
+        }
+        input.markAsFinished()
+        let sem = DispatchSemaphore(value: 0)
+        writer.finishWriting { sem.signal() }
+        sem.wait()
+        return writer.status == .completed ? out : nil
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        let r = CGFloat((hex >> 16) & 0xFF) / 255.0
+        let g = CGFloat((hex >> 8) & 0xFF) / 255.0
+        let b = CGFloat(hex & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b, alpha: 1.0)
+    }
+}

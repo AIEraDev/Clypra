@@ -66,13 +66,17 @@ struct ExportSettingsSheetView: View {
             HStack {
                 Text("Estimated size").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
                 Spacer()
-                Text("~\(store.exportConfig.estimatedSizeMb) MB").font(ClypraFont.mono(12.5)).foregroundColor(p.textPrimary)
+                Text(String(format: "~%.1f MB", VideoExportEngine.estimateSizeMb(project: proj, config: store.exportConfig)))
+                    .font(ClypraFont.mono(12.5)).foregroundColor(p.textPrimary)
             }
             .padding(.horizontal, 4)
 
             Button {
                 store.activeSheet = nil
                 store.exportProgress = 0
+                store.exportOutputUrl = nil
+                store.exportActualBytes = 0
+                store.exportStageLabel = "Preparing timeline…"
                 store.exportStage = .running
             } label: {
                 HStack(spacing: 7) {
@@ -120,6 +124,7 @@ struct ExportSettingsSheetView: View {
 
 struct ExportOverlayView: View {
     @ObservedObject var store: PrototypeStore
+    @State private var photosSavedMsg: String? = nil
 
     var body: some View {
         let p = store.palette
@@ -137,32 +142,48 @@ struct ExportOverlayView: View {
                             .frame(width: 96, height: 96)
                         Text("\(Int(store.exportProgress * 100))%").font(ClypraFont.mono(20)).foregroundColor(p.textPrimary)
                     }
-                    Text("Rendering \(store.exportConfig.resolution) · \(store.exportConfig.fps) fps")
+                    Text(store.exportStageLabel)
                         .font(ClypraFont.sans(16, weight: .bold)).foregroundColor(p.textPrimary)
-                    Text("Live Activity active — safe to switch apps.").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
-                    Button("Cancel Export") { store.exportStage = .idle }.buttonStyle(.bordered)
+                    Text("Exporting original media — proxies are never used.").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                    Button("Cancel Export") {
+                        VideoExportEngine.shared.cancel()
+                        store.exportStage = .idle
+                    }
+                    .buttonStyle(.bordered)
                 case .complete:
+                    let actualMb = Double(store.exportActualBytes) / 1_048_576.0
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundColor(p.success)
                     Text("Export Complete").font(ClypraFont.sans(22, weight: .bold)).foregroundColor(p.textPrimary)
-                    Text("\(store.exportConfig.resolution) · \(store.exportConfig.fps) fps · ~\(store.exportConfig.estimatedSizeMb) MB")
+                    Text(String(format: "%@ · %d fps · %.1f MB MP4", store.exportConfig.resolution, store.exportConfig.fps, actualMb))
                         .font(ClypraFont.sans(12.5)).foregroundColor(p.textMuted)
+                    if let msg = photosSavedMsg {
+                        Text(msg).font(ClypraFont.sans(12, weight: .semibold)).foregroundColor(p.success)
+                    }
                     HStack(spacing: 10) {
-                        Button("Share") {
-                            let title = store.activeProject?.name ?? "Clypra Export"
-                            PlatformShareHelper.shareItems(["\(title) (\(store.exportConfig.resolution) \(store.exportConfig.fps)fps)"])
+                        Button("Share MP4") {
+                            if let url = store.exportOutputUrl {
+                                PlatformShareHelper.shareItems([url])
+                            } else {
+                                let title = store.activeProject?.name ?? "Clypra Export"
+                                PlatformShareHelper.shareItems(["\(title) (\(store.exportConfig.resolution) \(store.exportConfig.fps)fps)"])
+                            }
                         }
                         .buttonStyle(.borderedProminent).tint(p.accentPrimary)
-                        Button("To Desktop") {
-                            store.exportStage = .idle
-                            store.activeSheet = .sendToDesktop
+                        if let url = store.exportOutputUrl {
+                            Button("Save to Photos") {
+                                VideoExportEngine.saveToPhotosLibrary(fileUrl: url) { ok, msg in
+                                    photosSavedMsg = msg
+                                    if !ok { store.showToast(msg) }
+                                }
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.bordered)
                     }
                     Button("Done") { store.exportStage = .idle }.font(ClypraFont.sans(13, weight: .semibold)).foregroundColor(p.textMuted)
                 case .failed:
                     Image(systemName: "exclamationmark.circle.fill").font(.system(size: 56)).foregroundColor(p.danger)
                     Text("Export Failed").font(ClypraFont.sans(22, weight: .bold)).foregroundColor(p.textPrimary)
-                    Text(store.exportFailureReason).font(ClypraFont.sans(12.5)).foregroundColor(p.textMuted)
+                    Text(store.exportFailureReason).font(ClypraFont.sans(12.5)).foregroundColor(p.textMuted).multilineTextAlignment(.center)
                     HStack(spacing: 10) {
                         Button("Retry at 1080p") {
                             store.scenario.exportShouldFail = false
@@ -181,16 +202,36 @@ struct ExportOverlayView: View {
         }
         .task(id: store.exportStage) {
             if store.exportStage == .running {
-                while store.exportProgress < 1.0 && store.exportStage == .running {
-                    try? await Task.sleep(nanoseconds: 90_000_000)
-                    store.exportProgress = min(1.0, store.exportProgress + 0.05)
-                    if store.scenario.exportShouldFail && store.exportProgress >= 0.5 {
-                        store.exportFailureReason = "Simulated encoder/storage error at 50%."
-                        store.exportStage = .failed
-                        return
-                    }
+                photosSavedMsg = nil
+                if store.scenario.exportShouldFail {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    store.exportFailureReason = "Simulated storage/encoder error (debug scenario)."
+                    store.exportStage = .failed
+                    return
                 }
-                if store.exportStage == .running { store.exportStage = .complete }
+                guard let proj = store.activeProject else {
+                    store.exportFailureReason = "No active project to export."
+                    store.exportStage = .failed
+                    return
+                }
+                VideoExportEngine.shared.exportProject(
+                    proj,
+                    config: store.exportConfig,
+                    onProgress: { prog, label in
+                        store.exportProgress = Double(prog)
+                        store.exportStageLabel = label
+                    },
+                    onComplete: { url, bytes in
+                        store.exportOutputUrl = url
+                        store.exportActualBytes = bytes
+                        store.exportProgress = 1.0
+                        store.exportStage = .complete
+                    },
+                    onFailure: { reason in
+                        store.exportFailureReason = reason
+                        store.exportStage = .failed
+                    }
+                )
             }
         }
     }

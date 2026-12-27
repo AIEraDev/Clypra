@@ -136,6 +136,9 @@ class PrototypeStore {
     var exportStage by mutableStateOf(ExportStage.IDLE)
     var exportProgress by mutableFloatStateOf(0f)
     var exportFailureReason by mutableStateOf("")
+    var exportOutputPath by mutableStateOf<String?>(null)
+    var exportActualBytes by mutableStateOf(0L)
+    var exportStageLabel by mutableStateOf("Preparing…")
 
     // Send to Desktop (LocalSend v2 mock)
     var transferStage by mutableStateOf(TransferStage.IDLE)

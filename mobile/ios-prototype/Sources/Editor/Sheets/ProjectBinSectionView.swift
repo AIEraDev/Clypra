@@ -15,13 +15,16 @@ struct ProjectBinSectionView: View {
 
     var body: some View {
         let p = store.palette
+        let isDark = p.isDark
+        let controlBg = isDark ? Color.white.opacity(0.06) : Color(hex: 0xF1F5F9)
+        let hairlineStrong = isDark ? Color.white.opacity(0.09) : p.borderDefault
         let allAssets = store.activeProject?.resolvedBinAssets ?? []
         let missingCount = allAssets.filter { $0.isMissing }.count
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = allAssets.filter { q.isEmpty || $0.name.lowercased().contains(q) }
 
-        VStack(spacing: 10) {
-            // Search bar
+        VStack(spacing: 12) {
+            // Unified search bar
             HStack(spacing: 8) {
                 ClypraIcon(name: .search, size: 15)
                     .foregroundColor(p.textMuted)
@@ -40,9 +43,10 @@ struct ProjectBinSectionView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(p.surfaceRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(height: 40)
+            .background(controlBg)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(hairlineStrong, lineWidth: 0.5))
             .padding(.horizontal, 16)
 
             // Missing asset alert banner
@@ -57,40 +61,57 @@ struct ProjectBinSectionView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(p.warning.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.vertical, 10)
+                .background(p.warning.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.warning.opacity(0.28), lineWidth: 0.5))
                 .padding(.horizontal, 16)
             }
 
             if filtered.isEmpty {
-                VStack(spacing: 10) {
-                    ClypraIcon(name: .folder, size: 28)
-                        .foregroundColor(p.textMuted)
-                    Text(allAssets.isEmpty ? "Project Bin is empty" : "No matching media")
-                        .font(ClypraFont.sans(15, weight: .semibold))
-                        .foregroundColor(p.textPrimary)
-                    Text(allAssets.isEmpty
-                         ? "Import videos or photos to reuse them and cut ranges anytime."
-                         : "Try a different search term.")
-                        .font(ClypraFont.sans(12))
-                        .foregroundColor(p.textMuted)
-                        .multilineTextAlignment(.center)
-                    if allAssets.isEmpty {
-                        Button { onImportFromDevice() } label: {
-                            Text("Browse Device Recents")
-                                .font(ClypraFont.sans(13, weight: .bold))
-                                .foregroundColor(p.accentOnPrimary)
-                                .padding(.horizontal, 16)
-                                .frame(height: 38)
-                                .background(p.accentPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack {
+                    VStack(spacing: 0) {
+                        ClypraIcon(name: .folder, size: 26)
+                            .foregroundColor(p.accentPrimary)
+                            .frame(width: 60, height: 60)
+                            .background(p.accentPrimary.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.accentPrimary.opacity(0.22), lineWidth: 1))
+                        Text(allAssets.isEmpty ? "Project Bin is empty" : "No matching media")
+                            .font(ClypraFont.sans(17.5, weight: .bold))
+                            .tracking(-0.2)
+                            .foregroundColor(p.textPrimary)
+                            .padding(.top, 18)
+                        Text(allAssets.isEmpty
+                             ? "Import videos or photos to reuse them and cut ranges anytime."
+                             : "Try a different search term.")
+                            .font(ClypraFont.sans(13))
+                            .lineSpacing(4)
+                            .foregroundColor(p.textMuted)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 8)
+                        if allAssets.isEmpty {
+                            Button { onImportFromDevice() } label: {
+                                Text("Browse Device Recents")
+                                    .font(ClypraFont.sans(13.5, weight: .bold))
+                                    .foregroundColor(p.accentOnPrimary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                    .background(p.accentPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 22)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 28)
+                    .frame(maxWidth: 340)
+                    .background(isDark ? Color.white.opacity(0.04) : Color(hex: 0xF8FAFC))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(hairlineStrong, lineWidth: 0.5))
                 }
-                .padding(32)
+                .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(showsIndicators: false) {

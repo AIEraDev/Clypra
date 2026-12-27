@@ -58,26 +58,23 @@ object AudioPlaybackEngine {
         stop()
         val sid = sessionSeq.incrementAndGet()
         val mutedTracks = project.tracks.filter { it.muted }.map { it.id }.toSet()
-        val clip = project.clips.firstOrNull { c ->
-            (c.kind == ClipKind.VIDEO || c.kind == ClipKind.AUDIO) &&
-                c.trackId !in mutedTracks &&
-                c.volume > 0.001f &&
-                c.mediaAssetId?.startsWith("/") == true &&
-                atTimelineSec >= c.startTimeSec &&
-                atTimelineSec < c.startTimeSec + c.durationSec
-        } ?: return
-        val path = clip.mediaAssetId ?: return
+        val audibleClips = project.clips
+            .filter { c ->
+                (c.kind == ClipKind.VIDEO || c.kind == ClipKind.AUDIO) &&
+                    c.trackId !in mutedTracks &&
+                    c.volume > 0.001f &&
+                    c.mediaAssetId?.startsWith("/") == true &&
+                    c.durationSec > 0.005
+            }
+            .sortedBy { it.startTimeSec }
+        val timelineEnd = audibleClips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+        if (timelineEnd <= atTimelineSec + 0.01) return
 
-        val clipEndTimeline = clip.startTimeSec + clip.durationSec
-        val offsetInClip = (atTimelineSec - clip.startTimeSec).coerceAtLeast(0.0)
-        val sourceStart = (clip.trimStartSec + offsetInClip).coerceAtLeast(0.0)
-        val firstDur = minOf(INITIAL_CHUNK_SEC, (clipEndTimeline - atTimelineSec).coerceAtLeast(0.1))
-        val gain = clip.volume.coerceIn(0f, 1f)
+        val firstDur = minOf(INITIAL_CHUNK_SEC, (timelineEnd - atTimelineSec).coerceAtLeast(0.1))
 
         workerPool.execute {
             if (sessionSeq.get() != sid) return@execute
-            val firstPcm = engine.decodeAudioF32(path, sourceStart, firstDur, SAMPLE_RATE, CHANNELS)
-                ?: return@execute
+            val firstPcm = mixTimelineChunk(audibleClips, atTimelineSec, firstDur)
             if (sessionSeq.get() != sid || firstPcm.isEmpty()) return@execute
 
             val minBuf = AudioTrack.getMinBufferSize(
@@ -105,10 +102,6 @@ object AudioPlaybackEngine {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
             }.getOrNull() ?: return@execute
-
-            if (gain != 1f) {
-                for (i in firstPcm.indices) firstPcm[i] = (firstPcm[i] * gain).coerceIn(-1f, 1f)
-            }
 
             val liveNow = runCatching { currentPlayhead() }.getOrDefault(atTimelineSec)
             val elapsedSec = (liveNow - atTimelineSec).coerceIn(0.0, (firstDur - 0.05).coerceAtLeast(0.0))
@@ -174,18 +167,77 @@ object AudioPlaybackEngine {
             if (!writeChunkSafely(firstPcm, startFloatOffset)) return@execute
 
             var cursorTimeline = atTimelineSec + firstDur
-            while (sessionSeq.get() == sid && cursorTimeline < clipEndTimeline - 0.04) {
-                val nextDur = minOf(NEXT_CHUNK_SEC, clipEndTimeline - cursorTimeline)
-                val nextSourceStart = clip.trimStartSec + (cursorTimeline - clip.startTimeSec)
-                val pcm = engine.decodeAudioF32(path, nextSourceStart, nextDur, SAMPLE_RATE, CHANNELS) ?: break
+            while (sessionSeq.get() == sid && cursorTimeline < timelineEnd - 0.01) {
+                val nextDur = minOf(NEXT_CHUNK_SEC, timelineEnd - cursorTimeline)
+                if (nextDur <= 0.005) break
+                val pcm = mixTimelineChunk(audibleClips, cursorTimeline, nextDur)
                 if (sessionSeq.get() != sid || pcm.isEmpty()) break
-                if (gain != 1f) {
-                    for (i in pcm.indices) pcm[i] = (pcm[i] * gain).coerceIn(-1f, 1f)
-                }
                 if (!writeChunkSafely(pcm, 0)) break
                 cursorTimeline += nextDur
             }
         }
+    }
+
+    /**
+     * Mixes all audible clips overlapping `[chunkStart, chunkStart + chunkDur)` into interleaved stereo F32.
+     * Emits silence across gaps and seamlessly bridges consecutive split/cut boundaries.
+     */
+    private fun mixTimelineChunk(
+        clips: List<com.clypra.mobile.prototype.model.Clip>,
+        chunkStart: Double,
+        chunkDur: Double
+    ): FloatArray {
+        val totalFrames = (chunkDur * SAMPLE_RATE).toInt().coerceAtLeast(1)
+        val totalSamples = totalFrames * CHANNELS
+        val chunkEnd = chunkStart + chunkDur
+
+        val overlapping = clips.filter { c ->
+            c.startTimeSec < chunkEnd && (c.startTimeSec + c.durationSec) > chunkStart
+        }
+        if (overlapping.isEmpty()) return FloatArray(totalSamples)
+
+        // Fast path when a single clip covers the entire chunk.
+        if (overlapping.size == 1) {
+            val clip = overlapping[0]
+            val clipEnd = clip.startTimeSec + clip.durationSec
+            val path = clip.mediaAssetId
+            if (clip.startTimeSec <= chunkStart + 0.001 && clipEnd >= chunkEnd - 0.001 && path != null) {
+                val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+                val srcStart = (clip.trimStartSec + (chunkStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
+                val decoded = engine.decodeAudioF32(path, srcStart, chunkDur, SAMPLE_RATE, CHANNELS)
+                if (decoded != null && decoded.isNotEmpty()) {
+                    val gain = clip.volume.coerceIn(0f, 1f)
+                    if (gain != 1f) {
+                        for (i in decoded.indices) decoded[i] = (decoded[i] * gain).coerceIn(-1f, 1f)
+                    }
+                    return decoded
+                }
+            }
+        }
+
+        val mix = FloatArray(totalSamples)
+        for (clip in overlapping) {
+            val path = clip.mediaAssetId ?: continue
+            val ovStart = maxOf(chunkStart, clip.startTimeSec)
+            val ovEnd = minOf(chunkEnd, clip.startTimeSec + clip.durationSec)
+            val ovDur = ovEnd - ovStart
+            if (ovDur <= 0.002) continue
+
+            val speed = clip.speed.toDouble().coerceAtLeast(0.1)
+            val srcStart = (clip.trimStartSec + (ovStart - clip.startTimeSec) * speed).coerceAtLeast(0.0)
+            val decoded = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+            if (decoded.isEmpty()) continue
+
+            val dstFrameOffset = ((ovStart - chunkStart) * SAMPLE_RATE).toInt().coerceAtLeast(0)
+            val dstSampleOffset = dstFrameOffset * CHANNELS
+            if (dstSampleOffset >= totalSamples) continue
+            val count = minOf(decoded.size, totalSamples - dstSampleOffset)
+            val gain = clip.volume.coerceIn(0f, 1f)
+            for (i in 0 until count) {
+                mix[dstSampleOffset + i] = (mix[dstSampleOffset + i] + decoded[i] * gain).coerceIn(-1f, 1f)
+            }
+        }
+        return mix
     }
 
     /** Hardware-locked monotonic audio timeline timestamp, or `null` to use wall clock fallback. */

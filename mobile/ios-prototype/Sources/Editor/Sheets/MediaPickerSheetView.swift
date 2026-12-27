@@ -13,6 +13,8 @@ private enum GalleryFilterTab: String, CaseIterable {
 struct MediaPickerSheetView: View {
     @ObservedObject var store: PrototypeStore
     @Environment(\.scenePhase) private var scenePhase
+    @Namespace private var modeAnim
+    @Namespace private var filterAnim
     @State private var sheetMode: MediaSheetMode = .recents
     @State private var didPickInitialMode = false
     @State private var access: GalleryAccessLevel = DeviceGalleryRepository.shared.currentAccess()
@@ -26,324 +28,439 @@ struct MediaPickerSheetView: View {
     var body: some View {
         let p = store.palette
         let isDark = p.isDark
+        let sheetBg = isDark ? p.surfaceCard : Color.white
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
+        let controlBg = isDark ? Color.white.opacity(0.06) : Color(hex: 0xF1F5F9)
+        let activePillBg = isDark ? Color.white.opacity(0.13) : Color.white
         let hairline = isDark ? Color.white.opacity(0.07) : p.borderDefault
-        let filtered = items.filter {
+        let hairlineStrong = isDark ? Color.white.opacity(0.10) : p.borderDefault
+        let videosCount = items.filter { $0.isVideo }.count
+        let photosCount = items.count - videosCount
+        let filteredCount: Int = {
             switch activeTab {
-            case .all: return true
-            case .videos: return $0.isVideo
-            case .photos: return !$0.isVideo
+            case .all: return items.count
+            case .videos: return videosCount
+            case .photos: return photosCount
             }
-        }
+        }()
+        let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
 
         VStack(spacing: 0) {
             Capsule()
-                .fill(p.textMuted.opacity(0.35))
+                .fill(p.textMuted.opacity(0.32))
                 .frame(width: 36, height: 4)
                 .padding(.top, 10)
-                .padding(.bottom, 8)
+                .padding(.bottom, 10)
 
-            // Top bar: Close · Recents · Files (PhotosPicker fallback)
-            HStack {
-                Button { store.activeSheet = nil } label: {
-                    ClypraIcon(name: .close, size: 16)
-                        .foregroundColor(p.textPrimary)
-                        .frame(width: 34, height: 34)
-                        .background(glassBg)
-                        .clipShape(Circle())
+            // Unified flagship header: Circular Close · Title + subtitle · Pill Files button
+            ZStack {
+                HStack {
+                    Button { store.activeSheet = nil } label: {
+                        ClypraIcon(name: .close, size: 15)
+                            .foregroundColor(p.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(glassBg)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(hairline, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    PhotosPicker(selection: $photoItems, maxSelectionCount: 12, matching: .any(of: [.videos, .images])) {
+                        HStack(spacing: 5) {
+                            ClypraIcon(name: .folder, size: 13.5)
+                                .foregroundColor(p.accentPrimary)
+                            Text("Files")
+                                .font(ClypraFont.sans(12.5, weight: .semibold))
+                                .foregroundColor(p.textPrimary)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(controlBg)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(hairlineStrong, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
                 }
-                Spacer()
+
                 VStack(spacing: 1) {
                     Text(store.pendingImportAsOverlay ? "Add Overlay" : "Media")
-                        .font(ClypraFont.sans(16, weight: .bold))
+                        .font(ClypraFont.sans(16.5, weight: .bold))
+                        .tracking(-0.2)
                         .foregroundColor(p.textPrimary)
-                    let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
-                    if sheetMode == .bin {
-                        Text("\(binCount) in bin")
-                            .font(ClypraFont.sans(11))
-                            .foregroundColor(p.textMuted)
-                    } else if access == .full || access == .limited {
-                        Text("\(filtered.count) items")
-                            .font(ClypraFont.sans(11))
-                            .foregroundColor(p.textMuted)
-                    }
-                }
-                Spacer()
-                PhotosPicker(selection: $photoItems, maxSelectionCount: 12, matching: .any(of: [.videos, .images])) {
-                    Text("Files")
-                        .font(ClypraFont.sans(13.5, weight: .semibold))
-                        .foregroundColor(p.accentPrimary)
-                        .frame(minWidth: 44, minHeight: 34)
+                    let subtitle: String = {
+                        if sheetMode == .bin {
+                            return "\(binCount) \(binCount == 1 ? "asset" : "assets") in bin"
+                        } else if access == .full || access == .limited {
+                            return "\(filteredCount) \(filteredCount == 1 ? "item" : "items")"
+                        }
+                        return "Library & files"
+                    }()
+                    Text(subtitle)
+                        .font(ClypraFont.sans(11.5))
+                        .foregroundColor(p.textMuted)
                 }
             }
+            .frame(height: 44)
             .padding(.horizontal, 16)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
-            // Top-level mode switcher: Project Bin | Device Recents (desktop MediaTab parity)
-            HStack(spacing: 2) {
-                let binCount = store.activeProject?.resolvedBinAssets.count ?? 0
+            // Primary Mode Switcher with calm sliding matchedGeometryEffect pill
+            HStack(spacing: 0) {
                 ForEach(MediaSheetMode.allCases, id: \.self) { mode in
                     let active = sheetMode == mode
-                    let lbl = mode == .bin ? "Project Bin (\(binCount))" : mode.rawValue
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) { sheetMode = mode }
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            sheetMode = mode
+                        }
                         store.haptic(0)
                     } label: {
-                        Text(lbl)
-                            .font(ClypraFont.sans(12.5, weight: active ? .bold : .medium))
-                            .foregroundColor(active ? p.bgCanvas : p.textMuted)
-                            .frame(maxWidth: .infinity).frame(height: 32)
-                            .background(active ? p.textPrimary : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(3)
-            .background(isDark ? p.surfaceRaised : Color(hex: 0xF1F5F9))
-            .clipShape(RoundedRectangle(cornerRadius: 11))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-
-            if sheetMode == .bin {
-                ProjectBinSectionView(store: store) {
-                    withAnimation(.easeInOut(duration: 0.18)) { sheetMode = .recents }
-                }
-            } else {
-            // 3-segment switcher (synced with swipeable TabView pager)
-            HStack(spacing: 2) {
-                ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
-                    let active = activeTab == tab
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { activeTab = tab }
-                    } label: {
-                        Text(tab.rawValue)
-                            .font(ClypraFont.sans(12.5, weight: active ? .semibold : .medium))
-                            .foregroundColor(active ? p.textPrimary : p.textMuted)
-                            .frame(maxWidth: .infinity).frame(height: 30)
-                            .background(active ? (isDark ? p.surfaceCard : Color.white) : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(3)
-            .background(isDark ? p.surfaceRaised : Color(hex: 0xF1F5F9))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-
-            // Limited Library Banner
-            if access == .limited {
-                HStack {
-                    Text("Showing selected media only")
-                        .font(ClypraFont.sans(12))
-                        .foregroundColor(p.textPrimary)
-                    Spacer()
-                    Button("Manage") {
-                        DeviceGalleryRepository.shared.presentLimitedLibraryPicker()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { reload() }
-                    }
-                    .font(ClypraFont.sans(12, weight: .bold))
-                    .foregroundColor(p.accentPrimary)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(p.warning.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-            }
-
-            // Main Grid / States
-            Group {
-                if access == .denied {
-                    VStack(spacing: 12) {
-                        ClypraIcon(name: .launchImportMedia, size: 26)
-                            .foregroundColor(p.accentPrimary)
-                            .frame(width: 56, height: 56)
-                            .background(p.accentPrimary.opacity(0.14))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                        Text("Allow Gallery Access")
-                            .font(ClypraFont.sans(17, weight: .bold))
-                            .foregroundColor(p.textPrimary)
-                        Text("Allow Photo Library access to browse Recents here, or tap Files to pick with zero permissions.")
-                            .font(ClypraFont.sans(12.5))
-                            .foregroundColor(p.textMuted)
-                            .multilineTextAlignment(.center)
-                        PhotosPicker(selection: $photoItems, maxSelectionCount: 12, matching: .any(of: [.videos, .images])) {
-                            Text("Open Photos Picker")
-                                .font(ClypraFont.sans(13.5, weight: .bold))
-                                .foregroundColor(p.accentOnPrimary)
-                                .padding(.horizontal, 18).frame(height: 42)
-                                .background(p.accentPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        HStack(spacing: 6) {
+                            Text(mode.rawValue)
+                                .font(ClypraFont.sans(13, weight: active ? .semibold : .medium))
+                                .foregroundColor(active ? p.textPrimary : p.textMuted)
+                            if mode == .bin {
+                                Text("\(binCount)")
+                                    .font(ClypraFont.sans(10.5, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundColor(active ? p.accentPrimary : p.textMuted)
+                                    .padding(.horizontal, 5.5)
+                                    .padding(.vertical, 1.5)
+                                    .background(active ? p.accentPrimary.opacity(0.18) : (isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 35)
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 9.5)
+                                    .fill(activePillBg)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9.5)
+                                            .stroke(isDark ? Color.white.opacity(0.12) : Color.clear, lineWidth: 0.5)
+                                    )
+                                    .shadow(color: isDark ? .clear : Color.black.opacity(0.06), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "modeIndicator", in: modeAnim)
+                            }
                         }
                     }
-                    .padding(28)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if isLoading {
-                    ProgressView().tint(p.accentPrimary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3.5)
+            .frame(height: 42)
+            .background(controlBg)
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(hairline, lineWidth: 0.5))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
+
+            Group {
+                if sheetMode == .bin {
+                    ProjectBinSectionView(store: store) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            sheetMode = .recents
+                        }
+                    }
+                    .transition(.opacity.combined(with: .offset(x: -14)))
                 } else {
-                    TabView(selection: $activeTab) {
-                        ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
-                            let pageItems = items.filter {
-                                switch tab {
-                                case .all: return true
-                                case .videos: return $0.isVideo
-                                case .photos: return !$0.isVideo
-                                }
-                            }
-                            Group {
-                                if pageItems.isEmpty {
-                                    VStack(spacing: 8) {
-                                        Text("No \(tab.rawValue.lowercased()) found").font(ClypraFont.sans(15, weight: .semibold)).foregroundColor(p.textPrimary)
-                                        Text("Add videos or photos, or tap Files above.").font(ClypraFont.sans(12)).foregroundColor(p.textMuted)
+                    VStack(spacing: 0) {
+                        // Calm underline filter strip (no stacked double-pill clutter)
+                        HStack(spacing: 0) {
+                            ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
+                                let active = activeTab == tab
+                                let count = tab == .all ? items.count : (tab == .videos ? videosCount : photosCount)
+                                Button {
+                                    withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                        activeTab = tab
                                     }
+                                } label: {
+                                    VStack(spacing: 0) {
+                                        HStack(spacing: 4) {
+                                            Text(tab.rawValue)
+                                                .font(ClypraFont.sans(13, weight: active ? .semibold : .medium))
+                                                .foregroundColor(active ? p.textPrimary : p.textMuted)
+                                            if (access == .full || access == .limited) && !items.isEmpty {
+                                                Text("\(count)")
+                                                    .font(ClypraFont.sans(11, weight: .medium))
+                                                    .monospacedDigit()
+                                                    .foregroundColor(active ? p.accentPrimary : p.textMuted.opacity(0.65))
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+
+                                        ZStack(alignment: .bottom) {
+                                            Rectangle().fill(hairline).frame(height: 0.5)
+                                            if active {
+                                                Capsule()
+                                                    .fill(p.accentPrimary)
+                                                    .frame(height: 2.5)
+                                                    .padding(.horizontal, 20)
+                                                    .matchedGeometryEffect(id: "filterUnderline", in: filterAnim)
+                                            }
+                                        }
+                                        .frame(height: 2.5)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+
+                        // Limited Library Banner
+                        if access == .limited {
+                            HStack {
+                                Text("Showing selected media only")
+                                    .font(ClypraFont.sans(11.5))
+                                    .foregroundColor(p.textPrimary)
+                                Spacer()
+                                Button("Manage") {
+                                    DeviceGalleryRepository.shared.presentLimitedLibraryPicker()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { reload() }
+                                }
+                                .font(ClypraFont.sans(12, weight: .bold))
+                                .foregroundColor(p.accentPrimary)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(p.warning.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.warning.opacity(0.28), lineWidth: 0.5))
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                        }
+
+                        // Main Grid / Card-Framed States
+                        Group {
+                            if access == .denied {
+                                VStack {
+                                    VStack(spacing: 0) {
+                                        ClypraIcon(name: .launchImportMedia, size: 26)
+                                            .foregroundColor(p.accentPrimary)
+                                            .frame(width: 60, height: 60)
+                                            .background(p.accentPrimary.opacity(0.12))
+                                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.accentPrimary.opacity(0.22), lineWidth: 1))
+                                        Text("Allow Gallery Access")
+                                            .font(ClypraFont.sans(17.5, weight: .bold))
+                                            .tracking(-0.2)
+                                            .foregroundColor(p.textPrimary)
+                                            .padding(.top, 18)
+                                        Text("Allow Photo Library access to browse Recents here, or tap Open Files to pick with zero permissions.")
+                                            .font(ClypraFont.sans(13))
+                                            .lineSpacing(4)
+                                            .foregroundColor(p.textMuted)
+                                            .multilineTextAlignment(.center)
+                                            .padding(.top, 8)
+                                        PhotosPicker(selection: $photoItems, maxSelectionCount: 12, matching: .any(of: [.videos, .images])) {
+                                            Text("Open Files")
+                                                .font(ClypraFont.sans(13.5, weight: .bold))
+                                                .foregroundColor(p.accentOnPrimary)
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 44)
+                                                .background(p.accentPrimary)
+                                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(.top, 22)
+                                    }
+                                    .padding(.horizontal, 24)
+                                    .padding(.vertical, 28)
+                                    .frame(maxWidth: 340)
+                                    .background(isDark ? Color.white.opacity(0.04) : Color(hex: 0xF8FAFC))
+                                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(hairlineStrong, lineWidth: 0.5))
+                                }
+                                .padding(.horizontal, 24)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else if isLoading {
+                                ProgressView().tint(p.accentPrimary)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                } else {
-                                    ScrollView(showsIndicators: false) {
-                                        LazyVGrid(
-                                            columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)],
-                                            spacing: 4
-                                        ) {
-                                            ForEach(pageItems) { item in
-                                                let orderIdx = selected.firstIndex(of: item)
-                                                RealGalleryTileView(item: item, orderNumber: orderIdx.map { $0 + 1 }, palette: p) {
-                                                    if let idx = orderIdx {
-                                                        selected.remove(at: idx)
-                                                    } else {
-                                                        selected.append(item)
+                            } else {
+                                TabView(selection: $activeTab) {
+                                    ForEach(GalleryFilterTab.allCases, id: \.self) { tab in
+                                        let pageItems = items.filter {
+                                            switch tab {
+                                            case .all: return true
+                                            case .videos: return $0.isVideo
+                                            case .photos: return !$0.isVideo
+                                            }
+                                        }
+                                        Group {
+                                            if pageItems.isEmpty {
+                                                VStack {
+                                                    VStack(spacing: 8) {
+                                                        Text("No \(tab.rawValue.lowercased()) found")
+                                                            .font(ClypraFont.sans(15.5, weight: .semibold))
+                                                            .foregroundColor(p.textPrimary)
+                                                        Text("Add videos or photos, or tap Files above.")
+                                                            .font(ClypraFont.sans(12.5))
+                                                            .foregroundColor(p.textMuted)
+                                                            .multilineTextAlignment(.center)
                                                     }
+                                                    .padding(24)
+                                                    .frame(maxWidth: 320)
+                                                    .background(isDark ? Color.white.opacity(0.04) : Color(hex: 0xF8FAFC))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(hairlineStrong, lineWidth: 0.5))
+                                                }
+                                                .padding(.horizontal, 24)
+                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            } else {
+                                                ScrollView(showsIndicators: false) {
+                                                    LazyVGrid(
+                                                        columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
+                                                        spacing: 6
+                                                    ) {
+                                                        ForEach(pageItems) { item in
+                                                            let orderIdx = selected.firstIndex(of: item)
+                                                            RealGalleryTileView(item: item, orderNumber: orderIdx.map { $0 + 1 }, palette: p) {
+                                                                withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
+                                                                    if let idx = orderIdx {
+                                                                        selected.remove(at: idx)
+                                                                    } else {
+                                                                        selected.append(item)
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    .padding(.horizontal, 16)
+                                                    .padding(.vertical, 12)
                                                 }
                                             }
                                         }
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 4)
+                                        .tag(tab)
+                                    }
+                                }
+                                .tabViewStyle(.page(indexDisplayMode: .never))
+                            }
+                        }
+
+                        // Sticky Bottom Selection Tray (uniform 42pt heights, 11pt radius, consistent contrast)
+                        Rectangle().fill(hairline).frame(height: 0.5)
+                        let hasSel = !selected.isEmpty && !isImporting
+                        HStack(spacing: 8) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    if selected.isEmpty {
+                                        Text("Tap clips to set drop order")
+                                            .font(ClypraFont.sans(12.5))
+                                            .foregroundColor(p.textMuted)
+                                    } else {
+                                        ForEach(Array(selected.enumerated()), id: \.element.id) { idx, item in
+                                            SelectedMiniThumbView(item: item, number: idx + 1, palette: p) {
+                                                withAnimation(.spring(response: 0.22, dampingFraction: 0.75)) {
+                                                    selected.removeAll { $0.id == item.id }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            .tag(tab)
+                            Button {
+                                guard hasSel else { return }
+                                isImporting = true
+                                let chosen = selected
+                                Task {
+                                    let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
+                                    await MainActor.run {
+                                        isImporting = false
+                                        selected = []
+                                        if !assets.isEmpty {
+                                            store.saveAssetsToBin(assets)
+                                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { sheetMode = .bin }
+                                        } else {
+                                            store.showToast("Could not save selected media")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Text("Bin")
+                                    .font(ClypraFont.sans(13, weight: .semibold))
+                                    .foregroundColor(hasSel ? p.textPrimary : p.textMuted.opacity(0.55))
+                                    .padding(.horizontal, 14).frame(height: 42)
+                                    .background(controlBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(hairlineStrong, lineWidth: 0.5))
+                            }
+                            .disabled(!hasSel)
+                            .buttonStyle(.plain)
+
+                            if selected.count == 1, selected[0].isVideo {
+                                Button {
+                                    guard !isImporting else { return }
+                                    isImporting = true
+                                    let chosen = selected
+                                    Task {
+                                        let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
+                                        await MainActor.run {
+                                            isImporting = false
+                                            selected = []
+                                            if let first = assets.first {
+                                                store.saveAssetsToBin([first], showConfirmation: false)
+                                                store.sourceRangeAsset = ProjectMediaAsset(
+                                                    id: first.id, name: first.name, kind: first.kind,
+                                                    durationSec: first.durationSec, aspectLabel: first.aspectLabel,
+                                                    colorSeedHex: first.colorSeedHex
+                                                )
+                                            } else {
+                                                store.showToast("Could not open clip for trimming")
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    Text("Trim")
+                                        .font(ClypraFont.sans(13, weight: .bold))
+                                        .foregroundColor(p.accentPrimary)
+                                        .padding(.horizontal, 14).frame(height: 42)
+                                        .background(p.accentPrimary.opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(p.accentPrimary.opacity(0.3), lineWidth: 0.5))
+                                }
+                                .disabled(isImporting)
+                                .buttonStyle(.plain)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                            }
+
+                            Button {
+                                guard hasSel else { return }
+                                isImporting = true
+                                let chosen = selected
+                                Task {
+                                    let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
+                                    await MainActor.run {
+                                        isImporting = false
+                                        if !assets.isEmpty {
+                                            store.importMediaAssets(assets, asOverlay: store.pendingImportAsOverlay)
+                                            store.showToast("Added \(assets.count) clip(s)")
+                                        } else {
+                                            store.showToast("Could not import selected media")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Text(isImporting ? "Adding…" : (selected.isEmpty ? "Add" : "Add (\(selected.count))"))
+                                    .font(ClypraFont.sans(13.5, weight: .bold))
+                                    .foregroundColor(hasSel ? p.accentOnPrimary : p.textMuted.opacity(0.55))
+                                    .padding(.horizontal, 18).frame(height: 42)
+                                    .background(hasSel ? p.accentPrimary : controlBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(hasSel ? Color.clear : hairline, lineWidth: 0.5))
+                            }
+                            .disabled(!hasSel)
+                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 16)
+                        .background(sheetBg.ignoresSafeArea(edges: .bottom))
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .transition(.opacity.combined(with: .offset(x: 14)))
                 }
             }
-
-            // Sticky Bottom Selection Tray
-            Rectangle().fill(hairline).frame(height: 0.5)
-            HStack(spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        if selected.isEmpty {
-                            Text("Tap clips to set drop order")
-                                .font(ClypraFont.sans(12.5))
-                                .foregroundColor(p.textMuted)
-                        } else {
-                            ForEach(Array(selected.enumerated()), id: \.element.id) { idx, item in
-                                SelectedMiniThumbView(item: item, number: idx + 1, palette: p) {
-                                    selected.removeAll { $0.id == item.id }
-                                }
-                            }
-                        }
-                    }
-                }
-                Button {
-                    guard !selected.isEmpty, !isImporting else { return }
-                    isImporting = true
-                    let chosen = selected
-                    Task {
-                        let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
-                        await MainActor.run {
-                            isImporting = false
-                            selected = []
-                            if !assets.isEmpty {
-                                store.saveAssetsToBin(assets)
-                                withAnimation(.easeInOut(duration: 0.18)) { sheetMode = .bin }
-                            } else {
-                                store.showToast("Could not save selected media")
-                            }
-                        }
-                    }
-                } label: {
-                    Text("Bin")
-                        .font(ClypraFont.sans(13, weight: .semibold))
-                        .foregroundColor(selected.isEmpty ? p.textMuted : p.textPrimary)
-                        .padding(.horizontal, 12).frame(height: 42)
-                        .background(p.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-                .disabled(selected.isEmpty || isImporting)
-                .buttonStyle(.plain)
-
-                if selected.count == 1, selected[0].isVideo {
-                    Button {
-                        guard !isImporting else { return }
-                        isImporting = true
-                        let chosen = selected
-                        Task {
-                            let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
-                            await MainActor.run {
-                                isImporting = false
-                                selected = []
-                                if let first = assets.first {
-                                    store.saveAssetsToBin([first], showConfirmation: false)
-                                    store.sourceRangeAsset = ProjectMediaAsset(
-                                        id: first.id, name: first.name, kind: first.kind,
-                                        durationSec: first.durationSec, aspectLabel: first.aspectLabel,
-                                        colorSeedHex: first.colorSeedHex
-                                    )
-                                } else {
-                                    store.showToast("Could not open clip for trimming")
-                                }
-                            }
-                        }
-                    } label: {
-                        Text("Trim")
-                            .font(ClypraFont.sans(13, weight: .bold))
-                            .foregroundColor(p.accentPrimary)
-                            .padding(.horizontal, 12).frame(height: 42)
-                            .background(p.accentPrimary.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    .disabled(isImporting)
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    guard !selected.isEmpty, !isImporting else { return }
-                    isImporting = true
-                    let chosen = selected
-                    Task {
-                        let assets = await DeviceGalleryRepository.shared.exportAssetsToWorkspace(chosen)
-                        await MainActor.run {
-                            isImporting = false
-                            if !assets.isEmpty {
-                                store.importMediaAssets(assets, asOverlay: store.pendingImportAsOverlay)
-                                store.showToast("Added \(assets.count) clip(s)")
-                            } else {
-                                store.showToast("Could not import selected media")
-                            }
-                        }
-                    }
-                } label: {
-                    Text(isImporting ? "Adding…" : (selected.isEmpty ? "Add" : "Add (\(selected.count))"))
-                        .font(ClypraFont.sans(13.5, weight: .bold))
-                        .foregroundColor(p.accentOnPrimary)
-                        .padding(.horizontal, 18).frame(height: 42)
-                        .background(selected.isEmpty ? p.surfaceRaised : p.accentPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-                .disabled(selected.isEmpty || isImporting)
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 14)
-            .background((isDark ? p.surfaceCard : Color.white).ignoresSafeArea(edges: .bottom))
-            } // end else (.recents)
         }
-        .background(isDark ? p.surfaceCard : Color.white)
+        .background(sheetBg)
         .ignoresSafeArea(edges: .bottom)
         .presentationDetents([.large])
         .presentationCornerRadius(ClypraRadius.sheet)
@@ -454,8 +571,9 @@ private struct RealGalleryTileView: View {
             .padding(5)
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(isSelected ? palette.accentPrimary : Color.clear, lineWidth: 2))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(isSelected ? palette.accentPrimary : Color.clear, lineWidth: 2))
+        .scaleEffect(isSelected ? 0.96 : 1.0)
         .onTapGesture(perform: onTap)
         .onAppear {
             DeviceGalleryRepository.shared.requestThumbnail(for: item) { img in

@@ -68,6 +68,8 @@ cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
   <string>0.1.0</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>Clypra reads videos and photos you choose to display your recents gallery and import clips into your timeline.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Clypra saves your exported videos directly to your Photos library.</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>MinimumOSVersion</key>

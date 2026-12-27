@@ -82,6 +82,9 @@ fun ProjectBinSection(
     onImportFromDevice: () -> Unit
 ) {
     val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
+    val controlBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9)
+    val hairlineStrong = if (isDark) Color.White.copy(alpha = 0.09f) else palette.borderDefault
     val allAssets = store.activeProject?.resolvedBinAssets.orEmpty()
     val missingCount = allAssets.count { it.isMissing }
     var searchText by remember { mutableStateOf("") }
@@ -91,15 +94,16 @@ fun ProjectBinSection(
     val q = searchText.trim().lowercase(Locale.US)
     val filtered = allAssets.filter { q.isEmpty() || it.name.lowercase(Locale.US).contains(q) }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Search bar
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Unified search bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(palette.surfaceRaised)
+                .height(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(controlBg)
+                .border(0.5.dp, hairlineStrong, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -130,12 +134,13 @@ fun ProjectBinSection(
 
         if (missingCount > 0) {
             Surface(
-                color = palette.warning.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(10.dp),
+                color = palette.warning.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, palette.warning.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -151,39 +156,61 @@ fun ProjectBinSection(
         }
 
         if (filtered.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            Box(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(painterResource(ClypraIcons.Folder), contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (allAssets.isEmpty()) "Project Bin is empty" else "No matching media",
-                    color = palette.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (allAssets.isEmpty()) "Import videos or photos to reuse them and cut ranges anytime."
-                    else "Try a different search term.",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-                if (allAssets.isEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.accentPrimary)
-                            .clickable(onClick = onImportFromDevice)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
+                Surface(
+                    color = if (isDark) Color.White.copy(alpha = 0.04f) else Color(0xFFF8FAFC),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.5.dp, hairlineStrong),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Browse Device Recents", color = palette.accentOnPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(palette.accentPrimary.copy(alpha = 0.12f))
+                                .border(1.dp, palette.accentPrimary.copy(alpha = 0.22f), RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(painterResource(ClypraIcons.Folder), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            if (allAssets.isEmpty()) "Project Bin is empty" else "No matching media",
+                            color = palette.textPrimary,
+                            fontSize = 17.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (allAssets.isEmpty()) "Import videos or photos to reuse them and cut ranges anytime."
+                            else "Try a different search term.",
+                            color = palette.textMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        if (allAssets.isEmpty()) {
+                            Spacer(Modifier.height(22.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.accentPrimary)
+                                    .clickable(onClick = onImportFromDevice),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Browse Device Recents", color = palette.accentOnPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

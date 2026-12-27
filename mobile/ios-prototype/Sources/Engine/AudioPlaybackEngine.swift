@@ -53,31 +53,29 @@ final class AudioPlaybackEngine {
             return sessionId
         }
         let mutedTracks = Set(project.tracks.filter { $0.muted }.map { $0.id })
-        guard let clip = project.clips.first(where: { c in
-            (c.kind == .video || c.kind == .audio) &&
-            !mutedTracks.contains(c.trackId) &&
-            c.volume > 0.001 &&
-            (c.mediaAssetId?.hasPrefix("/") == true) &&
-            timelineSec >= c.startTimeSec &&
-            timelineSec < c.startTimeSec + c.durationSec
-        }), let path = clip.mediaAssetId else {
+        let audibleClips = project.clips
+            .filter { c in
+                (c.kind == .video || c.kind == .audio) &&
+                !mutedTracks.contains(c.trackId) &&
+                c.volume > 0.001 &&
+                (c.mediaAssetId?.hasPrefix("/") == true) &&
+                c.durationSec > 0.005
+            }
+            .sorted { $0.startTimeSec < $1.startTimeSec }
+        let timelineEnd = audibleClips.map { $0.startTimeSec + $0.durationSec }.max() ?? 0
+        guard timelineEnd > timelineSec + 0.01 else {
             return
         }
 
-        let clipEndTimeline = clip.startTimeSec + clip.durationSec
-        let offsetInClip = max(0, timelineSec - clip.startTimeSec)
-        let firstDur = min(initialChunkSec, max(0.1, clipEndTimeline - timelineSec))
-        let gain = min(1.0, max(0.0, clip.volume))
+        let firstDur = min(initialChunkSec, max(0.1, timelineEnd - timelineSec))
 
         decodeQueue.async { [weak self] in
             guard let self, self.isActive(sid) else { return }
 
-            let firstInterleaved = ClypraEngineHost.decodeAudioF32(
-                path: path,
-                sourceStartSecs: max(0, clip.trimStartSec + offsetInClip),
-                durationSecs: firstDur,
-                sampleRate: UInt32(self.sampleRate),
-                channels: UInt16(self.channels)
+            let firstInterleaved = self.mixTimelineChunk(
+                clips: audibleClips,
+                chunkStart: timelineSec,
+                chunkDur: firstDur
             )
             guard self.isActive(sid), !firstInterleaved.isEmpty else { return }
 
@@ -90,7 +88,7 @@ final class AudioPlaybackEngine {
             guard let firstBuffer = self.makePlanarBuffer(
                 from: firstInterleaved,
                 skipFrames: skipFrames,
-                gain: gain
+                gain: 1.0
             ) else { return }
 
             let queueSem = DispatchSemaphore(value: self.maxQueuedBuffers - 1)
@@ -103,31 +101,29 @@ final class AudioPlaybackEngine {
                     with: firstBuffer,
                     sid: sid,
                     anchorTimelineSec: anchorTimelineSec,
-                    volume: gain,
+                    volume: 1.0,
                     onConsumed: { queueSem.signal() }
                 )
             }
 
-            // Phase 2: bounded lookahead streaming (never decodes the entire clip eagerly).
+            // Phase 2: seamless multi-clip bounded lookahead streaming across splits, cuts, gaps, and overlays.
             var cursorTimeline = timelineSec + firstDur
-            while self.isActive(sid) && cursorTimeline < clipEndTimeline - 0.02 {
+            while self.isActive(sid) && cursorTimeline < timelineEnd - 0.01 {
                 // Wait for a slot with short timeout so Pause exits immediately.
                 while self.isActive(sid) {
                     if queueSem.wait(timeout: .now() + .milliseconds(80)) == .success { break }
                 }
                 guard self.isActive(sid) else { break }
 
-                let chunkDur = min(self.nextChunkSec, clipEndTimeline - cursorTimeline)
-                let srcStart = max(0, clip.trimStartSec + (cursorTimeline - clip.startTimeSec))
-                let pcm = ClypraEngineHost.decodeAudioF32(
-                    path: path,
-                    sourceStartSecs: srcStart,
-                    durationSecs: chunkDur,
-                    sampleRate: UInt32(self.sampleRate),
-                    channels: UInt16(self.channels)
+                let chunkDur = min(self.nextChunkSec, timelineEnd - cursorTimeline)
+                guard chunkDur > 0.005 else { break }
+                let pcm = self.mixTimelineChunk(
+                    clips: audibleClips,
+                    chunkStart: cursorTimeline,
+                    chunkDur: chunkDur
                 )
                 guard self.isActive(sid), !pcm.isEmpty,
-                      let buf = self.makePlanarBuffer(from: pcm, skipFrames: 0, gain: gain) else {
+                      let buf = self.makePlanarBuffer(from: pcm, skipFrames: 0, gain: 1.0) else {
                     queueSem.signal()
                     break
                 }
@@ -143,6 +139,80 @@ final class AudioPlaybackEngine {
                 cursorTimeline += chunkDur
             }
         }
+    }
+
+    /// Mixes all audible clips overlapping `[chunkStart, chunkStart + chunkDur)` into interleaved stereo F32.
+    /// Emits exact silence across gaps and seamlessly bridges consecutive split/cut boundaries.
+    private func mixTimelineChunk(clips: [Clip], chunkStart: Double, chunkDur: Double) -> [Float] {
+        let ch = Int(channels)
+        let totalFrames = max(1, Int((chunkDur * sampleRate).rounded()))
+        let totalSamples = totalFrames * ch
+        let chunkEnd = chunkStart + chunkDur
+
+        let overlapping = clips.filter { c in
+            c.startTimeSec < chunkEnd && (c.startTimeSec + c.durationSec) > chunkStart
+        }
+        guard !overlapping.isEmpty else {
+            return [Float](repeating: 0, count: totalSamples)
+        }
+
+        // Fast zero-copy path when a single clip covers the entire chunk.
+        if overlapping.count == 1 {
+            let clip = overlapping[0]
+            let clipEnd = clip.startTimeSec + clip.durationSec
+            if clip.startTimeSec <= chunkStart + 0.001 && clipEnd >= chunkEnd - 0.001,
+               let path = clip.mediaAssetId {
+                let speed = Double(max(0.1, clip.speed))
+                let srcStart = max(0, clip.trimStartSec + (chunkStart - clip.startTimeSec) * speed)
+                let decoded = ClypraEngineHost.decodeAudioF32(
+                    path: path,
+                    sourceStartSecs: srcStart,
+                    durationSecs: chunkDur,
+                    sampleRate: UInt32(sampleRate),
+                    channels: UInt16(channels)
+                )
+                if !decoded.isEmpty {
+                    let gain = min(1.0, max(0.0, clip.volume))
+                    if abs(gain - 1.0) < 0.001 {
+                        return decoded
+                    }
+                    var scaled = [Float](repeating: 0, count: decoded.count)
+                    var g = gain
+                    vDSP_vsmul(decoded, 1, &g, &scaled, 1, vDSP_Length(decoded.count))
+                    return scaled
+                }
+            }
+        }
+
+        var mix = [Float](repeating: 0, count: totalSamples)
+        for clip in overlapping {
+            guard let path = clip.mediaAssetId else { continue }
+            let ovStart = max(chunkStart, clip.startTimeSec)
+            let ovEnd = min(chunkEnd, clip.startTimeSec + clip.durationSec)
+            let ovDur = ovEnd - ovStart
+            if ovDur <= 0.002 { continue }
+
+            let speed = Double(max(0.1, clip.speed))
+            let srcStart = max(0, clip.trimStartSec + (ovStart - clip.startTimeSec) * speed)
+            let decoded = ClypraEngineHost.decodeAudioF32(
+                path: path,
+                sourceStartSecs: srcStart,
+                durationSecs: ovDur,
+                sampleRate: UInt32(sampleRate),
+                channels: UInt16(channels)
+            )
+            if decoded.isEmpty { continue }
+
+            let dstFrameOffset = max(0, Int(((ovStart - chunkStart) * sampleRate).rounded()))
+            let dstSampleOffset = dstFrameOffset * ch
+            if dstSampleOffset >= totalSamples { continue }
+            let count = min(decoded.count, totalSamples - dstSampleOffset)
+            let gain = min(1.0, max(0.0, clip.volume))
+            for i in 0..<count {
+                mix[dstSampleOffset + i] = max(-1.0, min(1.0, mix[dstSampleOffset + i] + decoded[i] * gain))
+            }
+        }
+        return mix
     }
 
     private func isActive(_ sid: UInt64) -> Bool {

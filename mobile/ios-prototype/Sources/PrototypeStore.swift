@@ -92,6 +92,9 @@ final class PrototypeStore: ObservableObject {
     @Published var exportStage: ExportStage = .idle
     @Published var exportProgress: Double = 0.0
     @Published var exportFailureReason: String = ""
+    @Published var exportOutputUrl: URL? = nil
+    @Published var exportActualBytes: Int64 = 0
+    @Published var exportStageLabel: String = "Preparing…"
 
     @Published var transferStage: TransferStage = .idle
     @Published var transferProgress: Double = 0.0

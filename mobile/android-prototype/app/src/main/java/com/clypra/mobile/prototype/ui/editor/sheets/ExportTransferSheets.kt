@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.clypra.mobile.prototype.engine.VideoExportEngine
 import com.clypra.mobile.prototype.platform.PlatformShareHelper
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.ExportStage
@@ -186,7 +187,7 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Estimated size", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text(
-                    "~${store.exportConfig.estimatedSizeMb} MB",
+                    String.format(java.util.Locale.US, "~%.1f MB", VideoExportEngine.estimateSizeMb(proj, store.exportConfig)),
                     color = palette.textPrimary,
                     style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
                 )
@@ -196,6 +197,9 @@ fun ExportSettingsModalSheet(store: PrototypeStore) {
                 onClick = {
                     store.activeSheet = EditorSheet.NONE
                     store.exportProgress = 0f
+                    store.exportOutputPath = null
+                    store.exportActualBytes = 0L
+                    store.exportStageLabel = "Preparing timeline…"
                     store.exportStage = ExportStage.RUNNING
                 },
                 shape = RoundedCornerShape(12.dp),
@@ -239,21 +243,42 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
     val palette = LocalClypraPalette.current
     val context = LocalContext.current
     var confirmCancel by remember { mutableStateOf(false) }
+    var gallerySavedMsg by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(store.exportStage) {
         if (store.exportStage == ExportStage.RUNNING) {
-            while (store.exportProgress < 1f && store.exportStage == ExportStage.RUNNING) {
-                delay(90L)
-                store.exportProgress = (store.exportProgress + 0.04f).coerceAtMost(1f)
-                if (store.scenario.exportShouldFail && store.exportProgress >= 0.52f) {
-                    store.exportFailureReason = "Simulated storage/encoder error at 52%."
+            gallerySavedMsg = null
+            if (store.scenario.exportShouldFail) {
+                delay(400L)
+                store.exportFailureReason = "Simulated storage/encoder error (debug scenario)."
+                store.exportStage = ExportStage.FAILED
+                return@LaunchedEffect
+            }
+            val proj = store.activeProject
+            if (proj == null) {
+                store.exportFailureReason = "No active project to export."
+                store.exportStage = ExportStage.FAILED
+                return@LaunchedEffect
+            }
+            VideoExportEngine.exportProject(
+                context = context,
+                project = proj,
+                config = store.exportConfig,
+                onProgress = { p, lbl ->
+                    store.exportProgress = p
+                    store.exportStageLabel = lbl
+                },
+                onComplete = { outFile, bytes ->
+                    store.exportOutputPath = outFile.absolutePath
+                    store.exportActualBytes = bytes
+                    store.exportProgress = 1f
+                    store.exportStage = ExportStage.COMPLETE
+                },
+                onFailure = { reason ->
+                    store.exportFailureReason = reason
                     store.exportStage = ExportStage.FAILED
-                    break
                 }
-            }
-            if (store.exportStage == ExportStage.RUNNING && store.exportProgress >= 1f) {
-                store.exportStage = ExportStage.COMPLETE
-            }
+            )
         }
     }
 
@@ -284,38 +309,57 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
                             style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
                         )
                     }
-                    Text("Rendering ${store.exportConfig.resolution} · ${store.exportConfig.fps} fps", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("Background export active — you can switch apps safely.", color = palette.textMuted, fontSize = 12.sp)
+                    Text(store.exportStageLabel, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Exporting original media — proxies are never used.", color = palette.textMuted, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(
                         shape = RoundedCornerShape(10.dp),
-                        onClick = { if (store.exportProgress > 0.15f) confirmCancel = true else store.exportStage = ExportStage.IDLE }
+                        onClick = {
+                            if (store.exportProgress > 0.15f) confirmCancel = true
+                            else { VideoExportEngine.cancel(); store.exportStage = ExportStage.IDLE }
+                        }
                     ) { Text("Cancel Export") }
                 }
                 ExportStage.COMPLETE -> {
+                    val actualMb = store.exportActualBytes / 1_048_576.0
+                    val outFile = store.exportOutputPath?.let { java.io.File(it) }
                     Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = palette.success, modifier = Modifier.size(64.dp))
                     Text("Export Complete", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text("${store.exportConfig.resolution} · ${store.exportConfig.fps} fps · ~${store.exportConfig.estimatedSizeMb} MB", color = palette.textMuted, fontSize = 12.5.sp)
+                    Text(
+                        String.format(java.util.Locale.US, "%s · %d fps · %.1f MB MP4", store.exportConfig.resolution, store.exportConfig.fps, actualMb),
+                        color = palette.textMuted, fontSize = 12.5.sp
+                    )
+                    gallerySavedMsg?.let { msg ->
+                        Text(msg, color = palette.success, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
                                 val title = store.activeProject?.name ?: "Clypra Export"
-                                PlatformShareHelper.openShareSheet(context, title, "$title (${store.exportConfig.resolution} ${store.exportConfig.fps}fps)")
+                                if (outFile != null && outFile.exists()) {
+                                    PlatformShareHelper.shareVideoFile(context, outFile, title)
+                                } else {
+                                    PlatformShareHelper.openShareSheet(context, title, "$title (${store.exportConfig.resolution} ${store.exportConfig.fps}fps)")
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
                         ) {
                             Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Share", fontWeight = FontWeight.Bold)
+                            Text("Share MP4", fontWeight = FontWeight.Bold)
                         }
-                        OutlinedButton(
-                            shape = RoundedCornerShape(12.dp),
-                            onClick = {
-                                store.exportStage = ExportStage.IDLE
-                                store.activeSheet = EditorSheet.SEND_TO_DESKTOP
-                            }
-                        ) { Text("To Desktop") }
+                        if (outFile != null && outFile.exists()) {
+                            OutlinedButton(
+                                shape = RoundedCornerShape(12.dp),
+                                onClick = {
+                                    VideoExportEngine.saveToGallery(context, outFile, store.activeProject?.name ?: "Clypra_Export") { ok, msg ->
+                                        gallerySavedMsg = msg
+                                        if (!ok) store.showToast(msg)
+                                    }
+                                }
+                            ) { Text("Save to Gallery") }
+                        }
                     }
                     TextButton(onClick = { store.exportStage = ExportStage.IDLE }) { Text("Done") }
                 }
@@ -349,7 +393,7 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
             text = { Text("Progress (${(store.exportProgress * 100).toInt()}%) will be discarded. Your project stays saved.") },
             confirmButton = {
                 Button(
-                    onClick = { confirmCancel = false; store.exportStage = ExportStage.IDLE },
+                    onClick = { confirmCancel = false; VideoExportEngine.cancel(); store.exportStage = ExportStage.IDLE },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = palette.onDanger)
                 ) { Text("Stop Export") }
             },
