@@ -80,7 +80,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1008,7 +1011,38 @@ private fun TimelineClipPill(
                     colors = listOf(lerp(fill, Color.White, 0.08f), lerp(fill, Color.Black, 0.16f))
                 )
             )
-            .border(if (selected || isHeldDragging) 2.dp else 0.75.dp, borderColor.copy(alpha = if (selected || isHeldDragging) 1f else 0.75f), pillShape)
+            .drawWithContent {
+                drawContent()
+                val strokePx = (if (selected || isHeldDragging) 2.dp else 0.75.dp).toPx()
+                val strokeColor = borderColor.copy(alpha = if (selected || isHeldDragging) 1f else 0.75f)
+                val half = strokePx * 0.5f
+                val r = TimelineMetrics.ClipCornerRadius.toPx()
+                val wPx = size.width
+                val hPx = size.height
+                val p = Path()
+                // Only stroke true clip ends so mid-clip viewport cuts never show fake vertical seams.
+                val tlR = if (showLeftEdge) r else 0f
+                val trR = if (showRightEdge) r else 0f
+                val brR = if (showRightEdge) r else 0f
+                val blR = if (showLeftEdge) r else 0f
+                // Top edge
+                p.moveTo(if (showLeftEdge) tlR else 0f, half)
+                p.lineTo(if (showRightEdge) wPx - trR else wPx, half)
+                if (showRightEdge) {
+                    p.quadraticTo(wPx - half, half, wPx - half, trR)
+                    p.lineTo(wPx - half, hPx - brR)
+                    p.quadraticTo(wPx - half, hPx - half, wPx - brR, hPx - half)
+                }
+                // Bottom edge
+                p.moveTo(if (showRightEdge) wPx - brR else wPx, hPx - half)
+                p.lineTo(if (showLeftEdge) blR else 0f, hPx - half)
+                if (showLeftEdge) {
+                    p.quadraticTo(half, hPx - half, half, hPx - blR)
+                    p.lineTo(half, tlR)
+                    p.quadraticTo(half, half, tlR, half)
+                }
+                drawPath(path = p, color = strokeColor, style = Stroke(width = strokePx))
+            }
             .pointerInput(clip.id) {
                 val holdSlop = viewConfiguration.touchSlop * 1.35f
                 awaitEachGesture {
@@ -1152,7 +1186,7 @@ private fun TimelineClipPill(
                         Box(
                             Modifier
                                 .offset(x = tileX)
-                                .width(tileW.dp)
+                                .width((tileW + 0.75f).dp)
                                 .fillMaxHeight()
                         ) {
                             thumb?.let { bmp ->
@@ -1171,21 +1205,24 @@ private fun TimelineClipPill(
                 }
             }
             TrackType.AUDIO -> {
-                val barCount = (widthDp.value / 6f).toInt().coerceIn(4, 48)
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val heights = listOf(0.32f, 0.72f, 0.54f, 0.92f, 0.44f, 0.8f, 0.6f, 0.36f)
-                    repeat(barCount) { idx ->
-                        val frac = heights[abs(clip.id.hashCode() + idx * 3) % heights.size]
+                val barPitchDp = 6f
+                val totalBars = max(1, ceil((effDurSec * pps) / barPitchDp).toInt())
+                val firstBar = floor(((visStartSec - effStartSec) * pps) / barPitchDp).toInt().coerceIn(0, totalBars - 1)
+                val lastBar = ceil(((visEndSec - effStartSec) * pps) / barPitchDp).toInt().coerceIn(0, totalBars - 1)
+                val heights = listOf(0.32f, 0.72f, 0.54f, 0.92f, 0.44f, 0.8f, 0.6f, 0.36f)
+                Box(Modifier.fillMaxSize()) {
+                    for (idx in firstBar..lastBar) {
+                        val barSec = effStartSec + (idx * barPitchDp) / max(1f, pps)
+                        val barX = ((barSec - visStartSec) * pps).toFloat().dp + 2.dp
+                        val frac = heights[((clip.id.hashCode() + idx * 3) and Int.MAX_VALUE) % heights.size]
                         Box(
                             Modifier
+                                .offset(x = barX)
+                                .align(Alignment.CenterStart)
                                 .width(2.dp)
-                                .fillMaxHeight(frac)
+                                .fillMaxHeight(frac * 0.72f)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.4f))
+                                .background(Color.White.copy(alpha = 0.42f))
                         )
                     }
                 }
@@ -1201,12 +1238,21 @@ private fun TimelineClipPill(
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.52f), Color.Transparent)))
         )
 
-        // Inline clip label + micro-badges (filter, speed, mute)
+        // Sticky inline clip label + micro-badges pinned cleanly inside the visible leading edge
+        val padStartDp = if (selected && !isLocked && showLeftEdge) 15.dp else 6.dp
+        val padEndDp = if (selected && !isLocked && showRightEdge) 15.dp else 6.dp
+        val maxStickyDp = (widthDp.value - 72f).coerceAtLeast(0f)
+        val stickyLeadDp = if (!showLeftEdge) {
+            max(0.0, (playheadSec - (halfW.value / max(1f, pps)).toDouble() - visStartSec) * pps)
+                .toFloat()
+                .coerceIn(0f, maxStickyDp)
+                .dp
+        } else 0.dp
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .padding(horizontal = if (selected) 15.dp else 5.dp, vertical = 3.dp),
+                .padding(start = padStartDp + stickyLeadDp, end = padEndDp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -1242,17 +1288,20 @@ private fun TimelineClipPill(
             }
         }
 
-        // Keyframe diamonds
+        // Keyframe diamonds anchored strictly to true clip time (never drift on long clip scroll)
         clip.keyframes.forEach { kf ->
-            Icon(
-                Icons.Outlined.Diamond,
-                contentDescription = "Keyframe",
-                tint = palette.accentSoft,
-                modifier = Modifier
-                    .offset(x = (kf.timeOffsetSec * pps).dp)
-                    .align(Alignment.CenterStart)
-                    .size(11.dp)
-            )
+            val kfSec = effStartSec + kf.timeOffsetSec
+            if (kfSec in visStartSec..visEndSec) {
+                Icon(
+                    Icons.Outlined.Diamond,
+                    contentDescription = "Keyframe",
+                    tint = palette.accentSoft,
+                    modifier = Modifier
+                        .offset(x = ((kfSec - visStartSec) * pps).toFloat().dp - 5.5.dp)
+                        .align(Alignment.CenterStart)
+                        .size(11.dp)
+                )
+            }
         }
 
         // Ergonomic rounded pill trim handles ONLY on edges actually inside the viewport

@@ -700,17 +700,28 @@ struct IOSClipPillView: View {
                 .frame(width: w, height: h, alignment: .leading)
                 .clipped()
             } else if trackType == .audio {
-                let barCount = max(4, min(48, Int(w / 6)))
+                // Absolute-time culled waveform bars matching Android `EditorTimeline.kt` (no 48-bar cap on long clips!)
+                let barPitch: CGFloat = 6.0
+                let effStart = clip.startTimeSec + trimLeftDelta
+                let effDur = max(0.3, clip.durationSec - trimLeftDelta + trimRightDelta)
+                let totalBars = max(1, Int(ceil((Double(effDur) * Double(pps)) / Double(barPitch))))
+                let firstBar = max(0, min(totalBars - 1, Int(floor(((viewportStartSec - effStart) * Double(pps)) / Double(barPitch)))))
+                let lastBar = max(0, min(totalBars - 1, Int(ceil(((viewportEndSec - effStart) * Double(pps)) / Double(barPitch)))))
                 let pattern: [CGFloat] = [0.32, 0.72, 0.54, 0.92, 0.44, 0.80, 0.60, 0.36]
-                HStack(spacing: 0) {
-                    ForEach(0..<barCount, id: \.self) { i in
-                        Capsule()
-                            .fill(Color.white.opacity(0.4))
-                            .frame(width: 2, height: (h - 12) * pattern[(i * 3) % pattern.count])
-                        if i < barCount - 1 { Spacer(minLength: 1) }
+                let idHash = abs(clip.id.hashValue)
+                ZStack(alignment: .leading) {
+                    if effStart + effDur >= viewportStartSec && effStart <= viewportEndSec {
+                        ForEach(firstBar...lastBar, id: \.self) { i in
+                            let frac = pattern[(idHash &+ i * 3) % pattern.count]
+                            Capsule()
+                                .fill(Color.white.opacity(0.42))
+                                .frame(width: 2, height: max(4, (h - 10) * frac * 0.76))
+                                .offset(x: CGFloat(i) * barPitch + 2)
+                        }
                     }
                 }
-                .padding(.horizontal, 4)
+                .frame(width: w, height: h, alignment: .leading)
+                .clipped()
             }
 
             // Subtle top scrim for crisp label & micro-badge legibility
@@ -720,7 +731,12 @@ struct IOSClipPillView: View {
                 Spacer()
             }
 
-            // Inline clip label + micro-badges (filter, speed, mute)
+            // Sticky inline clip label + micro-badges pinned cleanly inside the visible leading edge
+            let effStartForLbl = clip.startTimeSec + trimLeftDelta
+            let visLeadSec = viewportStartSec + 2.0
+            let stickyOffset = max(0, min(max(0, w - 72), CGFloat(visLeadSec - effStartForLbl) * pps))
+            let leadPad: CGFloat = (selected && !isLocked && stickyOffset < 1.0) ? 15 : 6
+            let trailPad: CGFloat = (selected && !isLocked) ? 15 : 6
             VStack {
                 HStack(spacing: 3) {
                     Text(clip.name)
@@ -755,7 +771,8 @@ struct IOSClipPillView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, selected ? 15 : 5)
+                .padding(.leading, leadPad + stickyOffset)
+                .padding(.trailing, trailPad)
                 .padding(.top, 3)
                 Spacer()
             }
