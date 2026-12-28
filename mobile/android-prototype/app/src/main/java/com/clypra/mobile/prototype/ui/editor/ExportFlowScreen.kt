@@ -313,27 +313,37 @@ fun ExportFlowScreen(store: PrototypeStore) {
         ExportStage.IDLE -> proj?.clips?.firstOrNull()?.let { Color(it.colorSeedHex) } ?: Color(0xFF2B4C7E)
     }
 
-    // 100% SOLID OPAQUE studio backdrop + pointer barrier (zero bleed-through, zero hit leak)
+    // 100% SOLID OPAQUE studio backdrop + sibling pointer barrier:
+    // Placing the barrier BEHIND AnimatedContent stops hit leaks to the Editor underneath
+    // WITHOUT swallowing verticalScroll / clickable events inside the Export sheet.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bgCanvas)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(accentGlow.copy(alpha = if (isDark) 0.14f else 0.08f), Color.Transparent),
-                    radius = 900f
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(accentGlow.copy(alpha = if (isDark) 0.14f else 0.08f), Color.Transparent),
+                        radius = 900f
+                    )
                 )
-            )
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
                     }
                 }
-            }
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
         AnimatedContent(
             targetState = store.exportStage,
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
@@ -454,6 +464,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
                     }
                 )
             }
+        }
         }
     }
 

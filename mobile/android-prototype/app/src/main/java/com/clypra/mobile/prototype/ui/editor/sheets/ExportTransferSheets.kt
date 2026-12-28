@@ -765,34 +765,38 @@ fun ExportProgressAndResultOverlay(store: PrototypeStore) {
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                if (isDark) Color(0xFF06080B).copy(alpha = 0.96f) else Color(0xFFEEF2F7).copy(alpha = 0.96f)
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = if (isDark) 0.24f else 0.14f), Color.Transparent),
-                    radius = 780f
-                )
-            )
-            // Consume all touches, drags, pinches, and scrolls so nothing leaks to the editor underneath.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            }
-            .padding(horizontal = 22.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        // Sibling backdrop barrier stops touches leaking to the editor underneath
+        // WITHOUT swallowing taps or scrolls inside the export card.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    if (isDark) Color(0xFF06080B).copy(alpha = 0.96f) else Color(0xFFEEF2F7).copy(alpha = 0.96f)
+                )
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(glowColor.copy(alpha = if (isDark) 0.24f else 0.14f), Color.Transparent),
+                        radius = 780f
+                    )
+                )
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
+        )
         Surface(
             color = cardBg,
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(0.9.dp, hairline),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 22.dp)
                 .widthIn(max = 360.dp)
                 .shadow(elevation = if (isDark) 24.dp else 14.dp, shape = RoundedCornerShape(24.dp))
         ) {
