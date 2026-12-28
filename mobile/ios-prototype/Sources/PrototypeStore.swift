@@ -90,11 +90,15 @@ final class PrototypeStore: ObservableObject {
 
     @Published var exportConfig = ExportConfig()
     @Published var exportStage: ExportStage = .idle
+    @Published var isExportPresented: Bool = false
     @Published var exportProgress: Double = 0.0
     @Published var exportFailureReason: String = ""
+    @Published var exportFailureCode: String = ExportErrorCode.unknown.rawValue
     @Published var exportOutputUrl: URL? = nil
     @Published var exportActualBytes: Int64 = 0
+    @Published var exportElapsedSec: Double = 0.0
     @Published var exportStageLabel: String = "Preparing…"
+    @Published var exportStepIndex: Int = 0
     @Published var preferredSendMode: String = "project"
     @Published var preferredTextStudioTab: String? = nil
 
@@ -136,6 +140,7 @@ final class PrototypeStore: ObservableObject {
         isComparingOriginal = false
         activeSheet = nil
         exportStage = .idle
+        isExportPresented = false
         sourceRangeAsset = nil
         pendingImportAsOverlay = false
 

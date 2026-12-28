@@ -81,6 +81,7 @@ struct ClypraMobilePrototypeApp: App {
                     ClypraEngineHost.initDevLog(rootDir: docs.path)
                     ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"0.1.0\"}")
                 }
+                VideoExportEngine.cleanupOrphans(olderThanSec: 3600)
                 if let saved = ProjectPersistence.load() {
                     store.darkTheme = saved.darkTheme
                     store.defaultAspect = saved.defaultAspect

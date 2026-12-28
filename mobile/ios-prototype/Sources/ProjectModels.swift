@@ -258,13 +258,15 @@ struct EditCommand: Identifiable {
     let afterClips: [Clip]
 }
 
-struct ExportConfig {
+struct ExportConfig: Equatable {
     var resolution: String = "1080p"
     var fps: Int = 30
     var quality: String = "High"
+    var codec: String = "h264" // "h264" | "hevc"
     var estimatedSizeMb: Int {
         let base = resolution == "4K" ? 186 : (resolution == "1080p" ? 64 : 28)
-        return base * (fps == 60 ? 2 : 1)
+        let codecFactor = codec.lowercased() == "hevc" ? 0.68 : 1.0
+        return max(1, Int((Double(base * (fps == 60 ? 2 : 1)) * codecFactor).rounded()))
     }
 }
 

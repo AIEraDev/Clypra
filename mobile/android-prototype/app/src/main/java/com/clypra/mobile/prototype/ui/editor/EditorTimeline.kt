@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -271,309 +272,340 @@ internal fun MultiTrackTimeline(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val headerW = TimelineMetrics.HeaderWidth
-        val laneW = (maxWidth - headerW).coerceAtLeast(1.dp)
+        val laneW = (maxWidth - headerW - 0.5.dp).coerceAtLeast(1.dp)
         val halfW = laneW / 2
+        val tracksViewportH = (maxHeight - TimelineMetrics.RulerHeight - 0.5.dp).coerceAtLeast(0.dp)
         val pps = store.pixelsPerSecond
         val rulerScale = remember(pps, project.fps) { TimelineMath.rulerScale(pps, project.fps) }
         val pxPerFrameDp = pps / max(1, project.fps).toFloat()
+        val halfSec = (halfW.value / max(1f, pps)).toDouble()
+        val viewportStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
+        val viewportEndSec = store.playheadSec + halfSec + (if (store.isPlaying) 6.0 else 2.5)
+        val renderPadSec = (48f / max(1f, pps)).toDouble()
+        val cullMinSec = store.playheadSec - halfSec - renderPadSec
+        val cullMaxSec = store.playheadSec + halfSec + renderPadSec
 
-        Row(Modifier.fillMaxSize()) {
-            // Fixed left Track Header column (corner cap + shared TrackVisualSpec rows)
-            Column(
-                modifier = Modifier
-                    .width(headerW)
-                    .fillMaxHeight()
-                    .background(palette.surfaceCard)
-            ) {
-                Box(
-                    Modifier
-                        .width(headerW)
-                        .height(TimelineMetrics.RulerHeight)
-                        .background(palette.timelineRulerBg)
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = hairline)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(vScroll)
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
-                ) {
-                    sortedTracks.forEach { track ->
-                        val headerClips = project.clips.filter { it.trackId == track.id }
-                        val spec = TimelineMath.trackSpec(track, project.tracks, headerClips)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(spec.rowHeight)
-                                .background(if (track.locked) palette.warning.copy(alpha = 0.08f) else Color.Transparent)
-                                .clickable {
-                                    actionTrack = track
-                                    triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(spec.iconRes),
-                                    contentDescription = spec.badge,
-                                    tint = if (track.locked) palette.warning else palette.textMuted.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(10.dp)
-                                )
-                                Text(
-                                    spec.badge,
-                                    color = if (track.hidden) palette.textMuted.copy(alpha = 0.45f) else palette.textMuted.copy(alpha = 0.8f),
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.4.sp
-                                )
-                                if (track.locked) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lock,
-                                        contentDescription = "Locked",
-                                        tint = palette.warning,
-                                        modifier = Modifier.size(8.dp)
-                                    )
-                                } else if (track.hidden) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.VisibilityOff,
-                                        contentDescription = "Hidden",
-                                        tint = palette.textMuted.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(8.dp)
-                                    )
+        val laneGestureModifier = Modifier
+            // Read-only Initial-pass observer on the immobile lane viewport: gives exact
+            // finger X in [0..laneW] with ZERO layout feedback loop during trim/move/auto-scroll.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    lanePointerRef.x = down.position.x
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                        lanePointerRef.x = ch.position.x
+                        if (!ch.pressed) break
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lockedMode = 0 // 0 = undecided, 1 = scrub, 2 = zoom, 3 = vertical pass-through
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+
+                        if (pressed.size >= 2) {
+                            lockedMode = 2
+                            val zoom = event.calculateZoom()
+                            if (abs(zoom - 1f) > 0.005f) {
+                                store.pixelsPerSecond = (latestPps * zoom)
+                                    .coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
+                            }
+                            event.changes.forEach { it.consume() }
+                        } else {
+                            val change = pressed.first()
+                            if (latestIsClipDragging || latestIsTrimmingAny || change.isConsumed) break
+                            val dx = change.position.x - change.previousPosition.x
+                            val dy = change.position.y - change.previousPosition.y
+                            if (lockedMode == 0) {
+                                totalDx += dx
+                                totalDy += dy
+                                if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.1f) {
+                                    lockedMode = 1
+                                    store.isPlaying = false
+                                } else if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.1f) {
+                                    lockedMode = 3
                                 }
                             }
-                            if (spec.isAudio || track.type == TrackType.VIDEO) {
-                                Spacer(Modifier.height(1.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .clickable { store.toggleTrackMute(track.id) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(if (track.muted) ClypraIcons.VolumeMute else ClypraIcons.Volume),
-                                        contentDescription = if (track.muted) "Unmute track" else "Mute track",
-                                        tint = if (track.muted) palette.danger else palette.textMuted.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
+                            if (lockedMode == 1) {
+                                val deltaSec = (dx / latestDensity) / max(1f, latestPps)
+                                val next = (store.playheadSec - deltaSec)
+                                    .coerceIn(0.0, max(0.0, latestTotalDur))
+                                store.playheadSec = next
+                                change.consume()
                             }
                         }
                     }
                 }
             }
 
-            // Right lane viewport — Ruler Canvas and Tracks share exact `halfW + xOffsetDp`!
-            // Unified single pointerInput handles BOTH 1-finger horizontal scrub AND 2-finger pinch zoom
-            // without starving clip taps, trim handles, or vertical track scrolling.
+        // Full-height fixed left header rail backdrop + crisp 0.5dp vertical seam
+        Row(Modifier.fillMaxSize()) {
             Box(
-                modifier = Modifier
-                    .width(laneW)
+                Modifier
+                    .width(headerW)
                     .fillMaxHeight()
-                    .clipToBounds()
-                    // Read-only Initial-pass observer on the immobile lane viewport: gives exact
-                    // finger X in [0..laneW] with ZERO layout feedback loop during trim/move/auto-scroll.
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            lanePointerRef.x = down.position.x
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                                lanePointerRef.x = ch.position.x
-                                if (!ch.pressed) break
-                            }
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        val touchSlop = viewConfiguration.touchSlop
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var totalDx = 0f
-                            var totalDy = 0f
-                            var lockedMode = 0 // 0 = undecided, 1 = scrub, 2 = zoom, 3 = vertical pass-through
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.filter { it.pressed }
-                                if (pressed.isEmpty()) break
+                    .background(palette.surfaceCard)
+            )
+            Box(
+                Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(hairline)
+            )
+            Spacer(Modifier.weight(1f))
+        }
 
-                                if (pressed.size >= 2) {
-                                    lockedMode = 2
-                                    val zoom = event.calculateZoom()
-                                    if (abs(zoom - 1f) > 0.005f) {
-                                        store.pixelsPerSecond = (latestPps * zoom)
-                                            .coerceIn(TimelineMetrics.MIN_PPS, TimelineMetrics.MAX_PPS)
-                                    }
-                                    event.changes.forEach { it.consume() }
-                                } else {
-                                    val change = pressed.first()
-                                    if (latestIsClipDragging || latestIsTrimmingAny || change.isConsumed) break
-                                    val dx = change.position.x - change.previousPosition.x
-                                    val dy = change.position.y - change.previousPosition.y
-                                    if (lockedMode == 0) {
-                                        totalDx += dx
-                                        totalDy += dy
-                                        if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.1f) {
-                                            lockedMode = 1
-                                            store.isPlaying = false
-                                        } else if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.1f) {
-                                            lockedMode = 3
-                                        }
-                                    }
-                                    if (lockedMode == 1) {
-                                        val deltaSec = (dx / latestDensity) / max(1f, latestPps)
-                                        val next = (store.playheadSec - deltaSec)
-                                            .coerceIn(0.0, max(0.0, latestTotalDur))
-                                        store.playheadSec = next
-                                        change.consume()
-                                    }
-                                }
-                            }
-                        }
-                    }
+        Column(Modifier.fillMaxSize()) {
+            // Fixed top row: corner cap + Adaptive Canvas Ruler
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(TimelineMetrics.RulerHeight)
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    // Zero-allocation Adaptive Canvas Ruler (desktop rulerScale.ts parity)
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(TimelineMetrics.RulerHeight)
-                            .background(palette.timelineRulerBg)
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val halfPx = size.width / 2f
-                            val ppsPx = pps * density.density
-                            val playhead = store.playheadSec
-                            val visStart = max(0.0, playhead - (halfPx / ppsPx) - rulerScale.majorIntervalSeconds)
-                            val visEnd = playhead + (halfPx / ppsPx) + rulerScale.majorIntervalSeconds
+                Box(
+                    Modifier
+                        .width(headerW)
+                        .fillMaxHeight()
+                        .background(palette.timelineRulerBg)
+                )
+                Box(
+                    Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(hairline)
+                )
+                Box(
+                    Modifier
+                        .width(laneW)
+                        .fillMaxHeight()
+                        .clipToBounds()
+                        .background(palette.timelineRulerBg)
+                        .then(laneGestureModifier)
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val halfPx = size.width / 2f
+                        val ppsPx = pps * density.density
+                        val playhead = store.playheadSec
+                        val visStart = max(0.0, playhead - (halfPx / ppsPx) - rulerScale.majorIntervalSeconds)
+                        val visEnd = playhead + (halfPx / ppsPx) + rulerScale.majorIntervalSeconds
 
-                            val majorColor = palette.textMuted.copy(alpha = 0.58f)
-                            val minorColor = palette.textMuted.copy(alpha = 0.24f)
-                            val tickStartIdx = floor(visStart / rulerScale.minorIntervalSeconds).toInt().coerceAtLeast(0)
-                            val tickEndIdx = ceil(visEnd / rulerScale.minorIntervalSeconds).toInt()
-                            val baselineY = size.height
+                        val majorColor = palette.textMuted.copy(alpha = 0.58f)
+                        val minorColor = palette.textMuted.copy(alpha = 0.24f)
+                        val tickStartIdx = floor(visStart / rulerScale.minorIntervalSeconds).toInt().coerceAtLeast(0)
+                        val tickEndIdx = ceil(visEnd / rulerScale.minorIntervalSeconds).toInt()
+                        val baselineY = size.height
 
-                            for (i in tickStartIdx..tickEndIdx) {
-                                val sec = i * rulerScale.minorIntervalSeconds
-                                val x = halfPx + ((sec - playhead) * ppsPx).toFloat()
-                                if (x < -80f || x > size.width + 80f) continue
-                                val ratio = sec / rulerScale.majorIntervalSeconds
-                                val isMajor = abs(ratio - ratio.roundToInt()) < 0.02
-                                val tickH = if (isMajor) 7.dp.toPx() else 3.5.dp.toPx()
-                                drawLine(
-                                    color = if (isMajor) majorColor else minorColor,
-                                    start = Offset(x, baselineY - tickH),
-                                    end = Offset(x, baselineY),
-                                    strokeWidth = 1.dp.toPx()
+                        for (i in tickStartIdx..tickEndIdx) {
+                            val sec = i * rulerScale.minorIntervalSeconds
+                            val x = halfPx + ((sec - playhead) * ppsPx).toFloat()
+                            if (x < -80f || x > size.width + 80f) continue
+                            val ratio = sec / rulerScale.majorIntervalSeconds
+                            val isMajor = abs(ratio - ratio.roundToInt()) < 0.02
+                            val tickH = if (isMajor) 7.dp.toPx() else 3.5.dp.toPx()
+                            drawLine(
+                                color = if (isMajor) majorColor else minorColor,
+                                start = Offset(x, baselineY - tickH),
+                                end = Offset(x, baselineY),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            if (isMajor) {
+                                val lbl = TimelineMath.formatRulerLabel(sec, project.fps, rulerScale.labelMode)
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    lbl,
+                                    x + 3.dp.toPx(),
+                                    11.dp.toPx(),
+                                    labelPaint
                                 )
-                                if (isMajor) {
-                                    val lbl = TimelineMath.formatRulerLabel(sec, project.fps, rulerScale.labelMode)
-                                    drawContext.canvas.nativeCanvas.drawText(
-                                        lbl,
-                                        x + 3.dp.toPx(),
-                                        11.dp.toPx(),
-                                        labelPaint
-                                    )
-                                }
                             }
                         }
-                        // High-zoom frame-cell indicator (desktop Playhead.tsx parity)
-                        if (pxPerFrameDp >= TimelineMetrics.FRAME_CELL_MIN_DP_PER_FRAME) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .width(pxPerFrameDp.dp)
-                                    .height(TimelineMetrics.RulerHeight - 2.dp)
-                                    .background(palette.accentPrimary.copy(alpha = 0.18f))
-                                    .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.65f))
-                            )
-                        }
                     }
-
-                    HorizontalDivider(thickness = 0.5.dp, color = hairline)
-
-                    // Viewport-sized track lanes: NEVER allocate a box wider than `laneW`!
-                    // Prevents Compose `Constraints` overflow (`> 262,143 px`) on long/many clips
-                    // (e.g. 1h+ timelines or 420 pps deep zoom) and guarantees constant O(visible) layout.
-                    val halfSec = (halfW.value / max(1f, pps)).toDouble()
-                    val viewportStartSec = max(0.0, store.playheadSec - halfSec - 2.0)
-                    val viewportEndSec = store.playheadSec + halfSec + (if (store.isPlaying) 6.0 else 2.5)
-                    val renderPadSec = (48f / max(1f, pps)).toDouble()
-                    val cullMinSec = store.playheadSec - halfSec - renderPadSec
-                    val cullMaxSec = store.playheadSec + halfSec + renderPadSec
-
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(vScroll)
-                    ) {
+                    // High-zoom frame-cell indicator (desktop Playhead.tsx parity)
+                    if (pxPerFrameDp >= TimelineMetrics.FRAME_CELL_MIN_DP_PER_FRAME) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)) {
-                                sortedTracks.forEach { track ->
-                                    val trackClips = project.clips
-                                        .filter { it.trackId == track.id }
-                                        .sortedBy { it.startTimeSec }
-                                    val spec = TimelineMath.trackSpec(track, project.tracks, trackClips)
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .width(pxPerFrameDp.dp)
+                                .height(TimelineMetrics.RulerHeight - 2.dp)
+                                .background(palette.accentPrimary.copy(alpha = 0.18f))
+                                .border(0.75.dp, palette.accentPrimary.copy(alpha = 0.65f))
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = hairline)
+
+            // Single shared verticalScroll locks every track header pixel-for-pixel to its clip row (zero frame lag).
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(vScroll)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left Track Header Column
+                    Column(
+                        modifier = Modifier
+                            .width(headerW)
+                            .background(palette.surfaceCard),
+                        verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
+                    ) {
+                        sortedTracks.forEach { track ->
+                            val headerClips = project.clips.filter { it.trackId == track.id }
+                            val spec = TimelineMath.trackSpec(track, project.tracks, headerClips)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(spec.rowHeight)
+                                    .background(if (track.locked) palette.warning.copy(alpha = 0.08f) else Color.Transparent)
+                                    .clickable {
+                                        actionTrack = track
+                                        triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(spec.iconRes),
+                                        contentDescription = spec.badge,
+                                        tint = if (track.locked) palette.warning else palette.textMuted.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                    Text(
+                                        spec.badge,
+                                        color = if (track.hidden) palette.textMuted.copy(alpha = 0.45f) else palette.textMuted.copy(alpha = 0.8f),
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.4.sp
+                                    )
+                                    if (track.locked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Locked",
+                                            tint = palette.warning,
+                                            modifier = Modifier.size(8.dp)
+                                        )
+                                    } else if (track.hidden) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.VisibilityOff,
+                                            contentDescription = "Hidden",
+                                            tint = palette.textMuted.copy(alpha = 0.6f),
+                                            modifier = Modifier.size(8.dp)
+                                        )
+                                    }
+                                }
+                                if (spec.isAudio || track.type == TrackType.VIDEO) {
+                                    Spacer(Modifier.height(1.dp))
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(spec.rowHeight)
-                                            .graphicsLayer {
-                                                alpha = when {
-                                                    track.hidden -> 0.35f
-                                                    track.locked -> 0.62f
-                                                    else -> 1f
-                                                }
-                                            }
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .clickable { store.toggleTrackMute(track.id) },
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        // Explicit Gap Pills (`Close Gap`, desktop gapEngine.ts parity)
-                                        if (!track.locked) {
-                                            TimelineRules.detectGaps(track.id, project.clips).forEach { gap ->
-                                                val gapWDp = (gap.durationSec * pps).toFloat()
-                                                if (gapWDp >= 40f && gap.endTimeSec >= cullMinSec && gap.startTimeSec <= cullMaxSec) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .offset(x = halfW + ((gap.startTimeSec - store.playheadSec) * pps).toFloat().dp + 2.dp)
-                                                            .width((gapWDp - 4f).coerceAtLeast(28f).dp)
-                                                            .height((spec.clipHeight.value - 8f).coerceAtLeast(20f).dp)
-                                                            .align(Alignment.CenterStart)
-                                                            .clip(RoundedCornerShape(5.dp))
-                                                            .background(palette.surfaceRaised.copy(alpha = 0.45f))
-                                                            .border(0.75.dp, palette.borderDefault.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
-                                                            .clickable {
-                                                                store.closeGap(gap.trackId, gap.startTimeSec, gap.durationSec)
-                                                                triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                                            },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            if (gapWDp >= 74f) "Close Gap" else "×",
-                                                            color = palette.textMuted.copy(alpha = 0.85f),
-                                                            fontSize = 8.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            maxLines = 1
-                                                        )
-                                                    }
+                                        Icon(
+                                            painter = painterResource(if (track.muted) ClypraIcons.VolumeMute else ClypraIcons.Volume),
+                                            contentDescription = if (track.muted) "Unmute track" else "Mute track",
+                                            tint = if (track.muted) palette.danger else palette.textMuted.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        Modifier
+                            .width(0.5.dp)
+                            .background(hairline)
+                    )
+
+                    // Right Track Lanes Viewport (clipped strictly to laneW)
+                    Box(
+                        modifier = Modifier
+                            .width(laneW)
+                            .heightIn(min = (tracksViewportH - 16.dp).coerceAtLeast(0.dp))
+                            .clipToBounds()
+                            .then(laneGestureModifier)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(TimelineMetrics.TrackGap)
+                        ) {
+                            sortedTracks.forEach { track ->
+                                val trackClips = project.clips
+                                    .filter { it.trackId == track.id }
+                                    .sortedBy { it.startTimeSec }
+                                val spec = TimelineMath.trackSpec(track, project.tracks, trackClips)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(spec.rowHeight)
+                                        .graphicsLayer {
+                                            alpha = when {
+                                                track.hidden -> 0.35f
+                                                track.locked -> 0.62f
+                                                else -> 1f
+                                            }
+                                        }
+                                ) {
+                                    // Explicit Gap Pills (`Close Gap`, desktop gapEngine.ts parity)
+                                    if (!track.locked) {
+                                        TimelineRules.detectGaps(track.id, project.clips).forEach { gap ->
+                                            val gapWDp = (gap.durationSec * pps).toFloat()
+                                            if (gapWDp >= 40f && gap.endTimeSec >= cullMinSec && gap.startTimeSec <= cullMaxSec) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(x = halfW + ((gap.startTimeSec - store.playheadSec) * pps).toFloat().dp + 2.dp)
+                                                        .width((gapWDp - 4f).coerceAtLeast(28f).dp)
+                                                        .height((spec.clipHeight.value - 8f).coerceAtLeast(20f).dp)
+                                                        .align(Alignment.CenterStart)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(palette.surfaceRaised.copy(alpha = 0.45f))
+                                                        .border(0.75.dp, palette.borderDefault.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                                                        .clickable {
+                                                            store.closeGap(gap.trackId, gap.startTimeSec, gap.durationSec)
+                                                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        if (gapWDp >= 74f) "Close Gap" else "×",
+                                                        color = palette.textMuted.copy(alpha = 0.85f),
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
                                                 }
                                             }
                                         }
-                                        trackClips.forEach { clip ->
-                                            val clipEnd = clip.startTimeSec + clip.durationSec
-                                            val keepAlive = store.selectedClipId == clip.id || isClipDragging || isTrimmingAny
-                                            if (!keepAlive && clipEnd < cullMinSec) return@forEach
-                                            if (!keepAlive && clip.startTimeSec > cullMaxSec) return@forEach
+                                    }
+                                    trackClips.forEach { clip ->
+                                        val clipEnd = clip.startTimeSec + clip.durationSec
+                                        val keepAlive = store.selectedClipId == clip.id || isClipDragging || isTrimmingAny
+                                        if (!keepAlive && clipEnd < cullMinSec) return@forEach
+                                        if (!keepAlive && clip.startTimeSec > cullMaxSec) return@forEach
+                                        // Vertically centered inside rowHeight to match header badge, gap pills & iOS ZStack.
+                                        Box(modifier = Modifier.align(Alignment.CenterStart)) {
                                             TimelineClipPill(
                                                 clip = clip,
                                                 sourceTrack = track,
@@ -658,82 +690,87 @@ internal fun MultiTrackTimeline(
                                                 onLockedFeedback = { store.showToast("Track is locked") }
                                             )
                                         }
+                                    }
 
-                                        // Transition cut badges between adjacent video clips (only if visible)
-                                        if (track.type == TrackType.VIDEO && trackClips.size > 1) {
-                                            for (i in 0 until trackClips.size - 1) {
-                                                val a = trackClips[i]
-                                                val b = trackClips[i + 1]
-                                                val gap = b.startTimeSec - (a.startTimeSec + a.durationSec)
-                                                val cutSec = a.startTimeSec + a.durationSec
-                                                if (gap in -0.1..0.35 && cutSec in cullMinSec..cullMaxSec) {
-                                                    val cutX = halfW + ((cutSec - store.playheadSec) * pps).toFloat().dp
-                                                    val hasTrans = !a.transitionAfter.isNullOrEmpty()
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .offset(x = cutX - 10.dp)
-                                                            .align(Alignment.CenterStart)
-                                                            .size(20.dp)
-                                                            .clip(RoundedCornerShape(5.dp))
-                                                            .background(if (hasTrans) palette.accentPrimary else palette.surfaceFloating)
-                                                            .border(0.75.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
-                                                            .clickable {
-                                                                store.selectedClipId = a.id
-                                                                store.activeCatalogKind = CatalogKind.TRANSITION
-                                                                store.activeSheet = EditorSheet.CATALOG
-                                                            },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            painter = painterResource(ClypraIcons.TransitionsTab),
-                                                            contentDescription = "Transition",
-                                                            tint = if (hasTrans) palette.accentOnPrimary else palette.textPrimary,
-                                                            modifier = Modifier.size(11.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        // Trailing '+' Add Clip tile on primary video track (only if visible)
-                                        if (track.type == TrackType.VIDEO) {
-                                            val endSec = trackClips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
-                                            if (endSec in (cullMinSec - 1.0)..(cullMaxSec + 1.0)) {
+                                    // Transition cut badges between adjacent video clips (only if visible)
+                                    if (track.type == TrackType.VIDEO && trackClips.size > 1) {
+                                        for (i in 0 until trackClips.size - 1) {
+                                            val a = trackClips[i]
+                                            val b = trackClips[i + 1]
+                                            val gap = b.startTimeSec - (a.startTimeSec + a.durationSec)
+                                            val cutSec = a.startTimeSec + a.durationSec
+                                            if (gap in -0.1..0.35 && cutSec in cullMinSec..cullMaxSec) {
+                                                val cutX = halfW + ((cutSec - store.playheadSec) * pps).toFloat().dp
+                                                val hasTrans = !a.transitionAfter.isNullOrEmpty()
                                                 Box(
                                                     modifier = Modifier
-                                                        .offset(x = halfW + ((endSec - store.playheadSec) * pps).toFloat().dp + 8.dp)
-                                                        .size(34.dp, 38.dp)
+                                                        .offset(x = cutX - 10.dp)
                                                         .align(Alignment.CenterStart)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(palette.surfaceRaised)
-                                                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                                        .size(20.dp)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(if (hasTrans) palette.accentPrimary else palette.surfaceFloating)
+                                                        .border(0.75.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
                                                         .clickable {
-                                                            store.pendingImportAsOverlay = false
-                                                            store.activeSheet = EditorSheet.MEDIA_PICKER
+                                                            store.selectedClipId = a.id
+                                                            store.activeCatalogKind = CatalogKind.TRANSITION
+                                                            store.activeSheet = EditorSheet.CATALOG
                                                         },
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
-                                                        painter = painterResource(ClypraIcons.LaunchPlus),
-                                                        contentDescription = "Add clip",
-                                                        tint = palette.textPrimary,
-                                                        modifier = Modifier.size(16.dp)
+                                                        painter = painterResource(ClypraIcons.TransitionsTab),
+                                                        contentDescription = "Transition",
+                                                        tint = if (hasTrans) palette.accentOnPrimary else palette.textPrimary,
+                                                        modifier = Modifier.size(11.dp)
                                                     )
                                                 }
                                             }
                                         }
                                     }
+
+                                    // Trailing '+' Add Clip tile on primary video track (only if visible)
+                                    if (track.type == TrackType.VIDEO) {
+                                        val endSec = trackClips.maxOfOrNull { it.startTimeSec + it.durationSec } ?: 0.0
+                                        if (endSec in (cullMinSec - 1.0)..(cullMaxSec + 1.0)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(x = halfW + ((endSec - store.playheadSec) * pps).toFloat().dp + 8.dp)
+                                                    .size(34.dp, 38.dp)
+                                                    .align(Alignment.CenterStart)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(palette.surfaceRaised)
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        store.pendingImportAsOverlay = false
+                                                        store.activeSheet = EditorSheet.MEDIA_PICKER
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(ClypraIcons.LaunchPlus),
+                                                    contentDescription = "Add clip",
+                                                    tint = palette.textPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
 
-                            // Magnetic Snap Guide spanning all tracks (in viewport space)
-                            snapGuideSec?.let { sec ->
-                                if (sec in cullMinSec..cullMaxSec) {
+                        // Magnetic Snap Guide spanning all tracks (in viewport space)
+                        snapGuideSec?.let { sec ->
+                            if (sec in cullMinSec..cullMaxSec) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .offset(x = halfW + ((sec - store.playheadSec) * pps).toFloat().dp)
                                             .width(2.dp)
-                                            .height(220.dp)
+                                            .fillMaxHeight()
                                             .background(palette.timelineSnapGuide)
                                     )
                                 }
@@ -741,56 +778,58 @@ internal fun MultiTrackTimeline(
                         }
                     }
                 }
+            }
+        }
 
-                // Playhead pinned at EXACT center of lane area (`laneW / 2`)
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    horizontalAlignment = Alignment.CenterHorizontally
+        // Playhead pinned at EXACT center of lane area (`headerW + 0.5dp + laneW / 2`)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = headerW + 0.5.dp + halfW - 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 15.dp)
+                    .size(width = 10.dp, height = 10.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(palette.timelinePlayhead)
+            )
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(palette.timelinePlayhead)
+            )
+        }
+
+        // Floating Trim Magnifier Loupe
+        if (trimMagnifierVisible) {
+            Surface(
+                color = palette.surfaceFloating,
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(1.dp, palette.accentPrimary),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = headerW + halfW - 60.dp, y = 30.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 15.dp)
-                            .size(width = 10.dp, height = 10.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(palette.timelinePlayhead)
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(palette.accentPrimary))
+                    Text(
+                        "TRIM  ${store.formatPreciseTimecode(trimMagnifierTime)}",
+                        color = palette.textPrimary,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        )
                     )
-                    Box(
-                        modifier = Modifier
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .background(palette.timelinePlayhead)
-                    )
-                }
-
-                // Floating Trim Magnifier Loupe
-                if (trimMagnifierVisible) {
-                    Surface(
-                        color = palette.surfaceFloating,
-                        shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, palette.accentPrimary),
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 30.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(palette.accentPrimary))
-                            Text(
-                                "TRIM  ${store.formatPreciseTimecode(trimMagnifierTime)}",
-                                color = palette.textPrimary,
-                                style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = "tnum"
-                                )
-                            )
-                        }
-                    }
                 }
             }
         }

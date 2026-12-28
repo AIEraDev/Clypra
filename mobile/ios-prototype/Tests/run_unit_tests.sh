@@ -8,6 +8,7 @@ swiftc \
   "$IOS_SRC/Editor/TimelineRules.swift" \
   "$IOS_SRC/SubtitleTools.swift" \
   "$IOS_SRC/Persistence/ProjectPersistence.swift" \
+  "$IOS_SRC/Engine/ExportPreflight.swift" \
   "$SCRIPT_DIR/UnitTests.swift" \
   -parse-as-library \
   -o "$OUT"

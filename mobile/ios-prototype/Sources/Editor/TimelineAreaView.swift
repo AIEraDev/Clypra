@@ -114,70 +114,30 @@ struct TimelineAreaView: View {
             let halfW = laneW / 2
             let contentW = max(320, CGFloat(totalDur) * pps + 72)
             let xOffset = -CGFloat(store.playheadSec) * pps
+            let tracksViewportH = max(0, geo.size.height - TimelineMetrics.rulerHeight - 0.5)
 
             ZStack(alignment: .topLeading) {
+                // Full-height fixed left header rail backdrop + crisp 0.5pt seam
                 HStack(spacing: 0) {
-                    // Fixed left Track Header column using shared TrackVisualSpec heights & icons
-                    VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(p.surfaceCard)
+                        .frame(width: headerW)
+                    Rectangle()
+                        .fill(hairline)
+                        .frame(width: 0.5)
+                    Spacer(minLength: 0)
+                }
+
+                VStack(alignment: .leading, spacing: 0) {
+                    // Fixed top row: corner cap + Adaptive Canvas Ruler
+                    HStack(spacing: 0) {
                         Rectangle()
                             .fill(p.timelineRulerBg)
                             .frame(width: headerW, height: TimelineMetrics.rulerHeight)
-                        Rectangle().fill(hairline).frame(width: headerW, height: 0.5)
-                        ScrollView(.vertical, showsIndicators: false) {
-                            VStack(spacing: TimelineMetrics.trackGap) {
-                                ForEach(sortedTracks) { track in
-                                    let headerClips = project.clips.filter { $0.trackId == track.id }
-                                    let spec = TimelineMath.trackSpec(for: track, allTracks: project.tracks, trackClips: headerClips)
-                                    VStack(spacing: 1) {
-                                        HStack(spacing: 2) {
-                                            if let sys = spec.systemIcon {
-                                                Image(systemName: sys)
-                                                    .font(.system(size: 9, weight: .semibold))
-                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
-                                            } else {
-                                                ClypraIcon(name: spec.icon, size: 10)
-                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
-                                            }
-                                            Text(spec.badge)
-                                                .font(ClypraFont.sans(8.5, weight: .bold))
-                                                .tracking(0.4)
-                                                .foregroundColor(track.isHidden ? p.textMuted.opacity(0.45) : p.textMuted.opacity(0.8))
-                                            if track.locked {
-                                                Image(systemName: "lock.fill")
-                                                    .font(.system(size: 7.5))
-                                                    .foregroundColor(p.warning)
-                                            } else if track.isHidden {
-                                                Image(systemName: "eye.slash.fill")
-                                                    .font(.system(size: 7.5))
-                                                    .foregroundColor(p.textMuted.opacity(0.6))
-                                            }
-                                        }
-                                        if spec.isAudio || track.type == .video {
-                                            Button { store.toggleTrackMute(trackId: track.id) } label: {
-                                                ClypraIcon(name: track.muted ? .volumeMute : .volume, size: 12)
-                                                    .foregroundColor(track.muted ? p.danger : p.textMuted.opacity(0.7))
-                                                    .frame(width: 22, height: 20)
-                                            }
-                                        }
-                                    }
-                                    .frame(width: headerW, height: spec.rowHeight)
-                                    .background(track.locked ? p.warning.opacity(0.08) : p.surfaceCard)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        actionTrack = track
-                                        store.haptic(0)
-                                    }
-                                }
+                            .overlay(alignment: .trailing) {
+                                Rectangle().fill(hairline).frame(width: 0.5)
                             }
-                            .padding(.vertical, 8)
-                        }
-                    }
-                    .frame(width: headerW)
-                    .background(p.surfaceCard)
-                    .zIndex(2)
 
-                    // Right lane viewport — Adaptive Canvas Ruler + Tracks share exact `halfW + xOffset`
-                    VStack(alignment: .leading, spacing: 0) {
                         ZStack(alignment: .bottom) {
                             Canvas { ctx, size in
                                 let midX = size.width / 2
@@ -225,10 +185,85 @@ struct TimelineAreaView: View {
                                     .frame(width: pxPerFrame, height: TimelineMetrics.rulerHeight - 2)
                             }
                         }
+                        .frame(width: laneW, height: TimelineMetrics.rulerHeight)
+                        .clipped()
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 3)
+                                .onChanged { val in
+                                    guard !isClipDragging && !isTrimmingAny else { return }
+                                    if scrubBaseSec == nil {
+                                        store.isPlaying = false
+                                        scrubBaseSec = store.playheadSec
+                                    }
+                                    let base = scrubBaseSec ?? store.playheadSec
+                                    let next = base - Double(val.translation.width / max(1, pps))
+                                    store.playheadSec = max(0, min(project.totalDurationSec, next))
+                                }
+                                .onEnded { _ in
+                                    scrubBaseSec = nil
+                                }
+                        )
+                    }
 
-                        Rectangle().fill(hairline).frame(width: laneW, height: 0.5)
+                    Rectangle().fill(hairline).frame(width: geo.size.width, height: 0.5)
 
-                        ScrollView(.vertical, showsIndicators: false) {
+                    // Single shared vertical ScrollView locks every track header pixel-for-pixel to its clip row
+                    ScrollView(.vertical, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(spacing: TimelineMetrics.trackGap) {
+                                ForEach(sortedTracks) { track in
+                                    let headerClips = project.clips.filter { $0.trackId == track.id }
+                                    let spec = TimelineMath.trackSpec(for: track, allTracks: project.tracks, trackClips: headerClips)
+                                    VStack(spacing: 1) {
+                                        HStack(spacing: 2) {
+                                            if let sys = spec.systemIcon {
+                                                Image(systemName: sys)
+                                                    .font(.system(size: 9, weight: .semibold))
+                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
+                                            } else {
+                                                ClypraIcon(name: spec.icon, size: 10)
+                                                    .foregroundColor(track.locked ? p.warning : p.textMuted.opacity(0.72))
+                                            }
+                                            Text(spec.badge)
+                                                .font(ClypraFont.sans(8.5, weight: .bold))
+                                                .tracking(0.4)
+                                                .foregroundColor(track.isHidden ? p.textMuted.opacity(0.45) : p.textMuted.opacity(0.8))
+                                            if track.locked {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.system(size: 7.5))
+                                                    .foregroundColor(p.warning)
+                                            } else if track.isHidden {
+                                                Image(systemName: "eye.slash.fill")
+                                                    .font(.system(size: 7.5))
+                                                    .foregroundColor(p.textMuted.opacity(0.6))
+                                            }
+                                        }
+                                        if spec.isAudio || track.type == .video {
+                                            Button { store.toggleTrackMute(trackId: track.id) } label: {
+                                                ClypraIcon(name: track.muted ? .volumeMute : .volume, size: 12)
+                                                    .foregroundColor(track.muted ? p.danger : p.textMuted.opacity(0.7))
+                                                    .frame(width: 22, height: 20)
+                                            }
+                                        }
+                                    }
+                                    .frame(width: headerW, height: spec.rowHeight)
+                                    .background(track.locked ? p.warning.opacity(0.08) : p.surfaceCard)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        actionTrack = track
+                                        store.haptic(0)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 8)
+                            .frame(minWidth: headerW, maxWidth: headerW, minHeight: tracksViewportH, alignment: .top)
+                            .background(p.surfaceCard)
+                            .overlay(alignment: .trailing) {
+                                Rectangle().fill(hairline).frame(width: 0.5)
+                            }
+                            .zIndex(2)
+
                             ZStack(alignment: .leading) {
                                 VStack(alignment: .leading, spacing: TimelineMetrics.trackGap) {
                                     ForEach(sortedTracks) { track in
@@ -395,35 +430,36 @@ struct TimelineAreaView: View {
                                 }
                             }
                             .padding(.vertical, 8)
-                            .frame(width: contentW, alignment: .leading)
+                            .frame(minWidth: contentW, maxWidth: contentW, minHeight: tracksViewportH, alignment: .topLeading)
                             .offset(x: halfW + xOffset)
+                            .frame(width: laneW, alignment: .leading)
+                            .coordinateSpace(name: "timelineLane")
+                            .clipped()
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 6)
+                                    .onChanged { val in
+                                        guard !isClipDragging && !isTrimmingAny else { return }
+                                        if scrubBaseSec == nil {
+                                            guard abs(val.translation.width) > abs(val.translation.height) * 1.15 else { return }
+                                            store.isPlaying = false
+                                            scrubBaseSec = store.playheadSec
+                                        }
+                                        let base = scrubBaseSec ?? store.playheadSec
+                                        let next = base - Double(val.translation.width / max(1, pps))
+                                        store.playheadSec = max(0, min(project.totalDurationSec, next))
+                                    }
+                                    .onEnded { _ in
+                                        scrubBaseSec = nil
+                                    }
+                            )
+                            .simultaneousGesture(
+                                MagnificationGesture().onChanged { val in
+                                    store.pixelsPerSecond = max(TimelineMetrics.minPps, min(TimelineMetrics.maxPps, store.pixelsPerSecond * val))
+                                }
+                            )
                         }
                     }
-                    .frame(width: laneW, height: geo.size.height, alignment: .topLeading)
-                    .coordinateSpace(name: "timelineLane")
-                    .clipped()
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 3)
-                            .onChanged { val in
-                                guard !isClipDragging && !isTrimmingAny else { return }
-                                if scrubBaseSec == nil {
-                                    store.isPlaying = false
-                                    scrubBaseSec = store.playheadSec
-                                }
-                                let base = scrubBaseSec ?? store.playheadSec
-                                let next = base - Double(val.translation.width / max(1, pps))
-                                store.playheadSec = max(0, min(project.totalDurationSec, next))
-                            }
-                            .onEnded { _ in
-                                scrubBaseSec = nil
-                            }
-                    )
-                    .simultaneousGesture(
-                        MagnificationGesture().onChanged { val in
-                            store.pixelsPerSecond = max(TimelineMetrics.minPps, min(TimelineMetrics.maxPps, store.pixelsPerSecond * val))
-                        }
-                    )
                 }
 
                 // Playhead pinned exactly at center of lane area (headerW + halfW)

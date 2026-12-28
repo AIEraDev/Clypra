@@ -5,6 +5,7 @@ import MediaToolbox
 import QuartzCore
 import UIKit
 import Photos
+import VideoToolbox
 
 /// Native hardware-accelerated iOS video exporter (`AVMutableComposition` +
 /// `AVMutableVideoComposition` + `AVMutableAudioMix` + `AVVideoCompositionCoreAnimationTool`).
@@ -17,8 +18,11 @@ import Photos
 final class VideoExportEngine: ObservableObject {
     static let shared = VideoExportEngine()
 
-    private var activeSession: AVAssetExportSession?
+    private var activeWriter: AVAssetWriter?
+    private var activeReader: AVAssetReader?
     private var pollTask: Task<Void, Never>?
+    private var exportGeneration: Int = 0
+    private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
     private var cancelled = false
 
     private init() {}
@@ -28,6 +32,48 @@ final class VideoExportEngine: ObservableObject {
         let dir = docs.appendingPathComponent("exports", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
+    }
+
+    @discardableResult
+    static func cleanupOrphans(olderThanSec: TimeInterval = 3600) -> Int {
+        ExportPreflight.cleanupOrphanTempFiles(in: exportsDirectory(), olderThanSec: olderThanSec)
+    }
+
+    static func inspectDevice(isOnline: Bool = true) -> ExportDeviceSnapshot {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let freeBytes: Int64 = {
+            if let vals = try? docs.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+               let important = vals.volumeAvailableCapacityForImportantUsage {
+                return important
+            }
+            if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: docs.path),
+               let free = attrs[.systemFreeSize] as? NSNumber {
+                return free.int64Value
+            }
+            return -1
+        }()
+
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let rawLvl = UIDevice.current.batteryLevel
+        let batteryPct = rawLvl >= 0 ? Int((rawLvl * 100.0).rounded()) : -1
+        let batState = UIDevice.current.batteryState
+        let isCharging = (batState == .charging || batState == .full)
+        let thermal = ProcessInfo.processInfo.thermalState
+        let isWarm = (thermal == .serious || thermal == .critical)
+        let supportsHevc = AVAssetExportSession.allExportPresets().contains(AVAssetExportPresetHEVC1920x1080) ||
+            AVAssetExportSession.allExportPresets().contains(AVAssetExportPresetHEVC3840x2160)
+        let supports4k60 = AVAssetExportSession.allExportPresets().contains(AVAssetExportPreset3840x2160)
+        return ExportDeviceSnapshot(
+            freeBytes: freeBytes,
+            batteryPercent: batteryPct,
+            isCharging: isCharging,
+            isThermalThrottled: isWarm,
+            supports4k60: supports4k60,
+            supportsHevc: supportsHevc,
+            isOnline: isOnline,
+            osLabel: "iOS \(UIDevice.current.systemVersion)",
+            deviceLabel: UIDevice.current.model
+        )
     }
 
     static func resolveRenderSize(aspectRatio: String, resolution: String) -> CGSize {
@@ -56,20 +102,35 @@ final class VideoExportEngine: ObservableObject {
     }
 
     static func estimateSizeMb(project: Project?, config: ExportConfig) -> Double {
-        let dur = max(1.0, project?.totalDurationSec ?? 1.0)
-        let baseMbps: Double = config.resolution == "4K" ? 32.0 : (config.resolution == "1080p" ? 12.0 : 5.5)
-        let fpsMult: Double = config.fps == 60 ? 1.45 : (config.fps == 24 ? 0.9 : 1.0)
-        let qMult: Double = config.quality == "Master" ? 1.5 : (config.quality == "Balanced" ? 0.72 : 1.0)
-        let mb = (dur * baseMbps * fpsMult * qMult) / 8.0
-        return max(0.2, mb)
+        ExportPreflight.estimateSizeMb(project: project, config: config)
+    }
+
+    private func beginBackgroundGuard() {
+        endBackgroundGuard()
+        bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "ClypraExport") { [weak self] in
+            Task { @MainActor in
+                self?.endBackgroundGuard()
+            }
+        }
+    }
+
+    private func endBackgroundGuard() {
+        if bgTaskId != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTaskId)
+            bgTaskId = .invalid
+        }
     }
 
     func cancel() {
         cancelled = true
+        exportGeneration &+= 1
         pollTask?.cancel()
         pollTask = nil
-        activeSession?.cancelExport()
-        activeSession = nil
+        activeReader?.cancelReading()
+        activeReader = nil
+        activeWriter?.cancelWriting()
+        activeWriter = nil
+        endBackgroundGuard()
     }
 
     func exportProject(
@@ -77,10 +138,32 @@ final class VideoExportEngine: ObservableObject {
         config: ExportConfig,
         onProgress: @escaping @MainActor (Float, String) -> Void,
         onComplete: @escaping @MainActor (URL, Int64) -> Void,
-        onFailure: @escaping @MainActor (String) -> Void
+        onFailure: @escaping @MainActor (String) -> Void,
+        onFailureWithCode: (@MainActor (ExportErrorCode, String) -> Void)? = nil
     ) {
         cancel()
         cancelled = false
+        let gen = exportGeneration
+        Self.cleanupOrphans(olderThanSec: 3600)
+
+        func fail(_ code: ExportErrorCode, _ msg: String) {
+            guard self.exportGeneration == gen else { return }
+            self.endBackgroundGuard()
+            if let cb = onFailureWithCode {
+                cb(code, msg)
+            } else {
+                onFailure(msg)
+            }
+        }
+
+        let devSnapshot = Self.inspectDevice(isOnline: true)
+        let preflight = ExportPreflight.evaluate(project: project, config: config, device: devSnapshot)
+        if let firstBlocker = preflight.blockers.first {
+            fail(firstBlocker.code, firstBlocker.detail)
+            return
+        }
+
+        beginBackgroundGuard()
 
         let totalDur = max(0.5, project.totalDurationSec)
         let renderSize = Self.resolveRenderSize(aspectRatio: project.aspectRatio, resolution: config.resolution)
@@ -212,12 +295,14 @@ final class VideoExportEngine: ObservableObject {
                     return
                 }
                 let blankAsset = AVURLAsset(url: blackUrl)
-                if let src = (try? await blankAsset.loadTracks(withMediaType: .video))?.first {
+                guard let src = (try? await blankAsset.loadTracks(withMediaType: .video))?.first else {
+                fail(.muxOrIntegrity, "Blank background clip missing video track.")
+                return
+            }
                     let blankDur = (try? await blankAsset.load(.duration)) ?? totalCm
                     let dur = min(totalCm, blankDur)
                     try? compVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: src, at: .zero)
                     insertedAnyVideo = true
-                }
             }
 
             guard insertedAnyVideo else {
@@ -379,63 +464,159 @@ final class VideoExportEngine: ObservableObject {
             videoComp.renderSize = renderSize
             videoComp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
 
-            let presetName: String
-            switch config.resolution {
-            case "4K": presetName = AVAssetExportPreset3840x2160
-            case "720p": presetName = AVAssetExportPreset1280x720
-            default: presetName = AVAssetExportPresetHighestQuality
-            }
-            guard let session = AVAssetExportSession(asset: composition, presetName: presetName)
-                ?? AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
-                onFailure("Hardware H.264 encoder is unavailable for \(config.resolution).")
+            let expectAudio = !audioMixParams.isEmpty
+            let targetMbps = ExportPreflight.targetVideoBitrateMbps(config: config)
+            let targetBps = max(1_500_000, Int((targetMbps * 1_000_000.0).rounded()))
+            let useHevc = config.codec.lowercased() == "hevc" && devSnapshot.supportsHevc
+            let codecType: AVVideoCodecType = useHevc ? .hevc : .h264
+
+            guard let reader = try? AVAssetReader(asset: composition),
+                  let writer = try? AVAssetWriter(outputURL: tmpUrl, fileType: .mp4) else {
+                fail(.unsupportedCodec, "Could not initialize hardware encoder pipeline for \(config.resolution).")
                 return
             }
 
-            session.outputURL = tmpUrl
-            session.outputFileType = .mp4
-            session.shouldOptimizeForNetworkUse = true
-            session.videoComposition = videoComp
-            if !audioMixParams.isEmpty {
-                let mix = AVMutableAudioMix()
-                mix.inputParameters = audioMixParams
-                session.audioMix = mix
+            let videoReaderOut = AVAssetReaderVideoCompositionOutput(
+                videoTracks: [compVideoTrack],
+                videoSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+                ]
+            )
+            videoReaderOut.videoComposition = videoComp
+            videoReaderOut.alwaysCopiesSampleData = false
+            guard reader.canAdd(videoReaderOut) else {
+                fail(.unsupportedCodec, "Could not attach video composition output for \(config.resolution).")
+                return
+            }
+            reader.add(videoReaderOut)
+
+            var compProps: [String: Any] = [
+                AVVideoAverageBitRateKey: targetBps,
+                AVVideoExpectedSourceFrameRateKey: fps,
+                AVVideoMaxKeyFrameIntervalKey: fps * 2
+            ]
+            if !useHevc {
+                compProps[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
+            }
+            let videoWriterIn = AVAssetWriterInput(
+                mediaType: .video,
+                outputSettings: [
+                    AVVideoCodecKey: codecType,
+                    AVVideoWidthKey: Int(renderSize.width),
+                    AVVideoHeightKey: Int(renderSize.height),
+                    AVVideoCompressionPropertiesKey: compProps
+                ]
+            )
+            videoWriterIn.expectsMediaDataInRealTime = false
+            guard writer.canAdd(videoWriterIn) else {
+                fail(.unsupportedCodec, "Hardware \(useHevc ? "HEVC" : "H.264") encoder rejected \(Int(renderSize.width))×\(Int(renderSize.height)).")
+                return
+            }
+            writer.add(videoWriterIn)
+
+            var audioReaderOut: AVAssetReaderAudioMixOutput? = nil
+            var audioWriterIn: AVAssetWriterInput? = nil
+            if expectAudio {
+                let aTracks = composition.tracks(withMediaType: .audio)
+                if !aTracks.isEmpty {
+                    let aOut = AVAssetReaderAudioMixOutput(
+                        audioTracks: aTracks,
+                        audioSettings: [
+                            AVFormatIDKey: kAudioFormatLinearPCM,
+                            AVLinearPCMBitDepthKey: 16,
+                            AVLinearPCMIsFloatKey: false,
+                            AVLinearPCMIsBigEndianKey: false,
+                            AVLinearPCMIsNonInterleaved: false,
+                            AVSampleRateKey: 48_000,
+                            AVNumberOfChannelsKey: 2
+                        ]
+                    )
+                    let mix = AVMutableAudioMix()
+                    mix.inputParameters = audioMixParams
+                    aOut.audioMix = mix
+                    aOut.alwaysCopiesSampleData = false
+                    let aIn = AVAssetWriterInput(
+                        mediaType: .audio,
+                        outputSettings: [
+                            AVFormatIDKey: kAudioFormatMPEG4AAC,
+                            AVSampleRateKey: 48_000,
+                            AVNumberOfChannelsKey: 2,
+                            AVEncoderBitRateKey: 192_000
+                        ]
+                    )
+                    aIn.expectsMediaDataInRealTime = false
+                    if reader.canAdd(aOut) && writer.canAdd(aIn) {
+                        reader.add(aOut)
+                        writer.add(aIn)
+                        audioReaderOut = aOut
+                        audioWriterIn = aIn
+                    }
+                }
             }
 
-            self.activeSession = session
+            writer.shouldOptimizeForNetworkUse = true
+            guard reader.startReading(), writer.startWriting() else {
+                let msg = reader.error?.localizedDescription ?? writer.error?.localizedDescription ?? "Could not start hardware export."
+                try? FileManager.default.removeItem(at: tmpUrl)
+                fail(.muxOrIntegrity, msg)
+                return
+            }
+            writer.startSession(atSourceTime: .zero)
+
+            self.activeReader = reader
+            self.activeWriter = writer
+            let totalSecForProg = max(0.2, CMTimeGetSeconds(composition.duration))
             onProgress(0.08, "Rendering \(config.resolution) · \(fps) fps…")
 
             ClypraEngineHost.devLog(
                 category: "export",
                 msg: "export_started",
-                fieldsJson: "{\"res\":\"\(config.resolution)\",\"fps\":\(fps),\"dur\":\(String(format: "%.2f", CMTimeGetSeconds(composition.duration))),\"overlays\":\(immutableOverlays.count),\"src_clips\":\(baseVideoClips.count)}"
+                fieldsJson: "{\"res\":\"\(config.resolution)\",\"codec\":\"\(useHevc ? "hevc" : "h264")\",\"mbps\":\(String(format: "%.1f", targetMbps)),\"fps\":\(fps),\"dur\":\(String(format: "%.2f", totalSecForProg)),\"overlays\":\(immutableOverlays.count),\"src_clips\":\(baseVideoClips.count)}"
             )
 
-            self.pollTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    let st = session.status
-                    if st == .completed || st == .failed || st == .cancelled { break }
-                    let prog = max(0.08, min(0.99, session.progress))
-                    await MainActor.run {
-                        onProgress(prog, "Rendering \(config.resolution) · \(fps) fps…")
+            let hasAudioWriter = (audioWriterIn != nil)
+            Self.pumpReaderWriterNonIsolated(
+                reader: reader,
+                writer: writer,
+                videoOut: videoReaderOut,
+                videoIn: videoWriterIn,
+                audioOut: audioReaderOut,
+                audioIn: audioWriterIn,
+                totalDurationSec: totalSecForProg,
+                fps: fps,
+                resolutionLabel: config.resolution,
+                onProgress: { prog, lbl in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.exportGeneration == gen, !self.cancelled else { return }
+                        onProgress(prog, lbl)
                     }
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                }
-                _ = self
-            }
-
-            Self.runExportSessionNonIsolated(session) { [weak self] status, errText in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.pollTask?.cancel()
-                    self.pollTask = nil
-                    self.activeSession = nil
-
-                    if self.cancelled || status == .cancelled {
-                        try? FileManager.default.removeItem(at: tmpUrl)
-                        ClypraEngineHost.devLog(category: "export", msg: "export_cancelled", fieldsJson: "{}")
-                        return
-                    }
-                    if status == .completed {
+                },
+                onDone: { success, errText in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        guard self.exportGeneration == gen else { return }
+                        self.activeReader = nil
+                        self.activeWriter = nil
+                        if self.cancelled {
+                            try? FileManager.default.removeItem(at: tmpUrl)
+                            self.endBackgroundGuard()
+                            ClypraEngineHost.devLog(category: "export", msg: "export_cancelled", fieldsJson: "{}")
+                            return
+                        }
+                        guard success else {
+                            try? FileManager.default.removeItem(at: tmpUrl)
+                            ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(errText.replacingOccurrences(of: "\"", with: "'"))\"}")
+                            fail(.muxOrIntegrity, errText)
+                            return
+                        }
+                        onProgress(0.97, "Verifying MP4 integrity…")
+                        let verified = await Self.verifyExportedMp4(url: tmpUrl, expectAudio: hasAudioWriter)
+                        guard verified.ok else {
+                            try? FileManager.default.removeItem(at: tmpUrl)
+                            ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_verify_failed", fieldsJson: "{\"reason\":\"\(verified.reason.replacingOccurrences(of: "\"", with: "'"))\"}")
+                            fail(.muxOrIntegrity, verified.reason)
+                            return
+                        }
                         do {
                             try? FileManager.default.removeItem(at: finalUrl)
                             try FileManager.default.moveItem(at: tmpUrl, to: finalUrl)
@@ -444,21 +625,180 @@ final class VideoExportEngine: ObservableObject {
                             ClypraEngineHost.devLog(
                                 category: "export",
                                 msg: "export_completed",
-                                fieldsJson: "{\"bytes\":\(bytes),\"res\":\"\(config.resolution)\",\"fps\":\(fps)}"
+                                fieldsJson: "{\"bytes\":\(bytes),\"res\":\"\(config.resolution)\",\"codec\":\"\(useHevc ? "hevc" : "h264")\",\"mbps\":\(String(format: "%.1f", targetMbps)),\"fps\":\(fps)}"
                             )
+                            self.endBackgroundGuard()
                             onProgress(1.0, "Complete")
                             onComplete(finalUrl, bytes)
                         } catch {
                             try? FileManager.default.removeItem(at: tmpUrl)
                             let msg = "Could not finalize exported MP4: \(error.localizedDescription)"
                             ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(msg.replacingOccurrences(of: "\"", with: "'"))\"}")
-                            onFailure(msg)
+                            fail(.muxOrIntegrity, msg)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    nonisolated private static func verifyExportedMp4(url: URL, expectAudio: Bool) async -> (ok: Bool, reason: String) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else {
+            return (false, "Exported file was not created.")
+        }
+        let attrs = try? fm.attributesOfItem(atPath: url.path)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        guard size >= 4096 else {
+            return (false, "Exported MP4 is too small (\(size) bytes).")
+        }
+        let asset = AVURLAsset(url: url)
+        let dur = (try? await asset.load(.duration)) ?? .zero
+        let durSec = CMTimeGetSeconds(dur)
+        guard durSec.isFinite && durSec >= 0.05 else {
+            return (false, "Exported MP4 has invalid duration.")
+        }
+        let vTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
+        guard !vTracks.isEmpty else {
+            return (false, "Exported MP4 is missing its video track.")
+        }
+        if expectAudio {
+            let aTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            if aTracks.isEmpty {
+                return (false, "Exported MP4 is missing its expected audio track.")
+            }
+        }
+        return (true, "")
+    }
+
+    nonisolated private static func pumpReaderWriterNonIsolated(
+        reader: AVAssetReader,
+        writer: AVAssetWriter,
+        videoOut: AVAssetReaderVideoCompositionOutput,
+        videoIn: AVAssetWriterInput,
+        audioOut: AVAssetReaderAudioMixOutput?,
+        audioIn: AVAssetWriterInput?,
+        totalDurationSec: Double,
+        fps: Int,
+        resolutionLabel: String,
+        onProgress: @escaping @Sendable (Float, String) -> Void,
+        onDone: @escaping @Sendable (Bool, String) -> Void
+    ) {
+        nonisolated(unsafe) let r = reader
+        nonisolated(unsafe) let w = writer
+        nonisolated(unsafe) let vOut = videoOut
+        nonisolated(unsafe) let vIn = videoIn
+        nonisolated(unsafe) let aOut = audioOut
+        nonisolated(unsafe) let aIn = audioIn
+
+        let vQueue = DispatchQueue(label: "com.clypra.export.video", qos: .userInitiated)
+        let aQueue = DispatchQueue(label: "com.clypra.export.audio", qos: .userInitiated)
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var videoFinished = false
+        var audioFinished = (aOut == nil || aIn == nil)
+        var lastPct = -1
+
+        group.enter()
+        vIn.requestMediaDataWhenReady(on: vQueue) {
+            while vIn.isReadyForMoreMediaData {
+                if r.status == .cancelled || w.status == .cancelled || r.status == .failed || w.status == .failed {
+                    vIn.markAsFinished()
+                    lock.lock()
+                    let shouldLeave = !videoFinished
+                    videoFinished = true
+                    lock.unlock()
+                    if shouldLeave { group.leave() }
+                    return
+                }
+                if let sample = vOut.copyNextSampleBuffer() {
+                    if !vIn.append(sample) {
+                        vIn.markAsFinished()
+                        lock.lock()
+                        let shouldLeave = !videoFinished
+                        videoFinished = true
+                        lock.unlock()
+                        if shouldLeave { group.leave() }
+                        return
+                    }
+                    let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+                    if pts.isFinite {
+                        let frac = max(0.08, min(0.95, Float(0.08 + 0.87 * (pts / totalDurationSec))))
+                        let pct = Int((frac * 100).rounded())
+                        if pct != lastPct {
+                            lastPct = pct
+                            onProgress(frac, "Rendering \(resolutionLabel) · \(fps) fps…")
+                        }
+                    }
+                } else {
+                    vIn.markAsFinished()
+                    lock.lock()
+                    let shouldLeave = !videoFinished
+                    videoFinished = true
+                    lock.unlock()
+                    if shouldLeave { group.leave() }
+                    return
+                }
+            }
+        }
+
+        if let aOutObj = aOut, let aInObj = aIn {
+            nonisolated(unsafe) let aOutSafe = aOutObj
+            nonisolated(unsafe) let aInSafe = aInObj
+            group.enter()
+            aInSafe.requestMediaDataWhenReady(on: aQueue) {
+                while aInSafe.isReadyForMoreMediaData {
+                    if r.status == .cancelled || w.status == .cancelled || r.status == .failed || w.status == .failed {
+                        aInSafe.markAsFinished()
+                        lock.lock()
+                        let shouldLeave = !audioFinished
+                        audioFinished = true
+                        lock.unlock()
+                        if shouldLeave { group.leave() }
+                        return
+                    }
+                    if let sample = aOutSafe.copyNextSampleBuffer() {
+                        if !aInSafe.append(sample) {
+                            aInSafe.markAsFinished()
+                            lock.lock()
+                            let shouldLeave = !audioFinished
+                            audioFinished = true
+                            lock.unlock()
+                            if shouldLeave { group.leave() }
+                            return
                         }
                     } else {
-                        try? FileManager.default.removeItem(at: tmpUrl)
-                        ClypraEngineHost.devLog(category: "export", level: "error", msg: "export_failed", fieldsJson: "{\"reason\":\"\(errText.replacingOccurrences(of: "\"", with: "'"))\"}")
-                        onFailure(errText)
+                        aInSafe.markAsFinished()
+                        lock.lock()
+                        let shouldLeave = !audioFinished
+                        audioFinished = true
+                        lock.unlock()
+                        if shouldLeave { group.leave() }
+                        return
                     }
+                }
+            }
+        }
+
+        group.notify(queue: DispatchQueue.global(qos: .userInitiated)) {
+            if r.status == .cancelled || w.status == .cancelled {
+                onDone(false, "Cancelled.")
+                return
+            }
+            if r.status == .failed {
+                w.cancelWriting()
+                onDone(false, r.error?.localizedDescription ?? "Reader failed during export.")
+                return
+            }
+            if w.status == .failed {
+                onDone(false, w.error?.localizedDescription ?? "Writer failed during export.")
+                return
+            }
+            w.finishWriting {
+                if w.status == .completed {
+                    onDone(true, "")
+                } else {
+                    onDone(false, w.error?.localizedDescription ?? "Export finalization failed.")
                 }
             }
         }

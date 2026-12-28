@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     s.catalogRepo.configureCacheDir(this@MainActivity.filesDir)
                     s.attachAppContext(this@MainActivity)
                     s.attachFavoritePrefs(this@MainActivity)
+                    com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(this@MainActivity, olderThanMs = 3_600_000L)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
                         s.defaultAspect = saved.defaultAspect

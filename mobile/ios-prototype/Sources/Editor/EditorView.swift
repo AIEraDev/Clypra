@@ -85,7 +85,10 @@ struct EditorView: View {
                         }
                         .accessibilityLabel("Import media")
 
-                        Button { store.activeSheet = .exportSettings } label: {
+                        Button {
+                            store.exportStage = .idle
+                            store.isExportPresented = true
+                        } label: {
                             HStack(spacing: 4) {
                                 ClypraIcon(name: .export, size: 13)
                                 Text("Export")
@@ -203,9 +206,9 @@ struct EditorView: View {
                     }
                 }
 
-                if store.exportStage != .idle {
-                    ExportOverlayView(store: store)
-                }
+            }
+            .fullScreenCover(isPresented: $store.isExportPresented) {
+                ExportFlowView(store: store)
             }
             .sheet(item: $store.activeSheet) { sheet in
                 switch sheet {
@@ -219,7 +222,7 @@ struct EditorView: View {
                 case .animation: AnimationSheetView(store: store)
                 case .catalog: CatalogBrowserSheetView(store: store)
                 case .history: HistorySheetView(store: store)
-                case .exportSettings: ExportSettingsSheetView(store: store)
+                case .exportSettings: ExportFlowView(store: store)
                 case .sendToDesktop: SendToDesktopSheetView(store: store)
                 }
             }

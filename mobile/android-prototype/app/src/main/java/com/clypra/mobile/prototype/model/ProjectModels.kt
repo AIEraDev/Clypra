@@ -182,14 +182,19 @@ data class EditCommand(
 data class ExportConfig(
     val resolution: String = "1080p",
     val fps: Int = 30,
-    val quality: String = "High"
+    val quality: String = "High",
+    val codec: String = "h264"
 ) {
     val estimatedSizeMb: Int
-        get() = when (resolution) {
-            "4K" -> 186
-            "1080p" -> 64
-            else -> 28
-        } * (if (fps == 60) 2 else 1)
+        get() {
+            val base = when (resolution) {
+                "4K" -> 186
+                "1080p" -> 64
+                else -> 28
+            } * (if (fps == 60) 2 else 1)
+            val mult = if (codec.lowercase() == "hevc") 0.68 else 1.0
+            return (base * mult).toInt().coerceAtLeast(1)
+        }
 }
 
 data class DebugScenario(

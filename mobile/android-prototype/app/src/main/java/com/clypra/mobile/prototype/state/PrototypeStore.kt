@@ -134,10 +134,13 @@ class PrototypeStore {
     // Export flow
     var exportConfig by mutableStateOf(ExportConfig())
     var exportStage by mutableStateOf(ExportStage.IDLE)
+    var isExportPresented by mutableStateOf(false)
     var exportProgress by mutableFloatStateOf(0f)
     var exportFailureReason by mutableStateOf("")
+    var exportFailureCode by mutableStateOf(com.clypra.mobile.prototype.engine.ExportErrorCode.UNKNOWN.code)
     var exportOutputPath by mutableStateOf<String?>(null)
     var exportActualBytes by mutableStateOf(0L)
+    var exportElapsedSec by mutableDoubleStateOf(0.0)
     var exportStageLabel by mutableStateOf("Preparing…")
     var preferredSendMode by mutableStateOf("project")
     var preferredTextStudioTab by mutableStateOf<String?>(null)
@@ -186,6 +189,7 @@ class PrototypeStore {
         showClipActions = false
         activeSheet = EditorSheet.NONE
         exportStage = ExportStage.IDLE
+        isExportPresented = false
         sourceRangeAsset = null
         pendingImportAsOverlay = false
 

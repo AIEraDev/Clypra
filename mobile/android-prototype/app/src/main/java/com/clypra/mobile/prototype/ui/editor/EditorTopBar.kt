@@ -162,7 +162,10 @@ internal fun EditorTopBar(store: PrototypeStore, project: Project) {
         Spacer(Modifier.width(6.dp))
         Button(
             enabled = project.clips.isNotEmpty(),
-            onClick = { store.activeSheet = EditorSheet.EXPORT_SETTINGS },
+            onClick = {
+                store.exportStage = com.clypra.mobile.prototype.state.ExportStage.IDLE
+                store.isExportPresented = true
+            },
             shape = RoundedCornerShape(9.dp),
             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),

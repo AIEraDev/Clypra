@@ -315,6 +315,62 @@ struct MobileUnitTests {
             expect(false, "Codable round-trip for color adjust fields")
         }
 
+        // 17. ExportPreflight validation, bitrate scaling, orphan cleanup & privacy scrubbing
+        let goodDev = ExportDeviceSnapshot(
+            freeBytes: 4_000_000_000,
+            batteryPercent: 85,
+            isCharging: false,
+            isThermalThrottled: false,
+            supports4k60: true,
+            supportsHevc: true,
+            isOnline: true,
+            osLabel: "iOS 18.6",
+            deviceLabel: "iPhone"
+        )
+        let emptyProj = Project(id: "pe", name: "Empty", aspectRatio: "9:16", width: 1080, height: 1920, tracks: tracks, clips: [], updatedAtLabel: "now")
+        let rEmpty = ExportPreflight.evaluate(project: emptyProj, config: ExportConfig(), device: goodDev)
+        expect(!rEmpty.canExport && rEmpty.blockers.first?.code == .emptyTimeline, "preflight blocks empty timeline")
+
+        let realClip = makeClip(id: "mc1", trackId: "t-v0", start: 0, dur: 5, mediaAssetId: "/missing/clip.mp4")
+        let missProj = Project(id: "pm", name: "Miss", aspectRatio: "9:16", width: 1080, height: 1920, tracks: tracks, clips: [realClip], updatedAtLabel: "now")
+        let rMiss = ExportPreflight.evaluate(project: missProj, config: ExportConfig(), device: goodDev, fileExists: { _ in false })
+        expect(!rMiss.canExport && rMiss.blockers.first?.code == .missingMedia, "preflight blocks missing local file")
+
+        let rOk = ExportPreflight.evaluate(project: missProj, config: ExportConfig(), device: goodDev, fileExists: { _ in true })
+        expect(rOk.canExport && rOk.isClean, "preflight clean when file exists and device healthy")
+
+        let lowDisk = ExportDeviceSnapshot(freeBytes: 20_000_000, batteryPercent: 80, isCharging: false, isThermalThrottled: false, supports4k60: true, supportsHevc: true, isOnline: true, osLabel: "iOS 18.6", deviceLabel: "iPhone")
+        let rDisk = ExportPreflight.evaluate(project: missProj, config: ExportConfig(), device: lowDisk, fileExists: { _ in true })
+        expect(!rDisk.canExport && rDisk.blockers.first?.code == .lowDiskSpace, "preflight blocks low disk space")
+
+        let warmLowBat = ExportDeviceSnapshot(freeBytes: 4_000_000_000, batteryPercent: 11, isCharging: false, isThermalThrottled: true, supports4k60: false, supportsHevc: false, isOnline: true, osLabel: "iOS 18.6", deviceLabel: "iPhone")
+        let r4k60 = ExportPreflight.evaluate(project: missProj, config: ExportConfig(resolution: "4K", fps: 60, quality: "Master"), device: warmLowBat, fileExists: { _ in true })
+        expect(!r4k60.canExport && r4k60.blockers.contains(where: { $0.code == .unsupportedCodec }), "preflight blocks unsupported 4K60")
+        expect(r4k60.warnings.count == 2, "preflight warns on low battery and thermal", "got \(r4k60.warnings.count)")
+
+        let rHevc = ExportPreflight.evaluate(project: missProj, config: ExportConfig(resolution: "1080p", fps: 30, quality: "High", codec: "hevc"), device: warmLowBat, fileExists: { _ in true })
+        expect(!rHevc.canExport && rHevc.blockers.contains(where: { $0.code == .unsupportedCodec }), "preflight blocks unsupported HEVC")
+
+        let bBal = ExportPreflight.targetVideoBitrateMbps(config: ExportConfig(resolution: "1080p", fps: 30, quality: "Balanced"))
+        let bHigh = ExportPreflight.targetVideoBitrateMbps(config: ExportConfig(resolution: "1080p", fps: 30, quality: "High"))
+        let bMaster = ExportPreflight.targetVideoBitrateMbps(config: ExportConfig(resolution: "1080p", fps: 30, quality: "Master"))
+        let bHevc = ExportPreflight.targetVideoBitrateMbps(config: ExportConfig(resolution: "1080p", fps: 30, quality: "High", codec: "hevc"))
+        expect(bBal < bHigh && bHigh < bMaster, "quality bitrate scales Balanced < High < Master")
+        expect(bHevc < bHigh, "HEVC bitrate lower than H.264")
+
+        let scrub = ExportPreflight.scrubbedDiagnostics(project: missProj, config: ExportConfig(), code: .muxOrIntegrity, detail: "Failed at /Users/alice/secret/video.mp4", device: goodDev)
+        expect(!scrub.contains("/Users/alice") && scrub.contains("<path>") && scrub.contains("EXP-MUX-004"), "diagnostics scrub personal paths")
+
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("clypra-orphan-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let orphanFile = tmpDir.appendingPathComponent("clip_123.tmp.mp4")
+        let keepFile = tmpDir.appendingPathComponent("final_123.mp4")
+        try? Data([1, 2, 3]).write(to: orphanFile)
+        try? Data([4, 5, 6]).write(to: keepFile)
+        let removed = ExportPreflight.cleanupOrphanTempFiles(in: tmpDir, olderThanSec: 0)
+        expect(removed == 1 && !FileManager.default.fileExists(atPath: orphanFile.path) && FileManager.default.fileExists(atPath: keepFile.path), "orphan cleanup removes only *.tmp.mp4")
+        try? FileManager.default.removeItem(at: tmpDir)
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

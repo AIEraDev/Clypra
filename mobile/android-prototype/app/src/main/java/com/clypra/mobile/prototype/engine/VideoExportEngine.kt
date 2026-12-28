@@ -2,13 +2,18 @@ package com.clypra.mobile.prototype.engine
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.*
 import android.media.*
 import android.opengl.*
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.StatFs
 import android.provider.MediaStore
 import android.text.Layout
 import android.text.StaticLayout
@@ -27,6 +32,7 @@ import java.nio.FloatBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.*
 
 /**
@@ -49,9 +55,97 @@ object VideoExportEngine {
         Thread(r, "clypra-video-export").apply { isDaemon = true }
     }
     private val cancelFlag = AtomicBoolean(false)
+    private val exportGen = AtomicInteger(0)
 
     fun exportsDir(context: Context): File =
         File(context.filesDir, "exports").apply { mkdirs() }
+
+    fun cleanupOrphans(context: Context, olderThanMs: Long = 3_600_000L): Int =
+        ExportPreflight.cleanupOrphanTempFiles(exportsDir(context), olderThanMs)
+
+    fun inspectDevice(context: Context, isOnline: Boolean = true): ExportDeviceSnapshot {
+        val dir = exportsDir(context)
+        val freeBytes = runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(-1L)
+
+        var batPct = -1
+        var charging = false
+        runCatching {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (intent != null) {
+                val lvl = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                if (lvl >= 0) batPct = ((lvl * 100f) / scale).roundToInt().coerceIn(0, 100)
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+            }
+        }
+
+        val warm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                (pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_MODERATE
+            }.getOrDefault(false)
+        } else false
+
+        val supports4k60 = supportsHardwareEncode(MediaFormat.MIMETYPE_VIDEO_AVC, 3840, 2160, 60)
+        val supportsHevc = supportsHardwareEncode(MediaFormat.MIMETYPE_VIDEO_HEVC, 1920, 1080, 30)
+
+        return ExportDeviceSnapshot(
+            freeBytes = freeBytes,
+            batteryPercent = batPct,
+            isCharging = charging,
+            isThermalThrottled = warm,
+            supports4k60 = supports4k60,
+            supportsHevc = supportsHevc,
+            isOnline = isOnline,
+            osLabel = "Android ${Build.VERSION.RELEASE}",
+            deviceLabel = Build.MODEL ?: "Android"
+        )
+    }
+
+    private fun supportsHardwareEncode(mime: String, width: Int, height: Int, fps: Int): Boolean {
+        return runCatching {
+            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            list.codecInfos.any { info ->
+                if (!info.isEncoder) return@any false
+                if (!info.supportedTypes.any { it.equals(mime, ignoreCase = true) }) return@any false
+                val caps = info.getCapabilitiesForType(mime).videoCapabilities ?: return@any false
+                caps.areSizeAndRateSupported(width, height, fps.toDouble())
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun verifyExportedMp4(file: File, expectAudio: Boolean): Pair<Boolean, String> {
+        if (!file.exists()) return false to "Exported file was not created."
+        if (file.length() < 4096L) return false to "Exported MP4 is too small (${file.length()} bytes)."
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            var hasVideo = false
+            var hasAudio = false
+            var maxDurUs = 0L
+            for (i in 0 until ex.trackCount) {
+                val fmt = ex.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("video/")) hasVideo = true
+                if (mime.startsWith("audio/")) hasAudio = true
+                if (fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                    maxDurUs = max(maxDurUs, fmt.getLong(MediaFormat.KEY_DURATION))
+                }
+            }
+            when {
+                !hasVideo -> false to "Exported MP4 is missing its video track."
+                expectAudio && !hasAudio -> false to "Exported MP4 is missing its expected audio track."
+                maxDurUs < 50_000L -> false to "Exported MP4 has invalid duration."
+                else -> true to ""
+            }
+        } catch (err: Throwable) {
+            false to (err.message ?: "Exported MP4 could not be parsed.")
+        } finally {
+            runCatching { ex.release() }
+        }
+    }
 
     fun resolveRenderSize(aspectRatio: String, resolution: String): Pair<Int, Int> {
         val shortSide = when (resolution) {
@@ -72,28 +166,12 @@ object VideoExportEngine {
         }
     }
 
-    fun estimateSizeMb(project: Project?, config: ExportConfig): Double {
-        val dur = max(1.0, project?.totalDurationSec ?: 1.0)
-        val baseMbps = when (config.resolution) {
-            "4K" -> 32.0
-            "1080p" -> 12.0
-            else -> 5.5
-        }
-        val fpsMult = when (config.fps) {
-            60 -> 1.45
-            24 -> 0.9
-            else -> 1.0
-        }
-        val qMult = when (config.quality) {
-            "Master" -> 1.5
-            "Balanced" -> 0.72
-            else -> 1.0
-        }
-        return max(0.2, (dur * baseMbps * fpsMult * qMult) / 8.0)
-    }
+    fun estimateSizeMb(project: Project?, config: ExportConfig): Double =
+        ExportPreflight.estimateSizeMb(project, config)
 
     fun cancel() {
         cancelFlag.set(true)
+        exportGen.incrementAndGet()
     }
 
     fun exportProject(
@@ -102,24 +180,37 @@ object VideoExportEngine {
         config: ExportConfig,
         onProgress: (Float, String) -> Unit,
         onComplete: (File, Long) -> Unit,
-        onFailure: (String) -> Unit
+        onFailure: (String) -> Unit,
+        onFailureWithCode: ((ExportErrorCode, String) -> Unit)? = null
     ) {
         val appCtx = context.applicationContext
         cancelFlag.set(false)
+        val gen = exportGen.incrementAndGet()
+        cleanupOrphans(appCtx, olderThanMs = 3_600_000L)
+
+        fun reportFail(code: ExportErrorCode, msg: String) {
+            if (exportGen.get() != gen) return
+            mainHandler.post {
+                if (onFailureWithCode != null) onFailureWithCode(code, msg) else onFailure(msg)
+            }
+        }
+
+        val devSnapshot = inspectDevice(appCtx, isOnline = true)
+        val preflight = ExportPreflight.evaluate(project, config, devSnapshot)
+        val firstBlocker = preflight.blockers.firstOrNull()
+        if (firstBlocker != null) {
+            reportFail(firstBlocker.code, firstBlocker.detail)
+            return
+        }
+
         val snapshot = project
         val (outW, outH) = resolveRenderSize(snapshot.aspectRatio, config.resolution)
         val fps = config.fps.coerceIn(15, 60)
-        val videoBitrate = when (config.resolution) {
-            "4K" -> 28_000_000
-            "1080p" -> 10_000_000
-            else -> 4_500_000
-        }.let { b ->
-            when (config.quality) {
-                "Master" -> (b * 1.45).toInt()
-                "Balanced" -> (b * 0.72).toInt()
-                else -> b
-            }
-        }
+        val useHevc = config.codec.lowercase(Locale.US) == "hevc" && devSnapshot.supportsHevc
+        val videoMime = if (useHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val videoBitrate = (ExportPreflight.targetVideoBitrateMbps(config) * 1_000_000.0)
+            .roundToInt()
+            .coerceAtLeast(1_500_000)
 
         val safeName = snapshot.name.replace(Regex("[^a-zA-Z0-9_-]+"), "_").trim('_').ifEmpty { "Clypra_Export" }
         val stamp = System.currentTimeMillis() / 1000L
@@ -131,20 +222,32 @@ object VideoExportEngine {
         mainHandler.post { onProgress(0.02f, "Preparing timeline…") }
 
         executor.execute {
+            if (cancelFlag.get() || exportGen.get() != gen) return@execute
             try {
+                val mutedTracks = snapshot.tracks.filter { it.muted }.map { it.id }.toSet()
+                val expectAudio = snapshot.clips.any {
+                    (it.kind == ClipKind.VIDEO || it.kind == ClipKind.AUDIO) &&
+                        it.trackId !in mutedTracks &&
+                        it.volume > 0.001f &&
+                        it.mediaAssetId?.startsWith("/") == true &&
+                        File(it.mediaAssetId).exists()
+                }
                 val errMsg = renderProjectMp4(
                     context = appCtx,
                     project = snapshot,
                     outW = outW,
                     outH = outH,
                     fps = fps,
+                    videoMime = videoMime,
                     videoBitrate = videoBitrate,
                     dstFile = tmpFile
                 ) { p, label ->
-                    mainHandler.post { onProgress(p, label) }
+                    if (exportGen.get() == gen && !cancelFlag.get()) {
+                        mainHandler.post { onProgress(p, label) }
+                    }
                 }
 
-                if (cancelFlag.get()) {
+                if (cancelFlag.get() || exportGen.get() != gen) {
                     runCatching { tmpFile.delete() }
                     return@execute
                 }
@@ -152,7 +255,15 @@ object VideoExportEngine {
                     val reason = errMsg ?: "Encoded MP4 was empty (${tmpFile.length()} bytes)."
                     engine.devLog("export", "error", "export_failed", "{\"reason\":\"${reason.replace("\"", "'")}\"}")
                     runCatching { tmpFile.delete() }
-                    mainHandler.post { onFailure(reason) }
+                    reportFail(ExportErrorCode.MUX_OR_INTEGRITY, reason)
+                    return@execute
+                }
+                mainHandler.post { onProgress(0.97f, "Verifying MP4 integrity…") }
+                val (ok, vErr) = verifyExportedMp4(tmpFile, expectAudio = expectAudio)
+                if (!ok) {
+                    engine.devLog("export", "error", "export_verify_failed", "{\"reason\":\"${vErr.replace("\"", "'")}\"}")
+                    runCatching { tmpFile.delete() }
+                    reportFail(ExportErrorCode.MUX_OR_INTEGRITY, vErr)
                     return@execute
                 }
                 if (finalFile.exists()) finalFile.delete()
@@ -162,13 +273,14 @@ object VideoExportEngine {
                 }
                 val bytes = finalFile.length()
                 mainHandler.post {
+                    if (exportGen.get() != gen) return@post
                     onProgress(1f, "Complete")
                     onComplete(finalFile, bytes)
                 }
             } catch (err: Throwable) {
                 runCatching { tmpFile.delete() }
-                if (!cancelFlag.get()) {
-                    mainHandler.post { onFailure(err.message ?: "Unexpected encoder failure.") }
+                if (!cancelFlag.get() && exportGen.get() == gen) {
+                    reportFail(ExportErrorCode.MUX_OR_INTEGRITY, err.message ?: "Unexpected encoder failure.")
                 }
             }
         }
@@ -212,6 +324,7 @@ object VideoExportEngine {
         outW: Int,
         outH: Int,
         fps: Int,
+        videoMime: String,
         videoBitrate: Int,
         dstFile: File,
         onProgress: (Float, String) -> Unit
@@ -240,7 +353,7 @@ object VideoExportEngine {
             return "Nothing to export — add a video, image, or text clip first."
         }
 
-        val videoEncFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, outW, outH).apply {
+        val videoEncFormat = MediaFormat.createVideoFormat(videoMime, outW, outH).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
@@ -263,7 +376,7 @@ object VideoExportEngine {
         val hasAudio = audibleClips.isNotEmpty()
 
         try {
-            vEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            vEncoder = MediaCodec.createEncoderByType(videoMime)
             vEncoder.configure(videoEncFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             eglSurface = ExportEglSurface(vEncoder.createInputSurface(), outW, outH)
             vEncoder.start()
@@ -379,33 +492,136 @@ object VideoExportEngine {
                 }
             }
 
-            // Encode mixed audio upfront into AAC track? Even cleaner: write AAC track format FIRST
-            // by encoding 1s chunks while stepping video, OR encode full mixed audio first (in 2s chunks)
-            // into memory queue -> start muxer IMMEDIATELY with zero buffering issues!
-            val aOutSamples = if (hasAudio) mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>() else null
+            // Streaming interleaved AAC audio mixer: encodes strictly in 1s chunks on demand
+            // so peak heap usage stays O(1s) even on 30–60 minute timelines (zero OOM risk).
+            var audioCursorSec = 0.0
+            var audioPtsUs = 0L
+            var audioFormatReported = false
+            var audioEosSent = !hasAudio
+            val aChunkOutInfo = MediaCodec.BufferInfo()
+            val pendingAudioChunks = mutableListOf<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
+
+            fun drainAudioEncoder(eos: Boolean) {
+                val enc = aEncoder ?: return
+                while (true) {
+                    val idx = enc.dequeueOutputBuffer(aChunkOutInfo, if (eos) 10_000 else 0)
+                    when {
+                        idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+                        idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            if (!audioFormatReported) {
+                                audioFormatReported = true
+                                if (aTrackIdx < 0) aTrackIdx = muxer.addTrack(enc.outputFormat)
+                                maybeStartMuxer()
+                            }
+                        }
+                        idx >= 0 -> {
+                            val b = enc.getOutputBuffer(idx)!!
+                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) aChunkOutInfo.size = 0
+                            if (aChunkOutInfo.size > 0) {
+                                b.position(aChunkOutInfo.offset)
+                                b.limit(aChunkOutInfo.offset + aChunkOutInfo.size)
+                                if (muxerStarted && aTrackIdx >= 0) {
+                                    muxer.writeSampleData(aTrackIdx, b, aChunkOutInfo)
+                                } else {
+                                    val copy = ByteBuffer.allocateDirect(aChunkOutInfo.size)
+                                    copy.put(b).flip()
+                                    val ci = MediaCodec.BufferInfo().apply {
+                                        set(0, aChunkOutInfo.size, aChunkOutInfo.presentationTimeUs, aChunkOutInfo.flags)
+                                    }
+                                    pendingAudioChunks.add(copy to ci)
+                                }
+                            }
+                            enc.releaseOutputBuffer(idx, false)
+                            if ((aChunkOutInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                        }
+                    }
+                }
+            }
+
+            fun flushPendingIntoMuxer() {
+                if (!muxerStarted) return
+                pendingVideoSamples?.forEach { (buf, info) ->
+                    if (vTrackIdx >= 0) muxer.writeSampleData(vTrackIdx, buf, info)
+                }
+                pendingVideoSamples?.clear()
+                pendingAudioChunks.forEach { (buf, info) ->
+                    if (aTrackIdx >= 0) muxer.writeSampleData(aTrackIdx, buf, info)
+                }
+                pendingAudioChunks.clear()
+            }
+
+            fun pumpAudioUpTo(targetSec: Double) {
+                val enc = aEncoder ?: return
+                if (!hasAudio || audioEosSent) return
+                val capped = min(totalDurSec, targetSec)
+                while (!cancelFlag.get() && audioCursorSec < capped) {
+                    val dur = min(1.0, totalDurSec - audioCursorSec)
+                    if (dur <= 0.001) break
+                    val frameCount = max(1, (dur * SAMPLE_RATE).roundToInt())
+                    val mix = FloatArray(frameCount * CHANNELS)
+                    for (clip in audibleClips) {
+                        val cStart = clip.startTimeSec
+                        val cEnd = clip.startTimeSec + clip.durationSec
+                        val ovStart = max(audioCursorSec, cStart)
+                        val ovEnd = min(audioCursorSec + dur, cEnd)
+                        if (ovEnd <= ovStart) continue
+                        val srcStart = clip.trimStartSec + (ovStart - cStart) * clip.speed.toDouble()
+                        val ovDur = ovEnd - ovStart
+                        val path = clip.mediaAssetId ?: continue
+                        val pcm = engine.decodeAudioF32(path, srcStart, ovDur, SAMPLE_RATE, CHANNELS) ?: continue
+                        val dstOff = (((ovStart - audioCursorSec) * SAMPLE_RATE).roundToInt() * CHANNELS).coerceIn(0, mix.size)
+                        val baseGain = clip.volume.coerceIn(0f, 1f)
+                        val fadeIn = clip.fadeInSec.toDouble().coerceAtLeast(0.0)
+                        val fadeOut = clip.fadeOutSec.toDouble().coerceAtLeast(0.0)
+                        val pan = clip.pan.coerceIn(-1f, 1f)
+                        val lPan = if (pan > 0f) 1f - pan else 1f
+                        val rPan = if (pan < 0f) 1f + pan else 1f
+                        val n = min(pcm.size, mix.size - dstOff)
+                        for (i in 0 until n) {
+                            val f = i / CHANNELS
+                            val t = (ovStart - cStart) + f.toDouble() / SAMPLE_RATE
+                            val rem = clip.durationSec - t
+                            var env = baseGain
+                            if (fadeIn > 0.005 && t < fadeIn) env *= (t / fadeIn).toFloat().coerceIn(0f, 1f)
+                            if (fadeOut > 0.005 && rem < fadeOut) env *= (rem / fadeOut).toFloat().coerceIn(0f, 1f)
+                            val panGain = if (i % CHANNELS == 0) lPan else rPan
+                            mix[dstOff + i] = (mix[dstOff + i] + pcm[i] * env * panGain).coerceIn(-1f, 1f)
+                        }
+                    }
+                    val pcm16 = ShortArray(mix.size) { (mix[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
+                    var offset = 0
+                    while (!cancelFlag.get() && offset < pcm16.size) {
+                        val inIdx = enc.dequeueInputBuffer(10_000)
+                        if (inIdx >= 0) {
+                            val buf = enc.getInputBuffer(inIdx)!!
+                            buf.clear()
+                            val maxShorts = buf.remaining() / 2
+                            val count = min(maxShorts, pcm16.size - offset)
+                            for (i in 0 until count) buf.putShort(pcm16[offset + i])
+                            enc.queueInputBuffer(inIdx, 0, count * 2, audioPtsUs, 0)
+                            audioPtsUs += ((count / CHANNELS) * 1_000_000L) / SAMPLE_RATE
+                            offset += count
+                        }
+                        drainAudioEncoder(eos = false)
+                        flushPendingIntoMuxer()
+                    }
+                    audioCursorSec += dur
+                }
+                if (audioCursorSec >= totalDurSec - 0.001 && !audioEosSent) {
+                    val eosIdx = enc.dequeueInputBuffer(10_000)
+                    if (eosIdx >= 0) {
+                        enc.queueInputBuffer(eosIdx, 0, 0, audioPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        audioEosSent = true
+                    }
+                    drainAudioEncoder(eos = true)
+                    flushPendingIntoMuxer()
+                }
+            }
+
             var renderedFrames = 0
             if (hasAudio && aEncoder != null) {
                 onProgress(0.06f, "Mixing audio…")
-                encodeMixedAudio(
-                    audibleClips = audibleClips,
-                    totalDurSec = totalDurSec,
-                    aEncoder = aEncoder,
-                    onFormat = { fmt ->
-                        if (aTrackIdx < 0) aTrackIdx = muxer.addTrack(fmt)
-                    },
-                    onSample = { data, info ->
-                        aOutSamples?.add(data to info)
-                    }
-                )
-                if (aTrackIdx < 0 && !aOutSamples.isNullOrEmpty()) {
-                    runCatching { aEncoder.outputFormat }.getOrNull()?.let { aTrackIdx = muxer.addTrack(it) }
-                }
-                engine.devLog(
-                    "export",
-                    "info",
-                    "audio_encoded",
-                    "{\"aTrackIdx\":$aTrackIdx,\"samples\":${aOutSamples?.size ?: 0}}"
-                )
+                pumpAudioUpTo(min(1.0, totalDurSec))
             }
 
             var lastPct = -1
@@ -492,6 +708,10 @@ object VideoExportEngine {
                             eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
                             eglSurface.swapBuffers()
                             drainVideoQueued(eos = false)
+                            flushPendingIntoMuxer()
+                            if (hasAudio && (nextEmitOutUs / 1_000_000.0) + 0.5 > audioCursorSec) {
+                                pumpAudioUpTo((nextEmitOutUs / 1_000_000.0) + 1.0)
+                            }
                             renderedFrames++
 
                             nextEmitOutUs += frameStepUs
@@ -520,6 +740,10 @@ object VideoExportEngine {
                     eglSurface.setPresentationTime(tUs * 1000L)
                     eglSurface.swapBuffers()
                     drainVideoQueued(eos = false)
+                    flushPendingIntoMuxer()
+                    if (hasAudio && (tUs / 1_000_000.0) + 0.5 > audioCursorSec) {
+                        pumpAudioUpTo((tUs / 1_000_000.0) + 1.0)
+                    }
                     renderedFrames++
                     tUs += frameStepUs
                     val pct = (0.10f + 0.85f * (tUs.toFloat() / totalUs.coerceAtLeast(1L))).coerceIn(0.10f, 0.95f)
@@ -529,6 +753,9 @@ object VideoExportEngine {
 
             if (cancelFlag.get()) return "Cancelled."
 
+            if (hasAudio && !audioEosSent) {
+                pumpAudioUpTo(totalDurSec)
+            }
             vEncoder.signalEndOfInputStream()
             drainVideoQueued(eos = true)
 
@@ -536,16 +763,7 @@ object VideoExportEngine {
                 muxer.start()
                 muxerStarted = true
             }
-            if (muxerStarted) {
-                pendingVideoSamples?.forEach { (buf, info) ->
-                    if (vTrackIdx >= 0) muxer.writeSampleData(vTrackIdx, buf, info)
-                }
-                pendingVideoSamples?.clear()
-                aOutSamples?.forEach { (buf, info) ->
-                    if (aTrackIdx >= 0) muxer.writeSampleData(aTrackIdx, buf, info)
-                }
-                aOutSamples?.clear()
-            }
+            flushPendingIntoMuxer()
 
             engine.devLog(
                 "export",

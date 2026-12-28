@@ -151,6 +151,7 @@ fun EditorScreen(store: PrototypeStore) {
         if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(type)
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -261,13 +262,13 @@ fun EditorScreen(store: PrototypeStore) {
             EditorSheet.ANIMATION -> com.clypra.mobile.prototype.ui.editor.sheets.AnimationModalSheet(store)
             EditorSheet.CATALOG -> CatalogBrowserModalSheet(store)
             EditorSheet.HISTORY -> HistoryModalSheet(store)
-            EditorSheet.EXPORT_SETTINGS -> ExportSettingsModalSheet(store)
+            EditorSheet.EXPORT_SETTINGS -> {
+                store.activeSheet = EditorSheet.NONE
+                store.exportStage = ExportStage.IDLE
+                store.isExportPresented = true
+            }
             EditorSheet.SEND_TO_DESKTOP -> SendToDesktopModalSheet(store)
             EditorSheet.NONE -> {}
-        }
-
-        if (store.exportStage != ExportStage.IDLE) {
-            ExportProgressAndResultOverlay(store)
         }
 
         if (showExitConfirm) {
@@ -294,5 +295,10 @@ fun EditorScreen(store: PrototypeStore) {
                 }
             )
         }
+    }
+
+    if (store.isExportPresented || store.exportStage != ExportStage.IDLE) {
+        ExportFlowScreen(store)
+    }
     }
 }

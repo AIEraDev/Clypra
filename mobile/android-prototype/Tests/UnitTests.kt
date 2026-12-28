@@ -2,6 +2,8 @@ package com.clypra.mobile.prototype.tests
 
 import com.clypra.mobile.prototype.model.Clip
 import com.clypra.mobile.prototype.model.ClipKind
+import com.clypra.mobile.prototype.model.ExportConfig
+import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.model.Keyframe
 import com.clypra.mobile.prototype.model.SubtitleTools
 import com.clypra.mobile.prototype.model.Track
@@ -278,6 +280,59 @@ fun main() {
     expectNear(baseClip.brightness.toDouble(), 0.0, 0.001, "default brightness 0")
     expectNear(baseClip.vignette.toDouble(), 0.0, 0.001, "default vignette 0")
     expectNear(baseClip.grainIntensity.toDouble(), 0.0, 0.001, "default grainIntensity 0")
+
+    // 16. ExportPreflight validation, bitrate scaling, orphan cleanup & privacy scrubbing
+    val goodDev = com.clypra.mobile.prototype.engine.ExportDeviceSnapshot(
+        freeBytes = 4_000_000_000L,
+        batteryPercent = 85,
+        isCharging = false,
+        isThermalThrottled = false,
+        supports4k60 = true,
+        supportsHevc = true,
+        isOnline = true,
+        osLabel = "Android 15",
+        deviceLabel = "SM-G9910"
+    )
+    val emptyProj = Project("pe", "Empty", "9:16", 1080, 1920, 30, tracks, emptyList(), "now")
+    val rEmpty = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(emptyProj, ExportConfig(), goodDev)
+    expect(!rEmpty.canExport && rEmpty.blockers.firstOrNull()?.code == com.clypra.mobile.prototype.engine.ExportErrorCode.EMPTY_TIMELINE, "preflight blocks empty timeline")
+
+    val realClip = makeClip("mc1", "t-v0", start = 0.0, dur = 5.0, mediaAssetId = "/missing/clip.mp4")
+    val missProj = Project("pm", "Miss", "9:16", 1080, 1920, 30, tracks, listOf(realClip), "now")
+    val rMiss = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(missProj, ExportConfig(), goodDev) { false }
+    expect(!rMiss.canExport && rMiss.blockers.firstOrNull()?.code == com.clypra.mobile.prototype.engine.ExportErrorCode.MISSING_MEDIA, "preflight blocks missing local file")
+
+    val rOk = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(missProj, ExportConfig(), goodDev) { true }
+    expect(rOk.canExport && rOk.isClean, "preflight clean when file exists and device healthy")
+
+    val lowDisk = goodDev.copy(freeBytes = 20_000_000L)
+    val rDisk = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(missProj, ExportConfig(), lowDisk) { true }
+    expect(!rDisk.canExport && rDisk.blockers.firstOrNull()?.code == com.clypra.mobile.prototype.engine.ExportErrorCode.LOW_DISK_SPACE, "preflight blocks low disk space")
+
+    val warmLowBat = goodDev.copy(batteryPercent = 11, isThermalThrottled = true, supports4k60 = false, supportsHevc = false)
+    val r4k60 = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(missProj, ExportConfig("4K", 60, "Master"), warmLowBat) { true }
+    expect(!r4k60.canExport && r4k60.blockers.any { it.code == com.clypra.mobile.prototype.engine.ExportErrorCode.UNSUPPORTED_CODEC }, "preflight blocks unsupported 4K60")
+    expect(r4k60.warnings.size == 2, "preflight warns on low battery and thermal", "got ${r4k60.warnings.size}")
+
+    val rHevc = com.clypra.mobile.prototype.engine.ExportPreflight.evaluate(missProj, ExportConfig("1080p", 30, "High", "hevc"), warmLowBat) { true }
+    expect(!rHevc.canExport && rHevc.blockers.any { it.code == com.clypra.mobile.prototype.engine.ExportErrorCode.UNSUPPORTED_CODEC }, "preflight blocks unsupported HEVC")
+
+    val bBal = com.clypra.mobile.prototype.engine.ExportPreflight.targetVideoBitrateMbps(ExportConfig("1080p", 30, "Balanced"))
+    val bHigh = com.clypra.mobile.prototype.engine.ExportPreflight.targetVideoBitrateMbps(ExportConfig("1080p", 30, "High"))
+    val bMaster = com.clypra.mobile.prototype.engine.ExportPreflight.targetVideoBitrateMbps(ExportConfig("1080p", 30, "Master"))
+    val bHevc = com.clypra.mobile.prototype.engine.ExportPreflight.targetVideoBitrateMbps(ExportConfig("1080p", 30, "High", "hevc"))
+    expect(bBal < bHigh && bHigh < bMaster, "quality bitrate scales Balanced < High < Master")
+    expect(bHevc < bHigh, "HEVC bitrate lower than H.264")
+
+    val scrub = com.clypra.mobile.prototype.engine.ExportPreflight.scrubbedDiagnostics(missProj, ExportConfig(), com.clypra.mobile.prototype.engine.ExportErrorCode.MUX_OR_INTEGRITY, "Failed at /data/user/0/secret/video.mp4", goodDev)
+    expect(!scrub.contains("/data/user") && scrub.contains("<path>") && scrub.contains("EXP-MUX-004"), "diagnostics scrub personal paths")
+
+    val tmpDir = java.nio.file.Files.createTempDirectory("clypra-orphan-").toFile()
+    val orphan = java.io.File(tmpDir, "clip_123.tmp.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+    val keep = java.io.File(tmpDir, "final_123.mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+    val removed = com.clypra.mobile.prototype.engine.ExportPreflight.cleanupOrphanTempFiles(tmpDir, olderThanMs = 0L)
+    expect(removed == 1 && !orphan.exists() && keep.exists(), "orphan cleanup removes only *.tmp.mp4")
+    tmpDir.deleteRecursively()
 
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
