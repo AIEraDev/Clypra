@@ -2,13 +2,14 @@ import SwiftUI
 
 struct EditorView: View {
     @ObservedObject var store: PrototypeStore
+    var fallbackProject: Project? = nil
     @ObservedObject private var proxyMgr = ProxyManager.shared
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     var body: some View {
         let p = store.palette
         let glassBg = p.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
-        guard let proj = store.activeProject else { return AnyView(EmptyView()) }
+        guard let proj = store.activeProject ?? fallbackProject else { return AnyView(EmptyView()) }
         return AnyView(
             ZStack {
                 VStack(spacing: 0) {

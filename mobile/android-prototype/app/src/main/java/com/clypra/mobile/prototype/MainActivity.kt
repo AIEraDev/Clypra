@@ -6,15 +6,16 @@ import android.view.Choreographer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -263,26 +264,27 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             onDispose { Choreographer.getInstance().removeFrameCallback(cb) }
         }
 
+        var lastEditorProject by remember { mutableStateOf(store.activeProject) }
+        LaunchedEffect(store.activeProjectId) {
+            if (store.activeProjectId != null) {
+                store.activeProject?.let { lastEditorProject = it }
+            }
+        }
+
         ThemeTransitionHost(store = store) {
             Box(Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = store.activeProjectId != null,
-                    transitionSpec = {
-                        if (targetState) {
-                            // Entering editor: slide in from the right over Home with subtle depth shift.
-                            (slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it } togetherWith
-                                (fadeOut(animationSpec = tween(260)) + slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 }))
-                                .apply { targetContentZIndex = 2f }
-                        } else {
-                            // Closing editor: slide editor straight down to reveal Home underneath.
-                            (fadeIn(animationSpec = tween(220)) togetherWith
-                                slideOutVertically(animationSpec = tween(280, easing = FastOutSlowInEasing)) { it })
-                                .apply { targetContentZIndex = 0f }
-                        }
-                    },
-                    label = "RootNavigation"
-                ) { inEditor ->
-                    if (inEditor) EditorScreen(store) else HomeShell(store)
+                // Keep HomeShell always mounted underneath so Editor slides down cleanly over it.
+                HomeShell(store)
+
+                AnimatedVisibility(
+                    visible = store.activeProjectId != null,
+                    enter = slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it },
+                    exit = slideOutVertically(animationSpec = tween(280, easing = FastOutLinearInEasing)) { (it * 1.25f).toInt() },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2f)
+                ) {
+                    EditorScreen(store, fallbackProject = lastEditorProject)
                 }
 
                 // Toast Pill with optional Undo action

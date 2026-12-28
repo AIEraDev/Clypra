@@ -13,12 +13,20 @@ final class ClypraPortraitAppDelegate: NSObject, UIApplicationDelegate {
 }
 #endif
 
+private struct EditorSlideOffsetModifier: ViewModifier {
+    let yOffset: CGFloat
+    func body(content: Content) -> some View {
+        content.offset(y: yOffset)
+    }
+}
+
 @main
 struct ClypraMobilePrototypeApp: App {
     #if canImport(UIKit)
     @UIApplicationDelegateAdaptor(ClypraPortraitAppDelegate.self) private var appDelegate
     #endif
     @StateObject private var store = PrototypeStore()
+    @State private var lastEditorProject: Project? = nil
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -33,10 +41,15 @@ struct ClypraMobilePrototypeApp: App {
                         .allowsHitTesting(store.activeProjectId == nil)
 
                     if store.activeProjectId != nil {
-                        EditorView(store: store)
+                        EditorView(store: store, fallbackProject: lastEditorProject)
                             .transition(.asymmetric(
                                 insertion: .move(edge: .trailing),
-                                removal: .move(edge: .bottom)
+                                removal: .modifier(
+                                    active: EditorSlideOffsetModifier(
+                                        yOffset: UIScreen.main.bounds.height + 160
+                                    ),
+                                    identity: EditorSlideOffsetModifier(yOffset: 0)
+                                )
                             ))
                             .zIndex(2)
                     }
@@ -67,7 +80,17 @@ struct ClypraMobilePrototypeApp: App {
                     CinemaFrameSpliceSplash(store: store)
                         .zIndex(10)
                 }
-                .animation(.spring(response: 0.34, dampingFraction: 0.9), value: store.activeProjectId != nil)
+                .animation(
+                    store.activeProjectId != nil
+                        ? .spring(response: 0.34, dampingFraction: 0.9)
+                        : .easeIn(duration: 0.28),
+                    value: store.activeProjectId != nil
+                )
+                .onChange(of: store.activeProjectId) { _, nextId in
+                    if nextId != nil, let proj = store.activeProject {
+                        lastEditorProject = proj
+                    }
+                }
             }
             .preferredColorScheme(store.darkTheme ? .dark : .light)
             .sheet(item: $store.projectMenuTarget) { target in

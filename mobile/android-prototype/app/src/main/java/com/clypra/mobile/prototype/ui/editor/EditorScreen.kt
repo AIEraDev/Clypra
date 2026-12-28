@@ -122,9 +122,9 @@ import com.clypra.mobile.prototype.ui.editor.sheets.TextTemplatesSheet
 import com.clypra.mobile.prototype.ui.editor.sheets.TransformBlendSheet
 
 @Composable
-fun EditorScreen(store: PrototypeStore) {
+fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
     val palette = LocalClypraPalette.current
-    val project = store.activeProject ?: return
+    val project = store.activeProject ?: fallbackProject ?: return
     val haptics = LocalHapticFeedback.current
     var showExitConfirm by remember { mutableStateOf(false) }
     val editorCtx = LocalContext.current
