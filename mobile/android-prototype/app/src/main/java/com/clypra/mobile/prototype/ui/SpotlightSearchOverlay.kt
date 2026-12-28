@@ -304,6 +304,7 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
             }
             lower.startsWith("#") -> {
                 val tag = lower.removePrefix("#").trim()
+                val apiCatalog = store.catalogRepo.allCachedApiItems()
                 store.projects.filter { p ->
                     tag.isEmpty() ||
                         (tag == "missing" && p.missingAssetCount > 0) ||
@@ -311,11 +312,8 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                         p.name.lowercase().contains(tag)
                 }.forEach { out.add(SpotlightEntry.ProjectHit(it, store.formatTimecode(it.totalDurationSec))) }
 
-                CatalogRepository.allCatalogItems.filter { item ->
-                    val available = store.scenario.isOnline || item.isBuiltIn || store.catalogRepo.isCached(item.id)
-                    if (!available) return@filter false
+                apiCatalog.filter { item ->
                     tag.isEmpty() ||
-                        (tag == "builtin" && item.isBuiltIn) ||
                         (tag == "cached" && store.catalogRepo.isCached(item.id)) ||
                         item.category.lowercase().contains(tag) ||
                         item.kind.displayName.lowercase().contains(tag) ||
@@ -323,6 +321,7 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                 }.forEach { out.add(SpotlightEntry.CatalogHit(it, store.catalogRepo.isCached(it.id))) }
             }
             else -> {
+                val apiCatalog = store.catalogRepo.allCachedApiItems()
                 val includeProjects = scope == SearchScope.ALL || scope == SearchScope.PROJECTS
                 val includeTemplates = scope == SearchScope.ALL || scope == SearchScope.TEMPLATES
                 val includeFx = scope == SearchScope.ALL || scope == SearchScope.FX
@@ -335,14 +334,14 @@ fun SpotlightSearchOverlay(store: PrototypeStore) {
                 }
 
                 if (includeTemplates) {
-                    CatalogRepository.allCatalogItems.filter {
+                    apiCatalog.filter {
                         it.kind in listOf(CatalogKind.TEXT_TEMPLATE, CatalogKind.TEXT_EFFECT, CatalogKind.CAPTION_STYLE) &&
                             (lower.isEmpty() || fuzzyMatch(it.title.lowercase(), lower) || it.category.lowercase().contains(lower))
                     }.forEach { out.add(SpotlightEntry.CatalogHit(it, store.catalogRepo.isCached(it.id))) }
                 }
 
                 if (includeFx) {
-                    CatalogRepository.allCatalogItems.filter {
+                    apiCatalog.filter {
                         it.kind !in listOf(CatalogKind.TEXT_TEMPLATE, CatalogKind.TEXT_EFFECT, CatalogKind.CAPTION_STYLE) &&
                             (lower.isEmpty() ||
                                 fuzzyMatch(it.title.lowercase(), lower) ||

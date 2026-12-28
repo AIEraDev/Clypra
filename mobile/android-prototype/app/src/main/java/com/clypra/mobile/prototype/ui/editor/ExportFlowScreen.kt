@@ -572,31 +572,31 @@ private fun ExportConfigureStage(
                             .clip(RoundedCornerShape(16.dp))
                             .background(palette.bgPreview)
                             .border(0.7.dp, hairline, RoundedCornerShape(16.dp))
-                            .padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 14.dp)
                     ) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.Center)
                                 .size(frameW, frameH)
                                 .shadow(12.dp, RoundedCornerShape(13.dp))
                                 .clip(RoundedCornerShape(13.dp))
                                 .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
                         ) {
                             ProjectPosterImage(store = store, project = proj, modifier = Modifier.fillMaxSize(), showPlayFallback = true)
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.68f),
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(8.dp)
-                            ) {
-                                Text(
-                                    store.formatTimecode(proj.totalDurationSec),
-                                    color = Color.White,
-                                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
+                        }
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.68f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 10.dp)
+                        ) {
+                            Text(
+                                store.formatTimecode(proj.totalDurationSec),
+                                color = Color.White,
+                                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
                         }
                     }
 

@@ -786,12 +786,12 @@ enum RemoteCatalogClient {
             let arr = (json["transitions"] as? [[String: Any]]) ?? []
             return arr.compactMap { obj in
                 guard let id = obj["id"] as? String, let name = obj["name"] as? String else { return nil }
-                let cat = (obj["category"] as? String) ?? "Motion"
+                let cat = ((obj["category"] as? String) ?? "Motion").replacingOccurrences(of: "-", with: " ").capitalized
                 let dur = (obj["duration"] as? NSNumber)?.doubleValue ?? 0.5
                 let renderer = obj["renderer"] as? String
                 let easing = obj["easing"] as? String
                 return CatalogItem(
-                    id: id, kind: .transition, category: cat.capitalized, title: name,
+                    id: id, kind: .transition, category: cat, title: name,
                     revisionId: (obj["revisionId"] as? String) ?? "live-v1",
                     contentHash: "api:\(id)",
                     colorSeedHex: 0x3B5B9A, isBuiltIn: false, isFromApi: true,
@@ -884,6 +884,19 @@ final class CatalogRepository {
 
     func hasAttemptedRemote(_ kind: CatalogKind) -> Bool {
         remoteItemsByKind[kind] != nil
+    }
+
+    /// Returns all unique API-sourced items currently loaded in memory or disk cache (zero static dummy items).
+    func allCachedApiItems() -> [CatalogItem] {
+        var out: [CatalogItem] = []
+        var seen = Set<String>()
+        for kind in CatalogKind.allCases {
+            let items = remoteItemsByKind[kind] ?? RemoteCatalogClient.loadCache(kind: kind)
+            for item in items where item.isFromApi && seen.insert(item.id).inserted {
+                out.append(item)
+            }
+        }
+        return out
     }
 
     func resolveParams(kind: CatalogKind, nameOrId: String) -> [String: Double]? {

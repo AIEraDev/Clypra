@@ -209,7 +209,7 @@ struct EditStudioHomeView: View {
 
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
-                            ToolBentoCard(icon: .launchTemplates, label: "Library", subtitle: "FX, styles & assets", accent: p.accentPrimary, palette: p) { store.homeTab = .templates }
+                            ToolBentoCard(icon: .launchTemplates, label: "Library", subtitle: "FX & assets", accent: p.accentPrimary, palette: p) { store.homeTab = .templates }
                             ToolBentoCard(icon: .captionsTab, label: "Captions", subtitle: "Auto subtitle", accent: Color(hex: 0xC06CC6), palette: p) { openOrCreate(.captions, nil) }
                         }
                         HStack(spacing: 8) {

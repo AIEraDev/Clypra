@@ -151,6 +151,7 @@ struct ClypraMobilePrototypeApp: App {
                 }
                 let startWall = CACurrentMediaTime()
                 let startPlayhead = store.playheadSec
+                var highestPlayhead = startPlayhead
                 var lastTick = startWall
                 if let project = store.activeProject {
                     AudioPlaybackEngine.shared.start(
@@ -170,9 +171,11 @@ struct ClypraMobilePrototypeApp: App {
                         ClypraEngineHost.devLog(category: "playback", level: "warn", msg: "late_tick", fieldsJson: String(format: "{\"dt_ms\":%.1f}", dt * 1000.0))
                     }
                     // Audio-hardware-locked master clock when audible clip is playing;
-                    // seamless monotonic wall-clock fallback for silent videos.
-                    let next = AudioPlaybackEngine.shared.currentTimelineTimeSec()
+                    // strictly monotonic wall-clock handoff prevents backward seek when audio starts.
+                    let rawNext = AudioPlaybackEngine.shared.currentTimelineTimeSec()
                         ?? (startPlayhead + (now - startWall))
+                    let next = max(highestPlayhead, rawNext)
+                    highestPlayhead = next
                     let maxDur = store.activeProject?.totalDurationSec ?? 0
                     if next >= maxDur {
                         AudioPlaybackEngine.shared.stop()

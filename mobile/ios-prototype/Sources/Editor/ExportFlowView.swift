@@ -304,26 +304,25 @@ struct ExportFlowView: View {
                         let frameH: CGFloat = isPortrait ? 186 : (proj.aspectRatio == "1:1" ? 148 : 132)
 
                         VStack(spacing: 10) {
-                            ZStack(alignment: .bottomLeading) {
+                            ZStack {
                                 ProjectPosterImage(store: store, project: proj, showPlayFallback: true)
                                     .frame(width: frameW, height: frameH)
                                     .clipShape(RoundedRectangle(cornerRadius: 13))
                                     .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
                                     .shadow(color: Color.black.opacity(0.45), radius: 16, y: 8)
-
-                                HStack(spacing: 5) {
-                                    Text(store.formatTimecode(proj.totalDurationSec))
-                                        .font(ClypraFont.mono(10, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(Color.black.opacity(0.68))
-                                        .clipShape(Capsule())
-                                }
-                                .padding(8)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
+                            .overlay(alignment: .bottomTrailing) {
+                                Text(store.formatTimecode(proj.totalDurationSec))
+                                    .font(ClypraFont.mono(10, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.black.opacity(0.68))
+                                    .clipShape(Capsule())
+                                    .padding(10)
+                            }
                             .background(p.bgPreview)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(hairline, lineWidth: 0.7))

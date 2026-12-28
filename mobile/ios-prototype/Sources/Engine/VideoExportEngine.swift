@@ -363,7 +363,9 @@ final class VideoExportEngine: ObservableObject {
 
             let baseVideoIds = Set(baseVideoClips.map { $0.id })
             let baseVideoTransforms: [BaseVideoWindow] = baseVideoClips.map { c in
-                let fp = c.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
+                let midSec = c.startTimeSec + max(0.01, c.durationSec * 0.5)
+                let effFilter = TimelineRules.effectiveFilter(for: c, tracks: project.tracks, clips: project.clips, at: midSec)
+                let fp = effFilter.preset.trimmingCharacters(in: .whitespacesAndNewlines)
                 let isLut = fp.hasPrefix("builtin:") || fp.lowercased().hasSuffix(".cube")
                 var lutSize = 0
                 var lutFloatData: Data? = nil
@@ -397,7 +399,7 @@ final class VideoExportEngine: ObservableObject {
                     grainIntensity: Double(c.grainIntensity ?? 0),
                     lutSize: lutSize,
                     lutFloatData: lutFloatData,
-                    lutIntensity: c.effectiveFilterIntensity
+                    lutIntensity: max(0, min(1, effFilter.intensity))
                 )
             }
             onProgress(0.04, "Preparing text & effects…")

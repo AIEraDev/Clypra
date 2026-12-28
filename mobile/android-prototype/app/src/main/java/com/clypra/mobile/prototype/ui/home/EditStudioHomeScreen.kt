@@ -583,7 +583,7 @@ internal fun EditStudioHomeScreen(store: PrototypeStore) {
 
             val bentoRows = listOf(
                 listOf(
-                    ToolBentoItem(ClypraIcons.LaunchTemplates, "Library", "FX, styles & assets", palette.accentPrimary) {
+                    ToolBentoItem(ClypraIcons.LaunchTemplates, "Library", "FX & assets", palette.accentPrimary) {
                         store.homeTab = HomeTab.TEMPLATES
                     },
                     ToolBentoItem(ClypraIcons.CaptionsTab, "Captions", "Auto subtitle", Color(0xFFC06CC6)) {

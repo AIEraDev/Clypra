@@ -288,25 +288,27 @@ struct SpotlightSearchOverlay: View {
             }
         } else if lower.hasPrefix("#") {
             let tag = String(lower.dropFirst()).trimmingCharacters(in: .whitespaces)
+            let apiCatalog = store.catalogRepo.allCachedApiItems()
             for pr in store.projects where tag.isEmpty || (tag == "missing" && pr.missingAssetCount > 0) || pr.aspectRatio.lowercased().contains(tag) {
                 out.append(.project(pr, store.formatTimecode(pr.totalDurationSec)))
             }
-            for item in CatalogRepository.allCatalogItems where tag.isEmpty || item.category.lowercased().contains(tag) || item.title.lowercased().contains(tag) {
+            for item in apiCatalog where tag.isEmpty || item.category.lowercased().contains(tag) || item.title.lowercased().contains(tag) {
                 out.append(.catalog(item, store.catalogRepo.isCached(item.id)))
             }
         } else {
+            let apiCatalog = store.catalogRepo.allCachedApiItems()
             if scope == .all || scope == .projects {
                 for pr in store.projects where lower.isEmpty || fuzzy(pr.name.lowercased(), lower) || pr.aspectRatio.lowercased().contains(lower) {
                     out.append(.project(pr, store.formatTimecode(pr.totalDurationSec)))
                 }
             }
             if scope == .all || scope == .templates {
-                for item in CatalogRepository.allCatalogItems where [.textTemplate, .textEffect, .captionStyle].contains(item.kind) && (lower.isEmpty || fuzzy(item.title.lowercased(), lower) || item.category.lowercased().contains(lower)) {
+                for item in apiCatalog where [.textTemplate, .textEffect, .captionStyle].contains(item.kind) && (lower.isEmpty || fuzzy(item.title.lowercased(), lower) || item.category.lowercased().contains(lower)) {
                     out.append(.catalog(item, store.catalogRepo.isCached(item.id)))
                 }
             }
             if scope == .all || scope == .fx {
-                for item in CatalogRepository.allCatalogItems where ![.textTemplate, .textEffect, .captionStyle].contains(item.kind) && (lower.isEmpty || fuzzy(item.title.lowercased(), lower) || item.category.lowercased().contains(lower)) {
+                for item in apiCatalog where ![.textTemplate, .textEffect, .captionStyle].contains(item.kind) && (lower.isEmpty || fuzzy(item.title.lowercased(), lower) || item.category.lowercased().contains(lower)) {
                     out.append(.catalog(item, store.catalogRepo.isCached(item.id)))
                 }
             }

@@ -211,6 +211,7 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
             val engine = com.clypra.mobile.app.ClypraEngine()
             val startNs = System.nanoTime()
             val startPlayhead = store.playheadSec
+            var highestPlayhead = startPlayhead
             var lastNs = startNs
             store.activeProject?.let { proj ->
                 com.clypra.mobile.prototype.engine.AudioPlaybackEngine.start(
@@ -230,8 +231,10 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
                         engine.devLog("playback", "warn", "late_tick", String.format(java.util.Locale.US, "{\"dt_ms\":%.1f}", dtMs))
                     }
                     val maxDur = store.activeProject?.totalDurationSec ?: 0.0
-                    val next = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
+                    val rawNext = com.clypra.mobile.prototype.engine.AudioPlaybackEngine.currentTimelineTimeSec()
                         ?: (startPlayhead + (nowNs - startNs) / 1_000_000_000.0)
+                    val next = maxOf(highestPlayhead, rawNext)
+                    highestPlayhead = next
                     if (next >= maxDur) {
                         com.clypra.mobile.prototype.engine.AudioPlaybackEngine.stop()
                         store.playheadSec = maxDur

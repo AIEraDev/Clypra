@@ -100,7 +100,7 @@ final class AudioPlaybackEngine {
                 self.startPlayer(
                     with: firstBuffer,
                     sid: sid,
-                    anchorTimelineSec: anchorTimelineSec,
+                    anchorTimelineSec: max(anchorTimelineSec, currentPlayhead()),
                     volume: 1.0,
                     onConsumed: { queueSem.signal() }
                 )

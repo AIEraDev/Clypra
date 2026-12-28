@@ -1074,12 +1074,15 @@ object RemoteCatalogClient {
                         val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
                         val name = obj.optString("name").takeIf { it.isNotEmpty() } ?: continue
                         val cat = obj.optString("category", "Motion")
+                            .replace("-", " ")
+                            .split(" ")
+                            .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.US) } }
                         val dur = obj.optDouble("duration", 0.5).let { if (it.isNaN()) 0.5 else it }
                         add(
                             CatalogItem(
                                 id = id,
                                 kind = CatalogKind.TRANSITION,
-                                category = cat.replaceFirstChar { it.titlecase(Locale.US) },
+                                category = cat,
                                 title = name,
                                 revisionId = obj.optString("revisionId", "live-v1").ifEmpty { "live-v1" },
                                 contentHash = "api:$id",
@@ -1229,6 +1232,19 @@ class CatalogRepository {
     fun hasRemote(kind: CatalogKind): Boolean = !remoteItemsByKind[kind].isNullOrEmpty()
 
     fun hasAttemptedRemote(kind: CatalogKind): Boolean = remoteItemsByKind.containsKey(kind)
+
+    /** Returns all unique API-sourced items currently loaded in memory or disk cache (zero static dummy items). */
+    fun allCachedApiItems(): List<CatalogItem> {
+        val out = mutableListOf<CatalogItem>()
+        val seen = mutableSetOf<String>()
+        for (kind in CatalogKind.entries) {
+            val items = remoteItemsByKind[kind] ?: RemoteCatalogClient.loadCache(kind)
+            for (item in items) {
+                if (item.isFromApi && seen.add(item.id)) out.add(item)
+            }
+        }
+        return out
+    }
 
     /** Look up live or cached grading/effect params by display title or ID. */
     fun resolveParams(kind: CatalogKind, nameOrId: String): Map<String, Double>? {

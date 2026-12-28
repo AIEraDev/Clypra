@@ -1857,7 +1857,18 @@ class PrototypeStore {
                         catalogRevisionId = revisionId,
                         catalogContentHash = contentHash
                     )
-                    nextTracks to (clips + newClip)
+                    // Clear conflicting legacy per-clip filter overrides on overlapped media so the
+                    // newly applied F-track filter clip takes immediate effect across preview and export.
+                    val spanEnd = spanStart + spanDur
+                    val clearedClips = clips.map { c ->
+                        if ((c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) &&
+                            c.filterPreset.isNotEmpty() && c.filterPreset != "None" &&
+                            c.startTimeSec < spanEnd && (c.startTimeSec + c.durationSec) > spanStart
+                        ) {
+                            c.copy(filterPreset = "None", filterIntensity = 1.0f)
+                        } else c
+                    }
+                    nextTracks to (clearedClips + newClip)
                 }
             }
         }

@@ -1801,7 +1801,21 @@ final class PrototypeStore: ObservableObject {
                 catalogRevisionId: revisionId,
                 catalogContentHash: contentHash
             )
-            return (ensured.tracks, clips + [clip])
+            // Clear conflicting legacy per-clip filter overrides on overlapped media so the
+            // newly applied F-track filter clip takes immediate effect across preview and export.
+            let spanEnd = spanStart + spanDur
+            let clearedClips = clips.map { c -> Clip in
+                guard c.kind == .video || c.kind == .image,
+                      c.filterPreset != "None",
+                      !c.filterPreset.isEmpty,
+                      c.startTimeSec < spanEnd,
+                      (c.startTimeSec + c.durationSec) > spanStart else { return c }
+                var copy = c
+                copy.filterPreset = "None"
+                copy.filterIntensity = 1.0
+                return copy
+            }
+            return (ensured.tracks, clearedClips + [clip])
         }
 
         if recordHistory {
