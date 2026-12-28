@@ -11,7 +11,7 @@ struct HomeShellView: View {
         let p = store.palette
 
         ZStack(alignment: .bottom) {
-            Group {
+            ZStack {
                 switch store.homeTab {
                 case .edit: EditStudioHomeView(store: store)
                 case .templates: TemplatesHubView(store: store)
@@ -20,9 +20,20 @@ struct HomeShellView: View {
                 case .settings: SettingsView(store: store)
                 }
             }
+            .id(store.homeTab)
+            .transition(
+                store.scenario.reduceMotion
+                    ? .opacity
+                    : .asymmetric(
+                        insertion: .move(edge: .trailing),
+                        removal: .opacity
+                    )
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(p.bgCanvas)
             .scaleEffect(store.showSpotlightSearch && !store.scenario.reduceMotion ? 0.975 : 1.0)
             .blur(radius: store.showSpotlightSearch && !store.scenario.reduceMotion ? 14 : 0)
+            .animation(.easeOut(duration: 0.24), value: store.homeTab)
             .animation(.easeOut(duration: 0.22), value: store.showSpotlightSearch)
 
             // Solid opaque Floating Glass Island bottom bar (Option A, subtle 3pt shadow)
@@ -40,6 +51,7 @@ struct HomeShellView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 0)
+                .zIndex(10)
             }
 
             if store.showSpotlightSearch {

@@ -532,13 +532,13 @@ struct TimelineAreaView: View {
             }
             .sheet(item: $actionTrack) { track in
                 TrackActionSheetView(store: store, track: track)
-                    .presentationDetents([.height(340)])
+                    .presentationDetents([.height(340), .large])
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(ClypraRadius.sheet)
             }
             .sheet(item: $actionClip) { clip in
                 ClipActionSheetView(store: store, clip: clip, renameDraft: $renameDraft)
-                    .presentationDetents([.height(480)])
+                    .presentationDetents([.height(480), .large])
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(ClypraRadius.sheet)
             }

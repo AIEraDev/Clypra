@@ -4,7 +4,13 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -105,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.clypra.mobile.prototype.R
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
@@ -241,6 +248,7 @@ fun HomeShell(store: PrototypeStore) {
                         onSelect = { store.homeTab = it },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .zIndex(10f)
                             .navigationBarsPadding()
                             .padding(start = 18.dp, end = 18.dp, bottom = 2.dp)
                     )
@@ -270,11 +278,25 @@ fun HomeShell(store: PrototypeStore) {
 
 @Composable
 internal fun HomeTabContent(store: PrototypeStore, columns: Int) {
-    when (store.homeTab) {
-        HomeTab.EDIT -> EditStudioHomeScreen(store)
-        HomeTab.TEMPLATES -> TemplatesHubScreen(store, columns = if (columns == 1) 2 else columns)
-        HomeTab.PROJECTS -> ProjectsListScreen(store, columns)
-        HomeTab.CAPTURE -> CaptureScreen(store)
-        HomeTab.SETTINGS -> SettingsScreen(store)
+    AnimatedContent(
+        targetState = store.homeTab,
+        transitionSpec = {
+            if (store.scenario.reduceMotion) {
+                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+            } else {
+                (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it } togetherWith
+                    fadeOut(animationSpec = tween(180)))
+                    .apply { targetContentZIndex = 1f }
+            }
+        },
+        label = "HomeTabSlide"
+    ) { tab ->
+        when (tab) {
+            HomeTab.EDIT -> EditStudioHomeScreen(store)
+            HomeTab.TEMPLATES -> TemplatesHubScreen(store, columns = if (columns == 1) 2 else columns)
+            HomeTab.PROJECTS -> ProjectsListScreen(store, columns)
+            HomeTab.CAPTURE -> CaptureScreen(store)
+            HomeTab.SETTINGS -> SettingsScreen(store)
+        }
     }
 }

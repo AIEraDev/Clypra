@@ -38,6 +38,8 @@ struct NewProjectSheetView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 0)
 
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Start creating")
@@ -110,13 +112,13 @@ struct NewProjectSheetView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
+                }
+                .padding(.bottom, 12)
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.bottom, 12)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(392)])
+        .presentationDetents([.height(392), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
         .onAppear { selectedAspect = store.defaultAspect }
@@ -138,8 +140,10 @@ struct ProjectActionsSheetView: View {
                 .frame(width: 36, height: 4)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 10)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
 
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 8) {
             Text(project.name)
                 .font(ClypraFont.sans(16, weight: .bold))
                 .foregroundColor(p.textPrimary)
@@ -167,13 +171,13 @@ struct ProjectActionsSheetView: View {
                     store.deleteProjectConfirmTarget = target
                 }
             }
-
-            Spacer(minLength: 0)
+                }
+                .padding(.bottom, 16)
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.bottom, 16)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(292)])
+        .presentationDetents([.height(292), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }
@@ -218,8 +222,10 @@ struct DeleteProjectSheetView: View {
                 .fill(p.textMuted.opacity(0.32))
                 .frame(width: 36, height: 4)
                 .padding(.top, 10)
-                .padding(.bottom, 20)
+                .padding(.bottom, 12)
 
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(p.danger.opacity(0.12))
@@ -305,13 +311,13 @@ struct DeleteProjectSheetView: View {
                 .buttonStyle(.plain)
             }
             .padding(.top, 20)
-
-            Spacer(minLength: 0)
+                }
+                .padding(.bottom, 18)
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.bottom, 18)
         .background(isDark ? p.surfaceCard : Color.white)
-        .presentationDetents([.height(352)])
+        .presentationDetents([.height(352), .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }

@@ -204,8 +204,10 @@ fun CaptionsStudioSheet(store: PrototypeStore) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 18.dp),
+                .padding(bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Header

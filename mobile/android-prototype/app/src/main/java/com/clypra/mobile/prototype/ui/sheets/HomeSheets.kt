@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -200,9 +201,10 @@ internal fun NewProjectModalSheet(store: PrototypeStore) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .height(370.dp)
-                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 12.dp),
+                .imePadding()
+                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -355,7 +357,13 @@ internal fun ProjectActionsSheet(store: PrototypeStore, project: Project) {
         dragHandle = { com.clypra.mobile.prototype.ui.editor.sheets.SheetDragHandlePill() }
     ) {
         Column(
-            Modifier.padding(horizontal = 18.dp).padding(top = 2.dp, bottom = 20.dp),
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 2.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(project.name, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -403,7 +411,9 @@ internal fun DeleteProjectSheet(store: PrototypeStore, project: Project) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 18.dp)
                 .padding(top = 6.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -556,8 +566,10 @@ internal fun DebugScenarioModalSheet(store: PrototypeStore) {
     ) {
         Column(
             Modifier
-                .padding(ClypraSpacing.lg)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(ClypraSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ClypraSpacing.sm)
         ) {
             Text("Debug Scenario Switcher", color = palette.accentPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)

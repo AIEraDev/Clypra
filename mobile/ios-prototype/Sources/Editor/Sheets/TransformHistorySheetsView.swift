@@ -216,7 +216,7 @@ struct TransformBlendSheetView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .background(p.surfaceCard)
-            .presentationDetents([.height(486)])
+            .presentationDetents([.height(486), .large])
             .presentationCornerRadius(ClypraRadius.sheet)
             .presentationDragIndicator(.hidden)
         } else {
@@ -321,7 +321,7 @@ struct HistorySheetView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .background(p.surfaceCard)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationCornerRadius(ClypraRadius.sheet)
         .presentationDragIndicator(.hidden)
     }

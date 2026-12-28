@@ -67,6 +67,8 @@ struct SourceRangeSheetView: View {
                     .clipShape(Capsule())
             }
 
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
             // Source Monitor
             ZStack {
                 Color(hex: 0x0A0D12)
@@ -260,8 +262,9 @@ struct SourceRangeSheetView: View {
                     .buttonStyle(.plain)
                 }
             }
-
-            Spacer(minLength: 4)
+                }
+                .padding(.bottom, 6)
+            }
 
             // Primary Actions
             HStack(spacing: 10) {
