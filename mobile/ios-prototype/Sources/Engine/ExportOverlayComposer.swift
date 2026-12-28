@@ -280,14 +280,27 @@ enum ExportOverlayComposer {
         }()
 
         let isHeavy = ["glitch", "outline", "outline-light", "gold"].contains(styleId)
-        let headFont = UIFont.systemFont(ofSize: fontPx, weight: isHeavy ? .heavy : .bold)
-        let subFont = UIFont.systemFont(ofSize: fontPx * 0.60, weight: .medium)
+        let headFont: UIFont = {
+            if let base = UIFont(name: ClypraFont.familyName, size: fontPx) {
+                let traits: [UIFontDescriptor.TraitKey: Any] = [.weight: isHeavy ? UIFont.Weight.heavy : UIFont.Weight.bold]
+                let desc = base.fontDescriptor.addingAttributes([.traits: traits])
+                return UIFont(descriptor: desc, size: fontPx)
+            }
+            return UIFont.systemFont(ofSize: fontPx, weight: isHeavy ? .heavy : .bold)
+        }()
+        let subFont: UIFont = {
+            if let base = UIFont(name: ClypraFont.familyName, size: fontPx * 0.60) {
+                let desc = base.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.medium]])
+                return UIFont(descriptor: desc, size: fontPx * 0.60)
+            }
+            return UIFont.systemFont(ofSize: fontPx * 0.60, weight: .medium)
+        }()
         let para = NSMutableParagraphStyle()
         para.alignment = nsAlign
         para.lineBreakMode = .byWordWrapping
 
         let hasBox = isTemplateCard || clip.textBgEnabled == true || styleId == "pill-dark" || styleId == "pill-yellow"
-        let innerMaxW = max(40.0, safeW - (hasBox ? padH * 2 : fontPx * 0.3) - (isTemplateCard ? (accentBarW + barGap) : 0))
+        let innerMaxW = max(40.0, ceil(safeW - (hasBox ? padH * 2 : fontPx * 0.3) - (isTemplateCard ? (accentBarW + barGap) : 0)) + 2.0)
 
         let headMeasure = NSAttributedString(
             string: headline,

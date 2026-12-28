@@ -185,7 +185,7 @@ object ExportOverlayComposer {
         val customStrokePx = clip.textStrokeWidth.coerceAtLeast(0f) * (cW / 360f)
         val customStrokeColor = (clip.textStrokeColorHex.toInt()) or 0xFF000000.toInt()
         val customBgAlpha = (clip.textBgOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
-        val letterSpacing = (if (styleId == "cinema") 0.14f else 0f) + (clip.textLetterSpacing / fontPx.coerceAtLeast(1f)) * (cW / 360f)
+        val letterSpacing = ((if (styleId == "cinema") fontPx * 0.14f else 0f) + (clip.textLetterSpacing * (cW / 360f))) / fontPx.coerceAtLeast(1f)
         val rawHeadline = clip.textContent.ifBlank { "Title" }
         val headline = if (styleId == "cinema") rawHeadline.uppercase(Locale.US) else rawHeadline
         val subtitle = clip.textSubtitle
@@ -208,11 +208,11 @@ object ExportOverlayComposer {
             else -> (clip.textColorHex.toInt()) or 0xFF000000.toInt()
         }
         val hasBox = isTemplateCard || clip.textBgEnabled || styleId == "pill-dark" || styleId == "pill-yellow"
-        val innerMaxW = max(60, (safeW - (if (hasBox) padH * 2f else fontPx * 0.3f) - (if (isTemplateCard) accentBarW + barGap else 0f)).toInt())
+        val innerMaxW = max(60, ceil(safeW - (if (hasBox) padH * 2f else fontPx * 0.3f) - (if (isTemplateCard) accentBarW + barGap else 0f)).toInt() + 2)
 
         val headPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = fontPx
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             color = fgColor
             this.letterSpacing = letterSpacing
         }
@@ -222,7 +222,7 @@ object ExportOverlayComposer {
 
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = fontPx * 0.60f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             color = Color.argb(204, 255, 255, 255)
         }
         val subLayout = if (subtitle.isNotBlank()) buildLayout(subtitle, subPaint, innerMaxW, align) else null

@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.SurfaceHolder
@@ -65,6 +66,7 @@ import com.clypra.mobile.prototype.engine.ImageRgbaCache
 import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.engine.SceneJsonBuilder
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -792,16 +794,20 @@ private fun StyledTextVisual(
     }
     val cW = canvasWidthDp.coerceAtLeast(120f)
     val safeWDp = (cW * 0.86f).dp
+    val density = LocalDensity.current
     val sizeNorm = ((t.textFontSize - 14f) / 26f).coerceIn(0f, 1f)
-    val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceIn(9f, 32f)
-    val fontSp = fontSizeVal.sp
-    val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(1.0f)
-    val customStrokeDp = t.textStrokeWidth.coerceAtLeast(0f)
+    val fontSizeVal = (cW * (0.052f + sizeNorm * 0.036f)).coerceAtLeast(4f)
+    // Video-canvas text MUST ignore OS accessibility font_scale so preview matches exported MP4 1:1.
+    val fontSp = with(density) { fontSizeVal.dp.toSp() }
+    val strokeVal = (fontSizeVal * 0.095f).coerceAtLeast(0.8f)
+    val customStrokeDp = t.textStrokeWidth.coerceAtLeast(0f) * (cW / 360f)
     val customStrokeColor = Color(t.textStrokeColorHex)
-    val trackingSp = ((if (styleId == "cinema") fontSizeVal * 0.14f else 0f) + t.textLetterSpacing).sp
-    val padHDp = (fontSizeVal * 0.52f).coerceAtLeast(6f).dp
-    val padVDp = (fontSizeVal * 0.26f).coerceAtLeast(3f).dp
-    val pillRadiusDp = t.textBgRadius.coerceIn(0f, 24f).dp
+    val trackingDpVal = (if (styleId == "cinema") fontSizeVal * 0.14f else 0f) + (t.textLetterSpacing * (cW / 360f))
+    val trackingSp = with(density) { trackingDpVal.dp.toSp() }
+    val subFontSp = with(density) { (fontSizeVal * 0.6f).coerceAtLeast(3f).dp.toSp() }
+    val padHDp = (fontSizeVal * 0.52f).dp
+    val padVDp = (fontSizeVal * 0.26f).dp
+    val pillRadiusDp = (t.textBgRadius.coerceIn(0f, 24f) * (cW / 360f)).dp
     val bgAlpha = t.textBgOpacity.coerceIn(0f, 1f)
     val textShadow = when (styleId) {
         "neon" -> Shadow(color = Color(0xFF7CC4E8), offset = Offset.Zero, blurRadius = 12f)
@@ -850,6 +856,7 @@ private fun StyledTextVisual(
                 Text(
                     t.textContent.ifBlank { "Title" },
                     color = fgColor,
+                    fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
                     fontSize = fontSp,
                     letterSpacing = trackingSp,
@@ -862,8 +869,9 @@ private fun StyledTextVisual(
                     Text(
                         t.textSubtitle,
                         color = Color.White.copy(alpha = 0.78f),
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Medium,
-                        fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                        fontSize = subFontSp,
                         textAlign = alignEnum,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -969,6 +977,7 @@ private fun StyledTextVisual(
                     Text(
                         if (styleId == "cinema") t.textContent.ifBlank { "Text" }.uppercase() else t.textContent.ifBlank { "Text" },
                         color = fgColor,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
                         fontSize = fontSp,
                         letterSpacing = trackingSp,
@@ -982,8 +991,9 @@ private fun StyledTextVisual(
                     Text(
                         t.textSubtitle,
                         color = Color.White.copy(alpha = 0.82f),
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Medium,
-                        fontSize = (fontSizeVal * 0.6f).coerceAtLeast(7.5f).sp,
+                        fontSize = subFontSp,
                         textAlign = alignEnum,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

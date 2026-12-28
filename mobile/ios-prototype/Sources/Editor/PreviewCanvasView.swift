@@ -535,25 +535,25 @@ struct PreviewCanvasView: View {
             if styleId == "pill-yellow" { return Color(hex: 0x0B0E12) }
             return Color(hex: t.textColorHex ?? 0xFFFFFF)
         }()
-        // Flagship NLE proportional typography: scale relative to real canvas width
-        // and constrain inside 86% safe margin so 9:16, 16:9, and fullscreen match.
+        // Flagship NLE proportional typography: scale purely relative to real canvas width
+        // with NO clamps or auto-shrink so preview matches exported MP4 1:1.
         let cW = max(120, canvasSize.width)
         let safeW = cW * 0.86
         let sizeNorm = CGFloat(max(0, min(1, ((t.textFontSize ?? 22) - 14) / 26.0)))
-        let fontSz = max(9.0, min(32.0, cW * (0.052 + sizeNorm * 0.036)))
-        let strokeW = max(1.0, fontSz * 0.095)
-        let customStrokeW = CGFloat(max(0, t.textStrokeWidth ?? 0))
+        let fontSz = max(4.0, cW * (0.052 + sizeNorm * 0.036))
+        let strokeW = max(0.8, fontSz * 0.095)
+        let customStrokeW = CGFloat(max(0, t.textStrokeWidth ?? 0)) * (cW / 360.0)
         let customStrokeColor = Color(hex: t.textStrokeColorHex ?? 0x000000)
-        let tracking: CGFloat = (styleId == "cinema" ? fontSz * 0.14 : 0) + CGFloat(t.textLetterSpacing ?? 0)
+        let tracking: CGFloat = (styleId == "cinema" ? fontSz * 0.14 : 0) + CGFloat(t.textLetterSpacing ?? 0) * (cW / 360.0)
         let hAlign: HorizontalAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let mAlign: TextAlignment = t.textAlign == "left" ? .leading : (t.textAlign == "right" ? .trailing : .center)
         let rawHeadline = t.textContent.isEmpty ? "Title" : t.textContent
         let headline = styleId == "cinema" ? rawHeadline.uppercased() : rawHeadline
         let subtitle = t.textSubtitle ?? ""
         let isTemplateCard = !(t.textTemplateId ?? "").isEmpty
-        let padH = max(6, fontSz * 0.52)
-        let padV = max(3, fontSz * 0.26)
-        let pillRadius = CGFloat(max(0, min(24, t.textBgRadius ?? Float(max(4, fontSz * 0.34)))))
+        let padH = fontSz * 0.52
+        let padV = fontSz * 0.26
+        let pillRadius = CGFloat(max(0, min(24, t.textBgRadius ?? Float(max(4, fontSz * 0.34))))) * (cW / 360.0)
         let bgOpacity = Double(max(0, min(1, t.textBgOpacity ?? 0.74)))
 
         if let tplRaw = t.textTemplateSpecJson, !tplRaw.isEmpty {
@@ -602,23 +602,19 @@ struct PreviewCanvasView: View {
                 }
                 .multilineTextAlignment(mAlign)
                 .lineLimit(4)
-                .minimumScaleFactor(0.72)
             } else if styleId == "outline" {
                 MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .black, width: strokeW, tracking: tracking)
                     .multilineTextAlignment(mAlign)
                     .lineLimit(4)
-                    .minimumScaleFactor(0.72)
             } else if styleId == "outline-light" {
                 MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: .white, width: strokeW, tracking: tracking)
                     .multilineTextAlignment(mAlign)
                     .lineLimit(4)
-                    .minimumScaleFactor(0.72)
             } else if styleId == "gold" {
                 MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .heavy), fill: fgColor, strokeColor: Color(hex: 0xB45309), width: max(0.8, strokeW * 0.8), tracking: tracking)
                     .shadow(color: Color(hex: 0xF59E0B).opacity(0.55), radius: 4, y: 1.5)
                     .multilineTextAlignment(mAlign)
                     .lineLimit(4)
-                    .minimumScaleFactor(0.72)
             } else {
                 let sColor: Color = {
                     switch styleId {
@@ -639,7 +635,6 @@ struct PreviewCanvasView: View {
                     MultiPassStrokedText(text: headline, font: ClypraFont.sans(fontSz, weight: .bold), fill: fgColor, strokeColor: customStrokeColor, width: customStrokeW, tracking: tracking)
                         .multilineTextAlignment(mAlign)
                         .lineLimit(4)
-                        .minimumScaleFactor(0.72)
                         .fixedSize(horizontal: false, vertical: true)
                         .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
                         .shadow(color: glowColor, radius: glowRadius)
@@ -650,7 +645,6 @@ struct PreviewCanvasView: View {
                         .foregroundColor(fgColor)
                         .multilineTextAlignment(mAlign)
                         .lineLimit(4)
-                        .minimumScaleFactor(0.72)
                         .fixedSize(horizontal: false, vertical: true)
                         .shadow(color: sColor, radius: sRadius, x: sX, y: sY)
                         .shadow(color: glowColor, radius: glowRadius)
