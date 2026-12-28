@@ -345,6 +345,12 @@ fun main() {
     val rec4kCap = com.clypra.mobile.prototype.engine.ExportPreflight.recommend(src4k, warmLowBat)
     expect(rec4kCap.resolution == "1080p", "recommend caps 4K to 1080p on low battery")
 
+    // 18. Option A smart long-video import policy
+    expect(TimelineRules.evaluateVideoImport(180.0, 200_000_000L) is TimelineRules.VideoImportAdvice.Allow, "3 min video allowed directly")
+    expect(TimelineRules.evaluateVideoImport(750.0, 200_000_000L) is TimelineRules.VideoImportAdvice.WarnLong, "12.5 min video triggers WarnLong")
+    expect(TimelineRules.evaluateVideoImport(300.0, 1_500_000_000L) is TimelineRules.VideoImportAdvice.WarnLong, "1.5 GB short 4K video triggers WarnLong")
+    expect(TimelineRules.evaluateVideoImport(4200.0, 500_000_000L) is TimelineRules.VideoImportAdvice.BlockExtreme, "70 min video triggers BlockExtreme")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

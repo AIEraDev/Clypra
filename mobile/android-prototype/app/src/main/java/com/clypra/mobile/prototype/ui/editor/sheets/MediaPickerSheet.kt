@@ -43,6 +43,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,6 +97,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clypra.mobile.prototype.platform.DeviceGalleryItem
@@ -847,6 +854,10 @@ fun MediaPickerModalSheet(store: PrototypeStore) {
             onDismiss = { store.sourceRangeAsset = null }
         )
     }
+
+    store.pendingLongVideoImport?.let { pending ->
+        LongVideoImportModalSheet(store = store, pending = pending)
+    }
 }
 
 @Composable
@@ -993,6 +1004,147 @@ private fun SelectedMiniThumb(item: DeviceGalleryItem, number: Int, onRemove: ()
                 .padding(horizontal = 3.dp)
         ) {
             Text("$number", color = palette.accentOnPrimary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Option A — Smart Long-Video Import Warning + Trim-on-Import Sheet (1:1 parity with iOS `LongVideoImportSheetView`). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LongVideoImportModalSheet(
+    store: PrototypeStore,
+    pending: PrototypeStore.PendingLongVideoImport
+) {
+    val palette = LocalClypraPalette.current
+    val isDark = palette.isDark
+    val accent = if (pending.isBlockedExtreme) palette.danger else palette.warning
+    val controlBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9)
+    val hairline = if (isDark) Color.White.copy(alpha = 0.09f) else palette.borderDefault
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = { store.dismissPendingLongImport() },
+        sheetState = sheetState,
+        containerColor = if (isDark) palette.surfaceCard else Color.White,
+        shape = RoundedCornerShape(topStart = ClypraRadius.sheet, topEnd = ClypraRadius.sheet),
+        dragHandle = { SheetDragHandlePill() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 6.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (pending.isBlockedExtreme) Icons.Outlined.WarningAmber else Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (pending.isBlockedExtreme) "Video exceeds 60 min" else "Long video detected",
+                    color = palette.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp
+                )
+                Text(
+                    pending.reason,
+                    color = palette.textMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDark) Color.White.copy(alpha = 0.04f) else Color(0xFFF8FAFC))
+                    .border(0.6.dp, hairline, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(painterResource(ClypraIcons.Video), contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(16.dp))
+                Text(
+                    pending.asset.name,
+                    color = palette.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    store.formatTimecode(pending.asset.durationSec),
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.accentPrimary)
+                        .clickable { store.trimPendingLongImport() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Outlined.ContentCut, contentDescription = null, tint = palette.accentOnPrimary, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Trim on Import", color = palette.accentOnPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                if (!pending.isBlockedExtreme) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(controlBg)
+                            .border(0.6.dp, hairline, RoundedCornerShape(12.dp))
+                            .clickable { store.importPendingLongImportWithProxy() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Import Full + Enable Proxy", color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { store.dismissPendingLongImport() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Cancel", color = palette.textMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
     }
 }

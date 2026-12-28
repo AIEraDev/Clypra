@@ -553,4 +553,40 @@ enum TimelineRules {
         func even(_ v: Double) -> Int { max(128, (Int(v.rounded()) / 2) * 2) }
         return (even(Double(max(128, canvasWidth)) * factor), even(Double(max(128, canvasHeight)) * factor), tier)
     }
+
+    // MARK: - Smart Long-Video Import Policy (Option A)
+
+    static let softWarnVideoDurationSec: Double = 600.0     // 10 min
+    static let hardMaxVideoDurationSec: Double = 3600.0     // 60 min
+    static let softWarnVideoBytes: Int64 = 1_000_000_000    // ~1 GB
+
+    enum VideoImportAdvice: Equatable {
+        case allow
+        case warnLong(durationSec: Double, bytes: Int64, reason: String)
+        case blockExtreme(durationSec: Double, bytes: Int64, reason: String)
+    }
+
+    static func evaluateVideoImport(durationSec: Double, fileSizeBytes: Int64 = 0) -> VideoImportAdvice {
+        let dur = max(0.0, durationSec)
+        let bytes = max(0, fileSizeBytes)
+        if dur > hardMaxVideoDurationSec {
+            let mins = Int((dur / 60.0).rounded())
+            return .blockExtreme(
+                durationSec: dur,
+                bytes: bytes,
+                reason: "This clip is \(mins) min long — over the 60 min single-clip limit. Trim a segment to keep editing and export reliable."
+            )
+        }
+        if dur > softWarnVideoDurationSec || bytes > softWarnVideoBytes {
+            let mins = Int((dur / 60.0).rounded())
+            let gb = Double(bytes) / 1_073_741_824.0
+            let sizeStr = bytes > softWarnVideoBytes ? String(format: " (%.1f GB)", gb) : ""
+            return .warnLong(
+                durationSec: dur,
+                bytes: bytes,
+                reason: "This video is \(mins) min\(sizeStr). Trim a segment for instant editing & smaller exports, or enable Proxy Editing for smooth full-length scrubbing."
+            )
+        }
+        return .allow
+    }
 }

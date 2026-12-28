@@ -115,6 +115,7 @@ class PrototypeStore {
     var isComparingOriginal by mutableStateOf(false)
     var favoriteFilterIds by mutableStateOf<Set<String>>(emptySet())
     var sourceRangeAsset by mutableStateOf<com.clypra.mobile.prototype.model.ProjectMediaAsset?>(null)
+    var pendingLongVideoImport by mutableStateOf<PendingLongVideoImport?>(null)
     private var favPrefs: android.content.SharedPreferences? = null
     private var appContext: android.content.Context? = null
 
@@ -191,6 +192,7 @@ class PrototypeStore {
         exportStage = ExportStage.IDLE
         isExportPresented = false
         sourceRangeAsset = null
+        pendingLongVideoImport = null
         pendingImportAsOverlay = false
 
         // Phase 3: Reset timeline playhead
@@ -505,17 +507,86 @@ class PrototypeStore {
             newTracks to (clips + clip)
         }
         sourceRangeAsset = null
+        pendingLongVideoImport = null
         activeSheet = EditorSheet.NONE
         isOverlayToolbarOpen = false
         showToast("Added ${formatPreciseTimecode(dur)} range")
     }
 
-    fun importMediaAssets(assets: List<MediaAsset>, asOverlay: Boolean) {
+    data class PendingLongVideoImport(
+        val asset: MediaAsset,
+        val asOverlay: Boolean,
+        val remainingAssets: List<MediaAsset>,
+        val fileSizeBytes: Long,
+        val isBlockedExtreme: Boolean,
+        val reason: String
+    )
+
+    fun trimPendingLongImport() {
+        val pending = pendingLongVideoImport ?: return
+        val a = pending.asset
+        pendingImportAsOverlay = pending.asOverlay
+        pendingLongVideoImport = null
+        sourceRangeAsset = com.clypra.mobile.prototype.model.ProjectMediaAsset(
+            id = a.id,
+            name = a.name,
+            kind = a.kind,
+            durationSec = a.durationSec.coerceAtLeast(0.3),
+            aspectLabel = a.aspectLabel,
+            colorSeedHex = a.colorSeedHex
+        )
+    }
+
+    fun importPendingLongImportWithProxy() {
+        val pending = pendingLongVideoImport ?: return
+        if (pending.isBlockedExtreme) return
+        proxyEditingEnabled = true
+        val batch = listOf(pending.asset) + pending.remainingAssets
+        val ov = pending.asOverlay
+        pendingLongVideoImport = null
+        importMediaAssets(batch, asOverlay = ov, bypassLongVideoCheck = true)
+        showToast("Proxy Editing ON for smooth playback")
+    }
+
+    fun dismissPendingLongImport() {
+        pendingLongVideoImport = null
+    }
+
+    fun importMediaAssets(assets: List<MediaAsset>, asOverlay: Boolean, bypassLongVideoCheck: Boolean = false) {
         val valid = assets.filterNot { it.isCorrupt }
         val corruptCount = assets.size - valid.size
         if (valid.isEmpty()) {
             showToast("Unsupported or corrupted media file")
             return
+        }
+        if (!bypassLongVideoCheck) {
+            for ((idx, candidate) in valid.withIndex()) {
+                if (candidate.kind != MediaKind.VIDEO) continue
+                val bytes = if (candidate.id.startsWith("/")) {
+                    runCatching { java.io.File(candidate.id).length() }.getOrDefault(0L)
+                } else 0L
+                val advice = TimelineRules.evaluateVideoImport(candidate.durationSec, bytes)
+                if (advice !is TimelineRules.VideoImportAdvice.Allow) {
+                    if (idx > 0) {
+                        importMediaAssets(valid.subList(0, idx), asOverlay = asOverlay, bypassLongVideoCheck = true)
+                    }
+                    val isExtreme = advice is TimelineRules.VideoImportAdvice.BlockExtreme
+                    val reason = when (advice) {
+                        is TimelineRules.VideoImportAdvice.BlockExtreme -> advice.reason
+                        is TimelineRules.VideoImportAdvice.WarnLong -> advice.reason
+                        else -> ""
+                    }
+                    pendingLongVideoImport = PendingLongVideoImport(
+                        asset = candidate,
+                        asOverlay = asOverlay,
+                        remainingAssets = valid.subList(idx + 1, valid.size),
+                        fileSizeBytes = bytes,
+                        isBlockedExtreme = isExtreme,
+                        reason = reason
+                    )
+                    return
+                }
+            }
         }
         saveAssetsToBin(valid, showConfirmation = false)
         executeCommand(if (asOverlay) "Add ${valid.size} Overlay(s)" else "Import ${valid.size} Clip(s)") { tracks, clips ->

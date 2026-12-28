@@ -80,6 +80,7 @@ final class PrototypeStore: ObservableObject {
     @Published var isComparingOriginal: Bool = false
     @Published var favoriteFilterIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "clypra.favFilters") ?? [])
     @Published var sourceRangeAsset: ProjectMediaAsset? = nil
+    @Published var pendingLongVideoImport: PendingLongVideoImport? = nil
     @Published var showDebugMenu: Bool = false
     @Published var showNewProjectSheet: Bool = false
     @Published var projectMenuTarget: Project? = nil
@@ -142,6 +143,7 @@ final class PrototypeStore: ObservableObject {
         exportStage = .idle
         isExportPresented = false
         sourceRangeAsset = nil
+        pendingLongVideoImport = nil
         pendingImportAsOverlay = false
 
         // Phase 3: Reset timeline playhead
@@ -429,17 +431,96 @@ final class PrototypeStore: ObservableObject {
             return (newTracks, clips + [clip])
         }
         sourceRangeAsset = nil
+        pendingLongVideoImport = nil
         activeSheet = nil
         isOverlayToolbarOpen = false
         haptic(1)
         showToast("Added \(formatPreciseTimecode(dur)) range")
     }
 
-    func importMediaAssets(_ assets: [MediaAsset], asOverlay: Bool) {
+    struct PendingLongVideoImport: Identifiable {
+        let id = UUID().uuidString
+        let asset: MediaAsset
+        let asOverlay: Bool
+        let remainingAssets: [MediaAsset]
+        let fileSizeBytes: Int64
+        let isBlockedExtreme: Bool
+        let reason: String
+    }
+
+    func trimPendingLongImport() {
+        guard let pending = pendingLongVideoImport else { return }
+        let a = pending.asset
+        pendingImportAsOverlay = pending.asOverlay
+        pendingLongVideoImport = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            self?.sourceRangeAsset = ProjectMediaAsset(
+                id: a.id,
+                name: a.name,
+                kind: a.kind,
+                durationSec: max(0.3, a.durationSec),
+                aspectLabel: a.aspectLabel,
+                colorSeedHex: a.colorSeedHex
+            )
+        }
+    }
+
+    func importPendingLongImportWithProxy() {
+        guard let pending = pendingLongVideoImport, !pending.isBlockedExtreme else { return }
+        proxyEditingEnabled = true
+        let batch = [pending.asset] + pending.remainingAssets
+        let ov = pending.asOverlay
+        pendingLongVideoImport = nil
+        importMediaAssets(batch, asOverlay: ov, bypassLongVideoCheck: true)
+        showToast("Proxy Editing ON for smooth playback")
+    }
+
+    func dismissPendingLongImport() {
+        pendingLongVideoImport = nil
+    }
+
+    func importMediaAssets(_ assets: [MediaAsset], asOverlay: Bool, bypassLongVideoCheck: Bool = false) {
         let valid = assets.filter { !$0.isCorrupt }
         guard !valid.isEmpty else {
             showToast("Unsupported or corrupted media file")
             return
+        }
+        if !bypassLongVideoCheck {
+            for (idx, candidate) in valid.enumerated() where candidate.kind == .video {
+                let bytes: Int64 = candidate.id.hasPrefix("/")
+                    ? Int64((try? FileManager.default.attributesOfItem(atPath: candidate.id)[.size] as? NSNumber)?.int64Value ?? 0)
+                    : 0
+                switch TimelineRules.evaluateVideoImport(durationSec: candidate.durationSec, fileSizeBytes: bytes) {
+                case .allow:
+                    continue
+                case .warnLong(_, let b, let reason):
+                    if idx > 0 {
+                        importMediaAssets(Array(valid[..<idx]), asOverlay: asOverlay, bypassLongVideoCheck: true)
+                    }
+                    pendingLongVideoImport = PendingLongVideoImport(
+                        asset: candidate,
+                        asOverlay: asOverlay,
+                        remainingAssets: Array(valid[(idx + 1)...]),
+                        fileSizeBytes: b,
+                        isBlockedExtreme: false,
+                        reason: reason
+                    )
+                    return
+                case .blockExtreme(_, let b, let reason):
+                    if idx > 0 {
+                        importMediaAssets(Array(valid[..<idx]), asOverlay: asOverlay, bypassLongVideoCheck: true)
+                    }
+                    pendingLongVideoImport = PendingLongVideoImport(
+                        asset: candidate,
+                        asOverlay: asOverlay,
+                        remainingAssets: Array(valid[(idx + 1)...]),
+                        fileSizeBytes: b,
+                        isBlockedExtreme: true,
+                        reason: reason
+                    )
+                    return
+                }
+            }
         }
         saveAssetsToBin(valid, showConfirmation: false)
         executeCommand(asOverlay ? "Add Overlay" : "Import Media") { tracks, clips in

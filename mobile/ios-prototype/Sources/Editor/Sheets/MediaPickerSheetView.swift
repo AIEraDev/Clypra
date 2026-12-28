@@ -470,6 +470,9 @@ struct MediaPickerSheetView: View {
                 store.sourceRangeAsset = nil
             }
         }
+        .sheet(item: $store.pendingLongVideoImport) { pending in
+            LongVideoImportSheetView(store: store, pending: pending)
+        }
         .onAppear {
             if !didPickInitialMode {
                 didPickInitialMode = true
@@ -611,5 +614,131 @@ private struct SelectedMiniThumbView: View {
                 DispatchQueue.main.async { thumb = img }
             }
         }
+    }
+}
+
+/// Option A — Smart Long-Video Import Warning + Trim-on-Import Sheet (1:1 parity with Android `LongVideoImportModalSheet`).
+struct LongVideoImportSheetView: View {
+    @ObservedObject var store: PrototypeStore
+    let pending: PrototypeStore.PendingLongVideoImport
+
+    var body: some View {
+        let p = store.palette
+        let isDark = p.isDark
+        let accent = pending.isBlockedExtreme ? p.danger : p.warning
+        let controlBg = isDark ? Color.white.opacity(0.06) : Color(hex: 0xF1F5F9)
+        let hairline = isDark ? Color.white.opacity(0.09) : p.borderDefault
+
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(p.textMuted.opacity(0.32))
+                .frame(width: 36, height: 4)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(accent.opacity(0.14))
+                            .frame(width: 54, height: 54)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(accent.opacity(0.28), lineWidth: 1)
+                            )
+                        Image(systemName: pending.isBlockedExtreme ? "exclamationmark.triangle.fill" : "clock.badge.exclamationmark")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundColor(accent)
+                    }
+
+                    VStack(spacing: 6) {
+                        Text(pending.isBlockedExtreme ? "Video exceeds 60 min" : "Long video detected")
+                            .font(ClypraFont.sans(18, weight: .bold))
+                            .tracking(-0.3)
+                            .foregroundColor(p.textPrimary)
+                        Text(pending.reason)
+                            .font(ClypraFont.sans(13))
+                            .lineSpacing(3)
+                            .foregroundColor(p.textMuted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 6)
+
+                    // Clip summary pill
+                    HStack(spacing: 10) {
+                        ClypraIcon(name: .video, size: 16)
+                            .foregroundColor(p.accentPrimary)
+                        Text(pending.asset.name)
+                            .font(ClypraFont.sans(13, weight: .semibold))
+                            .foregroundColor(p.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(store.formatTimecode(pending.asset.durationSec))
+                            .font(ClypraFont.mono(11.5, weight: .bold))
+                            .foregroundColor(accent)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(isDark ? Color.white.opacity(0.04) : Color(hex: 0xF8FAFC))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(hairline, lineWidth: 0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    VStack(spacing: 9) {
+                        Button {
+                            store.haptic(0)
+                            store.trimPendingLongImport()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "scissors")
+                                    .font(.system(size: 13.5, weight: .bold))
+                                Text("Trim on Import")
+                                    .font(ClypraFont.sans(14, weight: .bold))
+                            }
+                            .foregroundColor(p.accentOnPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(p.accentPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+
+                        if !pending.isBlockedExtreme {
+                            Button {
+                                store.haptic(0)
+                                store.importPendingLongImportWithProxy()
+                            } label: {
+                                Text("Import Full + Enable Proxy")
+                                    .font(ClypraFont.sans(13.5, weight: .semibold))
+                                    .foregroundColor(p.textPrimary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                    .background(controlBg)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(hairline, lineWidth: 0.6))
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            store.dismissPendingLongImport()
+                        } label: {
+                            Text("Cancel")
+                                .font(ClypraFont.sans(13, weight: .medium))
+                                .foregroundColor(p.textMuted)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(.bottom, 16)
+            }
+        }
+        .padding(.horizontal, 18)
+        .background(isDark ? p.surfaceCard : Color.white)
+        .presentationDetents([.height(pending.isBlockedExtreme ? 330 : 386), .large])
+        .presentationCornerRadius(ClypraRadius.sheet)
+        .presentationDragIndicator(.hidden)
     }
 }

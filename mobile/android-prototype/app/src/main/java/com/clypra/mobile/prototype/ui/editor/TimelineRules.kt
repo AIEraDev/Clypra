@@ -533,4 +533,39 @@ object TimelineRules {
             tier = tier
         )
     }
+
+    // Smart Long-Video Import Policy (Option A)
+    const val SOFT_WARN_VIDEO_DURATION_SEC: Double = 600.0     // 10 min
+    const val HARD_MAX_VIDEO_DURATION_SEC: Double = 3600.0     // 60 min
+    const val SOFT_WARN_VIDEO_BYTES: Long = 1_000_000_000L     // ~1 GB
+
+    sealed class VideoImportAdvice {
+        data object Allow : VideoImportAdvice()
+        data class WarnLong(val durationSec: Double, val bytes: Long, val reason: String) : VideoImportAdvice()
+        data class BlockExtreme(val durationSec: Double, val bytes: Long, val reason: String) : VideoImportAdvice()
+    }
+
+    fun evaluateVideoImport(durationSec: Double, fileSizeBytes: Long = 0L): VideoImportAdvice {
+        val dur = max(0.0, durationSec)
+        val bytes = max(0L, fileSizeBytes)
+        if (dur > HARD_MAX_VIDEO_DURATION_SEC) {
+            val mins = Math.round(dur / 60.0).toInt()
+            return VideoImportAdvice.BlockExtreme(
+                durationSec = dur,
+                bytes = bytes,
+                reason = "This clip is $mins min long — over the 60 min single-clip limit. Trim a segment to keep editing and export reliable."
+            )
+        }
+        if (dur > SOFT_WARN_VIDEO_DURATION_SEC || bytes > SOFT_WARN_VIDEO_BYTES) {
+            val mins = Math.round(dur / 60.0).toInt()
+            val gb = bytes.toDouble() / 1_073_741_824.0
+            val sizeStr = if (bytes > SOFT_WARN_VIDEO_BYTES) String.format(java.util.Locale.US, " (%.1f GB)", gb) else ""
+            return VideoImportAdvice.WarnLong(
+                durationSec = dur,
+                bytes = bytes,
+                reason = "This video is $mins min$sizeStr. Trim a segment for instant editing & smaller exports, or enable Proxy Editing for smooth full-length scrubbing."
+            )
+        }
+        return VideoImportAdvice.Allow
+    }
 }

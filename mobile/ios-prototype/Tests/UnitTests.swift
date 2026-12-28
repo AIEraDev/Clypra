@@ -382,6 +382,24 @@ struct MobileUnitTests {
         let rec4kCap = ExportPreflight.recommend(source: src4k, device: warmLowBat)
         expect(rec4kCap.resolution == "1080p", "recommend caps 4K to 1080p on low battery")
 
+        // 19. Option A smart long-video import policy
+        expect(TimelineRules.evaluateVideoImport(durationSec: 180, fileSizeBytes: 200_000_000) == .allow, "3 min video allowed directly")
+        if case .warnLong = TimelineRules.evaluateVideoImport(durationSec: 750, fileSizeBytes: 200_000_000) {
+            expect(true, "12.5 min video triggers warnLong")
+        } else {
+            expect(false, "12.5 min video triggers warnLong")
+        }
+        if case .warnLong = TimelineRules.evaluateVideoImport(durationSec: 300, fileSizeBytes: 1_500_000_000) {
+            expect(true, "1.5 GB short 4K video triggers warnLong")
+        } else {
+            expect(false, "1.5 GB short 4K video triggers warnLong")
+        }
+        if case .blockExtreme = TimelineRules.evaluateVideoImport(durationSec: 4200, fileSizeBytes: 500_000_000) {
+            expect(true, "70 min video triggers blockExtreme")
+        } else {
+            expect(false, "70 min video triggers blockExtreme")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }
