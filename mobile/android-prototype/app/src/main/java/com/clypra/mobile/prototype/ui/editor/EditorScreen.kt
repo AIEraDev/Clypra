@@ -135,6 +135,11 @@ fun EditorScreen(store: PrototypeStore, fallbackProject: Project? = null) {
         onDispose { hostView.keepScreenOn = prevKeepScreenOn }
     }
     LaunchedEffect(Unit) { StudioTextEffectRenderer.prewarm(editorCtx) }
+    LaunchedEffect(store.activeSheet) {
+        if (store.activeSheet == EditorSheet.NONE) {
+            store.flushPendingHistoryGesture()
+        }
+    }
 
     fun triggerHaptic(type: HapticFeedbackType = HapticFeedbackType.TextHandleMove) {
         if (store.scenario.hapticsEnabled) haptics.performHapticFeedback(type)

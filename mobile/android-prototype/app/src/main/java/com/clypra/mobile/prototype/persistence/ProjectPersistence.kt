@@ -18,7 +18,12 @@ data class PersistedAppState(
     val previewQuality: String,
     val proxyEditingEnabled: Boolean,
     val autoSaveEnabled: Boolean,
-    val projects: List<Project>
+    val projects: List<Project>,
+    val magneticSnapEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val isOnline: Boolean = true,
+    val themeTransitionStyle: String = "RANDOM"
 )
 
 /**
@@ -31,13 +36,18 @@ object ProjectPersistence {
     fun save(context: Context, state: PersistedAppState) {
         runCatching {
             val root = JSONObject().apply {
-                put("version", 2)
+                put("version", 3)
                 put("darkTheme", state.darkTheme)
                 put("defaultAspect", state.defaultAspect)
                 put("defaultFps", state.defaultFps)
                 put("previewQuality", state.previewQuality)
                 put("proxyEditingEnabled", state.proxyEditingEnabled)
                 put("autoSaveEnabled", state.autoSaveEnabled)
+                put("magneticSnapEnabled", state.magneticSnapEnabled)
+                put("hapticsEnabled", state.hapticsEnabled)
+                put("reduceMotion", state.reduceMotion)
+                put("isOnline", state.isOnline)
+                put("themeTransitionStyle", state.themeTransitionStyle)
                 put("projects", JSONArray().apply {
                     state.projects.forEach { put(encodeProject(it)) }
                 })
@@ -97,9 +107,14 @@ object ProjectPersistence {
                 previewQuality = root.optString("previewQuality", "High"),
                 proxyEditingEnabled = root.optBoolean("proxyEditingEnabled", false),
                 autoSaveEnabled = root.optBoolean("autoSaveEnabled", true),
-                projects = projects
+                projects = projects,
+                magneticSnapEnabled = root.optBoolean("magneticSnapEnabled", true),
+                hapticsEnabled = root.optBoolean("hapticsEnabled", true),
+                reduceMotion = root.optBoolean("reduceMotion", false),
+                isOnline = root.optBoolean("isOnline", true),
+                themeTransitionStyle = root.optString("themeTransitionStyle", "RANDOM")
             )
-            if (needsPerProjectTimestampMigration) {
+            if (root.optInt("version", 1) < 3) {
                 save(context, loaded)
             }
             loaded

@@ -112,7 +112,6 @@ import com.clypra.mobile.prototype.R
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
 import com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader
-import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.state.EditorSheet
 import com.clypra.mobile.prototype.state.HomeTab
@@ -127,7 +126,6 @@ import kotlinx.coroutines.launch
 
 import com.clypra.mobile.prototype.logic.ProjectFilter
 import com.clypra.mobile.prototype.logic.computeProjectStats
-import com.clypra.mobile.prototype.logic.computeStorageMetrics
 import com.clypra.mobile.prototype.logic.filterAndSortProjects
 import com.clypra.mobile.prototype.logic.formatProjectSummaryLine
 import com.clypra.mobile.prototype.ui.ClypraIcons

@@ -1,7 +1,7 @@
 import Foundation
 
 struct PersistedAppState: Codable {
-    var version: Int = 2
+    var version: Int = 3
     var darkTheme: Bool
     var defaultAspect: String
     var defaultFps: Int
@@ -9,6 +9,11 @@ struct PersistedAppState: Codable {
     var proxyEditingEnabled: Bool
     var autoSaveEnabled: Bool
     var projects: [Project]
+    var magneticSnapEnabled: Bool? = true
+    var hapticsEnabled: Bool? = true
+    var reduceMotion: Bool? = false
+    var isOnline: Bool? = true
+    var themeTransitionStyle: String? = "random"
 }
 
 /// Atomic local JSON persistence (`Documents/clypra_state.json`) so imported real media
@@ -182,8 +187,9 @@ enum ProjectPersistence {
                 fieldsJson: "{\"count\":\(healedCount)}"
             )
         }
-        decoded.version = 2
-        if needsPerProjectTimestampMigration {
+        let needsSchemaUpgrade = decoded.version < 3
+        decoded.version = 3
+        if needsPerProjectTimestampMigration || needsSchemaUpgrade {
             save(decoded)
         }
         return decoded

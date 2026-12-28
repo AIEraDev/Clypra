@@ -26,8 +26,8 @@ enum MobileUpdateStatus: Equatable {
 final class AppUpdateManager: ObservableObject {
     static let shared = AppUpdateManager()
 
-    private static let primaryURL = "https://clypra-worker-api.abdulkabirmusa.com/api/v1/app-updates"
-    private static let fallbackURL = "https://github.com/AIEraDev/clypra/releases/latest/download/mobile-latest.json"
+    private static let primaryURL = "https://github.com/AIEraDev/clypra/releases/latest/download/mobile-latest.json"
+    private static let fallbackURL = "https://github.com/AIEraDev/clypra/releases/latest/download/latest.json"
 
     @Published private(set) var status: MobileUpdateStatus = .idle
     @Published private(set) var updateInfo: MobileUpdateInfo? = nil
@@ -35,11 +35,11 @@ final class AppUpdateManager: ObservableObject {
     private var checkRunning = false
     private var startupChecked = false
 
-    static var currentVersion: String {
+    nonisolated static var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
-    static var currentBuild: String {
+    nonisolated static var currentBuild: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
     }
 
@@ -124,10 +124,7 @@ final class AppUpdateManager: ObservableObject {
         Task {
             defer { self.checkRunning = false }
             let ver = Self.currentVersion
-            let build = Self.currentBuild
-            let primary = "\(Self.primaryURL)?platform=ios&currentVersion=\(ver)&build=\(build)"
-
-            var data = await Self.fetchIfOk(urlString: primary)
+            var data = await Self.fetchIfOk(urlString: Self.primaryURL)
             if data == nil {
                 data = await Self.fetchIfOk(urlString: Self.fallbackURL)
             }

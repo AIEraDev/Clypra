@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                     s.attachAppContext(this@MainActivity)
                     s.attachFavoritePrefs(this@MainActivity)
                     com.clypra.mobile.prototype.engine.VideoExportEngine.cleanupOrphans(this@MainActivity, olderThanMs = 3_600_000L)
+                    com.clypra.mobile.prototype.persistence.UnifiedMobileCache.enforceBudgetsAsync(this@MainActivity)
                     ProjectPersistence.load(this@MainActivity)?.let { saved ->
                         s.darkTheme = saved.darkTheme
                         s.defaultAspect = saved.defaultAspect
@@ -73,6 +74,15 @@ class MainActivity : ComponentActivity() {
                         s.previewQuality = saved.previewQuality
                         s.proxyEditingEnabled = saved.proxyEditingEnabled
                         s.autoSaveEnabled = saved.autoSaveEnabled
+                        s.scenario = s.scenario.copy(
+                            magneticSnapEnabled = saved.magneticSnapEnabled,
+                            hapticsEnabled = saved.hapticsEnabled,
+                            reduceMotion = saved.reduceMotion,
+                            isOnline = saved.isOnline
+                        )
+                        s.themeTransitionStyle = runCatching {
+                            com.clypra.mobile.prototype.ui.ThemeTransitionStyle.valueOf(saved.themeTransitionStyle)
+                        }.getOrDefault(com.clypra.mobile.prototype.ui.ThemeTransitionStyle.RANDOM)
                         s.projects = saved.projects
                         s.syncSeqWithLoadedProjects(saved.projects)
                     }
@@ -87,23 +97,31 @@ class MainActivity : ComponentActivity() {
                 store.defaultFps,
                 store.previewQuality,
                 store.proxyEditingEnabled,
-                store.autoSaveEnabled
+                store.autoSaveEnabled,
+                store.scenario.magneticSnapEnabled,
+                store.scenario.hapticsEnabled,
+                store.scenario.reduceMotion,
+                store.scenario.isOnline,
+                store.themeTransitionStyle
             ) {
-                if (store.autoSaveEnabled) {
-                    delay(450L)
-                    ProjectPersistence.save(
-                        this@MainActivity,
-                        PersistedAppState(
-                            darkTheme = store.darkTheme,
-                            defaultAspect = store.defaultAspect,
-                            defaultFps = store.defaultFps,
-                            previewQuality = store.previewQuality,
-                            proxyEditingEnabled = store.proxyEditingEnabled,
-                            autoSaveEnabled = store.autoSaveEnabled,
-                            projects = store.projects
-                        )
+                delay(450L)
+                ProjectPersistence.save(
+                    this@MainActivity,
+                    PersistedAppState(
+                        darkTheme = store.darkTheme,
+                        defaultAspect = store.defaultAspect,
+                        defaultFps = store.defaultFps,
+                        previewQuality = store.previewQuality,
+                        proxyEditingEnabled = store.proxyEditingEnabled,
+                        autoSaveEnabled = store.autoSaveEnabled,
+                        projects = store.projects,
+                        magneticSnapEnabled = store.scenario.magneticSnapEnabled,
+                        hapticsEnabled = store.scenario.hapticsEnabled,
+                        reduceMotion = store.scenario.reduceMotion,
+                        isOnline = store.scenario.isOnline,
+                        themeTransitionStyle = store.themeTransitionStyle.name
                     )
-                }
+                )
             }
             ClypraPrototypeApp(store)
         }
@@ -131,7 +149,12 @@ class MainActivity : ComponentActivity() {
                         previewQuality = s.previewQuality,
                         proxyEditingEnabled = s.proxyEditingEnabled,
                         autoSaveEnabled = s.autoSaveEnabled,
-                        projects = s.projects
+                        projects = s.projects,
+                        magneticSnapEnabled = s.scenario.magneticSnapEnabled,
+                        hapticsEnabled = s.scenario.hapticsEnabled,
+                        reduceMotion = s.scenario.reduceMotion,
+                        isOnline = s.scenario.isOnline,
+                        themeTransitionStyle = s.themeTransitionStyle.name
                     )
                 )
             }
@@ -199,7 +222,7 @@ private fun ClypraPrototypeApp(store: PrototypeStore) {
         LaunchedEffect(Unit) {
             val engine = com.clypra.mobile.app.ClypraEngine()
             if (engine.initDevLog(appFilesDir)) {
-                engine.devLog("lifecycle", "info", "android_app_started", "{\"version\":\"0.1.0\"}")
+                engine.devLog("lifecycle", "info", "android_app_started", "{\"version\":\"${com.clypra.mobile.prototype.BuildConfig.VERSION_NAME}\"}")
             }
         }
 

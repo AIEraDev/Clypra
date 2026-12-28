@@ -102,9 +102,10 @@ struct ClypraMobilePrototypeApp: App {
             .onAppear {
                 if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                     ClypraEngineHost.initDevLog(rootDir: docs.path)
-                    ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"0.1.0\"}")
+                    ClypraEngineHost.devLog(category: "lifecycle", msg: "ios_app_appeared", fieldsJson: "{\"version\":\"\(AppUpdateManager.currentVersion)\"}")
                 }
                 VideoExportEngine.cleanupOrphans(olderThanSec: 3600)
+                UnifiedMobileCache.enforceBudgetsAsync()
                 if let saved = ProjectPersistence.load() {
                     store.darkTheme = saved.darkTheme
                     store.defaultAspect = saved.defaultAspect
@@ -112,6 +113,14 @@ struct ClypraMobilePrototypeApp: App {
                     store.previewQuality = saved.previewQuality
                     store.proxyEditingEnabled = saved.proxyEditingEnabled
                     store.autoSaveEnabled = saved.autoSaveEnabled
+                    store.scenario.magneticSnapEnabled = saved.magneticSnapEnabled ?? true
+                    store.scenario.hapticsEnabled = saved.hapticsEnabled ?? true
+                    store.scenario.reduceMotion = saved.reduceMotion ?? false
+                    store.scenario.isOnline = saved.isOnline ?? true
+                    if let rawStyle = saved.themeTransitionStyle,
+                       let style = ThemeTransitionStyle(rawValue: rawStyle) {
+                        store.themeTransitionStyle = style
+                    }
                     store.projects = saved.projects
                     store.syncSeqWithLoadedProjects(saved.projects)
                 }
@@ -124,6 +133,7 @@ struct ClypraMobilePrototypeApp: App {
             .onChange(of: store.defaultFps) { _, _ in persistState() }
             .onChange(of: store.previewQuality) { _, _ in persistState() }
             .onChange(of: store.proxyEditingEnabled) { _, _ in persistState() }
+            .onChange(of: settingsPersistKey) { _, _ in persistState(force: true) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     store.refreshRelativeClock()
@@ -198,8 +208,12 @@ struct ClypraMobilePrototypeApp: App {
         }
     }
 
-    private func persistState() {
-        guard store.autoSaveEnabled else { return }
+    private var settingsPersistKey: String {
+        "\(store.autoSaveEnabled)-\(store.scenario.magneticSnapEnabled)-\(store.scenario.hapticsEnabled)-\(store.scenario.reduceMotion)-\(store.scenario.isOnline)-\(store.themeTransitionStyle.rawValue)"
+    }
+
+    private func persistState(force: Bool = false) {
+        guard force || store.autoSaveEnabled else { return }
         ProjectPersistence.save(
             PersistedAppState(
                 darkTheme: store.darkTheme,
@@ -208,7 +222,12 @@ struct ClypraMobilePrototypeApp: App {
                 previewQuality: store.previewQuality,
                 proxyEditingEnabled: store.proxyEditingEnabled,
                 autoSaveEnabled: store.autoSaveEnabled,
-                projects: store.projects
+                projects: store.projects,
+                magneticSnapEnabled: store.scenario.magneticSnapEnabled,
+                hapticsEnabled: store.scenario.hapticsEnabled,
+                reduceMotion: store.scenario.reduceMotion,
+                isOnline: store.scenario.isOnline,
+                themeTransitionStyle: store.themeTransitionStyle.rawValue
             )
         )
     }

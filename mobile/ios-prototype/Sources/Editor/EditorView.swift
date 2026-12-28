@@ -292,6 +292,11 @@ struct EditorView: View {
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
+            .onChange(of: store.activeSheet) { _, nextSheet in
+                if nextSheet == nil {
+                    store.flushPendingHistoryGesture()
+                }
+            }
         )
     }
 }

@@ -476,6 +476,52 @@ struct MobileUnitTests {
         let insecureManifest = #"{"version":"0.2.0","platforms":{"ios":{"storeUrl":"http://insecure.example.com/app"}}}"#.data(using: .utf8)!
         expect(AppUpdateManager.parseManifest(data: insecureManifest, platform: "ios", localVersion: "0.1.0") == nil, "rejects non-HTTPS update URL")
 
+        // Real storage metrics, formatting, LRU eviction & PersistedAppState v3 migration
+        let rm = computeRealStorageMetrics(
+            draftsAndMediaBytes: 10 * 1024 * 1024,
+            cacheBytes: 5 * 1024 * 1024,
+            proxyBytes: 5 * 1024 * 1024,
+            exportsBytes: 20 * 1024 * 1024
+        )
+        expectNear(rm.totalMb, 40.0, 0.01, "computeRealStorageMetrics sums exact bytes into MB")
+        expectNear(rm.exportsFraction, 0.5, 0.01, "exports fraction matches 20/40 MB")
+        expect(formatStorageSize(0) == "0 KB", "formats 0 bytes as 0 KB")
+        expect(formatStorageSize(2_621_440) == "2.5 MB", "formats 2.5 MiB cleanly")
+        expect(formatStorageSize(2 * 1024 * 1024 * 1024) == "2.00 GB", "formats 2 GiB cleanly")
+        let rmEmpty = computeRealStorageMetrics(draftsAndMediaBytes: 0, cacheBytes: 0, proxyBytes: 0, exportsBytes: 0)
+        expectNear(rmEmpty.totalMb, 0.0, 0.001, "empty storage reports exact 0 MB (not fake 0.1)")
+
+        // LRU eviction removes 0-byte, stale .tmp, and oldest files to fit budget
+        let lruTmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("clypra-lru-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: lruTmpDir, withIntermediateDirectories: true)
+        let oldFile = lruTmpDir.appendingPathComponent("old.bin")
+        let newFile = lruTmpDir.appendingPathComponent("new.bin")
+        let zeroFile = lruTmpDir.appendingPathComponent("zero.bin")
+        let staleTmp = lruTmpDir.appendingPathComponent("orphan.tmp")
+        try? Data(repeating: 1, count: 600).write(to: oldFile)
+        try? Data(repeating: 2, count: 600).write(to: newFile)
+        try? Data().write(to: zeroFile)
+        try? Data(repeating: 3, count: 100).write(to: staleTmp)
+        let oldDate = Date(timeIntervalSinceNow: -7200)
+        try? FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: oldFile.path)
+        try? FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: staleTmp.path)
+        let lruRemoved = UnifiedMobileCache.evictDirectoryLru(at: lruTmpDir, budgetBytes: 800, staleTempCutoff: Date(timeIntervalSinceNow: -3600))
+        expect(lruRemoved == 3, "LRU evicts zero-byte, stale tmp, and oldest file", "got \(lruRemoved)")
+        expect(!FileManager.default.fileExists(atPath: oldFile.path), "oldest file evicted")
+        expect(FileManager.default.fileExists(atPath: newFile.path), "newest file preserved")
+        try? FileManager.default.removeItem(at: lruTmpDir)
+
+        // PersistedAppState v3 round-trip & legacy v2 default migration
+        let legacyJson = #"{"version":2,"darkTheme":false,"defaultAspect":"16:9","defaultFps":60,"previewQuality":"Med","proxyEditingEnabled":true,"autoSaveEnabled":true,"projects":[]}"#.data(using: .utf8)!
+        let decodedLegacy = try? JSONDecoder().decode(PersistedAppState.self, from: legacyJson)
+        expect(decodedLegacy != nil && (decodedLegacy?.magneticSnapEnabled ?? true) && (decodedLegacy?.isOnline ?? true), "v2 state migrates missing settings with safe defaults")
+        let v3State = PersistedAppState(darkTheme: true, defaultAspect: "9:16", defaultFps: 30, previewQuality: "High", proxyEditingEnabled: false, autoSaveEnabled: true, projects: [], magneticSnapEnabled: false, hapticsEnabled: false, reduceMotion: true, isOnline: false, themeTransitionStyle: "horizonSweep")
+        if let encoded = try? JSONEncoder().encode(v3State), let decoded = try? JSONDecoder().decode(PersistedAppState.self, from: encoded) {
+            expect(decoded.magneticSnapEnabled == false && decoded.hapticsEnabled == false && decoded.reduceMotion == true && decoded.isOnline == false && decoded.themeTransitionStyle == "horizonSweep", "v3 PersistedAppState round-trips all 5 settings")
+        } else {
+            expect(false, "v3 PersistedAppState round-trip encode/decode")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

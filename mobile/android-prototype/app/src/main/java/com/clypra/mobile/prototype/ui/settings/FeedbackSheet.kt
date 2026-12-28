@@ -99,7 +99,7 @@ object FeedbackService {
                 put("type", type.apiValue)
                 put("description", trimmed)
                 put("includeDiagnostics", includeDiagnostics)
-                put("appVersion", "0.1.0")
+                put("appVersion", com.clypra.mobile.prototype.BuildConfig.VERSION_NAME)
                 put("osFamily", "Android")
                 put("platform", "android-native")
                 put("locale", Locale.getDefault().toLanguageTag())
@@ -108,7 +108,7 @@ object FeedbackService {
                 if (includeDiagnostics) {
                     put("diagnosticReport", JSONObject().apply {
                         put("client", "clypra-mobile-android")
-                        put("appVersion", "0.1.0")
+                        put("appVersion", com.clypra.mobile.prototype.BuildConfig.VERSION_NAME)
                         put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
                         put("osVersion", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                         put("projectCount", projectCount)

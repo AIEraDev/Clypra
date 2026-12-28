@@ -205,7 +205,12 @@ final class PrototypeStore: ObservableObject {
                 previewQuality: previewQuality,
                 proxyEditingEnabled: proxyEditingEnabled,
                 autoSaveEnabled: autoSaveEnabled,
-                projects: projects
+                projects: projects,
+                magneticSnapEnabled: scenario.magneticSnapEnabled,
+                hapticsEnabled: scenario.hapticsEnabled,
+                reduceMotion: scenario.reduceMotion,
+                isOnline: scenario.isOnline,
+                themeTransitionStyle: themeTransitionStyle.rawValue
             ))
         }
         resetAllProjectState()
@@ -263,6 +268,11 @@ final class PrototypeStore: ObservableObject {
         guard let proj = activeProject else { return }
         if beforeTracks == proj.tracks && beforeClips == proj.clips { return }
         pushHistoryCommand(label, beforeTracks: beforeTracks, beforeClips: beforeClips, afterTracks: proj.tracks, afterClips: proj.clips)
+    }
+
+    /// Flushes any in-flight gesture snapshot (e.g., when a slider sheet closes mid-drag).
+    func flushPendingHistoryGesture(_ label: String = "Edit Adjustment") {
+        commitHistoryGesture(label)
     }
 
     private func pushHistoryCommand(

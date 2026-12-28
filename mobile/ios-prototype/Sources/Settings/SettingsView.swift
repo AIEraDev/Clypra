@@ -9,7 +9,7 @@ struct SettingsView: View {
     @ObservedObject private var proxyMgr = ProxyManager.shared
     @State private var testBtnCenter: CGPoint = .zero
     @State private var searchBtnCenter: CGPoint = .zero
-    @State private var cachedCount: Int = 0
+    @State private var storageSnapshot = RealStorageSnapshot(draftsAndMediaBytes: 0, exportsBytes: 0, cacheBytes: 0, cacheFileCount: 0, proxyBytes: 0)
     @State private var scrollOffset: CGFloat = 0
     @State private var showFeedbackSheet: Bool = false
 
@@ -21,14 +21,18 @@ struct SettingsView: View {
         let glassBg = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.055)
         let showStickyBar = scrollOffset > 20
 
-        let proxyBytes = proxyMgr.totalProxyBytes()
-        let realProxyMb = Double(proxyBytes) / 1_048_576.0
-        let baseStorage = computeStorageMetrics(projectCount: store.projects.count, cachedItemCount: cachedCount, proxyEditingEnabled: false)
-        let totalMb = max(baseStorage.totalMb + realProxyMb, 0.1)
-        let draftFraction = min(max(baseStorage.totalMb * baseStorage.draftFraction / totalMb, 0.05), 1.0)
-        let cacheFraction = min(max(baseStorage.totalMb * baseStorage.cacheFraction / totalMb, 0.0), 1.0)
-        let proxyFraction: Double = realProxyMb > 0.01 ? min(max(realProxyMb / totalMb, 0.04), 1.0) : 0.0
-        let canClearStorage = cachedCount > 0 || proxyBytes > 0
+        let realMetrics = computeRealStorageMetrics(
+            draftsAndMediaBytes: storageSnapshot.draftsAndMediaBytes,
+            cacheBytes: storageSnapshot.cacheBytes,
+            proxyBytes: storageSnapshot.proxyBytes,
+            exportsBytes: storageSnapshot.exportsBytes
+        )
+        let draftFraction = realMetrics.draftFraction
+        let cacheFraction = realMetrics.cacheFraction
+        let proxyFraction = realMetrics.proxyFraction
+        let exportsFraction = realMetrics.exportsFraction
+        let cachedCount = storageSnapshot.cacheFileCount
+        let canClearStorage = storageSnapshot.cacheBytes > 0 || storageSnapshot.proxyBytes > 0 || store.catalogRepo.cachedCount > 0
 
         ZStack(alignment: .top) {
             let settingsScrollBase = ScrollView(showsIndicators: false) {
@@ -309,16 +313,18 @@ struct SettingsView: View {
                                         .font(ClypraFont.sans(14, weight: .semibold))
                                         .foregroundColor(p.textPrimary)
                                     Spacer()
-                                    Text(String(format: "%.1f MB", totalMb))
+                                    Text(formatStorageSize(storageSnapshot.totalBytes))
                                         .font(ClypraFont.mono(11.5))
                                         .foregroundColor(p.textMuted)
                                 }
                                 GeometryReader { geo in
-                                    let w = max(geo.size.width - 4, 1)
+                                    let w = max(geo.size.width - 6, 1)
                                     HStack(spacing: 2) {
-                                        Rectangle()
-                                            .fill(p.accentPrimary)
-                                            .frame(width: w * CGFloat(draftFraction))
+                                        if draftFraction > 0 {
+                                            Rectangle()
+                                                .fill(p.accentPrimary)
+                                                .frame(width: w * CGFloat(draftFraction))
+                                        }
                                         if cacheFraction > 0 {
                                             Rectangle()
                                                 .fill(Color(hex: 0x34D399))
@@ -327,7 +333,12 @@ struct SettingsView: View {
                                         if proxyFraction > 0 {
                                             Rectangle()
                                                 .fill(Color(hex: 0xF59E0B))
-                                                .frame(maxWidth: .infinity)
+                                                .frame(width: w * CGFloat(proxyFraction))
+                                        }
+                                        if exportsFraction > 0 {
+                                            Rectangle()
+                                                .fill(Color(hex: 0x38BDF8))
+                                                .frame(width: w * CGFloat(exportsFraction))
                                         }
                                         Spacer(minLength: 0)
                                     }
@@ -337,23 +348,30 @@ struct SettingsView: View {
                                 .background(p.surfaceRaised)
                                 .clipShape(Capsule())
 
-                                HStack(spacing: 12) {
-                                    legendDot(p.accentPrimary, "Drafts", p)
-                                    legendDot(Color(hex: 0x34D399), "Cache (\(cachedCount))", p)
-                                    if proxyBytes > 0 {
-                                        legendDot(Color(hex: 0xF59E0B), String(format: "Proxies (%.1f MB)", realProxyMb), p)
-                                    }
-                                    Spacer()
-                                    Button {
-                                        let cleared = store.catalogRepo.clearCache()
-                                        let clearedProxyMb = Double(proxyMgr.totalProxyBytes()) / 1_048_576.0
-                                        proxyMgr.clearAll()
-                                        cachedCount = store.catalogRepo.cachedCount
-                                        if clearedProxyMb >= 0.05 {
-                                            store.showToast(String(format: "Cleared %d items · %.1f MB proxies", cleared, clearedProxyMb))
-                                        } else {
-                                            store.showToast("Cleared \(cleared) cached items")
+                                HStack(alignment: .center, spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(spacing: 12) {
+                                            legendDot(p.accentPrimary, "Media (\(formatStorageSize(storageSnapshot.draftsAndMediaBytes)))", p)
+                                            legendDot(Color(hex: 0x34D399), "Cache (\(formatStorageSize(storageSnapshot.cacheBytes)))", p)
                                         }
+                                        if storageSnapshot.proxyBytes > 0 || storageSnapshot.exportsBytes > 0 {
+                                            HStack(spacing: 12) {
+                                                if storageSnapshot.proxyBytes > 0 {
+                                                    legendDot(Color(hex: 0xF59E0B), "Proxies (\(formatStorageSize(storageSnapshot.proxyBytes)))", p)
+                                                }
+                                                if storageSnapshot.exportsBytes > 0 {
+                                                    legendDot(Color(hex: 0x38BDF8), "Exports (\(formatStorageSize(storageSnapshot.exportsBytes)))", p)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(minLength: 4)
+                                    Button {
+                                        _ = store.catalogRepo.clearCache()
+                                        let result = UnifiedMobileCache.clearRegenerableCaches(includeProxies: true)
+                                        proxyMgr.clearAll()
+                                        storageSnapshot = UnifiedMobileCache.scan()
+                                        store.showToast("Cleared \(result.clearedFiles) files · \(formatStorageSize(result.freedBytes))")
                                     } label: {
                                         Text("Clear")
                                             .font(ClypraFont.sans(11.5, weight: .semibold))
@@ -387,11 +405,11 @@ struct SettingsView: View {
                                     Text(store.engineBridge.isEngineReady ? "Ready" : "Starting…").font(ClypraFont.sans(11)).foregroundColor(store.engineBridge.isEngineReady ? Color(hex: 0x22C55E) : p.textMuted)
                                 }
                                 Spacer()
-                                Text("v0.1.0").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
+                                Text("v\(AppUpdateManager.currentVersion)").font(ClypraFont.mono(11.5)).foregroundColor(p.textMuted)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 12)
                             .contentShape(Rectangle())
-                            .onTapGesture { store.showToast("Clypra Mobile v0.1.0") }
+                            .onTapGesture { store.showToast("Clypra Mobile v\(AppUpdateManager.currentVersion)") }
 
                             Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
 
@@ -521,7 +539,12 @@ struct SettingsView: View {
             )
         }
         .background(p.bgCanvas.ignoresSafeArea())
-        .onAppear { cachedCount = store.catalogRepo.cachedCount }
+        .onAppear {
+            Task.detached(priority: .utility) {
+                let snap = UnifiedMobileCache.scan()
+                await MainActor.run { storageSnapshot = snap }
+            }
+        }
         .sheet(isPresented: $showFeedbackSheet) {
             FeedbackSheetView(store: store)
         }

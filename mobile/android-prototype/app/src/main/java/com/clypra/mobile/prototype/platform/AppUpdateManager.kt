@@ -47,8 +47,8 @@ enum class MobileUpdateStatus {
  * flat `apkUrl`/`storeUrl`) and enforces HTTPS-only URLs.
  */
 object AppUpdateManager {
-    private const val PRIMARY_URL = "https://clypra-worker-api.abdulkabirmusa.com/api/v1/app-updates"
-    private const val FALLBACK_URL = "https://github.com/AIEraDev/clypra/releases/latest/download/mobile-latest.json"
+    private const val PRIMARY_URL = "https://github.com/AIEraDev/clypra/releases/latest/download/mobile-latest.json"
+    private const val FALLBACK_URL = "https://github.com/AIEraDev/clypra/releases/latest/download/latest.json"
     private const val UPDATES_SUBDIR = "updates"
     private const val MAX_APK_BYTES = 350L * 1024L * 1024L
 
@@ -144,8 +144,7 @@ object AppUpdateManager {
         executor.execute {
             try {
                 val version = currentVersion()
-                val primary = "$PRIMARY_URL?platform=android&currentVersion=$version&build=${BuildConfig.VERSION_CODE}"
-                val rawJson = fetchTextIfOk(primary) ?: fetchTextIfOk(FALLBACK_URL)
+                val rawJson = fetchTextIfOk(PRIMARY_URL) ?: fetchTextIfOk(FALLBACK_URL)
                 if (rawJson == null) {
                     cleanupStaleDownloads(appCtx, keepVersion = null)
                     mainHandler.post {

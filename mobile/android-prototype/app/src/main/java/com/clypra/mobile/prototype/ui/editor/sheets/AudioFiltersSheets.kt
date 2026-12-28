@@ -80,7 +80,6 @@ import com.clypra.mobile.app.ClypraEngine
 import com.clypra.mobile.prototype.engine.VoiceOverRecorder
 import com.clypra.mobile.prototype.platform.RealMediaImporter
 import com.clypra.mobile.prototype.model.ClipKind
-import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.MediaAsset
 import com.clypra.mobile.prototype.model.MediaKind
 import com.clypra.mobile.prototype.state.EditorSheet

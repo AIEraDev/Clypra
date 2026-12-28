@@ -418,6 +418,21 @@ fun main() {
     expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("", "???") == "Clypra_Export", "blank custom and fallback produce Clypra_Export")
     expect(com.clypra.mobile.prototype.engine.ExportPreflight.sanitizeExportFileName("a".repeat(80), "Fallback").length == 60, "caps sanitized filename at 60 characters")
 
+    // Real storage metrics (zero fake multipliers) & byte formatting
+    val rm = com.clypra.mobile.prototype.logic.computeRealStorageMetrics(
+        draftsAndMediaBytes = 10L * 1024L * 1024L,
+        cacheBytes = 5L * 1024L * 1024L,
+        proxyBytes = 5L * 1024L * 1024L,
+        exportsBytes = 20L * 1024L * 1024L
+    )
+    expectNear(rm.totalMb, 40.0, 0.01, "computeRealStorageMetrics sums exact bytes into MB")
+    expectNear(rm.exportsFraction.toDouble(), 0.5, 0.01, "exports fraction matches 20/40 MB")
+    expect(com.clypra.mobile.prototype.logic.formatStorageSize(0L) == "0 KB", "formats 0 bytes as 0 KB")
+    expect(com.clypra.mobile.prototype.logic.formatStorageSize(2_621_440L) == "2.5 MB", "formats 2.5 MiB cleanly")
+    expect(com.clypra.mobile.prototype.logic.formatStorageSize(2L * 1024L * 1024L * 1024L) == "2.00 GB", "formats 2 GiB cleanly")
+    val rmEmpty = com.clypra.mobile.prototype.logic.computeRealStorageMetrics(0L, 0L, 0L, 0L)
+    expectNear(rmEmpty.totalMb, 0.0, 0.001, "empty storage reports exact 0 MB (not fake 0.1)")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

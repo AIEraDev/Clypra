@@ -112,7 +112,6 @@ import com.clypra.mobile.prototype.R
 import com.clypra.mobile.prototype.engine.ProxyManager
 import com.clypra.mobile.prototype.model.CatalogItem
 import com.clypra.mobile.prototype.model.CatalogKind
-import com.clypra.mobile.prototype.model.DummyFixtures
 import com.clypra.mobile.prototype.model.Project
 import com.clypra.mobile.prototype.platform.AppUpdateManager
 import com.clypra.mobile.prototype.platform.MobileUpdateStatus
@@ -129,7 +128,11 @@ import kotlinx.coroutines.launch
 
 import com.clypra.mobile.prototype.logic.ProjectFilter
 import com.clypra.mobile.prototype.logic.computeProjectStats
-import com.clypra.mobile.prototype.logic.computeStorageMetrics
+import com.clypra.mobile.prototype.BuildConfig
+import com.clypra.mobile.prototype.logic.computeRealStorageMetrics
+import com.clypra.mobile.prototype.logic.formatStorageSize
+import com.clypra.mobile.prototype.persistence.RealStorageSnapshot
+import com.clypra.mobile.prototype.persistence.UnifiedMobileCache
 import com.clypra.mobile.prototype.logic.filterAndSortProjects
 import com.clypra.mobile.prototype.logic.formatProjectSummaryLine
 import com.clypra.mobile.prototype.ui.ClypraIcons
@@ -167,25 +170,35 @@ internal fun SettingsScreen(store: PrototypeStore) {
     val scrollState = rememberScrollState()
     val showStickyBar by remember { derivedStateOf { scrollState.value > 20 } }
     var searchBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
-    var cachedCount by remember { mutableStateOf(store.catalogRepo.cachedCount) }
+    var storageSnapshot by remember {
+        mutableStateOf(RealStorageSnapshot(0L, 0L, 0L, 0, 0L))
+    }
+    var storageScanTrigger by remember { mutableStateOf(0) }
     var transitionBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
     var showFeedbackSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     ProxyManager.init(context)
     val proxyRev = ProxyManager.revision
-    val proxyBytes = remember(proxyRev, store.proxyEditingEnabled) {
-        ProxyManager.totalProxyBytes(context)
+    LaunchedEffect(store.projects.size, proxyRev, storageScanTrigger) {
+        storageSnapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            UnifiedMobileCache.scan(context)
+        }
     }
-    val realProxyMb = proxyBytes / 1_048_576.0
-    val baseStorage = remember(store.projects.size, cachedCount) {
-        computeStorageMetrics(store.projects.size, cachedCount, proxyEditingEnabled = false)
+    val realMetrics = remember(storageSnapshot) {
+        computeRealStorageMetrics(
+            draftsAndMediaBytes = storageSnapshot.draftsAndMediaBytes,
+            cacheBytes = storageSnapshot.cacheBytes,
+            proxyBytes = storageSnapshot.proxyBytes,
+            exportsBytes = storageSnapshot.exportsBytes
+        )
     }
-    val totalMb = (baseStorage.totalMb + realProxyMb).coerceAtLeast(0.1)
-    val draftFraction = (baseStorage.totalMb * baseStorage.draftFraction / totalMb).toFloat().coerceIn(0.05f, 1f)
-    val cacheFraction = (baseStorage.totalMb * baseStorage.cacheFraction / totalMb).toFloat().coerceIn(0f, 1f)
-    val proxyFraction = if (realProxyMb > 0.01) (realProxyMb / totalMb).toFloat().coerceIn(0.04f, 1f) else 0f
-    val canClearStorage = cachedCount > 0 || proxyBytes > 0L
+    val draftFraction = realMetrics.draftFraction
+    val cacheFraction = realMetrics.cacheFraction
+    val proxyFraction = realMetrics.proxyFraction
+    val exportsFraction = realMetrics.exportsFraction
+    val cachedCount = storageSnapshot.cacheFileCount
+    val canClearStorage = storageSnapshot.cacheBytes > 0L || storageSnapshot.proxyBytes > 0L || store.catalogRepo.cachedCount > 0
 
     Box(
         modifier = Modifier
@@ -680,7 +693,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    String.format(java.util.Locale.US, "%.1f MB", totalMb),
+                                    formatStorageSize(storageSnapshot.totalBytes),
                                     color = palette.textMuted,
                                     style = TextStyle(
                                         fontFamily = FontFamily.Monospace,
@@ -698,28 +711,43 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     .background(palette.surfaceRaised),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Box(Modifier.weight(draftFraction).fillMaxHeight().background(palette.accentPrimary))
+                                if (draftFraction > 0f) {
+                                    Box(Modifier.weight(draftFraction).fillMaxHeight().background(palette.accentPrimary))
+                                }
                                 if (cacheFraction > 0f) {
                                     Box(Modifier.weight(cacheFraction).fillMaxHeight().background(Color(0xFF34D399)))
                                 }
                                 if (proxyFraction > 0f) {
                                     Box(Modifier.weight(proxyFraction).fillMaxHeight().background(Color(0xFFF59E0B)))
                                 }
+                                if (exportsFraction > 0f) {
+                                    Box(Modifier.weight(exportsFraction).fillMaxHeight().background(Color(0xFF38BDF8)))
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                StorageLegendDot(palette.accentPrimary, "Drafts")
-                                StorageLegendDot(Color(0xFF34D399), "Cache ($cachedCount)")
-                                if (proxyBytes > 0L) {
-                                    StorageLegendDot(
-                                        Color(0xFFF59E0B),
-                                        String.format(java.util.Locale.US, "Proxies (%.1f MB)", realProxyMb)
-                                    )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        StorageLegendDot(palette.accentPrimary, "Media (${formatStorageSize(storageSnapshot.draftsAndMediaBytes)})")
+                                        StorageLegendDot(Color(0xFF34D399), "Cache (${formatStorageSize(storageSnapshot.cacheBytes)})")
+                                    }
+                                    if (storageSnapshot.proxyBytes > 0L || storageSnapshot.exportsBytes > 0L) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (storageSnapshot.proxyBytes > 0L) {
+                                                StorageLegendDot(Color(0xFFF59E0B), "Proxies (${formatStorageSize(storageSnapshot.proxyBytes)})")
+                                            }
+                                            if (storageSnapshot.exportsBytes > 0L) {
+                                                StorageLegendDot(Color(0xFF38BDF8), "Exports (${formatStorageSize(storageSnapshot.exportsBytes)})")
+                                            }
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.weight(1f))
                                 Surface(
                                     color = palette.surfaceRaised,
                                     shape = RoundedCornerShape(8.dp),
@@ -727,16 +755,12 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable(enabled = canClearStorage) {
-                                            val cleared = store.catalogRepo.clearCache()
-                                            val clearedProxyMb = ProxyManager.totalProxyBytes(context) / 1_048_576.0
+                                            store.catalogRepo.clearCache()
+                                            val result = UnifiedMobileCache.clearRegenerableCaches(context, includeProxies = true)
                                             ProxyManager.clearAll(context)
-                                            cachedCount = store.catalogRepo.cachedCount
+                                            storageScanTrigger++
                                             store.showToast(
-                                                if (clearedProxyMb >= 0.05) {
-                                                    String.format(java.util.Locale.US, "Cleared %d items · %.1f MB proxies", cleared, clearedProxyMb)
-                                                } else {
-                                                    "Cleared $cleared cached items"
-                                                }
+                                                "Cleared ${result.clearedFiles} files · ${formatStorageSize(result.freedBytes)}"
                                             )
                                         }
                                 ) {
@@ -768,7 +792,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { store.showToast("Clypra Mobile v0.1.0") }
+                                .clickable { store.showToast("Clypra Mobile v${BuildConfig.VERSION_NAME}") }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -793,7 +817,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                 Text(if (store.engineSession.isEngineReady) "Ready" else "Starting…", color = if (store.engineSession.isEngineReady) Color(0xFF22C55E) else palette.textMuted, fontSize = 11.sp)
                             }
                             Text(
-                                "v0.1.0",
+                                "v${BuildConfig.VERSION_NAME}",
                                 color = palette.textMuted,
                                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, fontFeatureSettings = "tnum")
                             )

@@ -254,7 +254,12 @@ class PrototypeStore {
                         previewQuality = previewQuality,
                         proxyEditingEnabled = proxyEditingEnabled,
                         autoSaveEnabled = autoSaveEnabled,
-                        projects = projects
+                        projects = projects,
+                        magneticSnapEnabled = scenario.magneticSnapEnabled,
+                        hapticsEnabled = scenario.hapticsEnabled,
+                        reduceMotion = scenario.reduceMotion,
+                        isOnline = scenario.isOnline,
+                        themeTransitionStyle = themeTransitionStyle.name
                     )
                 )
             }
@@ -341,6 +346,11 @@ class PrototypeStore {
         val proj = activeProject ?: return
         if (beforeTracks == proj.tracks && beforeClips == proj.clips) return
         pushHistoryCommand(label, beforeTracks, beforeClips, proj.tracks, proj.clips)
+    }
+
+    /** Flushes any in-flight gesture snapshot (e.g., when a slider sheet closes mid-drag). */
+    fun flushPendingHistoryGesture(label: String = "Edit Adjustment") {
+        commitHistoryGesture(label)
     }
 
     private fun pushHistoryCommand(

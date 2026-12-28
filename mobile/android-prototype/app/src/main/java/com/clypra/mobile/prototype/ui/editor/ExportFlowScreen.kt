@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
@@ -74,12 +77,14 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -90,7 +95,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -123,6 +130,7 @@ import com.clypra.mobile.prototype.theme.LocalClypraPalette
 import com.clypra.mobile.prototype.ui.ClypraIcons
 import com.clypra.mobile.prototype.ui.components.ProjectPosterImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
@@ -357,6 +365,7 @@ fun ExportFlowScreen(store: PrototypeStore) {
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
         AnimatedContent(
             targetState = store.exportStage,
@@ -515,6 +524,7 @@ private fun ExportConfigureStage(
     onStart: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val hairline = if (palette.isDark) Color.White.copy(alpha = 0.08f) else palette.borderDefault
     val (outW, outH) = VideoExportEngine.resolveRenderSize(proj?.aspectRatio ?: store.defaultAspect, store.exportConfig.resolution)
     val targetMbps = ExportPreflight.targetVideoBitrateMbps(store.exportConfig)
@@ -527,6 +537,7 @@ private fun ExportConfigureStage(
         Row(
             Modifier
                 .fillMaxWidth()
+                .background(palette.bgCanvas)
                 .height(58.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -577,11 +588,12 @@ private fun ExportConfigureStage(
         }
 
         // Scrollable Body
+        val configScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(configScrollState)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -892,6 +904,7 @@ private fun ExportConfigureStage(
             }
 
             // File Name Card
+            val fileNameScope = rememberCoroutineScope()
             val resolvedFileName = ExportPreflight.sanitizeExportFileName(
                 store.exportConfig.customFileName,
                 proj?.name ?: "Clypra_Export"
@@ -937,13 +950,24 @@ private fun ExportConfigureStage(
                                 store.exportConfig = store.exportConfig.copy(customFileName = next.take(64))
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                             textStyle = TextStyle(
                                 color = palette.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             cursorBrush = SolidColor(palette.accentPrimary),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusEvent { st ->
+                                    if (st.isFocused) {
+                                        fileNameScope.launch {
+                                            delay(260L)
+                                            configScrollState.animateScrollTo(configScrollState.maxValue)
+                                        }
+                                    }
+                                },
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (store.exportConfig.customFileName.isEmpty()) {

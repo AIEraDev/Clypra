@@ -70,7 +70,7 @@ enum FeedbackService {
             "type": type.rawValue,
             "description": trimmed,
             "includeDiagnostics": includeDiagnostics,
-            "appVersion": "0.1.0",
+            "appVersion": AppUpdateManager.currentVersion,
             "osFamily": "iOS",
             "platform": "ios-native",
             "locale": Locale.current.identifier
@@ -90,7 +90,7 @@ enum FeedbackService {
             #endif
             body["diagnosticReport"] = [
                 "client": "clypra-mobile-ios",
-                "appVersion": "0.1.0",
+                "appVersion": AppUpdateManager.currentVersion,
                 "deviceModel": model,
                 "osVersion": osVer,
                 "projectCount": projectCount,
