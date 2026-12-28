@@ -165,6 +165,36 @@ enum UnifiedMobileCache {
         return CacheClearResult(clearedFiles: cleared, freedBytes: freed)
     }
 
+    /// Wipes only generated proxy files (preserving caches, media, and exports).
+    static func clearProxies() -> CacheClearResult {
+        wipeSingle(cachesDir?.appendingPathComponent("proxies", isDirectory: true))
+    }
+
+    /// Wipes only internal app export copies (videos already saved to Photos › Clypra stay untouched).
+    static func clearExports() -> CacheClearResult {
+        wipeSingle(documentsDir?.appendingPathComponent("exports", isDirectory: true))
+    }
+
+    private static func wipeSingle(_ dir: URL?) -> CacheClearResult {
+        let fm = FileManager.default
+        var cleared = 0
+        var freed: Int64 = 0
+        guard let dir, fm.fileExists(atPath: dir.path),
+              let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            return CacheClearResult(clearedFiles: 0, freedBytes: 0)
+        }
+        for case let fileUrl as URL in en {
+            guard let vals = try? fileUrl.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  vals.isRegularFile == true else { continue }
+            let size = Int64(vals.fileSize ?? 0)
+            if (try? fm.removeItem(at: fileUrl)) != nil {
+                cleared += 1
+                freed += size
+            }
+        }
+        return CacheClearResult(clearedFiles: cleared, freedBytes: freed)
+    }
+
     private static func fileSize(_ url: URL?) -> Int64 {
         guard let url, let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attrs[.size] as? Int64 else { return 0 }

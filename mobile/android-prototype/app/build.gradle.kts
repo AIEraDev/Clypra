@@ -9,11 +9,17 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        val sharedVersionFile = rootProject.file("../VERSION")
+        val sharedVersion = if (sharedVersionFile.exists()) {
+            sharedVersionFile.readText().trim().removePrefix("v").ifEmpty { "0.1.0" }
+        } else {
+            "0.1.0"
+        }
         applicationId = "com.clypra.mobile.prototype"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = sharedVersion
     }
 
     buildTypes {

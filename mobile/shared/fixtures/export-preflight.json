@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared cross-platform golden vectors for ExportPreflight logic across Android, iOS, and Desktop.",
+  "bitrateCases": [
+    { "resolution": "720p", "fps": 30, "quality": "Balanced", "codec": "h264", "expectedMbps": 3.6 },
+    { "resolution": "1080p", "fps": 30, "quality": "High", "codec": "h264", "expectedMbps": 11.5 },
+    { "resolution": "1080p", "fps": 60, "quality": "High", "codec": "h264", "expectedMbps": 16.1 },
+    { "resolution": "4K", "fps": 30, "quality": "Master", "codec": "h264", "expectedMbps": 43.5 },
+    { "resolution": "4K", "fps": 30, "quality": "High", "codec": "hevc", "expectedMbps": 20.4 }
+  ],
+  "sanitizeFilenameCases": [
+    { "raw": "Summer Trip 2026.mp4", "expected": "Summer_Trip_2026" },
+    { "raw": "../../evil/path:name*.mov", "expected": "evil_path_name" },
+    { "raw": "   ___   ", "expected": "Clypra_Export" },
+    { "raw": "Demo!! Cut #1", "expected": "Demo_Cut_1" }
+  ],
+  "upscaleCases": [
+    { "sourceShortSide": 1080, "sourceFps": 30, "targetRes": "4K", "targetFps": 30, "expectWarning": true },
+    { "sourceShortSide": 1080, "sourceFps": 30, "targetRes": "1080p", "targetFps": 30, "expectWarning": false },
+    { "sourceShortSide": 720, "sourceFps": 30, "targetRes": "1080p", "targetFps": 60, "expectWarning": true },
+    { "sourceShortSide": 2160, "sourceFps": 60, "targetRes": "4K", "targetFps": 60, "expectWarning": false }
+  ]
+}

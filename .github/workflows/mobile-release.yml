@@ -1,0 +1,103 @@
+name: "Publish Mobile Release"
+
+on:
+  push:
+    tags:
+      - "mobile-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Mobile release version (e.g. 0.2.0)"
+        required: true
+        type: string
+      ios_store_url:
+        description: "Optional iOS App Store or TestFlight HTTPS URL"
+        required: false
+        type: string
+      notes:
+        description: "Release notes"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-mobile-manifest:
+    name: Build Android APK & Publish mobile-latest.json
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Test mobile manifest generator
+        run: node --test mobile/scripts/generate-mobile-manifest.test.mjs
+
+      - name: Build Android Release APK
+        working-directory: mobile/android-prototype
+        run: ./gradlew assembleRelease lintVitalRelease --console=plain
+
+      - name: Determine release version & tag
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VER="${INPUT_VERSION#v}"
+          else
+            VER="${GITHUB_REF_NAME#mobile-v}"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=mobile-v$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Rename APK and generate mobile-latest.json
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IOS_STORE_URL: ${{ inputs.ios_store_url }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          cp mobile/android-prototype/app/build/outputs/apk/release/app-release-unsigned.apk \
+             "clypra-android-${VERSION}.apk" || \
+          cp mobile/android-prototype/app/build/outputs/apk/release/app-release.apk \
+             "clypra-android-${VERSION}.apk"
+
+          ARGS=(
+            --version "$VERSION"
+            --android-apk "clypra-android-${VERSION}.apk"
+            --android-url "https://github.com/${{ github.repository }}/releases/download/${TAG}/clypra-android-${VERSION}.apk"
+            --notes "${NOTES:-Clypra Mobile v${VERSION}}"
+            --out mobile-latest.json
+          )
+          if [ -n "$IOS_STORE_URL" ]; then
+            ARGS+=(--ios-store-url "$IOS_STORE_URL")
+          fi
+          node mobile/scripts/generate-mobile-manifest.mjs "${ARGS[@]}"
+          cat mobile-latest.json
+
+      - name: Upload APK and mobile-latest.json to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Clypra Mobile v${VERSION}" \
+              --notes "${{ inputs.notes || 'Clypra Mobile release' }}"
+          fi
+          gh release upload "$TAG" \
+            "clypra-android-${VERSION}.apk" \
+            mobile-latest.json \
+            --clobber

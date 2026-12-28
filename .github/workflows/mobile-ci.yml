@@ -1,0 +1,78 @@
+name: "Mobile CI"
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-checks:
+    name: Android Unit Tests, Lint & Manifest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Verify mobile/VERSION format
+        run: |
+          VER="$(tr -d '[:space:]' < mobile/VERSION)"
+          echo "mobile/VERSION=$VER"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+
+      - name: Test mobile manifest generator
+        run: node --test mobile/scripts/generate-mobile-manifest.test.mjs
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mobile-${{ hashFiles('mobile/android-prototype/**/*.gradle*', 'mobile/android-prototype/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-mobile-
+
+      - name: Build Android Debug APK & Lint
+        working-directory: mobile/android-prototype
+        run: ./gradlew assembleDebug lintDebug --console=plain
+
+      - name: Run Android pure unit tests & golden fixtures
+        run: bash mobile/android-prototype/Tests/run_unit_tests.sh
+
+  ios-checks:
+    name: iOS Unit Tests & Golden Fixtures
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify mobile/VERSION format
+        run: |
+          VER="$(tr -d '[:space:]' < mobile/VERSION)"
+          echo "mobile/VERSION=$VER"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+
+      - name: Run iOS pure unit tests & golden fixtures
+        run: bash mobile/ios-prototype/Tests/run_unit_tests.sh

@@ -63,6 +63,8 @@
     "verify:canary-mutations": "node scripts/harness/run-canary-mutations.mjs",
     "verify:scrub-trace-canary": "node scripts/benchmarks/run-scrub-trace-canary.mjs",
     "verify:evidence": "node scripts/harness/verify-evidence.mjs",
+    "verify:api": "node scripts/verify-api.mjs",
+    "verify:all": "node scripts/verify-all.mjs",
     "benchmark:playback": "node scripts/benchmarks/run-playback-concurrency-harness.mjs",
     "benchmark:scrub-report": "node scripts/benchmarks/report-scrub-experiment.mjs",
     "benchmark:scrub-controlled": "node scripts/benchmarks/run-controlled-scrub-matrix.mjs",

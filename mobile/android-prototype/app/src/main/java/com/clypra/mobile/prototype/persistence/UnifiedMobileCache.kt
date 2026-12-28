@@ -134,13 +134,29 @@ object UnifiedMobileCache {
             }
         }
         if (includeProxies) {
-            val proxyDir = File(context.filesDir, "proxies")
-            proxyDir.walkBottomUp().filter { it.isFile }.forEach { f ->
-                val len = f.length()
-                if (runCatching { f.delete() }.getOrDefault(false)) {
-                    cleared++
-                    freed += len
-                }
+            val res = clearProxies(context)
+            cleared += res.clearedFiles
+            freed += res.freedBytes
+        }
+        return CacheClearResult(clearedFiles = cleared, freedBytes = freed)
+    }
+
+    /** Wipes only generated proxy files (preserving caches, media, and exports). */
+    fun clearProxies(context: Context): CacheClearResult =
+        wipeDirectory(File(context.filesDir, "proxies"))
+
+    /** Wipes only internal app export copies (videos already saved to Movies/Clypra stay untouched). */
+    fun clearExports(context: Context): CacheClearResult =
+        wipeDirectory(File(context.filesDir, "exports"))
+
+    private fun wipeDirectory(dir: File): CacheClearResult {
+        var cleared = 0
+        var freed = 0L
+        dir.walkBottomUp().filter { it.isFile }.forEach { f ->
+            val len = f.length()
+            if (runCatching { f.delete() }.getOrDefault(false)) {
+                cleared++
+                freed += len
             }
         }
         return CacheClearResult(clearedFiles = cleared, freedBytes = freed)

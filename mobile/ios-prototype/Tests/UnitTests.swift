@@ -522,6 +522,65 @@ struct MobileUnitTests {
             expect(false, "v3 PersistedAppState round-trip encode/decode")
         }
 
+        // Atomic rolling .bak backup + corruption recovery
+        let bakTmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("clypra-bak-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: bakTmpDir, withIntermediateDirectories: true)
+        let primaryURL = bakTmpDir.appendingPathComponent("state.json")
+        let backupURL = bakTmpDir.appendingPathComponent("state.json.bak")
+        try? ProjectPersistence.writeAtomicWithBackup(Data("{\"version\":3,\"ok\":true}".utf8), to: primaryURL, backup: backupURL)
+        try? ProjectPersistence.writeAtomicWithBackup(Data("{corrupt-json".utf8), to: primaryURL, backup: backupURL)
+        let recovered = ProjectPersistence.readWithBackupFallback(from: primaryURL, backup: backupURL) { data in
+            try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        }
+        expect(recovered?.recoveredFromBackup == true && (recovered?.value["version"] as? Int) == 3, "ProjectPersistence recovers from .bak when primary JSON is corrupt")
+        try? FileManager.default.removeItem(at: bakTmpDir)
+
+        // DiagnosticsExporter privacy scrubbing
+        let diag = DiagnosticsExporter.buildReport(
+            appVersion: "0.1.0",
+            platformLabel: "iOS 18.6",
+            deviceLabel: "iPhone",
+            projectCount: 2,
+            storageTotalLabel: "1.2 GB",
+            cacheLabel: "40 MB",
+            proxiesLabel: "0 KB",
+            exportsLabel: "1.1 GB",
+            magneticSnap: true,
+            proxyEditing: false,
+            autoSave: true,
+            isOnline: true,
+            notes: "Failed /var/mobile/secret.mp4 for alice@example.com Bearer eyJhbGciOiJIUzI1NiJ9.abcdef"
+        )
+        expect(!diag.contains("/var/mobile/secret.mp4") && !diag.contains("alice@example.com") && !diag.contains("eyJhbGciOiJIUzI1NiJ9"), "iOS DiagnosticsExporter scrubs paths, emails, and tokens")
+        expect(diag.contains("<path>") && diag.contains("<email>") && diag.contains("<redacted>"), "iOS DiagnosticsExporter inserts safe placeholders")
+
+        // Shared golden vectors from mobile/shared/fixtures/export-preflight.json
+        let goldenURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("mobile/shared/fixtures/export-preflight.json")
+        if let goldenData = try? Data(contentsOf: goldenURL),
+           let root = try? JSONSerialization.jsonObject(with: goldenData) as? [String: Any] {
+            if let bitrates = root["bitrateCases"] as? [[String: Any]] {
+                for c in bitrates {
+                    let res = c["resolution"] as? String ?? "1080p"
+                    let fps = c["fps"] as? Int ?? 30
+                    let quality = c["quality"] as? String ?? "High"
+                    let codec = c["codec"] as? String ?? "h264"
+                    let expectedMbps = c["expectedMbps"] as? Double ?? 0
+                    let actual = ExportPreflight.targetVideoBitrateMbps(config: ExportConfig(resolution: res, fps: fps, quality: quality, codec: codec))
+                    expectNear(actual, expectedMbps, 0.01, "golden bitrate \(res) \(fps) \(quality) \(codec)")
+                }
+            }
+            if let sanitizeCases = root["sanitizeFilenameCases"] as? [[String: Any]] {
+                for c in sanitizeCases {
+                    let raw = c["raw"] as? String ?? ""
+                    let expected = c["expected"] as? String ?? ""
+                    expect(ExportPreflight.sanitizeExportFileName(raw) == expected, "golden sanitize '\(raw)' == '\(expected)'")
+                }
+            }
+        } else {
+            expect(false, "loaded mobile/shared/fixtures/export-preflight.json")
+        }
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

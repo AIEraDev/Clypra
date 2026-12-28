@@ -433,6 +433,43 @@ fun main() {
     val rmEmpty = com.clypra.mobile.prototype.logic.computeRealStorageMetrics(0L, 0L, 0L, 0L)
     expectNear(rmEmpty.totalMb, 0.0, 0.001, "empty storage reports exact 0 MB (not fake 0.1)")
 
+    // DiagnosticsExporter privacy scrubbing
+    val diag = com.clypra.mobile.prototype.persistence.DiagnosticsExporter.buildReport(
+        appVersion = "0.1.0",
+        platformLabel = "Android 15",
+        deviceLabel = "SM-G9910",
+        projectCount = 2,
+        storageTotalLabel = "1.2 GB",
+        cacheLabel = "40 MB",
+        proxiesLabel = "0 KB",
+        exportsLabel = "1.1 GB",
+        magneticSnap = true,
+        proxyEditing = false,
+        autoSave = true,
+        isOnline = true,
+        notes = "Failed /data/user/0/secret.mp4 for alice@example.com Bearer eyJhbGciOiJIUzI1NiJ9.abcdef"
+    )
+    expect(!diag.contains("/data/user/0/secret.mp4") && !diag.contains("alice@example.com") && !diag.contains("eyJhbGciOiJIUzI1NiJ9"), "Android DiagnosticsExporter scrubs paths, emails, and tokens")
+    expect(diag.contains("<path>") && diag.contains("<email>") && diag.contains("<redacted>"), "Android DiagnosticsExporter inserts safe placeholders")
+
+    // Shared golden vectors from mobile/shared/fixtures/*.json
+    val fixturesDir = java.io.File("mobile/shared/fixtures")
+    expect(fixturesDir.exists(), "shared fixtures directory exists")
+    val epText = java.io.File(fixturesDir, "export-preflight.json").readText()
+    expect(epText.contains("\"schemaVersion\": 1"), "export-preflight.json schemaVersion=1")
+    // Verify golden sanitizeFilename expectations
+    val ep = com.clypra.mobile.prototype.engine.ExportPreflight
+    expect(ep.sanitizeExportFileName("Summer Trip 2026.mp4") == "Summer_Trip_2026", "golden sanitize: Summer Trip")
+    expect(ep.sanitizeExportFileName("../../evil/path:name*.mov") == "evil_path_name", "golden sanitize: traversal")
+    expect(ep.sanitizeExportFileName("   ___   ") == "Clypra_Export", "golden sanitize: blank fallback")
+    expect(ep.sanitizeExportFileName("Demo!! Cut #1") == "Demo_Cut_1", "golden sanitize: punctuation")
+    // Verify golden bitrate expectations
+    expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "720p", fps = 30, quality = "Balanced", codec = "h264")), 3.6, 0.01, "golden bitrate 720p Balanced")
+    expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "1080p", fps = 30, quality = "High", codec = "h264")), 11.5, 0.01, "golden bitrate 1080p High")
+    expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "1080p", fps = 60, quality = "High", codec = "h264")), 16.1, 0.01, "golden bitrate 1080p60 High")
+    expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "4K", fps = 30, quality = "Master", codec = "h264")), 43.5, 0.01, "golden bitrate 4K Master")
+    expectNear(ep.targetVideoBitrateMbps(com.clypra.mobile.prototype.model.ExportConfig(resolution = "4K", fps = 30, quality = "High", codec = "hevc")), 20.4, 0.01, "golden bitrate 4K HEVC")
+
     println("Android Unit Tests: $passed passed, $failed failed")
     if (failed > 0) exitProcess(1)
 }

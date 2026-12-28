@@ -53,6 +53,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -174,6 +175,7 @@ internal fun SettingsScreen(store: PrototypeStore) {
         mutableStateOf(RealStorageSnapshot(0L, 0L, 0L, 0, 0L))
     }
     var storageScanTrigger by remember { mutableStateOf(0) }
+    var showClearExportsConfirm by remember { mutableStateOf(false) }
     var transitionBtnCenter by remember { mutableStateOf(Offset.Unspecified) }
     var showFeedbackSheet by remember { mutableStateOf(false) }
 
@@ -198,7 +200,9 @@ internal fun SettingsScreen(store: PrototypeStore) {
     val proxyFraction = realMetrics.proxyFraction
     val exportsFraction = realMetrics.exportsFraction
     val cachedCount = storageSnapshot.cacheFileCount
-    val canClearStorage = storageSnapshot.cacheBytes > 0L || storageSnapshot.proxyBytes > 0L || store.catalogRepo.cachedCount > 0
+    val canClearCache = storageSnapshot.cacheBytes > 0L || store.catalogRepo.cachedCount > 0
+    val canClearProxies = storageSnapshot.proxyBytes > 0L
+    val canClearExports = storageSnapshot.exportsBytes > 0L
 
     Box(
         modifier = Modifier
@@ -724,52 +728,95 @@ internal fun SettingsScreen(store: PrototypeStore) {
                                     Box(Modifier.weight(exportsFraction).fillMaxHeight().background(Color(0xFF38BDF8)))
                                 }
                             }
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    StorageLegendDot(palette.accentPrimary, "Media (${formatStorageSize(storageSnapshot.draftsAndMediaBytes)})")
+                                    StorageLegendDot(Color(0xFF34D399), "Cache (${formatStorageSize(storageSnapshot.cacheBytes)})")
+                                }
+                                if (storageSnapshot.proxyBytes > 0L || storageSnapshot.exportsBytes > 0L) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (storageSnapshot.proxyBytes > 0L) {
+                                            StorageLegendDot(Color(0xFFF59E0B), "Proxies (${formatStorageSize(storageSnapshot.proxyBytes)})")
+                                        }
+                                        if (storageSnapshot.exportsBytes > 0L) {
+                                            StorageLegendDot(Color(0xFF38BDF8), "Exports (${formatStorageSize(storageSnapshot.exportsBytes)})")
+                                        }
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        StorageLegendDot(palette.accentPrimary, "Media (${formatStorageSize(storageSnapshot.draftsAndMediaBytes)})")
-                                        StorageLegendDot(Color(0xFF34D399), "Cache (${formatStorageSize(storageSnapshot.cacheBytes)})")
-                                    }
-                                    if (storageSnapshot.proxyBytes > 0L || storageSnapshot.exportsBytes > 0L) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            if (storageSnapshot.proxyBytes > 0L) {
-                                                StorageLegendDot(Color(0xFFF59E0B), "Proxies (${formatStorageSize(storageSnapshot.proxyBytes)})")
-                                            }
-                                            if (storageSnapshot.exportsBytes > 0L) {
-                                                StorageLegendDot(Color(0xFF38BDF8), "Exports (${formatStorageSize(storageSnapshot.exportsBytes)})")
-                                            }
+                                Surface(
+                                    color = palette.surfaceRaised,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canClearCache) {
+                                            store.catalogRepo.clearCache()
+                                            val result = UnifiedMobileCache.clearRegenerableCaches(context, includeProxies = false)
+                                            storageScanTrigger++
+                                            store.showToast("Cleared cache · ${formatStorageSize(result.freedBytes)}")
                                         }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "Clear Cache",
+                                            color = if (canClearCache) palette.textPrimary else palette.textMuted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 Surface(
                                     color = palette.surfaceRaised,
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
+                                        .weight(1f)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canClearStorage) {
-                                            store.catalogRepo.clearCache()
-                                            val result = UnifiedMobileCache.clearRegenerableCaches(context, includeProxies = true)
+                                        .clickable(enabled = canClearProxies) {
+                                            val result = UnifiedMobileCache.clearProxies(context)
                                             ProxyManager.clearAll(context)
                                             storageScanTrigger++
-                                            store.showToast(
-                                                "Cleared ${result.clearedFiles} files · ${formatStorageSize(result.freedBytes)}"
-                                            )
+                                            store.showToast("Cleared proxies · ${formatStorageSize(result.freedBytes)}")
                                         }
                                 ) {
-                                    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            "Clear",
-                                            color = if (canClearStorage) palette.textPrimary else palette.textMuted,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            "Clear Proxies",
+                                            color = if (canClearProxies) palette.textPrimary else palette.textMuted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = palette.surfaceRaised,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canClearExports) {
+                                            showClearExportsConfirm = true
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "Clear Exports",
+                                            color = if (canClearExports) palette.textPrimary else palette.textMuted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -908,6 +955,58 @@ internal fun SettingsScreen(store: PrototypeStore) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable {
+                                    val report = com.clypra.mobile.prototype.persistence.DiagnosticsExporter.buildReport(
+                                        appVersion = BuildConfig.VERSION_NAME,
+                                        platformLabel = "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})",
+                                        deviceLabel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                                        projectCount = store.projects.size,
+                                        storageTotalLabel = formatStorageSize(storageSnapshot.totalBytes),
+                                        cacheLabel = formatStorageSize(storageSnapshot.cacheBytes),
+                                        proxiesLabel = formatStorageSize(storageSnapshot.proxyBytes),
+                                        exportsLabel = formatStorageSize(storageSnapshot.exportsBytes),
+                                        magneticSnap = store.scenario.magneticSnapEnabled,
+                                        proxyEditing = store.proxyEditingEnabled,
+                                        autoSave = store.autoSaveEnabled,
+                                        isOnline = store.scenario.isOnline
+                                    )
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Clypra Diagnostics", report))
+                                    store.showToast("Copied redacted diagnostics")
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.surfaceRaised),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Description,
+                                    contentDescription = null,
+                                    tint = palette.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("Copy Diagnostics", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Local redacted snapshot · zero tracking", color = palette.textMuted, fontSize = 11.sp)
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        SettingsIndentedDivider(hairline)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .clickable { showFeedbackSheet = true }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -988,5 +1087,26 @@ internal fun SettingsScreen(store: PrototypeStore) {
     }
     if (showFeedbackSheet) {
         FeedbackModalSheet(store = store, onDismiss = { showFeedbackSheet = false })
+    }
+    if (showClearExportsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearExportsConfirm = false },
+            title = { Text("Clear internal exports?") },
+            text = { Text("Frees ${formatStorageSize(storageSnapshot.exportsBytes)} inside Clypra. Videos already saved to Movies / Clypra stay untouched.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearExportsConfirm = false
+                        val result = UnifiedMobileCache.clearExports(context)
+                        storageScanTrigger++
+                        store.showToast("Cleared exports · ${formatStorageSize(result.freedBytes)}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary, contentColor = palette.accentOnPrimary)
+                ) { Text("Clear Exports") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearExportsConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }

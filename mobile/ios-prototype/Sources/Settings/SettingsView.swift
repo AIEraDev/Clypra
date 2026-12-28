@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var storageSnapshot = RealStorageSnapshot(draftsAndMediaBytes: 0, exportsBytes: 0, cacheBytes: 0, cacheFileCount: 0, proxyBytes: 0)
     @State private var scrollOffset: CGFloat = 0
     @State private var showFeedbackSheet: Bool = false
+    @State private var showClearExportsConfirm: Bool = false
 
     var body: some View {
         let p = store.palette
@@ -32,7 +33,9 @@ struct SettingsView: View {
         let proxyFraction = realMetrics.proxyFraction
         let exportsFraction = realMetrics.exportsFraction
         let cachedCount = storageSnapshot.cacheFileCount
-        let canClearStorage = storageSnapshot.cacheBytes > 0 || storageSnapshot.proxyBytes > 0 || store.catalogRepo.cachedCount > 0
+        let canClearCache = storageSnapshot.cacheBytes > 0 || store.catalogRepo.cachedCount > 0
+        let canClearProxies = storageSnapshot.proxyBytes > 0
+        let canClearExports = storageSnapshot.exportsBytes > 0
 
         ZStack(alignment: .top) {
             let settingsScrollBase = ScrollView(showsIndicators: false) {
@@ -348,39 +351,67 @@ struct SettingsView: View {
                                 .background(p.surfaceRaised)
                                 .clipShape(Capsule())
 
-                                HStack(alignment: .center, spacing: 10) {
-                                    VStack(alignment: .leading, spacing: 5) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack(spacing: 12) {
+                                        legendDot(p.accentPrimary, "Media (\(formatStorageSize(storageSnapshot.draftsAndMediaBytes)))", p)
+                                        legendDot(Color(hex: 0x34D399), "Cache (\(formatStorageSize(storageSnapshot.cacheBytes)))", p)
+                                    }
+                                    if storageSnapshot.proxyBytes > 0 || storageSnapshot.exportsBytes > 0 {
                                         HStack(spacing: 12) {
-                                            legendDot(p.accentPrimary, "Media (\(formatStorageSize(storageSnapshot.draftsAndMediaBytes)))", p)
-                                            legendDot(Color(hex: 0x34D399), "Cache (\(formatStorageSize(storageSnapshot.cacheBytes)))", p)
-                                        }
-                                        if storageSnapshot.proxyBytes > 0 || storageSnapshot.exportsBytes > 0 {
-                                            HStack(spacing: 12) {
-                                                if storageSnapshot.proxyBytes > 0 {
-                                                    legendDot(Color(hex: 0xF59E0B), "Proxies (\(formatStorageSize(storageSnapshot.proxyBytes)))", p)
-                                                }
-                                                if storageSnapshot.exportsBytes > 0 {
-                                                    legendDot(Color(hex: 0x38BDF8), "Exports (\(formatStorageSize(storageSnapshot.exportsBytes)))", p)
-                                                }
+                                            if storageSnapshot.proxyBytes > 0 {
+                                                legendDot(Color(hex: 0xF59E0B), "Proxies (\(formatStorageSize(storageSnapshot.proxyBytes)))", p)
+                                            }
+                                            if storageSnapshot.exportsBytes > 0 {
+                                                legendDot(Color(hex: 0x38BDF8), "Exports (\(formatStorageSize(storageSnapshot.exportsBytes)))", p)
                                             }
                                         }
                                     }
-                                    Spacer(minLength: 4)
+                                }
+
+                                HStack(spacing: 8) {
                                     Button {
                                         _ = store.catalogRepo.clearCache()
-                                        let result = UnifiedMobileCache.clearRegenerableCaches(includeProxies: true)
-                                        proxyMgr.clearAll()
+                                        let result = UnifiedMobileCache.clearRegenerableCaches(includeProxies: false)
                                         storageSnapshot = UnifiedMobileCache.scan()
-                                        store.showToast("Cleared \(result.clearedFiles) files · \(formatStorageSize(result.freedBytes))")
+                                        store.showToast("Cleared cache · \(formatStorageSize(result.freedBytes))")
                                     } label: {
-                                        Text("Clear")
-                                            .font(ClypraFont.sans(11.5, weight: .semibold))
-                                            .foregroundColor(canClearStorage ? p.textPrimary : p.textMuted)
-                                            .padding(.horizontal, 12).frame(height: 30)
+                                        Text("Clear Cache")
+                                            .font(ClypraFont.sans(11, weight: .semibold))
+                                            .foregroundColor(canClearCache ? p.textPrimary : p.textMuted)
+                                            .frame(maxWidth: .infinity).frame(height: 30)
                                             .background(p.surfaceRaised)
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
                                     }
-                                    .disabled(!canClearStorage)
+                                    .disabled(!canClearCache)
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        let result = UnifiedMobileCache.clearProxies()
+                                        proxyMgr.clearAll()
+                                        storageSnapshot = UnifiedMobileCache.scan()
+                                        store.showToast("Cleared proxies · \(formatStorageSize(result.freedBytes))")
+                                    } label: {
+                                        Text("Clear Proxies")
+                                            .font(ClypraFont.sans(11, weight: .semibold))
+                                            .foregroundColor(canClearProxies ? p.textPrimary : p.textMuted)
+                                            .frame(maxWidth: .infinity).frame(height: 30)
+                                            .background(p.surfaceRaised)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .disabled(!canClearProxies)
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        showClearExportsConfirm = true
+                                    } label: {
+                                        Text("Clear Exports")
+                                            .font(ClypraFont.sans(11, weight: .semibold))
+                                            .foregroundColor(canClearExports ? p.textPrimary : p.textMuted)
+                                            .frame(maxWidth: .infinity).frame(height: 30)
+                                            .background(p.surfaceRaised)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .disabled(!canClearExports)
                                     .buttonStyle(.plain)
                                 }
                             }
@@ -458,6 +489,42 @@ struct SettingsView: View {
                                     } else {
                                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
                                     }
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
+
+                            Rectangle().fill(hairline).frame(height: 0.5).padding(.leading, 58)
+
+                            Button {
+                                let report = DiagnosticsExporter.buildReport(
+                                    appVersion: AppUpdateManager.currentVersion,
+                                    platformLabel: "iOS \(UIDevice.current.systemVersion)",
+                                    deviceLabel: UIDevice.current.model,
+                                    projectCount: store.projects.count,
+                                    storageTotalLabel: formatStorageSize(storageSnapshot.totalBytes),
+                                    cacheLabel: formatStorageSize(storageSnapshot.cacheBytes),
+                                    proxiesLabel: formatStorageSize(storageSnapshot.proxyBytes),
+                                    exportsLabel: formatStorageSize(storageSnapshot.exportsBytes),
+                                    magneticSnap: store.scenario.magneticSnapEnabled,
+                                    proxyEditing: store.proxyEditingEnabled,
+                                    autoSave: store.autoSaveEnabled,
+                                    isOnline: store.scenario.isOnline
+                                )
+                                UIPasteboard.general.string = report
+                                store.showToast("Copied redacted diagnostics")
+                            } label: {
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 8).fill(p.surfaceRaised).frame(width: 30, height: 30)
+                                        Image(systemName: "doc.text.magnifyingglass").font(.system(size: 13.5)).foregroundColor(p.textMuted)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Copy Diagnostics").font(ClypraFont.sans(14, weight: .semibold)).foregroundColor(p.textPrimary)
+                                        Text("Local redacted snapshot · zero tracking").font(ClypraFont.sans(11)).foregroundColor(p.textMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(p.textMuted)
                                 }
                                 .padding(.horizontal, 16).padding(.vertical, 12)
                             }
@@ -547,6 +614,16 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showFeedbackSheet) {
             FeedbackSheetView(store: store)
+        }
+        .alert("Clear internal exports?", isPresented: $showClearExportsConfirm) {
+            Button("Clear Exports", role: .destructive) {
+                let result = UnifiedMobileCache.clearExports()
+                storageSnapshot = UnifiedMobileCache.scan()
+                store.showToast("Cleared exports · \(formatStorageSize(result.freedBytes))")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Frees \(formatStorageSize(storageSnapshot.exportsBytes)) inside Clypra. Videos already saved to Photos › Clypra stay untouched.")
         }
     }
 

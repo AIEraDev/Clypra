@@ -2,6 +2,8 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IOS_PROTO="$SCRIPT_DIR/../ios-prototype"
+MOBILE_VERSION="$(tr -d '[:space:]' < "$SCRIPT_DIR/../VERSION" 2>/dev/null || echo "0.1.0")"
+MOBILE_VERSION="${MOBILE_VERSION#v}"
 SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 OUT_DIR="$SCRIPT_DIR/../target/ios-prototype"
 APP_BUNDLE="$OUT_DIR/Clypra.app"
@@ -49,7 +51,7 @@ if [ -f "$IOS_PROTO/Resources/AppIcon60x60@3x.png" ]; then
   cp "$IOS_PROTO/Resources/AppIcon60x60@2x.png" "$APP_BUNDLE/AppIcon60x60@2x.png"
 fi
 
-cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
+cat > "$APP_BUNDLE/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -65,7 +67,7 @@ cat > "$APP_BUNDLE/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>${MOBILE_VERSION}</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>Clypra reads videos and photos you choose to display your recents gallery and import clips into your timeline.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>

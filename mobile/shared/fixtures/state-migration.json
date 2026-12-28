@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "Legacy PersistedAppState v2 fixture verifying safe v3 default migration without data loss.",
+  "legacyV2": {
+    "version": 2,
+    "darkTheme": false,
+    "defaultAspect": "16:9",
+    "defaultFps": 60,
+    "previewQuality": "Med",
+    "proxyEditingEnabled": true,
+    "autoSaveEnabled": true,
+    "projects": []
+  },
+  "expectedDefaults": {
+    "magneticSnapEnabled": true,
+    "hapticsEnabled": true,
+    "reduceMotion": false,
+    "isOnline": true
+  }
+}

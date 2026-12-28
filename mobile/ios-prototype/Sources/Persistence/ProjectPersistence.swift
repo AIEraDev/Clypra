@@ -34,6 +34,43 @@ enum ProjectPersistence {
         documentsDir?.appendingPathComponent("clypra_state.json")
     }
 
+    private static var backupURL: URL? {
+        documentsDir?.appendingPathComponent("clypra_state.json.bak")
+    }
+
+    /// Writes `data` atomically to `primary` after saving any existing non-empty `primary` as `backup`.
+    static func writeAtomicWithBackup(_ data: Data, to primary: URL, backup: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: primary.path),
+           let existing = try? Data(contentsOf: primary),
+           !existing.isEmpty {
+            try? existing.write(to: backup, options: .atomic)
+        }
+        try data.write(to: primary, options: .atomic)
+    }
+
+    /// Attempts to decode `primary`; falls back to `backup` if primary is corrupt or unreadable.
+    static func readWithBackupFallback<T>(
+        from primary: URL,
+        backup: URL,
+        decode: (Data) -> T?
+    ) -> (value: T, recoveredFromBackup: Bool)? {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: primary.path),
+           let data = try? Data(contentsOf: primary),
+           !data.isEmpty,
+           let value = decode(data) {
+            return (value, false)
+        }
+        if fm.fileExists(atPath: backup.path),
+           let data = try? Data(contentsOf: backup),
+           !data.isEmpty,
+           let value = decode(data) {
+            return (value, true)
+        }
+        return nil
+    }
+
     static func toPortablePath(_ path: String) -> String {
         guard let docsPath = documentsDir?.path else { return path }
         let prefix = docsPath.hasSuffix("/") ? docsPath : docsPath + "/"
@@ -93,17 +130,20 @@ enum ProjectPersistence {
             }
             return p
         }
-        if let data = try? JSONEncoder().encode(portable) {
-            try? data.write(to: url, options: .atomic)
+        if let data = try? JSONEncoder().encode(portable), let backup = backupURL {
+            try? writeAtomicWithBackup(data, to: url, backup: backup)
         }
     }
 
     static func load() -> PersistedAppState? {
-        guard let url = fileURL, FileManager.default.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url),
-              var decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) else {
+        guard let url = fileURL, let backup = backupURL else { return nil }
+        guard let loadedPair = readWithBackupFallback(from: url, backup: backup, decode: { data in
+            try? JSONDecoder().decode(PersistedAppState.self, from: data)
+        }) else {
             return nil
         }
+        var decoded = loadedPair.value
+        let recoveredFromBackup = loadedPair.recoveredFromBackup
         let fileModMs: Int64? = {
             guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
                   let modDate = attrs[.modificationDate] as? Date else { return nil }
@@ -189,7 +229,15 @@ enum ProjectPersistence {
         }
         let needsSchemaUpgrade = decoded.version < 3
         decoded.version = 3
-        if needsPerProjectTimestampMigration || needsSchemaUpgrade {
+        if needsPerProjectTimestampMigration || needsSchemaUpgrade || recoveredFromBackup {
+            if recoveredFromBackup {
+                ClypraEngineHost.devLog(
+                    category: "persistence",
+                    level: "warn",
+                    msg: "recovered_state_from_backup",
+                    fieldsJson: "{}"
+                )
+            }
             save(decoded)
         }
         return decoded

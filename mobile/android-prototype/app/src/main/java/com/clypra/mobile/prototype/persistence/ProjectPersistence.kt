@@ -33,6 +33,44 @@ data class PersistedAppState(
 object ProjectPersistence {
     private const val FILE_NAME = "clypra_state.json"
 
+    /** Pure atomic writer that preserves the previous non-empty file as `<name>.bak`. */
+    fun writeAtomicWithBackup(dest: File, payload: String, backup: File = File(dest.parentFile, "${dest.name}.bak")) {
+        dest.parentFile?.mkdirs()
+        val tmp = File(dest.parentFile, "${dest.name}.tmp")
+        tmp.writeText(payload)
+        if (dest.exists() && dest.length() > 0L) {
+            runCatching {
+                val bakTmp = File(dest.parentFile, "${backup.name}.tmp")
+                dest.copyTo(bakTmp, overwrite = true)
+                if (!bakTmp.renameTo(backup)) {
+                    bakTmp.copyTo(backup, overwrite = true)
+                    bakTmp.delete()
+                }
+            }
+        }
+        if (!tmp.renameTo(dest)) {
+            dest.writeText(payload)
+            tmp.delete()
+        }
+    }
+
+    /** Pure loader that tries primary first, then falls back cleanly to `<name>.bak` if primary fails parsing. */
+    fun <T> readWithBackupFallback(
+        primary: File,
+        backup: File = File(primary.parentFile, "${primary.name}.bak"),
+        decode: (String) -> T
+    ): Pair<T, Boolean>? {
+        if (primary.exists() && primary.length() > 0L) {
+            val fromPrimary = runCatching { decode(primary.readText()) }.getOrNull()
+            if (fromPrimary != null) return fromPrimary to false
+        }
+        if (backup.exists() && backup.length() > 0L) {
+            val fromBackup = runCatching { decode(backup.readText()) }.getOrNull()
+            if (fromBackup != null) return fromBackup to true
+        }
+        return null
+    }
+
     fun save(context: Context, state: PersistedAppState) {
         runCatching {
             val root = JSONObject().apply {
@@ -53,19 +91,15 @@ object ProjectPersistence {
                 })
             }
             val dest = File(context.filesDir, FILE_NAME)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(root.toString())
-            if (!tmp.renameTo(dest)) {
-                dest.writeText(root.toString())
-                tmp.delete()
-            }
+            writeAtomicWithBackup(dest, root.toString())
         }
     }
 
     fun load(context: Context): PersistedAppState? {
         val file = File(context.filesDir, FILE_NAME)
-        if (!file.exists()) return null
-        val fileModMs = file.lastModified().takeIf { it > 0L }
+        val backup = File(context.filesDir, "$FILE_NAME.bak")
+        if (!file.exists() && !backup.exists()) return null
+        val fileModMs = (if (file.exists()) file.lastModified() else backup.lastModified()).takeIf { it > 0L }
         val thumbsDir = File(context.filesDir, "project_thumbs")
         fun thumbnailModMs(projectId: String): Long? {
             val safe = projectId.replace("/", "_")
@@ -78,8 +112,8 @@ object ProjectPersistence {
             }
             return null
         }
-        return runCatching {
-            val root = JSONObject(file.readText())
+        val decoded = readWithBackupFallback(file, backup) { rawText ->
+            val root = JSONObject(rawText)
             val needsPerProjectTimestampMigration = root.optInt("version", 1) < 2
             val projArr = root.optJSONArray("projects") ?: JSONArray()
             val projects = buildList {
@@ -100,7 +134,7 @@ object ProjectPersistence {
                     }
                 }
             }
-            val loaded = PersistedAppState(
+            val state = PersistedAppState(
                 darkTheme = root.optBoolean("darkTheme", true),
                 defaultAspect = root.optString("defaultAspect", "9:16"),
                 defaultFps = root.optInt("defaultFps", 30),
@@ -114,11 +148,15 @@ object ProjectPersistence {
                 isOnline = root.optBoolean("isOnline", true),
                 themeTransitionStyle = root.optString("themeTransitionStyle", "RANDOM")
             )
-            if (root.optInt("version", 1) < 3) {
-                save(context, loaded)
-            }
-            loaded
-        }.getOrNull()
+            state to (root.optInt("version", 1) < 3)
+        } ?: return null
+
+        val (loaded, needsUpgrade) = decoded.first
+        val recoveredFromBackup = decoded.second
+        if (needsUpgrade || recoveredFromBackup) {
+            save(context, loaded)
+        }
+        return loaded
     }
 
     private fun encodeProject(p: Project) = JSONObject().apply {

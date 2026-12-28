@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared cross-platform golden vectors for TimelineRules across Android, iOS, and Desktop.",
+  "minClipDurationCases": [
+    { "fps": 30, "expectedSec": 0.15 },
+    { "fps": 60, "expectedSec": 0.15 },
+    { "fps": 5, "expectedSec": 0.2 },
+    { "fps": 0, "expectedSec": 0.15 }
+  ],
+  "trackCompatibilityCases": [
+    { "clipKind": "video", "trackType": "video", "compatible": true },
+    { "clipKind": "image", "trackType": "overlay", "compatible": true },
+    { "clipKind": "audio", "trackType": "audio", "compatible": true },
+    { "clipKind": "audio", "trackType": "video", "compatible": false },
+    { "clipKind": "text", "trackType": "audio", "compatible": false },
+    { "clipKind": "caption", "trackType": "caption", "compatible": true }
+  ]
+}

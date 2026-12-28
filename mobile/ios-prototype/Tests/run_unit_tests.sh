@@ -9,6 +9,10 @@ swiftc \
   "$IOS_SRC/Editor/TimelineRules.swift" \
   "$IOS_SRC/SubtitleTools.swift" \
   "$IOS_SRC/Persistence/ProjectPersistence.swift" \
+  "$IOS_SRC/Persistence/DiagnosticsExporter.swift" \
+  "$IOS_SRC/Persistence/UnifiedMobileCache.swift" \
+  "$IOS_SRC/Logic/StorageMetricsLogic.swift" \
+  "$IOS_SRC/Platform/AppUpdateManager.swift" \
   "$IOS_SRC/Engine/ExportPreflight.swift" \
   "$SCRIPT_DIR/UnitTests.swift" \
   -parse-as-library \
