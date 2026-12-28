@@ -1484,14 +1484,14 @@ final class PrototypeStore: ObservableObject {
         catalogRepo.markCached(item)
         switch item.kind {
         case .filter:
-            guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
-                showToast("Add a video or image clip first")
-                return
-            }
-            executeCommand("Filter \(item.title)") { tracks, clips in
-                (tracks, clips.map { c in var copy = c; if c.id == target.id { copy.filterPreset = item.title; copy.catalogRevisionId = item.revisionId; copy.catalogContentHash = item.contentHash }; return copy })
-            }
-            showToast("Applied filter: \(item.title)")
+            applyFilterClip(
+                preset: item.title,
+                intensity: 1.0,
+                revisionId: item.revisionId,
+                contentHash: item.contentHash,
+                recordHistory: true
+            )
+            showToast("Added filter clip: \(item.title)")
         case .videoEffect:
             guard let target = selectedClip ?? activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image }) else {
                 showToast("Add a video or image clip first")
@@ -1693,6 +1693,108 @@ final class PrototypeStore: ObservableObject {
                 var next = p
                 let res = applyBlock(p.tracks, p.clips)
                 next.clips = res.1
+                return next
+            }
+        }
+    }
+
+    /// Adds or updates a first-class timeline `filter` clip on a dedicated `FILTER` track
+    /// (desktop `trackTypeConfig.ts` & `evaluator.ts` parity).
+    func applyFilterClip(
+        preset: String,
+        intensity: Float,
+        revisionId: String? = nil,
+        contentHash: String? = nil,
+        recordHistory: Bool = true
+    ) {
+        guard let pid = activeProjectId, let proj = activeProject else { return }
+        let cleanPreset = preset.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clampedInt = max(0, min(1, intensity))
+        let displayLabel: String = {
+            if cleanPreset.hasPrefix("builtin:") {
+                return cleanPreset.dropFirst(8).replacingOccurrences(of: "-", with: " ").capitalized
+            }
+            if cleanPreset.lowercased().hasSuffix(".cube") {
+                return URL(fileURLWithPath: cleanPreset).deletingPathExtension().lastPathComponent
+            }
+            return cleanPreset
+        }()
+        let existingFilter: Clip? = {
+            if let sel = selectedClip, sel.kind == .filter { return sel }
+            return TimelineRules.activeFilterClip(tracks: proj.tracks, clips: proj.clips, at: playheadSec)
+        }()
+
+        let mutate: ([Track], [Clip]) -> ([Track], [Clip]) = { tracks, clips in
+            if cleanPreset.isEmpty || cleanPreset == "None" {
+                if let ef = existingFilter {
+                    return (tracks, clips.filter { $0.id != ef.id })
+                }
+                return (tracks, clips)
+            }
+            if let ef = existingFilter {
+                let updated = clips.map { c -> Clip in
+                    guard c.id == ef.id else { return c }
+                    var copy = c
+                    copy.name = displayLabel
+                    copy.filterPreset = cleanPreset
+                    copy.filterIntensity = clampedInt
+                    if let r = revisionId { copy.catalogRevisionId = r }
+                    if let h = contentHash { copy.catalogContentHash = h }
+                    return copy
+                }
+                return (tracks, updated)
+            }
+            let spanStart: Double
+            let spanDur: Double
+            if let sel = self.selectedClip, sel.kind == .video || sel.kind == .image {
+                spanStart = sel.startTimeSec
+                spanDur = max(0.3, sel.durationSec)
+            } else {
+                let total = max(0.0, proj.totalDurationSec)
+                spanStart = max(0.0, min(self.playheadSec, max(0.0, total - 0.5)))
+                spanDur = total > spanStart + 0.3 ? (total - spanStart) : 5.0
+            }
+            self.seq += 1
+            let trackId = "t-f-\(self.seq)"
+            let ensured = TimelineRules.resolveInsertTrack(
+                trackType: .filter,
+                startSec: spanStart,
+                durationSec: spanDur,
+                tracks: tracks,
+                clips: clips,
+                makeId: { trackId }
+            )
+            self.seq += 1
+            let clip = Clip(
+                id: "c-\(self.seq)",
+                trackId: ensured.track.id,
+                mediaAssetId: nil,
+                kind: .filter,
+                name: displayLabel,
+                startTimeSec: spanStart,
+                durationSec: spanDur,
+                trimStartSec: 0,
+                mediaDurationSec: spanDur,
+                colorSeedHex: 0x0F766E,
+                filterPreset: cleanPreset,
+                filterIntensity: clampedInt,
+                catalogRevisionId: revisionId,
+                catalogContentHash: contentHash
+            )
+            return (ensured.tracks, clips + [clip])
+        }
+
+        if recordHistory {
+            executeCommand(cleanPreset == "None" ? "Remove Filter" : "Filter \(displayLabel)", mutate: mutate)
+        } else {
+            projects = projects.map { p in
+                guard p.id == pid else { return p }
+                var next = p
+                let (nt, nc) = mutate(p.tracks, p.clips)
+                next.tracks = nt
+                next.clips = nc
+                next.updatedAtLabel = "Just now"
+                next.updatedAtEpochMs = ProjectTimestampFormatter.nowEpochMs()
                 return next
             }
         }

@@ -429,6 +429,35 @@ struct MobileUnitTests {
         let sortedRecent = filterAndSortProjects([pOld, pNew], filter: .all, sortByName: false)
         expect(sortedRecent.map { $0.id } == ["p-new", "p-old"], "Recent sort orders newest updatedAtEpochMs first")
 
+        // 21. Filter clips & track compatibility + desktop evaluation precedence
+        expect(TimelineRules.isTrackCompatible(clipKind: .filter, trackType: .filter), "filter clip compatible with filter track")
+        expect(!TimelineRules.isTrackCompatible(clipKind: .filter, trackType: .video), "filter clip rejected on video track")
+        expect(!TimelineRules.isTrackCompatible(clipKind: .video, trackType: .filter), "video clip rejected on filter track")
+        expect(TimelineRules.defaultTrackType(for: .filter) == .filter, "default track for filter clip is .filter")
+        let tVid = Track(id: "tv", type: .video, name: "Video", index: 0)
+        let tFltLow = Track(id: "tf1", type: .filter, name: "Filter", index: 1)
+        let tFltTop = Track(id: "tf2", type: .filter, name: "Filter 2", index: 2)
+        let tFltHidden = Track(id: "tf3", type: .filter, name: "Filter 3", index: 3, hidden: true)
+        let tCap = Track(id: "tc", type: .caption, name: "Captions", index: 4)
+        let orderedF = TimelineRules.displayOrder(tracks: [tVid, tFltLow, tCap])
+        expect(orderedF.map { $0.type } == [.caption, .filter, .video], "display order places filter between caption/text and video")
+        let vPlain = Clip(id: "vp", trackId: "tv", mediaAssetId: nil, kind: .video, name: "V", startTimeSec: 0, durationSec: 10, trimStartSec: 0, mediaDurationSec: 10, colorSeedHex: 0)
+        let vOverride = Clip(id: "vo", trackId: "tv", mediaAssetId: nil, kind: .video, name: "VO", startTimeSec: 0, durationSec: 10, trimStartSec: 0, mediaDurationSec: 10, colorSeedHex: 0, filterPreset: "Warm", filterIntensity: 0.6)
+        let fLow = Clip(id: "fl", trackId: "tf1", mediaAssetId: nil, kind: .filter, name: "Cool", startTimeSec: 2, durationSec: 6, trimStartSec: 0, mediaDurationSec: 6, colorSeedHex: 0, filterPreset: "Cool", filterIntensity: 0.8)
+        let fTop = Clip(id: "ft", trackId: "tf2", mediaAssetId: nil, kind: .filter, name: "Cinematic", startTimeSec: 4, durationSec: 3, trimStartSec: 0, mediaDurationSec: 3, colorSeedHex: 0, filterPreset: "Cinematic", filterIntensity: 0.9)
+        let fHid = Clip(id: "fh", trackId: "tf3", mediaAssetId: nil, kind: .filter, name: "B&W", startTimeSec: 0, durationSec: 10, trimStartSec: 0, mediaDurationSec: 10, colorSeedHex: 0, filterPreset: "B&W", filterIntensity: 1.0)
+        let allFTracks = [tVid, tFltLow, tFltTop, tFltHidden]
+        let allFClips = [vPlain, vOverride, fLow, fTop, fHid]
+        expect(TimelineRules.activeFilterClip(tracks: allFTracks, clips: allFClips, at: 1.0) == nil, "no active filter clip outside bounds (hidden skipped)")
+        expect(TimelineRules.activeFilterClip(tracks: allFTracks, clips: allFClips, at: 2.5)?.id == "fl", "lower visible filter clip active at 2.5s")
+        expect(TimelineRules.activeFilterClip(tracks: allFTracks, clips: allFClips, at: 5.0)?.id == "ft", "topmost visible filter clip wins at 5.0s")
+        let effInherited = TimelineRules.effectiveFilter(for: vPlain, tracks: allFTracks, clips: allFClips, at: 5.0)
+        expect(effInherited.preset == "Cinematic" && abs(effInherited.intensity - 0.9) < 0.001, "plain video inherits topmost filter clip")
+        let effOverride = TimelineRules.effectiveFilter(for: vOverride, tracks: allFTracks, clips: allFClips, at: 5.0)
+        expect(effOverride.preset == "Warm" && abs(effOverride.intensity - 0.6) < 0.001, "per-clip filter overrides timeline filter clip")
+        let effNone = TimelineRules.effectiveFilter(for: vPlain, tracks: allFTracks, clips: allFClips, at: 9.0)
+        expect(effNone.preset == "None", "video outside filter clip resolves to None")
+
         print("iOS Unit Tests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
     }

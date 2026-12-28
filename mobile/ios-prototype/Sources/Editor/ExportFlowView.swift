@@ -1283,7 +1283,8 @@ struct ExportFlowView: View {
     private func summaryBadges(project: Project?) -> [String] {
         guard let proj = project else { return [] }
         var out: [String] = []
-        if let lutClip = proj.clips.first(where: { $0.filterPreset != "None" && !$0.filterPreset.isEmpty }) {
+        if let lutClip = proj.clips.first(where: { $0.kind == .filter && $0.filterPreset != "None" && !$0.filterPreset.isEmpty })
+            ?? proj.clips.first(where: { $0.filterPreset != "None" && !$0.filterPreset.isEmpty }) {
             out.append("LUT: \(friendlyLutLabel(lutClip.filterPreset))")
         }
         let fxCount = proj.clips.filter { $0.effectKind != "None" && !$0.effectKind.isEmpty }.count

@@ -125,6 +125,7 @@ internal fun EditorBottomToolbar(
         clip == null -> palette.accentPrimary
         clip.kind == ClipKind.CAPTION -> Color(0xFFC084FC)
         clip.kind == ClipKind.TEXT -> Color(0xFFFACC15)
+        clip.kind == ClipKind.FILTER -> Color(0xFF14B8A6)
         clip.kind == ClipKind.AUDIO -> Color(0xFF34D399)
         isOverlayClip -> Color(0xFF22C55E)
         else -> Color(0xFF38BDF8)
@@ -287,6 +288,26 @@ internal fun EditorBottomToolbar(
                                     Text(lbl, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+                    }
+
+                    // --- L1: Filter Clip Context ---
+                    clip != null && clip.kind == ClipKind.FILTER -> {
+                        ClypraToolButton(ClypraIcons.FiltersTab, "Edit", palette.accentPrimary) {
+                            store.activeCatalogKind = CatalogKind.FILTER
+                            store.activeSheet = EditorSheet.FILTERS
+                        }
+                        ClypraToolButton(ClypraIcons.ToolbarSplit, "Split", palette.textPrimary) {
+                            store.splitSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
+                        }
+                        ClypraToolButton(ClypraIcons.Cut, "Trim", palette.textPrimary, hasNested = true) {
+                            subMode = ToolbarSubMode.TRIM
+                        }
+                        ClypraToolButton(ClypraIcons.Duplicate, "Duplicate", palette.textPrimary) {
+                            store.duplicateSelectedClip(false)
+                        }
+                        ClypraToolButton(ClypraIcons.Trash, "Delete", palette.danger) {
+                            store.deleteSelectedClip(); triggerHaptic(HapticFeedbackType.LongPress)
                         }
                     }
 

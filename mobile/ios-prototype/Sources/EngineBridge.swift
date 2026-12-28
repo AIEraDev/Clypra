@@ -73,7 +73,7 @@ enum SceneJsonBuilder {
             let safePath = playbackPath.replacingOccurrences(of: "\"", with: "\\\"")
             let colorJson = bypassGrades
                 ? "{\"exposure\":0,\"contrast\":1,\"saturation\":1,\"temperature\":0,\"tint\":0,\"brightness\":0,\"sepia\":0,\"grayscale\":0,\"hueRotate\":0,\"vignette\":0,\"grainIntensity\":0,\"blurStrength\":0,\"blurRadius\":0,\"glowStrength\":0}"
-                : Self.colorGradeJson(for: clip, catalogRepo: catalogRepo)
+                : Self.colorGradeJson(for: clip, project: project, timeSec: timeSec, catalogRepo: catalogRepo)
             return String(
                 format: "{\"layerId\":\"%@\",\"assetId\":\"%@\",\"videoPath\":\"%@\",\"sourceTime\":{\"frameIndex\":%d,\"ticks\":%lld,\"timescale\":1000000},\"x\":%.2f,\"y\":%.2f,\"width\":%.2f,\"height\":%.2f,\"rotation\":%.2f,\"flipX\":%@,\"flipY\":%@,\"opacity\":%.3f,\"zIndex\":%d,\"blendMode\":\"%@\",\"fitMode\":\"%@\",\"colorGrade\":%@}",
                 clip.id, clip.id, safePath, clipFrame, clipTicks, x, y, w, h, effRotation, clip.flipX ? "true" : "false", clip.flipY ? "true" : "false", kf.opacity, z, clip.blendMode.lowercased(), clip.fitMode.lowercased(), colorJson
@@ -99,7 +99,7 @@ enum SceneJsonBuilder {
         }
     }
 
-    private static func colorGradeJson(for clip: Clip, catalogRepo: CatalogRepository?) -> String {
+    private static func colorGradeJson(for clip: Clip, project: Project, timeSec: Double, catalogRepo: CatalogRepository?) -> String {
         var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
@@ -113,11 +113,13 @@ enum SceneJsonBuilder {
         var blurStr: Float = 0
         var blurRad: Float = 0
         var glow: Float = 0
-        let t = clip.effectiveFilterIntensity
+        let resolvedFilter = TimelineRules.effectiveFilter(for: clip, tracks: project.tracks, clips: project.clips, at: timeSec)
+        let activeFilterPreset = resolvedFilter.preset
+        let t = resolvedFilter.intensity
 
         // Blend live/cached API or built-in filter params smoothly toward identity by `t`.
         if t > 0.001 {
-            if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: clip.filterPreset) {
+            if let fp = catalogRepo?.resolveParams(kind: .filter, nameOrId: activeFilterPreset) {
                 if let v = fp["exposure"] { exp += Float(v) * t }
                 if let v = fp["contrast"] { con *= 1.0 + (Float(v) - 1.0) * t }
                 if let v = fp["saturation"] { sat *= 1.0 + (Float(v) - 1.0) * t }
@@ -126,7 +128,7 @@ enum SceneJsonBuilder {
                 if let v = fp["grayscale"] { gray = max(gray, Float(v) * t) }
                 if let v = fp["vignette"] { vig = max(vig, Float(v) * t) }
             } else {
-                switch clip.filterPreset {
+                switch activeFilterPreset {
                 case "Cinematic":
                     con *= 1.0 + (1.12 - 1.0) * t
                     sat *= 1.0 + (0.88 - 1.0) * t
@@ -171,7 +173,7 @@ enum SceneJsonBuilder {
         }
 
         // Real 3D .cube LUT path (either "builtin:<id>" or absolute imported .cube file path).
-        let fp = clip.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fp = activeFilterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
         let isLut = fp.hasPrefix("builtin:") || fp.lowercased().hasSuffix(".cube")
         let lutJson: String
         if isLut {

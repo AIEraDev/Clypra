@@ -66,6 +66,7 @@ struct ClypraPalette {
     let trackTextFill: Color
     let trackTextBorder: Color
     let trackCaptionFill: Color
+    let trackFilterFill: Color
     let trackCaptionBorder: Color
 
     static let dark = ClypraPalette(
@@ -99,6 +100,7 @@ struct ClypraPalette {
         trackTextFill: Color(hex: 0x5C3D1E),
         trackTextBorder: Color(hex: 0xD98A36),
         trackCaptionFill: Color(hex: 0x4B2E4D),
+        trackFilterFill: Color(hex: 0x0F766E),
         trackCaptionBorder: Color(hex: 0xC06CC6)
     )
 
@@ -133,6 +135,7 @@ struct ClypraPalette {
         trackTextFill: Color(hex: 0x7C4F1D),
         trackTextBorder: Color(hex: 0x593812),
         trackCaptionFill: Color(hex: 0x633566),
+        trackFilterFill: Color(hex: 0x0D9488),
         trackCaptionBorder: Color(hex: 0x47244A)
     )
 }

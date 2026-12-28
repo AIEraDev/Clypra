@@ -620,6 +620,7 @@ private struct TimelineOverviewMinimapView: View {
                         case .video, .image: return (h * 0.42, 4.0, palette.accentPrimary.opacity(0.75))
                         case .audio: return (h * 0.72, 3.0, palette.success.opacity(0.70))
                         case .text, .caption: return (h * 0.18, 2.5, Color.orange.opacity(0.78))
+                        case .filter: return (h * 0.30, 2.5, palette.trackFilterFill.opacity(0.92))
                         }
                     }()
                     let rr = Path(roundedRect: CGRect(x: x0, y: y, width: rectW, height: bh), cornerRadius: 1.2)
@@ -863,6 +864,7 @@ struct IOSClipPillView: View {
             case .audio: return palette.trackAudioFill
             case .text: return palette.trackTextFill
             case .caption: return palette.trackCaptionFill
+            case .filter: return palette.trackFilterFill
             }
         }()
         let borderCol: Color = selected ? .white : (clip.isMissing ? palette.danger : fill.blended(with: .white, fraction: 0.25))
@@ -959,7 +961,16 @@ struct IOSClipPillView: View {
                         .font(ClypraFont.sans(9, weight: .semibold))
                         .foregroundColor(.white.opacity(0.95))
                         .lineLimit(1)
-                    if w >= 78 && clip.filterPreset != "None" && !clip.filterPreset.isEmpty {
+                    if w >= 78 && clip.kind == .filter {
+                        Text("\(Int((clip.effectiveFilterIntensity * 100).rounded()))%")
+                            .font(ClypraFont.sans(7.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.32))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .lineLimit(1)
+                    } else if w >= 78 && clip.filterPreset != "None" && !clip.filterPreset.isEmpty {
                         Text(clip.filterPreset)
                             .font(ClypraFont.sans(7.5, weight: .bold))
                             .foregroundColor(.white)

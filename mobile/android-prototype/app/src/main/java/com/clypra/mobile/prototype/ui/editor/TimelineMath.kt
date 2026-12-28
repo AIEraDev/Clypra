@@ -162,6 +162,13 @@ object TimelineMath {
                 iconRes = ClypraIcons.CaptionsTab,
                 isAudio = false
             )
+            TrackType.FILTER -> TrackVisualSpec(
+                badge = if (totalOfType > 1) "F$rank" else "F",
+                rowHeight = 30.dp,
+                clipHeight = 26.dp,
+                iconRes = ClypraIcons.FiltersTab,
+                isAudio = false
+            )
         }
     }
 }

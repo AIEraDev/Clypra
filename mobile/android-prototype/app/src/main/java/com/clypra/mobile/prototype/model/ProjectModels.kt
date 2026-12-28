@@ -6,9 +6,9 @@ package com.clypra.mobile.prototype.model
  * - src/types/keyframes.ts (Keyframe)
  * - src/core/history/CommandJournal.ts (EditCommand)
  */
-enum class TrackType { VIDEO, OVERLAY, AUDIO, TEXT, CAPTION }
+enum class TrackType { VIDEO, OVERLAY, AUDIO, TEXT, CAPTION, FILTER }
 enum class MediaKind { VIDEO, IMAGE, AUDIO }
-enum class ClipKind { VIDEO, IMAGE, AUDIO, TEXT, CAPTION }
+enum class ClipKind { VIDEO, IMAGE, AUDIO, TEXT, CAPTION, FILTER }
 
 data class Keyframe(
     val id: String,

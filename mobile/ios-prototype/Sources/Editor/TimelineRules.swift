@@ -54,6 +54,8 @@ enum TimelineRules {
             return trackType == .text
         case .caption:
             return trackType == .caption
+        case .filter:
+            return trackType == .filter
         }
     }
 
@@ -63,6 +65,7 @@ enum TimelineRules {
         case .audio: return .audio
         case .text: return .text
         case .caption: return .caption
+        case .filter: return .filter
         }
     }
 
@@ -72,6 +75,37 @@ enum TimelineRules {
 
     static func isTrackHidden(_ trackId: String, tracks: [Track]) -> Bool {
         tracks.first(where: { $0.id == trackId })?.isHidden ?? false
+    }
+
+    /// Finds the topmost visible timeline `filter` clip covering `timeSec`
+    /// (desktop `evaluator.ts` parity: highest `track.index` / top visual lane wins).
+    static func activeFilterClip(tracks: [Track], clips: [Clip], at timeSec: Double) -> Clip? {
+        let trackMap = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        return clips
+            .filter { c in
+                guard c.kind == .filter else { return false }
+                if let tr = trackMap[c.trackId], tr.isHidden { return false }
+                guard c.filterPreset != "None", !c.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+                return timeSec >= c.startTimeSec - 1e-4 && timeSec < c.startTimeSec + c.durationSec
+            }
+            .sorted { a, b in
+                let ta = trackMap[a.trackId]?.index ?? 0
+                let tb = trackMap[b.trackId]?.index ?? 0
+                return ta > tb
+            }
+            .first
+    }
+
+    /// Exact desktop precedence: per-clip filter overrides the global timeline `filter` clip.
+    static func effectiveFilter(for clip: Clip, tracks: [Track], clips: [Clip], at timeSec: Double) -> (preset: String, intensity: Float) {
+        let own = clip.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty && own != "None" {
+            return (own, clip.effectiveFilterIntensity)
+        }
+        if let fc = activeFilterClip(tracks: tracks, clips: clips, at: timeSec) {
+            return (fc.filterPreset.trimmingCharacters(in: .whitespacesAndNewlines), fc.effectiveFilterIntensity)
+        }
+        return ("None", 1.0)
     }
 
     /// Primary video track (A-roll, lowest index `.video` track) is never auto-pruned.
@@ -88,9 +122,10 @@ enum TimelineRules {
             switch t {
             case .caption: return 0
             case .text: return 1
-            case .overlay: return 2
-            case .video: return 3
-            case .audio: return 4
+            case .filter: return 2
+            case .overlay: return 3
+            case .video: return 4
+            case .audio: return 5
             }
         }
         return tracks.sorted { a, b in
@@ -111,6 +146,7 @@ enum TimelineRules {
             case .text: return 2
             case .caption: return 3
             case .audio: return 4
+            case .filter: return 5
             }
         }
         let sorted = tracks.sorted { a, b in
@@ -312,6 +348,7 @@ enum TimelineRules {
             case .audio: return "Audio"
             case .text: return "Text"
             case .caption: return "Captions"
+            case .filter: return "Filter"
             }
         }()
         let label = countOfType == 1 ? baseLabel : "\(baseLabel) \(countOfType)"

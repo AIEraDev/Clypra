@@ -67,6 +67,7 @@ object TimelineRules {
         ClipKind.AUDIO -> trackType == TrackType.AUDIO
         ClipKind.TEXT -> trackType == TrackType.TEXT
         ClipKind.CAPTION -> trackType == TrackType.CAPTION
+        ClipKind.FILTER -> trackType == TrackType.FILTER
     }
 
     fun defaultTrackType(clipKind: ClipKind): TrackType = when (clipKind) {
@@ -74,6 +75,7 @@ object TimelineRules {
         ClipKind.AUDIO -> TrackType.AUDIO
         ClipKind.TEXT -> TrackType.TEXT
         ClipKind.CAPTION -> TrackType.CAPTION
+        ClipKind.FILTER -> TrackType.FILTER
     }
 
     fun isTrackLocked(trackId: String, tracks: List<Track>): Boolean =
@@ -81,6 +83,36 @@ object TimelineRules {
 
     fun isTrackHidden(trackId: String, tracks: List<Track>): Boolean =
         tracks.firstOrNull { it.id == trackId }?.hidden ?: false
+
+    /**
+     * Finds the topmost visible timeline `filter` clip covering `timeSec`
+     * (desktop `evaluator.ts` parity: highest `track.index` / top visual lane wins).
+     */
+    fun activeFilterClip(tracks: List<Track>, clips: List<Clip>, timeSec: Double): Clip? {
+        val trackMap = tracks.associateBy { it.id }
+        return clips
+            .filter { c ->
+                if (c.kind != ClipKind.FILTER) return@filter false
+                if (trackMap[c.trackId]?.hidden == true) return@filter false
+                val fp = c.filterPreset.trim()
+                if (fp.isEmpty() || fp == "None") return@filter false
+                timeSec >= c.startTimeSec - 1e-4 && timeSec < c.startTimeSec + c.durationSec
+            }
+            .maxByOrNull { trackMap[it.trackId]?.index ?: 0 }
+    }
+
+    /** Exact desktop precedence: per-clip filter overrides the global timeline `filter` clip. */
+    fun effectiveFilter(clip: Clip, tracks: List<Track>, clips: List<Clip>, timeSec: Double): Pair<String, Float> {
+        val own = clip.filterPreset.trim()
+        if (own.isNotEmpty() && own != "None") {
+            return own to clip.filterIntensity.coerceIn(0f, 1f)
+        }
+        val fc = activeFilterClip(tracks, clips, timeSec)
+        if (fc != null) {
+            return fc.filterPreset.trim() to fc.filterIntensity.coerceIn(0f, 1f)
+        }
+        return "None" to 1.0f
+    }
 
     /** Primary video track (A-roll, lowest index VIDEO track) is never auto-pruned. */
     fun primaryVideoTrackId(tracks: List<Track>): String? =
@@ -98,9 +130,10 @@ object TimelineRules {
                 when (t.type) {
                     TrackType.CAPTION -> 0
                     TrackType.TEXT -> 1
-                    TrackType.OVERLAY -> 2
-                    TrackType.VIDEO -> 3
-                    TrackType.AUDIO -> 4
+                    TrackType.FILTER -> 2
+                    TrackType.OVERLAY -> 3
+                    TrackType.VIDEO -> 4
+                    TrackType.AUDIO -> 5
                 }
             },
             { t -> if (t.type == TrackType.AUDIO) t.index else -t.index }
@@ -121,6 +154,7 @@ object TimelineRules {
                         TrackType.TEXT -> 2
                         TrackType.CAPTION -> 3
                         TrackType.AUDIO -> 4
+                        TrackType.FILTER -> 5
                     }
                 },
                 { it.index }
@@ -310,6 +344,7 @@ object TimelineRules {
             TrackType.AUDIO -> "Audio"
             TrackType.TEXT -> "Text"
             TrackType.CAPTION -> "Captions"
+            TrackType.FILTER -> "Filter"
         }
         val label = if (countOfType == 1) baseLabel else "$baseLabel $countOfType"
         val created = Track(makeId(), trackType, label, nextIdx)

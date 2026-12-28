@@ -158,7 +158,7 @@ object SceneJsonBuilder {
         val colorJson = if (bypassGrades) {
             """{"exposure":0,"contrast":1,"saturation":1,"temperature":0,"tint":0,"brightness":0,"sepia":0,"grayscale":0,"hueRotate":0,"vignette":0,"grainIntensity":0,"blurStrength":0,"blurRadius":0,"glowStrength":0}"""
         } else {
-            colorGradeJson(clip, catalogRepo)
+            colorGradeJson(clip, project, timeSec, catalogRepo)
         }
         return String.format(
             Locale.US,
@@ -167,7 +167,7 @@ object SceneJsonBuilder {
         )
     }
 
-    private fun colorGradeJson(clip: Clip, catalogRepo: CatalogRepository?): String {
+    private fun colorGradeJson(clip: Clip, project: Project, timeSec: Double, catalogRepo: CatalogRepository?): String {
         var exp = clip.exposure
         var con = clip.contrast
         var sat = clip.saturation
@@ -181,10 +181,10 @@ object SceneJsonBuilder {
         var blurStr = 0f
         var blurRad = 0f
         var glow = 0f
-        val t = clip.filterIntensity.coerceIn(0f, 1f)
+        val (activeFilterPreset, t) = TimelineRules.effectiveFilter(clip, project.tracks, project.clips, timeSec)
 
         if (t > 0.001f) {
-            val filterParams = catalogRepo?.resolveParams(CatalogKind.FILTER, clip.filterPreset)
+            val filterParams = catalogRepo?.resolveParams(CatalogKind.FILTER, activeFilterPreset)
             if (filterParams != null) {
                 filterParams["exposure"]?.let { exp += it.toFloat() * t }
                 filterParams["contrast"]?.let { con *= 1f + (it.toFloat() - 1f) * t }
@@ -194,7 +194,7 @@ object SceneJsonBuilder {
                 filterParams["grayscale"]?.let { gray = max(gray, it.toFloat() * t) }
                 filterParams["vignette"]?.let { vig = max(vig, it.toFloat() * t) }
             } else {
-                when (clip.filterPreset) {
+                when (activeFilterPreset) {
                     "Cinematic" -> { con *= 1f + 0.12f * t; sat *= 1f - 0.12f * t; temp -= 0.08f * t; vig = 0.35f * t }
                     "Warm" -> { temp += 0.28f * t; sat *= 1f + 0.08f * t; sepia = 0.14f * t }
                     "Cool" -> { temp -= 0.28f * t; sat *= 1f - 0.06f * t }
@@ -227,7 +227,7 @@ object SceneJsonBuilder {
             }
         }
 
-        val fp = clip.filterPreset.trim()
+        val fp = activeFilterPreset.trim()
         val isLut = fp.startsWith("builtin:") || fp.lowercase(Locale.US).endsWith(".cube")
         val lutJson = if (isLut) {
             val esc = fp.replace("\\", "\\\\").replace("\"", "\\\"")

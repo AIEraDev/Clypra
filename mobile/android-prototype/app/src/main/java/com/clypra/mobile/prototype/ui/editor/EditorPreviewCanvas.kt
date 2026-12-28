@@ -133,7 +133,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
             val effR = lt?.rotationDeg ?: kf.rotationDeg
             "${it.id}:${it.trackId}:${layerZMap[it.trackId] ?: 0}:${it.fitMode}:${String.format(java.util.Locale.US, "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)}:${if (it.flipX) 1 else 0}${if (it.flipY) 1 else 0}:${it.blendMode}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}:${it.effectKind}:${String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", it.exposure, it.contrast, it.saturation, it.temperature, it.tint, it.brightness, it.vignette, it.grainIntensity)}"
         }
-    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.previewQuality}|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$activeSig"
+    val activeFilterClip = TimelineRules.activeFilterClip(project.tracks, project.clips, store.playheadSec)
+    val filterSig = activeFilterClip?.let { "${it.id}:${it.filterPreset}:${String.format(java.util.Locale.US, "%.2f", it.filterIntensity)}" } ?: "none"
+    val renderKey = "${project.id}|${project.aspectRatio}|$frameIdx|${store.previewQuality}|${store.catalogRevision}|${store.isComparingOriginal}|${store.proxyEditingEnabled}|$proxyRev|$imageCacheRev|$filterSig|$activeSig"
     if (!store.engineSession.isSurfaceReady) {
         lastRenderKey.value = ""
     }
@@ -335,7 +337,9 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                             letterSpacing = 0.6.sp
                         )
                     }
-                } else if (store.activeSheet == EditorSheet.FILTERS && baseVisual.filterPreset != "None") {
+                } else if (store.activeSheet == EditorSheet.FILTERS && (activeFilterClip != null || baseVisual.filterPreset != "None")) {
+                    val badgePreset = activeFilterClip?.name?.takeIf { it.isNotBlank() } ?: baseVisual.filterPreset
+                    val badgePct = ((activeFilterClip?.filterIntensity ?: baseVisual.filterIntensity) * 100f).toInt()
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -351,7 +355,7 @@ internal fun DummyPreviewCanvas(store: PrototypeStore, project: Project) {
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                "${baseVisual.filterPreset} · ${(baseVisual.filterIntensity * 100f).toInt()}%",
+                                "$badgePreset · $badgePct%",
                                 color = Color.White,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold

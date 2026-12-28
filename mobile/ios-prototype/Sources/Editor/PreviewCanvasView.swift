@@ -179,10 +179,19 @@ struct PreviewCanvasView: View {
                     Spacer()
                 }
                 .allowsHitTesting(false)
-            } else if store.activeSheet == .filters, let b = base, b.filterPreset != "None" {
+            } else if store.activeSheet == .filters,
+                      let effFilter: (preset: String, intensity: Float) = {
+                          if let fc = TimelineRules.activeFilterClip(tracks: project.tracks, clips: project.clips, at: store.playheadSec) {
+                              return (fc.filterPreset, fc.effectiveFilterIntensity)
+                          }
+                          if let b = base, b.filterPreset != "None" {
+                              return (b.filterPreset, b.effectiveFilterIntensity)
+                          }
+                          return nil
+                      }() {
                 VStack {
                     HStack(spacing: 6) {
-                        Text("\(Self.displayFilterLabel(b.filterPreset)) · \(Int((b.effectiveFilterIntensity * 100).rounded()))%")
+                        Text("\(Self.displayFilterLabel(effFilter.preset)) · \(Int((effFilter.intensity * 100).rounded()))%")
                             .font(ClypraFont.sans(10.5, weight: .semibold))
                             .foregroundColor(.white)
                             .lineLimit(1)
@@ -717,7 +726,9 @@ struct PreviewCanvasView: View {
                 return "\(c.id):\(c.trackId):\(layerZMap[c.trackId] ?? 0):\(c.fitMode):\(String(format: "%.3f,%.3f,%.3f,%.1f,%.2f", effS, effX, effY, effR, kf.opacity)):\(c.flipX ? 1 : 0)\(c.flipY ? 1 : 0):\(c.blendMode):\(c.filterPreset):\(String(format: "%.2f", c.effectiveFilterIntensity)):\(c.effectKind):\(String(format: "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f", c.exposure, c.contrast, c.saturation, c.temperature ?? 0, c.tint ?? 0, c.brightness ?? 0, c.vignette ?? 0, c.grainIntensity ?? 0))"
             }
             .joined(separator: ",")
-        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(activeSig)"
+        let activeFilterClip = TimelineRules.activeFilterClip(tracks: project.tracks, clips: project.clips, at: timeSec)
+        let filterSig = activeFilterClip.map { "\($0.id):\($0.filterPreset):\(String(format: "%.2f", $0.effectiveFilterIntensity))" } ?? "none"
+        let key = "\(project.id)|\(project.aspectRatio)|\(frameIdx)|\(store.previewQuality)|\(store.catalogRevision)|\(store.isComparingOriginal)|\(store.proxyEditingEnabled)|\(ProxyManager.shared.revision)|\(imageCache.revision)|\(filterSig)|\(activeSig)"
         guard key != lastRenderKey else { return }
         lastRenderKey = key
         let json = SceneJsonBuilder.buildFrameRequestJson(

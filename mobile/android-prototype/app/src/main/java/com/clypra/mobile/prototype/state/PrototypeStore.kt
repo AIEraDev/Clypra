@@ -1467,13 +1467,14 @@ class PrototypeStore {
         catalogRepo.markCached(item)
         when (item.kind) {
             CatalogKind.FILTER -> {
-                val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
-                if (target == null) {
-                    showToast("Add a video or image clip first")
-                    return
-                }
-                updateSelectedColorAndEffect(filterPreset = item.title)
-                showToast("Applied filter: ${item.title}")
+                applyFilterClip(
+                    preset = item.title,
+                    intensity = 1.0f,
+                    revisionId = item.revisionId,
+                    contentHash = item.contentHash,
+                    recordHistory = true
+                )
+                showToast("Added filter clip: ${item.title}")
             }
             CatalogKind.VIDEO_EFFECT -> {
                 val target = selectedClip ?: activeProject?.clips?.firstOrNull { it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE }
@@ -1751,6 +1752,109 @@ class PrototypeStore {
             val pid = activeProjectId ?: return
             projects = projects.map { p ->
                 if (p.id != pid) p else p.copy(clips = p.clips.map(mapper))
+            }
+        }
+    }
+
+    /**
+     * Adds or updates a first-class timeline `filter` clip on a dedicated `FILTER` track
+     * (desktop `trackTypeConfig.ts` & `evaluator.ts` parity).
+     */
+    fun applyFilterClip(
+        preset: String,
+        intensity: Float,
+        revisionId: String? = null,
+        contentHash: String? = null,
+        recordHistory: Boolean = true
+    ) {
+        val pid = activeProjectId ?: return
+        val proj = activeProject ?: return
+        val cleanPreset = preset.trim()
+        val clampedInt = intensity.coerceIn(0f, 1f)
+        val displayLabel = when {
+            cleanPreset.startsWith("builtin:") -> cleanPreset.removePrefix("builtin:").replace("-", " ").replaceFirstChar { it.uppercase() }
+            cleanPreset.lowercase(java.util.Locale.US).endsWith(".cube") -> java.io.File(cleanPreset).nameWithoutExtension
+            else -> cleanPreset
+        }
+        val existingFilter = selectedClip?.takeIf { it.kind == ClipKind.FILTER }
+            ?: TimelineRules.activeFilterClip(proj.tracks, proj.clips, playheadSec)
+
+        val mutate: (List<Track>, List<Clip>) -> Pair<List<Track>, List<Clip>> = { tracks, clips ->
+            when {
+                cleanPreset.isEmpty() || cleanPreset == "None" -> {
+                    if (existingFilter != null) tracks to clips.filterNot { it.id == existingFilter.id }
+                    else tracks to clips
+                }
+                existingFilter != null -> {
+                    tracks to clips.map { c ->
+                        if (c.id == existingFilter.id) c.copy(
+                            name = displayLabel,
+                            filterPreset = cleanPreset,
+                            filterIntensity = clampedInt,
+                            catalogRevisionId = revisionId ?: c.catalogRevisionId,
+                            catalogContentHash = contentHash ?: c.catalogContentHash
+                        ) else c
+                    }
+                }
+                else -> {
+                    val sel = selectedClip
+                    val spanStart: Double
+                    val spanDur: Double
+                    if (sel != null && (sel.kind == ClipKind.VIDEO || sel.kind == ClipKind.IMAGE)) {
+                        spanStart = sel.startTimeSec
+                        spanDur = sel.durationSec.coerceAtLeast(0.3)
+                    } else {
+                        val total = proj.totalDurationSec.coerceAtLeast(0.0)
+                        spanStart = playheadSec.coerceIn(0.0, (total - 0.5).coerceAtLeast(0.0))
+                        spanDur = if (total > spanStart + 0.3) total - spanStart else 5.0
+                    }
+                    seq += 1
+                    val trackId = "t-f-$seq"
+                    val (ensuredTrack, nextTracks) = TimelineRules.resolveInsertTrack(
+                        trackType = TrackType.FILTER,
+                        startSec = spanStart,
+                        durationSec = spanDur,
+                        tracks = tracks,
+                        clips = clips,
+                        makeId = { trackId }
+                    )
+                    seq += 1
+                    val newClip = Clip(
+                        id = "c-$seq",
+                        trackId = ensuredTrack.id,
+                        mediaAssetId = null,
+                        kind = ClipKind.FILTER,
+                        name = displayLabel,
+                        startTimeSec = spanStart,
+                        durationSec = spanDur,
+                        trimStartSec = 0.0,
+                        mediaDurationSec = spanDur,
+                        colorSeedHex = 0xFF0F766E,
+                        filterPreset = cleanPreset,
+                        filterIntensity = clampedInt,
+                        catalogRevisionId = revisionId,
+                        catalogContentHash = contentHash
+                    )
+                    nextTracks to (clips + newClip)
+                }
+            }
+        }
+
+        if (recordHistory) {
+            executeCommand(if (cleanPreset == "None") "Remove Filter" else "Filter $displayLabel") { tracks, clips ->
+                mutate(tracks, clips)
+            }
+        } else {
+            projects = projects.map { p ->
+                if (p.id != pid) p else {
+                    val (nt, nc) = mutate(p.tracks, p.clips)
+                    p.copy(
+                        tracks = nt,
+                        clips = nc,
+                        updatedAtLabel = "Just now",
+                        updatedAtEpochMs = com.clypra.mobile.prototype.model.ProjectTimestampFormatter.nowEpochMs()
+                    )
+                }
             }
         }
     }

@@ -107,9 +107,11 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
     val targetClip = store.selectedClip ?: store.activeProject?.clips?.firstOrNull {
         it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE
     }
+    val activeFilterClip = store.selectedClip?.takeIf { it.kind == ClipKind.FILTER }
+        ?: store.activeProject?.let { com.clypra.mobile.prototype.ui.editor.TimelineRules.activeFilterClip(it.tracks, it.clips, store.playheadSec) }
 
-    var initialFilter by remember { mutableStateOf(targetClip?.filterPreset ?: "None") }
-    var initialIntensity by remember { mutableFloatStateOf(targetClip?.filterIntensity ?: 1f) }
+    var initialFilter by remember { mutableStateOf(activeFilterClip?.filterPreset ?: targetClip?.filterPreset ?: "None") }
+    var initialIntensity by remember { mutableFloatStateOf(activeFilterClip?.filterIntensity ?: targetClip?.filterIntensity ?: 1f) }
     var didApply by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
     var frameBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -131,7 +133,7 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
             val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("empty")
             if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) error("size")
             dest.writeBytes(bytes)
-            store.updateSelectedColorAndEffect(filterPreset = dest.absolutePath, filterIntensity = 1f, recordHistory = false)
+            store.applyFilterClip(preset = dest.absolutePath, intensity = 1f, recordHistory = false)
             store.showToast("Applied custom .cube LUT")
         }.onFailure {
             store.showToast("Could not import .cube file")
@@ -156,8 +158,8 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
         }
     }
 
-    val currentFilterName = targetClip?.filterPreset ?: "None"
-    val currentIntensity = (targetClip?.filterIntensity ?: 1f).coerceIn(0f, 1f)
+    val currentFilterName = activeFilterClip?.filterPreset ?: targetClip?.filterPreset ?: "None"
+    val currentIntensity = (activeFilterClip?.filterIntensity ?: targetClip?.filterIntensity ?: 1f).coerceIn(0f, 1f)
     val isNeutral = currentFilterName == "None" || currentFilterName.isEmpty()
     val intensityPct = (currentIntensity * 100f).roundToInt()
 
@@ -185,9 +187,9 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
         onDispose {
             store.isComparingOriginal = false
             if (!didApply) {
-                store.updateSelectedColorAndEffect(
-                    filterPreset = initialFilter,
-                    filterIntensity = initialIntensity,
+                store.applyFilterClip(
+                    preset = initialFilter,
+                    intensity = initialIntensity,
                     recordHistory = false
                 )
             }
@@ -253,7 +255,7 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                         lastSnapBucket = bucket
-                        store.updateSelectedColorAndEffect(filterIntensity = f, recordHistory = false)
+                        store.applyFilterClip(preset = currentFilterName, intensity = f, recordHistory = false)
                     },
                     enabled = !isNeutral,
                     valueRange = 0f..1f,
@@ -289,9 +291,9 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                             .height(26.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
-                                store.updateSelectedColorAndEffect(
-                                    filterPreset = id,
-                                    filterIntensity = if (active) currentIntensity else 1f,
+                                store.applyFilterClip(
+                                    preset = id,
+                                    intensity = if (active) currentIntensity else 1f,
                                     recordHistory = false
                                 )
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -368,9 +370,9 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                         isFav = isFav,
                         frameBitmap = frameBitmap,
                         onSelect = {
-                            store.updateSelectedColorAndEffect(
-                                filterPreset = if (isNone) "None" else item.title,
-                                filterIntensity = if (isNone) 1f else if (currentFilterName == "None") 0.85f else currentIntensity,
+                            store.applyFilterClip(
+                                preset = if (isNone) "None" else item.title,
+                                intensity = if (isNone) 1f else if (currentFilterName == "None") 0.85f else currentIntensity,
                                 recordHistory = false
                             )
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -397,7 +399,7 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
-                            store.updateSelectedColorAndEffect(filterPreset = "None", filterIntensity = 1f, recordHistory = false)
+                            store.applyFilterClip(preset = "None", intensity = 1f, recordHistory = false)
                         }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 )
@@ -443,15 +445,15 @@ fun FiltersStripModalSheet(store: PrototypeStore) {
                             val finalFilter = currentFilterName
                             val finalIntensity = currentIntensity
                             didApply = true
-                            store.updateSelectedColorAndEffect(
-                                filterPreset = initialFilter,
-                                filterIntensity = initialIntensity,
+                            store.applyFilterClip(
+                                preset = initialFilter,
+                                intensity = initialIntensity,
                                 recordHistory = false
                             )
                             if (finalFilter != initialFilter || abs(finalIntensity - initialIntensity) > 0.005f) {
-                                store.updateSelectedColorAndEffect(
-                                    filterPreset = finalFilter,
-                                    filterIntensity = finalIntensity,
+                                store.applyFilterClip(
+                                    preset = finalFilter,
+                                    intensity = finalIntensity,
                                     recordHistory = true
                                 )
                             }

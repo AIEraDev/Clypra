@@ -152,7 +152,8 @@ private fun friendlyFlowLut(raw: String): String = when (raw) {
 private fun flowSummaryBadges(project: Project?): List<String> {
     if (project == null) return emptyList()
     val out = mutableListOf<String>()
-    project.clips.firstOrNull { it.filterPreset != "None" && it.filterPreset.isNotEmpty() }?.let {
+    (project.clips.firstOrNull { it.kind == ClipKind.FILTER && it.filterPreset != "None" && it.filterPreset.isNotEmpty() }
+        ?: project.clips.firstOrNull { it.filterPreset != "None" && it.filterPreset.isNotEmpty() })?.let {
         out.add("LUT: ${friendlyFlowLut(it.filterPreset)}")
     }
     val fxCount = project.clips.count { it.effectKind != "None" && it.effectKind.isNotEmpty() }

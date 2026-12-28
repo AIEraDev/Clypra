@@ -33,12 +33,18 @@ struct FiltersStripSheetView: View {
         store.selectedClip ?? store.activeProject?.clips.first(where: { $0.kind == .video || $0.kind == .image })
     }
 
+    private var activeFilterClip: Clip? {
+        if let sel = store.selectedClip, sel.kind == .filter { return sel }
+        guard let proj = store.activeProject else { return nil }
+        return TimelineRules.activeFilterClip(tracks: proj.tracks, clips: proj.clips, at: store.playheadSec)
+    }
+
     private var currentFilterName: String {
-        targetClip?.filterPreset ?? "None"
+        activeFilterClip?.filterPreset ?? targetClip?.filterPreset ?? "None"
     }
 
     private var currentIntensity: Float {
-        targetClip?.effectiveFilterIntensity ?? 1.0
+        activeFilterClip?.effectiveFilterIntensity ?? targetClip?.effectiveFilterIntensity ?? 1.0
     }
 
     var body: some View {
@@ -104,7 +110,7 @@ struct FiltersStripSheetView: View {
                                 store.haptic(0)
                             }
                             lastSnapBucket = bucket
-                            store.updateSelectedColorAndEffect(filterIntensity: f, recordHistory: false)
+                            store.applyFilterClip(preset: currentFilterName, intensity: f, recordHistory: false)
                         }
                     ),
                     in: 0.0...1.0
@@ -125,7 +131,7 @@ struct FiltersStripSheetView: View {
                     ForEach(builtinLuts, id: \.id) { lut in
                         let active = currentFilterName == lut.id
                         Button {
-                            store.updateSelectedColorAndEffect(filterPreset: lut.id, filterIntensity: active ? currentIntensity : 1.0, recordHistory: false)
+                            store.applyFilterClip(preset: lut.id, intensity: active ? currentIntensity : 1.0, recordHistory: false)
                             store.haptic(0)
                         } label: {
                             Text(lut.label)
@@ -178,7 +184,7 @@ struct FiltersStripSheetView: View {
                         return
                     }
                     try FileManager.default.copyItem(at: url, to: dest)
-                    store.updateSelectedColorAndEffect(filterPreset: dest.path, filterIntensity: 1.0, recordHistory: false)
+                    store.applyFilterClip(preset: dest.path, intensity: 1.0, recordHistory: false)
                     store.toast = ToastMessage(text: "Applied \(url.deletingPathExtension().lastPathComponent)", canUndo: false)
                 } catch {
                     store.toast = ToastMessage(text: "Could not import .cube file.", canUndo: false)
@@ -232,9 +238,9 @@ struct FiltersStripSheetView: View {
             // Dual-action sticky footer
             HStack(spacing: 12) {
                 Button {
-                    store.updateSelectedColorAndEffect(
-                        filterPreset: "None",
-                        filterIntensity: 1.0,
+                    store.applyFilterClip(
+                        preset: "None",
+                        intensity: 1.0,
                         recordHistory: false
                     )
                     store.haptic(0)
@@ -282,15 +288,15 @@ struct FiltersStripSheetView: View {
                     let finalIntensity = currentIntensity
                     didApply = true
                     // Restore initial momentarily so undo command captures the exact before→after delta
-                    store.updateSelectedColorAndEffect(
-                        filterPreset: initialFilter,
-                        filterIntensity: initialIntensity,
+                    store.applyFilterClip(
+                        preset: initialFilter,
+                        intensity: initialIntensity,
                         recordHistory: false
                     )
                     if finalFilter != initialFilter || abs(finalIntensity - initialIntensity) > 0.005 {
-                        store.updateSelectedColorAndEffect(
-                            filterPreset: finalFilter,
-                            filterIntensity: finalIntensity,
+                        store.applyFilterClip(
+                            preset: finalFilter,
+                            intensity: finalIntensity,
                             recordHistory: true
                         )
                     }
@@ -333,9 +339,9 @@ struct FiltersStripSheetView: View {
         .onDisappear {
             store.isComparingOriginal = false
             if !didApply && didSnapshot {
-                store.updateSelectedColorAndEffect(
-                    filterPreset: initialFilter,
-                    filterIntensity: initialIntensity,
+                store.applyFilterClip(
+                    preset: initialFilter,
+                    intensity: initialIntensity,
                     recordHistory: false
                 )
             }
@@ -361,9 +367,9 @@ struct FiltersStripSheetView: View {
         let temp = item.params["temperature"] ?? 0.0
 
         return Button {
-            store.updateSelectedColorAndEffect(
-                filterPreset: isNone ? "None" : item.title,
-                filterIntensity: isNone ? 1.0 : (currentFilterName == "None" ? 0.85 : currentIntensity),
+            store.applyFilterClip(
+                preset: isNone ? "None" : item.title,
+                intensity: isNone ? 1.0 : (currentFilterName == "None" ? 0.85 : currentIntensity),
                 recordHistory: false
             )
             store.haptic(0)

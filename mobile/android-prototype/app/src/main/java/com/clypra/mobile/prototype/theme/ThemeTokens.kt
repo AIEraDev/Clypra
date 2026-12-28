@@ -58,6 +58,7 @@ data class ClypraPalette(
     val trackTextFill: Color,
     val trackTextBorder: Color,
     val trackCaptionFill: Color,
+    val trackFilterFill: Color,
     val trackCaptionBorder: Color
 )
 
@@ -93,6 +94,7 @@ val DarkClypraPalette = ClypraPalette(
     trackTextFill = Color(0xFF5C3D1E),
     trackTextBorder = Color(0xFFD98A36),
     trackCaptionFill = Color(0xFF4B2E4D),
+    trackFilterFill = Color(0xFF0F766E),
     trackCaptionBorder = Color(0xFFC06CC6)
 )
 
@@ -128,6 +130,7 @@ val LightClypraPalette = ClypraPalette(
     trackTextFill = Color(0xFF7C4F1D),
     trackTextBorder = Color(0xFF593812),
     trackCaptionFill = Color(0xFF633566),
+    trackFilterFill = Color(0xFF0D9488),
     trackCaptionBorder = Color(0xFF47244A)
 )
 

@@ -1138,6 +1138,7 @@ private fun TimelineClipPill(
         TrackType.AUDIO -> palette.trackAudioFill
         TrackType.TEXT -> palette.trackTextFill
         TrackType.CAPTION -> palette.trackCaptionFill
+        TrackType.FILTER -> palette.trackFilterFill
     }
     val borderColor = if (selected) Color.White else when {
         clip.isMissing -> palette.danger
@@ -1145,6 +1146,7 @@ private fun TimelineClipPill(
         trackType == TrackType.OVERLAY -> palette.trackOverlayBorder
         trackType == TrackType.AUDIO -> palette.trackAudioBorder
         trackType == TrackType.TEXT -> palette.trackTextBorder
+        trackType == TrackType.FILTER -> palette.trackFilterFill.copy(alpha = 0.9f)
         else -> palette.trackCaptionBorder
     }
 
@@ -1559,7 +1561,9 @@ private fun TimelineClipPill(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            if (widthDp >= 78.dp && clip.filterPreset != "None" && clip.filterPreset.isNotEmpty()) {
+            if (widthDp >= 78.dp && clip.kind == ClipKind.FILTER) {
+                ClipMicroBadge("${(clip.filterIntensity.coerceIn(0f, 1f) * 100f).toInt()}%", Color.Black.copy(alpha = 0.32f))
+            } else if (widthDp >= 78.dp && clip.filterPreset != "None" && clip.filterPreset.isNotEmpty()) {
                 ClipMicroBadge(clip.filterPreset, palette.success.copy(alpha = 0.78f))
             }
             if (widthDp >= 64.dp && abs(clip.speed - 1.0f) > 0.05f) {
@@ -1898,6 +1902,7 @@ private fun TimelineOverviewMinimap(
                     ClipKind.VIDEO, ClipKind.IMAGE -> Triple(h * 0.42f, 4.dp.toPx(), palette.accentPrimary.copy(alpha = 0.75f))
                     ClipKind.AUDIO -> Triple(h * 0.72f, 3.dp.toPx(), palette.success.copy(alpha = 0.70f))
                     ClipKind.TEXT, ClipKind.CAPTION -> Triple(h * 0.18f, 2.5.dp.toPx(), Color(0xFFFB923C).copy(alpha = 0.78f))
+                    ClipKind.FILTER -> Triple(h * 0.30f, 2.5.dp.toPx(), palette.trackFilterFill.copy(alpha = 0.92f))
                 }
                 drawRoundRect(
                     color = col,

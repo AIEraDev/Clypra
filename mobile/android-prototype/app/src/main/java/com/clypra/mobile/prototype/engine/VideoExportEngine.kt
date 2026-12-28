@@ -704,13 +704,9 @@ object VideoExportEngine {
 
             var lastPct = -1
             val lutCache = mutableMapOf<String, Pair<Int, ByteArray>>()
+            var activeLutKey = ""
             for (clip in baseVideoClips) {
                 if (cancelFlag.get()) break
-                val fp = clip.filterPreset.trim()
-                val clipLut = if (fp.startsWith("builtin:") || fp.lowercase(Locale.US).endsWith(".cube")) {
-                    lutCache.getOrPut(fp) { engine.loadLutRgba8(fp) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
-                } else null
-                overlayRenderer.setLut(clipLut)
                 val srcPath = clip.mediaAssetId ?: continue
                 val speed = clip.speed.toDouble().coerceIn(0.25, 4.0)
                 val clipStartUs = (clip.startTimeSec * 1_000_000.0).toLong()
@@ -771,6 +767,16 @@ object VideoExportEngine {
                                 ExportOverlayComposer.drawActiveLayers(overlayCanvas, activeOv, tSec, outW, outH)
                                 overlayDirty = true
                             }
+                            val (effFilterPreset, effFilterIntensity) = com.clypra.mobile.prototype.ui.editor.TimelineRules.effectiveFilter(
+                                clip, project.tracks, project.clips, tSec
+                            )
+                            if (effFilterPreset != activeLutKey) {
+                                activeLutKey = effFilterPreset
+                                val clipLut = if (effFilterPreset.startsWith("builtin:") || effFilterPreset.lowercase(Locale.US).endsWith(".cube")) {
+                                    lutCache.getOrPut(effFilterPreset) { engine.loadLutRgba8(effFilterPreset) ?: (0 to ByteArray(0)) }.takeIf { it.first >= 2 }
+                                } else null
+                                overlayRenderer.setLut(clipLut)
+                            }
                             overlayRenderer.drawFrame(
                                 videoTexId = videoTex.textureId,
                                 stMatrix = videoTex.stMatrix,
@@ -780,7 +786,8 @@ object VideoExportEngine {
                                 overlayBmp = if (activeOv.isNotEmpty()) overlayBmp else null,
                                 uploadOverlay = overlayDirty,
                                 localSec = (tSec - clip.startTimeSec).coerceAtLeast(0.0),
-                                overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal"
+                                overlayBlendMode = activeOv.lastOrNull()?.clip?.blendMode ?: "Normal",
+                                lutIntensityOverride = effFilterIntensity
                             )
                             overlayDirty = false
                             eglSurface.setPresentationTime(nextEmitOutUs * 1000L)
@@ -1232,7 +1239,8 @@ object VideoExportEngine {
             overlayBmp: Bitmap?,
             uploadOverlay: Boolean,
             localSec: Double = 0.0,
-            overlayBlendMode: String = "Normal"
+            overlayBlendMode: String = "Normal",
+            lutIntensityOverride: Float = clip.filterIntensity
         ) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -1271,7 +1279,7 @@ object VideoExportEngine {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
             GLES20.glUniform1i(sLut, 1)
             GLES20.glUniform1f(uLutSize, activeLutSize.toFloat())
-            GLES20.glUniform1f(uLutIntensity, if (activeLutSize >= 2) clip.filterIntensity.coerceIn(0f, 1f) else 0f)
+            GLES20.glUniform1f(uLutIntensity, if (activeLutSize >= 2) lutIntensityOverride.coerceIn(0f, 1f) else 0f)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uExposure"), clip.exposure)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uContrast"), clip.contrast)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(extProg, "uSaturation"), clip.saturation)

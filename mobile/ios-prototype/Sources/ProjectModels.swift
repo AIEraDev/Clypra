@@ -1,8 +1,8 @@
 import Foundation
 
-enum TrackType: String, CaseIterable, Codable { case video, overlay, audio, text, caption }
+enum TrackType: String, CaseIterable, Codable { case video, overlay, audio, text, caption, filter }
 enum MediaKind: String, CaseIterable, Codable { case video, image, audio }
-enum ClipKind: String, Codable { case video, image, audio, text, caption }
+enum ClipKind: String, Codable { case video, image, audio, text, caption, filter }
 
 struct Keyframe: Identifiable, Equatable, Codable {
     let id: String

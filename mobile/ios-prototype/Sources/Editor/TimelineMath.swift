@@ -108,6 +108,8 @@ enum TimelineMath {
             return TrackVisualSpec(badge: totalOfType > 1 ? "TX\(rank)" : "TX", rowHeight: 32, clipHeight: 28, icon: .textTab, systemIcon: nil, isAudio: false)
         case .caption:
             return TrackVisualSpec(badge: totalOfType > 1 ? "CC\(rank)" : "CC", rowHeight: 32, clipHeight: 28, icon: .captionsTab, systemIcon: nil, isAudio: false)
+        case .filter:
+            return TrackVisualSpec(badge: totalOfType > 1 ? "F\(rank)" : "F", rowHeight: 30, clipHeight: 26, icon: .filtersTab, systemIcon: nil, isAudio: false)
         }
     }
 }

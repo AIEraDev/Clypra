@@ -31,6 +31,7 @@ struct ContextualToolbarView: View {
             switch clip.kind {
             case .caption: return Color(hex: 0xC084FC)
             case .text: return Color(hex: 0xFACC15)
+            case .filter: return Color(hex: 0x14B8A6)
             case .audio: return Color(hex: 0x34D399)
             case .image: return Color(hex: 0x22C55E)
             case .video: return isOverlayClip ? Color(hex: 0x22C55E) : Color(hex: 0x38BDF8)
@@ -161,6 +162,18 @@ struct ContextualToolbarView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 2)
             }
+        }
+        // --- L1: Filter Clip Context ---
+        else if let clip, clip.kind == .filter {
+            clypraTool(.filtersTab, "Edit", p.accentPrimary) {
+                store.activeCatalogKind = .filter; store.activeSheet = .filters
+            }
+            clypraTool(.toolbarSplit, "Split", p.textPrimary) { store.splitSelectedClip() }
+            clypraTool(.scissors, "Trim", p.textPrimary, hasNested: true) {
+                withAnimation(.easeInOut(duration: 0.16)) { subMode = .trim }
+            }
+            clypraTool(.duplicate, "Duplicate", p.textPrimary) { store.duplicateSelectedClip(toOverlay: false) }
+            clypraTool(.trash, "Delete", p.danger) { store.deleteSelectedClip() }
         }
         // --- L1: Caption Cue Context ---
         else if let clip, clip.kind == .caption {
