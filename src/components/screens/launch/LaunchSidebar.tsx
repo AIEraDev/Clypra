@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { UserCog, LogOut } from "lucide-react";
+import { UserCog, LogOut, ArrowUpCircle, Loader2, RotateCw } from "lucide-react";
 import {
   LaunchPlusIcon,
   LaunchImportMediaIcon,
@@ -14,6 +14,7 @@ import {
 import { useI18n } from "@/i18n/I18nProvider";
 import { useAccountStore } from "@/store/accountStore";
 import { useUIStore } from "@/store/uiStore";
+import { useAutoUpdater } from "@/hooks/useAutoUpdater";
 
 interface LaunchSidebarProps {
   isMacNativeWindow: boolean;
@@ -42,6 +43,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
   const user = useAccountStore((s) => s.user);
   const signOut = useAccountStore((s) => s.signOut);
   const toggleAccountModal = useUIStore((s) => s.toggleAccountModal);
+  const updater = useAutoUpdater();
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -183,11 +185,81 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
         )}
       </div>
 
-      {/* Bottom User Account & Settings */}
-      <div
-        ref={accountRef}
-        className="pt-3 border-t border-border-default relative"
-      >
+      {/* Bottom Update Action (hidden when up to date) + User Account */}
+      <div className="flex flex-col gap-2">
+        {isDesktop &&
+          updater.updateInfo &&
+          (updater.status === "available" ||
+            updater.status === "downloading" ||
+            updater.status === "downloaded" ||
+            updater.status === "applying" ||
+            updater.status === "error") && (
+            <button
+              type="button"
+              data-testid="launch-sidebar-update-btn"
+              onClick={() => {
+                if (updater.status === "downloaded") {
+                  void updater.applyUpdate();
+                } else if (updater.status === "error") {
+                  void updater.downloadUpdate();
+                }
+              }}
+              disabled={
+                updater.status === "available" ||
+                updater.status === "downloading" ||
+                updater.status === "applying"
+              }
+              title={
+                updater.status === "downloaded"
+                  ? t("launch.updateInstallTooltip")
+                  : updater.status === "error"
+                    ? updater.error || t("launch.updateRetry")
+                    : undefined
+              }
+              className={`relative overflow-hidden w-full flex items-center gap-2 px-2.5 py-2 rounded-md border text-xs font-semibold transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                updater.status === "downloaded"
+                  ? "bg-accent/15 border-accent/40 text-accent hover:bg-accent/20 cursor-pointer"
+                  : updater.status === "error"
+                    ? "bg-danger/10 border-danger/30 text-danger hover:bg-danger/15 cursor-pointer"
+                    : "bg-surface-elevated border-border-default text-text-secondary cursor-default"
+              }`}
+            >
+              {(updater.status === "downloading" ||
+                updater.status === "available") && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-0 h-[2px] bg-accent transition-all duration-300"
+                  style={{ width: `${updater.downloadProgress}%` }}
+                />
+              )}
+              {updater.status === "downloaded" ? (
+                <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : updater.status === "error" ? (
+                <RotateCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              )}
+              <span className="truncate flex-1 tabular-nums">
+                {updater.status === "downloaded"
+                  ? t("launch.updateInstall", {
+                      version: updater.updateInfo.version,
+                    })
+                  : updater.status === "applying"
+                    ? t("launch.updateInstalling")
+                    : updater.status === "error"
+                      ? t("launch.updateRetry")
+                      : t("launch.updateDownloading", {
+                          version: updater.updateInfo.version,
+                          progress: updater.downloadProgress,
+                        })}
+              </span>
+            </button>
+          )}
+
+        <div
+          ref={accountRef}
+          className="pt-3 border-t border-border-default relative"
+        >
         {accountOpen && user && (
           <div
             role="dialog"
@@ -268,6 +340,7 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
             aria-hidden="true"
           />
         </button>
+        </div>
       </div>
     </aside>
   );

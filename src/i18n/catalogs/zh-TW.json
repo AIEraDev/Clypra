@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "提亮",
   "properties.retouch.warmth": "暖色",
   "properties.retouch.reset": "重設",
-  "properties.retouch.hint": "對偵測到的膚色套用保留邊緣的平滑與色調平衡。"
+  "properties.retouch.hint": "對偵測到的膚色套用保留邊緣的平滑與色調平衡。",
+  "launch.updateDownloading": "正在下載 v{version}… {progress}%",
+  "launch.updateInstall": "更新至 v{version}",
+  "launch.updateInstalling": "正在安裝更新…",
+  "launch.updateRetry": "重試更新",
+  "launch.updateInstallTooltip": "更新已下載 — 點擊儲存並重新啟動"
 }

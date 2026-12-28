@@ -36,7 +36,6 @@ import { useRecordingStore } from "@/store/recordingStore";
 import { FloatingWidget } from "@/components/ui/FloatingWidget";
 import { ScreenRecordingPreviewModal } from "@/components/ui/ScreenRecordingPreviewModal";
 import { useAutoUpdater } from "@/hooks/useAutoUpdater";
-import { UpdateModal } from "@/components/ui/primitives/UpdateModal";
 import { Toaster } from "sonner";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
 import { TransferPanel } from "./components/ui/TransferPanel";
@@ -140,7 +139,7 @@ const App = () => {
 
   const { isRecording, previewRecording, setPreviewRecording } =
     useRecordingStore();
-  const autoUpdater = useAutoUpdater();
+  useAutoUpdater();
 
   useEffect(() => {
     const handleGlobalShortcutsOverlay = (e: KeyboardEvent) => {
@@ -1469,8 +1468,7 @@ const App = () => {
         onCancel={handleCancelExit}
       />
 
-      {/* ── Auto-Update Modal ────────────────────────────────────────────── */}
-      <UpdateModal updater={autoUpdater} />
+      {/* ── Auto-Update runs silently in background; install button lives in LaunchSidebar ── */}
 
       {/* ── Global Toast Notifications ─────────────────────────────────── */}
       <Toaster

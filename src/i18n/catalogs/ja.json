@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "明るさ",
   "properties.retouch.warmth": "血色感",
   "properties.retouch.reset": "リセット",
-  "properties.retouch.hint": "検出された肌トーンにエッジを保ったスムージングと色調補正を適用します。"
+  "properties.retouch.hint": "検出された肌トーンにエッジを保ったスムージングと色調補正を適用します。",
+  "launch.updateDownloading": "v{version} をダウンロード中… {progress}%",
+  "launch.updateInstall": "v{version} に更新",
+  "launch.updateInstalling": "更新をインストール中…",
+  "launch.updateRetry": "更新を再試行",
+  "launch.updateInstallTooltip": "ダウンロード完了 — クリックして保存して再起動"
 }

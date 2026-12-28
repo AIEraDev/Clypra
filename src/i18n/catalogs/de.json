@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "Aufhellen",
   "properties.retouch.warmth": "Wärme",
   "properties.retouch.reset": "Zurücksetzen",
-  "properties.retouch.hint": "Wendet kantenerhaltende Glättung und Tonwertausgleich auf erkannte Hauttöne an."
+  "properties.retouch.hint": "Wendet kantenerhaltende Glättung und Tonwertausgleich auf erkannte Hauttöne an.",
+  "launch.updateDownloading": "Lade v{version}… {progress}%",
+  "launch.updateInstall": "Auf v{version} aktualisieren",
+  "launch.updateInstalling": "Update wird installiert…",
+  "launch.updateRetry": "Update wiederholen",
+  "launch.updateInstallTooltip": "Update geladen — klicken zum Speichern und Neustarten"
 }

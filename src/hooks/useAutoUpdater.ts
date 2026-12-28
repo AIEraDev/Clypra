@@ -13,10 +13,11 @@ export interface UseAutoUpdaterReturn extends AutoUpdaterState {
 
 const subscribeToUpdater = (listener: () => void) => autoUpdateManager.subscribe(listener);
 const getUpdaterSnapshot = () => autoUpdateManager.getSnapshot();
+let startupCheckScheduled = false;
 
 /**
- * Shared updater state for the banner, Settings, and future update surfaces.
- * The manager intentionally lives outside React so both surfaces cannot start
+ * Shared updater state for the launch sidebar button, Settings, and background checks.
+ * The manager intentionally lives outside React so surfaces cannot start
  * competing downloads or hold different Update resource objects.
  */
 export function useAutoUpdater(): UseAutoUpdaterReturn {
@@ -27,11 +28,14 @@ export function useAutoUpdater(): UseAutoUpdaterReturn {
   );
 
   useEffect(() => {
-    if (!isTauriDesktop()) return;
+    if (!isTauriDesktop() || startupCheckScheduled) return;
+    startupCheckScheduled = true;
     const timer = window.setTimeout(() => {
-      void autoUpdateManager.check({ silent: true });
+      void autoUpdateManager.check({ silent: true, autoDownload: true });
     }, 3000);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const dismiss = useCallback(() => autoUpdateManager.dismiss(), []);

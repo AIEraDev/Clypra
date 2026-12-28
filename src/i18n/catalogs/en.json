@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "Brighten",
   "properties.retouch.warmth": "Warmth",
   "properties.retouch.reset": "Reset",
-  "properties.retouch.hint": "Applies edge-preserving smoothing and tone balance to detected skin tones."
+  "properties.retouch.hint": "Applies edge-preserving smoothing and tone balance to detected skin tones.",
+  "launch.updateDownloading": "Downloading v{version}… {progress}%",
+  "launch.updateInstall": "Update to v{version}",
+  "launch.updateInstalling": "Installing update…",
+  "launch.updateRetry": "Retry update",
+  "launch.updateInstallTooltip": "Update downloaded — click to save and restart"
 }

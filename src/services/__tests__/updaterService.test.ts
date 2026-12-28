@@ -128,4 +128,40 @@ describe("Updater Service", () => {
       expect(relaunch).not.toHaveBeenCalled();
     });
   });
+
+  describe("autoUpdateManager auto-download", () => {
+    it("automatically downloads when a new update is detected and awaits user action to apply", async () => {
+      const { autoUpdateManager } = await import("../updaterService");
+      const originalWindow = (globalThis as any).window;
+      (globalThis as any).window = { __TAURI_INTERNALS__: {} };
+
+      const mockDownload = vi.fn((callback) => {
+        callback({ event: "Started", data: { contentLength: 100 } });
+        callback({ event: "Progress", data: { chunkLength: 100, contentLength: 100 } });
+        callback({ event: "Finished" });
+        return Promise.resolve();
+      });
+      const mockInstall = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(check).mockResolvedValueOnce({
+        version: "2.0.0",
+        date: "2026-12-28",
+        body: "Release notes",
+        download: mockDownload,
+        install: mockInstall,
+      } as any);
+
+      await autoUpdateManager.check({ force: true, silent: true, autoDownload: true });
+      await new Promise((r) => setTimeout(r, 10));
+
+      const snap = autoUpdateManager.getSnapshot();
+      expect(mockDownload).toHaveBeenCalledOnce();
+      expect(mockInstall).not.toHaveBeenCalled();
+      expect(relaunch).not.toHaveBeenCalled();
+      expect(snap.status).toBe("downloaded");
+      expect(snap.downloadProgress).toBe(100);
+      expect(snap.updateInfo?.version).toBe("2.0.0");
+
+      (globalThis as any).window = originalWindow;
+    });
+  });
 });

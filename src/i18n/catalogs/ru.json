@@ -1342,5 +1342,10 @@
   "properties.retouch.brighten": "Осветление",
   "properties.retouch.warmth": "Теплота",
   "properties.retouch.reset": "Сбросить",
-  "properties.retouch.hint": "Применяет бережное сглаживание и коррекцию оттенка к обнаруженным тонам кожи."
+  "properties.retouch.hint": "Применяет бережное сглаживание и коррекцию оттенка к обнаруженным тонам кожи.",
+  "launch.updateDownloading": "Загрузка v{version}… {progress}%",
+  "launch.updateInstall": "Обновить до v{version}",
+  "launch.updateInstalling": "Установка обновления…",
+  "launch.updateRetry": "Повторить обновление",
+  "launch.updateInstallTooltip": "Обновление загружено — нажмите для сохранения и перезапуска"
 }

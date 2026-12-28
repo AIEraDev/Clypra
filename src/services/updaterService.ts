@@ -152,11 +152,18 @@ class AutoUpdateManager {
     this.listeners.forEach((listener) => listener());
   }
 
-  async check(options: { force?: boolean; silent?: boolean } = {}): Promise<void> {
+  async check(options: { force?: boolean; silent?: boolean; autoDownload?: boolean } = {}): Promise<void> {
     if (!isTauriDesktop()) return;
     if (this.checkInProgress) return this.checkInProgress;
-    if (this.operationInProgress || this.state.status === "downloaded" || this.state.status === "applying") return;
-    if (!options.force && (this.state.status === "available" || this.state.status === "dismissed")) return;
+    if (
+      this.operationInProgress ||
+      this.state.status === "downloading" ||
+      this.state.status === "downloaded" ||
+      this.state.status === "applying"
+    ) {
+      return;
+    }
+    if (!options.force && this.state.status === "available") return;
 
     this.setState({ status: "checking", error: null });
     this.checkInProgress = (async () => {
@@ -172,12 +179,24 @@ class AutoUpdateManager {
       }
 
       const updateInfo = { version: result.version, body: result.body, date: result.date };
-      if (!options.force && getDismissedVersion() === result.version) {
+      const shouldAutoDownload = options.autoDownload !== false;
+      if (!options.force && !shouldAutoDownload && getDismissedVersion() === result.version) {
         this.setState({ status: "dismissed", updateInfo, updateObject: result.updateObject, error: null, deferred: true });
         return;
       }
 
-      this.setState({ status: "available", updateInfo, updateObject: result.updateObject, error: null, deferred: false, downloadProgress: 0 });
+      this.setState({
+        status: "available",
+        updateInfo,
+        updateObject: result.updateObject,
+        error: null,
+        deferred: false,
+        downloadProgress: 0,
+      });
+
+      if (shouldAutoDownload) {
+        void this.download();
+      }
     })()
       .catch((error) => {
         this.setState({ status: options.silent ? "idle" : "error", error: errorMessage(error, "Update check failed") });

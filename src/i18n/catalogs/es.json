@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "Iluminar",
   "properties.retouch.warmth": "Calidez",
   "properties.retouch.reset": "Restablecer",
-  "properties.retouch.hint": "Aplica suavizado que preserva los bordes y equilibrio de tono a la piel detectada."
+  "properties.retouch.hint": "Aplica suavizado que preserva los bordes y equilibrio de tono a la piel detectada.",
+  "launch.updateDownloading": "Descargando v{version}… {progress}%",
+  "launch.updateInstall": "Actualizar a v{version}",
+  "launch.updateInstalling": "Instalando actualización…",
+  "launch.updateRetry": "Reintentar actualización",
+  "launch.updateInstallTooltip": "Actualización descargada — haz clic para guardar y reiniciar"
 }

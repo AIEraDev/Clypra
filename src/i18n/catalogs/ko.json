@@ -1338,5 +1338,10 @@
   "properties.retouch.brighten": "밝게",
   "properties.retouch.warmth": "따뜻함",
   "properties.retouch.reset": "초기화",
-  "properties.retouch.hint": "감지된 피부 톤에 윤곽을 보존하는 부드러움과 톤 보정을 적용합니다."
+  "properties.retouch.hint": "감지된 피부 톤에 윤곽을 보존하는 부드러움과 톤 보정을 적용합니다.",
+  "launch.updateDownloading": "v{version} 다운로드 중… {progress}%",
+  "launch.updateInstall": "v{version}(으)로 업데이트",
+  "launch.updateInstalling": "업데이트 설치 중…",
+  "launch.updateRetry": "업데이트 재시도",
+  "launch.updateInstallTooltip": "다운로드 완료 — 클릭하여 저장하고 다시 시작"
 }
