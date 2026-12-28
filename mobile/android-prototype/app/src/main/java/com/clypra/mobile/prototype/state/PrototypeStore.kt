@@ -119,6 +119,8 @@ class PrototypeStore {
     var activeCatalogKind by mutableStateOf(CatalogKind.STICKER)
     var catalogRevision by mutableIntStateOf(0)
     var isFetchingCatalog by mutableStateOf(false)
+    var catalogFetchingKind by mutableStateOf<CatalogKind?>(null)
+    var catalogFailedKinds by mutableStateOf<Set<CatalogKind>>(emptySet())
     var isComparingOriginal by mutableStateOf(false)
     var favoriteFilterIds by mutableStateOf<Set<String>>(emptySet())
     var sourceRangeAsset by mutableStateOf<com.clypra.mobile.prototype.model.ProjectMediaAsset?>(null)
@@ -1444,22 +1446,31 @@ class PrototypeStore {
         }
     }
 
-    fun fetchCatalog(kind: CatalogKind): CatalogFetchResult = catalogRepo.fetch(kind, scenario.isOnline)
+    fun fetchCatalog(kind: CatalogKind, includeBuiltIn: Boolean = true): CatalogFetchResult =
+        catalogRepo.fetch(kind, scenario.isOnline, includeBuiltIn = includeBuiltIn)
 
     suspend fun refreshCatalog(kind: CatalogKind, force: Boolean = false) {
         if (!scenario.isOnline || !com.clypra.mobile.prototype.model.RemoteCatalogClient.supportsLiveApi(kind)) return
-        if (!force && catalogRepo.hasRemote(kind)) return
+        if (!force && catalogRepo.hasAttemptedRemote(kind)) return
         isFetchingCatalog = true
+        catalogFetchingKind = kind
+        catalogFailedKinds = catalogFailedKinds - kind
         try {
             val remote = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.clypra.mobile.prototype.model.RemoteCatalogClient.fetchRemoteBlocking(kind)
             }
-            if (!remote.isNullOrEmpty()) {
+            if (remote != null) {
                 catalogRepo.mergeRemote(kind, remote)
+                catalogRevision += 1
+            } else {
+                catalogFailedKinds = catalogFailedKinds + kind
                 catalogRevision += 1
             }
         } finally {
-            isFetchingCatalog = false
+            if (catalogFetchingKind == kind) {
+                isFetchingCatalog = false
+                catalogFetchingKind = null
+            }
         }
     }
 

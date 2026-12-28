@@ -195,38 +195,117 @@ enum RemoteCatalogClient {
         case .audio: return "\(baseUrl)/audio/music"
         case .textTemplate: return "\(baseUrl)/text-templates/lower-third"
         case .textEffect: return "\(baseUrl)/text-effects/neon"
+        case .captionStyle: return "\(baseUrl)/captions"
+        case .textAnimation: return "\(baseUrl)/text-animations?category=in&fields=summary"
+        case .mediaAnimation: return "\(baseUrl)/media-animations?category=in&fields=summary"
         default: return nil
         }
     }
 
+    static let audioCategories: [String] = [
+        "music", "sound-effects", "transitions", "ambient", "ui-interface"
+    ]
+
     static func fetchRemote(kind: CatalogKind) async -> [CatalogItem]? {
-        if kind == .textTemplate || kind == .textEffect {
+        let start = Date()
+        switch kind {
+        case .textTemplate, .textEffect:
             let isTemplate = kind == .textTemplate
-            let cats = isTemplate
-                ? ["lower-third", "title-card", "cta", "callout", "social"]
-                : ["neon", "cinematic", "outline", "retro", "glitch"]
+            let cats = (isTemplate ? textTemplateCategories : textEffectCategories).map { $0.id }
+            let batches = await withTaskGroup(of: (Int, [CatalogItem]?).self) { group in
+                for (idx, cat) in cats.enumerated() {
+                    group.addTask {
+                        (idx, await fetchTextCatalog(isTemplate: isTemplate, category: cat))
+                    }
+                }
+                var out: [(Int, [CatalogItem]?)] = []
+                for await pair in group { out.append(pair) }
+                return out.sorted { $0.0 < $1.0 }
+            }
             var merged: [CatalogItem] = []
             var seen = Set<String>()
-            for cat in cats {
-                if let batch = await fetchTextCatalog(isTemplate: isTemplate, category: cat) {
-                    for item in batch where seen.insert(item.id).inserted {
-                        merged.append(item)
-                    }
+            var anyOk = false
+            for (_, batch) in batches {
+                guard let batch else { continue }
+                anyOk = true
+                for item in batch where seen.insert(item.id).inserted {
+                    merged.append(item)
                 }
             }
             if !merged.isEmpty {
                 saveCache(kind: kind, items: merged)
-                return merged
+                let ms = Date().timeIntervalSince(start) * 1000.0
+                ClypraEngineHost.devLog(
+                    category: "catalog",
+                    msg: "api_fetched",
+                    fieldsJson: String(format: "{\"kind\":\"%@\",\"count\":%d,\"ms\":%.1f}", kind.rawValue, merged.count, ms)
+                )
+            }
+            return anyOk ? merged : nil
+
+        case .captionStyle:
+            if let items = await fetchCaptionStyles() {
+                let ms = Date().timeIntervalSince(start) * 1000.0
+                ClypraEngineHost.devLog(
+                    category: "catalog",
+                    msg: "api_fetched",
+                    fieldsJson: String(format: "{\"kind\":\"%@\",\"count\":%d,\"ms\":%.1f}", kind.rawValue, items.count, ms)
+                )
+                return items
             }
             return nil
+
+        case .textAnimation:
+            let phases = ["in", "out", "loop"]
+            let batches = await withTaskGroup(of: (Int, [CatalogItem]?).self) { group in
+                for (idx, phase) in phases.enumerated() {
+                    group.addTask {
+                        (idx, await fetchAnimationCatalog(isText: true, category: phase))
+                    }
+                }
+                var out: [(Int, [CatalogItem]?)] = []
+                for await pair in group { out.append(pair) }
+                return out.sorted { $0.0 < $1.0 }
+            }
+            return finalizeBatchedFetch(kind: kind, batches: batches, start: start)
+
+        case .mediaAnimation:
+            let cats = ["in", "out", "combo"]
+            let batches = await withTaskGroup(of: (Int, [CatalogItem]?).self) { group in
+                for (idx, cat) in cats.enumerated() {
+                    group.addTask {
+                        (idx, await fetchAnimationCatalog(isText: false, category: cat))
+                    }
+                }
+                var out: [(Int, [CatalogItem]?)] = []
+                for await pair in group { out.append(pair) }
+                return out.sorted { $0.0 < $1.0 }
+            }
+            return finalizeBatchedFetch(kind: kind, batches: batches, start: start)
+
+        case .audio:
+            let batches = await withTaskGroup(of: (Int, [CatalogItem]?).self) { group in
+                for (idx, cat) in audioCategories.enumerated() {
+                    group.addTask {
+                        (idx, await fetchAudioCategory(cat))
+                    }
+                }
+                var out: [(Int, [CatalogItem]?)] = []
+                for await pair in group { out.append(pair) }
+                return out.sorted { $0.0 < $1.0 }
+            }
+            return finalizeBatchedFetch(kind: kind, batches: batches, start: start)
+
+        default:
+            break
         }
+
         guard let urlStr = endpoint(for: kind), let url = URL(string: urlStr) else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
         req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
 
-        let start = Date()
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -236,14 +315,14 @@ enum RemoteCatalogClient {
             let parsed = parse(kind: kind, data: data)
             if !parsed.isEmpty {
                 saveCache(kind: kind, items: parsed)
-                let ms = Date().timeIntervalSince(start) * 1000.0
-                ClypraEngineHost.devLog(
-                    category: "catalog",
-                    msg: "api_fetched",
-                    fieldsJson: String(format: "{\"kind\":\"%@\",\"count\":%d,\"ms\":%.1f}", kind.rawValue, parsed.count, ms)
-                )
-                return parsed
             }
+            let ms = Date().timeIntervalSince(start) * 1000.0
+            ClypraEngineHost.devLog(
+                category: "catalog",
+                msg: "api_fetched",
+                fieldsJson: String(format: "{\"kind\":\"%@\",\"count\":%d,\"ms\":%.1f}", kind.rawValue, parsed.count, ms)
+            )
+            return parsed
         } catch {
             ClypraEngineHost.devLog(
                 category: "catalog",
@@ -253,6 +332,135 @@ enum RemoteCatalogClient {
             )
         }
         return nil
+    }
+
+    private static func finalizeBatchedFetch(kind: CatalogKind, batches: [(Int, [CatalogItem]?)], start: Date) -> [CatalogItem]? {
+        var merged: [CatalogItem] = []
+        var seen = Set<String>()
+        var anyOk = false
+        for (_, batch) in batches {
+            guard let batch else { continue }
+            anyOk = true
+            for item in batch where seen.insert(item.id).inserted {
+                merged.append(item)
+            }
+        }
+        if !merged.isEmpty {
+            saveCache(kind: kind, items: merged)
+        }
+        let ms = Date().timeIntervalSince(start) * 1000.0
+        ClypraEngineHost.devLog(
+            category: "catalog",
+            msg: "api_fetched",
+            fieldsJson: String(format: "{\"kind\":\"%@\",\"count\":%d,\"ms\":%.1f}", kind.rawValue, merged.count, ms)
+        )
+        return anyOk ? merged : nil
+    }
+
+    private static func fetchAnimationCatalog(isText: Bool, category: String) async -> [CatalogItem]? {
+        let route = isText ? "text-animations" : "media-animations"
+        let urls: [String] = isText
+            ? ["\(baseUrl)/\(route)?category=\(category)&fields=summary", "\(baseUrl)/\(route)/\(category)"]
+            : ["\(baseUrl)/\(route)?category=\(category)&fields=summary"]
+
+        for urlStr in urls {
+            guard let url = URL(string: urlStr) else { continue }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+            req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let rawJson = try? JSONSerialization.jsonObject(with: data) else {
+                continue
+            }
+            let arr: [[String: Any]]
+            if let list = rawJson as? [[String: Any]] {
+                arr = list
+            } else if let dict = rawJson as? [String: Any], let list = dict["items"] as? [[String: Any]] {
+                arr = list
+            } else {
+                arr = []
+            }
+            let kind: CatalogKind = isText ? .textAnimation : .mediaAnimation
+            let items: [CatalogItem] = arr.compactMap { obj in
+                guard let id = (obj["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+                if let published = obj["published"] as? Bool, !published { return nil }
+                let rawCat = (obj["category"] as? String) ?? (obj["phase"] as? String) ?? category
+                if !isText, rawCat.lowercased() != category.lowercased() { return nil }
+                let name = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? id
+                let rev = (obj["revisionId"] as? String)
+                    ?? (obj["activeVersion"] as? String)
+                    ?? "live-v1"
+                let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
+                let thumb = obj["thumbnailUrl"] as? String
+                let dur = (obj["defaultDuration"] as? NSNumber)?.doubleValue
+                let tags = (obj["tags"] as? [String]) ?? []
+                let renderer = (obj["renderMode"] as? String)
+                    ?? (obj["direction"] as? String)
+                    ?? (obj["phase"] as? String)
+                let color: UInt32
+                switch rawCat.lowercased() {
+                case "in": color = 0x1E4B6E
+                case "out": color = 0x4C366B
+                case "loop", "combo": color = 0x0F5D57
+                default: color = 0x2B4C6F
+                }
+                return CatalogItem(
+                    id: id, kind: kind, category: rawCat.capitalized,
+                    title: name, revisionId: rev, contentHash: hash,
+                    colorSeedHex: color, isBuiltIn: false, isFromApi: true,
+                    durationSec: dur, thumbnailUrl: thumb, renderer: renderer,
+                    tags: tags, animated: true
+                )
+            }
+            return items
+        }
+        return nil
+    }
+
+    private static func fetchAudioCategory(_ category: String) async -> [CatalogItem]? {
+        guard let url = URL(string: "\(baseUrl)/audio/\(category)") else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("clypra-mobile-v1", forHTTPHeaderField: "X-Clypra-Client")
+        req.setValue("ClypraMobile/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let rawJson = try? JSONSerialization.jsonObject(with: data) else {
+                return nil
+            }
+            let arr: [[String: Any]]
+            if let list = rawJson as? [[String: Any]] {
+                arr = list
+            } else if let dict = rawJson as? [String: Any], let list = dict["items"] as? [[String: Any]] {
+                arr = list
+            } else {
+                arr = []
+            }
+            return arr.compactMap { obj in
+                guard let id = (obj["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+                let name = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? id
+                let rawCat = (obj["category"] as? String) ?? category
+                let dur = (obj["duration"] as? NSNumber)?.doubleValue
+                let author = obj["author"] as? String
+                let cover = (obj["coverArtUrl"] as? String) ?? (obj["thumbnailUrl"] as? String)
+                let tags = (obj["tags"] as? [String]) ?? []
+                let rev = (obj["revisionId"] as? String) ?? "live-v1"
+                let hash = (obj["contentHash"] as? String) ?? "api:\(id)"
+                let label = rawCat.replacingOccurrences(of: "-", with: " ").capitalized
+                return CatalogItem(
+                    id: id, kind: .audio, category: label,
+                    title: name, revisionId: rev, contentHash: hash,
+                    colorSeedHex: 0x1D4E5F, isBuiltIn: false, isFromApi: true,
+                    durationSec: dur, thumbnailUrl: cover, renderer: author,
+                    tags: tags
+                )
+            }
+        } catch {
+            return nil
+        }
     }
 
     static func loadCache(kind: CatalogKind) -> [CatalogItem] {
@@ -674,6 +882,10 @@ final class CatalogRepository {
         !(remoteItemsByKind[kind] ?? []).isEmpty
     }
 
+    func hasAttemptedRemote(_ kind: CatalogKind) -> Bool {
+        remoteItemsByKind[kind] != nil
+    }
+
     func resolveParams(kind: CatalogKind, nameOrId: String) -> [String: Double]? {
         guard !nameOrId.isEmpty, nameOrId != "None" else { return nil }
         let remote = remoteItemsByKind[kind] ?? RemoteCatalogClient.loadCache(kind: kind)
@@ -683,13 +895,13 @@ final class CatalogRepository {
         return params
     }
 
-    func fetch(_ kind: CatalogKind, isOnline: Bool) -> CatalogFetchResult {
-        let builtIn = Self.allCatalogItems.filter { $0.kind == kind }
+    func fetch(_ kind: CatalogKind, isOnline: Bool, includeBuiltIn: Bool = true) -> CatalogFetchResult {
+        let builtIn = includeBuiltIn ? Self.allCatalogItems.filter { $0.kind == kind } : []
         let inMemory = remoteItemsByKind[kind]
         let remote = inMemory ?? RemoteCatalogClient.loadCache(kind: kind)
         let mergedIds = Set(remote.map { $0.id })
-        let merged = remote + builtIn.filter { !mergedIds.contains($0.id) }
-        let isLive = !(inMemory ?? []).isEmpty && isOnline
+        let merged = includeBuiltIn ? (remote + builtIn.filter { !mergedIds.contains($0.id) }) : remote.filter { $0.isFromApi }
+        let isLive = inMemory != nil && isOnline && !remote.isEmpty
         let hasCachedRemote = !remote.isEmpty
 
         if isOnline {
@@ -707,7 +919,9 @@ final class CatalogRepository {
                 isFromOfflineCache: true,
                 isLiveApi: false,
                 hasCachedRemote: hasCachedRemote,
-                message: "Offline — showing built-in and cached \(kind.rawValue.lowercased())."
+                message: includeBuiltIn
+                    ? "Offline — showing built-in and cached \(kind.rawValue.lowercased())."
+                    : "Offline — showing saved \(kind.rawValue.lowercased())."
             )
         }
     }

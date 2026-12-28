@@ -261,8 +261,15 @@ object RemoteCatalogClient {
         CatalogKind.AUDIO -> "$BASE_URL/audio/music"
         CatalogKind.TEXT_TEMPLATE -> "$BASE_URL/text-templates/lower-third"
         CatalogKind.TEXT_EFFECT -> "$BASE_URL/text-effects/neon"
+        CatalogKind.CAPTION_STYLE -> "$BASE_URL/captions"
+        CatalogKind.TEXT_ANIMATION -> "$BASE_URL/text-animations?category=in&fields=summary"
+        CatalogKind.MEDIA_ANIMATION -> "$BASE_URL/media-animations?category=in&fields=summary"
         else -> null
     }
+
+    val audioCategories: List<String> = listOf(
+        "music", "sound-effects", "transitions", "ambient", "ui-interface"
+    )
 
     val textEffectCategories: List<Pair<String, String>> = listOf(
         "neon" to "Neon", "cinematic" to "Cinematic", "outline" to "Outline",
@@ -653,30 +660,47 @@ object RemoteCatalogClient {
 
     fun supportsLiveApi(kind: CatalogKind): Boolean = endpoint(kind) != null
 
-    /** Blocking HTTP fetch — call from Dispatchers.IO. */
+    /** Blocking HTTP fetch — call from Dispatchers.IO. Fetches multi-category catalogs in parallel. */
     fun fetchRemoteBlocking(kind: CatalogKind): List<CatalogItem>? {
-        if (kind == CatalogKind.TEXT_TEMPLATE || kind == CatalogKind.TEXT_EFFECT) {
-            val isTemplate = kind == CatalogKind.TEXT_TEMPLATE
-            val cats = if (isTemplate) {
-                listOf("lower-third", "title-card", "cta", "callout", "social")
-            } else {
-                listOf("neon", "cinematic", "outline", "retro", "glitch")
-            }
-            val merged = mutableListOf<CatalogItem>()
-            val seen = mutableSetOf<String>()
-            cats.forEach { cat ->
-                fetchTextCatalogBlocking(isTemplate, cat)?.forEach { item ->
-                    if (seen.add(item.id)) merged.add(item)
+        val startMs = System.nanoTime()
+        when (kind) {
+            CatalogKind.TEXT_TEMPLATE, CatalogKind.TEXT_EFFECT -> {
+                val isTemplate = kind == CatalogKind.TEXT_TEMPLATE
+                val cats = (if (isTemplate) textTemplateCategories else textEffectCategories).map { it.first }
+                return fetchBatchedParallel(kind, cats, startMs) { cat ->
+                    fetchTextCatalogBlocking(isTemplate, cat)
                 }
             }
-            if (merged.isNotEmpty()) {
-                saveCache(kind, merged)
-                return merged
+            CatalogKind.CAPTION_STYLE -> {
+                val items = fetchCaptionStylesBlocking() ?: return null
+                val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
+                ClypraEngine().devLog(
+                    "catalog",
+                    "info",
+                    "api_fetched",
+                    String.format(Locale.US, """{"kind":"%s","count":%d,"ms":%.1f}""", kind.displayName, items.size, elapsedMs)
+                )
+                return items
             }
-            return null
+            CatalogKind.TEXT_ANIMATION -> {
+                return fetchBatchedParallel(kind, listOf("in", "out", "loop"), startMs) { phase ->
+                    fetchAnimationCatalogBlocking(isText = true, category = phase)
+                }
+            }
+            CatalogKind.MEDIA_ANIMATION -> {
+                return fetchBatchedParallel(kind, listOf("in", "out", "combo"), startMs) { cat ->
+                    fetchAnimationCatalogBlocking(isText = false, category = cat)
+                }
+            }
+            CatalogKind.AUDIO -> {
+                return fetchBatchedParallel(kind, audioCategories, startMs) { cat ->
+                    fetchAudioCategoryBlocking(cat)
+                }
+            }
+            else -> Unit
         }
+
         val urlStr = endpoint(kind) ?: return null
-        val startMs = System.nanoTime()
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -702,21 +726,21 @@ object RemoteCatalogClient {
             val parsed = parse(kind, body)
             if (parsed.isNotEmpty()) {
                 saveCache(kind, parsed)
-                val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
-                ClypraEngine().devLog(
-                    "catalog",
-                    "info",
-                    "api_fetched",
-                    String.format(
-                        Locale.US,
-                        """{"kind":"%s","count":%d,"ms":%.1f}""",
-                        kind.displayName,
-                        parsed.size,
-                        elapsedMs
-                    )
+            }
+            val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
+            ClypraEngine().devLog(
+                "catalog",
+                "info",
+                "api_fetched",
+                String.format(
+                    Locale.US,
+                    """{"kind":"%s","count":%d,"ms":%.1f}""",
+                    kind.displayName,
+                    parsed.size,
+                    elapsedMs
                 )
-                parsed
-            } else null
+            )
+            parsed
         } catch (t: Throwable) {
             ClypraEngine().devLog(
                 "catalog",
@@ -724,6 +748,193 @@ object RemoteCatalogClient {
                 "api_fetch_failed",
                 """{"kind":"${kind.displayName}"}"""
             )
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchBatchedParallel(
+        kind: CatalogKind,
+        categories: List<String>,
+        startMs: Long,
+        loader: (String) -> List<CatalogItem>?
+    ): List<CatalogItem>? {
+        val poolSize = categories.size.coerceIn(1, 6)
+        val exec = java.util.concurrent.Executors.newFixedThreadPool(poolSize)
+        return try {
+            val futures = categories.map { cat ->
+                exec.submit(java.util.concurrent.Callable { loader(cat) })
+            }
+            val merged = mutableListOf<CatalogItem>()
+            val seen = mutableSetOf<String>()
+            var anyOk = false
+            futures.forEach { f ->
+                val batch = runCatching { f.get() }.getOrNull()
+                if (batch != null) {
+                    anyOk = true
+                    batch.forEach { item ->
+                        if (seen.add(item.id)) merged.add(item)
+                    }
+                }
+            }
+            if (merged.isNotEmpty()) {
+                saveCache(kind, merged)
+            }
+            val elapsedMs = (System.nanoTime() - startMs) / 1_000_000.0
+            ClypraEngine().devLog(
+                "catalog",
+                "info",
+                "api_fetched",
+                String.format(Locale.US, """{"kind":"%s","count":%d,"ms":%.1f}""", kind.displayName, merged.size, elapsedMs)
+            )
+            if (anyOk) merged else null
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
+    private fun fetchAnimationCatalogBlocking(isText: Boolean, category: String): List<CatalogItem>? {
+        val route = if (isText) "text-animations" else "media-animations"
+        val urls = if (isText) {
+            listOf("$BASE_URL/$route?category=$category&fields=summary", "$BASE_URL/$route/$category")
+        } else {
+            listOf("$BASE_URL/$route?category=$category&fields=summary")
+        }
+        val kind = if (isText) CatalogKind.TEXT_ANIMATION else CatalogKind.MEDIA_ANIMATION
+        for (urlStr in urls) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                    setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+                }
+                if (conn.responseCode !in 200..299) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                val arr = if (body.startsWith("[")) {
+                    JSONArray(body)
+                } else {
+                    JSONObject(body).optJSONArray("items") ?: JSONArray()
+                }
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").trim().takeIf { it.isNotEmpty() } ?: continue
+                        if (obj.has("published") && !obj.optBoolean("published", true)) continue
+                        val rawCat = obj.optString("category")
+                            .ifBlank { obj.optString("phase") }
+                            .ifBlank { category }
+                        if (!isText && !rawCat.equals(category, ignoreCase = true)) continue
+                        val name = obj.optString("name", id).trim().ifEmpty { id }
+                        val rev = obj.optString("revisionId")
+                            .ifBlank { obj.optString("activeVersion") }
+                            .ifBlank { "live-v1" }
+                        val hash = obj.optString("contentHash", "api:$id")
+                        val thumb = if (obj.isNull("thumbnailUrl")) null else obj.optString("thumbnailUrl").ifBlank { null }
+                        val dur = if (obj.has("defaultDuration") && !obj.isNull("defaultDuration")) obj.optDouble("defaultDuration").takeIf { !it.isNaN() } else null
+                        val tags = mutableListOf<String>()
+                        obj.optJSONArray("tags")?.let { tArr ->
+                            for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                        }
+                        val renderer = obj.optString("renderMode")
+                            .ifBlank { obj.optString("direction") }
+                            .ifBlank { obj.optString("phase") }
+                            .ifBlank { null }
+                        val color = when (rawCat.lowercase(Locale.US)) {
+                            "in" -> 0xFF1E4B6E
+                            "out" -> 0xFF4C366B
+                            "loop", "combo" -> 0xFF0F5D57
+                            else -> 0xFF2B4C6F
+                        }
+                        add(
+                            CatalogItem(
+                                id = id,
+                                kind = kind,
+                                category = rawCat.replaceFirstChar { it.titlecase(Locale.US) },
+                                title = name,
+                                revisionId = rev,
+                                contentHash = hash,
+                                colorSeedHex = color,
+                                isBuiltIn = false,
+                                isFromApi = true,
+                                durationSec = dur,
+                                thumbnailUrl = thumb,
+                                renderer = renderer,
+                                tags = tags,
+                                animated = true
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                continue
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return null
+    }
+
+    private fun fetchAudioCategoryBlocking(category: String): List<CatalogItem>? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$BASE_URL/audio/$category").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Clypra-Client", "clypra-mobile-v1")
+                setRequestProperty("User-Agent", "ClypraMobile/0.1 (Android)")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+            val arr = if (body.startsWith("[")) {
+                JSONArray(body)
+            } else {
+                JSONObject(body).optJSONArray("items") ?: JSONArray()
+            }
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim().takeIf { it.isNotEmpty() } ?: continue
+                    val name = obj.optString("name", id).trim().ifEmpty { id }
+                    val rawCat = obj.optString("category", category).ifBlank { category }
+                    val dur = if (obj.has("duration") && !obj.isNull("duration")) obj.optDouble("duration").takeIf { !it.isNaN() } else null
+                    val author = if (obj.isNull("author")) null else obj.optString("author").ifBlank { null }
+                    val cover = (if (obj.isNull("coverArtUrl")) null else obj.optString("coverArtUrl").ifBlank { null })
+                        ?: (if (obj.isNull("thumbnailUrl")) null else obj.optString("thumbnailUrl").ifBlank { null })
+                    val tags = mutableListOf<String>()
+                    obj.optJSONArray("tags")?.let { tArr ->
+                        for (j in 0 until tArr.length()) tags.add(tArr.optString(j))
+                    }
+                    val label = rawCat.replace("-", " ").split(" ")
+                        .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.US) } }
+                    add(
+                        CatalogItem(
+                            id = id,
+                            kind = CatalogKind.AUDIO,
+                            category = label,
+                            title = name,
+                            revisionId = obj.optString("revisionId", "live-v1").ifBlank { "live-v1" },
+                            contentHash = obj.optString("contentHash", "api:$id"),
+                            colorSeedHex = 0xFF1D4E5F,
+                            isBuiltIn = false,
+                            isFromApi = true,
+                            durationSec = dur,
+                            thumbnailUrl = cover,
+                            renderer = author,
+                            tags = tags
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
             null
         } finally {
             conn?.disconnect()
@@ -1017,6 +1228,8 @@ class CatalogRepository {
 
     fun hasRemote(kind: CatalogKind): Boolean = !remoteItemsByKind[kind].isNullOrEmpty()
 
+    fun hasAttemptedRemote(kind: CatalogKind): Boolean = remoteItemsByKind.containsKey(kind)
+
     /** Look up live or cached grading/effect params by display title or ID. */
     fun resolveParams(kind: CatalogKind, nameOrId: String): Map<String, Double>? {
         if (nameOrId.isEmpty() || nameOrId == "None") return null
@@ -1026,14 +1239,14 @@ class CatalogRepository {
         return match?.params?.takeIf { it.isNotEmpty() }
     }
 
-    fun fetch(kind: CatalogKind, isOnline: Boolean): CatalogFetchResult {
-        val builtIn = allCatalogItems.filter { it.kind == kind }
+    fun fetch(kind: CatalogKind, isOnline: Boolean, includeBuiltIn: Boolean = true): CatalogFetchResult {
+        val builtIn = if (includeBuiltIn) allCatalogItems.filter { it.kind == kind } else emptyList()
         val inMemory = remoteItemsByKind[kind]
         val diskCached = if (inMemory == null) RemoteCatalogClient.loadCache(kind) else emptyList()
         val remote = inMemory ?: diskCached
         val mergedIds = remote.map { it.id }.toSet()
-        val merged = remote + builtIn.filter { it.id !in mergedIds }
-        val isLive = !inMemory.isNullOrEmpty() && isOnline
+        val merged = if (includeBuiltIn) remote + builtIn.filter { it.id !in mergedIds } else remote.filter { it.isFromApi }
+        val isLive = inMemory != null && isOnline && remote.isNotEmpty()
         val hasCachedRemote = remote.isNotEmpty()
 
         return if (isOnline) {
@@ -1051,7 +1264,11 @@ class CatalogRepository {
                 isFromOfflineCache = true,
                 isLiveApi = false,
                 hasCachedRemote = hasCachedRemote,
-                message = "Offline — showing built-in and cached ${kind.displayName.lowercase(Locale.US)}."
+                message = if (includeBuiltIn) {
+                    "Offline — showing built-in and cached ${kind.displayName.lowercase(Locale.US)}."
+                } else {
+                    "Offline — showing saved ${kind.displayName.lowercase(Locale.US)}."
+                }
             )
         }
     }

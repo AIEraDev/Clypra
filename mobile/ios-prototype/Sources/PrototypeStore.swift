@@ -83,6 +83,8 @@ final class PrototypeStore: ObservableObject {
     @Published var activeCatalogKind: CatalogKind = .sticker
     @Published var catalogRevision: Int = 0
     @Published var isFetchingCatalog: Bool = false
+    @Published var catalogFailedKinds: Set<CatalogKind> = []
+    @Published var catalogFetchingKind: CatalogKind? = nil
     @Published var isComparingOriginal: Bool = false
     @Published var favoriteFilterIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "clypra.favFilters") ?? [])
     @Published var sourceRangeAsset: ProjectMediaAsset? = nil
@@ -1465,17 +1467,27 @@ final class PrototypeStore: ObservableObject {
         haptic(0)
     }
 
-    func fetchCatalog(_ kind: CatalogKind) -> CatalogFetchResult {
-        catalogRepo.fetch(kind, isOnline: scenario.isOnline)
+    func fetchCatalog(_ kind: CatalogKind, includeBuiltIn: Bool = true) -> CatalogFetchResult {
+        catalogRepo.fetch(kind, isOnline: scenario.isOnline, includeBuiltIn: includeBuiltIn)
     }
 
     func refreshCatalog(_ kind: CatalogKind, force: Bool = false) async {
         guard scenario.isOnline, RemoteCatalogClient.supportsLiveApi(kind: kind) else { return }
-        if !force && catalogRepo.hasRemote(kind) { return }
+        if !force && catalogRepo.hasAttemptedRemote(kind) { return }
         isFetchingCatalog = true
-        defer { isFetchingCatalog = false }
-        if let remote = await RemoteCatalogClient.fetchRemote(kind: kind), !remote.isEmpty {
+        catalogFetchingKind = kind
+        catalogFailedKinds.remove(kind)
+        defer {
+            if catalogFetchingKind == kind {
+                isFetchingCatalog = false
+                catalogFetchingKind = nil
+            }
+        }
+        if let remote = await RemoteCatalogClient.fetchRemote(kind: kind) {
             catalogRepo.mergeRemote(kind, items: remote)
+            catalogRevision += 1
+        } else {
+            catalogFailedKinds.insert(kind)
             catalogRevision += 1
         }
     }

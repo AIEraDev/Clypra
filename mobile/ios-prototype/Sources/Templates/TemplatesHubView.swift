@@ -25,7 +25,9 @@ struct TemplatesHubView: View {
             (.transition, "Transitions"),
             (.audio, "Audio")
         ]
-        let res = store.catalogRepo.fetch(selectedKind, isOnline: store.scenario.isOnline)
+        let res = store.catalogRepo.fetch(selectedKind, isOnline: store.scenario.isOnline, includeBuiltIn: false)
+        let isFetchingThisKind = store.catalogFetchingKind == selectedKind
+        let didFailThisKind = store.catalogFailedKinds.contains(selectedKind)
         let useItem: (CatalogItem) -> Void = { item in
             if let first = store.projects.first { store.openProject(first.id) }
             else { store.createProject(name: item.title, aspectRatio: store.defaultAspect, openPickerAfter: false) }
@@ -38,7 +40,7 @@ struct TemplatesHubView: View {
                     .font(ClypraFont.sans(22, weight: .bold))
                     .tracking(-0.5)
                     .foregroundColor(p.textPrimary)
-                if store.isFetchingCatalog {
+                if isFetchingThisKind {
                     ProgressView()
                         .scaleEffect(0.68)
                         .tint(p.accentPrimary)
@@ -92,84 +94,106 @@ struct TemplatesHubView: View {
             .padding(.bottom, 14)
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 10) {
-                    // Featured hero template banner with live remote preview
-                    if let featured = res.items.first {
-                        let base = Color(hex: featured.colorSeedHex)
-                        Button { previewItem = featured } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                LinearGradient(
-                                    colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.56)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                                if let thumb = featured.thumbnailUrl, !thumb.isEmpty {
-                                    StudioRemoteImage(
-                                        urlString: thumb,
-                                        contentMode: .fit,
-                                        placeholder: { Color.clear },
-                                        failure: { Color.clear }
-                                    )
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .padding(.horizontal, 16)
-                                    .padding(.top, 30)
-                                    .padding(.bottom, 54)
-                                }
-                                LinearGradient(
-                                    colors: [Color.black.opacity(0.06), Color.black.opacity(0.20), Color.black.opacity(0.84)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                VStack(alignment: .leading) {
-                                    Text("FEATURED · \(featured.kind.rawValue.uppercased())")
-                                        .font(ClypraFont.sans(9.5, weight: .bold))
-                                        .tracking(0.6)
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 7).padding(.vertical, 2)
-                                        .background(Color.black.opacity(0.45))
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    Spacer()
-                                    HStack(alignment: .bottom) {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(featured.title)
-                                                .font(ClypraFont.sans(20, weight: .bold))
-                                                .tracking(-0.4)
-                                                .foregroundColor(.white)
-                                                .lineLimit(1)
-                                            Text(featured.isFromApi ? "\(featured.category) · Online" : "\(featured.category) · Built-in")
-                                                .font(ClypraFont.sans(11.5))
-                                                .foregroundColor(.white.opacity(0.82))
+                if res.items.isEmpty {
+                    LibraryEmptyStateView(
+                        kind: selectedKind,
+                        isLoading: isFetchingThisKind,
+                        isOffline: !store.scenario.isOnline,
+                        didFail: didFailThisKind,
+                        palette: p,
+                        onRetry: {
+                            Task { await store.refreshCatalog(selectedKind, force: true) }
+                        }
+                    )
+                    .padding(.top, 56)
+                    .padding(.bottom, 100)
+                } else {
+                    VStack(spacing: 10) {
+                        // Compact featured hero banner — side-by-side layout prevents artwork/text overlap
+                        if let featured = res.items.first {
+                            let base = Color(hex: featured.colorSeedHex)
+                            let hasThumb = !(featured.thumbnailUrl?.isEmpty ?? true)
+                            Button { previewItem = featured } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text("FEATURED · \(featured.kind.rawValue.uppercased())")
+                                            .font(ClypraFont.sans(8, weight: .bold))
+                                            .tracking(0.45)
+                                            .foregroundColor(.white.opacity(0.95))
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Color.black.opacity(0.32))
+                                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                                            .lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Text(featured.title)
+                                            .font(ClypraFont.sans(15, weight: .bold))
+                                            .tracking(-0.3)
+                                            .foregroundColor(.white)
+                                            .lineLimit(1)
+                                        Text(res.isFromOfflineCache ? "\(featured.category) · Saved" : "\(featured.category) · Online")
+                                            .font(ClypraFont.sans(10.5))
+                                            .foregroundColor(.white.opacity(0.78))
+                                            .lineLimit(1)
+                                            .padding(.top, 1)
+                                        Spacer(minLength: 6)
+                                        Button { useItem(featured) } label: {
+                                            Text("Use")
+                                                .font(ClypraFont.sans(11, weight: .semibold))
+                                                .foregroundColor(Color(hex: 0x0B0E12))
+                                                .padding(.horizontal, 12).padding(.vertical, 4.5)
+                                                .background(Color.white)
+                                                .clipShape(RoundedRectangle(cornerRadius: 6))
                                         }
-                                        Spacer()
-                                        Text("Use")
-                                            .font(ClypraFont.sans(12, weight: .semibold))
-                                            .foregroundColor(Color(hex: 0x0B0E12))
-                                            .padding(.horizontal, 14).padding(.vertical, 7)
-                                            .background(Color.white)
-                                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                                        .buttonStyle(.plain)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    if hasThumb {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 9)
+                                                .fill(Color.black.opacity(0.36))
+                                            StudioRemoteImage(
+                                                urlString: featured.thumbnailUrl,
+                                                contentMode: .fit,
+                                                placeholder: { Color.clear },
+                                                failure: { Color.clear }
+                                            )
+                                            .padding(6)
+                                        }
+                                        .frame(width: 118, height: 88)
+                                        .clipShape(RoundedRectangle(cornerRadius: 9))
                                     }
                                 }
-                                .padding(16)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(height: 110)
+                                .background(
+                                    LinearGradient(
+                                        colors: [base.blended(with: p.accentPrimary, fraction: 0.25), base.blended(with: .black, fraction: 0.56)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
-                            .frame(height: 176)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(res.items) { item in
-                            TemplateGridCardView(
-                                item: item,
-                                cached: item.isBuiltIn || store.catalogRepo.isCached(item.id),
-                                palette: p,
-                                onPreview: { previewItem = item },
-                                onUse: { useItem(item) }
-                            )
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            ForEach(res.items) { item in
+                                TemplateGridCardView(
+                                    item: item,
+                                    cached: store.catalogRepo.isCached(item.id),
+                                    isOffline: res.isFromOfflineCache,
+                                    palette: p,
+                                    onPreview: { previewItem = item },
+                                    onUse: { useItem(item) }
+                                )
+                            }
                         }
                     }
+                    .padding(.bottom, 100)
                 }
-                .padding(.bottom, 100)
             }
         }
         .padding(.horizontal, 16)
@@ -180,7 +204,8 @@ struct TemplatesHubView: View {
         .sheet(item: $previewItem) { item in
             LibraryItemPreviewSheetView(
                 item: item,
-                cached: item.isBuiltIn || store.catalogRepo.isCached(item.id),
+                cached: store.catalogRepo.isCached(item.id),
+                isOffline: res.isFromOfflineCache,
                 palette: p,
                 onUse: {
                     previewItem = nil
@@ -195,9 +220,118 @@ struct TemplatesHubView: View {
     }
 }
 
+private func formatDurationBadge(_ dur: Double) -> String {
+    if abs(dur - dur.rounded()) < 0.005 {
+        return "\(Int(dur.rounded()))s"
+    }
+    var s = String(format: "%.2f", dur)
+    while s.hasSuffix("0") { s.removeLast() }
+    if s.hasSuffix(".") { s.removeLast() }
+    return "\(s)s"
+}
+
+private func emptyStateNoun(for kind: CatalogKind) -> String {
+    switch kind {
+    case .audio: return "audio tracks"
+    case .filter: return "filters"
+    default: return kind.rawValue.lowercased()
+    }
+}
+
+private struct LibraryEmptyStateView: View {
+    let kind: CatalogKind
+    let isLoading: Bool
+    let isOffline: Bool
+    let didFail: Bool
+    let palette: ClypraPalette
+    let onRetry: () -> Void
+
+    var body: some View {
+        let noun = emptyStateNoun(for: kind)
+        let iconName: ClypraIconName = {
+            switch kind {
+            case .audio: return .audioTab
+            case .sticker: return .stickersTab
+            case .transition: return .transitionsTab
+            case .filter: return .filtersTab
+            case .videoEffect: return .effectsTab
+            case .captionStyle: return .captionsTab
+            default: return .launchTemplates
+            }
+        }()
+
+        VStack(spacing: 12) {
+            if isLoading {
+                ProgressView()
+                    .scaleEffect(1.05)
+                    .tint(palette.accentPrimary)
+                    .frame(width: 48, height: 48)
+                Text("Loading \(noun)…")
+                    .font(ClypraFont.sans(14.5, weight: .semibold))
+                    .foregroundColor(palette.textPrimary)
+                Text("Fetching the latest items from Clypra.")
+                    .font(ClypraFont.sans(12))
+                    .foregroundColor(palette.textMuted)
+                    .multilineTextAlignment(.center)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(palette.surfaceRaised)
+                        .frame(width: 56, height: 56)
+                    if isOffline {
+                        Image(systemName: "wifi.slash")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundColor(palette.warning)
+                    } else if didFail {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundColor(palette.warning)
+                    } else {
+                        ClypraIcon(name: iconName, size: 24)
+                            .foregroundColor(palette.accentPrimary)
+                    }
+                }
+
+                Text(
+                    isOffline ? "You're offline"
+                    : didFail ? "Couldn't load \(noun)"
+                    : "No \(noun) yet"
+                )
+                .font(ClypraFont.sans(15, weight: .bold))
+                .foregroundColor(palette.textPrimary)
+                .multilineTextAlignment(.center)
+
+                Text(
+                    isOffline ? "Connect to the internet to load \(noun)."
+                    : didFail ? "Check your connection and try again."
+                    : "New \(noun) uploaded to Clypra will appear here automatically."
+                )
+                .font(ClypraFont.sans(12))
+                .foregroundColor(palette.textMuted)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+
+                Button(action: onRetry) {
+                    Text(didFail || isOffline ? "Retry" : "Refresh")
+                        .font(ClypraFont.sans(12.5, weight: .semibold))
+                        .foregroundColor(palette.accentPrimary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(palette.accentPrimary.opacity(0.14))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 private struct LibraryItemPreviewSheetView: View {
     let item: CatalogItem
     let cached: Bool
+    let isOffline: Bool
     let palette: ClypraPalette
     let onUse: () -> Void
     let onClose: () -> Void
@@ -246,9 +380,9 @@ private struct LibraryItemPreviewSheetView: View {
                     HStack(spacing: 6) {
                         pill(item.kind.rawValue, palette.accentPrimary.opacity(0.14), palette.accentPrimary)
                         pill(item.category, palette.surfaceRaised, palette.textMuted)
-                        pill(item.isFromApi ? "Online" : "Built-in", cached ? palette.success.opacity(0.14) : palette.surfaceRaised, cached ? palette.success : palette.textMuted)
+                        pill(isOffline ? "Saved" : "Online", cached ? palette.success.opacity(0.14) : palette.surfaceRaised, cached ? palette.success : palette.textMuted)
                         if let dur = item.durationSec {
-                            pill(dur < 1 ? "\(dur)s" : "\(Int(dur))s", palette.surfaceRaised, palette.textMuted)
+                            pill(formatDurationBadge(dur), palette.surfaceRaised, palette.textMuted)
                         }
                     }
                     if !sortedParams.isEmpty {
@@ -308,6 +442,7 @@ private struct LibraryItemPreviewSheetView: View {
 private struct TemplateGridCardView: View {
     let item: CatalogItem
     let cached: Bool
+    let isOffline: Bool
     let palette: ClypraPalette
     let onPreview: () -> Void
     let onUse: () -> Void
@@ -359,7 +494,7 @@ private struct TemplateGridCardView: View {
                         if let dur = item.durationSec {
                             HStack {
                                 Spacer()
-                                Text(dur < 1 ? "\(dur)s" : "\(Int(dur))s")
+                                Text(formatDurationBadge(dur))
                                     .font(ClypraFont.mono(9.5))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 5).padding(.vertical, 1)
@@ -376,7 +511,7 @@ private struct TemplateGridCardView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(ClypraFont.sans(12.5, weight: .semibold)).foregroundColor(palette.textPrimary).lineLimit(1)
-                        Text(item.isFromApi ? "\(item.category) · Online" : "\(item.category) · Built-in").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
+                        Text(isOffline ? "\(item.category) · Saved" : "\(item.category) · Online").font(ClypraFont.sans(10.5)).foregroundColor(palette.textMuted).lineLimit(1)
                     }
                     Spacer()
                     Button(action: onUse) {

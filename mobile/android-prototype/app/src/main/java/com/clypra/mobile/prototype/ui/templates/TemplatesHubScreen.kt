@@ -180,8 +180,11 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
         CatalogKind.AUDIO to "Audio"
     )
     val fetchResult = remember(selectedKind, store.scenario.isOnline, store.catalogRevision) {
-        store.catalogRepo.fetch(selectedKind, store.scenario.isOnline)
+        store.catalogRepo.fetch(selectedKind, store.scenario.isOnline, includeBuiltIn = false)
     }
+    val isFetchingThisKind = store.catalogFetchingKind == selectedKind
+    val didFailThisKind = selectedKind in store.catalogFailedKinds
+    val scope = rememberCoroutineScope()
     LaunchedEffect(selectedKind, store.scenario.isOnline) {
         store.refreshCatalog(selectedKind)
     }
@@ -217,7 +220,7 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
                 letterSpacing = (-0.5).sp
             )
             Spacer(Modifier.width(8.dp))
-            if (store.isFetchingCatalog) {
+            if (isFetchingThisKind) {
                 androidx.compose.material3.CircularProgressIndicator(
                     modifier = Modifier.size(13.dp),
                     strokeWidth = 1.6.dp,
@@ -299,125 +302,150 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
         Spacer(Modifier.height(14.dp))
 
         val featured = fetchResult.items.firstOrNull()
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 104.dp)
-        ) {
-            if (featured != null) {
-                item(key = "featured-hero", span = { GridItemSpan(maxLineSpan) }) {
-                    val base = Color(featured.colorSeedHex)
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    var heroBmp by remember(featured.thumbnailUrl) {
-                        mutableStateOf<android.graphics.Bitmap?>(featured.thumbnailUrl?.let { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.getCached(it) })
-                    }
-                    LaunchedEffect(featured.thumbnailUrl) {
-                        val url = featured.thumbnailUrl
-                        if (!url.isNullOrBlank()) {
-                            heroBmp = com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.load(url, ctx)
-                        } else {
-                            heroBmp = null
+        if (fetchResult.items.isEmpty()) {
+            LibraryEmptyState(
+                kind = selectedKind,
+                isLoading = isFetchingThisKind,
+                isOffline = !store.scenario.isOnline,
+                didFail = didFailThisKind,
+                onRetry = {
+                    scope.launch { store.refreshCatalog(selectedKind, force = true) }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 56.dp, bottom = 104.dp)
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 104.dp)
+            ) {
+                if (featured != null) {
+                    item(key = "featured-hero", span = { GridItemSpan(maxLineSpan) }) {
+                        val base = Color(featured.colorSeedHex)
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        var heroBmp by remember(featured.thumbnailUrl) {
+                            mutableStateOf<android.graphics.Bitmap?>(featured.thumbnailUrl?.let { com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.getCached(it) })
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(176.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(lerp(base, palette.accentPrimary, 0.25f), lerp(base, Color.Black, 0.56f))
-                                )
-                            )
-                            .clickable { useItem(featured) }
-                    ) {
-                        heroBmp?.let { bmp ->
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = featured.title,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = 16.dp, end = 16.dp, top = 30.dp, bottom = 54.dp)
-                            )
+                        LaunchedEffect(featured.thumbnailUrl) {
+                            val url = featured.thumbnailUrl
+                            if (!url.isNullOrBlank()) {
+                                heroBmp = com.clypra.mobile.prototype.ui.components.StudioThumbnailLoader.load(url, ctx)
+                            } else {
+                                heroBmp = null
+                            }
                         }
-                        Box(
+                        // Compact featured hero banner — side-by-side layout prevents artwork/text overlap
+                        val hasThumb = !featured.thumbnailUrl.isNullOrBlank()
+                        Row(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.08f),
-                                            Color.Black.copy(alpha = 0.28f),
-                                            Color.Black.copy(alpha = 0.80f)
-                                        )
+                                    Brush.linearGradient(
+                                        colors = listOf(lerp(base, palette.accentPrimary, 0.25f), lerp(base, Color.Black, 0.56f))
                                     )
                                 )
-                        )
-                        Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                            Box(
+                                .clickable { previewItem = featured }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             ) {
-                                Text(
-                                    "FEATURED · ${featured.kind.displayName.uppercase()}",
-                                    color = Color.White,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.6.sp
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth(),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color.Black.copy(alpha = 0.32f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
                                     Text(
-                                        featured.title,
-                                        color = Color.White,
-                                        fontSize = 20.sp,
-                                        lineHeight = 24.sp,
+                                        "FEATURED · ${featured.kind.displayName.uppercase()}",
+                                        color = Color.White.copy(alpha = 0.95f),
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.4).sp,
+                                        letterSpacing = 0.45.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
-                                        if (featured.isFromApi) "${featured.category} · Online" else "${featured.category} · Built-in",
-                                        color = Color.White.copy(alpha = 0.82f),
-                                        fontSize = 11.5.sp
-                                    )
                                 }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    featured.title,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.3).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    if (fetchResult.isFromOfflineCache) "${featured.category} · Saved" else "${featured.category} · Online",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 1.dp)
+                                )
+                                Spacer(Modifier.weight(1f))
                                 Surface(
                                     color = Color.White,
-                                    shape = RoundedCornerShape(9.dp)
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { useItem(featured) }
                                 ) {
                                     Text(
                                         "Use",
                                         color = Color(0xFF0B0E12),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.5.dp)
                                     )
+                                }
+                            }
+                            if (hasThumb) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(118.dp)
+                                        .height(88.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(Color.Black.copy(alpha = 0.36f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    heroBmp?.let { bmp ->
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = featured.title,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            items(fetchResult.items, key = { it.id }) { item ->
-                TemplatePreviewCard(
-                    item = item,
-                    cached = item.isBuiltIn || store.catalogRepo.isCached(item.id),
-                    onClick = { previewItem = item },
-                    onUse = { useItem(item) }
-                )
+                items(fetchResult.items, key = { it.id }) { item ->
+                    TemplatePreviewCard(
+                        item = item,
+                        cached = store.catalogRepo.isCached(item.id),
+                        isOffline = fetchResult.isFromOfflineCache,
+                        onClick = { previewItem = item },
+                        onUse = { useItem(item) }
+                    )
+                }
             }
         }
     }
@@ -425,7 +453,8 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     previewItem?.let { item ->
         LibraryItemPreviewModalSheet(
             item = item,
-            cached = item.isBuiltIn || store.catalogRepo.isCached(item.id),
+            cached = store.catalogRepo.isCached(item.id),
+            isOffline = fetchResult.isFromOfflineCache,
             onDismiss = { previewItem = null },
             onUse = {
                 previewItem = null
@@ -435,11 +464,143 @@ internal fun TemplatesHubScreen(store: PrototypeStore, columns: Int) {
     }
 }
 
+private fun formatDurationBadge(dur: Double): String {
+    val rounded = kotlin.math.round(dur)
+    if (kotlin.math.abs(dur - rounded) < 0.005) return "${rounded.toInt()}s"
+    return String.format(java.util.Locale.US, "%.2f", dur).trimEnd('0').trimEnd('.') + "s"
+}
+
+private fun emptyStateNoun(kind: CatalogKind): String = when (kind) {
+    CatalogKind.AUDIO -> "audio tracks"
+    CatalogKind.FILTER -> "filters"
+    else -> kind.displayName.lowercase(java.util.Locale.US)
+}
+
+@Composable
+private fun LibraryEmptyState(
+    kind: CatalogKind,
+    isLoading: Boolean,
+    isOffline: Boolean,
+    didFail: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalClypraPalette.current
+    val kindLower = emptyStateNoun(kind)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (isLoading) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.4.dp,
+                    color = palette.accentPrimary
+                )
+            }
+            Text(
+                "Loading $kindLower…",
+                color = palette.textPrimary,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Fetching the latest items from Clypra.",
+                color = palette.textMuted,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            val iconRes = when (kind) {
+                CatalogKind.AUDIO -> ClypraIcons.AudioTab
+                CatalogKind.STICKER -> ClypraIcons.StickersTab
+                CatalogKind.TRANSITION -> ClypraIcons.TransitionsTab
+                CatalogKind.FILTER -> ClypraIcons.FiltersTab
+                CatalogKind.VIDEO_EFFECT -> ClypraIcons.EffectsTab
+                CatalogKind.CAPTION_STYLE -> ClypraIcons.CaptionsTab
+                else -> ClypraIcons.LaunchTemplates
+            }
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.surfaceRaised),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isOffline || didFail) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = palette.warning,
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = palette.accentPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = when {
+                    isOffline -> "You're offline"
+                    didFail -> "Couldn't load $kindLower"
+                    else -> "No $kindLower yet"
+                },
+                color = palette.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = when {
+                    isOffline -> "Connect to the internet to load $kindLower."
+                    didFail -> "Check your connection and try again."
+                    else -> "New $kindLower uploaded to Clypra will appear here automatically."
+                },
+                color = palette.textMuted,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 28.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.accentPrimary.copy(alpha = 0.14f))
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (didFail || isOffline) "Retry" else "Refresh",
+                    color = palette.accentPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryItemPreviewModalSheet(
     item: CatalogItem,
     cached: Boolean,
+    isOffline: Boolean,
     onDismiss: () -> Unit,
     onUse: () -> Unit
 ) {
@@ -531,12 +692,12 @@ private fun LibraryItemPreviewModalSheet(
                     LibraryMetaPill(item.kind.displayName, palette.accentPrimary.copy(alpha = 0.14f), palette.accentPrimary)
                     LibraryMetaPill(item.category, palette.surfaceRaised, palette.textMuted)
                     LibraryMetaPill(
-                        if (item.isFromApi) "Online" else "Built-in",
+                        if (isOffline) "Saved" else "Online",
                         if (cached) palette.success.copy(alpha = 0.14f) else palette.surfaceRaised,
                         if (cached) palette.success else palette.textMuted
                     )
                     item.durationSec?.let { dur ->
-                        LibraryMetaPill(if (dur < 1.0) "${dur}s" else "${dur.toInt()}s", palette.surfaceRaised, palette.textMuted)
+                        LibraryMetaPill(formatDurationBadge(dur), palette.surfaceRaised, palette.textMuted)
                     }
                 }
                 if (params.isNotEmpty()) {
@@ -595,6 +756,7 @@ private fun LibraryMetaPill(label: String, bg: Color, fg: Color) {
 private fun TemplatePreviewCard(
     item: CatalogItem,
     cached: Boolean,
+    isOffline: Boolean,
     onClick: () -> Unit,
     onUse: () -> Unit
 ) {
@@ -749,7 +911,7 @@ private fun TemplatePreviewCard(
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = if (dur < 1.0) "${dur}s" else "${dur.toInt()}s",
+                            text = formatDurationBadge(dur),
                             color = Color.White,
                             style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                         )
@@ -772,7 +934,7 @@ private fun TemplatePreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (item.isFromApi) "${item.category} · Online" else "${item.category} · Built-in",
+                        if (isOffline) "${item.category} · Saved" else "${item.category} · Online",
                         color = palette.textMuted,
                         fontSize = 10.5.sp,
                         maxLines = 1
