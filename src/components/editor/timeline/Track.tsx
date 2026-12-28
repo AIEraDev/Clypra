@@ -5,8 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Film } from "lucide-react";
-import { LockIcon } from "@/components/ui/icons";
+import { LockIcon, TrackVideoIcon } from "@/components/ui/icons";
 import { useDrop } from "react-dnd";
 import { useUIStore } from "@/store/uiStore";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -426,7 +425,7 @@ const TrackInner: React.FC<TrackProps> = ({
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center select-none text-text-muted/30"
             aria-hidden="true"
           >
-            <Film className="h-5 w-5" strokeWidth={1.5} />
+            <TrackVideoIcon className="h-5 w-5" strokeWidth={1.5} />
           </div>
         )}
 

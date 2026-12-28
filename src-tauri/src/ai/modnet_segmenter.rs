@@ -31,7 +31,12 @@ impl ModnetSegmenter {
         let environment = crate::ai::mediapipe_tracker::ort_environment()?;
         let mut builder = SessionBuilder::new(environment)
             .map_err(|error| error.to_string())?
-            .with_execution_providers([CPU::default().build()])
+            // Disable ORT's retaining CPU memory arena and memory pattern so
+            // large activation buffers are returned when idle instead of
+            // keeping ~650–1,000 MB resident after a MODNet bake finishes.
+            .with_execution_providers([CPU::default().with_arena_allocator(false).build()])
+            .map_err(|error| error.to_string())?
+            .with_memory_pattern(false)
             .map_err(|error| error.to_string())?;
         if let Some(threads) = intra_threads {
             builder = builder

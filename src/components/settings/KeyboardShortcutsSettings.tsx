@@ -1,7 +1,14 @@
 import React, { useState, useCallback, useRef } from "react";
 import { CustomSelect } from "@/components/ui/primitives/CustomSelect";
 import { RotateCcw, AlertTriangle } from "lucide-react";
-import { SearchIcon, ShortcutsIcon } from "@/components/ui/icons";
+import {
+  SearchIcon,
+  ShortcutsIcon,
+  KeyCmdIcon,
+  KeyCtrlIcon,
+  KeyOptionIcon,
+  KeyShiftIcon,
+} from "@/components/ui/icons";
 import {
   useShortcutStore,
   formatBinding,
@@ -17,14 +24,26 @@ function KeyChip({ binding }: { binding: KeyBinding }) {
   const parts = formatBinding(binding).split(" ");
   return (
     <span className="flex items-center gap-1">
-      {parts.map((part, i) => (
-        <kbd
-          key={i}
-          className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-md text-[10px] font-mono font-semibold bg-surface-raised border border-border text-text-primary shadow-xs leading-none"
-        >
-          {part}
-        </kbd>
-      ))}
+      {parts.map((part, i) => {
+        let content: React.ReactNode = part;
+        const cls = "w-3 h-3";
+        if (part === "⌘" || part === "Cmd")
+          content = <KeyCmdIcon className={cls} />;
+        else if (part === "Ctrl" || part === "⌃")
+          content = <KeyCtrlIcon className={cls} />;
+        else if (part === "⌥" || part === "Alt" || part === "Opt")
+          content = <KeyOptionIcon className={cls} />;
+        else if (part === "⇧" || part === "Shift")
+          content = <KeyShiftIcon className={cls} />;
+        return (
+          <kbd
+            key={i}
+            className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-md text-[10px] font-mono font-semibold bg-surface-raised border border-border text-text-primary shadow-xs leading-none"
+          >
+            {content}
+          </kbd>
+        );
+      })}
     </span>
   );
 }

@@ -15,6 +15,7 @@ import { isKnownFont } from "@/core/fonts/fontRegistry";
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { resolveTextTemplateArtifact } from "@clypra-studio/engine";
 import { subjectMatteNeededRange } from "@/features/body-effects/bake/matteArtifact";
+import { isBakedBodyEffectRenderer } from "@/core/render/subjectMatteLayering";
 
 export interface MissingTextEffect {
   clipId: string;
@@ -99,7 +100,9 @@ export class ExportBlockedError extends Error {
     const guidance =
       missingMedia
         ? "Restore the referenced media assets before exporting; missing media cannot be force-exported."
-        : "Explicit force-export confirmation is required to proceed with base typography.";
+        : missingSubjectMattes.length > 0
+          ? "Bake the required subject matte range before exporting; live-worker masks are preview-only."
+          : "Explicit force-export confirmation is required to proceed with base typography.";
     super(`Export blocked: Missing ${sections.join("; ")}. ${guidance}`);
     this.name = "ExportBlockedError";
     this.missingEffects = missingEffects;
@@ -222,6 +225,62 @@ export async function verifyExportDependencies(
       };
       if (!artifact || !["ready", "legacy"].includes(artifact.status ?? "") ||
           !Number.isFinite(artifact.startUs) || !Number.isFinite(artifact.endUs)) {
+        missingSubjectMattes.push({ ...base, reason: "missing-artifact" });
+      } else {
+        const bakedStartUs = artifact.startUs as number;
+        const bakedEndUs = artifact.endUs as number;
+        if (bakedStartUs <= needed.startUs && bakedEndUs >= needed.endUs) continue;
+        missingSubjectMattes.push({
+          ...base,
+          reason: "range-not-covered",
+          bakedStartUs,
+          bakedEndUs,
+        });
+      }
+    }
+  }
+
+  // Body effects (`body_outline`, `body_glow`, `body_segmentation_glow`,
+  // `body_particles`, `body_cutout`, `subject_cutout`) require a baked
+  // `.clymatte` covering the clip's source range during export; live-worker
+  // masks are preview-only.
+  for (const clip of flattenedClips) {
+    const effects = (clip as any).effects as
+      | Array<{
+          effectId?: string;
+          renderer?: string;
+          params?: Record<string, unknown>;
+          parameters?: Record<string, unknown>;
+        }>
+      | undefined;
+    if (!Array.isArray(effects) || effects.length === 0) continue;
+    for (const effect of effects) {
+      const renderer = effect.renderer || effect.effectId;
+      if (!isBakedBodyEffectRenderer(renderer)) continue;
+      const params = effect.params ?? effect.parameters ?? {};
+      const artifact = (params.matteArtifact ??
+        (clip as any).subjectMatteArtifact) as
+        | { status?: string; startUs?: number; endUs?: number }
+        | undefined;
+      const sourceClipId = String(params.matteSourceClipId ?? clip.id);
+      const needed = subjectMatteNeededRange(
+        clip as Parameters<typeof subjectMatteNeededRange>[0],
+        [{ startTime: clip.startTime, duration: clip.duration }],
+        0,
+      );
+      const base = {
+        clipId: clip.id,
+        clipName: clip.name || String(renderer ?? clip.id),
+        sourceClipId,
+        neededStartUs: needed.startUs,
+        neededEndUs: needed.endUs,
+      };
+      if (
+        !artifact ||
+        !["ready", "legacy"].includes(artifact.status ?? "") ||
+        !Number.isFinite(artifact.startUs) ||
+        !Number.isFinite(artifact.endUs)
+      ) {
         missingSubjectMattes.push({ ...base, reason: "missing-artifact" });
       } else {
         const bakedStartUs = artifact.startUs as number;

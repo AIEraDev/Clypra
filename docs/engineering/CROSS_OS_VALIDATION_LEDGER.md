@@ -40,7 +40,7 @@
 
 ### Priority 1 — Windows Real-Hardware Verification (Required before Windows GA)
 1. **Native Preview Surface (`DX12` + `dxgi_import.rs`):** Run 4K H.264/HEVC playback, resize, multi-monitor DPI scaling, and `J`/`K`/`L` shuttle on NVIDIA, AMD, and Intel iGPU.
-2. **Decoder Parity (`decode_frame_dxgi_windows`):** Port the 40ms budgeted high-speed shuttle loop, `playback_catchup_exceeded`, and DXGI GOP/keyframe handle cache from `decode_frame_metal_macos`.
+2. **Decoder Parity (`decode_frame_dxgi_windows` — Release 17 risk):** Port the 40ms budgeted high-speed shuttle loop, `playback_catchup_exceeded`, and DXGI GOP/keyframe handle cache from `decode_frame_metal_macos`. **Uncompiled/untested Windows edit (2026-12-28):** `decode_frame_dxgi_windows` in `src-tauri/src/filmstrip_engine/decoder/mod.rs` was updated alongside `raw_nv12` and `metal` to cache `cached_actual_pts` (actual decoded `frame_pts`) instead of truncated requested `target_pts`. Must be compiled and verified on Windows before Release 17.
 3. **Edit Proxy on Windows (`asset.rs`):** Verify `h264_nvenc` / `h264_qsv` / `h264_amf` all-intra output and add Windows in-flight FFmpeg pause/priority yielding (`BELOW_NORMAL_PRIORITY_CLASS` or process suspend).
 4. **CPAL WASAPI Audio:** Verify 12s fast-start audio chunking, shuttle pitch preservation, and audio device hot-plug on Windows 11.
 

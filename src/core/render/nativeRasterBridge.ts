@@ -67,6 +67,10 @@ import {
   readClymatteFrame,
 } from "@/features/body-effects/bake/clymatteClient";
 import { isSubjectMatteTimeCovered } from "@/features/body-effects/bake/matteArtifact";
+import {
+  isBakedBodyEffectRenderer,
+  isUsableSubjectMatteStatus,
+} from "@/core/render/subjectMatteLayering";
 
 type UploadableNativeRaster = NativeRasterLayerSnapshot & {
   /**
@@ -476,13 +480,9 @@ export class NativeRasterBridge {
     const layers = (scene.visualLayers ?? []).filter(
       (layer): layer is EvaluatedMediaLayer =>
         layer.layerType === "media" &&
-        (layer.effects ?? []).some((effect) => {
-          const renderer = (effect.renderer || effect.effectId)
-            .replace(/^fx-/, "")
-            .replace(/-/g, "_")
-            .toLowerCase();
-          return renderer === "body_cutout" || renderer === "subject_cutout";
-        }),
+        (layer.effects ?? []).some((effect) =>
+          isBakedBodyEffectRenderer(effect.renderer || effect.effectId),
+        ),
     );
 
     const registerMatteFrame = async (
@@ -527,32 +527,41 @@ export class NativeRasterBridge {
     };
 
     for (const layer of layers) {
-      const effect = (layer.effects ?? []).find((candidate) => {
-        const renderer = (candidate.renderer || candidate.effectId)
-          .replace(/^fx-/, "")
-          .replace(/-/g, "_")
-          .toLowerCase();
-        return renderer === "body_cutout" || renderer === "subject_cutout";
-      });
+      const effect = (layer.effects ?? []).find((candidate) =>
+        isBakedBodyEffectRenderer(candidate.renderer || candidate.effectId),
+      );
       if (!effect) continue;
 
       const parameters = effect.parameters ?? {};
       const artifact = parameters.matteArtifact;
       const clipId = parameters.matteSourceClipId;
-      if (
-        !artifact ||
-        typeof artifact !== "object" ||
-        (artifact as { status?: unknown }).status !== "ready" &&
-        (artifact as { status?: unknown }).status !== "legacy" ||
-        typeof (artifact as { clipHash?: unknown }).clipHash !== "string" ||
-        typeof clipId !== "string" ||
-        clipId.length === 0
-      ) {
+      const timestampUs = Math.max(0, Math.round(layer.sourceTime * 1_000_000));
+      const hasUsableArtifact =
+        Boolean(artifact) &&
+        typeof artifact === "object" &&
+        isUsableSubjectMatteStatus((artifact as { status?: unknown }).status) &&
+        typeof (artifact as { clipHash?: unknown }).clipHash === "string" &&
+        typeof clipId === "string" &&
+        clipId.length > 0;
+      if (!hasUsableArtifact) {
+        if (options.requireSubjectMattes === true) {
+          dlog("export", "export.body-effect-mask", {
+            frameKey: options.frameKey,
+            layerId: layer.layerId,
+            renderer: effect.renderer || effect.effectId,
+            timestampUs,
+            maskSource: "none",
+            reason: "missing-artifact",
+          });
+          throw new Error(
+            `[NativeRasterBridge] Export blocked: body effect "${effect.renderer || effect.effectId}" ` +
+              `on layer "${layer.layerId}" requires a baked subject matte (.clymatte). Bake the clip before exporting.`,
+          );
+        }
         continue;
       }
 
       const clipHash = (artifact as { clipHash: string }).clipHash;
-      const timestampUs = Math.max(0, Math.round(layer.sourceTime * 1_000_000));
       if (
         typeof (artifact as { startUs?: unknown }).startUs === "number" &&
         typeof (artifact as { endUs?: unknown }).endUs === "number" &&
@@ -568,7 +577,31 @@ export class NativeRasterBridge {
           bakedStartUs: (artifact as { startUs: number }).startUs,
           bakedEndUs: (artifact as { endUs: number }).endUs,
         });
+        if (options.requireSubjectMattes === true) {
+          dlog("export", "export.body-effect-mask", {
+            frameKey: options.frameKey,
+            layerId: layer.layerId,
+            renderer: effect.renderer || effect.effectId,
+            timestampUs,
+            maskSource: "none",
+            reason: "range-not-covered",
+          });
+          throw new Error(
+            `[NativeRasterBridge] Export blocked: baked subject matte for "${effect.renderer || effect.effectId}" ` +
+              `on layer "${layer.layerId}" does not cover ${timestampUs}us. Re-bake the required range before exporting.`,
+          );
+        }
         continue;
+      }
+      if (options.phase === "export") {
+        dlog("export", "export.body-effect-mask", {
+          frameKey: options.frameKey,
+          layerId: layer.layerId,
+          renderer: effect.renderer || effect.effectId,
+          timestampUs,
+          maskSource: "baked-clymatte",
+          clipHash,
+        });
       }
       const defaultMaskId = `${layer.layerId}_${effect.effectId}`;
       const assetId = `${defaultMaskId}:matte:${clipHash}:${timestampUs}`;

@@ -376,7 +376,7 @@ impl Drop for DecoderStreamReleaseGuard {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct MatteResumeJournal {
     schema_version: u16,
     clip_id: String,
@@ -393,7 +393,16 @@ struct MatteResumeJournal {
     project_generation: u64,
     next_frame_index: usize,
     last_committed_timestamp_us: u64,
-    checkpoint_path: String,
+    data_path: String,
+    data_offset_bytes: u64,
+    index_path: String,
+    #[serde(default)]
+    tail_checksums: Vec<(usize, u32)>,
+    coverage_non_empty_frames: u32,
+    coverage_empty_frames: u32,
+    coverage_sum: f64,
+    coverage_min: f64,
+    coverage_max: f64,
 }
 
 fn resume_journal_path(partial_path: &std::path::Path) -> PathBuf {
@@ -403,20 +412,97 @@ fn resume_journal_path(partial_path: &std::path::Path) -> PathBuf {
     ))
 }
 
+fn resume_data_path(partial_path: &std::path::Path) -> PathBuf {
+    partial_path.with_file_name(format!(
+        "{}.data",
+        partial_path.file_name().and_then(|name| name.to_str()).unwrap_or("clymatte.partial")
+    ))
+}
+
+fn resume_index_path(partial_path: &std::path::Path) -> PathBuf {
+    partial_path.with_file_name(format!(
+        "{}.index",
+        partial_path.file_name().and_then(|name| name.to_str()).unwrap_or("clymatte.partial")
+    ))
+}
+
 fn signature_hex(signature: &[u8; 32]) -> String {
     signature.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn write_resume_journal(path: &std::path::Path, journal: &MatteResumeJournal) -> Result<(), String> {
+const SUBJECT_MATTE_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct ResumedBakeState {
+    next_frame_index: usize,
+    data_path: PathBuf,
+    index_path: PathBuf,
+    last_frame_r8: Option<Vec<u8>>,
+    coverage_non_empty_frames: u32,
+    coverage_empty_frames: u32,
+    coverage_sum: f64,
+    coverage_min: f64,
+    coverage_max: f64,
+}
+
+impl ResumedBakeState {
+    fn fresh(data_path: PathBuf, index_path: PathBuf) -> Self {
+        Self {
+            next_frame_index: 0,
+            data_path,
+            index_path,
+            last_frame_r8: None,
+            coverage_non_empty_frames: 0,
+            coverage_empty_frames: 0,
+            coverage_sum: 0.0,
+            coverage_min: 1.0,
+            coverage_max: 0.0,
+        }
+    }
+}
+
+fn emit_resume_rejected(clip_id: &str, reason: &str, detail: serde_json::Value) {
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Warn,
+        "clymatte:bake-resume-rejected",
+        serde_json::json!({
+            "clip_id": clip_id,
+            "reason": reason,
+            "detail": detail,
+        }),
+    );
+}
+
+fn write_resume_journal(path: &std::path::Path, journal: &MatteResumeJournal) -> Result<u64, String> {
     let temporary = path.with_extension("journal.tmp");
     let payload = serde_json::to_vec_pretty(journal).map_err(|error| error.to_string())?;
-    std::fs::write(&temporary, payload).map_err(|error| error.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|error| error.to_string())
+    let bytes = payload.len() as u64;
+    let mut file = std::fs::File::create(&temporary).map_err(|error| error.to_string())?;
+    std::io::Write::write_all(&mut file, &payload).map_err(|error| error.to_string())?;
+    crate::clymatte::durable_sync_file(&file).map_err(|error| error.to_string())?;
+    drop(file);
+    std::fs::rename(&temporary, path).map_err(|error| error.to_string())?;
+    if let Some(parent) = path.parent() {
+        crate::clymatte::durable_sync_dir(parent).map_err(|error| error.to_string())?;
+    }
+    Ok(bytes)
 }
 
 fn load_resume_journal(path: &std::path::Path) -> Result<MatteResumeJournal, String> {
     let payload = std::fs::read(path).map_err(|error| error.to_string())?;
     serde_json::from_slice(&payload).map_err(|error| error.to_string())
+}
+
+fn cleanup_resume_files(
+    journal_path: &std::path::Path,
+    data_path: &std::path::Path,
+    index_path: &std::path::Path,
+    partial_path: &std::path::Path,
+) {
+    let _ = std::fs::remove_file(journal_path);
+    let _ = std::fs::remove_file(index_path);
+    let _ = std::fs::remove_file(data_path);
+    let _ = std::fs::remove_file(partial_path);
 }
 
 fn create_or_resume_writer(
@@ -433,72 +519,173 @@ fn create_or_resume_writer(
     start_secs: f64,
     end_secs: f64,
     project_generation: u64,
-) -> Result<(ClymatteWriter, usize), String> {
-    let fresh = || ClymatteWriter::create(partial_path, width, height, fps_num, fps_den, model_signature, parse_hash_32(Some(clip_hash)), CODEC_LZ4)
-        .map(|writer| (writer, 0))
-        .map_err(|error| error.to_string());
+) -> Result<(ClymatteWriter, ResumedBakeState), String> {
+    let default_data_path = resume_data_path(partial_path);
+    let default_index_path = resume_index_path(partial_path);
+    let fresh = || {
+        ClymatteWriter::create_at_data_path(
+            partial_path,
+            &default_data_path,
+            width,
+            height,
+            fps_num,
+            fps_den,
+            model_signature,
+            parse_hash_32(Some(clip_hash)),
+            CODEC_LZ4,
+        )
+        .map(|writer| (writer, ResumedBakeState::fresh(default_data_path.clone(), default_index_path.clone())))
+        .map_err(|error| error.to_string())
+    };
     if !journal_path.exists() {
         return fresh();
     }
     let journal = match load_resume_journal(journal_path) {
         Ok(journal) => journal,
-        Err(_) => {
-            let _ = std::fs::remove_file(journal_path);
-            let _ = std::fs::remove_file(partial_path);
+        Err(error) => {
+            emit_resume_rejected(clip_id, "journal_parse_error", serde_json::json!({ "error": error }));
+            cleanup_resume_files(journal_path, &default_data_path, &default_index_path, partial_path);
             return fresh();
         }
     };
-    let valid_identity = journal.schema_version == 1
-        && journal.clip_id == clip_id
-        && journal.clip_hash == clip_hash
-        && journal.model_signature == signature_hex(&model_signature)
-        && journal.post_process_version == SUBJECT_MATTE_POST_PROCESS_VERSION
-        && journal.engine == engine
-        && journal.width == width
-        && journal.height == height
-        && journal.fps_num == fps_num
-        && journal.fps_den == fps_den
-        && journal.start_secs_bits == start_secs.to_bits()
-        && journal.end_secs_bits == end_secs.to_bits()
-        && journal.project_generation == project_generation;
-    let checkpoint_path = PathBuf::from(&journal.checkpoint_path);
-    if !valid_identity || !checkpoint_path.exists() {
-        let _ = std::fs::remove_file(journal_path);
-        let _ = std::fs::remove_file(&checkpoint_path);
-        let _ = std::fs::remove_file(partial_path);
+    let mut mismatched_fields: Vec<&'static str> = Vec::new();
+    let expected_sig = signature_hex(&model_signature);
+    if journal.schema_version != 3 { mismatched_fields.push("schema_version"); }
+    if journal.clip_id != clip_id { mismatched_fields.push("clip_id"); }
+    if journal.clip_hash != clip_hash { mismatched_fields.push("clip_hash"); }
+    if journal.model_signature != expected_sig { mismatched_fields.push("model_signature"); }
+    if journal.post_process_version != SUBJECT_MATTE_POST_PROCESS_VERSION { mismatched_fields.push("post_process_version"); }
+    if journal.engine != engine { mismatched_fields.push("engine"); }
+    if journal.width != width { mismatched_fields.push("width"); }
+    if journal.height != height { mismatched_fields.push("height"); }
+    if journal.fps_num != fps_num { mismatched_fields.push("fps_num"); }
+    if journal.fps_den != fps_den { mismatched_fields.push("fps_den"); }
+    if journal.start_secs_bits != start_secs.to_bits() { mismatched_fields.push("start_secs"); }
+    if journal.end_secs_bits != end_secs.to_bits() { mismatched_fields.push("end_secs"); }
+    if journal.project_generation != project_generation { mismatched_fields.push("project_generation"); }
+    let data_path = PathBuf::from(&journal.data_path);
+    let index_path = PathBuf::from(&journal.index_path);
+    if !mismatched_fields.is_empty() {
+        emit_resume_rejected(
+            clip_id,
+            "identity_mismatch",
+            serde_json::json!({ "mismatched_fields": mismatched_fields }),
+        );
+        cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
         return fresh();
     }
-    let reader = match ClymatteReader::open(&checkpoint_path) {
-        Ok(reader) => reader,
-        Err(_) => {
-            let _ = std::fs::remove_file(journal_path);
-            let _ = std::fs::remove_file(&checkpoint_path);
-            let _ = std::fs::remove_file(partial_path);
+    if !data_path.exists() || !index_path.exists() {
+        emit_resume_rejected(
+            clip_id,
+            "watermark_files_missing",
+            serde_json::json!({
+                "data_exists": data_path.exists(),
+                "index_exists": index_path.exists(),
+            }),
+        );
+        cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
+        return fresh();
+    }
+    let entries = match ClymatteWriter::read_index_watermark(&index_path) {
+        Ok(entries) => entries,
+        Err(error) => {
+            emit_resume_rejected(clip_id, "index_read_error", serde_json::json!({ "error": error.to_string() }));
+            cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
             return fresh();
         }
     };
-    if reader.header.model_signature != model_signature
-        || reader.header.source_clip_hash != parse_hash_32(Some(clip_hash))
-        || reader.header.frame_count as usize != journal.next_frame_index
-    {
-        let _ = std::fs::remove_file(journal_path);
-        let _ = std::fs::remove_file(&checkpoint_path);
-        let _ = std::fs::remove_file(partial_path);
+    if entries.len() != journal.next_frame_index || entries.is_empty() {
+        emit_resume_rejected(
+            clip_id,
+            "index_frame_count_mismatch",
+            serde_json::json!({
+                "index_len": entries.len(),
+                "journal_next_frame_index": journal.next_frame_index,
+            }),
+        );
+        cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
         return fresh();
     }
-    let mut writer = ClymatteWriter::create(partial_path, width, height, fps_num, fps_den, model_signature, parse_hash_32(Some(clip_hash)), CODEC_LZ4)
-        .map_err(|error| error.to_string())?;
-    for entry in &reader.index {
-        let frame = reader.decode_entry(entry).map_err(|error| error.to_string())?;
-        writer.append_frame(entry.timestamp_us, &frame).map_err(|error| error.to_string())?;
+    let (valid_entries, valid_offset, trimmed_tail_frames, last_frame) =
+        match ClymatteWriter::validate_and_trim_watermark_tail(
+            &data_path,
+            entries,
+            width,
+            height,
+            CODEC_LZ4,
+            &journal.tail_checksums,
+        ) {
+            Ok(result) => result,
+            Err(error) => {
+                emit_resume_rejected(clip_id, "tail_validation_error", serde_json::json!({ "error": error.to_string() }));
+                cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
+                return fresh();
+            }
+        };
+    if valid_entries.is_empty() {
+        emit_resume_rejected(
+            clip_id,
+            "all_tail_frames_corrupt",
+            serde_json::json!({ "trimmed_tail_frames": trimmed_tail_frames }),
+        );
+        cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
+        return fresh();
     }
-    let _ = std::fs::remove_file(&checkpoint_path);
-    Ok((writer, journal.next_frame_index))
+    let resumed_count = valid_entries.len();
+    let last_committed_ts = valid_entries.last().map(|e| e.timestamp_us).unwrap_or(0);
+    let writer = match ClymatteWriter::open_append_from_watermark(
+        partial_path,
+        &data_path,
+        width,
+        height,
+        fps_num,
+        fps_den,
+        model_signature,
+        parse_hash_32(Some(clip_hash)),
+        CODEC_LZ4,
+        valid_offset,
+        valid_entries,
+    ) {
+        Ok(writer) => writer,
+        Err(error) => {
+            emit_resume_rejected(clip_id, "watermark_open_error", serde_json::json!({ "error": error.to_string() }));
+            cleanup_resume_files(journal_path, &data_path, &index_path, partial_path);
+            return fresh();
+        }
+    };
+    let resumed = ResumedBakeState {
+        next_frame_index: resumed_count,
+        data_path: data_path.clone(),
+        index_path: index_path.clone(),
+        last_frame_r8: last_frame,
+        coverage_non_empty_frames: journal.coverage_non_empty_frames.min(resumed_count as u32),
+        coverage_empty_frames: journal.coverage_empty_frames.min(resumed_count as u32),
+        coverage_sum: journal.coverage_sum,
+        coverage_min: journal.coverage_min,
+        coverage_max: journal.coverage_max,
+    };
+    crate::diagnostics::dev_log::push_json(
+        crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+        crate::diagnostics::dev_log_categories::DevLogLevel::Info,
+        "clymatte:bake-resume-accepted",
+        serde_json::json!({
+            "clip_id": clip_id,
+            "mode": "append_only_watermark",
+            "resume_from_frame": resumed.next_frame_index,
+            "trimmed_tail_frames": trimmed_tail_frames,
+            "data_offset_bytes": valid_offset,
+            "last_committed_timestamp_us": last_committed_ts,
+        }),
+    );
+    Ok((writer, resumed))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn persist_resume_checkpoint(
     writer: &mut ClymatteWriter,
     journal_path: &std::path::Path,
+    data_path: &std::path::Path,
+    index_path: &std::path::Path,
     request: &ClymatteBakeRequest,
     model_signature: [u8; 32],
     engine: &str,
@@ -509,10 +696,20 @@ fn persist_resume_checkpoint(
     start_secs: f64,
     end_secs: f64,
     project_generation: u64,
-) -> Result<(), String> {
-    writer.checkpoint().map_err(|error| error.to_string())?;
-    write_resume_journal(journal_path, &MatteResumeJournal {
-        schema_version: 1,
+    coverage_non_empty_frames: u32,
+    coverage_empty_frames: u32,
+    coverage_sum: f64,
+    coverage_min: f64,
+    coverage_max: f64,
+) -> Result<u64, String> {
+    if writer.frame_count() == 0 {
+        return Ok(0);
+    }
+    let (data_offset_bytes, index_bytes, tail_checksums) = writer
+        .write_index_watermark(index_path)
+        .map_err(|error| error.to_string())?;
+    let journal_bytes = write_resume_journal(journal_path, &MatteResumeJournal {
+        schema_version: 3,
         clip_id: request.clip_id.clone(),
         clip_hash: request.clip_hash.clone().unwrap_or_default(),
         model_signature: signature_hex(&model_signature),
@@ -527,8 +724,17 @@ fn persist_resume_checkpoint(
         project_generation,
         next_frame_index: writer.frame_count(),
         last_committed_timestamp_us: writer.last_timestamp_us().unwrap_or(0),
-        checkpoint_path: writer.temp_path().to_string_lossy().into_owned(),
-    })
+        data_path: data_path.to_string_lossy().into_owned(),
+        data_offset_bytes,
+        index_path: index_path.to_string_lossy().into_owned(),
+        tail_checksums,
+        coverage_non_empty_frames,
+        coverage_empty_frames,
+        coverage_sum,
+        coverage_min,
+        coverage_max,
+    })?;
+    Ok(index_bytes.saturating_add(journal_bytes))
 }
 
 fn remove_active_bake(clip_id: &str, job_id: &str) {
@@ -3060,7 +3266,7 @@ pub async fn clymatte_bake_clip(
         let mut post_processor = TemporalMattePostProcessor::new();
 
         let project_generation = request.project_generation.unwrap_or(0);
-        let (mut writer, resume_frame_count) = match create_or_resume_writer(
+        let (mut writer, resumed_state) = match create_or_resume_writer(
             &partial_path,
             &journal_path,
             &request.clip_id,
@@ -3089,12 +3295,23 @@ pub async fn clymatte_bake_clip(
                 return;
             }
         };
+        let resume_frame_count = resumed_state.next_frame_index;
+        let resume_data_file = resumed_state.data_path;
+        let resume_index_file = resumed_state.index_path;
+        if let Some(last_frame) = resumed_state.last_frame_r8.as_deref() {
+            let _ = post_processor.accept_cached(last_frame);
+        }
 
-        let mut coverage_non_empty_frames = 0_u32;
-        let mut coverage_empty_frames = 0_u32;
-        let mut coverage_sum = 0.0_f64;
-        let mut coverage_min = 1.0_f64;
-        let mut coverage_max = 0.0_f64;
+        let mut checkpoint_bytes_written = 0_u64;
+        let mut checkpoint_count = 0_u64;
+        let mut checkpoint_ms = 0_u64;
+        let mut last_checkpoint_at = Instant::now();
+
+        let mut coverage_non_empty_frames = resumed_state.coverage_non_empty_frames;
+        let mut coverage_empty_frames = resumed_state.coverage_empty_frames;
+        let mut coverage_sum = resumed_state.coverage_sum;
+        let mut coverage_min = resumed_state.coverage_min;
+        let mut coverage_max = resumed_state.coverage_max;
         let decoder_stream_id = format!("subject-matte-bake:{}:{}", request.clip_id, request.job_id);
         let _decoder_stream_release = DecoderStreamReleaseGuard {
             path: request.video_path.clone(),
@@ -3268,8 +3485,9 @@ pub async fn clymatte_bake_clip(
                     "cancelled",
                 );
                 let _ = persist_resume_checkpoint(
-                    &mut writer, &journal_path, &request, model_sig, &engine, width, height,
+                    &mut writer, &journal_path, &resume_data_file, &resume_index_file, &request, model_sig, &engine, width, height,
                     fps_num, fps_den, start_secs, end_secs, project_generation,
+                    coverage_non_empty_frames, coverage_empty_frames, coverage_sum, coverage_min, coverage_max,
                 );
                 remove_active_bake(&request.clip_id, &request.job_id);
                 return;
@@ -3301,8 +3519,9 @@ pub async fn clymatte_bake_clip(
                         "cancelled",
                     );
                     let _ = persist_resume_checkpoint(
-                        &mut writer, &journal_path, &request, model_sig, &engine, width, height,
+                        &mut writer, &journal_path, &resume_data_file, &resume_index_file, &request, model_sig, &engine, width, height,
                         fps_num, fps_den, start_secs, end_secs, project_generation,
+                        coverage_non_empty_frames, coverage_empty_frames, coverage_sum, coverage_min, coverage_max,
                     );
                     remove_active_bake(&request.clip_id, &request.job_id);
                     return;
@@ -3369,6 +3588,18 @@ pub async fn clymatte_bake_clip(
                             guard.reset_sequential_reader_for_legacy_fallback();
                             legacy_fallback_active = true;
                             sequential_fallback_used = true;
+                            crate::diagnostics::dev_log::push_json(
+                                crate::diagnostics::dev_log_categories::DevLogCategory::Preview,
+                                crate::diagnostics::dev_log_categories::DevLogLevel::Error,
+                                "clymatte:bake-legacy-fallback-active",
+                                serde_json::json!({
+                                    "job_id": request.job_id,
+                                    "clip_id": request.clip_id,
+                                    "frame_index": frame_idx,
+                                    "timestamp_secs": current_time_secs,
+                                    "note": "legacy decode_frame fallback engaged; sequential reader must succeed for canonical parity",
+                                }),
+                            );
                             result = guard
                                 .decode_frame(current_time_secs, width as u32, height as u32)
                                 .map(|rgba| Some((rgba, width as u32, height as u32)));
@@ -3556,20 +3787,35 @@ pub async fn clymatte_bake_clip(
                 remove_active_bake(&request.clip_id, &request.job_id);
                 return;
             }
-            if let Err(error) = persist_resume_checkpoint(
-                &mut writer, &journal_path, &request, model_sig, &engine, width, height,
-                fps_num, fps_den, start_secs, end_secs, project_generation,
-            ) {
-                emit_bake_failure(
-                    &app_handle,
-                    &request.job_id,
-                    &request.clip_id,
-                    started_at,
-                    "checkpoint",
-                    &error,
-                );
-                remove_active_bake(&request.clip_id, &request.job_id);
-                return;
+            let should_checkpoint =
+                last_checkpoint_at.elapsed() >= SUBJECT_MATTE_CHECKPOINT_INTERVAL
+                    || frame_idx + 1 == total_frames;
+            if should_checkpoint {
+                let ckpt_started_at = Instant::now();
+                match persist_resume_checkpoint(
+                    &mut writer, &journal_path, &resume_data_file, &resume_index_file, &request, model_sig, &engine, width, height,
+                    fps_num, fps_den, start_secs, end_secs, project_generation,
+                    coverage_non_empty_frames, coverage_empty_frames, coverage_sum, coverage_min, coverage_max,
+                ) {
+                    Ok(bytes) => {
+                        last_checkpoint_at = Instant::now();
+                        checkpoint_bytes_written = checkpoint_bytes_written.saturating_add(bytes);
+                        checkpoint_count = checkpoint_count.saturating_add(1);
+                        checkpoint_ms = checkpoint_ms.saturating_add(ckpt_started_at.elapsed().as_millis() as u64);
+                    }
+                    Err(error) => {
+                        emit_bake_failure(
+                            &app_handle,
+                            &request.job_id,
+                            &request.clip_id,
+                            started_at,
+                            "checkpoint",
+                            &error,
+                        );
+                        remove_active_bake(&request.clip_id, &request.job_id);
+                        return;
+                    }
+                }
             }
             stage_samples.write_ms.push(write_started_at.elapsed().as_millis() as u64);
 
@@ -3646,6 +3892,7 @@ pub async fn clymatte_bake_clip(
             }
         }
         let _ = std::fs::remove_file(&journal_path);
+        let _ = std::fs::remove_file(&resume_index_file);
 
         let coverage = ClymatteCoverageStats {
             frame_count: total_frames as u32,
@@ -3717,6 +3964,14 @@ pub async fn clymatte_bake_clip(
                 },
                 "frame_count": total_frames,
                 "resume_from_frame": resume_frame_count,
+                "checkpoint": {
+                    "mode": "append_only_watermark",
+                    "count": checkpoint_count,
+                    "metadata_bytes_written": checkpoint_bytes_written,
+                    "data_bytes_copied": 0,
+                    "total_ms": checkpoint_ms,
+                    "artifact_bytes": std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+                },
                 "artifact_validated": artifact_validated,
                 "actual_ms": elapsed_ms,
                 "estimated_ms": estimated_ms,
@@ -3736,7 +3991,13 @@ pub async fn clymatte_bake_clip(
                     "hardware_frame_downloads": decoder_hardware_downloads,
                     "served_from": decoder_served_from,
                     "sequential_or_seek": if decoder_seek_count == 0 { "sequential" } else { "mixed_or_seek" },
-                    "reader_mode": if sequential_reader_enabled { "sequential" } else { "legacy_random_access" },
+                    "reader_mode": if !sequential_reader_enabled {
+                        "legacy_random_access"
+                    } else if sequential_fallback_used {
+                        "sequential_then_legacy_fallback"
+                    } else {
+                        "sequential"
+                    },
                     "sequential_reader_enabled": sequential_reader_enabled,
                     "legacy_fallback_used": sequential_fallback_used,
                     "fallback_reason": if sequential_fallback_used { Some("sequential_decode_failed") } else { None::<&str> },
@@ -3890,17 +4151,106 @@ mod benchmark_tests {
         let (directory, request, signature, clip_hash) = resume_fixture();
         let partial = directory.join("matte.clymatte.partial");
         let journal = resume_journal_path(&partial);
-        let (mut writer, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
-        assert_eq!(count, 0);
+        let (mut writer, resumed) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(resumed.next_frame_index, 0);
         writer.append_frame(0, &[255; 16]).unwrap();
-        persist_resume_checkpoint(&mut writer, &journal, &request, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        let meta_bytes = persist_resume_checkpoint(
+            &mut writer, &journal, &resumed.data_path, &resumed.index_path, &request, signature,
+            "modnet", 4, 4, 30, 1, 0.0, 2.0, 7, 1, 0, 1.0, 1.0, 1.0,
+        ).unwrap();
+        assert!(meta_bytes > 0);
+        assert!(resumed.data_path.exists());
+        assert!(resumed.index_path.exists());
+        // Simulate torn bytes appended past the committed watermark before SIGKILL.
+        let mut torn = std::fs::OpenOptions::new().append(true).open(&resumed.data_path).unwrap();
+        std::io::Write::write_all(&mut torn, &[0xDE, 0xAD, 0xBE, 0xEF, 0x42]).unwrap();
+        drop(torn);
         drop(writer);
-        let (mut resumed, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
-        assert_eq!(count, 1);
-        resumed.append_frame(33_333, &[128; 16]).unwrap();
-        resumed.finish().unwrap();
+        let (mut resumed_writer, resumed_after) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(resumed_after.next_frame_index, 1);
+        assert_eq!(resumed_after.last_frame_r8.as_deref(), Some(&[255; 16][..]));
+        assert_eq!(resumed_after.coverage_non_empty_frames, 1);
+        assert_eq!(resumed_after.coverage_sum, 1.0);
+        resumed_writer.append_frame(33_333, &[128; 16]).unwrap();
+        resumed_writer.finish().unwrap();
         let reader = ClymatteReader::open(&partial).unwrap();
         assert_eq!(reader.header.frame_count, 2);
+        assert_eq!(reader.decode_entry(&reader.index[0]).unwrap(), vec![255; 16]);
+        assert_eq!(reader.decode_entry(&reader.index[1]).unwrap(), vec![128; 16]);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn watermark_resume_trims_zero_filled_tail_inside_watermark() {
+        let (directory, request, signature, clip_hash) = resume_fixture();
+        let partial = directory.join("matte.clymatte.partial");
+        let journal = resume_journal_path(&partial);
+        let (mut writer, resumed) = create_or_resume_writer(
+            &partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7,
+        ).unwrap();
+        let frames: [[u8; 16]; 4] = [[10; 16], [20; 16], [30; 16], [40; 16]];
+        for (i, frame) in frames.iter().enumerate() {
+            writer.append_frame((i as u64) * 33_333, frame).unwrap();
+        }
+        let last_entry = *writer.last_entry().unwrap();
+        persist_resume_checkpoint(
+            &mut writer, &journal, &resumed.data_path, &resumed.index_path, &request, signature,
+            "modnet", 4, 4, 30, 1, 0.0, 2.0, 7, 0, 4, 0.0, 0.0, 0.0,
+        ).unwrap();
+        drop(writer);
+        // Zero-fill inside the last committed frame (inside the watermark!).
+        let mut data_file = std::fs::OpenOptions::new().read(true).write(true).open(&resumed.data_path).unwrap();
+        std::io::Seek::seek(&mut data_file, std::io::SeekFrom::Start(last_entry.byte_offset)).unwrap();
+        std::io::Write::write_all(&mut data_file, &vec![0u8; last_entry.byte_length as usize]).unwrap();
+        crate::clymatte::durable_sync_file(&data_file).unwrap();
+        drop(data_file);
+
+        let (mut resumed_writer, resumed_after) = create_or_resume_writer(
+            &partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7,
+        ).unwrap();
+        assert_eq!(resumed_after.next_frame_index, 3, "must trim zero-filled frame 3 and resume from frame 2");
+        assert_eq!(resumed_after.last_frame_r8.as_deref(), Some(&[30; 16][..]));
+        resumed_writer.append_frame(3 * 33_333, &[40; 16]).unwrap();
+        resumed_writer.finish().unwrap();
+        let reader = ClymatteReader::open(&partial).unwrap();
+        assert_eq!(reader.header.frame_count, 4);
+        assert_eq!(reader.decode_entry(&reader.index[3]).unwrap(), vec![40; 16]);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn watermark_resume_trims_truncated_tail_inside_watermark() {
+        let (directory, request, signature, clip_hash) = resume_fixture();
+        let partial = directory.join("matte.clymatte.partial");
+        let journal = resume_journal_path(&partial);
+        let (mut writer, resumed) = create_or_resume_writer(
+            &partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7,
+        ).unwrap();
+        for i in 0..4u64 {
+            writer.append_frame(i * 33_333, &[((i + 1) * 50) as u8; 16]).unwrap();
+        }
+        let last_entry = *writer.last_entry().unwrap();
+        persist_resume_checkpoint(
+            &mut writer, &journal, &resumed.data_path, &resumed.index_path, &request, signature,
+            "modnet", 4, 4, 30, 1, 0.0, 2.0, 7, 2, 2, 1.0, 0.0, 1.0,
+        ).unwrap();
+        drop(writer);
+        // Truncate inside the last committed frame (shorter than watermark!).
+        let data_file = std::fs::OpenOptions::new().write(true).open(&resumed.data_path).unwrap();
+        data_file.set_len(last_entry.byte_offset + 2).unwrap();
+        crate::clymatte::durable_sync_file(&data_file).unwrap();
+        drop(data_file);
+
+        let (mut resumed_writer, resumed_after) = create_or_resume_writer(
+            &partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7,
+        ).unwrap();
+        assert_eq!(resumed_after.next_frame_index, 3, "must trim truncated frame 3 and resume from frame 2");
+        assert_eq!(resumed_after.last_frame_r8.as_deref(), Some(&[150; 16][..]));
+        resumed_writer.append_frame(3 * 33_333, &[200; 16]).unwrap();
+        resumed_writer.finish().unwrap();
+        let reader = ClymatteReader::open(&partial).unwrap();
+        assert_eq!(reader.header.frame_count, 4);
+        assert_eq!(reader.decode_entry(&reader.index[3]).unwrap(), vec![200; 16]);
         let _ = std::fs::remove_dir_all(directory);
     }
 
@@ -3909,15 +4259,18 @@ mod benchmark_tests {
         let (directory, request, signature, clip_hash) = resume_fixture();
         let partial = directory.join("matte.clymatte.partial");
         let journal = resume_journal_path(&partial);
-        let (mut writer, _) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        let (mut writer, resumed) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
         writer.append_frame(0, &[255; 16]).unwrap();
-        persist_resume_checkpoint(&mut writer, &journal, &request, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        persist_resume_checkpoint(
+            &mut writer, &journal, &resumed.data_path, &resumed.index_path, &request, signature,
+            "modnet", 4, 4, 30, 1, 0.0, 2.0, 7, 1, 0, 1.0, 1.0, 1.0,
+        ).unwrap();
         drop(writer);
-        let (_, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 8).unwrap();
-        assert_eq!(count, 0);
+        let (_, resumed_stale) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 8).unwrap();
+        assert_eq!(resumed_stale.next_frame_index, 0);
         std::fs::write(&journal, b"not-json").unwrap();
-        let (_, count) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
-        assert_eq!(count, 0);
+        let (_, resumed_corrupt) = create_or_resume_writer(&partial, &journal, &request.clip_id, &clip_hash, signature, "modnet", 4, 4, 30, 1, 0.0, 2.0, 7).unwrap();
+        assert_eq!(resumed_corrupt.next_frame_index, 0);
         assert!(!journal.exists());
         let _ = std::fs::remove_dir_all(directory);
     }

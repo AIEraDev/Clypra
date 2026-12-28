@@ -90,7 +90,7 @@ pub(crate) fn validate_compositor_export_config(config: &ExportConfig) -> Result
     Ok(())
 }
 
-fn calculate_export_bitrate(width: u32, height: u32, codec: &str) -> u64 {
+pub(crate) fn calculate_export_bitrate(width: u32, height: u32, codec: &str) -> u64 {
     let pixels = u64::from(width) * u64::from(height);
     let base = if codec == "h265" || codec == "hevc" {
         35_000_000u64

@@ -22,6 +22,26 @@ export type SubjectMattePreviewSource =
   | "awaiting-baked-matte"
   | "live-segmentation-fallback";
 
+export const BAKED_BODY_EFFECT_RENDERERS = new Set([
+  "body_outline",
+  "body_glow",
+  "body_segmentation_glow",
+  "body_particles",
+  "body_cutout",
+  "subject_cutout",
+]);
+
+export function normalizeBodyEffectRenderer(rendererOrId: string | undefined): string {
+  return String(rendererOrId ?? "")
+    .replace(/^fx-/, "")
+    .replace(/-/g, "_")
+    .toLowerCase();
+}
+
+export function isBakedBodyEffectRenderer(rendererOrId: string | undefined): boolean {
+  return BAKED_BODY_EFFECT_RENDERERS.has(normalizeBodyEffectRenderer(rendererOrId));
+}
+
 export function isUsableSubjectMatteStatus(status: unknown): boolean {
   return status === "ready" || status === "legacy";
 }

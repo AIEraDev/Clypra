@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { SlidersHorizontal, Scissors, Upload, Compass } from "lucide-react";
-import { SearchIcon, CloseIcon, ShortcutsIcon } from "@/components/ui/icons";
+import {
+  SearchIcon,
+  CloseIcon,
+  ShortcutsIcon,
+  KeyCmdIcon,
+  KeyCtrlIcon,
+  KeyOptionIcon,
+  KeyShiftIcon,
+} from "@/components/ui/icons";
 import {
   useShortcutStore,
   formatBinding,
@@ -61,14 +69,26 @@ function bindingToParts(binding: KeyBinding): string[] {
 function KeyCapGroup({ keys }: { keys: string[] }) {
   return (
     <div className="flex items-center gap-1 shrink-0">
-      {keys.map((keyPart, idx) => (
-        <kbd
-          key={`${keyPart}-${idx}`}
-          className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-md bg-surface-elevated border border-border-default text-[11px] font-medium text-text-primary tabular-nums leading-none"
-        >
-          {keyPart}
-        </kbd>
-      ))}
+      {keys.map((keyPart, idx) => {
+        let content: React.ReactNode = keyPart;
+        const cls = "w-3.5 h-3.5";
+        if (keyPart === "⌘" || keyPart === "Cmd")
+          content = <KeyCmdIcon className={cls} />;
+        else if (keyPart === "Ctrl" || keyPart === "⌃")
+          content = <KeyCtrlIcon className={cls} />;
+        else if (keyPart === "⌥" || keyPart === "Alt" || keyPart === "Opt")
+          content = <KeyOptionIcon className={cls} />;
+        else if (keyPart === "⇧" || keyPart === "Shift")
+          content = <KeyShiftIcon className={cls} />;
+        return (
+          <kbd
+            key={`${keyPart}-${idx}`}
+            className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-md bg-surface-elevated border border-border-default text-[11px] font-medium text-text-primary tabular-nums leading-none"
+          >
+            {content}
+          </kbd>
+        );
+      })}
     </div>
   );
 }

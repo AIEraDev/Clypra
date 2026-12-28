@@ -252,7 +252,7 @@ function findResumeFiles() {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const entryPath = path.join(directory, entry.name);
       if (entry.isDirectory()) visit(entryPath);
-      else if (/\.clymatte(?:\.partial)?\.journal$|\.clymatte\.partial$/.test(entry.name)) {
+      else if (/\.clymatte(?:\.partial)?\.(?:journal|data|index)(?:\.ckpt\.[0-9a-f-]+)?$|\.clymatte\.partial$/i.test(entry.name)) {
         const stat = fs.statSync(entryPath);
         matches.push({ name: entry.name, sizeBytes: stat.size, modifiedAt: stat.mtime.toISOString() });
       }
@@ -463,6 +463,7 @@ function buildPlaybackGateScenario({ engine, videoPath, attempt, longer = false 
           height: matteSize.height,
         },
       },
+      { kind: "coldSeek", phaseId: "seek_start", frameIndex: 0, durationMs: 100 },
       { kind: "play", phaseId: "steady_playback", durationMs: longer ? 20_000 : 8_000 },
       { kind: "pause", phaseId: "pause", durationMs: 100 },
     ],
@@ -477,6 +478,7 @@ function buildControlPlaybackScenario({ videoPath, attempt, longer = false }) {
     scenarioId: `subject-matte-playback-control-${longer ? "long" : attempt}`,
     scenarioHash: "",
     actions: [
+      { kind: "coldSeek", phaseId: "seek_start_control", frameIndex: 0, durationMs: 100 },
       { kind: "play", phaseId: "steady_playback_control", durationMs: longer ? 20_000 : 8_000 },
       { kind: "pause", phaseId: "pause_control", durationMs: 100 },
     ],
@@ -682,7 +684,8 @@ async function runMemoryInvestigation(videoPath, outputPath) {
     report.samples.push({ bake, stage, progress, at: new Date().toISOString(), footprint });
   };
   try {
-    for (let repeat = 1; repeat <= 4; repeat += 1) {
+    const repeats = process.argv.includes("--single-bake") ? 1 : 4;
+    for (let repeat = 1; repeat <= repeats; repeat += 1) {
       const jobId = `memory-investigation-1440p-modnet-${repeat}-${Date.now()}`;
       await clearPlaybackMatteArtifact(jobId, token);
       const seen = new Set();
@@ -722,6 +725,71 @@ async function runMemoryInvestigation(videoPath, outputPath) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify({ outputPath, bakeCount: 4, sampleCount: report.samples.length }, null, 2));
+}
+
+async function runLongClipMemoryInvestigation(videoPath, outputPath) {
+  const binaryPath = ensureReleasePerfBinary();
+  const project = createPlaybackBenchmarkProject(videoPath);
+  const token = randomBytes(16).toString("hex");
+  const driver = await launchPerfDriver(binaryPath, token, project.projectPath);
+  const sourceDuration = Number(command("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", videoPath]).trim());
+  const duration = Math.min(sourceDuration, 240);
+  const engine = process.argv.includes("--engine=modnet") ? "modnet" : "mediapipe";
+  const jobId = `long-memory-1080p-${engine}-${Date.now()}`;
+  const report = {
+    kind: "subject-matte-long-clip-memory-investigation",
+    mode: `single-${Math.round(duration)}s-1080p-${engine}-bake`,
+    binaryPath,
+    engine,
+    width: 1920,
+    height: 1080,
+    videoDurationSeconds: duration,
+    samples: [],
+  };
+  const sampleFootprint = (stage, progress = null) => {
+    const footprint = captureProcessFootprint(driver.app.pid);
+    report.samples.push({ stage, progress, at: new Date().toISOString(), footprint });
+  };
+  try {
+    await clearPlaybackMatteArtifact(jobId, token);
+    const seen = new Set();
+    const targets = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    sampleFootprint("start", 0);
+    const result = await runProductionBake({
+      jobId,
+      videoPath,
+      clipId: jobId,
+      engine,
+      startSecs: 0,
+      endSecs: duration,
+      fps: 30,
+      width: 1920,
+      height: 1080,
+    }, token, {
+      driverPid: driver.app.pid,
+      driverAlive: () => !driver.getExitInfo(),
+      onPoll: async ({ progress }) => {
+        const raw = Number(progress?.progress ?? progress?.fraction ?? NaN);
+        const percent = raw * (raw <= 1 ? 100 : 1);
+        for (const target of targets) {
+          if (percent >= target && !seen.has(target)) {
+            seen.add(target);
+            sampleFootprint("progress", target);
+          }
+        }
+      },
+    });
+    sampleFootprint("end", 100);
+    await sleep(30_000);
+    sampleFootprint("after-30s", 100);
+    report.event = result.event;
+  } finally {
+    if (!driver.getExitInfo()) driver.app.kill("SIGTERM");
+    fs.rmSync(project.tempDir, { recursive: true, force: true });
+  }
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(JSON.stringify({ outputPath, engine, durationSeconds: duration, sampleCount: report.samples.length, event: report.event?.decoder_telemetry ?? null }, null, 2));
 }
 
 async function runResumeInvestigation(videoPath, outputPath) {
@@ -945,6 +1013,10 @@ async function main() {
   }
   if (process.argv.includes("--memory-investigation")) {
     await runMemoryInvestigation(videoPath, outputPath);
+    return;
+  }
+  if (process.argv.includes("--long-clip-memory-investigation")) {
+    await runLongClipMemoryInvestigation(videoPath, outputPath);
     return;
   }
   if (process.argv.includes("--resume-investigation")) {

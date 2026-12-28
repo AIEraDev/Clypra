@@ -154,6 +154,85 @@ describe("NativeRasterBridge", () => {
     bridge.dispose();
   });
 
+  it("resolves .clymatte for body_glow in export and blocks unbaked or uncovered ranges", async () => {
+    mocks.invoke.mockResolvedValue({
+      width: 2,
+      height: 1,
+      timestampUs: 500000,
+      r8Data: new Uint8Array([255, 180]),
+    });
+    const bakedScene = {
+      visualLayers: [{
+        layerType: "media",
+        layerId: "video-glow",
+        clipId: "video-glow",
+        mediaType: "video",
+        sourceTime: 0.5,
+        width: 1920,
+        height: 1080,
+        x: 0,
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        zIndex: 0,
+        blendMode: "normal",
+        effects: [{
+          effectId: "fx-body-glow-video-glow",
+          renderer: "body_glow",
+          intensity: 0.8,
+          parameters: {
+            matteSourceClipId: "video-glow",
+            matteArtifact: { status: "ready", clipHash: "glow-hash", startUs: 0, endUs: 2_000_000 },
+          },
+        }],
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene;
+
+    const bridge = new NativeRasterBridge();
+    const rasters = await bridge.rasterize(bakedScene, {
+      frameKey: 15,
+      phase: "export",
+      requireSubjectMattes: true,
+    });
+    expect(rasters).toContainEqual(expect.objectContaining({
+      assetId: "video-glow_fx-body-glow-video-glow:matte:glow-hash:500000",
+      isMask: true,
+    }));
+
+    const unbakedScene = {
+      visualLayers: [{
+        ...(bakedScene.visualLayers[0] as object),
+        effects: [{
+          effectId: "fx-body-glow-video-glow",
+          renderer: "body_glow",
+          intensity: 0.8,
+          parameters: {},
+        }],
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene;
+    await expect(bridge.rasterize(unbakedScene, {
+      frameKey: 15,
+      phase: "export",
+      requireSubjectMattes: true,
+    })).rejects.toThrow(/requires a baked subject matte/i);
+
+    const uncoveredScene = {
+      visualLayers: [{
+        ...(bakedScene.visualLayers[0] as object),
+        sourceTime: 3.0,
+      }],
+      metadata: { canvasWidth: 1920, canvasHeight: 1080 },
+    } as unknown as EvaluatedScene;
+    await expect(bridge.rasterize(uncoveredScene, {
+      frameKey: 90,
+      phase: "export",
+      requireSubjectMattes: true,
+    })).rejects.toThrow(/does not cover/i);
+    bridge.dispose();
+  });
+
 
   it("registers still images through the native-owned alpha raster cache", async () => {
     const scene = {

@@ -25,7 +25,9 @@ impl SelfieSegmenter {
 
         let session = SessionBuilder::new(environment)
             .map_err(|error| error.to_string())?
-            .with_execution_providers([CPU::default().build()])
+            .with_execution_providers([CPU::default().with_arena_allocator(false).build()])
+            .map_err(|error| error.to_string())?
+            .with_memory_pattern(false)
             .map_err(|error| error.to_string())?
             .commit_from_file(model_path)
             .map_err(|error| format!("Failed to load selfie segmentation model: {error}"))?;

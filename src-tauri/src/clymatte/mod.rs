@@ -6,7 +6,7 @@
 use memmap2::Mmap;
 use parking_lot::RwLock;
 use std::fs::File;
-use std::io::{self, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -20,6 +20,46 @@ pub const CODEC_LZ4: u16 = 1;
 
 pub const HEADER_SIZE: usize = 96;
 pub const INDEX_ENTRY_SIZE: usize = 24;
+pub const WATERMARK_TAIL_VALIDATION_FRAMES: usize = 8;
+
+/// Flush a file to non-volatile storage. On macOS, `sync_all()` only calls
+/// `fsync()`, which stops at the drive's write cache; `F_FULLFSYNC` forces the
+/// storage device to flush its buffer.
+pub(crate) fn durable_sync_file(file: &File) -> io::Result<()> {
+    file.sync_all()?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::io::AsRawFd;
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_FULLFSYNC) };
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+/// Fsync a parent directory so atomic renames survive power loss.
+pub(crate) fn durable_sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let dir_file = File::open(dir)?;
+        durable_sync_file(&dir_file)?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+    }
+    Ok(())
+}
+
+pub(crate) fn fnv1a_32(bytes: &[u8]) -> u32 {
+    let mut hash = 0x811c_9dc5u32;
+    for &byte in bytes {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -189,6 +229,146 @@ impl ClymatteWriter {
         })
     }
 
+    /// Create a writer backed by an explicit append-only data path so resume
+    /// can truncate to the committed byte watermark and continue appending
+    /// without copying prior frame payloads.
+    pub fn create_at_data_path(
+        final_path: impl AsRef<Path>,
+        data_path: impl AsRef<Path>,
+        width: u16,
+        height: u16,
+        fps_num: u32,
+        fps_den: u32,
+        model_signature: [u8; 32],
+        source_clip_hash: [u8; 32],
+        codec: u16,
+    ) -> io::Result<Self> {
+        let final_path = final_path.as_ref().to_path_buf();
+        let data_path = data_path.as_ref().to_path_buf();
+        if let Some(parent) = final_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        if let Some(parent) = data_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&data_path)?;
+        let header = ClymatteHeader {
+            magic: *CLYMATTE_MAGIC,
+            version: CLYMATTE_VERSION,
+            codec,
+            width,
+            height,
+            frame_count: 0,
+            fps_num,
+            fps_den,
+            model_signature,
+            source_clip_hash,
+            reserved: [0u8; 4],
+        };
+        file.write_all(&header.to_bytes())?;
+        file.flush()?;
+        Ok(Self {
+            final_path,
+            temp_path: data_path,
+            file: Some(file),
+            header,
+            entries: Vec::new(),
+            current_offset: HEADER_SIZE as u64,
+            preserve_temp_on_drop: true,
+        })
+    }
+
+    /// Reopen an existing append-only data file at the committed byte watermark
+    /// and index table. Any torn bytes past `data_offset_bytes` are discarded
+    /// by `set_len` before new frames are appended.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_append_from_watermark(
+        final_path: impl AsRef<Path>,
+        data_path: impl AsRef<Path>,
+        width: u16,
+        height: u16,
+        fps_num: u32,
+        fps_den: u32,
+        model_signature: [u8; 32],
+        source_clip_hash: [u8; 32],
+        codec: u16,
+        data_offset_bytes: u64,
+        entries: Vec<ClymatteIndexEntry>,
+    ) -> io::Result<Self> {
+        let final_path = final_path.as_ref().to_path_buf();
+        let data_path = data_path.as_ref().to_path_buf();
+        if data_offset_bytes < HEADER_SIZE as u64 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Watermark offset is smaller than header size",
+            ));
+        }
+        let mut previous_timestamp = None;
+        for entry in &entries {
+            let start = entry.byte_offset;
+            let end = start.checked_add(u64::from(entry.byte_length)).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "Watermark entry offset overflow")
+            })?;
+            if start < HEADER_SIZE as u64 || end > data_offset_bytes || entry.byte_length == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Watermark index entry lies outside committed data range",
+                ));
+            }
+            if previous_timestamp.is_some_and(|ts| entry.timestamp_us < ts) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Watermark index timestamps are not monotonic",
+                ));
+            }
+            previous_timestamp = Some(entry.timestamp_us);
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&data_path)?;
+        let actual_len = file.metadata()?.len();
+        if actual_len < data_offset_bytes {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                format!(
+                    "Append-only data file ({actual_len} B) is shorter than watermark ({data_offset_bytes} B)"
+                ),
+            ));
+        }
+        let header = ClymatteHeader {
+            magic: *CLYMATTE_MAGIC,
+            version: CLYMATTE_VERSION,
+            codec,
+            width,
+            height,
+            frame_count: u32::try_from(entries.len()).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "Watermark frame count overflow")
+            })?,
+            fps_num,
+            fps_den,
+            model_signature,
+            source_clip_hash,
+            reserved: [0u8; 4],
+        };
+        file.set_len(data_offset_bytes)?;
+        file.seek(SeekFrom::Start(data_offset_bytes))?;
+        Ok(Self {
+            final_path,
+            temp_path: data_path,
+            file: Some(file),
+            header,
+            entries,
+            current_offset: data_offset_bytes,
+            preserve_temp_on_drop: true,
+        })
+    }
+
     /// Persist a valid, private checkpoint without publishing it as the final
     /// artifact. The checkpoint can be reopened by the bake coordinator after
     /// cancellation or process termination.
@@ -211,6 +391,343 @@ impl ClymatteWriter {
         file.seek(SeekFrom::Start(self.current_offset))?;
         self.preserve_temp_on_drop = true;
         Ok(())
+    }
+
+    /// Write a crash-atomic, self-contained checkpoint snapshot at `dest_path`
+    /// without mutating the live append file in place. Callers must only
+    /// advance the resume journal after this method returns `Ok(())`.
+    pub fn write_checkpoint_snapshot(&mut self, dest_path: &Path) -> io::Result<()> {
+        if self.entries.is_empty() {
+            return Ok(());
+        }
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?;
+        file.flush()?;
+
+        if let Some(parent) = dest_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let tmp_snapshot = dest_path.with_file_name(format!(
+            ".{}.tmp.{}",
+            dest_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("clymatte.ckpt"),
+            Uuid::new_v4()
+        ));
+
+        let copy_result = (|| -> io::Result<()> {
+            let mut src = File::open(&self.temp_path)?;
+            let mut dst = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_snapshot)?;
+            let mut remaining = self.current_offset;
+            let mut buf = vec![0u8; 256 * 1024];
+            while remaining > 0 {
+                let to_read = (remaining as usize).min(buf.len());
+                let read = src.read(&mut buf[..to_read])?;
+                if read == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "Live matte temp file shorter than current_offset during snapshot",
+                    ));
+                }
+                dst.write_all(&buf[..read])?;
+                remaining -= read as u64;
+            }
+            for entry in &self.entries {
+                dst.write_all(&entry.to_bytes())?;
+            }
+            dst.seek(SeekFrom::Start(0))?;
+            dst.write_all(&self.header.to_bytes())?;
+            dst.flush()?;
+            dst.sync_all()?;
+            drop(dst);
+            if dest_path.exists() {
+                let _ = std::fs::remove_file(dest_path);
+            }
+            std::fs::rename(&tmp_snapshot, dest_path)?;
+            Ok(())
+        })();
+
+        if copy_result.is_err() {
+            let _ = std::fs::remove_file(&tmp_snapshot);
+        }
+        copy_result
+    }
+
+    /// Flush + `F_FULLFSYNC` the append-only data file without copying any frame
+    /// payloads, then atomically write ONLY the compact index table sidecar and
+    /// fsync its parent directory. Returns `(data_offset_bytes, index_bytes_written, tail_checksums)`.
+    pub fn write_index_watermark(
+        &mut self,
+        index_path: &Path,
+    ) -> io::Result<(u64, u64, Vec<(usize, u32)>)> {
+        if self.entries.is_empty() {
+            return Ok((self.current_offset, 0, Vec::new()));
+        }
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Matte writer is already finalized"))?;
+        file.flush()?;
+        durable_sync_file(file)?;
+
+        let tail_start = self
+            .entries
+            .len()
+            .saturating_sub(WATERMARK_TAIL_VALIDATION_FRAMES);
+        let mut reader = File::open(&self.temp_path)?;
+        let mut tail_checksums = Vec::with_capacity(self.entries.len() - tail_start);
+        for (idx, entry) in self.entries.iter().enumerate().skip(tail_start) {
+            reader.seek(SeekFrom::Start(entry.byte_offset))?;
+            let mut raw = vec![0u8; entry.byte_length as usize];
+            reader.read_exact(&mut raw)?;
+            tail_checksums.push((idx, fnv1a_32(&raw)));
+        }
+
+        if let Some(parent) = index_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let tmp_index = index_path.with_file_name(format!(
+            ".{}.tmp.{}",
+            index_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("clymatte.index"),
+            Uuid::new_v4()
+        ));
+        let mut payload = Vec::with_capacity(self.entries.len() * INDEX_ENTRY_SIZE);
+        for entry in &self.entries {
+            payload.extend_from_slice(&entry.to_bytes());
+        }
+        let index_bytes = payload.len() as u64;
+        let write_result = (|| -> io::Result<()> {
+            let mut idx_file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_index)?;
+            idx_file.write_all(&payload)?;
+            idx_file.flush()?;
+            durable_sync_file(&idx_file)?;
+            drop(idx_file);
+            if index_path.exists() {
+                let _ = std::fs::remove_file(index_path);
+            }
+            std::fs::rename(&tmp_index, index_path)?;
+            if let Some(parent) = index_path.parent() {
+                durable_sync_dir(parent)?;
+            }
+            Ok(())
+        })();
+        if write_result.is_err() {
+            let _ = std::fs::remove_file(&tmp_index);
+        }
+        write_result?;
+        self.preserve_temp_on_drop = true;
+        Ok((self.current_offset, index_bytes, tail_checksums))
+    }
+
+    /// Validate up to the last `WATERMARK_TAIL_VALIDATION_FRAMES` entries of an
+    /// append-only data file (length bounds, optional FNV-1a checksum, and full
+    /// decode). Truncates the index backward past any truncated, zero-filled,
+    /// or corrupt tail frames so resume continues from the last valid frame.
+    /// Returns `(valid_entries, valid_data_offset_bytes, trimmed_count, last_valid_frame_r8)`.
+    pub fn validate_and_trim_watermark_tail(
+        data_path: &Path,
+        mut entries: Vec<ClymatteIndexEntry>,
+        width: u16,
+        height: u16,
+        codec: u16,
+        tail_checksums: &[(usize, u32)],
+    ) -> io::Result<(Vec<ClymatteIndexEntry>, u64, usize, Option<Vec<u8>>)> {
+        let actual_len = std::fs::metadata(data_path)?.len();
+        let expected_len = usize::from(width)
+            .checked_mul(usize::from(height))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Matte dimensions overflow"))?;
+        let mut file = File::open(data_path)?;
+        let mut trimmed = 0usize;
+        let mut validated = 0usize;
+
+        while let Some(idx) = entries.len().checked_sub(1) {
+            let entry = entries[idx];
+            let end_offset = entry.byte_offset.checked_add(u64::from(entry.byte_length));
+            let valid_bounds = entry.byte_offset >= HEADER_SIZE as u64
+                && entry.byte_length > 0
+                && end_offset.is_some_and(|end| end <= actual_len);
+            if !valid_bounds {
+                entries.pop();
+                trimmed += 1;
+                continue;
+            }
+            if file.seek(SeekFrom::Start(entry.byte_offset)).is_err() {
+                entries.pop();
+                trimmed += 1;
+                continue;
+            }
+            let mut raw = vec![0u8; entry.byte_length as usize];
+            if file.read_exact(&mut raw).is_err() {
+                entries.pop();
+                trimmed += 1;
+                continue;
+            }
+            if let Some((_, expected_crc)) = tail_checksums.iter().find(|(i, _)| *i == idx) {
+                if fnv1a_32(&raw) != *expected_crc {
+                    entries.pop();
+                    trimmed += 1;
+                    continue;
+                }
+            }
+            let decoded_ok = match codec {
+                CODEC_LZ4 => lz4_flex::decompress_size_prepended(&raw)
+                    .ok()
+                    .filter(|decoded| decoded.len() == expected_len),
+                CODEC_RAW_R8 if raw.len() == expected_len => Some(raw),
+                _ => None,
+            };
+            if decoded_ok.is_none() {
+                entries.pop();
+                trimmed += 1;
+                continue;
+            }
+            validated += 1;
+            if validated >= WATERMARK_TAIL_VALIDATION_FRAMES || idx == 0 {
+                break;
+            }
+            // Walk back only across the tail window checking each entry; once
+            // `WATERMARK_TAIL_VALIDATION_FRAMES` consecutive entries pass, stop.
+            break;
+        }
+        // Explicitly re-check up to the last WATERMARK_TAIL_VALIDATION_FRAMES
+        // remaining entries (if any earlier entry inside that window is corrupt,
+        // trim back to just before it).
+        let check_start = entries.len().saturating_sub(WATERMARK_TAIL_VALIDATION_FRAMES);
+        let mut cut_at: Option<usize> = None;
+        for (idx, entry) in entries.iter().enumerate().skip(check_start) {
+            let mut ok = entry.byte_offset >= HEADER_SIZE as u64
+                && entry.byte_length > 0
+                && entry
+                    .byte_offset
+                    .checked_add(u64::from(entry.byte_length))
+                    .is_some_and(|end| end <= actual_len);
+            if ok {
+                ok = file.seek(SeekFrom::Start(entry.byte_offset)).is_ok();
+            }
+            let mut raw = Vec::new();
+            if ok {
+                raw.resize(entry.byte_length as usize, 0);
+                ok = file.read_exact(&mut raw).is_ok();
+            }
+            if ok {
+                if let Some((_, expected_crc)) = tail_checksums.iter().find(|(i, _)| *i == idx) {
+                    ok = fnv1a_32(&raw) == *expected_crc;
+                }
+            }
+            if ok {
+                ok = match codec {
+                    CODEC_LZ4 => lz4_flex::decompress_size_prepended(&raw)
+                        .ok()
+                        .is_some_and(|d| d.len() == expected_len),
+                    CODEC_RAW_R8 => raw.len() == expected_len,
+                    _ => false,
+                };
+            }
+            if !ok {
+                cut_at = Some(idx);
+                break;
+            }
+        }
+        if let Some(cut) = cut_at {
+            trimmed += entries.len() - cut;
+            entries.truncate(cut);
+        }
+        let valid_offset = entries
+            .last()
+            .map(|entry| entry.byte_offset + u64::from(entry.byte_length))
+            .unwrap_or(HEADER_SIZE as u64);
+        let last_frame = match entries.last() {
+            Some(entry) => Some(Self::read_entry_from_data_file(
+                data_path, entry, width, height, codec,
+            )?),
+            None => None,
+        };
+        Ok((entries, valid_offset, trimmed, last_frame))
+    }
+
+    pub fn last_entry(&self) -> Option<&ClymatteIndexEntry> {
+        self.entries.last()
+    }
+
+    pub fn current_offset(&self) -> u64 {
+        self.current_offset
+    }
+
+    /// Read a compact index sidecar written by `write_index_watermark`.
+    pub fn read_index_watermark(index_path: &Path) -> io::Result<Vec<ClymatteIndexEntry>> {
+        let bytes = std::fs::read(index_path)?;
+        if bytes.len() % INDEX_ENTRY_SIZE != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Watermark index sidecar length is not a multiple of entry size",
+            ));
+        }
+        let count = bytes.len() / INDEX_ENTRY_SIZE;
+        let mut entries = Vec::with_capacity(count);
+        for i in 0..count {
+            let start = i * INDEX_ENTRY_SIZE;
+            let entry = ClymatteIndexEntry::from_bytes(&bytes[start..start + INDEX_ENTRY_SIZE])
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Corrupt watermark index entry")
+                })?;
+            entries.push(entry);
+        }
+        Ok(entries)
+    }
+
+    /// Decode a single committed frame from an append-only data file (used on
+    /// resume to restore `TemporalMattePostProcessor` without decoding earlier frames).
+    pub fn read_entry_from_data_file(
+        data_path: &Path,
+        entry: &ClymatteIndexEntry,
+        width: u16,
+        height: u16,
+        codec: u16,
+    ) -> io::Result<Vec<u8>> {
+        let mut file = File::open(data_path)?;
+        file.seek(SeekFrom::Start(entry.byte_offset))?;
+        let mut raw = vec![0u8; entry.byte_length as usize];
+        file.read_exact(&mut raw)?;
+        let expected_len = usize::from(width)
+            .checked_mul(usize::from(height))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Matte dimensions overflow"))?;
+        if codec == CODEC_LZ4 {
+            let decoded = lz4_flex::decompress_size_prepended(&raw).map_err(|error| {
+                io::Error::new(io::ErrorKind::InvalidData, format!("LZ4 decode failed: {error}"))
+            })?;
+            if decoded.len() != expected_len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Decoded watermark frame has unexpected byte length",
+                ));
+            }
+            Ok(decoded)
+        } else if codec == CODEC_RAW_R8 {
+            if raw.len() != expected_len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Raw watermark frame has unexpected byte length",
+                ));
+            }
+            Ok(raw)
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unsupported matte codec {codec}"),
+            ))
+        }
     }
 
     pub fn temp_path(&self) -> &Path {

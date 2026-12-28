@@ -12,6 +12,7 @@ import {
 import { dlog, dspan, nextFlowId } from "@/lib/devLog";
 import { readClymatteFrame } from "@/features/body-effects/bake/clymatteClient";
 import {
+  isBakedBodyEffectRenderer,
   isUsableSubjectMatteStatus,
   resolveSubjectMattePreviewSource,
 } from "@/core/render/subjectMatteLayering";
@@ -48,7 +49,7 @@ function bakedMatteParameters(effect: {
   parameters?: Record<string, unknown>;
   renderer: string;
 }): { clipId: string; clipHash: string; generationKey: string } | null {
-  if (effect.renderer !== "body_cutout" && effect.renderer !== "subject_cutout") {
+  if (!isBakedBodyEffectRenderer(effect.renderer)) {
     return null;
   }
   const artifact = effect.parameters?.matteArtifact;
@@ -75,7 +76,7 @@ function requiresBakedMatte(effect: {
   renderer: string;
 }): boolean {
   return (
-    (effect.renderer === "body_cutout" || effect.renderer === "subject_cutout") &&
+    isBakedBodyEffectRenderer(effect.renderer) &&
     effect.parameters?.requiresBakedMatte === true
   );
 }

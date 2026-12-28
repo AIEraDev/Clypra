@@ -69,6 +69,59 @@ describe("Export Preflight Dependency Verification (§1.2 Architecture Contract)
     ]);
   });
 
+  it("blocks unbaked and partially baked body_outline/body_glow/body_segmentation_glow/body_particles before export", async () => {
+    for (const renderer of ["body_outline", "body_glow", "body_segmentation_glow", "body_particles"]) {
+      const missing = await verifyExportDependencies([
+        {
+          id: `clip-${renderer}`,
+          kind: "video",
+          name: renderer,
+          startTime: 0,
+          duration: 5,
+          trimIn: 0,
+          trimOut: 5,
+          effects: [{ effectId: `fx-${renderer}`, renderer, params: {} }],
+        } as any,
+      ], { isOnline: true });
+      expect(missing.ready).toBe(false);
+      expect(missing.missingSubjectMattes).toEqual([
+        expect.objectContaining({
+          clipId: `clip-${renderer}`,
+          reason: "missing-artifact",
+        }),
+      ]);
+
+      const partial = await verifyExportDependencies([
+        {
+          id: `clip-${renderer}-partial`,
+          kind: "video",
+          name: renderer,
+          startTime: 1,
+          duration: 4,
+          trimIn: 0,
+          trimOut: 4,
+          effects: [{
+            effectId: `fx-${renderer}`,
+            renderer,
+            params: {
+              matteSourceClipId: `clip-${renderer}-partial`,
+              matteArtifact: { status: "ready", startUs: 0, endUs: 2_000_000 },
+            },
+          }],
+        } as any,
+      ], { isOnline: true });
+      expect(partial.ready).toBe(false);
+      expect(partial.missingSubjectMattes).toEqual([
+        expect.objectContaining({
+          clipId: `clip-${renderer}-partial`,
+          reason: "range-not-covered",
+        }),
+      ]);
+      const error = new ExportBlockedError([], [], [], missing.missingSubjectMattes);
+      expect(error.message).toMatch(/Bake the required subject matte range/i);
+    }
+  });
+
   it("permits export when online even if effect is not yet cached locally", async () => {
     const clips: Clip[] = [
       {

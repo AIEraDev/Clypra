@@ -9,8 +9,13 @@
  */
 
 import React from "react";
-import { Sparkles, Film, FileText, Smile } from "lucide-react";
-import { MusicIcon, ImageIcon } from "@/components/ui/icons";
+import { Sparkles, FileText } from "lucide-react";
+import {
+  TrackVideoIcon,
+  TrackAudioIcon,
+  TrackImageIcon,
+  TrackStickerIcon,
+} from "@/components/ui/icons";
 import { resolveTextClipStyleUpdate } from "@/lib/text/textClip";
 import type { Clip, TextClip } from "@/types";
 
@@ -151,7 +156,7 @@ export function getClipTypeInfo(
   if (isText)
     return { icon: FileText, label: "Text", color: "text-purple-400" };
   if (isSticker)
-    return { icon: Smile, label: "Sticker", color: "text-pink-400" };
+    return { icon: TrackStickerIcon, label: "Sticker", color: "text-pink-400" };
   if (clipKind === "filter")
     return { icon: Sparkles, label: "Filter", color: "text-violet-400" };
   if (clipKind === "video-effect")
@@ -169,12 +174,12 @@ export function getClipTypeInfo(
 
   switch (effectiveType) {
     case "video":
-      return { icon: Film, label: "Video", color: "text-blue-400" };
+      return { icon: TrackVideoIcon, label: "Video", color: "text-blue-400" };
     case "audio":
-      return { icon: MusicIcon, label: "Audio", color: "text-green-400" };
+      return { icon: TrackAudioIcon, label: "Audio", color: "text-green-400" };
     case "image":
-      return { icon: ImageIcon, label: "Image", color: "text-amber-400" };
+      return { icon: TrackImageIcon, label: "Image", color: "text-amber-400" };
     default:
-      return { icon: Film, label: "Clip", color: "text-text-muted" };
+      return { icon: TrackVideoIcon, label: "Clip", color: "text-text-muted" };
   }
 }

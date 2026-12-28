@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "snapshotDate": "2026-12-28",
+  "catalogSnapshotStatus": "local-inventory-only-pending-api-export",
+  "catalogSnapshotSha256": null,
+  "featureFlagEnabled": false,
+  "tolerances": {
+    "compositorStage": {
+      "psnrMinDb": 30,
+      "p999MaxAbsError": 8,
+      "requireZeroConstantOffset": true
+    },
+    "encodeStage": {
+      "psnrMinDb": 40,
+      "maxAbsConstantOffset": 2,
+      "codec": "h264_videotoolbox",
+      "pixelFormat": "yuv420p",
+      "colorRange": "tv",
+      "colorSpace": "bt709"
+    }
+  },
+  "cases": [
+    {
+      "effectId": "subject_cutout",
+      "category": "body-effect",
+      "renderer": "subject_cutout",
+      "fixture": { "id": "synthetic-bars-1080p", "private": false, "frames": [0, 15, 30] },
+      "params": { "intensity": 1, "feather": 0 },
+      "expected": {
+        "modelDependency": "matte",
+        "matteConsumer": "yes",
+        "matteNeed": "edge-hungry",
+        "requiresPreviousFrame": false,
+        "neutralParams": null,
+        "exportMaskSource": "baked-clymatte"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": ["subject_cutout"] },
+      "transition": null
+    },
+    {
+      "effectId": "body_glow",
+      "category": "body-effect",
+      "renderer": "body_glow",
+      "fixture": { "id": "synthetic-rect-matte-720p", "private": false, "frames": [0, 1, 2, 3, 4] },
+      "params": { "intensity": 1, "radius": 8 },
+      "expected": {
+        "modelDependency": "matte",
+        "matteConsumer": "yes",
+        "matteNeed": "silhouette-tolerant",
+        "requiresPreviousFrame": false,
+        "neutralParams": null,
+        "exportMaskSource": "baked-clymatte",
+        "previewFallbackWithoutBake": "live-segmentation-fallback"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": ["body_glow"] },
+      "transition": null
+    },
+    {
+      "effectId": "filter-vivid",
+      "category": "filter",
+      "renderer": "filter-vivid",
+      "fixture": { "id": "synthetic-bars-1080p", "private": false, "frames": [0, 15, 30] },
+      "params": { "intensity": 1 },
+      "expected": {
+        "modelDependency": "none",
+        "matteConsumer": "no",
+        "matteNeed": "silhouette-tolerant",
+        "requiresPreviousFrame": false,
+        "neutralParams": { "intensity": 0 },
+        "exportMaskSource": "none"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": ["filter-vivid"] },
+      "transition": null
+    },
+    {
+      "effectId": "pixelate",
+      "category": "video-effect",
+      "renderer": "pixelate",
+      "fixture": { "id": "synthetic-checker-1080p", "private": false, "frames": [0, 15, 30] },
+      "params": { "blockSize": 16 },
+      "expected": {
+        "modelDependency": "none",
+        "matteConsumer": "no",
+        "matteNeed": "silhouette-tolerant",
+        "requiresPreviousFrame": false,
+        "neutralParams": { "blockSize": 1 },
+        "exportMaskSource": "none"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": ["pixelate"] },
+      "transition": null
+    },
+    {
+      "effectId": "cross-dissolve",
+      "category": "transition",
+      "renderer": "cross-dissolve",
+      "fixture": { "id": "synthetic-dual-clip-1080p", "private": false, "frames": [0, 15, 30] },
+      "params": { "progress": 0.5 },
+      "expected": {
+        "modelDependency": "none",
+        "matteConsumer": "no",
+        "matteNeed": "silhouette-tolerant",
+        "requiresPreviousFrame": false,
+        "neutralParams": null,
+        "exportMaskSource": "none"
+      },
+      "performance": { "resolution": [1920, 1080], "stack": ["cross-dissolve"] },
+      "transition": { "outgoingFrame": 0, "incomingFrame": 30 }
+    }
+  ]
+}

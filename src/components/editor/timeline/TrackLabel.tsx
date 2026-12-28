@@ -1,12 +1,9 @@
 import React from "react";
 import {
-  AudioLines,
   Headphones,
   Minimize2,
   SlidersHorizontal,
   Sparkles,
-  Sticker,
-  Type,
 } from "lucide-react";
 import {
   EyeIcon,
@@ -15,9 +12,15 @@ import {
   LockIcon,
   AccountIcon,
   UnlockIcon,
-  VideoIcon,
   VolumeIcon,
   VolumeMuteIcon,
+  TrackVideoIcon,
+  TrackAudioIcon,
+  TrackTextIcon,
+  TrackImageIcon,
+  TrackFiltersIcon,
+  TrackEffectsIcon,
+  TrackStickerIcon,
 } from "@/components/ui/icons";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useUIStore } from "@/store/uiStore";
@@ -38,14 +41,14 @@ interface TrackLabelProps {
   onContextMenu?: (e: React.MouseEvent, trackId: string) => void;
 }
 
-const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof VideoIcon> = {
-  "a-roll": VideoIcon,
-  "b-roll": VideoIcon,
-  audio: AudioLines,
-  text: Type,
-  sticker: Sticker,
-  filter: SlidersHorizontal,
-  "video-effect": Sparkles,
+const TRACK_ROLE_ICONS: Record<TrackVisualRole, typeof TrackVideoIcon> = {
+  "a-roll": TrackVideoIcon,
+  "b-roll": TrackVideoIcon,
+  audio: TrackAudioIcon,
+  text: TrackTextIcon,
+  sticker: TrackStickerIcon,
+  filter: TrackFiltersIcon,
+  "video-effect": TrackEffectsIcon,
   "body-effect": AccountIcon,
   "animated-overlay": LayersIcon,
   adjustment: LayersIcon,

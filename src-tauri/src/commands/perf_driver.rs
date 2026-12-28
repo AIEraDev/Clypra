@@ -51,7 +51,7 @@ pub(crate) fn record_window_presentation(frame_index: u64, project_fps: u32) {
             window.presented.entry(frame_index).or_insert(at_ms);
             if is_new_frame {
                 window.last_frame_index = Some(frame_index);
-                window.last_advance_at = Some(Instant::now());
+                window.last_advance_at = Some(std::time::Instant::now());
             }
             if crate::commands::native_clymatte::active_bake_count() > 0 {
                 window.bake_active_presentations =
